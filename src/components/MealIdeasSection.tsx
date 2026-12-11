@@ -1174,7 +1174,6 @@ function AskMikeRecipesPanel({
               used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
               searched_online: reply.searchedOnline,
               suggestion_count: reply.suggestions.length,
-              diet,
             });
           })
           .catch((err: unknown) => {
@@ -1918,9 +1917,7 @@ export function useLogRecipe() {
       successMessage: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
     });
     trackEvent("recipe_meal_logged", {
-      recipe_id: item.recipe.id,
       meal_slot: item.recipe.meal,
-      diet,
       ingredient_count: entries.length,
     });
     return entries.map(({ id }) => id);

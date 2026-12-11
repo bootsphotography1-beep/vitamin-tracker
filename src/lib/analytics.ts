@@ -8,8 +8,10 @@
  *  - Uses `persistence: "localStorage"` so distinct IDs survive reliably inside
  *    Capacitor iOS `capacitor://localhost` WebViews where cookies don't work.
  *  - No session replay, no autocapture, no raw emails / food names / medical
- *    values — only structured funnel, screen, session and interaction
+ *    values — only strictly allowlisted funnel, screen, session and interaction
  *    properties (screen names, time on screen, coarse local hour/weekday).
+ *  - Every event, super-property and identify trait passes through an explicit
+ *    per-event key allowlist before listeners or PostHog see it.
  *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
  *    still a placeholder.
  */
@@ -267,16 +269,209 @@ export function localTimeProperties(at: Date = new Date()): Record<string, unkno
   };
 }
 
+export const SUPER_PROPERTY_ALLOWLIST = ["paywall_variant"] as const;
+export const IDENTIFY_TRAIT_ALLOWLIST = ["auth_provider"] as const;
+
+export const EVENT_PROPERTY_ALLOWLIST: Record<AnalyticsEventName, readonly string[]> = {
+  onboarding_started: ["launch_type", "from_you", "initial_action"],
+  onboarding_step_viewed: ["step", "from_you", "account_mode", "step_index", "unit_system"],
+  onboarding_welcome_action: ["action", "from_you", "fast_shell"],
+  onboarding_unit_system_selected: ["unit_system", "step"],
+  onboarding_activity_inspected: ["selected", "surface"],
+  onboarding_step_completed: [
+    "step",
+    "skipped",
+    "has_age",
+    "has_gender",
+    "unit_system",
+    "has_height",
+    "has_weight",
+    "did_save_profile",
+    "food_count",
+    "meal_slot",
+    "has_name",
+    "copied",
+    "opened_steps",
+  ],
+  onboarding_first_meal_logged: ["meal_slot", "food_count"],
+  onboarding_quick_pick_added: [],
+  onboarding_add_method_tapped: ["method", "meal_slot"],
+  onboarding_photo_logged: [],
+  get_started_viewed: ["done"],
+  get_started_tapped: ["item"],
+  get_started_dismissed: ["done"],
+  onboarding_account_submitted: ["mode", "status"],
+  onboarding_completed: ["had_first_meal", "did_save_profile", "auth_mode", "from_you"],
+  onboarding_deferred: ["step", "had_draft", "from_you"],
+  onboarding_discarded: ["step", "from_you"],
+  food_photo_captured: ["source", "segmentation_method", "has_cutout", "matched_count"],
+  help_faq_opened: ["surface"],
+  food_scale_link_clicked: ["scale_id", "surface"],
+  recipe_meal_logged: ["meal_slot", "ingredient_count"],
+  recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count"],
+  auth_oauth_started: ["provider", "platform"],
+  auth_oauth_succeeded: ["provider", "platform"],
+  auth_oauth_failed: [
+    "provider",
+    "platform",
+    "reason",
+    "error_code",
+    "underlying_domain",
+    "underlying_code",
+    "attempt",
+  ],
+  auth_oauth_canceled: ["provider", "platform"],
+  premium_paywall_viewed: ["variant", "trigger"],
+  premium_paywall_cta_tapped: ["variant", "trigger"],
+  premium_paywall_dismissed: ["variant", "method"],
+  premium_signin_started: ["variant"],
+  premium_claimed: ["variant", "was_guest"],
+  premium_banner_tapped: ["variant"],
+  mascot_hidden: ["via"],
+  mascot_shown: ["via"],
+  mascot_item_equipped: ["slot", "item_id"],
+  mascot_cap_tab_opened: [],
+  mascot_reward_earned: ["reward_kind", "reward_id"],
+  superwall_paywall_open: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_paywall_close: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_transaction_start: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_transaction_complete: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_transaction_abandon: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_subscription_start: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_free_trial_start: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  superwall_restore_complete: [
+    "placement",
+    "paywall_name",
+    "paywall_id",
+    "product_id",
+    "experiment_id",
+    "variant_id",
+    "close_reason",
+    "is_free_trial",
+    "restore_status",
+  ],
+  $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "previous_screen"],
+  screen_exited: ["screen", "layout", "seconds", "next_screen"],
+  app_opened: ["cold_start", "open_count", "days_since_first_open", "away_minutes"],
+  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "screens_viewed"],
+  food_logged: ["items", "first_meal", "from_screen", "layout"],
+  mike_message_sent: ["route", "characters_bucket", "layout"],
+  charts_range_changed: ["range"],
+  chart_detail_opened: ["chart"],
+  today_layout_changed: ["section", "action"],
+};
+
+function isAllowedPrimitive(value: unknown): value is string | number | boolean | null {
+  return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function pickAllowlisted(
+  source: Record<string, unknown> | undefined,
+  allowedKeys: readonly string[],
+): Record<string, unknown> {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
+  const allowed = new Set(allowedKeys);
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!allowed.has(key)) continue;
+    if (isAllowedPrimitive(value)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+export function sanitizeAnalyticsProperties(
+  event: AnalyticsEventName,
+  properties: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const eventKeys = Object.prototype.hasOwnProperty.call(EVENT_PROPERTY_ALLOWLIST, event)
+    ? EVENT_PROPERTY_ALLOWLIST[event]
+    : [];
+  return pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]);
+}
+
 export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
 ): void {
+  const safeProperties = sanitizeAnalyticsProperties(event, properties);
   const enriched: Record<string, unknown> = {
     app_name: "mike",
     app_platform: detectPlatform(),
     ...localTimeProperties(),
     ...superProperties,
-    ...properties,
+    ...safeProperties,
   };
   const record: AnalyticsRecord = {
     event,
@@ -313,42 +508,46 @@ export function trackOnboardingStep(
   step: OnboardingStepName,
   properties: Record<string, unknown> = {},
 ): void {
-  trackEvent("onboarding_step_viewed", { step, ...properties });
+  trackEvent("onboarding_step_viewed", { ...properties, step });
 }
 
 export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
   if (!userId) return;
   const cfg = readPostHogConfig();
   if (!cfg.configured) return;
+  const safeTraits = traits ? pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST) : undefined;
+  const payloadTraits = safeTraits && Object.keys(safeTraits).length > 0 ? safeTraits : undefined;
 
   if (client && initialized) {
     try {
-      client.identify(userId, traits);
+      client.identify(userId, payloadTraits);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  queue.push({ kind: "identify", userId, traits });
+  queue.push({ kind: "identify", userId, traits: payloadTraits });
   initAnalytics();
 }
 
 export function registerSuperProperties(properties: Record<string, unknown>): void {
-  superProperties = { ...superProperties, ...properties };
+  const safe = pickAllowlisted(properties, SUPER_PROPERTY_ALLOWLIST);
+  if (Object.keys(safe).length === 0) return;
+  superProperties = { ...superProperties, ...safe };
   const cfg = readPostHogConfig();
   if (!cfg.configured) return;
 
   if (client && initialized) {
     try {
-      client.register?.(properties);
+      client.register?.(safe);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  queue.push({ kind: "register", properties: { ...properties } });
+  queue.push({ kind: "register", properties: { ...safe } });
   if (queue.length > 100) queue.shift();
   initAnalytics();
 }

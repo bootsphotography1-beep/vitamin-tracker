@@ -44,12 +44,11 @@ export function screenNameFor(state: AppState, inputs: ScreenInputs): string {
 export function useScreenAnalytics(state: AppState, inputs: ScreenInputs): void {
   const screen = screenNameFor(state, inputs);
   const layout = inputs.desktop ? "desktop" : "phone";
-  const nutrient = !inputs.onboarding && !state.privateNutrientDetail && state.nutrientDetail ? state.nutrientDetail : null;
   const previousScreen = useRef(screen);
 
   useEffect(() => {
-    setBaseScreen(screen, { layout, ...(nutrient ? { nutrient } : {}) });
-  }, [screen, layout, nutrient]);
+    setBaseScreen(screen, { layout });
+  }, [screen, layout]);
 
   const rewardId = state.logReward?.id ?? null;
   const lastReward = useRef(rewardId);
