@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { haptic } from "../../lib/haptics";
 import type { WeightGoal } from "../../lib/nutritionTargets";
 import { Icon } from "../ui/Icon";
@@ -64,9 +65,10 @@ export function GoalCardsV3({ value, onChange }: GoalCardsV3Props) {
             data-dimmed={!selected ? "true" : undefined}
             data-testid={`ns-goal-${card.id}`}
             style={{
-              background: `linear-gradient(150deg, var(--fam-${card.from}), var(--fam-${card.to}))`,
+              "--goal-from": `var(--fam-${card.from})`,
+              "--goal-to": `var(--fam-${card.to})`,
               animationDelay: `${index * 40}ms`,
-            }}
+            } as CSSProperties}
             onClick={() => {
               if (!selected) haptic("light");
               onChange(card.id);

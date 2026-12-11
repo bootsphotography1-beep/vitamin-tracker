@@ -136,7 +136,7 @@ describe("PaywallClaimedScreen", () => {
     expect(text).toContain("You're a founding member");
     expect(text).toContain("Premium is yours, free, for as long as Mike exists. Thank you for being here early.");
     expect(text).toContain("Mike");
-    expect(text).toContain("FOUNDING MEMBER");
+    expect(text).toContain("Founding member");
     expect(text).toContain("Claimed Dec 7, 2026");
     expect(text).toContain("Free forever");
 

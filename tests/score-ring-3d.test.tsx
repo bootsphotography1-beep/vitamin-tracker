@@ -948,26 +948,29 @@ describe("3D score ring · the live ring", () => {
 
     const sizes: number[] = [];
     three.state.onRender = () => sizes.push(halo.scale.x);
-    view.rerender(hero(base, {
-      segmentCoverageOverrides: { [id]: 1 },
-      segmentPulseTimestamps: { [id]: 2 },
-    }));
-    await advance(520);
+    vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+    try {
+      view.rerender(hero(base, {
+        segmentCoverageOverrides: { [id]: 1 },
+        segmentPulseTimestamps: { [id]: 2 },
+      }));
+      act(() => vi.advanceTimersByTime(520));
 
-    expect(mesh.scale.z / before).toBeCloseTo(segmentDepth(1) / segmentDepth(0.2), 6);
-    expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
-    expect(mesh.material[0].emissiveIntensity).toBe(0.25);
-    expect(halo.visible).toBe(true);
-    expect(halo.scale.x).toBe(restingSize);
-    expect(Math.max(...sizes)).toBeGreaterThan(restingSize * 1.15);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(restingSize * 1.25 + 1e-6);
-    // Other segments were untouched.
-    expect(three.state.meshes[21].scale.z).toBeCloseTo(before, 9);
+      expect(mesh.scale.z / before).toBeCloseTo(segmentDepth(1) / segmentDepth(0.2), 6);
+      expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
+      expect(mesh.material[0].emissiveIntensity).toBe(0.25);
+      expect(halo.visible).toBe(true);
+      expect(halo.scale.x).toBe(restingSize);
+      expect(Math.max(...sizes)).toBeGreaterThan(restingSize * 1.15);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(restingSize * 1.25 + 1e-6);
+      expect(three.state.meshes[21].scale.z).toBeCloseTo(before, 9);
 
-    // Back to idle: the loop stops after the 260 ms landing.
-    const idle = three.state.renderCalls;
-    await advance(120);
-    expect(three.state.renderCalls).toBe(idle);
+      const idle = three.state.renderCalls;
+      act(() => vi.advanceTimersByTime(120));
+      expect(three.state.renderCalls).toBe(idle);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not replay a hit for an unchanged timestamp, and does not pulse on first mount", async () => {

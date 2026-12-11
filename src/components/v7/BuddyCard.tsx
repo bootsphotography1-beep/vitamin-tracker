@@ -12,7 +12,7 @@ export const SELECTION_STYLE = { "--v7-sel-dur": `${sel.durationMs}ms`, "--v7-se
 export function BuddyCard({ buddy, selected, onSelect }: { buddy: BuddyDef; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" role="radio" aria-checked={selected} className="v7-buddy-card" style={SELECTION_STYLE} onClick={onSelect}>
-      <BuddyArt buddy={buddy.id} size={102} />
+      <BuddyArt buddy={buddy.id} size={102} shared={selected} />
       <span className="v7-buddy-card-text">
         <span className="v7-buddy-card-name">{buddy.name}</span>
         <span className="v7-buddy-card-blurb">{buddy.blurb}</span>

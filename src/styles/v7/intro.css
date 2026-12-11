@@ -5,7 +5,7 @@
 }
 .v7-intro-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 24px; max-width: 393px; width: 100%; margin-inline: auto; }
 /* Fixed header: the back button, the identity and the progress bar never scroll or move with the step. */
-.v7-intro-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: calc(env(safe-area-inset-top, 0px) + 3px) 20px 0; max-width: 393px; width: 100%; margin-inline: auto; }
+.v7-intro-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: calc(env(safe-area-inset-top, 0px) + 52px); padding: calc(env(safe-area-inset-top, 0px) + 3px) 20px 0; max-width: 393px; width: 100%; margin-inline: auto; }
 .v7-intro-top .v7-back { margin-left: -12px; flex: none; }
 .v7-intro-top .v7-intro-progress { margin-left: auto; }
 .v7 .v7-intro-title { margin-top: 28px; }
@@ -17,3 +17,52 @@
 .v7-intro-buddy img { flex: none; width: 120px; height: 120px; }
 
 .v7-intro-cards[data-first] { margin-top: 58px; }
+
+/* Figma "Type + onboarding", slide 01: compact cards, art without its tile, selection is the outline alone (no check disc). */
+.v7-intro .v7-buddy-card { height: 84px; padding: 10px 16px 10px 12px; gap: 14px; border-radius: 20px; }
+.v7-intro .v7-buddy-card[aria-checked="true"] { border-width: 2px; padding: 9px 15px 9px 11px; }
+.v7-intro .v7-buddy-card .v7-art { width: 56px !important; height: 56px !important; border-radius: 0; background: transparent; overflow: hidden; }
+.v7-intro .v7-buddy-card .v7-check-disc { display: none; }
+.v7-intro .v7-buddy-card-text { gap: 2px; }
+.v7-intro-cards[data-first] .v7-buddy-card + .v7-buddy-card { margin-top: 0; }
+
+.v7-intro-step { display: flow-root; }
+.v7-intro-title { font-variant-numeric: tabular-nums; }
+.v7-intro[data-step="glp1"] .v7-intro-scroll { touch-action: pan-y; }
+.v7-intro[data-dir="back"] { --onb-time: .85; }
+.v7-intro[data-motion="still"] :is(.v7-primary, .v7-buddy-card, .v7-choice):active { transform: none; }
+.v7-intro[data-motion="still"] .v7-followup { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v7-intro :is(.v7-primary, .v7-buddy-card, .v7-choice):active { transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .v7-intro:not([data-motion="still"]) .v7-intro-step {
+    transition: transform calc(260ms * var(--onb-time, 1)) cubic-bezier(.34, 1.56, .64, 1), opacity 180ms ease-out;
+  }
+  .v7-intro .v7-intro-step[data-swipe="dragging"] { transition: none; }
+  .v7-intro:not([data-motion="still"]) :is(.v7-mike-mark, .v7-buddy-chip) {
+    animation: onb-host-fade 140ms ease-out both;
+  }
+  .v7-intro:not([data-motion="still"]) .v7-buddy-chip .v7-avatar {
+    --onb-layer-y: 0px;
+    --onb-layer-scale: .9;
+    animation: onb-layer-in 380ms var(--bm-ease-pop, cubic-bezier(.34, 1.56, .64, 1)) both;
+  }
+  .v7-intro:not([data-motion="still"]) .v7-buddy-card[aria-checked="true"] .v7-art { transform: scale(1.04); }
+  .v7-intro:not([data-motion="still"]) .v7-buddy-card .v7-art {
+    transition: transform 380ms var(--bm-ease-pop, cubic-bezier(.34, 1.56, .64, 1));
+  }
+  .v7-intro:not([data-motion="still"]) .v7-followup { transition: opacity 200ms ease; }
+
+  @supports selector(::view-transition-group(onb-step)) {
+    .v7-intro:not([data-motion="still"]) .v7-intro-step:not([data-onb-fade]) :is(.v7-intro-title, .v7-intro-sub, .v7-buddy-card, .v7-intro-cards > .v7-choice-list) {
+      animation: onb-layer-in calc(260ms * var(--onb-time, 1)) cubic-bezier(.22, 1, .36, 1) calc(var(--onb-delay, 0ms) * var(--onb-time, 1)) backwards;
+    }
+    .v7-intro-sub { --onb-delay: 40ms; }
+    .v7-buddy-card, .v7-intro-cards > .v7-choice-list { --onb-delay: 80ms; }
+    .v7-buddy-card:nth-child(2) { --onb-delay: 120ms; }
+    .v7-buddy-card:nth-child(3) { --onb-delay: 160ms; }
+  }
+}

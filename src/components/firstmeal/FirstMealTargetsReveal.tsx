@@ -5,6 +5,8 @@ import { MEAL_FAMILY, familyColor, type NutrientFamily } from "../../lib/nutrien
 import { customMacroSplit } from "../../lib/nutritionTargets";
 import type { FirstMealResult } from "../../lib/firstMeal";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import {
   MACRO_KEYS,
@@ -22,6 +24,7 @@ import { mealNoun } from "./firstMealFormat";
 import { mealCoverage } from "./mealCoverage";
 import { MealNutrientRing, useCountUp } from "./MealNutrientRing";
 import { BuildingYourDay } from "./BuildingYourDay";
+import { transitionOnboarding } from "./transitionOnboarding";
 import "../../styles/targets-v3.css";
 
 export interface FirstMealTargetsRevealProps {
@@ -57,11 +60,17 @@ export function FirstMealTargetsReveal({ result, onContinue, continueLabel }: Fi
 
   return (
     <div className="tv3-targets-root" data-tv3-fam={family} data-phase={phase}>
+      <div className="fm-top onb-progress-header" data-onb-header>
+        <OnboardingBuddyChip />
+        <OnboardingProgress chapter={3} fill={1} />
+      </div>
+      <div className="tv3-targets-step" key={phase}>
       {phase === "building" ? (
-        <BuildingYourDay meal={meal} onDone={() => setPhase("reveal")} />
+        <BuildingYourDay meal={meal} onDone={() => transitionOnboarding("forward", () => setPhase("reveal"), "targets")} />
       ) : (
         <TargetsRevealBody result={result} meal={meal} onContinue={onContinue} continueLabel={continueLabel} />
       )}
+      </div>
     </div>
   );
 }
@@ -272,6 +281,7 @@ function TargetsRevealBody({
             percents={coverage.percents}
             size={44}
             animate={false}
+            shared
             label={`Your ${meal} lit ${coverage.lit} of 28`}
           />
           <p>{`Your ${meal} lit ${coverage.lit} of 28`}</p>
@@ -283,6 +293,7 @@ function TargetsRevealBody({
           type="button"
           className="mike-button mike-button-full"
           data-testid="fm-targets-continue"
+          data-onb-cta
           data-sfx="advance"
           onClick={onContinue}
         >

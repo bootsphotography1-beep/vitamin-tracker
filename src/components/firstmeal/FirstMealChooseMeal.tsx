@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
 import { mealTitleLower } from "./firstMealFormat";
 
@@ -49,7 +49,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
           <p className="fm-body">Start with breakfast as part of setup, or pick another meal below.</p>
         </div>
         <div className="fm-step-mascot" aria-hidden="true">
-          <MikeMascot size={56} pose="smile" variant="stage" attentive />
+          <OnboardingBuddyFace size={56} />
         </div>
       </div>
 

@@ -255,7 +255,7 @@ export function DesktopYouContext() {
   return (
     <aside className="desktop-you-context" aria-labelledby={headingId}>
       <header>
-        <p className="desktop-you-eyebrow">STATUS</p>
+        <p className="desktop-you-eyebrow">Status</p>
         <h2 id={headingId}>{thisPlace() === "this device" ? "This device" : "This browser"}</h2>
       </header>
       <dl className="desktop-you-status">

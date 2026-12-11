@@ -105,16 +105,11 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
 
   return (
     <div className="fm-inner" data-testid="fm-review">
-      <div className="fm-top">
+      <div className="fm-top" data-onb-header>
         <button type="button" className="fm-back" onClick={() => onEdit()}>
           Back
         </button>
-        {progress ? (
-          <>
-            <MealStepProgress step={progress.step} total={progress.total} label="Review" />
-            <span className="fm-top-balance" aria-hidden="true" />
-          </>
-        ) : null}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label="Review" /> : null}
       </div>
       <header className="fm-food-head">
         <span className="food-v3-meal-chip" style={chipStyle} data-testid="fm-review-chip">

@@ -169,7 +169,7 @@ export function CustomFoodScreen({
       </div>
 
       <div className="card custom-values-card">
-        <p className="kicker kicker-tight">PER SERVING</p>
+        <p className="kicker kicker-tight">Per serving</p>
         {LABEL_FIELDS.map(({ id, placeholder }) => {
           const n = NUTRIENT_MAP[id];
           return (

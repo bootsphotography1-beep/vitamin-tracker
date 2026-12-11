@@ -436,8 +436,12 @@ button.wnr:focus-visible {
     animation: wnr-blur-in 480ms var(--wnr-ease-out) calc(var(--wnr-headline-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
 
-  .lf-welcome[data-arrival="playing"] .lf-actions {
+  .lf-welcome[data-arrival="playing"]:not([data-from-intro="true"]) .lf-actions {
     animation: wnr-blur-in 420ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
+  }
+
+  .lf-welcome[data-arrival="playing"][data-from-intro="true"] .lf-cta-secondary {
+    animation: onb-layer-in 260ms var(--wnr-ease-out) calc(var(--wnr-actions-at) - var(--wnr-arrival-elapsed, 0ms)) backwards;
   }
 }
 
@@ -588,7 +592,7 @@ button.wnr:focus-visible {
 /* -- flow-through: the lit ring becomes the first meal's row of foods.
       Both carry the same view-transition name, so the step change morphs one
       into the other instead of cutting. -- */
-.lf-welcome .wnr { view-transition-name: fm-hero; }
+html:not([data-onb-vt="intro"]) .lf-welcome .wnr { view-transition-name: fm-hero; }
 .fm-glyph-row { view-transition-name: fm-hero; }
 
 ::view-transition-group(fm-hero) {

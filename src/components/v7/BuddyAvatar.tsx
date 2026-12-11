@@ -15,13 +15,13 @@ export function BuddyAvatar({ buddy, size }: { buddy: BuddyId; size: number }) {
 }
 
 /** The buddy's full illustration in a rounded tile (buddy cards). */
-export function BuddyArt({ buddy, size }: { buddy: BuddyId; size: number }) {
+export function BuddyArt({ buddy, size, shared }: { buddy: BuddyId; size: number; shared?: boolean }) {
   const def = buddyById(buddy);
   if (!def) return null;
   return (
     <span className="v7-art" style={{ width: size, height: size }} aria-hidden="true">
-      <img className="v7-art-light" src={def.light} alt="" />
-      <img className="v7-art-dark" src={def.dark} alt="" />
+      <img className="v7-art-light" data-onb-buddy={shared || undefined} src={def.light} alt="" />
+      <img className="v7-art-dark" data-onb-buddy={shared || undefined} src={def.dark} alt="" />
     </span>
   );
 }

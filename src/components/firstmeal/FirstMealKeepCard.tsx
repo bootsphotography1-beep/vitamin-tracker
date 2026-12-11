@@ -16,6 +16,7 @@ export function FirstMealKeepCard({ result }: { result: FirstMealResult }) {
   return (
     <div className="fm-keep-card" data-testid="fm-keep-card">
       <MealNutrientRing
+        shared
         percents={coverage.percents}
         size={54}
         animate={false}

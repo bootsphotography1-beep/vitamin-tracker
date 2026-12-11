@@ -220,7 +220,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     const text = mounted.host.textContent ?? "";
     expect(mounted.host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
     expect(text).not.toContain("Other apps count macros");
-    expect(text).toContain("Log your first meal");
+    expect(text).toContain("Get started");
     expect(text).toContain("Already have an account? Sign in");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
