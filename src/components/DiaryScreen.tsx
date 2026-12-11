@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
@@ -57,6 +57,7 @@ import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
+import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
 import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
@@ -118,7 +119,7 @@ function useStableMealLists(entries: DiaryEntry[]): Record<string, DiaryEntry[]>
   const ref = useRef<Record<string, DiaryEntry[]>>({});
   const next: Record<string, DiaryEntry[]> = {};
   for (const m of MEALS) {
-    const list = mealOf(entries, m.id);
+    const list = mealOf(entries, m.id).sort((a, b) => a.addedAt - b.addedAt);
     const prior = ref.current[m.id];
     next[m.id] = prior && sameItems(prior, list) ? prior : list;
   }
@@ -590,11 +591,11 @@ export function DiaryScreen() {
                   {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
                 </span>
               </div>
-              <div className="diary-meals" data-testid="today-meals">
+              <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
                 {MEALS.map((m) => (
                   <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
                 ))}
-              </div>
+              </DiaryMealDrag>
             </section>
             <LastAdditionRecovery />
           </TodayLead>
@@ -724,6 +725,12 @@ export function MealGroup({
   const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
   const isEmpty = entries.length === 0;
+  const drag = useDiaryMealDrag();
+  const preview = drag?.preview;
+  const isOrigin = preview?.entry.meal === meal;
+  const isTarget = preview?.target === meal;
+  const isCandidate = Boolean(preview && !isOrigin);
+  const arrivingHere = drag?.arriving?.meal === meal && entries.some((entry) => entry.id === drag.arriving?.id);
   const restoredRows = useContext(RestoredRowsContext);
   // An explicit restore is putting a row back in this meal right now.
   const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
@@ -740,6 +747,8 @@ export function MealGroup({
     setPrevEmpty(isEmpty);
     setCollapsed(isEmpty);
   }
+  if (collapsed && arrivingHere) setCollapsed(false);
+  const listCollapsed = collapsed && !isTarget;
   // An explicit restore also reveals a meal the person had folded away, once
   // per restore.
   const revealedRestore = useRef<readonly string[] | null>(null);
@@ -758,10 +767,10 @@ export function MealGroup({
   }, [menuOpen]);
 
   const subtotalText = useMemo(() => {
-    if (entries.length === 0) return null;
-    const energy = computeTotals(entries, getFood).totals.energy.sum;
-    return energy == null ? null : `${formatNumber(energy, "kcal")} kcal`;
-  }, [entries, getFood]);
+    const shown = isTarget && preview ? [...entries, preview.entry] : entries;
+    const energy = shown.length ? computeTotals(shown, getFood).totals.energy.sum : null;
+    return energy == null ? EM_DASH : `${formatNumber(energy, "kcal")} kcal`;
+  }, [entries, getFood, isTarget, preview]);
 
   // Only the options menu reads yesterday, so nothing is computed while it is
   // closed (every diary change used to filter the diary once per meal).
@@ -806,12 +815,14 @@ export function MealGroup({
       aria-label={label}
       className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
       data-meal={meal}
+      data-diary-meal={meal}
+      data-drop-zone={isTarget ? "target" : isCandidate ? "available" : undefined}
     >
       <div className="mike-meal-head">
         <button
           type="button"
           className="mike-meal-lead"
-          aria-expanded={isEmpty ? undefined : !collapsed}
+          aria-expanded={isEmpty ? undefined : !listCollapsed}
           aria-controls={isEmpty ? undefined : listId}
           onClick={() => {
             if (isEmpty) {
@@ -822,19 +833,17 @@ export function MealGroup({
         >
           <span className="mike-meal-name">
             <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
-            {subtotalText ? (
-              <span className="mike-meal-subtotal" data-testid={`meal-subtotal-${meal}`}>
-                {subtotalText}
-              </span>
-            ) : null}
-          </span>
-          {isEmpty ? null : (
-            <Icon
-              name="chevronUp"
-              size={20}
-              className={`mike-chevron${collapsed ? " is-collapsed" : ""}`}
+            <MealSubtotal
+              value={subtotalText}
+              meal={meal}
+              duration={drag?.reduced ? 0 : preview ? 200 : drag?.arriving ? 300 : 0}
             />
-          )}
+          </span>
+          <Icon
+            name="chevronUp"
+            size={20}
+            className={`mike-chevron${listCollapsed && !isEmpty ? " is-collapsed" : ""}`}
+          />
         </button>
         <button
           type="button"
@@ -864,15 +873,16 @@ export function MealGroup({
       <div
         id={listId}
         className="mike-meal-collapse"
-        data-collapsed={collapsed ? "true" : "false"}
-        data-instant={restoringHere ? "true" : undefined}
-        aria-hidden={collapsed}
+        data-collapsed={listCollapsed ? "true" : "false"}
+        data-instant={restoringHere || preview || drag?.arriving ? "true" : undefined}
+        aria-hidden={listCollapsed}
       >
         <div className="mike-meal-collapse-inner">
           {!isEmpty ? (
             <FoodList
               entries={entries}
-              tabHidden={collapsed}
+              tabHidden={listCollapsed}
+              gap={isTarget && preview ? { slot: preview.slot, height: preview.height } : undefined}
               onEdit={(entry) =>
                 dispatch({
                   type: "openPortion",
@@ -887,6 +897,15 @@ export function MealGroup({
           ) : null}
         </div>
       </div>
+      {isEmpty && isCandidate ? (
+        <div
+          className="diary-drop-empty"
+          aria-hidden="true"
+          style={isTarget && preview ? { height: preview.height } : undefined}
+        >
+          {isTarget ? null : "Drop here"}
+        </div>
+      ) : null}
 
       {menuOpen ? createPortal(
         <div
@@ -1009,14 +1028,41 @@ export function MealGroup({
   );
 }
 
+function MealSubtotal({ value, meal, duration }: { value: string; meal: MealSlot; duration: number }) {
+  const current = useRef<HTMLSpanElement>(null);
+  const outgoing = useRef<HTMLSpanElement>(null);
+  const previous = useRef(value);
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = value;
+    if (old === value || !duration || !current.current?.animate || !outgoing.current) return;
+    const prior = outgoing.current;
+    prior.textContent = old;
+    const options = { duration, easing: "ease-out" };
+    const exit = prior.animate([{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-70%)" }], options);
+    const enter = current.current.animate([{ opacity: 0, transform: "translateY(70%)" }, { opacity: 1, transform: "translateY(0)" }], options);
+    exit.onfinish = () => { prior.textContent = ""; };
+    return () => { exit.cancel(); enter.cancel(); prior.textContent = ""; };
+    // A duration change alone (e.g. when the drop settles) doesn't cut a roll short.
+  }, [value]);
+  return (
+    <span className="mike-meal-subtotal">
+      <span ref={current} data-testid={`meal-subtotal-${meal}`}>{value}</span>
+      <span ref={outgoing} className="diary-subtotal-outgoing" aria-hidden="true" />
+    </span>
+  );
+}
+
 function FoodList({
   entries,
   tabHidden,
+  gap,
   onEdit,
   onEditQuick,
 }: {
   entries: DiaryEntry[];
   tabHidden?: boolean;
+  gap?: { slot: number; height: number };
   onEdit: (entry: DiaryEntry) => void;
   onEditQuick?: (entry: DiaryEntry, food: CustomFood) => void;
 }) {
@@ -1025,11 +1071,15 @@ function FoodList({
   const rowPrefix = useId();
   const justLoggedId = useContext(JustLoggedContext);
   const restoredRows = useContext(RestoredRowsContext);
+  const drag = useDiaryMealDrag();
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   // The last row of a meal is leaving: the list's bottom padding collapses
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
+  const targetGap = gap ? (
+    <div className="diary-drop-gap" style={{ height: gap.height }} aria-hidden="true" />
+  ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
       {entries.map((e, i) => {
@@ -1041,10 +1091,19 @@ function FoodList({
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
         const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
+        const actionsId = `${rowPrefix}-${e.id}-move`;
         const timeLabel = formatLogTime(e.addedAt);
         const agent = agentSourceOf(e);
+        const lifted = drag?.preview?.entry.id === e.id;
         return (
-          <div key={e.id} data-just-logged={justLoggedId === e.id ? "true" : undefined}>
+          <Fragment key={e.id}>
+          {gap?.slot === i ? targetGap : null}
+          <div
+            data-diary-entry={e.id}
+            data-just-logged={justLoggedId === e.id ? "true" : undefined}
+            data-drag-origin={lifted ? (drag?.reduced ? "reduced" : drag?.preview?.target ? "closed" : "slot") : undefined}
+            data-drag-landed={drag?.landedId === e.id ? "true" : undefined}
+          >
             <SwipeableFoodRow
               entryId={e.id}
               entryName={e.name}
@@ -1074,6 +1133,10 @@ function FoodList({
                 tabIndex={tabHidden ? -1 : undefined}
                 aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
+                ref={(node) => {
+                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal));
+                  else node?.removeAttribute("aria-actions");
+                }}
                 onClick={() => {
                   if (isQuick && rawCustom && onEditQuick) {
                     onEditQuick(e, rawCustom);
@@ -1115,9 +1178,12 @@ function FoodList({
               <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
               </div>
             </SwipeableFoodRow>
+            <DiaryMoveActions entry={e} id={actionsId} hidden={tabHidden} />
           </div>
+          </Fragment>
         );
       })}
+      {gap?.slot === entries.length ? targetGap : null}
     </div>
   );
 }
