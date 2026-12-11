@@ -1,0 +1,9 @@
+/* Run 21: small Today polish. Frames: Figma "v7 run 21" (light and dark). */
+
+/* Calories card: 10 pt more room below the protein, carbs and fat row so the bottom of the card breathes. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-hero { padding-bottom: 22px; }
+
+/* Meal rows: the macro dot and the protein, carbs and fat numbers under each food go up a step (dot 7 to 8, numbers 12 to 13).
+   The colours are untouched (Cronometer convention, run 18). */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-key { width: 8px; height: 8px; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-val { font-size: 13px; }

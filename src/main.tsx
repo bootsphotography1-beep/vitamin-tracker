@@ -19,6 +19,7 @@ import "./styles/v7/skin.css";
 import "./styles/v7/glass.css";
 import "./styles/v7/run15.css";
 import "./styles/v7/run18.css";
+import "./styles/v7/run21.css";
 import "./styles/v7/type.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { installGlobalTapHaptics } from "./lib/haptics";
