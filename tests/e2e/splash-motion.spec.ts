@@ -245,6 +245,16 @@ test("tap skip exits within ~160 ms without passing the tap to Today", async ({ 
         true,
       );
     });
+    await page.addInitScript(() => {
+      const exits: string[] = [];
+      (window as unknown as { __exitReasons: string[] }).__exitReasons = exits;
+      const obs = new MutationObserver(() => {
+        const el = document.querySelector('[data-testid="cold-start-splash"]');
+        const reason = el?.getAttribute("data-exit");
+        if (reason && reason !== "none" && exits[exits.length - 1] !== reason) exits.push(reason);
+      });
+      obs.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-exit"] });
+    });
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-phase", "veiled");
@@ -253,11 +263,15 @@ test("tap skip exits within ~160 ms without passing the tap to Today", async ({ 
       window.dispatchEvent(new Event("mike:launch-reveal"));
     });
     await expect(splash).toHaveAttribute("data-phase", "hold");
+    // Force the tap (no actionability pre-wait) and wait for DOM detachment
+    // (mutation-driven), so the wall clock measures the app's 160 ms exit
+    // instead of Playwright polling on a loaded machine.
     const tappedAt = Date.now();
-    await splash.tap();
-    await expect(splash).toHaveAttribute("data-exit", "skip", { timeout: 1_000 });
-    await expect(splash).toHaveCount(0, { timeout: 1_500 });
+    await splash.tap({ force: true });
+    await page.waitForSelector('[data-testid="cold-start-splash"]', { state: "detached", timeout: 1_500 });
     expect(Date.now() - tappedAt).toBeLessThan(800);
+    const exits = await page.evaluate(() => (window as unknown as { __exitReasons: string[] }).__exitReasons);
+    expect(exits).toEqual(["skip"]);
     await expect(page.getByTestId("mascot-buddy")).toBeVisible({ timeout: 10_000 });
     expect(await page.evaluate(() => (window as unknown as { __todayClicks: number }).__todayClicks)).toBe(0);
   } finally {
