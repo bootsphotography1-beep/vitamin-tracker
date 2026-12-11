@@ -4,7 +4,6 @@ import { hashString } from "./hash";
 import { addDaysToKey, isValidTimeZone, localDateInZone, localTimeInZone, resolveLocalTime } from "./localTime";
 import {
   ALL_NUDGE_NUTRIENTS,
-  DEFAULT_NUDGE_NUTRIENTS,
   type LowNutrientItem,
   type SevenDayLowNutrientsResult,
 } from "./lowNutrients";
@@ -34,7 +33,7 @@ export interface NutrientNudgeSettings {
   frequency: NudgeFrequency;
   /** Local wall-clock send time, "HH:mm", 07:00 to 21:00 in 15-minute steps. */
   sendTime: string;
-  /** Nutrients the person picked (default 10). */
+  /** Nutrients the person picked. All 15 are selected by default. */
   nutrients: NutrientId[];
   /** Lock Screen shows the nutrient name (default on, Fin's decision 1). Off = private copy. */
   showNutrientNames: boolean;
@@ -52,7 +51,7 @@ export function defaultNudgeSettings(): NutrientNudgeSettings {
     enabled: false,
     frequency: "few-weekly",
     sendTime: DEFAULT_SEND_TIME,
-    nutrients: [...DEFAULT_NUDGE_NUTRIENTS],
+    nutrients: [...ALL_NUDGE_NUTRIENTS],
     showNutrientNames: true,
   };
 }
@@ -270,7 +269,7 @@ interface NutrientCopy {
   variants: BodyVariant[];
 }
 
-/** Proposal §5 copy table (1–10) plus the five optional nutrients in the same voice.
+/** Proposal §5 copy table (1–10) plus zinc, vitamin A, vitamin E, vitamin K and choline in the same voice.
  *  The first variant of 1–10 is the table's line word for word. */
 export const NUTRIENT_COPY: Partial<Record<NutrientId, NutrientCopy>> = {
   magnesium: {
@@ -672,7 +671,7 @@ export function shouldOfferNudgeExplainer(input: {
 export const NUDGE_STORAGE_KEY = "mike:nutrient-nudges:v1";
 
 export interface PersistedNudges {
-  version: 1;
+  version: 2;
   settings: NutrientNudgeSettings;
   history: NutrientNudgeHistory;
 }
@@ -717,21 +716,25 @@ function sanitiseNote(raw: unknown): NudgeNote | null {
   };
 }
 
+// Version 1 omitted these from the default selection. Enable them once on upgrade.
+const VERSION_1_OPT_IN_NUTRIENTS: readonly NutrientId[] = ["zinc", "vitaminA", "vitaminE", "vitaminK", "choline"];
+
 export function migrateNudges(raw: unknown): PersistedNudges {
   const settings = defaultNudgeSettings();
-  const r = raw && typeof raw === "object" ? (raw as Partial<PersistedNudges>) : {};
+  const r = raw && typeof raw === "object" ? (raw as Partial<Omit<PersistedNudges, "version">> & { version?: unknown }) : {};
   const s = r.settings && typeof r.settings === "object" ? r.settings : ({} as Partial<NutrientNudgeSettings>);
   const h = r.history && typeof r.history === "object" ? r.history : ({} as Partial<NutrientNudgeHistory>);
-  const nutrients = Array.isArray(s.nutrients)
-    ? [...new Set(s.nutrients.filter((id): id is NutrientId => ALL_NUDGE_NUTRIENTS.includes(id as NutrientId)))]
-    : settings.nutrients;
+  const selected = new Set(Array.isArray(s.nutrients) ? s.nutrients : settings.nutrients);
+  if (r.version === 1) {
+    for (const id of VERSION_1_OPT_IN_NUTRIENTS) selected.add(id);
+  }
   return {
-    version: 1,
+    version: 2,
     settings: {
       enabled: s.enabled === true,
       frequency: s.frequency === "daily" || s.frequency === "weekly" ? s.frequency : "few-weekly",
       sendTime: isValidSendTime(s.sendTime) ? s.sendTime : DEFAULT_SEND_TIME,
-      nutrients,
+      nutrients: ALL_NUDGE_NUTRIENTS.filter((id) => selected.has(id)),
       showNutrientNames: s.showNutrientNames !== false,
     },
     history: {

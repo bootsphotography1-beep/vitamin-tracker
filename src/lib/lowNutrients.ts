@@ -39,8 +39,9 @@ export const LOW_AVERAGE_PCT_THRESHOLD = 65;
 /** Counted days strictly under 75% of target; today at or over 75% cancels. */
 export const LOW_DAY_PCT_THRESHOLD = 75;
 
-/** The 10 nudge nutrients that are on by default (proposal §1). */
-export const DEFAULT_NUDGE_NUTRIENTS: readonly NutrientId[] = [
+/** The 15 nutrients nudges and the Gaps sheet can name. All are regular nutrients, on by default;
+ *  a person can switch any of them off in Settings. */
+export const ALL_NUDGE_NUTRIENTS: readonly NutrientId[] = [
   "protein",
   "fiber",
   "vitaminD",
@@ -51,21 +52,11 @@ export const DEFAULT_NUDGE_NUTRIENTS: readonly NutrientId[] = [
   "folateDfe",
   "vitaminB12",
   "vitaminC",
-];
-
-/** The 5 optional nudge nutrients (off by default, the user can add them). */
-export const OPTIONAL_NUDGE_NUTRIENTS: readonly NutrientId[] = [
   "zinc",
   "vitaminA",
   "vitaminE",
   "vitaminK",
   "choline",
-];
-
-/** All 15 nutrients the nudges and the Gaps sheet can name. */
-export const ALL_NUDGE_NUTRIENTS: readonly NutrientId[] = [
-  ...DEFAULT_NUDGE_NUTRIENTS,
-  ...OPTIONAL_NUDGE_NUTRIENTS,
 ];
 
 /** Skipped unless age and sex are set (their DVs sit well above many adults' DRI). */

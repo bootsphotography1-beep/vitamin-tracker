@@ -3,11 +3,10 @@ import type { Food } from "../src/data/foodTypes";
 import type { NutrientId } from "../src/data/nutrients";
 import { addDays } from "../src/lib/dates";
 import {
-  DEFAULT_NUDGE_NUTRIENTS,
+  ALL_NUDGE_NUTRIENTS,
   evaluateSevenDayLowNutrients,
   isLoggedDay,
   loggedDaysInWindow,
-  OPTIONAL_NUDGE_NUTRIENTS,
   resolveLowNutrientTarget,
   type LowNutrientTargetsInput,
 } from "../src/lib/lowNutrients";
@@ -87,10 +86,9 @@ function lowIds(result: ReturnType<typeof evaluate>): NutrientId[] {
 }
 
 describe("nutrient lists", () => {
-  it("has 10 default and 5 optional nudge nutrients", () => {
-    expect(DEFAULT_NUDGE_NUTRIENTS).toHaveLength(10);
-    expect(OPTIONAL_NUDGE_NUTRIENTS).toHaveLength(5);
-    expect(new Set([...DEFAULT_NUDGE_NUTRIENTS, ...OPTIONAL_NUDGE_NUTRIENTS]).size).toBe(15);
+  it("includes 15 unique nudge nutrients", () => {
+    expect(ALL_NUDGE_NUTRIENTS).toHaveLength(15);
+    expect(new Set(ALL_NUDGE_NUTRIENTS).size).toBe(15);
   });
 });
 

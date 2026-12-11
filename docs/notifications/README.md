@@ -14,6 +14,8 @@ Local notifications that name a nutrient that has been low for a few days, with 
 | Deep link | `native/ios/App/App/SceneDelegate.swift`, `src/App.tsx` | `mike://gaps?note=<id>` opens the Gaps sheet over Today. The id maps to the named nutrients in local storage only. A nudge never shows as a banner while Mike is open. |
 | UI | `src/components/nudges/` | `NudgeExplainerSheet` (Figma 04), `NotificationSettings` (07, and 06 when denied) under More › Notifications, `GapsSheet` (08), and `NudgeHost`, which shows the sheets over any screen. |
 
+All 15 nutrients start selected. The on-device migration selects zinc, vitamin A, vitamin E, vitamin K and choline for existing users and preserves the selection of the other ten.
+
 Quiet hours are one setting for every Mike notification. They are the reminder schedule's `quietFrom`/`quietUntil`. Before a schedule exists they are kept in `bloom:reminders:v1` as `quietHours`, with a default of 9:30 PM to 7:00 AM.
 
 ### When the explainer shows

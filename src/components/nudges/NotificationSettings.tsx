@@ -13,7 +13,7 @@ import { useAppState } from "../../state/AppStateContext";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
-import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview, PlusIcon } from "./NudgeParts";
+import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
 
 export const SETTINGS_COPY = {
   title: "Notifications",
@@ -226,7 +226,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               >
                 <span className="nn-dot" data-tone={gapTone(id)} aria-hidden="true" />
                 {NUDGE_LABELS[id]}
-                {on ? <CheckIcon /> : <PlusIcon />}
+                <CheckIcon />
               </button>
             );
           })}

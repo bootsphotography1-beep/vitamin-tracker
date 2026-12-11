@@ -3,6 +3,7 @@ import type { Food } from "../src/data/foodTypes";
 import type { NutrientId } from "../src/data/nutrients";
 import { resolveLocalTime } from "../src/lib/localTime";
 import {
+  ALL_NUDGE_NUTRIENTS,
   evaluateSevenDayLowNutrients,
   type LowNutrientItem,
   type SevenDayLowNutrientsResult,
@@ -136,10 +137,10 @@ function localFire(result: ReturnType<typeof plan>): string {
 }
 
 describe("settings", () => {
-  it("defaults: off until turned on, a few times a week, 5:30 PM, the 10 default nutrients, names shown", () => {
+  it("defaults: off until turned on, a few times a week, 5:30 PM, all 15 nutrients on, names shown", () => {
     const s = defaultNudgeSettings();
     expect(s).toMatchObject({ enabled: false, frequency: "few-weekly", sendTime: "17:30", showNutrientNames: true });
-    expect(s.nutrients).toHaveLength(10);
+    expect(s.nutrients).toEqual(ALL_NUDGE_NUTRIENTS);
   });
 
   it("send time runs 7:00 AM to 9:00 PM in 15-minute steps", () => {
@@ -269,12 +270,9 @@ describe("planNutrientNudge: what to send", () => {
   });
 
   it("only names nutrients the person picked", () => {
-    const result = plan(lows([item("zinc", 10), item("magnesium", 30)]));
-    expect(result.note!.nutrients).toEqual(["magnesium"]); // zinc is off by default
-    const withZinc = plan(lows([item("zinc", 10), item("magnesium", 30)]), {
-      settings: { nutrients: ["magnesium", "zinc"] },
-    });
-    expect(withZinc.note!.nutrients).toEqual(["zinc"]);
+    const low = lows([item("zinc", 10), item("magnesium", 30)]);
+    expect(plan(low).note?.nutrients).toEqual(["zinc"]);
+    expect(plan(low, { settings: { nutrients: ["magnesium"] } }).note?.nutrients).toEqual(["magnesium"]);
   });
 
   it("drops a nutrient that today has already lifted to 75%", () => {
@@ -605,6 +603,30 @@ describe("explainer gating", () => {
 });
 
 describe("persistence", () => {
+  it("enables the five newly default nutrients once and preserves other choices and history", () => {
+    const versionOne = {
+      version: 1,
+      settings: { enabled: true, nutrients: ["fiber", "zinc"], frequency: "weekly", sendTime: "18:15", showNutrientNames: false },
+      history: history([{ date: "2026-12-08", nutrients: ["zinc"] }]),
+    };
+    const upgraded = migrateNudges(versionOne);
+    expect(upgraded.version).toBe(2);
+    expect(upgraded.settings).toEqual({
+      ...versionOne.settings,
+      nutrients: ["fiber", "zinc", "vitaminA", "vitaminE", "vitaminK", "choline"],
+    });
+    expect(upgraded.history).toEqual(versionOne.history);
+    upgraded.settings.nutrients = ["fiber"];
+    expect(migrateNudges(upgraded).settings.nutrients).toEqual(["fiber"]);
+    expect(migrateNudges({ ...upgraded, settings: { nutrients: [] } }).settings.nutrients).toEqual([]);
+  });
+
+  it.each(["zinc", "vitaminA", "vitaminE", "vitaminK", "choline"] as const)("plans the existing copy for %s by default", (id) => {
+    const result = plan(lows([item(id, 40)]));
+    expect(result.note?.nutrients).toEqual([id]);
+    expect(result.request?.title).toBe(NUTRIENT_COPY[id]?.title);
+  });
+
   it("fails closed to safe defaults and keeps only known values", () => {
     const state = migrateNudges({
       settings: { enabled: true, frequency: "hourly", sendTime: "03:00", nutrients: ["fiber", "sodium", "fiber"], showNutrientNames: false },

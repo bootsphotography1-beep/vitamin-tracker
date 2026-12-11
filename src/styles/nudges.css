@@ -179,6 +179,7 @@
 .nn-chip[aria-pressed="true"] { border: 1.5px solid var(--v7-ink); padding: 0 14.5px; color: var(--v7-ink); background: var(--v7-pill); }
 .nn-chip svg { width: 14px; height: 14px; margin-left: 3px; }
 .nn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.nn-chip[aria-pressed="false"] svg { visibility: hidden; }
 .nn-chip[aria-pressed="false"] .nn-dot { opacity: 0.55; }
 
 .nn-time-select {

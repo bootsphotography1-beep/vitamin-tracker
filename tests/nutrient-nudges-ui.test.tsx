@@ -116,7 +116,7 @@ function Probe({ onReady }: { onReady: (api: ReturnType<typeof useNutrientNudges
 }
 
 describe("Notifications settings (07)", () => {
-  it("shows every section with the Figma copy and the 10 default nutrients picked", async () => {
+  it("shows every section with the Figma copy and all 15 nutrients picked in one group", async () => {
     const host = mount(withProviders(createElement(NotificationSettings, { onBack: () => undefined })));
     await settle();
     const text = host.textContent ?? "";
@@ -128,8 +128,10 @@ describe("Notifications settings (07)", () => {
     ]) expect(text).toContain(line);
     const chips = host.querySelectorAll('[data-testid^="nudge-chip-"]');
     expect(chips).toHaveLength(15);
-    expect(host.querySelectorAll('[data-testid^="nudge-chip-"][aria-pressed="true"]')).toHaveLength(10);
-    expect(host.querySelector('[data-testid="nudge-chip-zinc"]')!.getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelectorAll('[data-testid^="nudge-chip-"][aria-pressed="true"]')).toHaveLength(15);
+    const group = host.querySelector('[role="group"][aria-label="Nutrients"]')!;
+    expect(group.querySelectorAll('[data-testid^="nudge-chip-"]')).toHaveLength(15);
+    expect(text).not.toMatch(/optional/i);
     // Without age and sex, the iron, calcium and potassium note shows.
     expect(text).toContain(SETTINGS_COPY.ageSexFoot);
     expect(host.querySelector('[data-testid="nudge-denied"]')).toBeNull();
@@ -180,7 +182,7 @@ describe("Notifications settings (07)", () => {
     click(host.querySelector('[data-testid="nudge-show-names"]'));
     await settle();
     const stored = JSON.parse(window.localStorage.getItem(NUDGE_STORAGE_KEY)!);
-    expect(stored.settings.nutrients).toContain("zinc");
+    expect(stored.settings.nutrients).not.toContain("zinc");
     expect(stored.settings.nutrients).not.toContain("protein");
     expect(stored.settings.frequency).toBe("daily");
     expect(stored.settings.showNutrientNames).toBe(false);
