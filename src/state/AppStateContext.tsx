@@ -216,6 +216,8 @@ export interface AppState {
 export interface ToastState {
   kind: "success" | "error" | "info";
   message: string;
+  /** The recipe log's Undo is available inside the Mike chat overlay. */
+  chatOnly?: boolean;
   /** The rows an add created. Undo removes exactly these. */
   undoIds?: string[];
   /** A removed entry snapshot, so Undo can restore it. */
@@ -302,7 +304,14 @@ export type Action =
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
   | { type: "moveEntry"; entryId: string; date: string; from: MealSlot; meal: MealSlot }
-  | { type: "saveEntries"; entries: DiaryEntry[]; /** The person logged this from a log screen: return to Today and land on the new rows. */ land?: boolean }
+  | {
+      type: "saveEntries";
+      entries: DiaryEntry[];
+      /** Return to Today and land on the new rows. */
+      land?: boolean;
+      /** Recipe log confirmation and Undo within the Mike chat overlay. */
+      chatConfirmation?: string;
+    }
   | { type: "removeEntry"; entryId: string }
   | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
   | { type: "dayCompletionFailed"; date: string; message: string }
@@ -1023,7 +1032,9 @@ function reduceCore(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
-        toast: null,
+        toast: action.chatConfirmation && state.mikeChatOpen && !action.land && created.length > 0
+          ? { kind: "success", message: action.chatConfirmation, undoIds: created, chatOnly: true }
+          : null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1313,11 +1324,11 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "closeQuickLog":
       return { ...state, quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION } };
     case "openMikeChat":
-      return { ...state, mikeChatOpen: true, mikeChatPrompt: action.prompt ?? null };
+      return { ...state, mikeChatOpen: true, mikeChatPrompt: action.prompt ?? null, toast: state.toast?.chatOnly ? null : state.toast };
     case "consumeMikeChatPrompt":
       return state.mikeChatPrompt ? { ...state, mikeChatPrompt: null } : state;
     case "closeMikeChat":
-      return { ...state, mikeChatOpen: false };
+      return { ...state, mikeChatOpen: false, toast: state.toast?.chatOnly ? null : state.toast };
     case "setQuickLogDate": {
       if (state.quickLog.date === action.date) return state;
       // The explicit batch survives a date change (it is never replaced with
