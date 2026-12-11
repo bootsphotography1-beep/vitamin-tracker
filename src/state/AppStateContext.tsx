@@ -27,6 +27,7 @@ import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appl
 import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
+import { enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
 
 export type View =
   | "diary"
@@ -1136,7 +1137,9 @@ function reduceCore(state: AppState, action: Action): AppState {
         search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
         toast: { kind: "success", message: "Saved to My foods" },
       });
-      return next.storageError ? failedWrite(state, next.storageError) : next;
+      if (next.storageError) return failedWrite(state, next.storageError);
+      enqueueCustomFoodVerification(action.food, { barcodeToggle: state.customDraft?.submitToDb });
+      return next;
     }
     case "updateCustomFood": {
       const exists = state.customFoods.some((c) => c.id === action.food.id);
@@ -1152,7 +1155,9 @@ function reduceCore(state: AppState, action: Action): AppState {
         diary,
         toast: { kind: "info", message: "Saved changes" },
       });
-      return next.storageError ? failedWrite(state, next.storageError) : next;
+      if (next.storageError) return failedWrite(state, next.storageError);
+      enqueueCustomFoodVerification(action.food);
+      return next;
     }
     case "saveQuickMacroEntry": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
