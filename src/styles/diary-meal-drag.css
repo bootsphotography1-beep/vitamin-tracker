@@ -1,0 +1,293 @@
+/* Today diary, v7 run 22. Keep the same card metrics for the lifted copy. */
+:root:root[data-surface="today-v7"] .mike-today {
+  --diary-row-gap: 8px;
+  --diary-drag-ink: var(--v7-ink, var(--mike-ink));
+  --diary-drag-solid: color-mix(in srgb, var(--diary-drag-ink) 15%, var(--v7-bg));
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals {
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.diary-meals[data-diary-drag] {
+  overflow-anchor: none;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals .mike-meal--empty {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-head {
+  min-height: 42px;
+  gap: 10px;
+  padding-inline: 2px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead {
+  min-height: 42px;
+  gap: 8px;
+  margin-inline-end: 12px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals :is(.mike-meal-add, .mike-meal-more) {
+  min-width: 32px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(58px, 21vw, 84px);
+  gap: 3px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-title {
+  color: var(--mike-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-rows {
+  padding-top: 3px;
+  overflow: visible;
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-swipe-motion-inner {
+  padding-bottom: var(--diary-row-gap);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-swipe-fg {
+  display: grid;
+  align-content: center;
+  min-height: 78px;
+  padding: 8px 14px 8px 13px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-row {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  gap: 12px;
+}
+
+:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) :is(.mike-food-micros, .mike-macro-val) {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-macro-key {
+  width: 8px;
+  height: 8px;
+}
+
+@media (min-width: 375px) {
+  :root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-measures {
+    margin-inline-end: 8px;
+  }
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-subtotal {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  line-height: 18px;
+  font-size: 14px;
+}
+
+.mike-meal-subtotal > span { display: block; }
+
+.diary-subtotal-outgoing {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Slot and zone fills are separate layers, so highlighting doesn't change
+   the measured area or push its hit target away from the pointer. */
+.diary-meals [data-diary-meal] { position: relative; isolation: isolate; }
+
+.diary-meals [data-drop-zone]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -4px -8px;
+  border-radius: 30px;
+  border: 1.5px dashed color-mix(in srgb, var(--diary-drag-ink) 16%, transparent);
+  pointer-events: none;
+}
+
+.diary-meals [data-drop-zone="available"].mike-meal--empty::before { display: none; }
+
+.diary-meals [data-drop-zone="target"]::before {
+  border: 2px solid color-mix(in srgb, var(--diary-drag-ink) 60%, transparent);
+  background: color-mix(in srgb, var(--diary-drag-ink) 7%, transparent);
+}
+
+:root:root[data-surface="today-v7"] .mike-today .diary-meals [data-drop-zone="target"] .mike-meal-subtotal {
+  color: var(--diary-drag-ink);
+  font-weight: 650;
+}
+
+.diary-meals [data-entry-id] { position: relative; }
+
+.diary-meals [data-drag-origin="closed"] { display: none; }
+
+.diary-meals [data-drag-origin="slot"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 var(--diary-row-gap);
+  box-sizing: border-box;
+  border: 1.5px dashed color-mix(in srgb, var(--diary-drag-ink) 30%, transparent);
+  border-radius: 26px;
+}
+
+.diary-meals [data-drag-origin="slot"] > * { visibility: hidden; }
+
+.diary-meals [data-drag-origin="reduced"] .mike-food-swipe-fg {
+  outline: 1.5px solid color-mix(in srgb, var(--diary-drag-ink) 60%, transparent);
+  outline-offset: -2px;
+}
+
+.diary-drop-gap,
+.diary-drop-empty {
+  box-sizing: border-box;
+  border-radius: 26px;
+  border: 1.5px dashed color-mix(in srgb, var(--diary-drag-ink) 50%, transparent);
+  pointer-events: none;
+  margin-bottom: var(--diary-row-gap);
+  animation: diary-drop-hint-in 180ms ease-out both;
+}
+
+.diary-drop-empty {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  margin-top: 3px;
+  border-color: color-mix(in srgb, var(--diary-drag-ink) 28%, transparent);
+  color: var(--v7-ink-3);
+  font-size: 13px;
+  animation-duration: 220ms;
+}
+
+[data-drop-zone="target"] > .diary-drop-empty {
+  border-color: color-mix(in srgb, var(--diary-drag-ink) 50%, transparent);
+}
+
+@keyframes diary-drop-hint-in { from { opacity: 0; } to { opacity: 1; } }
+
+.diary-drag-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.diary-drag-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .diary-drag-layer .mike-food-swipe-fg.diary-drag-card {
+  background: var(--diary-drag-solid);
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.diary-drag-card::before,
+.diary-drag-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+
+.diary-drag-card::before {
+  border: 1.5px solid color-mix(in srgb, var(--diary-drag-ink) 30%, transparent);
+  box-shadow: 0 20px 40px rgb(0 0 0 / 55%), 0 4px 10px rgb(0 0 0 / 45%);
+}
+
+.diary-drag-card::after {
+  box-shadow: 0 26px 52px rgb(0 0 0 / 70%);
+  opacity: 0;
+}
+
+.diary-drag-card.is-following::after { opacity: 1; }
+.diary-drag-card.is-settling::before,
+.diary-drag-card.is-settling::after { opacity: 0; }
+
+.diary-meals [data-drag-landed]::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 var(--diary-row-gap);
+  box-sizing: border-box;
+  pointer-events: none;
+  border-radius: 26px;
+  border: 2px solid color-mix(in srgb, var(--diary-drag-ink) 85%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--diary-drag-ink) 28%, transparent);
+  animation: diary-landed 1600ms linear both;
+}
+
+.diary-meals [data-drag-landed] .mike-food-swipe-fg::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--diary-drag-solid);
+  pointer-events: none;
+  animation: diary-landed 1600ms linear both;
+}
+
+@keyframes diary-landed { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* These are real buttons referenced by aria-actions. Keep each reachable
+   on engines that expose the buttons but lack the Actions rotor mapping. */
+.diary-move-actions {
+  position: absolute;
+  inset: auto 0 8px;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.diary-move-actions button:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.diary-move-actions button:focus-visible {
+  pointer-events: auto;
+  color: var(--mike-ink);
+  background: var(--mike-surface);
+  padding: 7px 12px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diary-drop-gap, .diary-drop-empty { animation-duration: 120ms; }
+}

@@ -312,6 +312,7 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
+  | { type: "moveEntry"; entryId: string; date: string; from: MealSlot; meal: MealSlot }
   | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string; /** The person logged this from a log screen: return to Today and land on the new rows. */ land?: boolean }
   | { type: "removeEntry"; entryId: string }
   | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
@@ -995,6 +996,26 @@ function reduceCore(state: AppState, action: Action): AppState {
         // feedback. An edit of a logged row shows no toast either: the row and
         // the totals changing are the confirmation ("Changes saved." is gone).
         toast: null,
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "moveEntry": {
+      if (action.from === action.meal) return state;
+      const entry = state.diary.find((row) => row.id === action.entryId);
+      if (!entry || entry.date !== action.date || entry.meal !== action.from) return state;
+
+      // A drag can outlive a sync update or an edit in another tab. Rebase
+      // the meal-only change onto the latest row, and never revive a deletion.
+      const snapshot = readSnapshot();
+      const disk = snapshot && state.diskRev !== undefined && snapshot.stamp !== state.diskRev
+        ? sanitizePersistedState(snapshot.raw)
+        : null;
+      const latest = disk ? disk.diary.find((row) => row.id === entry.id) : entry;
+      if (!latest || latest.date !== action.date || latest.meal !== action.from) return state;
+      const moved = { ...latest, meal: action.meal };
+      const next = withSave(state, {
+        diary: sortedDiary(state.diary.map((row) => row === entry ? moved : row)),
+        restoredEntryIds: undefined,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
