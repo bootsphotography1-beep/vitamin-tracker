@@ -204,6 +204,56 @@ Deno.test("idempotent replay returns stored status without calling providers", a
   assertEquals(fetchCalls, 1);
 });
 
+Deno.test("typed food with shareOptOut is rejected with 422 share_opt_out", async () => {
+  const { db } = makeFakeDb();
+  const typedBody = {
+    clientEntryId: "typed-1",
+    shareOptOut: true,
+    submitted: {
+      name: "Homemade Oats",
+      servingGrams: 50,
+      servingLabel: "1 bowl",
+      perServing: { energy: 190, protein: 6, carbohydrates: 34, totalFat: 3 },
+    },
+  };
+  const response = await handleVerifyCustomFood(makeRequest(typedBody), {
+    env: { USDA_API_KEY: "test-key" },
+    db,
+    lookupUser: async () => "user-1",
+    log: () => {},
+  });
+  assertEquals(response.status, 422);
+  assertEquals(await response.json(), { status: "not_eligible", reason: "share_opt_out" });
+});
+
+Deno.test("barcode food ignores shareOptOut by default, but honors it when FOOD_VERIFY_BARCODE_REQUIRES_CONSENT=true", async () => {
+  const { db } = makeFakeDb();
+  const barcodeOptOut = { ...VALID_BODY, shareOptOut: true };
+
+  const allowed = await handleVerifyCustomFood(makeRequest(barcodeOptOut), {
+    env: { USDA_API_KEY: "test-key", FOOD_VERIFY_PROVIDERS: "usda" },
+    db,
+    lookupUser: async () => "user-1",
+    catalogIds: new Set(),
+    log: () => {},
+    providerOptions: {
+      cache: new Map(),
+      sleep: async () => {},
+      fetchImpl: async () => new Response(JSON.stringify(USDA_MATCH_RESPONSE), { status: 200 }),
+    },
+  });
+  assertEquals(allowed.status, 200);
+
+  const rejected = await handleVerifyCustomFood(makeRequest(barcodeOptOut), {
+    env: { USDA_API_KEY: "test-key", FOOD_VERIFY_BARCODE_REQUIRES_CONSENT: "true" },
+    db,
+    lookupUser: async () => "user-1",
+    log: () => {},
+  });
+  assertEquals(rejected.status, 422);
+  assertEquals(await rejected.json(), { status: "not_eligible", reason: "share_opt_out" });
+});
+
 Deno.test("provider list usda-only never calls Open Food Facts", async () => {
   const { db } = makeFakeDb({ providers: ["usda", "off"] });
   const urls: string[] = [];

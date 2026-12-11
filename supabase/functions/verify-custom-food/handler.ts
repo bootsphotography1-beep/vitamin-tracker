@@ -1,5 +1,6 @@
 import { CATALOG_SOURCE_IDS } from "../_shared/food-verify/catalog-ids.ts";
 import { decide, toSharedFood } from "../_shared/food-verify/decide.ts";
+import { isEligible } from "../_shared/food-verify/eligibility.ts";
 import {
   fetchCandidates,
   parseProviderList,
@@ -86,7 +87,7 @@ function extractBearer(request: Request): string | null {
   return match ? match[1].trim() : null;
 }
 
-function parseBody(raw: unknown): { clientEntryId: string; submitted: SubmittedFood; quickMacro: boolean } | null {
+function parseBody(raw: unknown): { clientEntryId: string; submitted: SubmittedFood; quickMacro: boolean; shareOptOut: boolean } | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   const clientEntryId = typeof obj.clientEntryId === "string" ? obj.clientEntryId.trim() : "";
@@ -101,6 +102,7 @@ function parseBody(raw: unknown): { clientEntryId: string; submitted: SubmittedF
   if (!name || !Number.isFinite(servingGrams) || servingGrams <= 0 || !servingLabel || !perServing) return null;
 
   const quickMacro = obj.quickMacro === true || sub.quickMacro === true;
+  const shareOptOut = obj.shareOptOut === true || sub.shareOptOut === true;
   const submitted: SubmittedFood = {
     name,
     ...(typeof sub.brand === "string" && sub.brand.trim() ? { brand: sub.brand.trim() } : {}),
@@ -110,7 +112,7 @@ function parseBody(raw: unknown): { clientEntryId: string; submitted: SubmittedF
     perServing,
     ...(quickMacro ? { quickMacro: true } : {}),
   };
-  return { clientEntryId, submitted, quickMacro };
+  return { clientEntryId, submitted, quickMacro, shareOptOut };
 }
 
 function computeNextLocalOnlyCheck(now: Date, attempts: number): string | null {
@@ -150,6 +152,20 @@ export async function handleVerifyCustomFood(request: Request, deps: VerifyHandl
   if (parsed.quickMacro) {
     log({ event: "verify_custom_food", status: "not_eligible", reason: "not_eligible" });
     return jsonResponse({ status: "not_eligible", reason: "not_eligible" }, 422, headers);
+  }
+
+  const barcodeFoodsRequireConsent = deps.env.FOOD_VERIFY_BARCODE_REQUIRES_CONSENT?.trim().toLowerCase() === "true";
+  if (
+    !isEligible({
+      quickMacro: parsed.quickMacro,
+      signedIn: true,
+      gtinUpc: parsed.submitted.gtinUpc,
+      shareOptOut: parsed.shareOptOut,
+      barcodeFoodsRequireConsent,
+    })
+  ) {
+    log({ event: "verify_custom_food", status: "not_eligible", reason: "share_opt_out" });
+    return jsonResponse({ status: "not_eligible", reason: "share_opt_out" }, 422, headers);
   }
 
   const snapshotHash = stableHash(JSON.stringify(parsed.submitted));

@@ -1138,7 +1138,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         toast: { kind: "success", message: "Saved to My foods" },
       });
       if (next.storageError) return failedWrite(state, next.storageError);
-      enqueueCustomFoodVerification(action.food, { barcodeToggle: state.customDraft?.submitToDb });
+      enqueueCustomFoodVerification(action.food);
       return next;
     }
     case "updateCustomFood": {

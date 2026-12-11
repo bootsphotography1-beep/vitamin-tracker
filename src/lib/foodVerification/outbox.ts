@@ -1,9 +1,9 @@
+import { isEligible } from "../../../supabase/functions/_shared/food-verify/eligibility.ts";
 import type { CustomFood } from "../storage";
 import { readStoredSession, readSupabaseConfig, type AuthSession, type SupabaseConfig } from "../supabaseAuth";
 import {
   FOOD_VERIFY_STORAGE_KEY,
-  hasVerificationConsent,
-  type FoodVerifyConsentSource,
+  readBarcodeFoodsRequireConsent,
 } from "./config";
 
 export type VerificationStatus =
@@ -16,6 +16,7 @@ export type VerificationStatus =
 
 export interface VerificationPayload {
   clientEntryId: string;
+  shareOptOut?: boolean;
   submitted: {
     name: string;
     brand?: string;
@@ -53,8 +54,7 @@ export interface FlushOptions {
 }
 
 export interface EnqueueOptions {
-  barcodeToggle?: boolean;
-  consentSource?: FoodVerifyConsentSource;
+  barcodeFoodsRequireConsent?: boolean;
   storage?: Storage | null;
   autoFlush?: boolean;
   flushOptions?: FlushOptions;
@@ -109,6 +109,7 @@ export function buildVerificationPayload(food: CustomFood): VerificationPayload 
   }
   return {
     clientEntryId: food.id,
+    ...(food.shareOptOut === true ? { shareOptOut: true } : {}),
     submitted: {
       name: food.name,
       ...(food.brand ? { brand: food.brand } : {}),
@@ -126,15 +127,15 @@ export function enqueueCustomFoodVerification(
 ): VerificationStatus {
   const storage = options?.storage !== undefined ? options.storage : defaultStorage();
   const now = (options?.now ?? Date.now)();
+  const barcodeFoodsRequireConsent = readBarcodeFoodsRequireConsent(options?.barcodeFoodsRequireConsent);
 
-  if (food.quickMacro === true) {
-    return "not_eligible";
-  }
   if (
-    !hasVerificationConsent({
-      barcodeToggle: options?.barcodeToggle,
-      consentSource: options?.consentSource,
-      storage,
+    !isEligible({
+      quickMacro: food.quickMacro,
+      signedIn: true,
+      gtinUpc: food.gtinUpc,
+      shareOptOut: food.shareOptOut,
+      barcodeFoodsRequireConsent,
     })
   ) {
     return "not_eligible";

@@ -30,12 +30,12 @@ Server dedupe checks source ID, GTIN, existing verified barcode foods, and a gen
 
 ## User interface
 
-No UI is included before Figma approval. Planned later: status, shared-food mark, consent explanation, and attribution. The current barcode-sharing toggle is the default consent source, confirmed by Fin Dec 11, 2026.
+No UI is included before Figma approval. Planned later: status, shared-food mark, consent explanation, per-food share opt-out control on typed custom-food creation, and attribution.
 
 ## Config switches
 
 - **Switch A — providers:** `FOOD_VERIFY_PROVIDERS` is a comma-separated server environment value. The default is `usda,off`; the edge function intersects it with `food_verification_settings.providers`. Set it to `usda` to disable OFF. Default provider order and OFF attribution were confirmed by Fin, Dec 11 2026.
-- **Switch B — consent:** `VITE_FOOD_VERIFY_CONSENT_SOURCE` accepts `barcode_toggle` or `separate_opt_in`; default is `barcode_toggle`, confirmed by Fin, Dec 11 2026. `barcode_toggle` reuses the existing custom-food `submitToDb` value; if absent, it follows the existing behavior and treats it as enabled (`submitToDb !== false`). `separate_opt_in` uses the persisted `foodVerificationOptIn` preference, default false; it remains off until opt-in UI ships.
+- **Consent & Switch B — barcode consent flag:** (Fin, Dec 11 2026 4:50 PM; per-food opt-out likely, pending final confirmation.) Barcode custom foods (valid `gtinUpc`) are always eligible and ignore opt-out by default. Typed custom foods (no barcode) are eligible by default and skipped when `CustomFood.shareOptOut === true` (persisted locally; no UI yet). Both client (`VITE_FOOD_VERIFY_BARCODE_REQUIRES_CONSENT=true`) and server (`FOOD_VERIFY_BARCODE_REQUIRES_CONSENT=true`) support `barcodeFoodsRequireConsent` (default `false`); when `true`, barcode foods also honor `shareOptOut`. `quickMacro` entries are never eligible.
 
 ## Local implementation boundary
 

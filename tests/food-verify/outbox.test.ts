@@ -1,11 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import {
-  FOOD_VERIFY_STORAGE_KEY,
-  hasVerificationConsent,
-  writeSeparateOptIn,
-} from "../../src/lib/foodVerification/config";
+import { FOOD_VERIFY_STORAGE_KEY } from "../../src/lib/foodVerification/config";
 import {
   buildVerificationPayload,
   dropDeletedCustomFood,
@@ -110,14 +106,32 @@ describe("food verification outbox", () => {
     expect(getVerificationStatus(SAMPLE_FOOD.id, storage)?.status).toBe("verified");
   });
 
-  it("supports both consent switch modes (barcode_toggle and separate_opt_in)", () => {
+  it("enforces per-food shareOptOut and barcodeFoodsRequireConsent flag", () => {
     const storage = createMemoryStorage();
-    expect(hasVerificationConsent({ consentSource: "barcode_toggle", barcodeToggle: undefined, storage })).toBe(true);
-    expect(hasVerificationConsent({ consentSource: "barcode_toggle", barcodeToggle: false, storage })).toBe(false);
+    const typedFood: CustomFood = { ...SAMPLE_FOOD, id: "typed-1", gtinUpc: undefined };
 
-    expect(hasVerificationConsent({ consentSource: "separate_opt_in", storage })).toBe(false);
-    writeSeparateOptIn(true, storage);
-    expect(hasVerificationConsent({ consentSource: "separate_opt_in", storage })).toBe(true);
+    // Typed food default (no opt-out) -> enqueued
+    expect(enqueueCustomFoodVerification(typedFood, { storage, autoFlush: false })).toBe("pending");
+
+    // Typed food with shareOptOut=true -> not enqueued
+    expect(
+      enqueueCustomFoodVerification({ ...typedFood, id: "typed-optout", shareOptOut: true }, { storage, autoFlush: false }),
+    ).toBe("not_eligible");
+    expect(getVerificationStatus("typed-optout", storage)).toBeNull();
+
+    // Barcode food with shareOptOut=true -> still enqueued by default
+    expect(
+      enqueueCustomFoodVerification({ ...SAMPLE_FOOD, id: "barcode-optout", shareOptOut: true }, { storage, autoFlush: false }),
+    ).toBe("pending");
+
+    // When barcodeFoodsRequireConsent=true, barcode food honors shareOptOut
+    expect(
+      enqueueCustomFoodVerification(
+        { ...SAMPLE_FOOD, id: "barcode-optout-flag", shareOptOut: true },
+        { storage, autoFlush: false, barcodeFoodsRequireConsent: true },
+      ),
+    ).toBe("not_eligible");
+    expect(getVerificationStatus("barcode-optout-flag", storage)).toBeNull();
   });
 
   it("never throws when network fails during enqueue/flush and stores under its own key", async () => {

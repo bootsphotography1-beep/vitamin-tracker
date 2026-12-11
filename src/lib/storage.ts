@@ -32,6 +32,8 @@ export interface CustomFood {
   servingLabel: string;
   /** True for fast macro-only quick logs so Search & My foods don't clutter. */
   quickMacro?: boolean;
+  /** Per-food opt-out from shared custom-food verification (typed foods; default false/absent). */
+  shareOptOut?: boolean;
   /** Amounts PER SERVING as entered (null = left blank = unknown). */
   perServing: {
     energy?: number | null;
