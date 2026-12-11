@@ -7,7 +7,6 @@ import {
   COLD_START_FADE_MS,
   COLD_START_HARD_CAP_MS,
   COLD_START_HEAD_TURN_MS,
-  COLD_START_MAX_WAIT_MS,
   COLD_START_MIN_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
@@ -80,7 +79,6 @@ describe("cold-start splash", () => {
     expect(COLD_START_MIN_MS).toBe(600);
     expect(COLD_START_FADE_MS).toBe(200);
     expect(COLD_START_EARLY_HOLD_MS).toBe(160);
-    expect(COLD_START_MAX_WAIT_MS).toBe(1200);
     expect(COLD_START_HARD_CAP_MS).toBe(2500);
     expect(COLD_START_SKIP_FADE_MS).toBe(160);
     expect(COLD_START_REDUCED_FADE_MS).toBe(200);
@@ -119,10 +117,10 @@ describe("cold-start splash", () => {
 
   it("holds while not ready (never opening onto a blank canvas), then crossfades at the 2.5 s hard cap", () => {
     render(false);
-    advance(COLD_START_MAX_WAIT_MS + 200);
-    // Today has not painted, so the splash keeps holding past 1.2 s.
+    advance(1400);
+    // Today is not ready, so the splash idles on its hold past 1.2 s.
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
-    advance(COLD_START_HARD_CAP_MS - (COLD_START_MAX_WAIT_MS + 200) - 1);
+    advance(COLD_START_HARD_CAP_MS - 1400 - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splash()?.getAttribute("data-phase")).toBe("fading");

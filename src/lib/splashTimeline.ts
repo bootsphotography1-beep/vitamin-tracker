@@ -24,20 +24,28 @@ export const NATIVE_VEIL_DISSOLVE_MS = 240;
  */
 export const COLD_START_VISIBLE_LATENCY_MS = 60;
 /**
- * Quiet gate, only for an opening that was held up waiting for the app (ready later than the hold): it starts when the main
- * thread has had `COLD_START_QUIET_FRAMES` consecutive frames of at most `COLD_START_QUIET_FRAME_MS`, waited for at most
- * `COLD_START_QUIET_MAX_EXTRA_MS`. An app that is ready by the hold's end opens on the exact time, with no gate.
+ * The hole animations' start time is this far after the animation frame that starts them: that frame reaches the screen about
+ * two refreshes later (measured on the simulator: the first presented frame of an animation started on the callback is
+ * already 40 ms in), and the hole must be at 0 in the first frame it is shown.
  */
-export const COLD_START_QUIET_FRAME_MS = 24;
-export const COLD_START_QUIET_FRAMES = 3;
-export const COLD_START_QUIET_MAX_EXTRA_MS = 300;
+export const COLD_START_IRIS_PRESENT_LATENCY_MS = 40;
+/** The pinned iris is started this much before its beat (one animation frame to start the hole, one more for the phase label). */
+export const COLD_START_IRIS_PREP_MS = 32;
+/**
+ * Idle gate before the iris starts. The iris must not start while Today is still loading: the main thread has to have had
+ * `COLD_START_QUIET_FRAMES` consecutive frames of at most `COLD_START_QUIET_FRAME_MS`. The check runs from
+ * `COLD_START_QUIET_LEAD_MS` before the hold ends, so an app that is quiet by then opens on the exact hold end with no delay;
+ * a busy one waits, at most `COLD_START_QUIET_MAX_EXTRA_MS` past the hold end.
+ */
+export const COLD_START_QUIET_FRAME_MS = 26;
+export const COLD_START_QUIET_FRAMES = 4;
+export const COLD_START_QUIET_LEAD_MS = 110;
+export const COLD_START_QUIET_MAX_EXTRA_MS = 400;
 /** Shortest hold when the app is already ready before 300 ms from reveal. */
 export const COLD_START_EARLY_HOLD_MS = 160;
 /** App ready strictly before this mark shortens the hold to max(ready, 160 ms). */
 export const COLD_START_EARLY_READY_THRESHOLD_MS = 300;
-/** Maximum wait from reveal when Today has painted its loading/empty state. */
-export const COLD_START_MAX_WAIT_MS = 1200;
-/** Hard cap from reveal when Today has not painted at all; then plain crossfade. */
+/** Hard cap from reveal when Today is still not ready (the splash idles on its hold until then); then plain crossfade. */
 export const COLD_START_HARD_CAP_MS = 2500;
 /** Tap anywhere after reveal jumps to a 160 ms opacity crossfade to Today. */
 export const COLD_START_SKIP_FADE_MS = 160;

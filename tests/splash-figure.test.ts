@@ -7,7 +7,7 @@ import {
   BUDDY_SPLASH_SPECS,
   COLD_START_EARLY_HOLD_MS,
   COLD_START_HARD_CAP_MS,
-  COLD_START_MAX_WAIT_MS,
+  COLD_START_IRIS_PRESENT_LATENCY_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
   COLD_START_SKIP_FADE_MS,
@@ -30,6 +30,7 @@ import {
   ColdStartSplash,
   LAUNCH_REVEAL_EVENT,
   resetColdStartSplashForTest,
+  setColdStartQuietGateForTest,
   shouldShowColdStartSplash,
   type ColdStartSplashProps,
 } from "../src/components/ColdStartSplash";
@@ -464,43 +465,110 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
   });
 
-  it("the opening starts on the hold's exact end even when the main thread is busy (there is no gate: the iris is compositor-driven)", () => {
-    seedBuddy("cap");
-    mountTodayPerch();
-    // Frame callbacks never arrive: a gate waiting on frames would never open.
-    vi.stubGlobal("requestAnimationFrame", () => 0);
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    renderSplash({ ready: true });
-    advance(220 + L - 1);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    advance(1);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
-  });
-
-  it("an opening held up waiting for the app starts on the first calm frames (at most 300 ms later); the app being ready in time never waits", () => {
-    seedBuddy("cap");
-    mountTodayPerch();
+  /** Drives timers and animation frames together: every step advances the clock by `dt` and runs one frame. */
+  function frameDriver() {
+    setColdStartQuietGateForTest(true);
     let now = 5000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
     vi.stubGlobal("cancelAnimationFrame", () => {});
-    const frame = (dt: number) => {
-      now += dt;
-      const cb = frames.shift();
-      act(() => cb?.(now));
+    return (dt: number, steps = 1) => {
+      for (let i = 0; i < steps; i += 1) {
+        now += dt;
+        advance(dt);
+        const cb = frames.shift();
+        act(() => cb?.(now));
+      }
     };
-    renderSplash({ ready: false });
-    advance(600); // the app is late: the hold (280 ms) is over, Today is still mounting
+  }
+
+  it("idle gate: the iris starts on its exact beat when the main thread is calm by then (the hold and squash are never delayed)", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    const step = frameDriver();
     renderSplash({ ready: true });
-    advance(L + 1); // the visible-swap latency after the app became ready
-    frame(100); // busy: not calm
-    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    frame(16);
-    frame(16);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    frame(16); // third calm frame
+    step(16, 18); // 288 ms: the hold (220 + 60) is over
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+    step(16, 6); // 384 ms: the iris beat is 400 ms
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+    step(16, 2);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
+  });
+
+  it("idle gate: a busy main thread at the iris beat (Today still loading) holds the iris until the first calm frames, at most 400 ms", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    const step = frameDriver();
+    renderSplash({ ready: true });
+    step(100, 7); // 700 ms of 100 ms frames: the iris beat (400 ms) is past
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+    step(16, 3);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash"); // three calm frames of four
+    step(16, 1);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
+  });
+
+  it("idle gate: never waits longer than 400 ms past the iris beat, however busy the main thread is", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    const step = frameDriver();
+    renderSplash({ ready: true });
+    step(100, 14); // 1400 ms of busy frames
+    expect(splashEl()?.getAttribute("data-phase")).not.toBe("squash");
+  });
+
+  it("pinned iris: the iris animations are created paused at 0, started on an animation frame with that frame's time as their start time, and the ring/wordmark/buddy exits begin one frame later", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    const made: Array<{ el: Element; kf: unknown; opts: Record<string, unknown>; a: Record<string, unknown> }> = [];
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (this: Element, kf: unknown, opts: Record<string, unknown>) {
+      const a: Record<string, unknown> = {
+        currentTime: null,
+        startTime: null,
+        pause: vi.fn(),
+        play: vi.fn(),
+        cancel: vi.fn(),
+        finished: new Promise(() => {}),
+      };
+      made.push({ el: this, kf, opts, a });
+      return a;
+    };
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    let clock = 12345;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    try {
+      renderSplash({ ready: true });
+      expect(splashEl()?.getAttribute("data-iris-engine")).toBe("waapi");
+      advance(220 + L + 120); // hold + squash: the iris beat
+      expect(made).toHaveLength(6); // four veil panels and the hole bitmap in both colours
+      for (const m of made) {
+        expect(m.opts.fill).toBe("both");
+        expect(m.opts.duration).toBe(360);
+        expect(m.a.pause).toHaveBeenCalled();
+        expect(m.a.currentTime).toBe(0);
+        expect(m.a.play).not.toHaveBeenCalled();
+      }
+      expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+      expect(host.querySelector('[data-testid="cold-start-backdrop"]')?.className).not.toContain("is-iris-active");
+      act(() => frames.shift()?.(clock)); // the frame that carries the animations
+      for (const m of made) {
+        expect(m.a.play).toHaveBeenCalledTimes(1);
+        expect(m.a.startTime).toBe(12345 + COLD_START_IRIS_PRESENT_LATENCY_MS); // the frame's time plus the pipeline latency
+      }
+      expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+      clock += 90; // the next frame is 90 ms late (a long commit): the hole's clock loses the stall, so it is still at 0 when first shown
+      act(() => frames.shift()?.(clock)); // one frame later: everything else at the iris beat
+      expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
+      for (const m of made) expect(m.a.startTime).toBe(12345 + COLD_START_IRIS_PRESENT_LATENCY_MS + (90 - 17));
+      clock += 16; // a normal frame moves nothing
+      act(() => frames.shift()?.(clock));
+      for (const m of made) expect(m.a.startTime).toBe(12345 + COLD_START_IRIS_PRESENT_LATENCY_MS + (90 - 17));
+    } finally {
+      delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    }
   });
 
   it("the iris is five transform animations on the compositor: no mask, no @property, panels and hole share one timing function", () => {
@@ -525,25 +593,23 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(host.querySelector('[data-testid="cold-start-backdrop"]')?.className).toContain("is-iris-active");
   });
 
-  it("max wait 1.2 s: opens onto Today if Today has painted even while data is still not ready", () => {
+  it("Today not ready: the splash idles on its hold, even when Today has painted, and never starts the iris mid-load", () => {
     seedBuddy("cap");
     mountTodayPerch();
     renderSplash({ ready: false });
 
-    advance(COLD_START_MAX_WAIT_MS - 1);
+    advance(2000);
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    advance(1);
-    // Today is painted, so max wait opens beat 2 instead of stalling forever.
-    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+    expect(splashEl()?.getAttribute("data-iris-engine")).toBeDefined();
   });
 
   it("hard cap 2.5 s: never opens onto a blank canvas when Today has not painted, then crossfades cleanly", () => {
     seedBuddy("cap");
     renderSplash({ ready: false });
 
-    advance(COLD_START_MAX_WAIT_MS);
+    advance(1200);
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    advance(COLD_START_HARD_CAP_MS - COLD_START_MAX_WAIT_MS - 1);
+    advance(COLD_START_HARD_CAP_MS - 1200 - 1);
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
