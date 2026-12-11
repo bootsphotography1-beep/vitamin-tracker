@@ -87,3 +87,8 @@ verify_jwt = false
 # user's JWT (signature + expiry) before the function runs; the function then
 # re-reads the user from /auth/v1/user and ignores the request body entirely.
 verify_jwt = true
+
+[functions.verify-custom-food]
+# Custom food verification against USDA / Open Food Facts. Requires a signed-in
+# user JWT; the function re-reads the user from /auth/v1/user.
+verify_jwt = true
