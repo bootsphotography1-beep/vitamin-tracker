@@ -1019,11 +1019,10 @@ function FoodList({
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
-                    {isQuick ? <span className="mike-quick-tag">Quick</span> : null}
                     {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
                   </span>
                   <span className="mike-food-portion-sub">
-                    <span>{isQuick ? "Quick macros" : portionText(e)}</span>
+                    <span>{isQuick ? "Custom meal" : portionText(e)}</span>
                     {agent ? (
                       <>
                         <span className="mike-sub-dot" aria-hidden="true">·</span>

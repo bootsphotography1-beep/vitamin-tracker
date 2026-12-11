@@ -11,6 +11,8 @@ import {
 import { haptic } from "../lib/haptics";
 import { AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
 import { Icon } from "./ui/Icon";
+import { PRIVACY_HEADING, privacyLines } from "../lib/foodVerification/status";
+import { readVerificationProvidersCopy } from "../lib/foodVerification/config";
 import "../styles/ai-consent.css";
 import "../styles/connected-agents.css";
 
@@ -106,6 +108,13 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
         <p className="mike-ai-consent-hint">
           With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.
         </p>
+      </div>
+
+      <div className="mike-privacy-section" data-testid="privacy-custom-foods">
+        <h2>{PRIVACY_HEADING}</h2>
+        <ul>
+          {privacyLines(readVerificationProvidersCopy()).map((line) => <li key={line}>{line}</li>)}
+        </ul>
       </div>
 
       <div className="mike-privacy-section">

@@ -87,7 +87,7 @@ function formatGrams(value: number | null): string {
 }
 
 function servingOf(entry: DiaryEntry, quick: CustomFood | null): string {
-  return quick ? "Quick macros" : `${Math.round(entry.grams * 10) / 10} g`;
+  return quick ? "Custom meal" : `${Math.round(entry.grams * 10) / 10} g`;
 }
 
 /** "Thursday, Dec 3" for the selected day. */

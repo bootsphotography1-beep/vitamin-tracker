@@ -43,10 +43,12 @@ export function datasetOf(food: Food): FoodDataset {
 }
 
 export function sourceLineFor(food: Food): string {
+  if (food.sharedSource === "usda") return "USDA FoodData Central";
+  if (food.sharedSource === "openfoodfacts") return "Open Food Facts";
   if (food.dataset === "openfoodfacts") {
     return food.brand ? `${food.brand} · Open Food Facts` : "Open Food Facts";
   }
-  if (food.source === "label") return "Your label · per serving";
+  if (food.source === "label") return "Your food · per serving";
   const dataset = datasetOf(food);
   if (dataset === "branded") return `${food.brand ?? "Brand"} · USDA branded label`;
   if (dataset === "foundation") return "USDA · Foundation Foods";

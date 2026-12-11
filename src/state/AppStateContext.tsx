@@ -157,6 +157,8 @@ export interface AppState {
     ocrWarnings?: string[];
     sourceLabelPhotoScanned?: boolean;
     submitToDb?: boolean;
+    /** Typed foods only: "Don’t add to public database" is on. Absent = off. */
+    shareOptOut?: boolean;
     servingGrams: string;
     servingUnitId?: string;
     values: Record<string, string>;

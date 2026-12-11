@@ -8,6 +8,8 @@ import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
+import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
+import "../styles/verification-chip.css";
 
 /** Nutrients offered on the label-entry form, in a stable order. */
 const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[] = [
@@ -85,6 +87,8 @@ export function CustomFoodScreen({
       ...(draft.brand?.trim() ? { brand: draft.brand.trim() } : {}),
       ...(draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
       ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
+      // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
+      ...(!draft.gtinUpc && draft.shareOptOut === true ? { shareOptOut: true } : {}),
       servingGrams,
       servingLabel: servingUnitId === "g" ? "1 serving" : `${servingInput} ${selectedUnit.shortLabel}`,
       perServing,
@@ -199,28 +203,30 @@ export function CustomFoodScreen({
         Energy uses kcal. Protein, carbs, fat, and fiber use grams. Folate uses mcg DFE.
       </p>
 
-      {draft.gtinUpc ? (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={draft.submitToDb !== false}
-          className="settings-row mike-submit-db-switch"
-          data-testid="custom-food-submit-db"
-          onClick={() =>
-            dispatch({
-              type: "setCustomDraft",
-              draft: { ...draft, submitToDb: draft.submitToDb === false },
-            })
-          }
-        >
-          <span className="settings-row-copy">
-            <strong>Help improve Mike’s barcode database</strong>
-            <span>Your label numbers (never your diary) are reviewed before anyone else sees them.</span>
-          </span>
-          <span className="settings-row-state" data-on={draft.submitToDb !== false ? "true" : undefined} aria-hidden="true">
-            {draft.submitToDb !== false ? "On" : "Off"}
-          </span>
-        </button>
+      {!draft.gtinUpc ? (
+        <>
+          <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{CREATE_NOTE}</p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft.shareOptOut === true}
+            className="settings-row mike-vcreate-switch"
+            data-testid="custom-food-share-opt-out"
+            onClick={() =>
+              dispatch({
+                type: "setCustomDraft",
+                draft: { ...draft, shareOptOut: draft.shareOptOut !== true },
+              })
+            }
+          >
+            <span className="settings-row-copy">
+              <strong>{OPT_OUT_LABEL}</strong>
+            </span>
+            <span className="settings-row-state" data-on={draft.shareOptOut === true ? "true" : undefined} aria-hidden="true">
+              {draft.shareOptOut === true ? "On" : "Off"}
+            </span>
+          </button>
+        </>
       ) : null}
 
       <Button onClick={save}>Save custom food</Button>

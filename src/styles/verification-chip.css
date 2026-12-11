@@ -1,0 +1,183 @@
+/* Custom food verification: status chip, explainer sheet, create-screen note.
+   Chip colours are the final Figma values (page 06, board 154:384). Surfaces
+   come from the Bone Mono tokens so the sheet and rows sit in the app. */
+
+:root {
+  --vchip-neutral-bg: #EDEDED;
+  --vchip-neutral-ink: #4D4D4D;
+  --vchip-verified-bg: #E1F1E7;
+  --vchip-verified-ink: #176B3F;
+  --vchip-verified-disc: #1F9254;
+  --vchip-verified-mark: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --vchip-neutral-bg: #2A2A2A;
+    --vchip-neutral-ink: #D0D0D0;
+    --vchip-verified-bg: #12301F;
+    --vchip-verified-ink: #AFF36A;
+    --vchip-verified-disc: #AFF36A;
+    --vchip-verified-mark: #12301F;
+  }
+}
+
+:root[data-theme="dark"] {
+  --vchip-neutral-bg: #2A2A2A;
+  --vchip-neutral-ink: #D0D0D0;
+  --vchip-verified-bg: #12301F;
+  --vchip-verified-ink: #AFF36A;
+  --vchip-verified-disc: #AFF36A;
+  --vchip-verified-mark: #12301F;
+}
+
+.mike-vchip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vchip-neutral-bg);
+  color: var(--vchip-neutral-ink);
+  font: 500 15px/20px var(--font-sans, inherit);
+  white-space: nowrap;
+}
+
+.mike-vchip[data-state="verified"] {
+  background: var(--vchip-verified-bg);
+  color: var(--vchip-verified-ink);
+}
+
+.mike-vchip-glyph {
+  flex: none;
+}
+
+.mike-vchip-check-disc { fill: var(--vchip-verified-disc); }
+.mike-vchip-check-mark { stroke: var(--vchip-verified-mark); }
+
+.mike-vchip-spinner {
+  animation: mike-vchip-spin 900ms linear infinite;
+}
+
+@keyframes mike-vchip-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-vchip-spinner { animation: none; }
+}
+
+/* The tappable chip keeps its 28 pt look and a 44 pt hit area. */
+.mike-vchip-button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mike-vchip-button::after {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+
+.mike-vchip-button:active {
+  scale: 0.97;
+}
+
+.mike-vchip-button:focus-visible {
+  outline: 2px solid var(--mike-accent-text);
+  outline-offset: 2px;
+}
+
+/* Under the food name on the detail. */
+.mike-vstatus {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mike-vstatus-line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--mike-ink-2);
+}
+
+/* In a search or My foods row: "Custom food", then the chip, then macros. */
+.mike-vrow-label {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+}
+
+.food-row .mike-vchip {
+  margin: 4px 0 2px;
+  min-height: 26px;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+/* Numbers line up. */
+.mike-vrow-label,
+.food-row .food-kcal,
+.mike-vstatus-line {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Explainer sheet. Builds on the shared bottom sheet (.mike-ai-consent). */
+.mike-vsheet .mike-ai-consent-body {
+  gap: 16px;
+}
+
+.mike-vsheet-grabber {
+  justify-self: center;
+  width: 36px;
+  height: 5px;
+  margin-top: -12px;
+  border-radius: 999px;
+  background: var(--mike-ink-3);
+  opacity: 0.45;
+}
+
+.mike-vsheet h2 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.mike-vsheet-points {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 22px;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--mike-ink);
+}
+
+.mike-vsheet-points li::marker {
+  color: var(--mike-ink-3);
+}
+
+/* Create custom food: the one-line note and the opt-out switch. */
+.mike-vcreate-note {
+  margin: 12px 0 0;
+}
+
+.mike-vcreate-switch {
+  width: 100%;
+  margin: 12px 0;
+  border-bottom: 0;
+  border-radius: var(--mike-radius-12);
+  padding: 12px;
+  background: var(--mike-sunken);
+}
+
+/* Sheet buttons read in ink, not the accent: black on the quiet fill (final design). */
+.mike-vsheet .btn-secondary {
+  color: var(--mike-ink);
+}

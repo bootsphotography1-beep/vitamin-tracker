@@ -50,4 +50,7 @@ export interface Food {
   tags?: ExclusionTag[];
   /** Is it a user-created custom food? */
   custom?: boolean;
+  /** Set on a shared, verified food (a copy built only from public source data).
+   *  Search shows its source line and nothing else: no Verified mark, no chip. */
+  sharedSource?: "usda" | "openfoodfacts";
 }

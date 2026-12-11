@@ -2,6 +2,7 @@ import { isEligible } from "../../../supabase/functions/_shared/food-verify/elig
 import type { CustomFood } from "../storage";
 import { readStoredSession, readSupabaseConfig, type AuthSession, type SupabaseConfig } from "../supabaseAuth";
 import {
+  FOOD_VERIFY_CHANGED_EVENT,
   FOOD_VERIFY_STORAGE_KEY,
   readBarcodeFoodsRequireConsent,
 } from "./config";
@@ -97,6 +98,12 @@ function writeStore(storage: Storage | null, store: OutboxStore): void {
     storage.setItem(FOOD_VERIFY_STORAGE_KEY, JSON.stringify(store));
   } catch {
     // Never throw on storage errors during custom food save.
+  }
+  // Lets the status chip re-read; carries no data.
+  try {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(FOOD_VERIFY_CHANGED_EVENT));
+  } catch {
+    // Not a browser.
   }
 }
 

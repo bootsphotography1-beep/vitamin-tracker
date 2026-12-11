@@ -113,9 +113,9 @@ export function PreferencesScreen() {
   useEffect(() => {
     if (consumedSubpageRef.current) return;
     consumedSubpageRef.current = true;
-    if (consumePendingPreferencesSubpage() === "profile") {
-      setShowProfile(true);
-    }
+    const pending = consumePendingPreferencesSubpage();
+    if (pending === "profile") setShowProfile(true);
+    else if (pending === "privacy") setShowPrivacy(true);
   }, []);
   const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
   const [mealWriteEnabled, setMealWriteEnabled] = useState(() => isAppleHealthMealWriteEnabled());

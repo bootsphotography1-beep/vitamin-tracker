@@ -238,8 +238,11 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(quickFood.perServing.energy).toBe(370);
     expect(quickFood.perServing.vitaminC ?? null).toBeNull();
 
-    // Tapping the Quick row in Diary reopens Step 2B and updates in place
-    expect(document.body.querySelector(".mike-quick-tag")?.textContent).toBe("Quick");
+    // Tapping the custom meal row in Diary reopens Step 2B and updates in place.
+    // The row reads plain "Custom meal"; there is no "Quick" tag and no chip.
+    expect(document.body.querySelector(".mike-quick-tag")).toBeNull();
+    expect(document.body.querySelector('[data-meal="dinner"] .mike-food-portion-sub')?.textContent).toContain("Custom meal");
+    expect(document.body.querySelector('[data-meal="dinner"] [data-testid="verification-chip"]')).toBeNull();
     click(document.body.querySelector('[data-meal="dinner"] .mike-food-row'));
     const editKcal = document.body.querySelector<HTMLInputElement>('[data-testid="quick-macro-kcal"]')!;
     expect(editKcal.value).toBe("370");

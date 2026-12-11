@@ -6,6 +6,7 @@ import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
+import { CustomFoodRowChip } from "./CustomFoodRowChip";
 import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
@@ -651,19 +652,33 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 {matchingExclusions(f).length > 0 ? (
                   <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
                 ) : null}
-                <span className="food-sub">
-                  <span>{searchSubtitleText(sourceLineFor(f))}</span>
-                  <span className="mike-sub-dot" aria-hidden="true">·</span>
-                  <CompactMacros per100g={f.per100g} grams={100} />
-                </span>
+                {f.custom ? (
+                  <>
+                    <span className="mike-vrow-label">Custom food</span>
+                    <CustomFoodRowChip foodId={f.id} />
+                    <span className="food-sub">
+                      <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
+                    </span>
+                  </>
+                ) : (
+                  <span className="food-sub">
+                    <span>{searchSubtitleText(sourceLineFor(f))}</span>
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <CompactMacros per100g={f.per100g} grams={100} />
+                  </span>
+                )}
                 {usual ? (
                   <span className="search-usual-why">{usualExplanation(query, usual.count)}</span>
                 ) : null}
               </span>
               <span className="food-kcal">
-                <span>{knownEnergy ? String(Math.round(energy)) : "—"}</span>
+                <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
                 {knownEnergy ? (
-                  <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>100&nbsp;g</span>
+                  f.custom ? (
+                    <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>serving</span>
+                  ) : (
+                    <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>100&nbsp;g</span>
+                  )
                 ) : null}
               </span>
             </button>
@@ -740,7 +755,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         </>
       )}
 
-      <p className="food-search-note search-secondary">Food amounts shown per 100 g.</p>
+      {shown.length === 0 || shown.some((f) => !f.custom) ? (
+        <p className="food-search-note search-secondary">Food amounts shown per 100 g.</p>
+      ) : null}
 
       <DirtyExitDialog
         open={exitOpen}
