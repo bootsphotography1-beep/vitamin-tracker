@@ -1,7 +1,10 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
+import { loadedCatalogFoods } from "../data/catalogAccess";
+import { correctTypos, filterFoods, foodWordsOf } from "./search";
 import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
+import { readSupabaseConfig } from "./supabaseAuth";
 
 /**
  * Live online multi-database food search.
@@ -34,6 +37,17 @@ interface CapacitorHttpRequestOpts {
   data?: unknown;
   connectTimeout?: number;
   readTimeout?: number;
+}
+
+/** A non-2xx answer. The status is kept so a rate limit (429) can be told
+ *  apart from an outage instead of both being swallowed as "no results". */
+export class HttpStatusError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.name = "HttpStatusError";
+    this.status = status;
+  }
 }
 
 type NativeHttpInvoker = (options: CapacitorHttpRequestOpts) => Promise<CapacitorHttpResponse>;
@@ -116,7 +130,7 @@ async function requestJson<T>(
       throw new DOMException("Aborted", "AbortError");
     }
     if (resp.status < 200 || resp.status >= 300) {
-      throw new Error(`HTTP ${resp.status}`);
+      throw new HttpStatusError(resp.status);
     }
     if (typeof resp.data === "string") {
       return JSON.parse(resp.data) as T;
@@ -130,7 +144,7 @@ async function requestJson<T>(
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     signal: options.signal,
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new HttpStatusError(res.status);
   const contentType = res.headers?.get?.("content-type") ?? "application/json";
   if (contentType && !contentType.includes("json")) {
     throw new Error("Non-JSON response");
@@ -269,6 +283,8 @@ function writeSessionCache(key: string, value: OnlineFoodSearchOutcome): void {
 
 export function clearOnlineSearchCache(): void {
   memoryCache.clear();
+  serverRouteBlockedUntil = 0;
+  usdaCooldownUntil = 0;
 }
 
 /** Convert ALL-CAPS USDA branded labels to clean readable casing and trim
@@ -520,22 +536,87 @@ interface OffSalHit {
   nutriments?: Record<string, unknown>;
 }
 
-async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
-  const apiKey = configuredFdcApiKey();
-  const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
-    `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: {
-        query,
-        dataType: ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"],
-        pageSize: 25,
-        requireAllWords: query.trim().includes(" "),
+const FOOD_SEARCH_FUNCTION_PATH = "/functions/v1/food-search";
+/** After a failed server route, go straight to USDA for a while. */
+const SERVER_ROUTE_BACKOFF_MS = 5 * 60_000;
+/** After USDA answers 429, stop asking for a while so typing stays fast. */
+const USDA_COOLDOWN_MS = 60_000;
+let serverRouteBlockedUntil = 0;
+let usdaCooldownUntil = 0;
+
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  return Boolean(signal?.aborted) || (err instanceof Error && err.name === "AbortError");
+}
+
+interface FdcRequestBody {
+  query: string;
+  dataType: string[];
+  pageSize: number;
+}
+
+/**
+ * One FoodData Central keyword search. The app's own food-search route holds
+ * the USDA key on the server, so the bundle never carries it; that route is
+ * tried first. When it is not deployed, not configured or unreachable, the
+ * search goes to USDA directly with the build's key (or the rate-limited
+ * public DEMO_KEY), and a 429 pauses USDA briefly rather than failing every
+ * keystroke. Search text goes to USDA only, never to analytics.
+ */
+async function fdcSearchRaw(
+  body: FdcRequestBody,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<{ foods?: FdcSearchFood[] }> {
+  if (Date.now() < usdaCooldownUntil) throw new HttpStatusError(429);
+  const config = readSupabaseConfig();
+  if (config.configured && Date.now() >= serverRouteBlockedUntil) {
+    try {
+      return await requestJson<{ foods?: FdcSearchFood[] }>(`${config.url}${FOOD_SEARCH_FUNCTION_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: config.anonKey,
+          Authorization: `Bearer ${config.anonKey}`,
+        },
+        body,
+        signal,
+        timeoutMs,
+      });
+    } catch (err) {
+      if (isAbortError(err, signal)) throw err;
+      serverRouteBlockedUntil = Date.now() + SERVER_ROUTE_BACKOFF_MS;
+    }
+  }
+  try {
+    return await requestJson<{ foods?: FdcSearchFood[] }>(
+      `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(configuredFdcApiKey())}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: { ...body, requireAllWords: false },
+        signal,
+        timeoutMs,
       },
-      signal,
-      timeoutMs: 5000,
-    },
+    );
+  } catch (err) {
+    if (err instanceof HttpStatusError && err.status === 429) usdaCooldownUntil = Date.now() + USDA_COOLDOWN_MS;
+    throw err;
+  }
+}
+
+/** One FoodData Central keyword search, mapped to foods. */
+async function fdcSearch(
+  query: string,
+  options: { dataTypes: string[]; pageSize: number; timeoutMs: number },
+  signal?: AbortSignal,
+): Promise<Food[]> {
+  // Loose (no requireAllWords): FDC ranks its own relevance, and the local
+  // matcher keeps only the records that carry the query. Strict matching drops
+  // "Kirkland Signature Coconut Water" when a word is missing from a record.
+  const payload = await fdcSearchRaw(
+    { query, dataType: options.dataTypes, pageSize: options.pageSize },
+    options.timeoutMs,
+    signal,
   );
   const mapped: Food[] = [];
   const seen = new Set<string>();
@@ -546,6 +627,29 @@ async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]
     mapped.push(food);
   }
   return mapped;
+}
+
+const FDC_ALL_TYPES = ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"];
+
+/**
+ * USDA FoodData Central, searched for the whole query and, when that finds
+ * little, for the query's longest word. A brand is usually the longest word
+ * ("kirkland" in "kirkland coconut water"), and FDC's relevance order can
+ * push a brand's record past the first page for the whole phrase. The brand
+ * word alone returns that brand's records in one page, and the local matcher
+ * keeps the ones that carry the rest of the query.
+ */
+async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
+  const phrase = await fdcSearch(query, { dataTypes: FDC_ALL_TYPES, pageSize: 25, timeoutMs: 5000 }, signal);
+  const words = queryRetryWords(query);
+  if (words.length < 2 || filterFoods(phrase, query, "all").length >= THIN_RESULTS) return phrase;
+  try {
+    const brandPage = await fdcSearch(words[0], { dataTypes: ["Branded"], pageSize: 200, timeoutMs: 8000 }, signal);
+    return dedupeFoods([...phrase, ...brandPage]);
+  } catch (err) {
+    if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
+    return phrase;
+  }
 }
 
 function normalizeSalBrand(brands?: string | string[]): string | undefined {
@@ -599,63 +703,151 @@ async function hydrateOffProduct(
   });
 }
 
+/** One Search-a-licious query, hydrated into foods. Empty when it finds nothing usable. */
+async function querySearchALicious(query: string, maxHits: number, signal?: AbortSignal): Promise<Food[]> {
+  const salParams = new URLSearchParams({
+    q: query,
+    page_size: "8",
+    fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
+  });
+  const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
+    `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+      timeoutMs: 4500,
+    },
+  );
+
+  // Support direct `products` shape if mocked in tests or returned directly.
+  if (Array.isArray(salPayload.products)) {
+    const direct: Food[] = [];
+    const seen = new Set<string>();
+    for (const item of salPayload.products) {
+      const food = mapOpenFoodFactsItem(item);
+      if (!food || seen.has(food.id)) continue;
+      seen.add(food.id);
+      direct.push(food);
+    }
+    if (direct.length > 0) return direct;
+  }
+
+  const hits = (salPayload.hits ?? [])
+    .filter((h) => typeof h.code === "string" && h.code.trim().length > 0)
+    .slice(0, maxHits);
+  if (hits.length === 0) return [];
+  const settled = await Promise.allSettled(hits.map((h) => hydrateOffProduct(h, signal)));
+  return dedupeFoods(
+    settled.flatMap((res) => (res.status === "fulfilled" && res.value ? [res.value] : [])),
+  );
+}
+
+/**
+ * Every key that makes two records the same product: the record id, the USDA
+ * id, the barcode (leading zeros ignored) and, for a branded record, its brand
+ * with its name. A name alone is not a key: two different sizes can share one.
+ */
+function dedupeKeysOf(food: Food): string[] {
+  const keys = [`id:${food.id}`];
+  if (food.fdcId) keys.push(`fdc:${food.fdcId}`);
+  const gtin = food.gtinUpc?.replace(/\D/g, "").replace(/^0+/, "");
+  if (gtin) keys.push(`gtin:${gtin}`);
+  const brand = food.brand?.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const name = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (brand && name) keys.push(`brand:${brand}|${name}`);
+  return keys;
+}
+
+/** Keeps the first record of each product, in the order given. */
+function dedupeFoods(foods: readonly Food[]): Food[] {
+  const out: Food[] = [];
+  const seen = new Set<string>();
+  for (const food of foods) {
+    const keys = dedupeKeysOf(food);
+    if (keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
+    out.push(food);
+  }
+  return out;
+}
+
+/** Hits below this from the full query trigger the per-word re-query. */
+const THIN_RESULTS = 3;
+
+/**
+ * Words that label a retailer's house range rather than name a food:
+ * "Kirkland Signature coconut water" is a "Kirkland" coconut water. Remote
+ * indexes match every word, so keeping the label can hide the very record the
+ * person means ("Kirkland Organic Coconut Water" has no "Signature").
+ */
+export const REMOTE_NOISE_WORDS: ReadonlySet<string> = new Set(["signature"]);
+
+/** The query without its range-label words, or the query itself when that
+ *  would leave nothing to search for. */
+export function relaxedQuery(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  const kept = words.filter((word) => !REMOTE_NOISE_WORDS.has(word.toLowerCase()));
+  return kept.length > 0 && kept.length < words.length ? kept.join(" ") : words.join(" ");
+}
+
+/**
+ * The most distinctive words of a query, for the per-word re-query: the
+ * longest first, since a brand ("kirkland") or a specific food word is more
+ * telling than filler ("water"). Short words ("of", "and", "2%") and range
+ * labels ("signature") are skipped.
+ */
+export function queryRetryWords(query: string): string[] {
+  const words = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length >= 4 && !REMOTE_NOISE_WORDS.has(word)),
+    ),
+  ];
+  return words.sort((a, b) => b.length - a.length).slice(0, 3);
+}
+
+/**
+ * Open Food Facts matches every word of a query, in its own index. A product
+ * whose name is worded differently, or that is missing one of the words
+ * ("kirkland signature coconut water" when the record says "Kirkland Organic
+ * Coconut Water"), is missed by the full phrase. When the full phrase is
+ * thin, ask again without range labels, then for each leading word on its own.
+ * The caller's local matcher keeps only the records that carry the query.
+ */
 async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<Food[]> {
   // Primary: Open Food Facts Search-a-licious (fast global index, ~10ms)
   // hydrated with official v2 product nutrition facts (CORS *).
+  let primaryError: unknown = null;
   try {
-    const salParams = new URLSearchParams({
-      q: query,
-      page_size: "8",
-      fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
-    });
-    const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
-      `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
-      {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        signal,
-        timeoutMs: 4500,
-      },
-    );
-
-    // Support direct `products` shape if mocked in tests or returned directly.
-    if (Array.isArray(salPayload.products)) {
-      const direct: Food[] = [];
-      const seen = new Set<string>();
-      for (const item of salPayload.products) {
-        const food = mapOpenFoodFactsItem(item);
-        if (!food || seen.has(food.id)) continue;
-        seen.add(food.id);
-        direct.push(food);
-      }
-      if (direct.length > 0) return direct;
+    let mapped = await querySearchALicious(query, 6, signal);
+    const relaxed = relaxedQuery(query);
+    if (mapped.length < THIN_RESULTS && relaxed !== query) {
+      mapped = dedupeFoods([...mapped, ...(await querySearchALicious(relaxed, 6, signal))]);
     }
-
-    const hits = (salPayload.hits ?? []).filter((h) => typeof h.code === "string" && h.code.trim().length > 0).slice(0, 6);
-    if (hits.length > 0) {
-      const settled = await Promise.allSettled(hits.map((h) => hydrateOffProduct(h, signal)));
-      const mapped: Food[] = [];
-      const seen = new Set<string>();
-      const seenNames = new Set<string>();
-      for (const res of settled) {
-        if (res.status !== "fulfilled" || !res.value) continue;
-        const food = res.value;
-        const nameKey = food.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        if (seen.has(food.id) || (nameKey && seenNames.has(nameKey))) continue;
-        seen.add(food.id);
-        if (nameKey) seenNames.add(nameKey);
-        mapped.push(food);
+    const retryWords = queryRetryWords(query);
+    if (mapped.length < THIN_RESULTS && retryWords.length >= 2) {
+      const extra = await Promise.allSettled(
+        retryWords.map((word) => querySearchALicious(word, 3, signal)),
+      );
+      const merged = [...mapped];
+      for (const res of extra) {
+        if (res.status === "fulfilled") merged.push(...res.value);
       }
-      if (mapped.length > 0) return mapped;
+      mapped = dedupeFoods(merged);
     }
+    if (mapped.length > 0) return mapped;
+    // A clean, empty answer is an answer: there is nothing to fall back for.
+    return [];
   } catch (err) {
-    if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) {
-      throw err;
-    }
-    // Fall through to legacy OFF search endpoint below.
+    if (isAbortError(err, signal)) throw err;
+    primaryError = err;
   }
 
-  // Fallback: legacy Open Food Facts search endpoint.
+  // Fallback (only when the index could not be reached): the legacy endpoint.
+  // It now sometimes answers with an HTML sign-in page, which is a failure.
   const params = new URLSearchParams({
     search_terms: query,
     search_simple: "1",
@@ -664,45 +856,37 @@ async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<
     page_size: "12",
     fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity",
   });
-  const payload = await requestJson<{ products?: OffProduct[] }>(
-    `${OFF_SEARCH_URL}?${params.toString()}`,
-    {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal,
-      timeoutMs: 5000,
-    },
-  );
-  const mapped: Food[] = [];
-  const seen = new Set<string>();
-  for (const item of payload.products ?? []) {
-    const food = mapOpenFoodFactsItem(item);
-    if (!food || seen.has(food.id)) continue;
-    seen.add(food.id);
-    mapped.push(food);
+  try {
+    const payload = await requestJson<{ products?: OffProduct[] }>(
+      `${OFF_SEARCH_URL}?${params.toString()}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal,
+        timeoutMs: 5000,
+      },
+    );
+    const mapped: Food[] = [];
+    const seen = new Set<string>();
+    for (const item of payload.products ?? []) {
+      const food = mapOpenFoodFactsItem(item);
+      if (!food || seen.has(food.id)) continue;
+      seen.add(food.id);
+      mapped.push(food);
+    }
+    return mapped;
+  } catch (err) {
+    if (isAbortError(err, signal)) throw err;
+    throw primaryError ?? err;
   }
-  return mapped;
 }
 
 /** Merge local and online food lists without duplicating ids or USDA FDC ids. */
 export function mergeSearchFoods(local: readonly Food[], online: readonly Food[]): Food[] {
   if (online.length === 0) return [...local];
-  const seenIds = new Set<string>();
-  const seenFdc = new Set<number>();
-  const out: Food[] = [];
-  for (const food of local) {
-    seenIds.add(food.id);
-    if (food.fdcId) seenFdc.add(food.fdcId);
-    out.push(food);
-  }
-  for (const food of online) {
-    if (seenIds.has(food.id)) continue;
-    if (food.fdcId && seenFdc.has(food.fdcId)) continue;
-    seenIds.add(food.id);
-    if (food.fdcId) seenFdc.add(food.fdcId);
-    out.push(food);
-  }
-  return out;
+  // Local records come first, so a product already on the device is kept
+  // over its online copy.
+  return dedupeFoods([...local, ...online]);
 }
 
 /** Live online multi-database food search with caching, abort support, and
@@ -729,9 +913,15 @@ export async function searchOnlineFoods(
   const sources: Array<"usda" | "openfoodfacts"> = [];
   let anySucceeded = false;
 
+  // The remote indexes match words exactly, so a typo ("kirkand cocnut") sends
+  // them nothing. Correct it for the remote calls only; local ranking keeps the
+  // query as typed, and its matcher already tolerates small typos.
+  const catalogWords = loadedCatalogFoods();
+  const remoteQuery = correctTypos(key, catalogWords ? foodWordsOf(catalogWords) : undefined);
+
   const [usdaResult, offResult] = await Promise.allSettled([
-    queryUsdaFdc(key, options?.signal),
-    queryOpenFoodFacts(key, options?.signal),
+    queryUsdaFdc(remoteQuery, options?.signal),
+    queryOpenFoodFacts(remoteQuery, options?.signal),
   ]);
 
   if (options?.signal?.aborted) {
@@ -740,24 +930,18 @@ export async function searchOnlineFoods(
 
   if (usdaResult.status === "fulfilled") {
     anySucceeded = true;
-    if (usdaResult.value.length > 0) {
-      sources.push("usda");
-      foods.push(...usdaResult.value);
-    }
+    if (usdaResult.value.length > 0) sources.push("usda");
+    foods.push(...usdaResult.value);
   }
 
   if (offResult.status === "fulfilled") {
     anySucceeded = true;
-    if (offResult.value.length > 0) {
-      sources.push("openfoodfacts");
-      for (const item of offResult.value) {
-        if (!foods.some((f) => f.id === item.id)) foods.push(item);
-      }
-    }
+    if (offResult.value.length > 0) sources.push("openfoodfacts");
+    foods.push(...offResult.value);
   }
 
   const outcome: OnlineFoodSearchOutcome = {
-    foods,
+    foods: dedupeFoods(foods),
     sources,
     status: anySucceeded ? "ok" : "error",
   };
@@ -849,26 +1033,16 @@ async function lookupBarcodeInUsdaFdc(
   scan: ProductBarcode,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; foods: Food[] }> {
-  const apiKey = configuredFdcApiKey();
   const terms = barcodeSearchTerms(scan);
   const foods: Food[] = [];
   const seen = new Set<string>();
 
   for (const term of terms) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
-      `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: {
-          query: term,
-          dataType: ["Branded"],
-          pageSize: 15,
-        },
-        signal,
-        timeoutMs: 6000,
-      },
+    const payload = await fdcSearchRaw(
+      { query: term, dataType: ["Branded"], pageSize: 15 },
+      6000,
+      signal,
     );
     for (const item of payload.foods ?? []) {
       const mapped = mapFdcSearchItem(item);
