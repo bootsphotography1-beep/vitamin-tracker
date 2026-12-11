@@ -37,7 +37,9 @@ import {
   shouldShowColdStartSplash,
 } from "./components/ColdStartSplash";
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
+import { markBootstrapResolved, markStartupEntry, markStartupReady, reportFreshStartupReady } from "./lib/startupMarks";
 
+markStartupEntry();
 applyStoredMikeTheme();
 
 // The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
@@ -101,6 +103,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
     void (async () => {
       const mod = await import("./AppBootstrap");
       if (!active) return;
+      markBootstrapResolved();
       const mount = () => setAppMod(() => mod.default);
       if (queuedRef.current === null) {
         // Nobody has tapped: the welcome hydrates in place, with nothing to see.
@@ -137,6 +140,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
         <AppMod
           initialWelcomeAction={pendingAction}
           welcomeHandoff={handoffRef.current}
+          onReady={reportFreshStartupReady}
         />
         {splash}
       </>
@@ -196,7 +200,10 @@ let appChunk: Promise<typeof import("./AppBootstrap")> | null = null;
 /** The app chunk's import starts before the splash first renders (see below), so it loads and runs alongside the
  *  splash's first frames and the hold, which is what lets Today be ready by the storyboard's hold end. */
 function loadAppBootstrap() {
-  appChunk ??= import("./AppBootstrap");
+  appChunk ??= import("./AppBootstrap").then((mod) => {
+    markBootstrapResolved();
+    return mod;
+  });
   return appChunk;
 }
 
@@ -217,7 +224,10 @@ function ColdStartRoot() {
 
   return (
     <>
-      {AppMod ? <AppMod onReady={() => setAppReady(true)} /> : null}
+      {AppMod ? <AppMod onReady={() => {
+        markStartupReady();
+        setAppReady(true);
+      }} /> : null}
       {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => setSplashDone(true)} />}
     </>
   );
