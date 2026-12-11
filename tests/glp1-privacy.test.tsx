@@ -46,6 +46,8 @@ const ALLOWED = new Set([
   "src/lib/glp1Copy.ts", // copy
   "src/lib/glp1Profile.ts", // the single source of truth
   "src/lib/mealCheckInNotifications.ts", // the reminder scheduler
+  "src/lib/nutrientNudges.ts", // nutrient nudges skip around GLP-1 check-ins (on-device planner)
+  "src/state/NutrientNudgeContext.tsx", // passes the GLP-1 cadence to the nudge planner
   "src/state/ReminderContext.tsx", // re-plans reminders when the answer changes
   "src/state/buddyStore.ts", // on-device storage
 ]);

@@ -57,6 +57,7 @@ function item(id: NutrientId, averagePct: number, extra: Partial<LowNutrientItem
     todayAmount: null,
     todayPct: null,
     caughtUpToday: false,
+    low: true,
     ...extra,
   };
 }
@@ -71,6 +72,7 @@ function lows(items: LowNutrientItem[], loggedDays = 6): SevenDayLowNutrientsRes
     requiredLoggedDays: 4,
     enoughLoggedDays: enough,
     hasSufficientData: enough,
+    evaluated: enough ? items : [],
     lowNutrients: enough ? items : [],
     activeLowNutrients: enough ? items.filter((i) => !i.caughtUpToday) : [],
   };

@@ -111,6 +111,8 @@ export interface LowNutrientItem {
   todayPct: number | null;
   /** True when today's known intake already reaches 75% of target. */
   caughtUpToday: boolean;
+  /** True when the nutrient meets the 7-day low rule. */
+  low: boolean;
 }
 
 export interface SevenDayLowNutrientsResult {
@@ -125,6 +127,8 @@ export interface SevenDayLowNutrientsResult {
   enoughLoggedDays: boolean;
   /** True when there were enough logged days and at least one nutrient had 3+ counted days. */
   hasSufficientData: boolean;
+  /** Every nutrient with 3+ counted days, low or not, lowest average first. */
+  evaluated: LowNutrientItem[];
   /** Nutrients that meet the low rule, lowest average first. */
   lowNutrients: LowNutrientItem[];
   /** Low nutrients that today has not already lifted to 75%. */
@@ -235,7 +239,7 @@ export function evaluateSevenDayLowNutrients(params: {
   const base = { todayDate, windowDates, loggedDayKeys, loggedDays, requiredLoggedDays: MIN_LOGGED_DAYS };
 
   if (loggedDays < MIN_LOGGED_DAYS) {
-    return { ...base, enoughLoggedDays: false, hasSufficientData: false, lowNutrients: [], activeLowNutrients: [] };
+    return { ...base, enoughLoggedDays: false, hasSufficientData: false, evaluated: [], lowNutrients: [], activeLowNutrients: [] };
   }
 
   const dayTotalsList: DayTotals[] = loggedDayKeys.map((date) => computeTotals(byDate.get(date)!, getFood));
@@ -243,7 +247,7 @@ export function evaluateSevenDayLowNutrients(params: {
   const todayTotals = todayEntries && todayEntries.length > 0 ? computeTotals(todayEntries, getFood) : null;
 
   let hasSufficientData = false;
-  const lowNutrients: LowNutrientItem[] = [];
+  const evaluated: LowNutrientItem[] = [];
 
   for (const id of new Set(nutrientIds)) {
     const target = resolveLowNutrientTarget(id, targets);
@@ -263,13 +267,13 @@ export function evaluateSevenDayLowNutrients(params: {
 
     const avg = amounts.reduce((sum, v) => sum + v, 0) / amounts.length;
     const averagePct = (avg / target.value) * 100;
-    if (averagePct >= LOW_AVERAGE_PCT_THRESHOLD || daysUnder75 < MIN_COUNTED_DAYS) continue;
+    const low = averagePct < LOW_AVERAGE_PCT_THRESHOLD && daysUnder75 >= MIN_COUNTED_DAYS;
 
     // Today can only cancel: a partial sum is a lower bound, so it is safe to use.
     const todayAmount = todayTotals?.totals[id]?.sum ?? null;
     const todayPct = todayAmount != null ? (todayAmount / target.value) * 100 : null;
 
-    lowNutrients.push({
+    evaluated.push({
       nutrientId: id,
       label: NUTRIENT_MAP[id].label,
       unit: NUTRIENT_MAP[id].unit,
@@ -283,16 +287,19 @@ export function evaluateSevenDayLowNutrients(params: {
       todayAmount,
       todayPct,
       caughtUpToday: todayPct != null && todayPct >= LOW_DAY_PCT_THRESHOLD,
+      low,
     });
   }
 
   const order = [...new Set(nutrientIds)];
-  lowNutrients.sort((a, b) => a.averagePct - b.averagePct || order.indexOf(a.nutrientId) - order.indexOf(b.nutrientId));
+  evaluated.sort((a, b) => a.averagePct - b.averagePct || order.indexOf(a.nutrientId) - order.indexOf(b.nutrientId));
+  const lowNutrients = evaluated.filter((item) => item.low);
 
   return {
     ...base,
     enoughLoggedDays: true,
     hasSufficientData,
+    evaluated,
     lowNutrients,
     activeLowNutrients: lowNutrients.filter((item) => !item.caughtUpToday),
   };

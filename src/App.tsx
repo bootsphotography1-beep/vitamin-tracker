@@ -7,6 +7,7 @@ import { AppStateProvider, rewardMatches, useAppState, type View } from "./state
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
+import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
@@ -211,11 +212,13 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
           <MikeCustomizationProvider>
             <WeeklyMealPlanProvider>
               <ReminderProvider>
-                <FirstMealHost
-                  desktop={desktop}
-                  initialWelcomeAction={initialWelcomeAction}
-                  welcomeHandoff={welcomeHandoff}
-                />
+                <NutrientNudgeProvider>
+                  <FirstMealHost
+                    desktop={desktop}
+                    initialWelcomeAction={initialWelcomeAction}
+                    welcomeHandoff={welcomeHandoff}
+                  />
+                </NutrientNudgeProvider>
               </ReminderProvider>
             </WeeklyMealPlanProvider>
           </MikeCustomizationProvider>
@@ -241,6 +244,13 @@ function AppPremiumProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** What SceneDelegate sends with `mike:deep-link`: `{ meal }` for mike://log, `{ route: "gaps", note }` for mike://gaps. */
+interface DeepLinkDetail {
+  meal?: unknown;
+  route?: unknown;
+  note?: unknown;
+}
+
 /** The first-run walkthrough host (design: the first-meal flow).
  *
  *  Launch restores unfinished steps. The confirmation belongs to the save
@@ -256,13 +266,22 @@ function FirstMealHost({
 }) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
-  const pendingDeepLink = useRef<{ meal?: unknown } | null>(null);
-  const handleDeepLink = useCallback((meal: unknown) => {
-    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+  const pendingDeepLink = useRef<DeepLinkDetail | null>(null);
+  const nudges = useNutrientNudgesOptional();
+  const openGaps = nudges?.openGaps;
+  const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
+    // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
+    if (detail.route === "gaps") {
+      const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;
+      openGaps?.(note);
+      return;
+    }
+    const meal = detail.meal;
+    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
     dispatch({ type: "openSearch", meal: slot });
-  }, [dispatch]);
+  }, [dispatch, openGaps]);
   const firstLaunch = useRef(api.shouldShow);
   const kind = api.view.kind;
   const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
@@ -285,16 +304,16 @@ function FirstMealHost({
 
   useEffect(() => {
     if (!showsFlow && pendingDeepLink.current) {
-      handleDeepLink(pendingDeepLink.current.meal);
+      handleDeepLink(pendingDeepLink.current);
       pendingDeepLink.current = null;
     }
     const listener = (event: Event) => {
-      const detail = (event as CustomEvent<{ meal?: unknown }>).detail;
+      const detail = (event as CustomEvent<DeepLinkDetail>).detail;
       if (!detail) return;
       if (showsFlow) {
         pendingDeepLink.current = detail;
       } else {
-        handleDeepLink(detail.meal);
+        handleDeepLink(detail);
       }
     };
     window.addEventListener("mike:deep-link", listener);

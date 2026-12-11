@@ -77,6 +77,9 @@ export interface PersistedReminders {
   planRevision: number;
   /** Version fingerprint of the last plan, so a stale plan is detectable. */
   inputRevision: string | null;
+  /** Quiet hours set before any meal schedule exists (nutrient nudges' Settings).
+   *  A saved schedule's quietFrom/quietUntil win; both are kept in step. */
+  quietHours?: { quietFrom: string; quietUntil: string } | null;
 }
 
 export const REMINDERS_STORAGE_KEY = "bloom:reminders:v1";
@@ -124,6 +127,7 @@ export function defaultPersistedReminders(): PersistedReminders {
     pausedDates: [],
     planRevision: 0,
     inputRevision: null,
+    quietHours: null,
   };
 }
 
@@ -289,6 +293,11 @@ export function migrateReminders(raw: Partial<PersistedReminders>): PersistedRem
       : [],
     planRevision: typeof raw.planRevision === "number" && raw.planRevision >= 0 ? raw.planRevision : 0,
     inputRevision: typeof raw.inputRevision === "string" ? raw.inputRevision : null,
+    quietHours:
+      raw.quietHours && typeof raw.quietHours === "object"
+        && isValidClockTime(raw.quietHours.quietFrom) && isValidClockTime(raw.quietHours.quietUntil)
+        ? { quietFrom: raw.quietHours.quietFrom, quietUntil: raw.quietHours.quietUntil }
+        : null,
   };
 }
 

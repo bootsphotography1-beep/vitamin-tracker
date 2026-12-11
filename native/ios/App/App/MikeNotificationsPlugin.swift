@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -13,11 +14,24 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "syncMealCheckInReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearMealReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendTestMealNotification", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
     ]
 
     static let categoryIdentifier = "MIKE_MEAL_CHECKIN"
     static let logMealActionIdentifier = "LOG_MEAL"
+
+    /// Nutrient nudges (docs/notifications/nutrient-push-proposal.md). One pending request at a time,
+    /// its own category, id prefix and thread, no sound, no badge, never time sensitive. The payload
+    /// carries the copy and an opaque note id only; the named nutrients stay in the web view's storage.
+    static let nutrientCategoryIdentifier = "MIKE_NUTRIENT"
+    static let nutrientPrefix = "mike-nutrient-"
+    static let nutrientThreadIdentifier = "mike-nutrients"
+    /// Private copy. Must match PRIVATE_NUDGE_* in src/lib/nutrientNudges.ts.
+    static let nutrientPrivateTitle = "Mike"
+    static let nutrientPrivateBody = "You have a gentle nutrient note. Open Mike when you're ready."
 
     private static let reminderPrefix = "mike-meal-checkin-"
     private static let testPrefix = "mike-meal-checkin-test-"
@@ -59,8 +73,11 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 intentIdentifiers: [],
                 options: []
             )
-            var categories = await center.notificationCategories().filter { $0.identifier != category.identifier }
+            var categories = await center.notificationCategories().filter {
+                $0.identifier != category.identifier && $0.identifier != Self.nutrientCategoryIdentifier
+            }
             categories.insert(category)
+            categories.insert(Self.nutrientCategory)
             center.setNotificationCategories(categories)
             await Self.resolveStatus(call, center: center)
         }
@@ -169,6 +186,113 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["success": false])
             }
         }
+    }
+
+    /// Replace the single pending nutrient nudge. `items` holds zero or one request
+    /// `{ id, fireAt, title, body }`; anything already pending under the nudge prefix is removed first.
+    @objc public func syncNutrientNudges(_ call: CAPPluginCall) {
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests()
+                .map(\.identifier)
+                .filter { $0.hasPrefix(Self.nutrientPrefix) }
+            guard await Self.hasAccess(center) else {
+                center.removePendingNotificationRequests(withIdentifiers: pending)
+                call.resolve(["scheduled": 0, "skipped": true])
+                return
+            }
+
+            let items = (call.getArray("items") as? [[String: Any]]) ?? []
+            guard let item = items.first,
+                  let id = item["id"] as? String, Self.isOpaqueNoteID(id),
+                  let fireAt = item["fireAt"] as? String,
+                  let date = Self.parseISO(fireAt), date > Date() else {
+                center.removePendingNotificationRequests(withIdentifiers: pending)
+                call.resolve(["scheduled": 0, "skipped": false])
+                return
+            }
+
+            let identifier = Self.nutrientPrefix + id
+            var utcCalendar = Calendar(identifier: .gregorian)
+            utcCalendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+            let components = utcCalendar.dateComponents(
+                [.timeZone, .year, .month, .day, .hour, .minute, .second],
+                from: date
+            )
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            let content = Self.nutrientContent(
+                id: id, title: item["title"] as? String, body: item["body"] as? String
+            )
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+
+            var categories = await center.notificationCategories().filter { $0.identifier != Self.nutrientCategoryIdentifier }
+            categories.insert(Self.nutrientCategory)
+            center.setNotificationCategories(categories)
+
+            // Single pending request: everything else under the prefix goes, the new one is added.
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+            do {
+                try await center.add(request)
+                call.resolve(["scheduled": 1, "skipped": false])
+            } catch {
+                call.resolve(["scheduled": 0, "skipped": false])
+            }
+        }
+    }
+
+    @objc public func clearNutrientNudges(_ call: CAPPluginCall) {
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.pendingNotificationRequests()
+                .map(\.identifier)
+                .filter { $0.hasPrefix(Self.nutrientPrefix) }
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+            call.resolve()
+        }
+    }
+
+    /// The denied-state recovery: opens Mike's notification settings in iOS Settings.
+    @objc public func openNotificationSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let link: String
+            if #available(iOS 16.0, *) {
+                link = UIApplication.openNotificationSettingsURLString
+            } else {
+                link = UIApplication.openSettingsURLString
+            }
+            guard let url = URL(string: link), UIApplication.shared.canOpenURL(url) else {
+                call.resolve(["opened": false])
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
+    }
+
+    private static var nutrientCategory: UNNotificationCategory {
+        UNNotificationCategory(identifier: nutrientCategoryIdentifier, actions: [], intentIdentifiers: [], options: [])
+    }
+
+    static func isOpaqueNoteID(_ value: String) -> Bool {
+        value.range(of: "^n[0-9a-f]{16}$", options: .regularExpression) != nil
+    }
+
+    private static func nutrientContent(id: String, title: String?, body: String?) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        let hasCopy = !(title ?? "").isEmpty && !(body ?? "").isEmpty
+        // Private-copy fallback: anything missing reads as the private note, never as an empty banner.
+        content.title = hasCopy ? title! : nutrientPrivateTitle
+        content.body = hasCopy ? body! : nutrientPrivateBody
+        content.sound = nil
+        content.badge = nil
+        content.threadIdentifier = nutrientThreadIdentifier
+        content.categoryIdentifier = nutrientCategoryIdentifier
+        if #available(iOS 15.0, *) {
+            content.interruptionLevel = .active
+        }
+        content.userInfo = ["deepLink": "mike://gaps?note=\(id)"]
+        return content
     }
 
     @objc public func syncWidgetSnapshot(_ call: CAPPluginCall) {
