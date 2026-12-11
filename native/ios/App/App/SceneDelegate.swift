@@ -108,6 +108,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var webFirstPaintReady = false
     private var launchVeilDismissed = false
     private var launchRevealAnnounced = false
+    /// Set when a cold start arrived from `mike://log` or a meal notification, so the web splash plays its compressed 0.75x opening.
+    var launchedFromDeepLink = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
     // iPad only: while the keyboard is up, WKWebView lets the scroll view pan by the keyboard's inset
@@ -226,22 +228,23 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     /// that instant could fade it into the empty canvas for several frames and
     /// then pop the splash in (measured on cold simulator launches: the mark
     /// faded, 2 to 12 blank frames, then the splash or the finished Welcome
-    /// ring appeared). So the veil only starts to lift once the web layer has
-    /// run the reveal script AND a snapshot of the web view shows the splash
-    /// (anything but the bare canvas) where the ring is; the reveal and the
-    /// dissolve then start together. A 1 s bound keeps a stuck web view from
-    /// holding the veil.
+    /// ring appeared). So the veil only starts to lift once a snapshot of the
+    /// web view shows the splash (anything but the bare canvas) where the ring
+    /// is. The reveal is announced to the web layer in the same main-thread turn
+    /// the dissolve starts, so t = 0 of the web motion (the buddy swap, the
+    /// wordmark, the beat clock) is when the veil starts to lift; announcing it
+    /// first ran the web timeline for the length of the snapshot poll (100 ms or
+    /// more) hidden under the opaque veil. A 1 s bound keeps a stuck web view
+    /// from holding the veil.
     private func performLaunchReveal() {
         var lifted = false
         let lift: () -> Void = { [weak self] in
             guard !lifted else { return }
             lifted = true
+            self?.announceLaunchReveal {}
             self?.dissolveLaunchVeil()
         }
-        announceLaunchReveal { [weak self] in
-            guard let self else { return lift() }
-            self.whenWebSplashIsPainted(attempt: 0, then: lift)
-        }
+        whenWebSplashIsPainted(attempt: 0, then: lift)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: lift)
     }
 
@@ -327,9 +330,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             return
         }
         launchRevealAnnounced = true
+        let deepLinkLine = launchedFromDeepLink ? "window.__mikeLaunchDeepLink = true;\n" : ""
         webView.evaluateJavaScript("""
         (() => {
-          window.__mikeLaunchReveal = true;
+          \(deepLinkLine)window.__mikeLaunchReveal = true;
           window.dispatchEvent(new Event('mike:launch-reveal'));
         })();
         """) { _, _ in
@@ -831,6 +835,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
            let webView = controller.webView {
             dispatchDeepLink(meal: meal, webView: webView)
         } else {
+            (window?.rootViewController as? MikeBridgeViewController)?.launchedFromDeepLink = true
             pendingMealDeepLinks.append(meal)
         }
     }
