@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushVerificationOutbox } from "../lib/foodVerification/outbox";
 import {
   clearStoredSession,
   consumeAuthCallbackFromUrl,
@@ -161,6 +162,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Last user id identified to Superwall; cleared on sign-out so a future
    *  sign-in re-identifies after `resetSuperwall()` reset the profile. */
   const lastSuperwallUserId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (session?.accessToken) {
+      void flushVerificationOutbox().catch(() => {});
+    }
+  }, [session?.accessToken]);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.

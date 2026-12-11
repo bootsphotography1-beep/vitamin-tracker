@@ -176,6 +176,55 @@ describe("food verification outbox", () => {
     expect(JSON.stringify(payload)).not.toContain("breakfast");
   });
 
+  it("double enqueue with identical payload triggers only one fetch", async () => {
+    const storage = createMemoryStorage();
+    let resolveFetch!: (value: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; }),
+    );
+    const flushOptions = {
+      storage,
+      fetchImpl,
+      readSession: () => VALID_SESSION,
+      readConfig: () => VALID_CONFIG,
+    };
+
+    enqueueCustomFoodVerification(SAMPLE_FOOD, { storage, autoFlush: true, flushOptions });
+    enqueueCustomFoodVerification(SAMPLE_FOOD, { storage, autoFlush: true, flushOptions });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    resolveFetch(new Response(JSON.stringify({ status: "verified", reason: "matched" }), { status: 200 }));
+    await flushVerificationOutbox(flushOptions);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(getVerificationStatus(SAMPLE_FOOD.id, storage)?.status).toBe("verified");
+  });
+
+  it("concurrent flushVerificationOutbox calls share one in-flight run (one fetch per item)", async () => {
+    const storage = createMemoryStorage();
+    enqueueCustomFoodVerification(SAMPLE_FOOD, { storage, autoFlush: false });
+
+    let resolveFetch!: (value: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; }),
+    );
+    const flushOptions = {
+      storage,
+      fetchImpl,
+      readSession: () => VALID_SESSION,
+      readConfig: () => VALID_CONFIG,
+    };
+
+    const p1 = flushVerificationOutbox(flushOptions);
+    const p2 = flushVerificationOutbox(flushOptions);
+    expect(p1).toBe(p2);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    resolveFetch(new Response(JSON.stringify({ status: "verified", reason: "matched" }), { status: 200 }));
+    await Promise.all([p1, p2]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(getVerificationStatus(SAMPLE_FOOD.id, storage)?.status).toBe("verified");
+  });
+
   it("static check: no food verification file imports analytics or posthog", () => {
     const root = process.cwd();
     const dirs = [

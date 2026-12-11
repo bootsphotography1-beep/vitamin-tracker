@@ -27,7 +27,7 @@ import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appl
 import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
-import { enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
+import { attachForegroundFlush, dropDeletedCustomFood, enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
 
 export type View =
   | "diary"
@@ -1437,6 +1437,10 @@ function reduceCore(state: AppState, action: Action): AppState {
       return state.tabNotice ? { ...state, tabNotice: null } : state;
     case "syncApplied": {
       const diary = sortedDiary(action.diary);
+      const nextFoodIds = new Set(action.customFoods.map((food) => food.id));
+      for (const food of state.customFoods) {
+        if (!nextFoodIds.has(food.id)) dropDeletedCustomFood(food.id);
+      }
       return {
         ...state,
         diary,
@@ -1510,6 +1514,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     documentRouteConsumed = true;
   }, []);
+  useEffect(() => attachForegroundFlush(), []);
   useWebRouteSync({
     slice: {
       view: state.view,

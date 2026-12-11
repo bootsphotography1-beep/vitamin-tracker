@@ -141,8 +141,18 @@ export function enqueueCustomFoodVerification(
   }
 
   const store = readStore(storage);
+  const payload = buildVerificationPayload(food);
+  const existing = store.items[food.id];
+  if (
+    existing &&
+    store.statuses[food.id]?.status === "pending" &&
+    JSON.stringify(existing.payload) === JSON.stringify(payload)
+  ) {
+    return "pending";
+  }
+
   store.items[food.id] = {
-    payload: buildVerificationPayload(food),
+    payload,
     attempts: 0,
     nextAttemptAt: now,
     enqueuedAt: now,
@@ -160,7 +170,17 @@ function computeBackoffMs(attempts: number): number {
   return Math.min(30_000 * 2 ** Math.max(attempts - 1, 0), 24 * 60 * 60 * 1000);
 }
 
-export async function flushVerificationOutbox(options?: FlushOptions): Promise<void> {
+let inFlightFlush: Promise<void> | null = null;
+
+export function flushVerificationOutbox(options?: FlushOptions): Promise<void> {
+  if (inFlightFlush) return inFlightFlush;
+  inFlightFlush = runFlushVerificationOutbox(options).finally(() => {
+    inFlightFlush = null;
+  });
+  return inFlightFlush;
+}
+
+async function runFlushVerificationOutbox(options?: FlushOptions): Promise<void> {
   const storage = options?.storage !== undefined ? options.storage : defaultStorage();
   const session = (options?.readSession ?? readStoredSession)();
   const config = (options?.readConfig ?? readSupabaseConfig)();
