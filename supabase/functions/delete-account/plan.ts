@@ -53,6 +53,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   { table: "recommendation_responses", column: "owner_id", action: "delete", why: "coaching responses tied to the user's days" },
   { table: "diary_entries", column: "owner_id", action: "delete", why: "logged foods (health data)" },
   { table: "custom_foods", column: "owner_id", action: "delete", why: "foods the user created" },
+  { table: "custom_food_verifications", column: "owner_id", action: "delete", why: "private food verification snapshots" },
+  { table: "food_verification_blocks", column: "owner_id", action: "delete", why: "service-managed verification abuse blocks" },
   { table: "diary_days", column: "owner_id", action: "delete", why: "diary days" },
   { table: "guest_migrations", column: "user_id", action: "delete", why: "guest-to-account import ledger" },
   { table: "consents", column: "user_id", action: "delete", why: "consent records" },
