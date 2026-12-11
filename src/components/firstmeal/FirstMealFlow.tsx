@@ -81,6 +81,7 @@ const STEP_DESCRIPTION: Record<string, string> = {
 export interface FirstMealFlowProps {
   initialWelcomeAction?: "get-started" | "sign-in" | null;
   welcomeHandoff?: WelcomeHandoffState;
+  cameFromIntro?: boolean;
 }
 
 /** Every screen the walkthrough can be on.
@@ -149,7 +150,7 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
   }
 }
 
-export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
+export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIntro }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
@@ -794,6 +795,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             fromYou={fromApp}
             profileSaved={profileSaved}
             handoff={welcomeHandoff}
+            fromIntro={cameFromIntro}
           />
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal

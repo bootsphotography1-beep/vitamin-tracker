@@ -8,12 +8,11 @@
   .onb-seg > .onb-fill { transition: none; }
 }
 
-.fm-top.onb-progress-header { justify-content: flex-end; min-height: 44px; }
+.fm-top.onb-progress-header { width: 100%; justify-content: flex-end; min-height: 44px; }
 .lf-onb-header {
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
   min-height: calc(env(safe-area-inset-top, 0px) + 47px);
-  padding-inline-start: 52px;
 }
 .lf-onb-header .onb-progress { margin-left: auto; }

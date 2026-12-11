@@ -53,6 +53,9 @@ export interface FirstMealWelcomeProps {
   /** The reveal's timeline, shared across fast-shell → full-app hydration so
    *  the sweep neither restarts nor plays twice. */
   handoff?: WelcomeHandoffState;
+  /** True when the user arrived via V7Intro (glp1 -> welcome), so shared CTA
+   *  chrome stays visible without re-running the actions blur-in. */
+  fromIntro?: boolean;
 }
 
 /** First-launch welcome: the Today score ring, drawn flat, lights up the 28
@@ -70,6 +73,7 @@ export function FirstMealWelcome({
   fromYou,
   profileSaved,
   handoff,
+  fromIntro,
 }: FirstMealWelcomeProps) {
   const reduced = useReducedMotion();
   const buddy = buddyById(useBuddyPrefs().buddy);
@@ -135,6 +139,7 @@ export function FirstMealWelcome({
       data-arrival={reveal.arriving ? "playing" : "done"}
       data-held={reveal.held ? "true" : undefined}
       data-from-splash={handoff?.fromSplash ? "true" : undefined}
+      data-from-intro={fromIntro ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
       {!fromYou ? (

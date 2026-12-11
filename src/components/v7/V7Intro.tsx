@@ -97,12 +97,12 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
           </button>
         ) : null}
         {buddy ? (
-          <span className="v7-buddy-chip">
+          <span key="buddy-chip" className="v7-buddy-chip">
             <BuddyAvatar buddy={buddy.id} size={36} />
             <span className="v7-buddy-chip-name">{buddy.name}</span>
           </span>
         ) : (
-          <span className="v7-mike-mark">
+          <span key="mike-mark" className="v7-mike-mark">
             <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
             <span className="v7-mike-mark-name">Mike</span>
           </span>

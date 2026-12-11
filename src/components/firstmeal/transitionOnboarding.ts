@@ -63,6 +63,7 @@ function startMotionAfterFirstPaint(): void {
   let animations: Animation[] = [];
   try {
     animations = document.getAnimations().filter((animation) => {
+      if (animation.playState === "finished") return false;
       const effect = animation.effect as unknown as { pseudoElement?: string | null; target?: Element | null } | null;
       const pseudo = effect?.pseudoElement ?? "";
       if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-");

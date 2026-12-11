@@ -276,6 +276,8 @@ function FirstMealHost({
   /* v7 steps 1–2 (buddy, GLP-1): first on a true first run, and once for everyone who already has an account on this device
    * (they never saw them in onboarding), so every user gets the buddy on Today. Not while another onboarding flow is open. */
   const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
+  const cameFromIntro = useRef(false);
+  if (showsIntro) cameFromIntro.current = true;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);
@@ -317,7 +319,8 @@ function FirstMealHost({
       {showsFlow && !showsIntro ? (
         <FirstMealFlow
           initialWelcomeAction={initialWelcomeAction}
-          welcomeHandoff={welcomeHandoff}
+          welcomeHandoff={cameFromIntro.current ? undefined : welcomeHandoff}
+          cameFromIntro={cameFromIntro.current}
         />
       ) : null}
       {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
