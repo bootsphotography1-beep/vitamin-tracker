@@ -9,9 +9,10 @@ interface StreakCommitmentModalProps {
   meals?: number;
   strip: StreakWeekDay[];
   onClose: () => void;
+  onDisablePopups?: () => void;
 }
 
-export function StreakCommitmentModal({ open, days, meals, strip, onClose }: StreakCommitmentModalProps) {
+export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDisablePopups }: StreakCommitmentModalProps) {
   const [showRules, setShowRules] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -170,6 +171,16 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose }: Str
         >
           Keep going
         </button>
+        {onDisablePopups ? (
+          <button
+            type="button"
+            className="mike-streak-commit-optout"
+            data-testid="streak-commit-optout"
+            onClick={onDisablePopups}
+          >
+            Don't show streak pop-ups
+          </button>
+        ) : null}
       </div>
     </div>,
     document.body,

@@ -1,10 +1,12 @@
-/** Daily streak display preference. Stored independently in
+/** Daily streak display and pop-up preferences. Stored independently in
  *  localStorage so toggling doesn't rewrite `bloom:v1` diary data. */
 
 export const STREAKS_VISIBLE_KEY = "mike:streaks-visible:v1";
+export const STREAK_POPUPS_KEY = "mike:streak-popups:v1";
 export const STREAK_PREFS_EVENT = "mike:streak-prefs-change";
 
 let memoryStreaksVisible = true;
+let memoryStreakPopups = true;
 
 function readFlag(key: string, memoryFallback: boolean): boolean {
   try {
@@ -38,5 +40,15 @@ export function isStreaksVisible(): boolean {
 export function setStreaksVisible(visible: boolean): boolean {
   return writeFlag(STREAKS_VISIBLE_KEY, visible, (v) => {
     memoryStreaksVisible = v;
+  });
+}
+
+export function isStreakPopupsEnabled(): boolean {
+  return readFlag(STREAK_POPUPS_KEY, memoryStreakPopups);
+}
+
+export function setStreakPopupsEnabled(enabled: boolean): boolean {
+  return writeFlag(STREAK_POPUPS_KEY, enabled, (v) => {
+    memoryStreakPopups = v;
   });
 }

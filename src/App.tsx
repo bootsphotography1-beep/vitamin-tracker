@@ -41,6 +41,7 @@ import { installSfxUnlock } from "./lib/sfx";
 import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
 import type { SigninScreenProps } from "./components/SigninScreen";
 import { SavedMealUndo } from "./components/StickyActions";
+import { TrackingStreaks } from "./components/TrackingStreaks";
 import { NUTRIENTS } from "./data/nutrients";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
@@ -1041,6 +1042,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
+      <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} />
     </div>
     </RouteFooterContext.Provider>
   );
@@ -1412,7 +1414,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
-      <AppHeader />
+      <AppHeader suppressStreakPopups />
       <div className="rail-nav">
         {tabs.map((t) => {
           const active = section === t.section;

@@ -25,7 +25,8 @@ async function clearStorage(page: Page) {
 }
 
 async function seed(page: Page, payload: Record<string, unknown>) {
-  await page.evaluate((p) => {
+  const today = await dateKey(page, 0);
+  await page.evaluate(([p, key]) => {
     window.localStorage.setItem(
       "bloom:v1",
       JSON.stringify({
@@ -38,7 +39,11 @@ async function seed(page: Page, payload: Record<string, unknown>) {
         ...p,
       }),
     );
-  }, payload);
+    // The Streak commitment sheet opens once per day on the first save that grows the
+    // streak, and it covers the Diary. Mark today as already committed: that sheet is
+    // not part of these flows.
+    window.localStorage.setItem("mike:streak-committed-date:v1", key);
+  }, [payload, today] as const);
   await page.reload();
 }
 

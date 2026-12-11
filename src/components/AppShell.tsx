@@ -131,6 +131,7 @@ export function AppHeader({
   logRewardId,
   dayRewardDismissals,
   active,
+  suppressStreakPopups = false,
   minimal = false,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
@@ -143,6 +144,7 @@ export function AppHeader({
   logRewardId?: string | null;
   dayRewardDismissals?: number;
   active?: boolean;
+  suppressStreakPopups?: boolean;
   /** Avatar only: no wordmark, no section context, no streak counter. */
   minimal?: boolean;
 }) {
@@ -191,7 +193,7 @@ export function AppHeader({
       )}
       {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
       <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
-        {minimal ? null : <HeaderStreaks />}
+        {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
         <button
           type="button"
           className="mike-header-avatar"
@@ -211,7 +213,7 @@ export function AppHeader({
 }
 
 /** Header streak counter, hidden completely when the user turns streaks off in Settings. */
-function HeaderStreaks() {
+function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPopup?: boolean }) {
   const [visible, setVisible] = useState(isStreaksVisible);
 
   useEffect(() => {
@@ -228,7 +230,7 @@ function HeaderStreaks() {
   }, []);
 
   if (!visible) return null;
-  return <TrackingStreaks compact />;
+  return <TrackingStreaks compact suppressAutomaticPopup={suppressAutomaticPopup} />;
 }
 
 /** The single accessible content panel. A dock tap fades in the new contents. */

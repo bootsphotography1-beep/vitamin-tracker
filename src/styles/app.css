@@ -16221,6 +16221,29 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- WS 4: Daily streak opt-out switches & modal opt-out link ------------ */
+.mike-more-list-card .settings-row.settings-row--child,
+.settings-row--child {
+  padding-left: 12px;
+}
+
+.mike-streak-commit-optout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* ---- WS 6: Meal ••• menu, CopyMealSheet, CustomMealSheet, Quick tag ------ */
 .mike-meal-more {
   display: inline-flex;

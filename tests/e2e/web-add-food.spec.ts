@@ -31,6 +31,7 @@ test("desktop Add food returns keyboard focus after a fresh streak-day log", asy
   const opener = page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" });
   await opener.focus();
   await expect(opener).toBeFocused();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("mike:streak-committed-date:v1"))).toBeNull();
   await page.keyboard.press("a");
   const dialog = page.getByRole("dialog", { name: "Add food" });
   await expect(dialog).toBeVisible();

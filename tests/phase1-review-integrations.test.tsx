@@ -11,6 +11,7 @@ import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { AppHeader } from "../src/components/AppShell";
+import { TrackingStreaks } from "../src/components/TrackingStreaks";
 import { buildCompactMacros, formatCompactMacroValue } from "../src/components/macroTotalsModel";
 import {
   applyTimeInputToDate,
@@ -18,11 +19,13 @@ import {
   timestampToTimeInput,
 } from "../src/lib/format";
 import {
+  isStreakPopupsEnabled,
   isStreaksVisible,
+  setStreakPopupsEnabled,
   setStreaksVisible,
 } from "../src/lib/streakPreferences";
 import { markSkippedAccount, sanitizeFirstMeal, beginWalkthrough } from "../src/lib/firstMeal";
-import { todayKey } from "../src/lib/dates";
+import { addDays, todayKey } from "../src/lib/dates";
 import { STORAGE_KEY, defaultState, loadState, type DiaryEntry, type PersistedState } from "../src/lib/storage";
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
@@ -101,6 +104,7 @@ afterEach(() => {
   });
   mounted = undefined;
   setStreaksVisible(true);
+  setStreakPopupsEnabled(true);
   window.localStorage.clear();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
@@ -357,7 +361,7 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
 });
 
 describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
-  it("keeps the streak visibility setting for the minimal header", () => {
+  it("never shows streaks in the header, and still hides the child pop-up setting when Daily streaks is switched off", () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
     const host = mount(
       createElement(
@@ -369,6 +373,11 @@ describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
 
     // The header streak counter was removed on owner feedback: absent whatever the setting says.
     expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
+    // The Settings toggles still drive the child pop-up setting.
+    const popupSwitch = host.querySelector('[data-testid="streak-popups-toggle"]')!;
+    expect(popupSwitch.getAttribute("aria-checked")).toBe("true");
+    click(popupSwitch);
+    expect(isStreakPopupsEnabled()).toBe(false);
 
     click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
     expect(isStreaksVisible()).toBe(false);
@@ -378,7 +387,36 @@ describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
     click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
     expect(isStreaksVisible()).toBe(true);
     expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
-    expect(host.querySelector('[data-testid="streak-popups-toggle"]')).toBeNull();
+    expect(host.querySelector('[data-testid="streak-popups-toggle"]')?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("does not auto-open the commitment modal when streak pop-ups are disabled", () => {
+    setStreakPopupsEnabled(false);
+    expect(isStreakPopupsEnabled()).toBe(false);
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(
+        finishedState({
+          diary: [{ id: "y1", date: addDays(todayKey(), -1), foodId: "apple", grams: 100, name: "Apple", meal: "breakfast", addedAt: 1 }],
+        }),
+      ),
+    );
+
+    let dispatchFn!: ReturnType<typeof useAppState>["dispatch"];
+    function Harness() {
+      dispatchFn = useAppState().dispatch;
+      return createElement(TrackingStreaks);
+    }
+
+    mount(createElement(Providers, null, createElement(Harness)));
+    act(() => {
+      dispatchFn({
+        type: "saveEntry",
+        entry: { id: "t1", date: todayKey(), foodId: "apple", grams: 100, name: "Apple", meal: "breakfast", addedAt: Date.now() },
+      });
+    });
+    expect(document.querySelector('[data-testid="streak-commitment-modal"]')).toBeNull();
   });
 
   it("removes Snap meal photo from SearchScreen while keeping Scan barcode button", () => {
