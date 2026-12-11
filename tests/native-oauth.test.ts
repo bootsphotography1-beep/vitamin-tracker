@@ -375,7 +375,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     );
 
     const appleBtn = buttonByText(mounted.host, "Continue with Apple");
-    const googleBtn = buttonByText(mounted.host, "Continue with Google");
+    expect(mounted.host.textContent).not.toMatch(/Continue with Google/i);
 
     await act(async () => {
       appleBtn.click();
@@ -384,7 +384,6 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
 
     expect(readAuthProbe(mounted.host).busy).toBe(true);
     expect(appleBtn.disabled).toBe(true);
-    expect(googleBtn.disabled).toBe(true);
     expect(plugin.signInWithApple).toHaveBeenCalledOnce();
     const sentHashedNonce = (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls[0][0].nonce as string;
     expect(sentHashedNonce).toMatch(/^[0-9a-f]{64}$/);
@@ -618,7 +617,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
       "Sign in with Apple needs an Apple Account on this device (Settings).",
     );
     expect(mounted.host.querySelector(".signin-apple-prompt")).not.toBeNull();
-    expect(buttonByText(mounted.host, "Sign in another way")).toBeTruthy();
+    expect(buttonByText(mounted.host, "Use email instead")).toBeTruthy();
     await act(async () => {
       buttonByText(mounted!.host, "Continue without an account").click();
     });
@@ -690,30 +689,26 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
   });
 
-  it("offers a non-Apple error (Google) no Apple prompt and no guest button", async () => {
+  it("never offers Google: no Google button anywhere and no web-auth sheet (feedback 150)", async () => {
     const plugin: MikeAuthPlugin = {
-      signInWithApple: vi.fn(async () => ({ canceled: true })),
-      startWebAuth: vi.fn(async () => {
-        throw new Error("Google web auth broke");
-      }),
+      signInWithApple: vi.fn(async () => ({ canceled: true as const })),
+      startWebAuth: vi.fn(async () => ({ canceled: true as const })),
     };
     installCapacitor({ platform: "ios", plugin });
-
-    mounted = renderInto(
-      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
-    );
-    await act(async () => {
-      buttonByText(mounted!.host, "Continue with Google").click();
-    });
-    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
-
-    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't sign in with Google. Try again or use email.");
-    expect(mounted.host.querySelector(".signin-apple-prompt")).toBeNull();
-    expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
-    expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
+    for (const props of [{ onboarding: true, onContinueAsGuest: vi.fn() }, {}]) {
+      mounted?.unmount();
+      mounted = renderInto(withProviders(createElement("div", null, createElement(SigninScreen, props), createElement(AuthProbe))));
+      expect(mounted.host.textContent).not.toMatch(/google/i);
+      for (const button of Array.from(mounted.host.querySelectorAll("button"))) {
+        await act(async () => {
+          if (!button.disabled && /continue with/i.test(button.textContent ?? "")) button.click();
+        });
+      }
+    }
+    expect(plugin.startWebAuth).not.toHaveBeenCalled();
   });
 
-  it("Sign in another way reveals the email form and puts focus in its first field", async () => {
+  it("Use email instead (Apple prompt) reveals the email form and puts focus in its first field", async () => {
     const plugin: MikeAuthPlugin = {
       signInWithApple: vi.fn(async () => {
         throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
@@ -734,7 +729,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
 
     await act(async () => {
-      buttonByText(mounted!.host, "Sign in another way").click();
+      buttonByText(mounted!.host, "Use email instead").click();
     });
     expect(emailSection.hidden).toBe(false);
     expect(document.activeElement).toBe(emailSection.querySelector('input[type="email"]'));
@@ -858,131 +853,6 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     );
   });
 
-  it("completes native Google PKCE flow via ASWebAuthenticationSession", async () => {
-    const events: AnalyticsRecord[] = [];
-    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
-
-    const deferred = createDeferred<Awaited<ReturnType<MikeAuthPlugin["startWebAuth"]>>>();
-    const plugin: MikeAuthPlugin = {
-      signInWithApple: vi.fn(async () => ({ canceled: true })),
-      startWebAuth: vi.fn(() => deferred.promise),
-    };
-    installCapacitor({ platform: "ios", plugin });
-
-    const fetchCalls: Array<{ url: string; body?: Record<string, unknown> }> = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
-        fetchCalls.push({ url, body });
-        if (url.includes("/auth/v1/user")) {
-          return new Response(JSON.stringify({ id: "google-uid-1", email: "user@gmail.com" }), { status: 200 });
-        }
-        return new Response(
-          JSON.stringify({
-            access_token: "google-access-jwt",
-            refresh_token: "google-refresh-1",
-            expires_in: 3600,
-            user: { id: "google-uid-1", email: "user@gmail.com" },
-          }),
-          { status: 200 },
-        );
-      }),
-    );
-
-    const onSuccess = vi.fn();
-    mounted = renderInto(
-      withProviders(createElement("div", null, createElement(SigninScreen, { onSuccess }), createElement(AuthProbe))),
-    );
-
-    const googleBtn = buttonByText(mounted.host, "Continue with Google");
-    await act(async () => {
-      googleBtn.click();
-    });
-    await flushUi(() => (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls.length === 1);
-
-    expect(readAuthProbe(mounted.host).busy).toBe(true);
-    expect(plugin.startWebAuth).toHaveBeenCalledOnce();
-    const startArg = (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls[0][0] as {
-      url: string;
-      callbackScheme: string;
-    };
-    expect(startArg.callbackScheme).toBe("mike");
-    const authorize = new URL(startArg.url);
-    expect(authorize.origin).toBe(SUPABASE_URL);
-    expect(authorize.pathname).toBe("/auth/v1/authorize");
-    expect(authorize.searchParams.get("provider")).toBe("google");
-    expect(authorize.searchParams.get("redirect_to")).toBe("mike://auth-callback");
-    expect(authorize.searchParams.get("code_challenge_method")).toBe("s256");
-    const sentChallenge = authorize.searchParams.get("code_challenge") ?? "";
-    expect(sentChallenge.length).toBeGreaterThan(20);
-
-    await act(async () => {
-      deferred.resolve({ callbackUrl: "mike://auth-callback?code=google-pkce-code-42" });
-    });
-    await flushUi(() => !readAuthProbe(mounted!.host).busy);
-
-    expect(readAuthProbe(mounted.host).busy).toBe(false);
-    expect(readAuthProbe(mounted.host).status).toBe("authenticated");
-    expect(onSuccess).toHaveBeenCalledOnce();
-    expect(readStoredSession()?.accessToken).toBe("google-access-jwt");
-
-    const pkceCall = fetchCalls.find((c) => c.url.includes("/auth/v1/token?grant_type=pkce"));
-    expect(pkceCall?.body?.auth_code).toBe("google-pkce-code-42");
-    const verifier = String(pkceCall?.body?.code_verifier ?? "");
-    expect(verifier).toMatch(/^[A-Za-z0-9\-._~]{43,128}$/);
-    await expect(codeChallengeS256(verifier)).resolves.toBe(sentChallenge);
-
-    const oauthEvents = events.filter((e) => e.event.startsWith("auth_oauth_"));
-    expect(oauthEvents.map((e) => e.event)).toEqual(["auth_oauth_started", "auth_oauth_succeeded"]);
-    const serialized = JSON.stringify(oauthEvents);
-    expect(serialized).not.toContain("user@gmail.com");
-    expect(serialized).not.toContain("google-access-jwt");
-    unsubscribe();
-  });
-
-  it("handles Google callback error and native cancel cleanly", async () => {
-    const plugin: MikeAuthPlugin = {
-      signInWithApple: vi.fn(async () => ({ canceled: true })),
-      startWebAuth: vi
-        .fn()
-        .mockResolvedValueOnce({
-          callbackUrl: "mike://auth-callback?error=access_denied&error_description=User+denied",
-        })
-        .mockResolvedValueOnce({ canceled: true }),
-    };
-    installCapacitor({ platform: "ios", plugin });
-
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
-
-    mounted = renderInto(
-      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
-    );
-
-    // 1. Callback error shows Google error message and makes no token request.
-    await act(async () => {
-      buttonByText(mounted!.host, "Continue with Google").click();
-    });
-    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(readStoredSession()).toBeNull();
-    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
-      "Couldn't sign in with Google. Try again or use email.",
-    );
-
-    // 2. Subsequent cancel clears prior error and leaves no error and no session.
-    await act(async () => {
-      buttonByText(mounted!.host, "Continue with Google").click();
-    });
-    await flushUi(() => (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls.length === 2 && !readAuthProbe(mounted!.host).busy);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(readStoredSession()).toBeNull();
-    expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
-    expect(readAuthProbe(mounted.host).error).toBeNull();
-  });
-
   it("keeps the existing web window.location.assign(oauthUrl) redirect when window.Capacitor is absent", async () => {
     removeCapacitor();
     const assignSpy = vi.fn();
@@ -1004,11 +874,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
         buttonByText(mounted!.host, "Continue with Apple").click();
       });
       expect(assignSpy).toHaveBeenCalledWith(oauthUrl("apple"));
-
-      await act(async () => {
-        buttonByText(mounted!.host, "Continue with Google").click();
-      });
-      expect(assignSpy).toHaveBeenCalledWith(oauthUrl("google"));
+      expect(assignSpy).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(window, "location", {
         configurable: true,
@@ -1019,7 +885,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
 });
 
 describe("Sign-in layout outside onboarding (feedback 150)", () => {
-  it("puts Continue with Apple and Google above the email form, so a sheet never hides them below the fold", async () => {
+  it("puts Continue with Apple above the email form, so a sheet never hides it below the fold", async () => {
     const plugin: MikeAuthPlugin = {
       signInWithApple: vi.fn(async () => ({ canceled: true as const })),
       startWebAuth: vi.fn(async () => ({ canceled: true as const })),
@@ -1033,6 +899,6 @@ describe("Sign-in layout outside onboarding (feedback 150)", () => {
     // Node.DOCUMENT_POSITION_FOLLOWING: the email card comes after the providers.
     expect(providers!.compareDocumentPosition(form!) & 4).toBe(4);
     expect(providers!.textContent).toContain("Continue with Apple");
-    expect(providers!.textContent).toContain("Continue with Google");
+    expect(providers!.textContent).not.toContain("Google");
   });
 });
