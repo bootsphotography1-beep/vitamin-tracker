@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>Mike GLP-1 promo</title>
+    <script src="assets/gsap.min.js"></script>
+    <script src="assets/film.js"></script>
+    <style>
+      /* Satoshi is the v7 display face (src/styles/v7/type.css). Digits fall through to Inter, as the app sends them to the system face. */
+      @font-face { font-family: "Mike Display"; src: url("assets/fonts/Satoshi-Variable.woff2") format("woff2"); font-weight: 300 900; unicode-range: U+0000-002F, U+003A-10FFFF; }
+      @font-face { font-family: "Inter"; src: url("assets/fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; }
+      :root {
+        --ink: #111111; --ink2: #5b636a; --accent: #e27214;
+        --display: "Mike Display", "Inter", sans-serif; --ui: "Inter", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #ffffff; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; font-family: var(--display); color: var(--ink); }
+      .ground { position: absolute; inset: 0; background: radial-gradient(120% 75% at 50% 42%, #ffffff 0%, #ffffff 52%, #eef0f1 100%); }
+      /* captions: one or two short lines at the top, one accent word (VIDEOCREATOR 15.5), Satoshi 600 like the app's titles */
+      .cap { position: absolute; left: 60px; right: 60px; top: 330px; text-align: center; font-weight: 650; font-size: 72px; line-height: 78px; letter-spacing: -0.025em; }
+      .cap-line { white-space: nowrap; }
+      .w { display: inline-block; opacity: 0; will-change: transform, filter, opacity; }
+      .accent { color: var(--accent); }
+      /* frameless phone: 8 px black edge, soft shadow (v7 reveal board) */
+      .phone { position: absolute; left: 291px; top: 520px; width: 498px; height: 1065px; border-radius: 66px; background: #0b0b0b;
+        box-shadow: 0 44px 90px rgba(17, 20, 24, 0.16), 0 10px 26px rgba(17, 20, 24, 0.10); }
+      .phone .fl { position: absolute; inset: 0; translate: var(--fx, 0px) var(--fy, 0px); }
+      .screen { position: absolute; left: 8px; top: 8px; width: 482px; height: 1049px; border-radius: 58px; overflow: hidden; background: #fff; }
+      .screen video, .screen img.full { position: absolute; left: 0; top: 0; width: 482px; height: 1049px; object-fit: cover; }
+      .cover { position: absolute; border-radius: 50%; background: #fdfdfd; opacity: 0; }
+      /* the 3D layers: Blender RGBA renders, positioned and scaled here, rotated in Blender */
+      .l3d { position: absolute; }
+      .l3d video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+      .shadow { position: absolute; left: 12%; width: 76%; height: 15%; top: 86%; border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(20, 24, 28, 0.22), rgba(20, 24, 28, 0)); opacity: 0; }
+      /* notification banner: drawn; every string is from src/lib/glp1Copy.ts (Cap voice) */
+      .banner { position: absolute; left: 70px; width: 940px; border-radius: 44px; background: #ffffff; padding: 30px 34px 32px 34px;
+        box-shadow: 0 26px 60px rgba(17, 20, 24, 0.14), 0 3px 10px rgba(17, 20, 24, 0.06); border: 1px solid #eceef0; font-family: var(--ui); }
+      .banner .row { display: flex; align-items: center; gap: 22px; }
+      .banner img { width: 76px; height: 76px; border-radius: 18px; flex: none; }
+      .banner .t { font-weight: 650; font-size: 32px; letter-spacing: -0.01em; color: #111; flex: 1; }
+      .banner .when { font-size: 28px; color: #7c8288; }
+      .banner .sub { margin: 16px 0 0 98px; font-weight: 600; font-size: 30px; line-height: 38px; color: #111; }
+      .banner .body { margin: 6px 0 0 98px; font-size: 28px; line-height: 36px; color: #5b636a; }
+      .uline { position: absolute; height: 2.6px; border-radius: 2px; background: var(--accent); transform-origin: 0 50%; }
+      /* end card */
+      .mark { position: absolute; left: 0; right: 0; top: 820px; text-align: center; font-weight: 700; font-size: 168px; line-height: 180px; letter-spacing: -0.045em; }
+      .tag { position: absolute; left: 240px; right: 240px; top: 1020px; text-align: center; font-weight: 550; font-size: 46px; line-height: 56px; letter-spacing: -0.02em; color: var(--ink2); }
+      .pill { position: absolute; left: 350px; width: 380px; top: 1140px; height: 84px; border-radius: 42px; background: #111; color: #fff;
+        font-family: var(--ui); font-weight: 600; font-size: 32px; line-height: 84px; text-align: center; letter-spacing: -0.01em; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="17" data-width="1080" data-height="1920"
+         data-motion-blur="on" data-motion-blur-shutter="180" data-motion-blur-events="on">
+      <div class="ground"></div>
+
+      <!-- beat 1: the onboarding GLP-1 question (t3/onboarding-motion clip 01, nothing selected) -->
+      <div class="phone" id="ph1"><div class="screen">
+        <video id="v1" src="assets/a1-glp1-question.mp4" data-start="0" data-duration="3.2" data-track-index="1" muted playsinline></video>
+      </div></div>
+      <!-- beat 2: Welcome, the ring counts to 28 (clip 03 after the answer has left) -->
+      <div class="phone" id="ph2"><div class="screen">
+        <video id="v2" src="assets/a2-welcome-28.mp4" data-start="2.122" data-duration="4.26" data-track-index="2" muted playsinline></video>
+      </div></div>
+      <!-- beat 3: Today with the face-only buddy (t3/mascot-motion run 8, clean) -->
+      <div class="phone" id="ph3"><div class="screen">
+        <video id="v3" src="assets/a3-today-top.mp4" data-start="5.025" data-duration="3.9" data-track-index="3" muted playsinline></video>
+        <div class="cover" id="cover3"></div>
+      </div></div>
+      <!-- beat 5: More > GLP-1 (v7 build, no answer stored) -->
+      <div class="phone" id="ph4"><div class="screen">
+        <img class="full" src="assets/glp1-settings.png" style="top: 22px; height: auto" alt="" data-layout-allow-overflow />
+        <div class="uline" id="u1"></div><div class="uline" id="u2"></div>
+      </div></div>
+
+      <div class="banner" id="bn1" data-layout-allow-overflow data-layout-allow-safe-zone><div class="row"><img src="assets/app-icon.png" alt="" /><div class="t">Cap</div><div class="when">now</div></div>
+        <div class="sub">Start with protein and one micronutrient-rich food.</div>
+        <div class="body">Open Mike to log breakfast when you're ready.</div></div>
+
+      <!-- 3D: Cap's face lifts off Today (Blender, cut from a 6x capture of the real face) -->
+      <div class="l3d" id="lift"><div class="pulse" id="liftPulse" style="position:absolute;inset:0;translate:var(--fx,0px) var(--fy,0px)">
+        <div class="shadow" id="liftShadow"></div>
+        <video id="capLift" src="assets/3d/cap-lift.webm" data-start="6.966" data-duration="4.96" data-track-index="5" muted playsinline></video>
+      </div></div>
+      <!-- end card (one container so the whole card can push in to the last frame) -->
+      <div id="endcard" style="position:absolute;inset:0">
+      <div class="l3d" id="eSprig"><div class="shadow"></div><video id="a-sprig-pop" src="assets/3d/sprig-pop.webm" data-start="13.622" data-duration="3.378" data-track-index="6" muted playsinline></video></div>
+      <div class="l3d" id="eRingo"><div class="shadow"></div><video id="a-ringo-pop" src="assets/3d/ringo-pop.webm" data-start="13.912" data-duration="3.088" data-track-index="7" muted playsinline></video></div>
+      <div class="l3d" id="eCap"><div class="shadow"></div><video id="a-cap-pop" src="assets/3d/cap-pop.webm" data-start="13.332" data-duration="3.668" data-track-index="8" muted playsinline></video></div>
+      <div class="mark" id="mark"><span class="w">Mike</span></div>
+      <div class="tag" id="tag"></div>
+      <div class="pill" id="pill">Link below ↓</div>
+      </div>
+
+      <div class="cap" id="c1"></div><div class="cap" id="c2"></div><div class="cap" id="c3"></div><div class="cap" id="c4"></div><div class="cap" id="c5"></div>
+
+      <!-- sound: music bed pre-edited bar to bar (tools/music.sh), SFX placed here -->
+      <audio id="music" src="assets/audio/music.wav" data-start="0" data-duration="17" data-track-index="20" data-volume="0.55"></audio>
+      <!-- SFX:BEGIN (generated by tools/cues.py) -->
+      <audio id="sfx00-swish" src="assets/audio/sfx/sfx_007.mp3" data-start="0.000" data-duration="0.46" data-track-index="30" data-volume="0.45"></audio>
+      <audio id="sfx01-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="0.570" data-duration="1.31" data-track-index="31" data-volume="0.32"></audio>
+      <audio id="sfx02-whoosh" src="assets/audio/sfx/sfx_001.mp3" data-start="1.792" data-duration="1.58" data-track-index="32" data-volume="0.60"></audio>
+      <audio id="sfx03-click" src="assets/audio/sfx/sfx_003.mp3" data-start="2.550" data-duration="0.24" data-track-index="33" data-volume="1.40"></audio>
+      <audio id="sfx04-click" src="assets/audio/sfx/sfx_003.mp3" data-start="2.650" data-duration="0.24" data-track-index="34" data-volume="1.47"></audio>
+      <audio id="sfx05-click" src="assets/audio/sfx/sfx_003.mp3" data-start="2.750" data-duration="0.24" data-track-index="35" data-volume="1.54"></audio>
+      <audio id="sfx06-click" src="assets/audio/sfx/sfx_003.mp3" data-start="2.850" data-duration="0.24" data-track-index="36" data-volume="1.61"></audio>
+      <audio id="sfx07-click" src="assets/audio/sfx/sfx_003.mp3" data-start="2.950" data-duration="0.24" data-track-index="37" data-volume="1.68"></audio>
+      <audio id="sfx08-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.050" data-duration="0.24" data-track-index="38" data-volume="1.75"></audio>
+      <audio id="sfx09-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.150" data-duration="0.24" data-track-index="39" data-volume="1.82"></audio>
+      <audio id="sfx10-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.250" data-duration="0.24" data-track-index="40" data-volume="1.89"></audio>
+      <audio id="sfx11-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.350" data-duration="0.24" data-track-index="41" data-volume="1.96"></audio>
+      <audio id="sfx12-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.450" data-duration="0.24" data-track-index="42" data-volume="2.03"></audio>
+      <audio id="sfx13-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.550" data-duration="0.24" data-track-index="43" data-volume="2.10"></audio>
+      <audio id="sfx14-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.650" data-duration="0.24" data-track-index="44" data-volume="2.17"></audio>
+      <audio id="sfx15-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.750" data-duration="0.24" data-track-index="45" data-volume="2.24"></audio>
+      <audio id="sfx16-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.850" data-duration="0.24" data-track-index="46" data-volume="2.31"></audio>
+      <audio id="sfx17-click" src="assets/audio/sfx/sfx_003.mp3" data-start="3.950" data-duration="0.24" data-track-index="47" data-volume="2.38"></audio>
+      <audio id="sfx18-click" src="assets/audio/sfx/sfx_003.mp3" data-start="4.050" data-duration="0.24" data-track-index="48" data-volume="2.45"></audio>
+      <audio id="sfx19-click" src="assets/audio/sfx/sfx_003.mp3" data-start="4.150" data-duration="0.24" data-track-index="49" data-volume="2.52"></audio>
+      <audio id="sfx20-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="3.670" data-duration="1.31" data-track-index="50" data-volume="0.30"></audio>
+      <audio id="sfx21-whoosh" src="assets/audio/sfx/sfx_001.mp3" data-start="4.695" data-duration="1.58" data-track-index="51" data-volume="0.60"></audio>
+      <audio id="sfx22-swish" src="assets/audio/sfx/sfx_007.mp3" data-start="6.896" data-duration="0.46" data-track-index="52" data-volume="0.50"></audio>
+      <audio id="sfx23-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="6.516" data-duration="1.31" data-track-index="53" data-volume="0.32"></audio>
+      <audio id="sfx24-whoosh" src="assets/audio/sfx/sfx_001.mp3" data-start="7.076" data-duration="1.58" data-track-index="54" data-volume="0.32"></audio>
+      <audio id="sfx25-chime" src="assets/audio/sfx/sfx_004.mp3" data-start="7.936" data-duration="0.72" data-track-index="55" data-volume="0.32"></audio>
+      <audio id="sfx26-click" src="assets/audio/sfx/sfx_003.mp3" data-start="8.260" data-duration="0.24" data-track-index="56" data-volume="2.20"></audio>
+      <audio id="sfx27-whoosh" src="assets/audio/sfx/sfx_001.mp3" data-start="10.270" data-duration="1.58" data-track-index="57" data-volume="0.55"></audio>
+      <audio id="sfx28-swish" src="assets/audio/sfx/sfx_007.mp3" data-start="10.729" data-duration="0.46" data-track-index="58" data-volume="0.42"></audio>
+      <audio id="sfx29-click" src="assets/audio/sfx/sfx_003.mp3" data-start="11.960" data-duration="0.24" data-track-index="59" data-volume="2.40"></audio>
+      <audio id="sfx30-click" src="assets/audio/sfx/sfx_003.mp3" data-start="12.193" data-duration="0.24" data-track-index="60" data-volume="2.40"></audio>
+      <audio id="sfx31-riser" src="assets/audio/sfx/sfx_005.mp3" data-start="11.962" data-duration="1.97" data-track-index="61" data-volume="0.42"></audio>
+      <audio id="sfx32-swish" src="assets/audio/sfx/sfx_007.mp3" data-start="13.082" data-duration="0.46" data-track-index="62" data-volume="0.35"></audio>
+      <audio id="sfx33-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="13.672" data-duration="1.31" data-track-index="63" data-volume="0.28"></audio>
+      <audio id="sfx34-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="13.963" data-duration="1.31" data-track-index="64" data-volume="0.28"></audio>
+      <audio id="sfx35-thud" src="assets/audio/sfx/sfx_006.mp3" data-start="13.652" data-duration="0.70" data-track-index="65" data-volume="0.62"></audio>
+      <audio id="sfx36-pop" src="assets/audio/sfx/sfx_002.mp3" data-start="13.382" data-duration="1.31" data-track-index="66" data-volume="0.34"></audio>
+      <audio id="sfx37-swish" src="assets/audio/sfx/sfx_007.mp3" data-start="14.422" data-duration="0.46" data-track-index="67" data-volume="0.22"></audio>
+      <!-- SFX:END -->
+    </div>
+    <script>
+      const { E, F, caption, captionIn, captionOut, float } = window.Film;
+      const tl = gsap.timeline({ paused: true });
+      const b = 0.5805;                     // beat of the music bed (103.4 bpm)
+      const T1 = 4 * b, T2 = 9 * b, T3 = 13 * b, T4 = 19 * b, T5 = 24 * b, END = 17;
+      const L = 12 * b;                     // the face lifts off Today
+      const q = (s) => document.querySelector(s);
+
+      // ---------- layout of the 3D layers (sizes from blender/faces.py: frame 0 face = 602 px of the 800 px render) ----------
+      const FACE_PX = 602, RENDER = 800;
+      function place3d(el, cx, cy, diam) {
+        const w = (RENDER * diam) / FACE_PX;
+        Object.assign(el.style, { left: cx - w / 2 + "px", top: cy - w / 2 + "px", width: w + "px", height: w + "px" });
+      }
+      // the face on the phone at the lift frame: run 8 face centre (75.5, 319.5) px, 80 px wide, in an 804 px wide clip
+      const k3 = 482 / 804, PS = 1.04, PCX = 540, PCY = 520 + 1065 / 2;
+      const fx = 291 + 8 + 75.5 * k3, fy = 520 + 8 + 319.5 * k3;
+      const faceX = PCX + PS * (fx - PCX), faceY = PCY + PS * (fy - PCY), faceD = 80 * k3 * PS;
+      Object.assign(q("#cover3").style, { left: 75.5 * k3 - 52 * k3 + "px", top: 319.5 * k3 - 52 * k3 + "px", width: 104 * k3 + "px", height: 104 * k3 + "px" });
+      const LX = 540, LY = 690, LD = 340;   // where the lifted face settles for the reminders
+      place3d(q("#lift"), LX, LY, LD);
+      place3d(q("#eCap"), 540, 590, 330);
+      place3d(q("#eSprig"), 228, 642, 228);
+      place3d(q("#eRingo"), 852, 642, 228);
+      q("#bn1").style.top = "930px";
+      // underline under "It stays on this device." in the settings capture (1206 px wide at 3x, drawn 22 px lower)
+      const ks = 482 / 1206;
+      Object.assign(q("#u1").style, { left: 795 * ks + "px", top: 22 + 410 * ks + "px", width: (938 - 795) * ks + "px" });
+      Object.assign(q("#u2").style, { left: 55 * ks + "px", top: 22 + 466 * ks + "px", width: (342 - 55) * ks + "px" });
+
+      // ---------- captions ----------
+      const c1 = caption(q("#c1"), ["Smaller meals", "on a *GLP-1?*"]);
+      const c2 = caption(q("#c2"), ["Make every", "bite *count*"]);
+      const c3 = caption(q("#c3"), ["See what your", "day *covers*"]);
+      const c4 = caption(q("#c4"), ["Reminders in your", "buddy's *voice*"]);
+      const c5 = caption(q("#c5"), ["Your answer stays", "on your *phone*"]);
+      const tagW = caption(q("#tag"), ["Make every bite *count.*"]);
+      captionIn(tl, c1, 0.3);       captionOut(tl, c1, T1 - 0.36);
+      captionIn(tl, c2, T1 + 0.1);  captionOut(tl, c2, T2 - 0.36);
+      captionIn(tl, c3, T2 + 0.1);  captionOut(tl, c3, T3 - 0.36);
+      captionIn(tl, c4, T3 + 0.1);  captionOut(tl, c4, T4 - 0.36);
+      captionIn(tl, c5, T4 + 0.1);  captionOut(tl, c5, T5 - 0.85);
+
+      // ---------- beat 1: phone rises with the GLP-1 question ----------
+      tl.fromTo("#ph1", { y: 760, rotation: 5, scale: 0.94 }, { y: 0, rotation: 0, scale: 1, duration: F(28), ease: E.STAGE, immediateRender: true }, 0);
+      tl.to("#ph1", { scale: 1.05, duration: T1 - 0.2 - F(28), ease: E.EASY }, F(28));
+      tl.to("#ph1", { x: -1250, rotation: -8, duration: F(12), ease: E.EXIT }, T1 - 0.2);
+      // ---------- beat 2: whip to Welcome, ring counts to 28 ----------
+      tl.fromTo("#ph2", { x: 1250, rotation: 8 }, { x: 0, rotation: 0, duration: F(18), ease: E.MOVE, immediateRender: true }, T1 - 0.2);
+      tl.fromTo("#ph2", { scale: 1 }, { scale: 1.05, duration: T2 - 0.2 - (T1 - 0.2 + F(18)), ease: E.EASY, immediateRender: false }, T1 - 0.2 + F(18));
+      tl.to("#ph2", { x: -1250, rotation: -8, duration: F(12), ease: E.EXIT }, T2 - 0.2);
+      // ---------- beat 3: whip to Today; the face lifts off in 3D ----------
+      tl.fromTo("#ph3", { x: 1250, rotation: 8 }, { x: 0, rotation: 0, duration: F(18), ease: E.MOVE, immediateRender: true }, T2 - 0.2);
+      tl.fromTo("#ph3", { scale: 1 }, { scale: PS, duration: L - (T2 - 0.2 + F(18)), ease: E.EASY, immediateRender: false }, T2 - 0.2 + F(18));
+      tl.set("#cover3", { opacity: 1 }, L);                       // clear the flat original the frame the 3D copy appears
+      tl.to("#ph3", { y: 1800, rotation: 7, duration: F(17), ease: E.EXIT }, L + 0.22);
+      // lift path: x and scale on MOVE, y rises first and then settles (two eases make the arc)
+      const dur = F(40);
+      tl.fromTo("#lift", { x: faceX - LX, scale: faceD / LD }, { x: 0, scale: 1, duration: dur, ease: E.MOVE, immediateRender: true }, L);
+      tl.fromTo("#lift", { y: faceY - LY }, { y: -80, duration: dur * 0.45, ease: Film.bez(0.3, 0, 0.2, 1), immediateRender: true }, L);
+      tl.to("#lift", { y: 0, duration: dur * 0.55, ease: E.EASY }, L + dur * 0.45);
+      tl.fromTo("#liftShadow", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: E.EASY, immediateRender: true }, L + 0.3);
+      // ---------- beat 4: reminders in the buddy's voice ----------
+      tl.fromTo("#bn1", { y: 1150 }, { y: 0, duration: F(18), ease: E.MOVE, immediateRender: true }, T3 + 0.25);
+      for (const t of [T3 + 0.25 + F(16)]) {       // the face reacts as the reminder lands (a scale pulse, like the app)
+        tl.to("#liftPulse", { scale: 1.07, duration: F(5), ease: E.EASY }, t);
+        tl.to("#liftPulse", { scale: 1, duration: F(9), ease: E.EASY }, t + F(5));
+      }
+      // the hold breathes: the face floats, the reminder drifts up slowly (VIDEOCREATOR 15.7: every hold over ~1 s moves)
+      float(tl, q("#liftPulse"), L + F(40), T4, 12, 7, 110 / 30, 0);
+      tl.fromTo("#bn1", { y: 0 }, { y: -26, duration: T4 - 0.42 - (T3 + 0.25 + F(18)), ease: E.EASY, immediateRender: false }, T3 + 0.25 + F(18));
+      tl.to("#bn1", { y: 1150, duration: F(14), ease: E.EXIT }, T4 - 0.42);
+      tl.to("#lift", { x: 1150, y: -260, rotation: 28, duration: F(14), ease: E.EXIT }, T4 - 0.4);
+      // ---------- beat 5: More > GLP-1, "It stays on this device." ----------
+      tl.fromTo("#ph4", { y: 1500, rotation: 4 }, { y: 0, rotation: 0, duration: F(28), ease: E.STAGE, immediateRender: true }, T4 - 0.3);
+      tl.set("#ph4", { transformOrigin: "42% 20%" }, T4 - 0.3);
+      tl.fromTo("#ph4", { scale: 1 }, { scale: 1.16, duration: T5 - 0.85 - (T4 - 0.3 + F(28)), ease: E.EASY, immediateRender: false }, T4 - 0.3 + F(28));
+      tl.fromTo("#u1", { scaleX: 0 }, { scaleX: 1, duration: F(12), ease: E.expoOut, immediateRender: true }, T4 + 1.0);
+      tl.fromTo("#u2", { scaleX: 0 }, { scaleX: 1, duration: F(15), ease: E.expoOut, immediateRender: true }, T4 + 1.0 + F(7));
+      tl.to("#ph4", { y: 1800, rotation: 6, duration: F(17), ease: E.EXIT }, T5 - 0.85);   // clear the stage before the faces arrive
+      // ---------- beat 6: end card ----------
+      // Cap lands on the track's hit (T5); Sprig and Ringo on the half beats after it. Each drops in from above.
+      [["#eCap", 13.332, -420], ["#eSprig", 13.622, -200], ["#eRingo", 13.912, -200]].forEach(([id, t, dy]) => {
+        tl.fromTo(id, { y: dy }, { y: 0, duration: F(18), ease: E.MOVE, immediateRender: true }, t);
+        tl.fromTo(id + " .shadow", { opacity: 0 }, { opacity: 0.9, duration: F(18), ease: E.EASY, immediateRender: true }, t + F(6));
+      });
+      tl.set("#endcard", { transformOrigin: "50% 42%" }, 0);
+      tl.fromTo("#endcard", { scale: 1 }, { scale: 1.08, duration: END - T5 + 1.2, ease: E.EASY, immediateRender: false }, T5);   // runs past the end so the card still moves on the last frame
+      captionIn(tl, [q("#mark .w")], T5 + 0.1);
+      captionIn(tl, tagW, T5 + 0.3);
+      tl.fromTo("#pill", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: F(16), ease: E.MOVE, immediateRender: true }, T5 + 0.55);
+      tl.fromTo("#pill", { y: 0 }, { y: 0, duration: END - (T5 + 0.55 + F(16)), ease: "none", immediateRender: false,
+        onUpdate() { const s = tl.time(); gsap.set("#pill", { y: 4 * Math.sin(2 * Math.PI * (s - T5) / 1.1) }); } }, T5 + 0.55 + F(16));
+
+      // keep everything off stage until its beat
+      tl.set(["#ph2", "#ph3"], { x: 1250 }, 0);
+      tl.set("#ph4", { y: 1500 }, 0);
+      tl.set("#bn1", { y: 1150 }, 0);
+      tl.set("#lift", { x: faceX - LX, y: faceY - LY, scale: faceD / LD }, 0);
+      tl.set("#eCap", { y: -420 }, 0); tl.set(["#eSprig", "#eRingo"], { y: -200 }, 0);
+      tl.set("#pill", { opacity: 0 }, 0);
+      tl.set("#root", {}, END);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

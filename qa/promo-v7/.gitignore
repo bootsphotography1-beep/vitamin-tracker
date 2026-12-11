@@ -1,0 +1,6 @@
+# Generated: Blender PNG frames (render_all.sh), HyperFrames work folders and snapshots, raw media-use downloads.
+blender/frames/
+hf/*/.hyperframes/
+hf/*/.media/audio/
+hf/*/renders/
+hf/*/node_modules/

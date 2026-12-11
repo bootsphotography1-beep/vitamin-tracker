@@ -1,0 +1,6 @@
+# cuts from events qa/glp1-promo.events.json (time s, frame, timecode, source)
+2.133	frame 64	0:02.13	event cut
+5.033	frame 151	0:05.03	event cut
+6.967	frame 209	0:06.97	event cut
+10.733	frame 322	0:10.73	event cut
+13.633	frame 409	0:13.63	event cut
