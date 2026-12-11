@@ -101,6 +101,7 @@ class MascotController {
   private resume?: number;
   private scrollEnd?: number;
   private pressHold?: number;
+  private pendingSkip?: number;
   private bubbleClock?: Animation;
   private toastClock?: Animation;
   private beats = new Set<Animation>();
@@ -321,7 +322,8 @@ class MascotController {
     this.cancelMove();
     clearTimeout(this.director);
     clearTimeout(this.pressHold);
-    this.director = this.pressHold = undefined;
+    clearTimeout(this.pendingSkip);
+    this.director = this.pressHold = this.pendingSkip = undefined;
     this.press = undefined;
     this.beats.forEach((a) => a.cancel());
     this.beats.clear();
@@ -725,7 +727,8 @@ class MascotController {
       if (!valid) return;
       const result = applyMoment(getLedger(), valid, { dayKey: day.dayKey, now: Date.now(), logging: this.inputs!.logging });
       const item = result.awards.find((a) => a.kind !== "sticker");
-      const sticker = result.awards.find((a) => a.kind === "sticker");
+      const sticker = (full ? result.awards.find((a) => a.kind === "sticker" && a.id.startsWith("full:")) : undefined)
+        ?? result.awards.find((a) => a.kind === "sticker");
       const itemName = item?.kind === "trick" ? TRICK_LADDER.find((t) => t.id === item.id)?.name
         : item ? cosmeticName(item.id) : undefined;
       const { buddy, name } = this.inputs!;
@@ -882,10 +885,19 @@ class MascotController {
     }, 250);
   };
 
+  private scheduleSkip(delay: number) {
+    clearTimeout(this.pendingSkip);
+    this.pendingSkip = window.setTimeout(() => {
+      this.pendingSkip = undefined;
+      if (this.moment && !this.frozen) this.skip();
+    }, delay);
+  }
+
   private pointerDown = (event: PointerEvent) => {
     this.lastTouch = performance.now();
     if (this.frozen || !this.inputs?.reactions || !event.isPrimary || event.button !== 0) return;
-    if (this.moment) { this.skip(); return; }
+    // Defer skip past pointerdown so iOS WebKit does not suppress click on the touched control.
+    if (this.moment) { this.scheduleSkip(250); return; }
     const target = event.target instanceof Element ? event.target : null;
     const hit = target?.closest<HTMLButtonElement>(".mk-hit");
     const point = pressPoint(event);
@@ -939,6 +951,7 @@ class MascotController {
   };
 
   private pointerUp = (event: PointerEvent) => {
+    if (this.pendingSkip !== undefined) this.scheduleSkip(0);
     if (this.press?.id !== event.pointerId) return;
     const press = this.press;
     this.press = undefined;
@@ -956,6 +969,7 @@ class MascotController {
   };
 
   private pointerCancel = (event: PointerEvent) => {
+    if (this.pendingSkip !== undefined) this.scheduleSkip(0);
     if (this.press?.id !== event.pointerId) return;
     const point = this.press.last;
     this.press = undefined;

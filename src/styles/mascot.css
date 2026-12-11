@@ -135,12 +135,17 @@
 .mk-message, .mk-edge-goodbye {
   position: absolute;
   color: var(--mike-ink, CanvasText);
-  background: var(--v7-glass-fill, Canvas);
+  background: color-mix(in srgb, var(--mike-surface, Canvas) 92%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
   border: 1px solid var(--v7-glass-edge, transparent);
   border-radius: 18px;
   box-shadow: 0 4px 20px #0002;
   font: 13px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mk-message, .mk-edge-goodbye { background: var(--mike-surface, Canvas); }
 }
 .mk-message > [role="status"] { min-width: 0; }
 .mk-bubble { padding: 8px 12px; text-align: center; animation: mk-fade-in 200ms ease-out both; }
