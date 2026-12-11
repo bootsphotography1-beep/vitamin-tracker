@@ -583,11 +583,37 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
     return refused;
   }
 
+  /* Cost: every enqueue re-reads (JSON.parse) and re-writes (JSON.stringify) the WHOLE queue, so a
+   * 2000-op fill is O(n^2) in the outbox itself (profiled: ~83 % of a fill is parse + stringify of
+   * ~300 KB bodies; the store fake is ~0.5 %). That is intended behaviour of the production outbox
+   * (see the timing test), so the harness avoids repeating identical fills instead of changing it.
+   * The healthy fill (unlimited budget, clock T0, same 2000 entries) was run FOUR times before: by
+   * the healthy-reload test, by the timing test, and as the "one copy" size probe of F-S1 and F-S2.
+   * It is the same deterministic run each time, so it now runs once, lazily, and each test gets a
+   * fresh store seeded from its snapshot. The budgeted fills of F-S1 and F-S2 stay as they were:
+   * their per-write quota behaviour is the thing under test. */
+  let healthyRun: { snapshot: Array<[string, string]>; refused: number; cpuMs: number; oneCopy: number } | null = null;
+  function healthy() {
+    if (!healthyRun) {
+      const { store, map } = budgetStore(Number.MAX_SAFE_INTEGER);
+      const started = process.cpuUsage();
+      const refused = fill(makeOutbox(store, { t: T0 }));
+      const used = process.cpuUsage(started);
+      healthyRun = { snapshot: [...map], refused, cpuMs: (used.user + used.system) / 1000, oneCopy: store.getItem(outboxStorageKey(OWNER))!.length };
+    }
+    return healthyRun;
+  }
+  /** A fresh unlimited store holding exactly what the shared healthy fill left behind. */
+  function healthyStore() {
+    const { store, map } = budgetStore(Number.MAX_SAFE_INTEGER);
+    for (const [k, v] of healthy().snapshot) map.set(k, v);
+    return store;
+  }
+
   it("healthy store: all 2000 ops survive a reload, nothing is refused, and a queue this large keeps NO :prev mirror (R3 budget policy, MIRROR_MAX_CHARS)", () => {
-    const { store } = budgetStore(Number.MAX_SAFE_INTEGER);
+    expect(healthy().refused).toBe(0);
+    const store = healthyStore();
     const clock = { t: T0 };
-    const outbox = makeOutbox(store, clock);
-    expect(fill(outbox)).toBe(0);
     const key = outboxStorageKey(OWNER);
     expect(store.getItem(key)!.length).toBeGreaterThan(MIRROR_MAX_CHARS);
     expect(store.getItem(`${key}:prev`)).toBeNull(); // round 3: big queues keep one copy (F-S1); small ones are mirrored (tests/sync-outbox.test.ts)
@@ -601,9 +627,7 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
    * Measured with a budget of 1.5 × one copy (2000 ops): 499 refused, 1,501 survive a reload.
    * Pre-existing: f39270f (round 1, backupCurrent) stalls the same way at 1.5 × its copy. */
   it("F-S2 (new, important): with a budget that holds one copy but not two, all 2000 ops reach storage (no stall, nothing lost on reload)", () => {
-    const probe = budgetStore(Number.MAX_SAFE_INTEGER);
-    fill(makeOutbox(probe.store, { t: T0 }));
-    const oneCopy = probe.store.getItem(outboxStorageKey(OWNER))!.length;
+    const oneCopy = healthy().oneCopy;
 
     const { store } = budgetStore(Math.round(oneCopy * 1.5));
     const clock = { t: T0 };
@@ -628,9 +652,7 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
    * backupCurrent) refuses the same write; round 2 kept the footprint. Expected: the app's write
    * succeeds. Actual: QuotaExceededError. */
   it("F-S1 (new, medium): with a 2000-op queue near quota, the :prev mirror must not make the app's own localStorage write fail", () => {
-    const probe = budgetStore(Number.MAX_SAFE_INTEGER);
-    fill(makeOutbox(probe.store, { t: T0 }));
-    const oneCopy = probe.store.getItem(outboxStorageKey(OWNER))!.length;
+    const oneCopy = healthy().oneCopy;
     const { store } = budgetStore(Math.round(oneCopy * 2.5));
     fill(makeOutbox(store, { t: T0 }));
     const appWrite = () => store.setItem("mike:diary:v1", "x".repeat(Math.round(oneCopy * 0.6)));
@@ -638,10 +660,12 @@ describe("S-01F-RETEST · 7. storage size of a 2000-op outbox (regression)", () 
   }, 120_000);
 
   it("timing: 2000 enqueues on a healthy store finish within 30 s (each write re-reads and re-writes the whole queue)", () => {
-    const { store } = budgetStore(Number.MAX_SAFE_INTEGER);
-    const started = Date.now();
-    fill(makeOutbox(store, { t: T0 }));
-    const elapsed = Date.now() - started;
+    // The reading comes from the shared healthy fill (see healthy() above), so this test does not repeat it.
+    // The fill is fully synchronous (no I/O, no timers): its CPU time equals its wall time on an idle machine.
+    // CPU time is used instead of Date.now() because wall time also counts every moment this process waits
+    // for a core while other suites run. Under load the wall-clock version of this bound failed (79 s for a
+    // fill that needs about 5 s of CPU). A real slowdown (e.g. O(n^3)) still trips the CPU bound.
+    const elapsed = healthy().cpuMs;
     expect(elapsed).toBeLessThan(30_000);
   }, 120_000);
 });
