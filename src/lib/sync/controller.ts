@@ -60,6 +60,7 @@ import {
   type SyncEngine,
   type SyncReason,
   type SyncRunResult,
+  type SyncStatus,
 } from "./engine";
 import { createSyncLock, type SyncLock } from "./lock";
 import { createRealtimeSync, type RealtimeOptions, type RealtimeSync } from "./realtime";
@@ -881,8 +882,9 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     return nav?.onLine !== false;
   }
 
-  function compute(): SyncViewState {
-    const status = engine.getStatus();
+  /** `snapshot`: the status the engine just announced (an enqueue's emit already read the outbox once); without it the engine is asked. */
+  function compute(snapshot?: SyncStatus): SyncViewState {
+    const status = snapshot ?? engine.getStatus();
     let phase: SyncUiPhase;
     let error = status.error;
     if (status.phase === "syncing") phase = "syncing";
@@ -917,8 +919,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     };
   }
 
-  function refresh(): void {
-    const next = compute();
+  function refresh(snapshot?: SyncStatus): void {
+    const next = compute(snapshot);
     if (JSON.stringify(next) === JSON.stringify(view)) return;
     view = next;
     for (const listener of listeners) {
