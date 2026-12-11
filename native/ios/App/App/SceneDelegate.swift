@@ -108,6 +108,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var webFirstPaintReady = false
     private var launchVeilDismissed = false
     private var launchRevealAnnounced = false
+    /// Set when a cold start arrived from `mike://log` or a meal notification, so the web splash plays its compressed 0.75x opening.
+    var launchedFromDeepLink = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
     // iPad only: while the keyboard is up, WKWebView lets the scroll view pan by the keyboard's inset
@@ -327,9 +329,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             return
         }
         launchRevealAnnounced = true
+        let deepLinkLine = launchedFromDeepLink ? "window.__mikeLaunchDeepLink = true;\n" : ""
         webView.evaluateJavaScript("""
         (() => {
-          window.__mikeLaunchReveal = true;
+          \(deepLinkLine)window.__mikeLaunchReveal = true;
           window.dispatchEvent(new Event('mike:launch-reveal'));
         })();
         """) { _, _ in
@@ -798,6 +801,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
            let webView = controller.webView {
             dispatchDeepLink(meal: meal, webView: webView)
         } else {
+            (window?.rootViewController as? MikeBridgeViewController)?.launchedFromDeepLink = true
             pendingMealDeepLinks.append(meal)
         }
     }

@@ -1,9 +1,50 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { RING_SIZE } from "./micronutrientRingGeometry";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { readSplashFigure, splashFliesToPerch } from "../lib/splashFigure";
 import { buddyById } from "./v7/buddies";
+import capLightInline from "../assets/v7/buddies/cap-light.svg?inline";
+import capDarkInline from "../assets/v7/buddies/cap-dark.svg?inline";
+import sprigLightInline from "../assets/v7/buddies/sprig-light.svg?inline";
+import sprigDarkInline from "../assets/v7/buddies/sprig-dark.svg?inline";
+import ringoLightInline from "../assets/v7/buddies/ringo-light.svg?inline";
+import ringoDarkInline from "../assets/v7/buddies/ringo-dark.svg?inline";
+import type { BuddyId } from "../state/buddyStore";
+import {
+  BUDDY_SPLASH_SPECS,
+  COLD_START_EARLY_HOLD_MS,
+  COLD_START_EARLY_READY_THRESHOLD_MS,
+  COLD_START_HARD_CAP_MS,
+  COLD_START_MAX_WAIT_MS,
+  COLD_START_REDUCED_FADE_MS,
+  COLD_START_REDUCED_MIN_HOLD_MS,
+  COLD_START_SKIP_FADE_MS,
+  DEEP_LINK_DURATION_SCALE,
+  DEEP_LINK_HOLD_MS,
+  NATIVE_VEIL_DISSOLVE_MS,
+  buildSplashSchedule,
+  computeHoldEndMs,
+  computeIrisEndRadiusPx,
+  splashSpringEasing,
+  supportsCssPropertyIris,
+} from "../lib/splashTimeline";
+import {
+  claimSplashBuddy,
+  handOffToMascot,
+  measurePerchTarget,
+  releaseSplashBuddy,
+} from "../lib/splashMascotHandoff";
 import {
   WELCOME_HEAD_ARC_PATHS,
   WELCOME_HEAD_GLOW_BLUR,
@@ -13,59 +54,71 @@ import {
 } from "./firstmeal/welcomeRingGeometry";
 import "../styles/cold-start-splash.css";
 
-/** Cold-start splash: Mike inside the Welcome's own nutrient ring (an unlit
- *  28-segment track), with a sweep head circling while the app loads and the
- *  "Mike" wordmark under it. Light: a 12% green track and a white head. Dark:
- *  a solid white track (never lit) and a bright Mike green head with a soft
- *  green glow.
+/** Cold-start splash: "Mike in the ring" -> per-buddy opening into Today.
  *
- *  Returning launch: shown from launch until the app has painted and loaded
- *  saved data, at least COLD_START_MIN_MS, then it dissolves into Today
- *  (COLD_START_FADE_MS: opacity, a little blur, a little shrink).
+ *  Source of truth: `qa/splash-v1/motion-handoff.md` and
+ *  `/Users/fin/Desktop/mike-designs/splash/spec.md` (sections 3, 5, 6, 7, 12, 13).
  *
- *  First native launch (`handoff`): the Welcome is already mounted underneath.
- *  The mascot fades and shrinks to .9 (HANDOFF_MASCOT_MS) while the ring's
- *  track glides to the live size and place of the Welcome's `svg[data-wnr-ring]`
- *  (HANDOFF_RING_MS). When it lands the splash unmounts in the same commit that
- *  releases the Welcome's sweep, so one empty track is on screen throughout.
- *  No minimum hold. Warm launches never reach this component. */
+ *  Beat 0 (t = 0, `mike:launch-reveal`): the native veil dissolves over 240 ms
+ *  onto an identical web frame (the original M in the 176 pt 28-segment ring).
+ *  Simultaneously, if a buddy is picked, the web M fades out and the buddy fades
+ *  in over 240 ms ease-out (opacity only), and the sweep head + Satoshi 700
+ *  "Mike" wordmark begin.
+ *
+ *  Returning launch (buddy picked & shown): per-buddy hold, anticipation squash,
+ *  circular iris open (ring scales 1 -> 1.35 and fades as the opening edge),
+ *  spring-driven arc flight to `[data-mascot-home]` P0 (46 pt body / 67 pt art
+ *  box), and touch-down land before handing control to `handOffToMascot()` in
+ *  state `home` with `skipGreeting: true`.
+ *
+ *  First native launch (`handoff`): the M stays; the ring glides onto the
+ *  Welcome's live `svg[data-wnr-ring]` (350 ms, up to 3 s wait), no iris, no
+ *  perch flight. Warm launches never mount this component. */
+
+export {
+  BUDDY_SPLASH_SPECS,
+  COLD_START_EARLY_HOLD_MS,
+  COLD_START_EARLY_READY_THRESHOLD_MS,
+  COLD_START_HARD_CAP_MS,
+  COLD_START_MAX_WAIT_MS,
+  COLD_START_REDUCED_FADE_MS,
+  COLD_START_REDUCED_MIN_HOLD_MS,
+  COLD_START_SKIP_FADE_MS,
+  DEEP_LINK_DURATION_SCALE,
+  DEEP_LINK_HOLD_MS,
+  NATIVE_VEIL_DISSOLVE_MS,
+};
+
+/** Legacy exports kept for existing callers/tests. */
 export const COLD_START_MIN_MS = 600;
-export const COLD_START_FADE_MS = 250;
+export const COLD_START_FADE_MS = COLD_START_REDUCED_FADE_MS;
 export const HANDOFF_MASCOT_MS = 200;
 export const HANDOFF_RING_MS = 350;
 /** The sweep head's turn, once per this long. */
 export const COLD_START_HEAD_TURN_MS = 1100;
-/** The native veil dissolves over 240 ms once the splash has painted. A first
- *  launch's hand-off starts after it, so the veil's identical mark is never
- *  seen sliding off a moving one. */
-export const NATIVE_VEIL_DISSOLVE_MS = 240;
-/** The hand-off waits at most this long (wall clock) for the Welcome's ring to
- *  be on screen, the splash staying up and circling meanwhile; then it
- *  crossfades. The lightweight shell is swapped for the full app, whose Welcome
- *  can take over a second to paint on a cold launch. A shorter bound let the
- *  splash fade out into an empty canvas (the Welcome under it is held back and
- *  shows nothing) and the ring jump in when it finally rendered. */
+/** First-launch hand-off waits at most this long for the Welcome's ring. */
 export const HANDOFF_TARGET_WAIT_MS = 3000;
-/** If the ring's own transition never reports its end, land this much later. */
+/** If the Welcome ring transition never reports its end, land this much later. */
 const HANDOFF_LAND_SLACK_MS = 120;
+/** Poll interval when waiting between 1.2 s max wait and 2.5 s hard cap for Today to paint. */
+const TODAY_PAINT_POLL_MS = 50;
 
-/** The splash's ring box and mascot, in CSS px (kept in step with
- *  cold-start-splash.css and the native LaunchRingMark / veil). */
+/** The splash's ring box and figure box, in CSS px (matched to LaunchRingMark / veil). */
 export const COLD_START_RING_PX = 176;
 export const COLD_START_MARK_PX = 104;
 
-/** Inside the iOS app a native launch veil sits over the web view until the
- *  splash has painted, then dissolves over ~240 ms. The splash's own motion
- *  (the sweep head, the wordmark's letter-by-letter reveal) must not run
- *  under that veil, or it has already played by the time anyone can see it.
- *  The splash tells the native side it has painted, holds its motion paused,
- *  and starts it when the native side answers with this event (sent as the
- *  veil begins to lift). */
+/** Sent by `SceneDelegate.swift` the moment the native launch veil begins to lift. */
 export const LAUNCH_REVEAL_EVENT = "mike:launch-reveal";
 
-/** The splash never waits longer than this, from mount, for the answer (an
- *  older native shell, a dropped message): it reveals itself and carries on. */
+/** Fallback if native never answers `mikeFirstPaint` "splash". */
 export const COLD_START_REVEAL_FALLBACK_MS = 1000;
+
+/** Inline all 6 buddy SVGs in the entry chunk so Beat 0 swap never waits on a fetch. */
+const INLINE_BUDDY_ART: Readonly<Record<BuddyId, { light: string; dark: string }>> = {
+  cap: { light: capLightInline, dark: capDarkInline },
+  sprig: { light: sprigLightInline, dark: sprigDarkInline },
+  ringo: { light: ringoLightInline, dark: ringoDarkInline },
+};
 
 type FirstPaintBridge = { postMessage: (value: unknown) => void };
 
@@ -80,9 +133,7 @@ function firstPaintBridge(): FirstPaintBridge | null {
   }
 }
 
-/** True inside the iOS app (the first-paint bridge exists). A fresh first
- *  launch hands off through the splash there; standalone web goes straight to
- *  the Welcome. */
+/** True inside the iOS app (the first-paint bridge exists). */
 export function isNativeShell(): boolean {
   return firstPaintBridge() !== null;
 }
@@ -100,9 +151,45 @@ function waitsForNativeReveal(): boolean {
   return firstPaintBridge() !== null && !launchAlreadyRevealed();
 }
 
-/** Tell the native veil the splash has painted (fonts ready, two frames), so it
- *  can lift. The "splash" body keeps this apart from the app's own first-paint
- *  message, which also releases queued deep links. */
+/** True when this cold start was opened via a deep link or meal notification. */
+export function isDeepLinkColdStart(): boolean {
+  try {
+    const win = window as unknown as { __mikeLaunchDeepLink?: boolean };
+    if (win.__mikeLaunchDeepLink === true) return true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("deepLink") === "1" || params.has("meal")) return true;
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+/**
+ * True when Today underneath has painted its surface (even a loading or empty
+ * state), so the 1.2 s max wait never opens onto a blank canvas.
+ */
+export function hasTodayPainted(): boolean {
+  if (typeof document === "undefined") return false;
+  const el = document.querySelector<HTMLElement>(
+    '[data-testid="today-screen"], [data-mascot-home], .phone-shell, .desktop-shell',
+  );
+  if (!el) return false;
+  if (el.hidden) return false;
+  const style = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+  if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) {
+    return false;
+  }
+  const bodyRect = document.body?.getBoundingClientRect?.();
+  const hasRealLayout = Boolean(bodyRect && bodyRect.width > 0);
+  if (hasRealLayout) {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+  return true;
+}
+
+/** Tell the native veil the splash has painted (fonts ready, capped at 400 ms,
+ *  plus two frames) so it can lift. */
 function announceSplashPainted(): () => void {
   let cancelled = false;
   let raf1 = 0;
@@ -164,8 +251,7 @@ export function resetColdStartSplashForTest(): void {
   coldStartDone = false;
 }
 
-/** `?splash=1` keeps the splash on screen so it can be inspected (Playwright).
- *  Normal launches never pass it. */
+/** `?splash=1` keeps the splash on screen so it can be inspected (Playwright). */
 export function isColdStartSplashHeld(): boolean {
   try {
     return new URLSearchParams(window.location.search).get("splash") === "1";
@@ -174,17 +260,26 @@ export function isColdStartSplashHeld(): boolean {
   }
 }
 
-/** The live Welcome ring: the measurable target of the hand-off. */
+/** The live Welcome ring: the measurable target of the first-launch hand-off. */
 function welcomeRingTarget(): DOMRect | null {
   const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
   const rect = ring?.getBoundingClientRect();
   return rect && rect.width > 0 && rect.height > 0 ? rect : null;
 }
 
-/** The wordmark is revealed one letter at a time (CSS staggers each letter by
- *  its index). The letters are plain inline text, so the wordmark still reads
- *  "Mike" to anything that reads the DOM; the splash itself is a labelled image. */
 const WORDMARK_LETTERS = ["M", "i", "k", "e"];
+
+export type SplashPhase =
+  | "veiled"
+  | "hold"
+  | "squash"
+  | "iris"
+  | "flight"
+  | "land"
+  | "fading"
+  | "handoff";
+
+export type SplashExitReason = "none" | "skip" | "reduced" | "hard-cap" | "handoff-fallback";
 
 export interface ColdStartSplashProps {
   /** The app has painted and its saved data is loaded. */
@@ -193,61 +288,165 @@ export interface ColdStartSplashProps {
   onDone?: () => void;
   /** Keep the splash up indefinitely. Defaults to the `?splash=1` query param. */
   hold?: boolean;
-  /** Returning launch only: the minimum time the splash stays up once seen. */
-  minMs?: number;
+  /** Optional override for fallback crossfade duration (defaults to 200 ms). */
   fadeMs?: number;
   /** First native launch: glide the ring onto the Welcome's ring instead of
-   *  dissolving into Today. Has no minimum hold. */
+   *  opening into Today. */
   handoff?: boolean;
   /** Fired in the commit that removes the splash after a hand-off (or a
    *  crossfade standing in for it), so the Welcome can start its sweep at once. */
   onLanded?: () => void;
+  /** Deep-link or notification cold start: 160 ms hold, no squash, 0.75x speed. */
+  deepLink?: boolean;
+  /** Override iris rendering mode (defaults to `@property` when supported, else SVG `<mask>`). */
+  irisMode?: "property" | "svg";
 }
 
 export function ColdStartSplash({
   ready,
   onDone,
   hold,
-  minMs = COLD_START_MIN_MS,
-  fadeMs = COLD_START_FADE_MS,
+  fadeMs = COLD_START_REDUCED_FADE_MS,
   handoff = false,
   onLanded,
+  deepLink: deepLinkProp,
+  irisMode: irisModeProp,
 }: ColdStartSplashProps) {
   const reduced = useReducedMotion();
-  // The picked buddy (or the original M). Read once, synchronously, so the first frame is right; the swap itself is motion work.
+  // Read synchronously once so the first web frame matches the native launch frame.
   const [figure] = useState(readSplashFigure);
   const buddy = figure === "mark" ? null : buddyById(figure);
+  const buddyArt = figure === "mark" ? null : INLINE_BUDDY_ART[figure];
+  const fliesToPerch = splashFliesToPerch(figure);
   const [active] = useState(shouldShowColdStartSplash);
-  /** False while a native veil still covers the splash: its motion is paused
-   *  and the hold has not started. Always true outside the iOS shell. */
   const [veiled] = useState(() => shouldShowColdStartSplash() && waitsForNativeReveal());
   const [revealed, setRevealed] = useState(!veiled);
+  const [deepLink, setDeepLink] = useState(() => deepLinkProp ?? isDeepLinkColdStart());
+  const [useCssIris] = useState(() =>
+    irisModeProp ? irisModeProp === "property" : supportsCssPropertyIris(),
+  );
+
+  // Opening sequence states
+  const [phase, setPhase] = useState<SplashPhase>(() => (veiled ? "veiled" : "hold"));
+  const [exitReason, setExitReason] = useState<SplashExitReason>("none");
+  const [activeFadeMs, setActiveFadeMs] = useState<number>(fadeMs);
+  const [irisStarted, setIrisStarted] = useState(false);
+  const [irisDone, setIrisDone] = useState(false);
+  const [flightStarted, setFlightStarted] = useState(false);
+  const [flightNoTarget, setFlightNoTarget] = useState(false);
+  const [landStarted, setLandStarted] = useState(false);
+
+  // First-launch Welcome handoff states
   const [minElapsed, setMinElapsed] = useState(false);
-  const [fading, setFading] = useState(false);
-  /** The hand-off has been asked for; it looks for the Welcome's ring first. */
   const [armed, setArmed] = useState(false);
-  /** The ring is gliding to the Welcome's ring. */
-  const [handing, setHanding] = useState(false);
   const [gone, setGone] = useState(!active);
+
   const held = hold ?? isColdStartSplashHeld();
+
+  const rootRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<SVGSVGElement>(null);
+  const buddyAnchorRef = useRef<HTMLDivElement>(null);
+  const irisCircleRef = useRef<SVGCircleElement>(null);
+  const irisAnimRef = useRef<Animation | null>(null);
+  const seqTimersRef = useRef<number[]>([]);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
   const finishedRef = useRef(false);
-  /** A first launch has no minimum hold; it only lets the native veil finish
-   *  dissolving (it is a separate layer, identical to this one). */
-  const holdMs = handoff ? (veiled ? NATIVE_VEIL_DISSOLVE_MS : 0) : minMs;
+  const handedOffRef = useRef(false);
+  const openingStartedRef = useRef(false);
+  const revealedAtRef = useRef<number | null>(veiled ? null : Date.now());
+  const readyAtRef = useRef<number | null>(!veiled && ready ? 0 : null);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== "undefined" ? window.innerWidth || 402 : 402,
+    h: typeof window !== "undefined" ? window.innerHeight || 874 : 874,
+  }));
 
-  const finish = () => {
+  const schedule = useMemo(() => buildSplashSchedule(figure, { deepLink }), [figure, deepLink]);
+
+  const springStyles = useMemo(() => {
+    if (figure === "mark") {
+      return {
+        flight: splashSpringEasing(0.35, 0.85),
+        land: splashSpringEasing(0.3, 0.62),
+      };
+    }
+    const spec = BUDDY_SPLASH_SPECS[figure];
+    return {
+      flight: splashSpringEasing(spec.flightSpring.response, spec.flightSpring.dampingFraction, {
+        noOvershoot: spec.flightNoOvershoot,
+      }),
+      land: splashSpringEasing(spec.landSpring.response, spec.landSpring.dampingFraction),
+    };
+  }, [figure]);
+
+  const clearSequenceTimers = useCallback(() => {
+    for (const id of seqTimersRef.current) window.clearTimeout(id);
+    seqTimersRef.current = [];
+    if (irisAnimRef.current) {
+      try {
+        irisAnimRef.current.cancel();
+      } catch {
+        // ignore
+      }
+      irisAnimRef.current = null;
+    }
+  }, []);
+
+  const performMascotHandoffOnce = useCallback(() => {
+    if (handedOffRef.current || handoff || !fliesToPerch) return;
+    handedOffRef.current = true;
+    handOffToMascot({ skipGreeting: true });
+  }, [handoff, fliesToPerch]);
+
+  const finish = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    clearSequenceTimers();
     markColdStartDone();
     setGone(true);
     onLandedRef.current?.();
     onDoneRef.current?.();
-  };
+  }, [clearSequenceTimers]);
+
+  // Claim exclusive ownership of the buddy layer on Today while the splash owns
+  // the visible buddy; release synchronously in the commit that removes the splash.
+  useLayoutEffect(() => {
+    if (!active || handoff || !fliesToPerch) return;
+    if (!gone) {
+      if (!handedOffRef.current) claimSplashBuddy();
+    } else {
+      performMascotHandoffOnce();
+    }
+  }, [active, handoff, fliesToPerch, gone, performMascotHandoffOnce]);
+
+  // Always release on unmount (including when parent unmounts in the same commit as finish()).
+  useLayoutEffect(() => {
+    return () => {
+      clearSequenceTimers();
+      if (finishedRef.current) {
+        performMascotHandoffOnce();
+      } else {
+        releaseSplashBuddy();
+      }
+    };
+  }, [clearSequenceTimers, performMascotHandoffOnce]);
+
+  // Keep prop deepLink in sync if passed dynamically.
+  useEffect(() => {
+    if (deepLinkProp !== undefined) setDeepLink(deepLinkProp);
+  }, [deepLinkProp]);
+
+  // Listen for deep-link arrival while still in veiled/hold so it compresses the splash.
+  useEffect(() => {
+    if (!active || handoff || deepLink) return;
+    const onDeepLink = () => {
+      if (!openingStartedRef.current) setDeepLink(true);
+    };
+    window.addEventListener("mike:deep-link", onDeepLink);
+    return () => window.removeEventListener("mike:deep-link", onDeepLink);
+  }, [active, handoff, deepLink]);
 
   // Warm launch: nothing to show.
   useEffect(() => {
@@ -257,13 +456,18 @@ export function ColdStartSplash({
     }
   }, [active]);
 
+  // Native launch veil handshake (unchanged: mikeFirstPaint "splash" -> mike:launch-reveal).
   useEffect(() => {
     if (!active || revealed) return;
-    const reveal = () => setRevealed(true);
+    const reveal = () => {
+      if (revealedAtRef.current === null) revealedAtRef.current = Date.now();
+      if (isDeepLinkColdStart()) setDeepLink(true);
+      setRevealed(true);
+      setPhase((prev) => (prev === "veiled" ? "hold" : prev));
+    };
     window.addEventListener(LAUNCH_REVEAL_EVENT, reveal);
     const stopAnnouncing = announceSplashPainted();
     const fallback = window.setTimeout(reveal, COLD_START_REVEAL_FALLBACK_MS);
-    // The answer may have landed between the first render and this effect.
     if (launchAlreadyRevealed()) reveal();
     return () => {
       window.removeEventListener(LAUNCH_REVEAL_EVENT, reveal);
@@ -272,47 +476,264 @@ export function ColdStartSplash({
     };
   }, [active, revealed]);
 
-  // The hold counts from the moment the splash can be seen.
+  // Stamp the exact elapsed ms from reveal when `ready` first becomes true.
   useEffect(() => {
-    if (!active || !revealed) return;
-    if (holdMs <= 0) {
+    if (!active || !revealed || !ready) return;
+    if (readyAtRef.current === null) {
+      const origin = revealedAtRef.current ?? Date.now();
+      readyAtRef.current = Math.max(0, Date.now() - origin);
+    }
+  }, [active, revealed, ready]);
+
+  // Start a plain opacity crossfade (skip 160 ms, Reduce Motion 200 ms, hard cap 200 ms).
+  const startCrossfade = useCallback(
+    (reason: SplashExitReason, durationMs: number) => {
+      if (finishedRef.current) return;
+      clearSequenceTimers();
+      openingStartedRef.current = true;
+      // Release Today's P0 buddy immediately so it is seated in its slot as Today fades in.
+      performMascotHandoffOnce();
+      setExitReason(reason);
+      setActiveFadeMs(durationMs);
+      setPhase("fading");
+      const id = window.setTimeout(finish, durationMs);
+      seqTimersRef.current.push(id);
+    },
+    [clearSequenceTimers, finish, performMascotHandoffOnce],
+  );
+
+  // Trigger the SVG <mask> <circle> WAAPI fallback when @property is unavailable.
+  const animateSvgIris = useCallback(
+    (endRadiusPx: number, durationMs: number, easing: string) => {
+      const circle = irisCircleRef.current;
+      if (!circle) return;
+      if (typeof circle.animate === "function") {
+        try {
+          const anim = circle.animate([{ r: "0px" }, { r: `${endRadiusPx}px` }], {
+            duration: durationMs,
+            easing,
+            fill: "forwards",
+          });
+          irisAnimRef.current = anim;
+          return;
+        } catch {
+          // Fall through to attribute fallback if engine lacks CSS `r` animation.
+        }
+      }
+      circle.setAttribute("r", String(endRadiusPx));
+    },
+    [],
+  );
+
+  // Returning launch: start Beats 2 -> 3 -> 4 -> 5.
+  const startOpeningSequence = useCallback(() => {
+    if (openingStartedRef.current || finishedRef.current) return;
+    openingStartedRef.current = true;
+
+    const vw = typeof window !== "undefined" ? window.innerWidth || 402 : 402;
+    const vh = typeof window !== "undefined" ? window.innerHeight || 874 : 874;
+    setViewport({ w: vw, h: vh });
+    const irisEndPx = computeIrisEndRadiusPx(vw, vh);
+
+    const rootEl = rootRef.current;
+    if (rootEl) {
+      rootEl.style.setProperty("--iris-end", `${irisEndPx}px`);
+      rootEl.style.setProperty("--splash-squash-ms", `${schedule.squashMs}ms`);
+      rootEl.style.setProperty("--splash-iris-ms", `${schedule.irisMs}ms`);
+      rootEl.style.setProperty("--splash-iris-ease", schedule.irisEase);
+      rootEl.style.setProperty("--splash-ring-exit-ms", `${schedule.ringExitMs}ms`);
+      rootEl.style.setProperty("--splash-wordmark-exit-ms", `${schedule.wordmarkExitMs}ms`);
+      rootEl.style.setProperty("--splash-flight-ms", `${schedule.flightMs}ms`);
+      rootEl.style.setProperty("--splash-land-down-ms", `${schedule.landSquashMs}ms`);
+      rootEl.style.setProperty("--splash-land-up-ms", `${schedule.landReboundMs}ms`);
+      rootEl.style.setProperty("--splash-spring-flight", springStyles.flight);
+      rootEl.style.setProperty("--splash-spring-land", springStyles.land);
+    }
+
+    const runIris = () => {
+      if (finishedRef.current) return;
+      setPhase("iris");
+      setIrisStarted(true);
+      if (!useCssIris) {
+        animateSvgIris(irisEndPx, schedule.irisMs, schedule.irisEase);
+      }
+      const doneId = window.setTimeout(() => setIrisDone(true), schedule.irisMs);
+      seqTimersRef.current.push(doneId);
+    };
+
+    // Beat 2 (squash) -> Beat 3 (iris)
+    if (schedule.squashMs > 0) {
+      setPhase("squash");
+      const irisId = window.setTimeout(runIris, schedule.irisOffsetMs);
+      seqTimersRef.current.push(irisId);
+    } else {
+      runIris();
+    }
+
+    // Beat 4 (flight) -> Beat 5 (land) when a buddy flies to P0
+    if (fliesToPerch && schedule.flightOffsetMs !== null && schedule.landOffsetMs !== null) {
+      const flightId = window.setTimeout(() => {
+        if (finishedRef.current) return;
+        // Measure [data-mascot-home] ONCE before beat 4 starts (never per frame).
+        const target = measurePerchTarget();
+        if (!target) {
+          setFlightNoTarget(true);
+          const fallbackEnd = Math.max(
+            schedule.irisOffsetMs + schedule.irisMs - schedule.flightOffsetMs!,
+            200,
+          );
+          const endId = window.setTimeout(finish, fallbackEnd);
+          seqTimersRef.current.push(endId);
+          return;
+        }
+        const anchorRect = buddyAnchorRef.current?.getBoundingClientRect();
+        const startCx =
+          anchorRect && anchorRect.width > 0 ? anchorRect.left + anchorRect.width / 2 : vw / 2;
+        const startCy =
+          anchorRect && anchorRect.height > 0 ? anchorRect.top + anchorRect.height / 2 : vh / 2 - 27;
+        const dx = target.centerX - startCx;
+        const dy = target.centerY - startCy;
+        const targetScale = target.width / COLD_START_MARK_PX;
+
+        const el = rootRef.current;
+        if (el) {
+          el.style.setProperty("--splash-dx", `${dx}px`);
+          el.style.setProperty("--splash-dy", `${dy}px`);
+          el.style.setProperty("--splash-target-scale", String(targetScale));
+        }
+
+        setPhase("flight");
+        setFlightStarted(true);
+
+        const landId = window.setTimeout(() => {
+          if (finishedRef.current) return;
+          setPhase("land");
+          setLandStarted(true);
+        }, schedule.flightMs);
+        seqTimersRef.current.push(landId);
+
+        const remainingToFinish = Math.max(
+          schedule.flightMs + schedule.landMs,
+          schedule.irisOffsetMs + schedule.irisMs - schedule.flightOffsetMs!,
+        );
+        const endId = window.setTimeout(finish, remainingToFinish);
+        seqTimersRef.current.push(endId);
+      }, schedule.flightOffsetMs);
+      seqTimersRef.current.push(flightId);
+    } else {
+      // Returning user with buddy turned off in Settings (`figure === "mark"`):
+      // iris opens, M fades out cleanly, no perch flight.
+      const endId = window.setTimeout(finish, schedule.openSequenceMs);
+      seqTimersRef.current.push(endId);
+    }
+  }, [animateSvgIris, finish, fliesToPerch, schedule, springStyles, useCssIris]);
+
+  // Returning launch hold controller: early ready, nominal hold, max wait 1.2 s, hard cap 2.5 s.
+  useEffect(() => {
+    if (!active || !revealed || held || handoff || openingStartedRef.current || finishedRef.current) {
+      return;
+    }
+
+    const origin = revealedAtRef.current ?? Date.now();
+    const elapsed = Math.max(0, Date.now() - origin);
+
+    const openNow = () => {
+      if (openingStartedRef.current || finishedRef.current) return;
+      if (reduced) {
+        startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
+      } else {
+        startOpeningSequence();
+      }
+    };
+
+    if (ready) {
+      const readyAt = readyAtRef.current ?? elapsed;
+      const targetAt = computeHoldEndMs({
+        nominalHoldMs: schedule.nominalHoldMs,
+        readyAtMs: readyAt,
+        reduced,
+        deepLink,
+      });
+      const wait = Math.max(0, targetAt - elapsed);
+      if (wait === 0) {
+        openNow();
+        return;
+      }
+      const id = window.setTimeout(openNow, wait);
+      return () => window.clearTimeout(id);
+    }
+
+    // Data not ready yet: wait up to 1.2 s from reveal, then open only if Today has
+    // painted; otherwise hold up to the 2.5 s hard cap and crossfade cleanly.
+    let pollId = 0;
+    const hardCapWait = Math.max(0, COLD_START_HARD_CAP_MS - elapsed);
+    const hardCapId = window.setTimeout(() => {
+      window.clearTimeout(pollId);
+      if (!openingStartedRef.current && !finishedRef.current) {
+        startCrossfade(reduced ? "reduced" : "hard-cap", COLD_START_REDUCED_FADE_MS);
+      }
+    }, hardCapWait);
+
+    const checkTodayPainted = () => {
+      if (openingStartedRef.current || finishedRef.current) return;
+      if (hasTodayPainted()) {
+        window.clearTimeout(hardCapId);
+        openNow();
+        return;
+      }
+      const nowElapsed = Math.max(0, Date.now() - origin);
+      if (nowElapsed < COLD_START_HARD_CAP_MS) {
+        pollId = window.setTimeout(checkTodayPainted, TODAY_PAINT_POLL_MS);
+      }
+    };
+
+    const maxWait = Math.max(0, COLD_START_MAX_WAIT_MS - elapsed);
+    const maxWaitId = window.setTimeout(checkTodayPainted, maxWait);
+
+    return () => {
+      window.clearTimeout(maxWaitId);
+      window.clearTimeout(pollId);
+      window.clearTimeout(hardCapId);
+    };
+  }, [active, revealed, ready, held, handoff, reduced, deepLink, schedule.nominalHoldMs, startCrossfade, startOpeningSequence]);
+
+  // Reduce Motion turned on live mid-flight (or mid-handoff): finish with a 200 ms crossfade.
+  useEffect(() => {
+    if (!reduced || finishedRef.current) return;
+    if (phase === "squash" || phase === "iris" || phase === "flight" || phase === "land" || phase === "handoff") {
+      startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
+    }
+  }, [reduced, phase, startCrossfade]);
+
+  // ---- First native launch (`handoff === true`): existing Welcome ring glide ----
+
+  const handoffHoldMs = handoff ? (veiled ? NATIVE_VEIL_DISSOLVE_MS : 0) : 0;
+
+  useEffect(() => {
+    if (!active || !revealed || !handoff) return;
+    if (handoffHoldMs <= 0) {
       setMinElapsed(true);
       return;
     }
-    const id = window.setTimeout(() => setMinElapsed(true), holdMs);
+    const id = window.setTimeout(() => setMinElapsed(true), handoffHoldMs);
     return () => window.clearTimeout(id);
-  }, [active, revealed, holdMs]);
+  }, [active, revealed, handoff, handoffHoldMs]);
 
   useEffect(() => {
-    if (!active || !minElapsed || !ready || held) return;
-    // A first native launch always waits for the Welcome's ring to exist (also
-    // under Reduce Motion, where the splash then crossfades instead of gliding):
-    // fading out first would show the empty canvas until the Welcome paints.
-    if (handoff) setArmed(true);
-    else setFading(true);
-  }, [active, minElapsed, ready, held, handoff]);
+    if (!active || !handoff || !minElapsed || !ready || held) return;
+    setArmed(true);
+  }, [active, handoff, minElapsed, ready, held]);
 
-  // Reduce Motion switched on while the ring was already gliding: it stays
-  // where it is and the splash crossfades.
-  useEffect(() => {
-    if (!reduced || !handing) return;
-    setHanding(false);
-    setFading(true);
-  }, [reduced, handing]);
-
-  // Find the Welcome's ring (it may be mid-swap between the shell and the app),
-  // measure it live, and start the glide. If it never shows, crossfade instead.
   useLayoutEffect(() => {
-    if (!armed || handing || fading) return;
+    if (!handoff || !armed || phase === "handoff" || phase === "fading") return;
     let timer = 0;
     const startedAt = Date.now();
     const look = () => {
       const target = welcomeRingTarget();
       const ring = ringRef.current;
       if (target && ring && reduced) {
-        // Reduce Motion: the Welcome is there, so a plain crossfade onto it.
         setArmed(false);
-        setFading(true);
+        startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
         return;
       }
       if (target && ring) {
@@ -321,53 +742,130 @@ export function ColdStartSplash({
         style.setProperty("--cold-start-dx", `${target.left + target.width / 2 - (from.left + from.width / 2)}px`);
         style.setProperty("--cold-start-dy", `${target.top + target.height / 2 - (from.top + from.height / 2)}px`);
         style.setProperty("--cold-start-scale", String(target.width / from.width));
-        setHanding(true);
+        setPhase("handoff");
         return;
       }
       if (Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
         setArmed(false);
-        setFading(true);
+        startCrossfade("handoff-fallback", fadeMs);
         return;
       }
       timer = window.setTimeout(look, 16);
     };
     look();
     return () => window.clearTimeout(timer);
-  }, [armed, handing, fading, reduced]);
+  }, [handoff, armed, phase, reduced, fadeMs, startCrossfade]);
 
-  // Landing: the ring's transition normally ends it; the timer covers a
-  // transition that never reports (display off, throttled page).
   useEffect(() => {
-    if (!handing) return;
+    if (phase !== "handoff") return;
     const id = window.setTimeout(finish, HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
     return () => window.clearTimeout(id);
-    // `finish` only touches refs and stable setters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handing]);
+  }, [phase, finish]);
 
-  useEffect(() => {
-    if (!fading) return;
-    const id = window.setTimeout(finish, fadeMs);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fading, fadeMs]);
+  // Tap to skip: swallow the tap on the splash canvas and jump to a 160 ms crossfade.
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (handoff || held || !revealed || phase === "fading" || finishedRef.current) return;
+    event.preventDefault();
+    startCrossfade("skip", COLD_START_SKIP_FADE_MS);
+  };
+
+  const swallowPointerEvent = (event: ReactPointerEvent<HTMLDivElement> | ReactMouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (phase === "fading" && exitReason === "skip") {
+      event.preventDefault();
+    }
+  };
 
   if (gone) return null;
 
-  const phase = handing ? "handoff" : fading ? "fading" : revealed ? "hold" : "veiled";
+  const isFading = phase === "fading";
+  const isSkipping = isFading && exitReason === "skip";
+  const isHanding = phase === "handoff";
+  const hasBuddy = buddy !== null && !handoff;
+  const isMarkExit = !hasBuddy && !handoff && irisStarted;
+
+  const rootClassName = [
+    "cold-start-splash",
+    hasBuddy ? "has-buddy" : "",
+    isFading ? "is-fading" : "",
+    isSkipping ? "is-skipping" : "",
+    isHanding ? "is-handoff" : "",
+    reduced ? "is-still" : "",
+    revealed ? "" : "is-awaiting-reveal",
+    deepLink ? "is-deep-link" : "",
+    irisStarted && !isFading ? "is-iris-started" : "",
+    flightStarted && !isFading ? "is-flight-started" : "",
+    landStarted && !isFading ? "is-land-started" : "",
+    isMarkExit && !isFading ? "is-mark-exit" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const rootStyle = {
+    transitionDuration: `${activeFadeMs}ms`,
+    "--cold-start-fade-ms": `${activeFadeMs}ms`,
+  } as CSSProperties;
 
   return (
     <div
-      className={`cold-start-splash${fading ? " is-fading" : ""}${handing ? " is-handoff" : ""}${reduced ? " is-still" : ""}${revealed ? "" : " is-awaiting-reveal"}`}
+      ref={rootRef}
+      className={rootClassName}
       data-testid="cold-start-splash"
       data-phase={phase}
       data-figure={figure}
-      data-flies-to-perch={splashFliesToPerch(figure) ? "true" : "false"}
+      data-flies-to-perch={fliesToPerch ? "true" : "false"}
       data-motion={reduced ? "still" : "animated"}
-      style={{ transitionDuration: `${fadeMs}ms` }}
+      data-launch={handoff ? "first" : deepLink ? "deep-link" : "cold"}
+      data-exit={exitReason}
+      data-iris-mode={useCssIris ? "property" : "svg"}
+      style={rootStyle}
       role="img"
       aria-label="Mike is opening"
+      onPointerDown={handlePointerDown}
+      onPointerUp={swallowPointerEvent}
+      onClick={swallowPointerEvent}
     >
+      {/* Layer 4 (below ring/wordmark/buddy): solid v7 ground with circular iris opening */}
+      <div
+        className={`cold-start-splash__backdrop${useCssIris ? " is-iris-css" : " is-iris-svg"}${irisStarted && !isFading ? " is-iris-active" : ""}${irisDone && !isFading ? " is-iris-done" : ""}`}
+        data-testid="cold-start-backdrop"
+        aria-hidden="true"
+      >
+        {!useCssIris ? (
+          <svg
+            className="cold-start-splash__iris-svg"
+            data-testid="cold-start-iris-svg"
+            viewBox={`0 0 ${viewport.w} ${viewport.h}`}
+            preserveAspectRatio="none"
+            focusable="false"
+          >
+            <defs>
+              <mask id="cold-start-iris-mask" maskUnits="userSpaceOnUse">
+                <rect x="0" y="0" width={viewport.w} height={viewport.h} fill="#FFFFFF" />
+                <circle
+                  ref={irisCircleRef}
+                  data-testid="cold-start-iris-circle"
+                  cx={viewport.w / 2}
+                  cy={viewport.h / 2 - 27}
+                  r="0"
+                  fill="#000000"
+                />
+              </mask>
+            </defs>
+            <rect
+              className="cold-start-splash__iris-fill"
+              x="0"
+              y="0"
+              width={viewport.w}
+              height={viewport.h}
+              mask="url(#cold-start-iris-mask)"
+            />
+          </svg>
+        ) : null}
+      </div>
+
+      {/* Layer 3: 28-segment ring (opening edge), original M, and Satoshi 700 wordmark */}
       <div className="cold-start-splash__stack" aria-hidden="true">
         <div className="cold-start-splash__figure">
           <svg
@@ -377,7 +875,7 @@ export function ColdStartSplash({
             viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
             focusable="false"
             onTransitionEnd={(event) => {
-              if (handing && event.target === event.currentTarget && event.propertyName === "transform") finish();
+              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finish();
             }}
           >
             <g className="cold-start-splash__track">
@@ -407,15 +905,9 @@ export function ColdStartSplash({
             )}
           </svg>
           <div className="cold-start-splash__mascot" data-testid="cold-start-mascot">
-            <div className="cold-start-splash__hop">
+            <div className="cold-start-splash__m" data-testid="cold-start-m">
               <MikeMascot size={COLD_START_MARK_PX} pose="smile" variant="stage" />
             </div>
-            {buddy ? (
-              <div className="cold-start-splash__buddy" data-testid="cold-start-buddy" data-buddy={buddy.id} aria-hidden="true">
-                <img className="v7-art-light" src={buddy.light} alt="" width={COLD_START_MARK_PX} height={COLD_START_MARK_PX} />
-                <img className="v7-art-dark" src={buddy.dark} alt="" width={COLD_START_MARK_PX} height={COLD_START_MARK_PX} />
-              </div>
-            ) : null}
           </div>
         </div>
         <p className="cold-start-splash__wordmark">
@@ -430,6 +922,48 @@ export function ColdStartSplash({
           ))}
         </p>
       </div>
+
+      {/* Layer 2 (above iris mask, ignores taps): fixed buddy overlay for swap, squash, flight & land */}
+      {hasBuddy && buddy && buddyArt ? (
+        <div className="cold-start-splash__buddy-overlay" data-testid="cold-start-buddy-overlay" aria-hidden="true">
+          <div ref={buddyAnchorRef} className="cold-start-splash__buddy-anchor">
+            <div className="cold-start-splash__flight-move">
+              <div className="cold-start-splash__flight-arc">
+                <div className="cold-start-splash__flight-scale">
+                  <div className="cold-start-splash__flight-rot">
+                    <div
+                      className={`cold-start-splash__buddy${flightNoTarget ? " is-flight-fadeout" : ""}`}
+                      data-testid="cold-start-buddy"
+                      data-buddy={buddy.id}
+                    >
+                      <div className="cold-start-splash__buddy-body">
+                        <img
+                          className="v7-art-light"
+                          src={buddyArt.light}
+                          alt=""
+                          width={COLD_START_MARK_PX}
+                          height={COLD_START_MARK_PX}
+                          decoding="sync"
+                          loading="eager"
+                        />
+                        <img
+                          className="v7-art-dark"
+                          src={buddyArt.dark}
+                          alt=""
+                          width={COLD_START_MARK_PX}
+                          height={COLD_START_MARK_PX}
+                          decoding="sync"
+                          loading="eager"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
