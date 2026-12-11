@@ -20,6 +20,7 @@ export interface CustomMealSheetProps {
   open: boolean;
   meal: MealSlot;
   date: string;
+  initialTime?: string;
   editingQuick?: { entry: DiaryEntry; food: CustomFood } | null;
   initialStep?: BuilderStep;
   initialQuickName?: string;
@@ -43,6 +44,7 @@ export function CustomMealSheet({
   open,
   meal,
   date,
+  initialTime = "",
   editingQuick = null,
   initialStep = "choose",
   initialQuickName = "",
@@ -51,8 +53,7 @@ export function CustomMealSheet({
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const [step, setStep] = useState<BuilderStep>("choose");
-  // Where and when this meal is logged: the sheet's meal and day to start with, "now" for the time.
-  const [when, setWhen] = useState<LogWhen>({ meal, date, time: "" });
+  const [when, setWhen] = useState<LogWhen>({ meal, date, time: initialTime });
 
   // Step 2A (Ingredients) state
   const [mealName, setMealName] = useState("");
@@ -72,8 +73,8 @@ export function CustomMealSheet({
   const [quickError, setQuickError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setWhen({ meal, date, time: "" });
-  }, [open, meal, date]);
+    if (open) setWhen({ meal, date, time: initialTime });
+  }, [open, meal, date, initialTime]);
 
   useEffect(() => {
     if (!open) return;

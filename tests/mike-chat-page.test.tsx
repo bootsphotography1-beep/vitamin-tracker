@@ -8,7 +8,8 @@ import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeChatPage, portionText } from "../src/components/MikeChatPage";
 import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
-import { todayKey } from "../src/lib/dates";
+import { addDays, getDayCutoffHour, todayKey } from "../src/lib/dates";
+import * as nativeSpeech from "../src/lib/nativeSpeech";
 import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
 import {
   appendUserLine,
@@ -36,6 +37,42 @@ vi.mock("../src/lib/mikeChat", async (importOriginal) => {
 const REMOVED_STRINGS = ["Talk to Mike", "Chats (", "Continue chat", "Vitamin guide", "7-day vitamin check"];
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
+it("shows the meal and time for dictation and logs to the edited destination", async () => {
+  const stop = vi.fn().mockResolvedValue("I had a banana for breakfast");
+  const capture = vi.spyOn(nativeSpeech, "startSpeechCapture").mockResolvedValue({ stop, cancel: vi.fn() });
+  try {
+    const host = mount(withProviders(createElement(MikeChatPage)));
+    const mic = host.querySelector('[data-testid="mc-mic"]');
+    await act(async () => click(mic));
+    await act(async () => click(mic));
+    expect(stop).toHaveBeenCalledOnce();
+    const mealPill = host.querySelector('[data-testid="mc-when"] [data-testid="ql-context-pill"]');
+    expect(mealPill?.textContent).toContain("Breakfast");
+    click(mealPill);
+    const sheet = document.querySelector('[data-testid="mc-when-sheet"]')!;
+    click(sheet.querySelector('[data-meal="dinner"]'));
+    click(sheet.querySelector('[aria-label="Previous day"]'));
+    const time = sheet.querySelector('[data-testid="mc-when-time-input"]');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(time, "18:45");
+      time!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click(sheet.querySelector(".v7-when-done"));
+    expect(mealPill?.textContent).toContain("Dinner");
+    expect(host.querySelector('[data-testid="mc-when"] [data-testid="ql-time"]')?.textContent).toBe("Yesterday, 6:45 PM");
+    pressEnter(activeInput(host));
+    await flush(200);
+    const [logged] = loadState().state.diary;
+    expect(logged).toMatchObject({ meal: "dinner", date: addDays(todayKey(getDayCutoffHour()), -1) });
+    expect(new Date(logged.addedAt).getHours()).toBe(18);
+    expect(new Date(logged.addedAt).getMinutes()).toBe(45);
+    expect(host.querySelector('[data-testid="mc-receipt"]')?.textContent).toContain("Logged to Dinner");
+    expect(host.querySelector('[data-testid="mc-when"]')).toBeNull();
+  } finally {
+    capture.mockRestore();
+  }
+});
+
 
 function mount(node: ReactNode) {
   act(() => mounted?.root.unmount());

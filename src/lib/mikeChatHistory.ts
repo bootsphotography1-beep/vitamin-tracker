@@ -1,6 +1,7 @@
 import { MEAL_RECIPES } from "../data/mealRecipes";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { isValidKey } from "./dates";
 import { evaluateMealRecipe, matchesRecipePreferences } from "./mealRecipes";
 import {
   onlineRecipeMatchesPreferences,
@@ -90,6 +91,8 @@ export interface PersistedVoiceLogItem {
 
 export interface PersistedVoiceLog {
   mealSlot: MealSlot;
+  date?: string;
+  time?: string;
   loggedMeal?: MealSlot;
   loggedEntryIds?: string[];
   items: PersistedVoiceLogItem[];
@@ -231,6 +234,8 @@ function sanitizeVoiceLog(value: unknown): PersistedVoiceLog | undefined {
   if (items.length === 0) return undefined;
   return {
     mealSlot: value.mealSlot,
+    ...(typeof value.date === "string" && isValidKey(value.date) ? { date: value.date } : {}),
+    ...(typeof value.time === "string" && /^(?:|(?:[01]\d|2[0-3]):[0-5]\d)$/.test(value.time) ? { time: value.time } : {}),
     ...(isMealSlot(value.loggedMeal) ? { loggedMeal: value.loggedMeal } : {}),
     ...(isTextList(value.loggedEntryIds) && value.loggedEntryIds.length > 0
       ? { loggedEntryIds: value.loggedEntryIds }

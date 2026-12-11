@@ -74,7 +74,7 @@ export function WhenControl({
   };
 
   const timeValue = value.time || timeInputOf(Date.now());
-  const host = typeof document === "undefined" ? null : (rowRef.current?.closest<HTMLElement>(".mike-add-sheet") ?? document.body);
+  const host = typeof document === "undefined" ? null : (rowRef.current?.closest<HTMLElement>(".mike-add-sheet, dialog") ?? document.body);
 
   return (
     <div className="v7 v7-when" ref={rowRef} data-testid={testId}>

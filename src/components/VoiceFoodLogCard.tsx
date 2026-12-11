@@ -7,7 +7,8 @@ import { EM_DASH } from "./macroTotalsModel";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { todayKey } from "../lib/dates";
-import { MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { scaleFood, type MealSlot } from "../lib/nutrition";
+import { whenTimestamp } from "../lib/logWhen";
 import { filterFoods } from "../lib/search";
 import { implausibleAmount } from "../lib/voiceFoodLog";
 import type { PersistedVoiceLog, PersistedVoiceLogItem } from "../lib/mikeChatHistory";
@@ -17,6 +18,7 @@ import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { Icon } from "./ui/Icon";
+import { WhenControl } from "./v7/WhenControl";
 
 export interface VoiceFoodLogCardProps {
   voiceLog: PersistedVoiceLog;
@@ -38,7 +40,11 @@ function quantityStepForUnit(unit: string): number {
 export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoodLogCardProps) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const targetDate = state.selectedDate ?? todayKey();
+  const quickLog = state.quickLog.open ? state.quickLog : null;
+  const targetDate = voiceLog.date ?? quickLog?.date ?? state.selectedDate ?? todayKey();
+  const targetTime = voiceLog.time ?? quickLog?.time ?? "";
+  const targetMeal = quickLog?.mealExplicit && voiceLog.date === undefined && voiceLog.time === undefined
+    ? quickLog.meal : voiceLog.mealSlot;
 
   const [swapItemId, setSwapItemId] = useState<string | null>(null);
   const [swapQuery, setSwapQuery] = useState("");
@@ -149,14 +155,10 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     onUpdate({ ...voiceLog, items: nextItems });
   };
 
-  const selectMeal = (mealSlot: MealSlot) => {
-    haptic("selection");
-    onUpdate({ ...voiceLog, mealSlot });
-  };
-
   const handleLog = () => {
     if (checkedMatched.length === 0) return;
     const now = Date.now();
+    const loggedAt = whenTimestamp(targetDate, targetTime, now);
     const entries: DiaryEntry[] = checkedMatched.map(({ item, food }, idx) => ({
       id: `v-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
       date: targetDate,
@@ -164,8 +166,8 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       grams: item.grams,
       name: food!.name,
       qualifier: food!.qualifier,
-      meal: voiceLog.mealSlot,
-      addedAt: now + idx,
+      meal: targetMeal,
+      addedAt: loggedAt + idx,
     }));
     // The card itself turns into "Logged to …" with Undo, and Today shows the
     // standard "Added to …" card, so no extra toast.
@@ -176,7 +178,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     haptic("success");
     onUpdate({
       ...voiceLog,
-      loggedMeal: voiceLog.mealSlot,
+      loggedMeal: targetMeal,
       loggedEntryIds: entries.map((e) => e.id),
     });
   };
@@ -212,24 +214,14 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     );
   }
 
-  const mealLabel = labelMeal(voiceLog.mealSlot);
+  const mealLabel = labelMeal(targetMeal);
 
   return (
     <section className="mike-voice-card" aria-label="Foods ready to log" data-testid="voice-log-card">
-      <div className="mike-voice-meals" role="group" aria-label="Choose meal">
-        {MEALS.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={`mike-voice-meal-pill${voiceLog.mealSlot === m.id ? " is-selected" : ""}`}
-            aria-pressed={voiceLog.mealSlot === m.id}
-            data-testid={`voice-meal-pill-${m.id}`}
-            onClick={() => selectMeal(m.id)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <WhenControl testId="voice-log-when" value={{ meal: targetMeal, date: targetDate, time: targetTime }}
+        onChange={(next) => onUpdate({
+          ...voiceLog, mealSlot: next.meal ?? targetMeal, date: next.date ?? targetDate, time: next.time ?? targetTime,
+        })} />
 
       {resolvedRows.some(({ item, food }) => !food || !item.checked) && (
         <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-unmatched-notice">
@@ -322,7 +314,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                     type="button"
                     className="mike-voice-quiet-btn"
                     data-testid={`voice-search-btn-${item.id}`}
-                    onClick={() => onSearchQuery(item.query || item.spoken, voiceLog.mealSlot)}
+                    onClick={() => onSearchQuery(item.query || item.spoken, targetMeal)}
                   >
                     Search
                   </button>
@@ -387,8 +379,9 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
 
       <CustomMealSheet
         open={quickModal.open}
-        meal={voiceLog.mealSlot}
+        meal={targetMeal}
         date={targetDate}
+        initialTime={targetTime}
         initialStep="quick"
         initialQuickName={quickModal.name}
         onClose={() => setQuickModal({ open: false, name: "" })}
