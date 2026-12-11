@@ -18,7 +18,7 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
-		<!-- Sign-in (Supabase Auth): email, and the name Apple shares. -->
+		<!-- Sign-in (Supabase Auth): email, and the name Apple or Google share. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeName</string>

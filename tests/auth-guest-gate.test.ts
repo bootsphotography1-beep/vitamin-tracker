@@ -224,7 +224,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
     expect(mounted!.host.querySelector<HTMLInputElement>('input[type="password"]')!.placeholder).toBe("At least 8 characters");
   });
 
-  it("shows Apple (no Google) above a collapsed email form and expands it in place", () => {
+  it("shows Apple and Google above a collapsed email form and expands it in place", () => {
     render(withProviders(createElement(SigninScreen, { onboarding: true, subtitle: "A free account keeps today's log and your targets." })));
     const host = mounted!.host;
     const email = host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')!;
@@ -233,9 +233,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("aria-controls")).toBe(email.id);
     expect(buttonByText(host, "Continue with Apple").disabled).toBe(true);
-    // Google sign-in is off (feedback 150): Apple is the only provider button.
-    expect(host.textContent).not.toMatch(/Continue with Google/i);
-    expect(host.querySelectorAll(".signin-providers .oauth-btn")).toHaveLength(1);
+    expect(buttonByText(host, "Continue with Google").disabled).toBe(true);
     expect(host.querySelector(".signin-providers")?.nextElementSibling).toBe(toggle);
     expect(toggle.nextElementSibling).toBe(email);
 

@@ -244,6 +244,11 @@
   color: #fff;
 }
 
+.signin.fm-shell-account .signin-google {
+  background: #fff;
+  color: #111417;
+}
+
 .signin.fm-shell-account .signin-providers .oauth-btn:disabled {
   background: var(--mike-surface);
   color: var(--mike-text-2);

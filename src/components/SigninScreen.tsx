@@ -22,6 +22,17 @@ function AppleBrandMark() {
   );
 }
 
+function GoogleBrandMark() {
+  return (
+    <svg className="oauth-brand-mark" width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z" />
+      <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18Z" />
+      <path fill="#FBBC05" d="M3.97 10.71A5.4 5.4 0 0 1 3.69 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.33Z" />
+      <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z" />
+    </svg>
+  );
+}
+
 export interface SigninScreenProps {
   initialMode?: Mode;
   onModeChange?: (mode: Mode) => void;
@@ -69,11 +80,11 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
-  /** The last Sign in with Apple attempt failed: show the Apple-only prompt (continue as guest, or use email). */
+  /** The last Sign in with Apple attempt failed: show the Apple-only prompt (continue as guest, or sign in another way). */
   const [appleFailed, setAppleFailed] = useState(false);
-  /** iOS said no Apple Account on this device: show the Settings / email helper under Apple. */
+  /** iOS said no Apple Account on this device: show the Settings / Google / email helper under Apple. */
   const [appleAccountMissing, setAppleAccountMissing] = useState(false);
-  /** Bumped by "Use email instead" (Apple prompt) so the email field gets focus once it is revealed. */
+  /** Bumped by "Sign in another way" so the email field gets focus once it is revealed. */
   const [focusEmailRequest, setFocusEmailRequest] = useState(0);
   const emailSection = useRef<HTMLElement>(null);
   const verifyHeading = useRef<HTMLHeadingElement>(null);
@@ -95,7 +106,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     if (confirmSkip) skipHeading.current?.focus();
   }, [confirmSkip]);
 
-  // After the Apple prompt's "Use email instead" reveals the email form, focus its first field (runs after the unhide commits).
+  // After "Sign in another way" reveals the email form, focus its first field (runs after the unhide commits).
   useEffect(() => {
     if (focusEmailRequest === 0) return;
     emailSection.current?.querySelector("input")?.focus();
@@ -141,7 +152,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     if (outcome.session) complete();
   };
 
-  const startOAuth = async (provider: "apple") => {
+  const startOAuth = async (provider: "apple" | "google") => {
     if (auth.busy) return;
     // A repeat Apple tap after "no Apple Account" makes no iOS call, so keep the explanation on screen.
     if (provider === "apple" && auth.appleSignInBlocked()) return;
@@ -168,7 +179,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const shownError = localError ?? auth.error;
 
   /** Reveal the email form (it may sit behind "Use email instead") and put the cursor in it. */
-  const revealEmailAfterApple = () => {
+  const signInAnotherWay = () => {
     setEmailExpanded(true);
     setFocusEmailRequest((count) => count + 1);
   };
@@ -176,7 +187,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   // Only a failed Sign in with Apple offers these two choices; other errors (such as a wrong email password) don't.
   const applePrompt = appleFailed ? (
     <div className="signin-apple-prompt" role="group" aria-label="Other ways to continue">
-      <p className="signin-apple-hint">Continue without an account, or use email?</p>
+      <p className="signin-apple-hint">Continue without an account, or sign in another way?</p>
       {onboarding && onContinueAsGuest ? (
         <Button
           variant="secondary"
@@ -198,9 +209,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         className="signin-another-way"
         data-testid="signin-another-way"
         data-sfx={onboarding ? "none" : undefined}
-        onClick={revealEmailAfterApple}
+        onClick={signInAnotherWay}
       >
-        Use email instead
+        Sign in another way
       </Button>
     </div>
   ) : null;
@@ -253,9 +264,20 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       </Button>
       {appleAccountMissing ? (
         <p className="signin-apple-hint">
-          Sign in with Apple needs an Apple Account on this device (Settings). You can use email instead.
+          Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.
         </p>
       ) : null}
+      <Button
+        variant="secondary"
+        className="oauth-btn signin-google"
+        disabled={auth.busy || !auth.configured}
+        hapticKind={onboarding ? "light" : undefined}
+        data-sfx={onboarding ? "none" : undefined}
+        onClick={() => void startOAuth("google")}
+      >
+        <GoogleBrandMark />
+        Continue with Google
+      </Button>
     </div>
   ) : null;
 
@@ -358,8 +380,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           {onboarding ? (
             <>
               {providers}
-              {/* After an Apple error the prompt below carries its own "Use email instead"; one is enough. */}
-              {appleFailed && !emailExpanded ? null : (
               <button
                 type="button"
                 className="text-link signin-email-toggle"
@@ -374,13 +394,12 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               >
                 Use email instead
               </button>
-              )}
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
               {applePrompt}
             </>
           ) : (
-            // Apple sits above the email form outside onboarding too (feedback 150): in a sheet on a smaller
-            // iPhone, or with the keyboard up, a button below the form was off screen and read as missing.
+            // Apple and Google sit above the email form outside onboarding too (feedback 150): in a sheet on a
+            // smaller iPhone, or with the keyboard up, buttons below the form were off screen and read as missing.
             <>
               {providers}
               {applePrompt}
