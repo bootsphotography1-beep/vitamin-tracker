@@ -494,60 +494,10 @@
   animation: cold-start-ringo-release 120ms ease-out forwards;
 }
 
-/* Beat 4: flight travel + scale (CSS linear() spring), arc + S-drift, body rotation */
-.cold-start-splash.is-flight-started .cold-start-splash__flight-move {
-  animation: cold-start-flight-move var(--splash-flight-ms, 500ms) var(--splash-spring-flight, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
-}
-
-.cold-start-splash.is-flight-started .cold-start-splash__flight-scale {
-  animation: cold-start-flight-scale var(--splash-flight-ms, 500ms) var(--splash-spring-flight, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
-}
-
-.cold-start-splash[data-figure="cap"].is-flight-started:not(.is-land-started) .cold-start-splash__flight-arc {
-  animation: cold-start-cap-arc var(--splash-flight-ms, 500ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="cap"].is-flight-started .cold-start-splash__flight-rot {
-  animation: cold-start-cap-rot var(--splash-flight-ms, 500ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="sprig"].is-flight-started:not(.is-land-started) .cold-start-splash__flight-arc {
-  animation: cold-start-sprig-arc var(--splash-flight-ms, 500ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="sprig"].is-flight-started:not(.is-deep-link) .cold-start-splash__flight-rot {
-  animation: cold-start-sprig-rot var(--splash-flight-ms, 500ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="sprig"].is-flight-started.is-deep-link .cold-start-splash__flight-rot {
-  animation: cold-start-sprig-rot-deeplink var(--splash-flight-ms, 375ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="ringo"].is-flight-started:not(.is-land-started) .cold-start-splash__flight-arc {
-  animation: cold-start-ringo-arc var(--splash-flight-ms, 480ms) ease-in-out forwards;
-}
-
-/* Beat 5: land squash + recovery (plus Cap's 6 pt rebound) */
-.cold-start-splash[data-figure="cap"].is-land-started .cold-start-splash__buddy-body {
-  animation:
-    cold-start-cap-land-down var(--splash-land-down-ms, 70ms) ease-out forwards,
-    cold-start-cap-land-up var(--splash-land-up-ms, 110ms) var(--splash-spring-land, cubic-bezier(0.22, 1, 0.36, 1)) var(--splash-land-down-ms, 70ms) forwards;
-}
-
-.cold-start-splash[data-figure="cap"].is-land-started .cold-start-splash__flight-arc {
-  animation: cold-start-cap-rebound var(--splash-land-up-ms, 110ms) var(--splash-spring-land, cubic-bezier(0.22, 1, 0.36, 1)) var(--splash-land-down-ms, 70ms) both;
-}
-
-.cold-start-splash[data-figure="sprig"].is-land-started .cold-start-splash__buddy-body {
-  animation:
-    cold-start-sprig-land-down var(--splash-land-down-ms, 55ms) ease-out forwards,
-    cold-start-sprig-land-up var(--splash-land-up-ms, 65ms) var(--splash-spring-land, cubic-bezier(0.22, 1, 0.36, 1)) var(--splash-land-down-ms, 55ms) forwards;
-}
-
-.cold-start-splash[data-figure="ringo"].is-land-started .cold-start-splash__buddy-body {
-  animation:
-    cold-start-ringo-land-down var(--splash-land-down-ms, 60ms) ease-out forwards,
-    cold-start-ringo-land-up var(--splash-land-up-ms, 70ms) var(--splash-spring-land, cubic-bezier(0.22, 1, 0.36, 1)) var(--splash-land-down-ms, 60ms) forwards;
+/* Beats 4 and 5: nothing flies. The buddy leaves in place with the ring as the iris opens (opacity only), and at the
+ * landing beat the mascot takes over in the header and fades in (`data-splash-fade`, above). */
+.cold-start-splash.is-iris-started .cold-start-splash__buddy {
+  animation: cold-start-buddy-exit var(--splash-ring-exit-ms, 240ms) ease-out forwards;
 }
 
 /* ---- First native launch: hand the ring to the Welcome ---- */
@@ -705,6 +655,15 @@
   }
 }
 
+@keyframes cold-start-buddy-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes cold-start-ring-open {
   from {
     transform: scale(1);
@@ -716,24 +675,7 @@
   }
 }
 
-/* Shared flight travel + scale */
-@keyframes cold-start-flight-move {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(var(--splash-dx, 0px), var(--splash-dy, 0px), 0);
-  }
-}
 
-@keyframes cold-start-flight-scale {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(var(--splash-target-scale, 0.6442));
-  }
-}
 
 /* Cap: upbeat bounce */
 @keyframes cold-start-cap-squash {
@@ -759,65 +701,10 @@
   }
 }
 
-@keyframes cold-start-cap-arc {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  22% {
-    transform: translate3d(0, -32px, 0);
-  }
-  62% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
 
-@keyframes cold-start-cap-rot {
-  0% {
-    transform: rotate(0deg);
-  }
-  26% {
-    transform: rotate(-6deg);
-  }
-  72% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
 
-@keyframes cold-start-cap-land-down {
-  from {
-    transform: scale(1, 1);
-  }
-  to {
-    transform: scale(1.12, 0.88);
-  }
-}
 
-@keyframes cold-start-cap-land-up {
-  from {
-    transform: scale(1.12, 0.88);
-  }
-  to {
-    transform: scale(1, 1);
-  }
-}
 
-@keyframes cold-start-cap-rebound {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  42% {
-    transform: translate3d(0, -6px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
 
 /* Sprig: gentle float */
 @keyframes cold-start-sprig-breathe {
@@ -856,68 +743,10 @@
   }
 }
 
-@keyframes cold-start-sprig-arc {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  22% {
-    transform: translate3d(14px, -32px, 0);
-  }
-  38% {
-    transform: translate3d(4px, -40px, 0);
-  }
-  65% {
-    transform: translate3d(-10px, -14px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
 
-@keyframes cold-start-sprig-rot {
-  0% {
-    transform: rotate(-2deg);
-  }
-  46% {
-    transform: rotate(3deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
 
-@keyframes cold-start-sprig-rot-deeplink {
-  0% {
-    transform: rotate(0deg);
-  }
-  20% {
-    transform: rotate(-2deg);
-  }
-  55% {
-    transform: rotate(3deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
 
-@keyframes cold-start-sprig-land-down {
-  from {
-    transform: scale(1, 1);
-  }
-  to {
-    transform: scale(1.04, 0.95);
-  }
-}
 
-@keyframes cold-start-sprig-land-up {
-  from {
-    transform: scale(1.04, 0.95);
-  }
-  to {
-    transform: scale(1, 1);
-  }
-}
 
 /* Ringo: focused snap */
 @keyframes cold-start-ringo-squash {
@@ -938,35 +767,5 @@
   }
 }
 
-@keyframes cold-start-ringo-arc {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  22% {
-    transform: translate3d(0, -10px, 0);
-  }
-  55% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
 
-@keyframes cold-start-ringo-land-down {
-  from {
-    transform: scale(1, 1);
-  }
-  to {
-    transform: scale(1.05, 0.94);
-  }
-}
 
-@keyframes cold-start-ringo-land-up {
-  from {
-    transform: scale(1.05, 0.94);
-  }
-  to {
-    transform: scale(1, 1);
-  }
-}

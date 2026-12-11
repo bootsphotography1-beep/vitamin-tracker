@@ -42,7 +42,6 @@ import {
 import {
   claimSplashBuddy,
   handOffToMascot,
-  measurePerchTarget,
   releaseSplashBuddy,
 } from "../lib/splashMascotHandoff";
 import {
@@ -333,7 +332,6 @@ export function ColdStartSplash({
   const [irisStarted, setIrisStarted] = useState(false);
   const [irisDone, setIrisDone] = useState(false);
   const [flightStarted, setFlightStarted] = useState(false);
-  const [flightNoTarget, setFlightNoTarget] = useState(false);
   const [landStarted, setLandStarted] = useState(false);
 
   // First-launch Welcome handoff states
@@ -560,10 +558,8 @@ export function ColdStartSplash({
       rootEl.style.setProperty("--splash-iris-ease", schedule.irisEase);
       rootEl.style.setProperty("--splash-ring-exit-ms", `${schedule.ringExitMs}ms`);
       rootEl.style.setProperty("--splash-wordmark-exit-ms", `${schedule.wordmarkExitMs}ms`);
-      rootEl.style.setProperty("--splash-flight-ms", `${schedule.flightMs}ms`);
       rootEl.style.setProperty("--splash-land-down-ms", `${schedule.landSquashMs}ms`);
       rootEl.style.setProperty("--splash-land-up-ms", `${schedule.landReboundMs}ms`);
-      rootEl.style.setProperty("--splash-spring-flight", schedule.flightEase);
       rootEl.style.setProperty("--splash-spring-land", springStyles.land);
     }
 
@@ -587,56 +583,33 @@ export function ColdStartSplash({
       runIris();
     }
 
-    // Beat 4 (flight) -> Beat 5 (land) when a buddy flies to P0
+    // Beat 4 (flight) -> Beat 5 (land). No buddy art travels over Today: the buddy leaves in place with the ring
+    // (CSS, from the iris start), and at the storyboard's landing beat the mascot takes over in the header and fades
+    // in, so the splash ends on the buddy settled in the header and nothing roams over Today in between.
     if (fliesToPerch && schedule.flightOffsetMs !== null && schedule.landOffsetMs !== null) {
       const flightId = window.setTimeout(() => {
         if (finishedRef.current) return;
-        // Measure [data-mascot-home] ONCE before beat 4 starts (never per frame).
-        const target = measurePerchTarget();
-        if (!target) {
-          setFlightNoTarget(true);
-          const fallbackEnd = Math.max(
-            schedule.irisOffsetMs + schedule.irisMs - schedule.flightOffsetMs!,
-            200,
-          );
-          const endId = window.setTimeout(finish, fallbackEnd);
-          seqTimersRef.current.push(endId);
-          return;
-        }
-        const anchorRect = buddyAnchorRef.current?.getBoundingClientRect();
-        const startCx =
-          anchorRect && anchorRect.width > 0 ? anchorRect.left + anchorRect.width / 2 : vw / 2;
-        const startCy =
-          anchorRect && anchorRect.height > 0 ? anchorRect.top + anchorRect.height / 2 : vh / 2 - 27;
-        const dx = target.centerX - startCx;
-        const dy = target.centerY - startCy;
-        const targetScale = target.width / COLD_START_MARK_PX;
-
-        const el = rootRef.current;
-        if (el) {
-          el.style.setProperty("--splash-dx", `${dx}px`);
-          el.style.setProperty("--splash-dy", `${dy}px`);
-          el.style.setProperty("--splash-target-scale", String(targetScale));
-        }
-
         setPhase("flight");
         setFlightStarted(true);
-
-        const landId = window.setTimeout(() => {
-          if (finishedRef.current) return;
-          setPhase("land");
-          setLandStarted(true);
-        }, schedule.flightMs);
-        seqTimersRef.current.push(landId);
-
-        const remainingToFinish = Math.max(
-          schedule.flightMs + schedule.landMs,
-          schedule.irisOffsetMs + schedule.irisMs - schedule.flightOffsetMs!,
-        );
-        const endId = window.setTimeout(finish, remainingToFinish);
-        seqTimersRef.current.push(endId);
       }, schedule.flightOffsetMs);
       seqTimersRef.current.push(flightId);
+
+      const landId = window.setTimeout(() => {
+        if (finishedRef.current) return;
+        setPhase("land");
+        setLandStarted(true);
+        const html = document.documentElement;
+        html.style.setProperty("--splash-fade-ms", `${Math.max(schedule.landMs, 120)}ms`);
+        html.setAttribute("data-splash-fade", "true");
+        performMascotHandoffOnce();
+      }, schedule.landOffsetMs);
+      seqTimersRef.current.push(landId);
+
+      const endId = window.setTimeout(
+        finish,
+        Math.max(schedule.landOffsetMs + schedule.landMs, schedule.irisOffsetMs + schedule.irisMs),
+      );
+      seqTimersRef.current.push(endId);
     } else {
       // Returning user with buddy turned off in Settings (`figure === "mark"`):
       // iris opens, M fades out cleanly, no perch flight.
@@ -968,7 +941,7 @@ export function ColdStartSplash({
                 <div className="cold-start-splash__flight-scale">
                   <div className="cold-start-splash__flight-rot">
                     <div
-                      className={`cold-start-splash__buddy${flightNoTarget ? " is-flight-fadeout" : ""}`}
+                      className="cold-start-splash__buddy"
                       data-testid="cold-start-buddy"
                       data-buddy={buddy.id}
                     >

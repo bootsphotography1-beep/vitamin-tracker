@@ -41,7 +41,7 @@ h1{font-size:16px;margin:0 0 4px}p{margin:0 0 16px;color:#555;max-width:1250px}
 .tag{font-size:11px;color:#888;margin:0 0 3px}.cap{font-size:11px;color:#666}
 </style>
 <h1>${buddy[0].toUpperCase() + buddy.slice(1)}: Figma storyboard ${NODE} vs iOS simulator, ${scheme}</h1>
-<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the wordmark exit, which starts exactly when the iris starts, so the iris start lines up by construction; the hold, flight and landing are the real checks. ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
+<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the wordmark exit, which starts exactly when the iris starts, so the iris start lines up by construction. By request nothing flies over Today any more: the buddy leaves in place as the iris opens and the mascot fades in at the header at the landing beat, so the sim intentionally differs from the Figma tiles at the Flight beat (and the Land beat is the header buddy fading in). ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
 <div class="row">${[0, 1, 2, 3, 4, 5].map(col).join("")}</div>`;
 const br = await webkit.launch();
 const page = await br.newPage({ viewport: { width: 6 * (W + 16) + 56, height: 900 }, deviceScaleFactor: 2 });

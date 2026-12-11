@@ -147,9 +147,6 @@ describe("per-buddy schedules, CSS linear() springs, and motion rules", () => {
     expect(BUDDY_SPLASH_SPECS.cap.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
     expect(BUDDY_SPLASH_SPECS.sprig.irisEase).toBe("cubic-bezier(0.42, 0, 0.58, 1)");
     expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
-    for (const id of ["cap", "sprig", "ringo"] as const) {
-      expect(buildSplashSchedule(id).flightEase).toBe(BUDDY_SPLASH_SPECS[id].flightEase);
-    }
   });
 
   it("uses Satoshi 700, @property --iris-r, no filter: blur, no haptic and no analytics", () => {
@@ -288,13 +285,17 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     // Flight starts at 420 ms (+80 ms after iris) and measures [data-mascot-home] once
     advance(80);
     expect(splashEl()?.getAttribute("data-phase")).toBe("flight");
-    expect(Number(splashEl()?.style.getPropertyValue("--splash-target-scale"))).toBeCloseTo(PERCH_ART_BOX_PX / COLD_START_MARK_PX, 4);
-    expect(Number.parseFloat(splashEl()?.style.getPropertyValue("--splash-dx") ?? "0")).toBeCloseTo(-160.5, 1);
+    // Nothing flies over Today: no travel variables are set, the buddy just leaves in place.
+    expect(splashEl()?.style.getPropertyValue("--splash-dx")).toBe("");
+    expect(splashEl()?.style.getPropertyValue("--splash-target-scale")).toBe("");
 
     // Land starts at 920 ms (+500 ms flight), finishes at 1100 ms (+180 ms land)
     advance(500);
     expect(splashEl()?.getAttribute("data-phase")).toBe("land");
-    expect(handoffTarget).not.toHaveBeenCalled();
+    // The mascot takes over in the header at the landing beat (and fades in), the splash is gone 180 ms later.
+    expect(handoffTarget).toHaveBeenCalledWith({ skipGreeting: true });
+    expect(document.documentElement.hasAttribute(SPLASH_OWNS_BUDDY_ATTR)).toBe(false);
+    expect(document.documentElement.getAttribute("data-splash-fade")).toBe("true");
 
     advance(179);
     expect(splashEl()).not.toBeNull();

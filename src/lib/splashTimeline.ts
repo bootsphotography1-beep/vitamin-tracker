@@ -75,8 +75,6 @@ export interface BuddySplashSpec {
   flightSDriftPx: number;
   flightRotateDeg: readonly [number, number, number];
   flightSpring: BuddySpringSpec;
-  /** Flight travel and scale easing fitted to the Figma storyboard tiles (see the note above BUDDY_SPLASH_SPECS). */
-  flightEase: string;
   flightNoOvershoot: boolean;
   landStartMs: number;
   landMs: number;
@@ -117,7 +115,6 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 0,
     flightRotateDeg: [0, -6, 0],
     flightSpring: { response: 0.26, dampingFraction: 0.5 },
-    flightEase: "cubic-bezier(0.4, 0, 0.5, 1)",
     flightNoOvershoot: false,
     landStartMs: 920,
     landMs: 180,
@@ -156,7 +153,6 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 14,
     flightRotateDeg: [-2, 3, 0],
     flightSpring: { response: 0.34, dampingFraction: 0.65 },
-    flightEase: "cubic-bezier(0.42, 0, 0.58, 1)",
     flightNoOvershoot: true,
     landStartMs: 1080,
     landMs: 120,
@@ -195,7 +191,6 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 0,
     flightRotateDeg: [0, 0, 0],
     flightSpring: { response: 0.28, dampingFraction: 0.7 },
-    flightEase: "cubic-bezier(0.38, 0, 0.6, 1)",
     flightNoOvershoot: false,
     landStartMs: 860,
     landMs: 130,
@@ -226,7 +221,6 @@ export interface SplashSchedule {
   /** Time from beat-2/open start until flight starts (null when figure === "mark"). */
   flightOffsetMs: number | null;
   flightMs: number;
-  flightEase: string;
   /** Time from beat-2/open start until land starts (null when figure === "mark"). */
   landOffsetMs: number | null;
   landMs: number;
@@ -263,7 +257,6 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
       wordmarkExitMs,
       flightOffsetMs: null,
       flightMs: 0,
-      flightEase: "cubic-bezier(0.42, 0, 0.58, 1)",
       landOffsetMs: null,
       landMs: 0,
       landSquashMs: 0,
@@ -303,7 +296,6 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
     wordmarkExitMs,
     flightOffsetMs,
     flightMs,
-    flightEase: spec.flightEase,
     landOffsetMs,
     landMs,
     landSquashMs,
