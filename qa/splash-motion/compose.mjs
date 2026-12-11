@@ -1,14 +1,14 @@
-// node qa/splash-motion/compose.mjs <buddy> [light|dark]
+// node qa/splash-motion/compose.mjs <buddy> [light|dark] [run directory, default run7]
 // Figma beats on the top row, simulator stills at the same storyboard times underneath.
 //  - Figma beats: qa/splash-motion/figma/<buddy>-beat<1..6>@3x.png, exported at 3x from the storyboard frames
 //    (node 74:250 Cap, 74:643 Sprig, 74:1048 Ringo).
 //  - Dark: the storyboards are light only, so the top row is the same light tiles, except the hold tile (and Cap's
 //    home tile), which are Figma's own dark frames (73:416 / 73:480 / 73:546 hold, 73:821 Cap landed) at 2x.
-//  - Sim stills: qa/splash-motion/sim/<buddy>-<scheme>-<n>-<beat>-<ms>ms.png, taken at the storyboard beat times.
-// Output: qa/splash-motion/figma-vs-sim-<buddy>-<scheme>.png
+//  - Sim stills: qa/splash-motion/<run>/stills/<buddy>-<scheme>-<n>-<beat>-<ms>ms.png, taken at the storyboard beat times.
+// Output: qa/splash-motion/<run>/figma-vs-sim-<buddy>-<scheme>.png
 import { webkit } from "playwright";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-const [buddy, scheme = "light"] = process.argv.slice(2);
+const [buddy, scheme = "light", run = "run7"] = process.argv.slice(2);
 const dir = "qa/splash-motion";
 const NODE = { cap: "74:250", sprig: "74:643", ringo: "74:1048" }[buddy];
 const BEATS = {
@@ -17,7 +17,7 @@ const BEATS = {
   ringo: [["Hold", "t = 0 to 240 ms"], ["Quick dip", "t = 330 ms"], ["Iris opens early", "t = 450 ms"], ["Straight flight", "t = 650 ms"], ["Exact land", "t = 860 ms"], ["Home", "t = 990 ms"]],
 }[buddy];
 const uri = (p) => `data:image/png;base64,${readFileSync(p).toString("base64")}`;
-const files = readdirSync(`${dir}/sim`).filter((f) => f.startsWith(`${buddy}-${scheme}-`) && f.endsWith(".png")).sort();
+const files = readdirSync(`${dir}/${run}/stills`).filter((f) => f.startsWith(`${buddy}-${scheme}-`) && f.endsWith(".png")).sort();
 const figmaTile = (i) => {
   if (scheme === "dark" && i === 0) return { src: `${dir}/figma/${buddy}-hold-dark@2x.png`, tag: "Figma dark frame" };
   if (scheme === "dark" && i === 5 && buddy === "cap") return { src: `${dir}/figma/cap-home-dark@2x.png`, tag: "Figma dark frame" };
@@ -30,7 +30,7 @@ const col = (i) => {
   const t = figmaTile(i);
   return `<div class="col"><div class="lab"><b>${BEATS[i][0]}</b><span>${BEATS[i][1]}</span></div>
   <div class="tag">${t.tag}</div><img class="tile" src="${uri(t.src)}">
-  <div class="tag">Simulator, ${scheme}</div>${f ? `<img class="tile" src="${uri(`${dir}/sim/${f}`)}">` : `<div class="tile"></div>`}
+  <div class="tag">Simulator, ${scheme}</div>${f ? `<img class="tile" src="${uri(`${dir}/${run}/stills/${f}`)}">` : `<div class="tile"></div>`}
   <div class="cap">still at t = ${ms} ms</div></div>`;
 };
 const html = `<!doctype html><meta charset=utf-8><style>
@@ -41,11 +41,11 @@ h1{font-size:16px;margin:0 0 4px}p{margin:0 0 16px;color:#555;max-width:1250px}
 .tag{font-size:11px;color:#888;margin:0 0 3px}.cap{font-size:11px;color:#666}
 </style>
 <h1>${buddy[0].toUpperCase() + buddy.slice(1)}: Figma storyboard ${NODE} vs iOS simulator, ${scheme}</h1>
-<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the wordmark exit, which starts exactly when the iris starts, so the iris start lines up by construction. By request nothing flies over Today any more: the buddy leaves in place as the iris opens and the mascot fades in at the header at the landing beat, so the sim intentionally differs from the Figma tiles at the Flight beat (and the Land beat is the header buddy fading in). ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
+<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the wordmark exit, which starts exactly when the iris starts, so the iris start lines up by construction. By request nothing flies over Today any more: the buddy leaves in place as the iris opens and the mascot fades in at the header at the landing beat, so the sim intentionally differs from the Figma tiles at the Flight beat; at the Land and Home beats the header buddy is the new face-only buddy (anchored in the scroll content), not the full-body art in the tile. ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
 <div class="row">${[0, 1, 2, 3, 4, 5].map(col).join("")}</div>`;
 const br = await webkit.launch();
 const page = await br.newPage({ viewport: { width: 6 * (W + 16) + 56, height: 900 }, deviceScaleFactor: 2 });
 await page.setContent(html);
-await page.screenshot({ path: `${dir}/figma-vs-sim-${buddy}-${scheme}.png`, fullPage: true });
+await page.screenshot({ path: `${dir}/${run}/figma-vs-sim-${buddy}-${scheme}.png`, fullPage: true });
 await br.close();
-console.log(`${dir}/figma-vs-sim-${buddy}-${scheme}.png`, files.length, "stills");
+console.log(`${dir}/${run}/figma-vs-sim-${buddy}-${scheme}.png`, files.length, "stills");

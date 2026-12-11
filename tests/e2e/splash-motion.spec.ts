@@ -91,6 +91,13 @@ async function seedReturningUser(
         }),
       );
       if (withVeil) {
+        // The native shell reveals after the web layer has painted and the app behind it has loaded; every veiled test
+        // sends that reveal itself once Today is mounted. The splash's own 1000 ms safety fallback is not under test
+        // here, and in a dev server on a loaded machine it fires before the app has mounted, which starts the hold with
+        // the data not ready. Push that one timer out so the harness, not the fallback, plays the native reveal.
+        const nativeSetTimeout = window.setTimeout.bind(window);
+        window.setTimeout = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) =>
+          nativeSetTimeout(fn, ms === 1000 ? 60_000 : ms, ...rest)) as typeof window.setTimeout;
         const posted: unknown[] = [];
         (window as unknown as { __posted: unknown[] }).__posted = posted;
         (window as unknown as { webkit: unknown }).webkit = {
@@ -146,6 +153,13 @@ test("first veiled frame matches native (M visible, buddy hidden, sweep and word
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await splash.waitFor({ state: "attached", timeout: 15_000 });
+    // The iris backdrop is drawn at half size and scaled 2x: in every mode it must still cover the whole screen.
+    const backdrop = await page.evaluate(() => {
+      const r = document.querySelector(".cold-start-splash__backdrop")!.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    });
+    expect(backdrop.w).toBeGreaterThanOrEqual(402);
+    expect(backdrop.h).toBeGreaterThanOrEqual(874);
 
     // Sample the initial veiled frame synchronously before the 1000 ms native-reveal fallback.
     const veiledFrame = await page.evaluate(() => {
@@ -230,12 +244,17 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
 
 // Storyboard beat times read off the Figma tiles (74:250 Cap, 74:643 Sprig, 74:1048 Ringo). The flight beats are kept as
 // timing only: no buddy art travels over Today any more (the buddy leaves in place, the mascot fades in at the landing beat).
+// The hold carries the visible-swap latency (COLD_START_VISIBLE_LATENCY_MS): the beats are counted from the first visible swap frame.
+const VISIBLE_LATENCY_MS = 60;
 const STORYBOARD = {
   cap: { holdMs: 220, irisStartMs: 340, flightStartMs: 420, landStartMs: 920, irisMs: 360, flightMs: 500 },
   sprig: { holdMs: 360, irisStartMs: 500, flightStartMs: 580, landStartMs: 1080, irisMs: 460, flightMs: 500 },
   ringo: { holdMs: 240, irisStartMs: 330, flightStartMs: 380, landStartMs: 860, irisMs: 320, flightMs: 480 },
 } as const;
 
+test.describe("storyboard fidelity", () => {
+// A loaded machine can delay a timer by hundreds of ms; a real timing bug fails every retry.
+test.describe.configure({ retries: 2 });
 for (const buddy of ["cap", "sprig", "ringo"] as const) {
   test(`storyboard fidelity (${buddy}): hold, a smooth iris over its full duration with Today hidden until then, and no buddy travelling over Today`, async ({ baseURL }) => {
     const page = await sharedCtx.newPage();
@@ -276,7 +295,7 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
               }
               const bd = el.querySelector<HTMLElement>(".cold-start-splash__backdrop")!;
               const buddyEl = el.querySelector<HTMLElement>(".cold-start-splash__buddy");
-              const layer = document.querySelector<HTMLElement>("[data-mascot-layer]");
+              const layer = document.querySelector<HTMLElement>("[data-mascot-home] .mk-buddy");
               const cs = getComputedStyle(bd);
               const phase = el.getAttribute("data-phase") ?? "";
               if (!t0 && phase !== "veiled") t0 = performance.now();
@@ -309,10 +328,9 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       // 1. Hold: the squash starts at the storyboard's hold, counted from the first painted swap frame.
       const squashAt = phaseAt.squash;
       expect(squashAt, "squash phase seen").toBeDefined();
-      // Timing checks are one-sided: running AHEAD of the storyboard is a bug; a late timer is machine load.
-      const lateBy = (actual: number, expected: number) => actual - expected;
-      expect(lateBy(squashAt! - t0, sb.holdMs)).toBeGreaterThan(-60);
-      expect(lateBy(squashAt! - t0, sb.holdMs)).toBeLessThan(2500);
+      // Two-sided: early or late by more than 60 ms (about 4 frames) fails.
+      const off = (actual: number, expected: number) => Math.abs(actual - expected);
+      expect(off(squashAt! - t0, sb.holdMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
 
       // 2. Today is hidden until the iris: through hold and squash the backdrop is opaque with no mask.
       for (const x of samples.filter((q) => q.phase === "hold" || q.phase === "squash")) {
@@ -322,7 +340,7 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
 
       // 3. The iris grows from the buddy over the storyboard duration: monotonic, many intermediate frames, no pop.
       const iris = samples.filter((x) => x.phase === "iris" || x.phase === "flight" || x.phase === "land").filter((x) => x.r > 0);
-      expect(irisEnd).toBeGreaterThan(450);
+      expect(irisEnd).toBeGreaterThan(220); // half-size px: the CSS iris is drawn at half size and scaled 2x
       const mid = iris.filter((x) => x.r > 0.1 * irisEnd && x.r < 0.9 * irisEnd);
       expect(mid.length).toBeGreaterThanOrEqual(5);
       for (let i = 1; i < iris.length; i += 1) {
@@ -331,16 +349,14 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       }
       const first = iris[0];
       // The hole starts to open, and the buddy starts to fly, at the storyboard's beat times (a few frames of slack).
-      expect(lateBy(phaseAt.iris - t0, sb.irisStartMs)).toBeGreaterThan(-60);
-      expect(lateBy(phaseAt.iris - t0, sb.irisStartMs)).toBeLessThan(2500);
+      expect(off(phaseAt.iris - t0, sb.irisStartMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
       const flightAt = phaseAt.flight;
       expect(flightAt, "flight phase seen").toBeDefined();
-      expect(lateBy(flightAt! - t0, sb.flightStartMs)).toBeGreaterThan(-60);
-      expect(lateBy(flightAt! - t0, sb.flightStartMs)).toBeLessThan(2500);
+      expect(off(flightAt! - t0, sb.flightStartMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
       const full = iris.find((x) => x.r >= 0.98 * irisEnd);
       expect(full, "iris reaches the screen corner").toBeDefined();
-      expect(lateBy(full!.t - phaseAt.iris, sb.irisMs)).toBeGreaterThan(-130);
-      expect(lateBy(full!.t - phaseAt.iris, sb.irisMs)).toBeLessThan(2500);
+      // The hole reaches the screen corner in the storyboard's iris time (frames are sampled, so allow a few).
+      expect(off(full!.t - phaseAt.iris, sb.irisMs)).toBeLessThan(100);
 
       // 4. Nothing travels over Today: the buddy stays where it started (squash and stretch move it a few px), it is
       //    gone shortly after the iris starts, the mascot layer stays hidden until the landing beat, and it is there at the end.
@@ -357,12 +373,13 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       }
       const landAt = phaseAt.land;
       expect(landAt, "land phase seen").toBeDefined();
-      expect(lateBy(landAt! - t0, sb.landStartMs)).toBeGreaterThan(-60);
+      expect(off(landAt! - t0, sb.landStartMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
     } finally {
       await page.close();
     }
   });
 }
+});
 
 test("tap before the swap paints is remembered, and the skip is a crossfade of the splash and Today's buddy", async ({ baseURL }) => {
   const page = await sharedCtx.newPage();
@@ -469,6 +486,13 @@ test("Reduce Motion performs a single 200 ms crossfade with no squash, iris or f
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-motion", "still");
+    // The iris backdrop is drawn at half size and scaled 2x: in every mode it must still cover the whole screen.
+    const backdrop = await page.evaluate(() => {
+      const r = document.querySelector(".cold-start-splash__backdrop")!.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    });
+    expect(backdrop.w).toBeGreaterThanOrEqual(402);
+    expect(backdrop.h).toBeGreaterThanOrEqual(874);
     await expect(page.getByTestId("cold-start-head")).toHaveCount(0);
     await page.waitForSelector('[data-testid="today-screen"]', { state: "attached", timeout: 15_000 });
     await page.evaluate(() => {

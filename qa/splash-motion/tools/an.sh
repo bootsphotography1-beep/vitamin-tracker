@@ -3,7 +3,7 @@
 #   t_origin  = splash t = 0, the end of the veiled M-frame plateau in the figure crop (M -> buddy swap starts)
 #   t_iris    = first change of the Today crop after t_origin (the iris reaches Today)
 #   gaps      = presented-frame gaps (true timestamps, md5 of 196 px frames, duplicates collapsed) from t0 to storyboard end - 150 ms
-N=$1; B=${2:-cap}; SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
+N=$1; B=${2:-cap}; SP=${SPLASH_QA_WORK}
 case $N in *dark*) NAVCROP="crop=600:200:300:1500"; THR=8;; *) NAVCROP="crop=300:100:100:2250"; THR=4;; esac
 V=$SP/raw/$N.mp4
 ffmpeg -v error -y -i $V -vf "crop=120:120:529:1137,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=$SP/raw/$N.figfull.txt" -f null - 2>/dev/null &

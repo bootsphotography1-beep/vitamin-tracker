@@ -7,7 +7,7 @@ import { trackEvent } from "../../lib/analytics";
  * There is deliberately no "celebration played" or "goal reached" event: that would reveal a health outcome.
  */
 export const MASCOT_EVENT_ALLOWLIST = {
-  mascot_hidden: { via: ["swipe", "settings"] },
+  mascot_hidden: { via: ["swipe", "settings", "menu"] },
   mascot_shown: { via: ["settings", "handle"] },
   mascot_item_equipped: { slot: ["head", "face", "neck", "hand"], item_id: "catalog" },
   mascot_cap_tab_opened: {},
@@ -16,7 +16,7 @@ export const MASCOT_EVENT_ALLOWLIST = {
 
 export type MascotEventName = keyof typeof MASCOT_EVENT_ALLOWLIST;
 export type MascotEventProps = {
-  mascot_hidden: { via: "swipe" | "settings" };
+  mascot_hidden: { via: "swipe" | "settings" | "menu" };
   mascot_shown: { via: "settings" | "handle" };
   mascot_item_equipped: { slot: "head" | "face" | "neck" | "hand"; item_id: string };
   mascot_cap_tab_opened: Record<string, never>;

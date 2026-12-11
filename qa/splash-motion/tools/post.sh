@@ -1,8 +1,8 @@
 #!/bin/zsh
 # usage: post2.sh <tag> [pre_s] [post_s] -> qa/splash-motion/<tag>.mov (normal) and <tag>-0.25x.mov, trimmed to t_origin - pre .. t_origin + post
 TAG=$1; PRE=${2:-0.6}; POST=${3:-2.0}
-SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
-R=$REPO/qa/splash-motion
+SP=${SPLASH_QA_WORK}
+R=${REPO}/qa/splash-motion/run7
 N=$(cat $SP/raw/$TAG.best); SRC=$SP/raw/$N.mp4
 TO=$(grep -o "t_wm=[0-9.]*" $SP/raw/$N.wm2 | cut -d= -f2)
 S=$(python3 -c "print(round(max(0,$TO-$PRE),3))"); E=$(python3 -c "print(round($TO+$POST,3))")

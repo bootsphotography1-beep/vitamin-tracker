@@ -34,6 +34,7 @@ export type View =
   | "nutrients"
   | "recommendations"
   | "preferences"
+  | "mascotItems"
   | "education"
   | "account"
   | "signin"
@@ -198,6 +199,7 @@ export interface AppState {
   /** A failed checkpoint keeps the input and surfaces the truth here. */
   foodLogDraftError: string | null;
   nutrientDetail: NutrientId | null;
+  privateNutrientDetail?: boolean;
   dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
@@ -325,7 +327,7 @@ export type Action =
   | { type: "retrySave" }
   | { type: "loadDemo"; entries: DiaryEntry[] }
   | { type: "clearDemo" }
-  | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean }
+  | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean; privateSource?: boolean }
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
@@ -696,6 +698,7 @@ function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
     quickLog: state.quickLog.open ? { ...state.quickLog, open: false } : state.quickLog,
     mikeChatOpen: false,
     nutrientDetail: null,
+    privateNutrientDetail: false,
   };
   const go = (view: View, signinMode?: "signup" | "signin") =>
     reduceCore(closed, { type: "navigate", view, signinMode });
@@ -1277,7 +1280,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "openNutrient": {
       const next = action.fromMap ? reduceCore(state, { type: "navigate", view: "nutrients" }) : state;
-      return { ...next, nutrientDetail: action.nutrientId };
+      return { ...next, nutrientDetail: action.nutrientId, privateNutrientDetail: action.privateSource };
     }
     case "closeNutrient":
       return { ...state, nutrientDetail: null };
@@ -1526,7 +1529,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       customOpen: state.customOpen,
       quickLogOpen: state.quickLog.open,
       portion: state.portion ? { editing: Boolean(state.portion.entryId) } : null,
-      nutrientDetail: state.nutrientDetail,
+      nutrientDetail: state.privateNutrientDetail ? null : state.nutrientDetail,
       mealIdeaKey: state.mealIdeaKey,
       signinMode: state.signinMode,
     },

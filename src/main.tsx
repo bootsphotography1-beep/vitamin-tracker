@@ -21,6 +21,7 @@ import "./styles/v7/run15.css";
 import "./styles/v7/run18.css";
 import "./styles/v7/type.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
+import { registerMascotHandoff } from "./lib/splashMascotHandoff";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
@@ -37,6 +38,9 @@ import {
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
 
 applyStoredMikeTheme();
+
+// The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
+void import("./components/mascot/useMascotController").then((m) => registerMascotHandoff(m.startFromPerch));
 initAnalytics();
 startScreenTracking();
 installGlobalTapHaptics();

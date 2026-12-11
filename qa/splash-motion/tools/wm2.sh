@@ -1,6 +1,6 @@
 #!/bin/zsh
 # usage: wm2.sh <name> <buddy> -> raw/<name>.wm2: t_wm (wordmark first pixel = JS t0 + ~60 ms), t_exit (wordmark starts to fade = iris start), and the storyboard comparison
-N=$1; B=$2; SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
+N=$1; B=$2; SP=${SPLASH_QA_WORK}
 ffmpeg -v error -y -i $SP/raw/$N.mp4 -vf "crop=300:80:439:1530,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=$SP/raw/$N.wmfull.txt" -f null - 2>/dev/null
 python3 -I - $N $SP $B > $SP/raw/$N.wm2 <<'PY'
 import sys

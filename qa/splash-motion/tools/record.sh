@@ -2,8 +2,8 @@
 # usage: record.sh <name> <buddy> <light|dark> <cold|deeplink|tap> [wait_s]
 NAME=$1; BUDDY=$2; SCHEME=$3; MODE=$4; WAIT=${5:-24}
 BID=com.bootsphotography.Mike
-AD=${AGENT_DEVICE:-agent-device}
-SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
+AD=${AGENT_DEVICE}
+SP=${SPLASH_QA_WORK}
 $SP/seed.sh $BUDDY >/dev/null
 $AD settings appearance $SCHEME >/dev/null 2>&1
 OUT=$SP/raw/$NAME.mp4; rm -f $OUT

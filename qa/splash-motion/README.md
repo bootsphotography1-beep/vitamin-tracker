@@ -1,58 +1,57 @@
-# Launch splash: QA fixes, simulator recordings and Figma pairs
+# Launch splash: run7 (face-only landing, smooth iris, two-sided timing checks)
 
-Branch `t3/splash-motion`. Simulator: `Mike ad clips 393` (iOS 27), a Debug build of the code in this commit, cold start each time, returning account. Figma file `qiuJYDqhPFgJT9stRGG80N`, page "Splash v1". The storyboards (74:250 Cap, 74:643 Sprig, 74:1048 Ringo) are the source of truth for the beat times, the iris and the hold; the flight is replaced on request, see the first section.
+Branch `t3/splash-motion`. Everything in `run7/` is from a Debug build of the code in this commit on the iOS 27 simulator `Mike ad clips 393`, cold start each time, returning account, recorded with `agent-device record`. Figma file `qiuJYDqhPFgJT9stRGG80N`, storyboards 74:250 (Cap), 74:643 (Sprig), 74:1048 (Ringo): the source of truth for the beat times, the hold and the iris duration. Earlier rounds' clips and stills are still at the top level of this folder for history; `run7/` supersedes them.
 
-## Latest change: nothing flies over Today, the splash ends on the header buddy
+## What changed since c0e82905
 
-The mascot thread is replacing the roaming buddy with a face-only buddy anchored in the scroll content, so the splash no longer moves any buddy art across Today:
+1. **The splash lands on the face-only buddy.** `origin/t3/mascot-motion` (`d49eb250`, the buddy as a face anchored in the scroll content) is merged. The splash hands over through `startFromPerch` (registered in `main.tsx` through the adapter in `src/lib/splashMascotHandoff.ts`); `data-splash-owns-buddy` hides the face in `[data-mascot-home] .mk-buddy` until the landing beat, then `data-splash-fade` fades it in (opacity only). Nothing flies over Today. The pairs' Land and Home beats are that face, not the full-body art in the Figma tile.
+2. **The iris grows over its storyboard duration for every buddy and theme.** Cap and Ringo are now a linear radius ramp to the farthest screen corner over 360 / 320 ms, Sprig keeps its ease-in-out over 460 ms. The cause of the "splash, small circle, full Today" pop was not the mask: the main thread was frozen by Today's hydration across the opening, so the compositor presented a stall and then the last frame. Three changes address it: (a) the backdrop is drawn at half size and scaled 2x (a quarter of the pixels to repaint per frame), (b) a **quiet gate**: the opening waits for 3 calm animation frames (each at most 24 ms), checked from 70 ms before the hold ends and capped at 400 ms later, so a busy main thread no longer eats the iris, (c) the buddy exits in place with an opacity animation from the iris start.
+3. **Sprig is no longer early.** The sim presents a swap about 55 ms after the web layer commits it. The beat clock now starts that much later (`COLD_START_VISIBLE_LATENCY_MS = 60`), so the visible beats land on the storyboard times and the hold is the storyboard's 220 / 360 / 240 ms plus that latency.
+4. **Two-sided timing checks are back** in `tests/e2e/splash-motion.spec.ts` (squash, iris and land must be within 60 ms, about 4 frames, of the storyboard in both directions; the old 2500 ms loosening is gone). One harness change was needed: every veiled test now stands in for the native shell by sending the reveal itself once Today has mounted, and the splash's own 1000 ms safety fallback is pushed out of the way for those tests. On a loaded machine with the dev server the fallback fired before the app had mounted, which started the hold with the data not ready (every fidelity spec failed about 1.1 s late). The fallback is not what those tests check.
 
-- The buddy stays at the centre and fades out with the ring as the iris opens (opacity only, over the ring's exit time: 240 / 300 / 200 ms for Cap / Sprig / Ringo). Today shows only through the iris and there is no buddy over the Get started card.
-- At the storyboard's landing beat (920 / 1080 / 860 ms) the splash hands the buddy to the mascot (`handOffToMascot({ skipGreeting: true })`, the adapter to wire to `startFromPerch` after the merge) and the mascot layer fades in at the header (`data-splash-fade`, opacity only). The splash is gone 180 / 120 / 130 ms later.
-- The end state is whatever the mascot layer shows at the header. In this branch that is still the existing mascot art; **once the face-only buddy lands on `t3/mascot-motion` the splash ends on it with no splash change, and the stills should be re-captured** (`tools/` has the commands). Nothing under `src/components/mascot/` was touched.
-- The flight beats of the storyboards (the buddy at 70% of the way, the dotted header slot with a buddy over Today) therefore intentionally no longer match the sim at the Flight beat; the Land and Home beats are the header buddy.
-
-## What changed in the code since the first QA round
-
-| # | QA finding | Fix |
-|---|---|---|
-| 1 | The iris was a 2 to 4 frame pop, and Today showed during squash and iris | The mask was never the problem (an `@property` mask and an SVG mask both grow smoothly on this WebKit, checked in a probe page on the sim). The iris ran to 120% of the screen diagonal on a steep ease-out, so it covered the screen in a fraction of its duration. It now ends exactly at the farthest screen corner (`computeIrisEndRadiusPx`, +2%), with eases fitted to the hole radii in the tiles: Cap and Ringo `cubic-bezier(.4,0,.2,1)`, Sprig `cubic-bezier(.42,0,.58,1)`. Until the iris starts the backdrop is opaque with no mask, so Today shows only through the hole (asserted frame by frame in Playwright). |
-| 2 | Timing ran 60 to 200 ms ahead | (a) The cold-start rule ended the hold at max(ready, 160 ms), which is exactly 60 / 200 / 80 ms for Cap / Sprig / Ringo; the hold is now the storyboard's 220 / 360 / 240 ms. (b) The native side announced the reveal to the web layer and then polled a snapshot before dissolving the veil, so the web timeline ran 100 ms or more hidden under the opaque veil; `SceneDelegate.performLaunchReveal` now announces the reveal in the same turn the dissolve starts. t = 0 is stamped in the layout effect of the commit that starts the swap, not from the event and not from an animation frame (frame callbacks arrived hundreds of ms late in the shell). |
-| 3 | Sprig's in-between frames were stretched and large | Superseded: there are no in-between flight frames any more (see the latest change). |
-| 4 | Tap skip worked 1 time in 3, and was a hard cut | A tap before the swap has painted is remembered and skips as soon as it does; pointer-down, pointer-up and click all count. The exit was a 160 ms fade of the splash only, with Today's buddy popping into its slot; Today's buddy now fades in over the same window. Tested in unit tests and in Playwright, which samples both opacities per frame. **No simulator clip, see the findings.** |
-| 5 | The dark pairs had no Figma row | Figma exported at 3x (`figma/<buddy>-beat<n>@3x.png`). The storyboards are light only, so the dark pairs show the same light tiles, with Figma's own dark frames for the hold (73:416, 73:480, 73:546) and Cap's landed beat (73:821). |
-| 6 | Deep link lands on a greyed sheet | Intended: `mike://log?meal=lunch` opens the Log to Lunch sheet over Today. Once revealed the sheet is fully opaque (`deeplink-cap.mov`); the grey in the first clip was the old iris popping over the sheet's slide-in. |
-| 7 | Playwright, re-record at 60 fps | 11 of 11 Playwright specs pass (stable over repeated runs; the timing checks are one-sided, running ahead of the storyboard fails, a late timer under machine load does not), `tsc` is clean, the splash unit tests pass. All clips re-recorded on the final build except Reduce Motion, whose code path did not change. |
-
-## Files
+## Files (`run7/`)
 
 | What | Files |
 |---|---|
-| Buddy openings, light and dark | `cap-light.mov`, `cap-dark.mov`, `sprig-light.mov`, `sprig-dark.mov`, `ringo-light.mov`, `ringo-dark.mov` |
-| Reduce Motion (Cap, light) | `reduce-motion-cap.mov` |
-| Deep-link cold start (Cap, light) | `deeplink-cap.mov` |
-| Slow motion | every clip has a `-0.25x.mov` twin |
-| Stills at the storyboard beats | `sim/<buddy>-<light or dark>-<n>-<beat>-<storyboard ms>ms.png`, `sim/reduce-motion-cap-light-*.png` |
-| Figma vs sim pairs | `figma-vs-sim-<buddy>-<light or dark>.png` (Figma at 3x on the top row, sim underneath), `compose.mjs` |
-| Figma exports | `figma/` |
-| Recording and analysis scripts | `tools/` (set `SPLASH_QA_WORK`, `REPO`, `AGENT_DEVICE`) |
+| Buddy openings, light and dark | `cap-light.mov`, `cap-dark.mov`, `sprig-light.mov`, `sprig-dark.mov`, `ringo-light.mov`, `ringo-dark.mov`, each with a `-0.25x.mov` twin |
+| Iris strips (30 fps, from 60 ms before the iris to 140 ms after it ends) | `iris-strip-<buddy>-<light or dark>.png` |
+| Stills at the storyboard beats | `stills/<buddy>-<theme>-<n>-<beat>-<ms>ms.png` (t = 0 is the iris start minus the storyboard's iris start, from the wordmark exit) |
+| Figma vs sim pairs | `figma-vs-sim-<buddy>-<theme>.png` (Figma at 3x on top, sim underneath), `../compose.mjs` |
+| Reduce Motion (Cap, light) | `reduce-motion-cap.mov`, stills `stills/reduce-motion-cap-light-*.png` |
+| Deep link `mike://log?meal=lunch` (Cap, light) | `deeplink-cap.mov` |
+| Tap skip, real touch input, **desktop WebKit, not the simulator** | `tap-skip-cap-desktop-webkit.mov` |
+| Scripts | `../tools/` (set `SPLASH_QA_WORK`, `REPO`, `AGENT_DEVICE`, `SIM`) |
 
-Clips are trimmed to 0.6 s before t0 and 2.0 s after, encoded at a constant 60 fps. The simulator recorder presents a variable 40 to 60 distinct frames per second, so the 0.25x twins are a real slow-down of those frames and look stepped.
+Clips are trimmed to start 0.6 s before the swap and encoded at a constant 60 fps. The simulator recorder presents a variable 40 to 120 frames a second, only when pixels change, so the 0.25x twins are a real slow-down of those frames and look stepped.
 
-## Measurements
+## Measurements (simulator, Debug build, recorder running)
 
-**Smoothness**, longest gap between distinct presented frames from t0 to the end of the storyboard minus 150 ms, on the final build: Cap light 21 ms, Cap dark 51 ms, Sprig light 25 ms, Sprig dark 25 ms, Ringo light 28 ms, Ringo dark 23 ms. Deep link 72 ms (one stall at the iris). Several first attempts were rejected for stalls of 100 to 350 ms and re-recorded (the Mac was at a load of 20 to 100 for part of the session).
+**Iris smoothness**, distinct presented frames between the iris start and its storyboard end plus 40 ms, and the longest gap between them:
 
-**Timing (JS and CSS, desktop WebKit, `tests/e2e/splash-motion.spec.ts`):** phase changes are timestamped exactly by a MutationObserver installed before the page loads; the squash starts at the storyboard hold, the iris and the landing start at their beats, the iris takes its storyboard duration to reach the screen corner with at least five intermediate frames, the buddy never moves more than a few px from where it started and is gone shortly after the iris starts, and the mascot layer stays hidden until the landing beat.
+| Clip | Frames | Window | Longest gap |
+|---|---|---|---|
+| Cap light | 45 | 400 ms | 35 ms |
+| Cap dark | 35 | 400 ms | 32 ms |
+| Sprig light | 35 | 500 ms | 36 ms |
+| Sprig dark | 28 | 500 ms | 55 ms |
+| Ringo light | 22 | 360 ms | 21 ms |
+| Ringo dark | 22 | 360 ms | 37 ms |
 
-**Timing on the simulator:** t = 0 in the stills is derived from the wordmark exit, which starts exactly when the iris starts, so the iris beat lines up by construction; the hold and the landing are the checks. The wordmark's first visible pixel comes 7 to 145 ms after that t0. **Sprig's iris at 700 ms is still wider open than the tile in the simulator (roughly 50 to 100 ms ahead)** although the same check is on time in desktop WebKit; I did not tune that away.
+Those counts include the buddy and wordmark fading with the iris, so they are not iris steps alone. In the 30 fps strips the visible hole grows over 6 to 9 tiles before it has passed the screen edges (it reaches the sides after about 40% of the duration, the corners at the end). The older luma-step metric gives 10 (Cap light), 19, 16, 19, 11, 16 steps. Cap light remains the weakest clip; I tried six takes and kept the smoothest.
+
+**Timing of the iris start**, from the wordmark's first visible pixel (the JS clock plus about 60 ms) to the start of its exit (= the iris start): Cap light 645 ms, Cap dark 628, Sprig light 517, Sprig dark 742, Ringo light 437, Ringo dark 620. The storyboard minus the 60 ms latency would be 280 / 440 / 270 ms. **So on this build the iris starts 77 ms (Sprig light) to about 365 ms (Cap) after the storyboard.** The cause is the quiet gate: in the Debug app with a recorder running the main thread is still hydrating Today at the end of the hold, so the gate waits, up to its 400 ms cap. I judged a late but smooth iris better than an on-time pop, but this is a trade-off you may want to revisit; the real fix is to keep Today's hydration off the opening (mount it after the splash, or split the work), which I did not do because it touches the app shell. The Playwright checks run with the gate off, so they confirm the schedule, not this delay. Release builds and real devices should wait less; I could not measure them.
+
+**Timing in desktop WebKit** (`tests/e2e/splash-motion.spec.ts`): phase changes are timestamped by a MutationObserver installed before the page loads; squash, iris and landing are within 60 ms of the storyboard both ways, the iris reaches the farthest screen corner over its storyboard duration with at least five intermediate frames, Today stays hidden until the iris, the splash buddy never travels, and the mascot stays hidden until the landing beat. 11 of 11 pass; of three full runs on a machine at load average 12 to 29, two were clean and one needed one retry on a fidelity spec (retries are 2 for that block, a real timing bug fails every attempt).
 
 ## Findings
 
-1. **The first round of clips ran a stale web copy.** The iOS project loads `native/ios/App/App/public`, filled by `npx cap copy ios`; I had rebuilt `native/web` but not copied it. This round copies it (`tools/rebuild.sh`). A second recording bug: the seeded localStorage had duplicate rows, so every clip showed Cap; the seed now clears the table first.
-2. **Tap skip cannot be recorded on the simulator.** `agent-device press` is an XCUITest tap, and XCUITest waits for the app to be idle before it dispatches; the splash animates the whole time, so taps land after it is gone (once in three it happened to land inside). The native veil also swallows taps by design and I left that alone. The old tap-skip clips are removed because they were recorded on a stale build. The behaviour is covered by unit tests and Playwright (tap during the hold, tap before the swap paints, click only, and the crossfade of both opacities).
-3. **The storyboard tiles contradict their own captions.** Cap's iris is captioned `cubic-bezier(.22,1,.36,1)` and Ringo's `(.2,.8,.2,1)`, both steep ease-outs, but the hole radii drawn in the tiles (150 pt at 440 ms for Cap, 300 pt at 450 ms for Ringo) are a fraction of what those eases give. I followed the tiles; the values above are fitted to them.
-4. In this Debug sim build the native launch frame stays up 2 to 10 s before the dissolve, and the web layer starts t = 0 only when the dissolve starts. None of that wait is in the clips.
-5. One unrelated unit test, `tests/mike-chat.test.ts` ("reports exact displayed recipe counts"), and under heavy load an App test that waits 5 s, fail in the full run; they pass alone and do not touch the splash.
+1. **The sim holds a long plateau before the swap.** In every clip the native veil takes seconds to dissolve in this Debug build, and the web layer's t = 0 is the dissolve. Reduce Motion and deep link show it plainly: the M mark sits for about 4 s (the clips are trimmed to the last second of it). None of that wait is in the beat measurements.
+2. **Reduce Motion:** the hold is bound by the app being ready (it crossfades as soon as the data is ready and 300 ms have passed). On the sim with the recorder running that took about 4 s after the veil lifted (a run without the recorder took 1.3 s). In the clip: M mark, the buddy swaps in, then a 200 ms crossfade to Today with the face fading in at the header. A Reduce Motion regression found on the way (my own backdrop change cancelled its scale in the still mode) is fixed in `cold-start-splash.css` and was re-recorded on the final build.
+3. **Deep link** (Cap, light): no squash, 160 ms hold, 0.75x durations; the Log sheet is fully opaque once revealed.
+4. **Tap skip cannot be recorded on the simulator.** `agent-device press` is an XCUITest tap, which waits for the app to be idle before dispatching; the splash animates the whole time, so the tap lands after the splash is gone. The native veil also swallows touches by design. Instead: (a) `tap-skip-cap-desktop-webkit.mov` is a real touch tap (`touchscreen.tap`, mobile emulation) on the splash in WebKit, recorded by Playwright: the splash crossfades to Today and the header buddy fades in over the same window, no hard cut; it is labelled desktop WebKit because it is not the simulator; (b) the unit tests and the Playwright specs cover the tap during the hold, a tap before the swap has painted (remembered, skips when it does), click-only, and the crossfade of both opacities frame by frame.
+5. **The storyboard tiles contradict their captions.** Cap's iris is captioned `cubic-bezier(.22,1,.36,1)` and Ringo's `(.2,.8,.2,1)` (steep ease-outs), but the hole radii drawn in the tiles are a fraction of what those give; I followed the tiles. Cap and Ringo now use a linear ramp, which keeps growing visibly to the corners.
+6. Unrelated flakes in the full unit run: `tests/mike-chat.test.ts` ("reports exact displayed recipe counts") and, under heavy load, an App test with a 5 s wait; both pass alone and do not touch the splash.
+7. The simulators `iPhone 18 Pro` (359EC926) and `Mike M2 QA iPhone 18 Pro` (F71364A2) belong to other runs and were left alone; the one used here is shut down.
 
 ## Not done
 

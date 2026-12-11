@@ -25,6 +25,10 @@ import {
   BUDDY_SPLASH_SPECS,
   COLD_START_EARLY_HOLD_MS,
   COLD_START_EARLY_READY_THRESHOLD_MS,
+  COLD_START_QUIET_FRAME_MS,
+  COLD_START_QUIET_FRAMES,
+  COLD_START_QUIET_LEAD_MS,
+  COLD_START_QUIET_MAX_EXTRA_MS,
   COLD_START_HARD_CAP_MS,
   COLD_START_MAX_WAIT_MS,
   COLD_START_REDUCED_FADE_MS,
@@ -248,6 +252,14 @@ export function markColdStartDone(): void {
 /** Test helper: pretend the page has just cold-started. */
 export function resetColdStartSplashForTest(): void {
   coldStartDone = false;
+  // The unit tests drive time with fake timers and a frame loop that never ticks, so the gate is off unless a test
+  // turns it on (see the quiet-gate test).
+  quietGateEnabled = false;
+}
+
+let quietGateEnabled = true;
+export function setColdStartQuietGateForTest(on: boolean): void {
+  quietGateEnabled = on;
 }
 
 /** `?splash=1` keeps the splash on screen so it can be inspected (Playwright). */
@@ -552,7 +564,8 @@ export function ColdStartSplash({
 
     const rootEl = rootRef.current;
     if (rootEl) {
-      rootEl.style.setProperty("--iris-end", `${irisEndPx}px`);
+      // The CSS iris is drawn at half size (see the backdrop rule), so its radius is in half-size px.
+      rootEl.style.setProperty("--iris-end", `${useCssIris ? irisEndPx / 2 : irisEndPx}px`);
       rootEl.style.setProperty("--splash-squash-ms", `${schedule.squashMs}ms`);
       rootEl.style.setProperty("--splash-iris-ms", `${schedule.irisMs}ms`);
       rootEl.style.setProperty("--splash-iris-ease", schedule.irisEase);
@@ -645,12 +658,51 @@ export function ColdStartSplash({
         deepLink,
       });
       const wait = Math.max(0, targetAt - elapsed);
-      if (wait === 0) {
+      // Quiet gate: the opening starts at the hold's end, or, if the main thread is busy then (Today is still
+      // hydrating, which froze the iris into a one-frame cut on the simulator), at the first moment it has had a few
+      // calm frames, at most GATE_MAX_EXTRA_MS later. The check starts GATE_LEAD_MS before the hold ends, so a quiet
+      // app is not delayed at all.
+      let rafId = 0;
+      let leadId = 0;
+      let dueId = 0;
+      let calm = 0;
+      let due = false;
+      let opened = false;
+      const open = () => {
+        if (opened) return;
+        opened = true;
         openNow();
-        return;
-      }
-      const id = window.setTimeout(openNow, wait);
-      return () => window.clearTimeout(id);
+      };
+      const gateStart = performance.now();
+      let last = gateStart;
+      const tick = () => {
+        const now = performance.now();
+        calm = now - last <= COLD_START_QUIET_FRAME_MS ? calm + 1 : 0;
+        last = now;
+        if ((due && calm >= COLD_START_QUIET_FRAMES) || (due && now - gateStart >= wait + COLD_START_QUIET_MAX_EXTRA_MS)) {
+          open();
+          return;
+        }
+        rafId = window.requestAnimationFrame(tick);
+      };
+      const hasFrames = quietGateEnabled && typeof window.requestAnimationFrame === "function";
+      leadId = window.setTimeout(() => {
+        if (hasFrames) rafId = window.requestAnimationFrame(tick);
+      }, Math.max(0, wait - COLD_START_QUIET_LEAD_MS));
+      dueId = window.setTimeout(() => {
+        due = true;
+        // Already calm at the hold's end (the common case): open on the exact time. Otherwise the frame loop opens
+        // it at the first calm moment, or after the cap, whichever comes first.
+        if (!hasFrames || calm >= COLD_START_QUIET_FRAMES) open();
+        else if (!rafId) rafId = window.requestAnimationFrame(tick);
+        const capId = window.setTimeout(open, COLD_START_QUIET_MAX_EXTRA_MS + 250);
+        leadId = capId;
+      }, wait);
+      return () => {
+        window.clearTimeout(leadId);
+        window.clearTimeout(dueId);
+        if (rafId) window.cancelAnimationFrame(rafId);
+      };
     }
 
     // Data not ready yet: wait up to 1.2 s from reveal, then open only if Today has

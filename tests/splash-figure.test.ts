@@ -11,6 +11,7 @@ import {
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
   COLD_START_SKIP_FADE_MS,
+  COLD_START_VISIBLE_LATENCY_MS as L,
   DEEP_LINK_HOLD_MS,
   SPRING_FALLBACK_EASING,
   buildSplashSchedule,
@@ -19,7 +20,6 @@ import {
   splashSpringEasing,
 } from "../src/lib/splashTimeline";
 import {
-  PERCH_ART_BOX_PX,
   SPLASH_MASCOT_HANDOFF_EVENT,
   SPLASH_OWNS_BUDDY_ATTR,
   registerMascotHandoff,
@@ -30,6 +30,7 @@ import {
   ColdStartSplash,
   LAUNCH_REVEAL_EVENT,
   resetColdStartSplashForTest,
+  setColdStartQuietGateForTest,
   shouldShowColdStartSplash,
   type ColdStartSplashProps,
 } from "../src/components/ColdStartSplash";
@@ -132,21 +133,22 @@ describe("per-buddy schedules, CSS linear() springs, and motion rules", () => {
   });
 
   it("holds for the storyboard's nominal hold even when the app is ready early (beat times match the Figma storyboards)", () => {
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: false })).toBe(360);
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 210, reduced: false, deepLink: false })).toBe(360);
-    expect(computeHoldEndMs({ nominalHoldMs: 220, readyAtMs: 0, reduced: false, deepLink: false })).toBe(220);
-    expect(computeHoldEndMs({ nominalHoldMs: 240, readyAtMs: 500, reduced: false, deepLink: false })).toBe(500);
+    // The storyboard hold plus the latency before the swap is visible (the hold counts from the visible swap).
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: false })).toBe(360 + L);
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 210, reduced: false, deepLink: false })).toBe(360 + L);
+    expect(computeHoldEndMs({ nominalHoldMs: 220, readyAtMs: 0, reduced: false, deepLink: false })).toBe(220 + L);
+    expect(computeHoldEndMs({ nominalHoldMs: 240, readyAtMs: 500, reduced: false, deepLink: false })).toBe(500 + L);
     expect(computeHoldEndMs({ nominalHoldMs: 220, readyAtMs: 0, reduced: true, deepLink: false })).toBe(COLD_START_REDUCED_MIN_HOLD_MS);
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: true })).toBe(DEEP_LINK_HOLD_MS);
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: true })).toBe(DEEP_LINK_HOLD_MS + L);
   });
 
   it("iris: reaches the farthest screen corner exactly when it ends, with eases fitted to the storyboard tiles", () => {
     // Ring centre is 27 pt above the screen centre; farthest corner of a 402 x 874 screen is the bottom corner.
     expect(computeIrisEndRadiusPx(402, 874)).toBe(Math.ceil(Math.hypot(201, 874 - (437 - 27)) * 1.02));
     expect(computeIrisEndRadiusPx(402, 874)).toBeLessThan(560);
-    expect(BUDDY_SPLASH_SPECS.cap.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+    expect(BUDDY_SPLASH_SPECS.cap.irisEase).toBe("linear");
     expect(BUDDY_SPLASH_SPECS.sprig.irisEase).toBe("cubic-bezier(0.42, 0, 0.58, 1)");
-    expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+    expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("linear");
   });
 
   it("uses Satoshi 700, @property --iris-r, no filter: blur, no haptic and no analytics", () => {
@@ -271,9 +273,11 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-flies-to-perch")).toBe("true");
     expect(document.documentElement.getAttribute(SPLASH_OWNS_BUDDY_ATTR)).toBe("true");
 
-    // Ready arrives at 220 ms -> full nominal 1.10 s Cap opening
-    advance(220);
+    // Ready arrives at 100 ms -> the full nominal 1.10 s Cap opening (hold 220 ms + the visible-swap latency)
+    advance(100);
     renderSplash({ ready: true, onDone });
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+    advance(220 + L - 100);
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
 
     // 220 -> 340 ms: squash, then iris starts at 340 ms
@@ -319,7 +323,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     advance(300);
     renderSplash({ ready: true });
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
-    advance(60);
+    advance(60 + L);
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
     advance(140);
     expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
@@ -337,8 +341,10 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     root = createRoot(host);
     seedBuddy("ringo");
     renderSplash({ ready: false });
-    advance(240);
+    advance(200);
     renderSplash({ ready: true });
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+    advance(40 + L);
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
     advance(90);
     expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
@@ -360,7 +366,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
 
     const onDone = vi.fn();
     renderSplash({ ready: true, onDone });
-    advance(220 + 60); // mid-squash (Cap holds 220 ms, squashes to 340 ms)
+    advance(220 + L + 60); // mid-squash (Cap holds 220 ms, squashes to 340 ms)
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
 
     const ev = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
@@ -425,6 +431,35 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
   });
 
+  it("quiet gate: a busy main thread at the hold's end delays the opening to the first calm frames (at most 400 ms), a calm one does not", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    setColdStartQuietGateForTest(true);
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const frame = (dt: number) => {
+      now += dt;
+      const cb = frames.shift();
+      act(() => cb?.(now));
+    };
+    renderSplash({ ready: true });
+    // The hold is 220 + 60 ms. In the 70 ms lead before it, the main thread is busy (100 ms frames): not calm.
+    advance(210);
+    frame(100);
+    advance(70);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold"); // due, but not calm: waits
+    frame(100);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+    frame(16);
+    frame(16);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold"); // two calm frames
+    frame(16);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash"); // three calm frames: opens
+  });
+
   it("max wait 1.2 s: opens onto Today if Today has painted even while data is still not ready", () => {
     seedBuddy("cap");
     mountTodayPerch();
@@ -479,7 +514,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     setReducedMotion(false);
     root = createRoot(host);
     renderSplash({ ready: true });
-    advance(360 + 140 + 80); // mid-flight (Sprig holds 360 ms)
+    advance(360 + L + 140 + 80); // mid-flight (Sprig holds 360 ms)
     expect(splashEl()?.getAttribute("data-phase")).toBe("flight");
     act(() => setReducedMotion(true));
     expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
@@ -494,7 +529,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     mountTodayPerch();
     expect(shouldShowColdStartSplash()).toBe(true);
     renderSplash({ ready: true });
-    advance(240 + 90 + 50 + 480 + 130);
+    advance(240 + L + 90 + 50 + 480 + 130);
     expect(splashEl()).toBeNull();
     expect(shouldShowColdStartSplash()).toBe(false);
 
@@ -513,7 +548,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     renderSplash({ ready: true, deepLink: true, onDone });
     expect(splashEl()?.getAttribute("data-launch")).toBe("deep-link");
 
-    advance(DEEP_LINK_HOLD_MS - 1);
+    advance(DEEP_LINK_HOLD_MS + L - 1);
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     // No squash on deep links: goes straight from hold to iris.
@@ -540,14 +575,14 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     (circle as unknown as { animate: typeof animateSpy }).animate = animateSpy;
 
     // 240 ms Ringo hold + 90 ms quick dip -> iris starts at 330 ms.
-    advance(240 + 90);
+    advance(240 + L + 90);
     expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
     expect(animateSpy).toHaveBeenCalledTimes(1);
     const [keyframes, opts] = animateSpy.mock.calls[0] as unknown as [Array<{ r: string }>, { duration: number; easing: string }];
     expect(keyframes[0].r).toBe("0px");
     expect(Number.parseFloat(keyframes[1].r)).toBeGreaterThan(400);
     expect(opts.duration).toBe(320);
-    expect(opts.easing).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+    expect(opts.easing).toBe("linear");
   });
 
   it("defers the M-to-buddy swap, sweep and wordmark until mike:launch-reveal (t = 0)", () => {

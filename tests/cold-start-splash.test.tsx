@@ -22,7 +22,7 @@ import {
   resetColdStartSplashForTest,
   shouldShowColdStartSplash,
 } from "../src/components/ColdStartSplash";
-import { COLD_START_MARK_HOLD_MS, COLD_START_MARK_IRIS_MS } from "../src/lib/splashTimeline";
+import { COLD_START_MARK_HOLD_MS, COLD_START_MARK_IRIS_MS, COLD_START_VISIBLE_LATENCY_MS as L } from "../src/lib/splashTimeline";
 import {
   cancelOnboardingTransition,
   ONBOARDING_LAZY_WAIT_MS,
@@ -111,7 +111,7 @@ describe("cold-start splash", () => {
     render(false);
     advance(readyAt);
     render(true);
-    advance(COLD_START_MARK_HOLD_MS - readyAt - 1);
+    advance(COLD_START_MARK_HOLD_MS + L - readyAt - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
@@ -132,7 +132,7 @@ describe("cold-start splash", () => {
   it("opens the iris for a returning mark figure and unmounts once the iris completes", () => {
     const onDone = vi.fn();
     render(true, onDone);
-    advance(COLD_START_MARK_HOLD_MS);
+    advance(COLD_START_MARK_HOLD_MS + L);
     const el = splash() as HTMLElement;
     expect(el.getAttribute("data-phase")).toBe("iris");
     advance(COLD_START_MARK_IRIS_MS - 1);
@@ -152,7 +152,7 @@ describe("cold-start splash", () => {
   it("skips the splash completely on a warm launch", () => {
     expect(shouldShowColdStartSplash()).toBe(true);
     render(true);
-    advance(COLD_START_MARK_HOLD_MS + COLD_START_MARK_IRIS_MS);
+    advance(COLD_START_MARK_HOLD_MS + L + COLD_START_MARK_IRIS_MS);
     expect(splash()).toBeNull();
     expect(shouldShowColdStartSplash()).toBe(false);
 
@@ -284,7 +284,7 @@ describe("cold-start splash under the native launch veil", () => {
     });
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(false);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
-    advance(COLD_START_MARK_HOLD_MS - 1);
+    advance(COLD_START_MARK_HOLD_MS + L - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
@@ -296,7 +296,7 @@ describe("cold-start splash under the native launch veil", () => {
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(true);
     advance(1);
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(false);
-    advance(COLD_START_MARK_HOLD_MS);
+    advance(COLD_START_MARK_HOLD_MS + L);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
   });
 

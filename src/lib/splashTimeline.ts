@@ -15,6 +15,23 @@ import { springCss } from "./spring";
  */
 
 export const NATIVE_VEIL_DISSOLVE_MS = 240;
+/**
+ * The swap is first visible about this long after the beat clock starts: the first frame after the reveal commits is
+ * produced and composited out of process (1 to 3 frames), and the veil is still fading over it. Measured on the
+ * simulator as the gap between the clock and the wordmark's first visible pixel (7 to 145 ms, about 55 ms once the faint
+ * first letters are discounted). The hold is that much longer so every later beat lands on the storyboard time counted
+ * from the first visible swap frame, which is what the Figma tiles show.
+ */
+export const COLD_START_VISIBLE_LATENCY_MS = 60;
+/**
+ * Quiet gate before the opening: it starts when the main thread has had `COLD_START_QUIET_FRAMES` consecutive frames of at
+ * most `COLD_START_QUIET_FRAME_MS`, checked from `COLD_START_QUIET_LEAD_MS` before the hold ends and waited for at most
+ * `COLD_START_QUIET_MAX_EXTRA_MS` past it. A busy main thread (Today still hydrating) otherwise freezes the iris.
+ */
+export const COLD_START_QUIET_FRAME_MS = 24;
+export const COLD_START_QUIET_FRAMES = 3;
+export const COLD_START_QUIET_LEAD_MS = 70;
+export const COLD_START_QUIET_MAX_EXTRA_MS = 400;
 /** Shortest hold when the app is already ready before 300 ms from reveal. */
 export const COLD_START_EARLY_HOLD_MS = 160;
 /** App ready strictly before this mark shortens the hold to max(ready, 160 ms). */
@@ -107,7 +124,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     stretchEase: "cubic-bezier(0.22, 1, 0.36, 1)",
     irisStartMs: 340,
     irisMs: 360,
-    irisEase: "cubic-bezier(0.4, 0, 0.2, 1)",
+    irisEase: "linear",
     ringExitMs: 240,
     flightStartMs: 420,
     flightMs: 500,
@@ -183,7 +200,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     stretchEase: "ease-out",
     irisStartMs: 330,
     irisMs: 320,
-    irisEase: "cubic-bezier(0.4, 0, 0.2, 1)",
+    irisEase: "linear",
     ringExitMs: 200,
     flightStartMs: 380,
     flightMs: 480,
@@ -309,7 +326,8 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
  * Cold-start hold end time (ms from the first painted swap frame) once `ready` is true at `readyAtMs`:
  * - Reduce Motion: at least 300 ms (`max(readyAtMs, 300)`).
  * - Deep link: 160 ms hold (`max(readyAtMs, 160)`).
- * - Otherwise the storyboard's hold, `max(readyAtMs, nominalHoldMs)`: 220 ms Cap, 360 ms Sprig, 240 ms Ringo.
+ * - Otherwise the storyboard's hold, `max(readyAtMs, nominalHoldMs)`: 220 ms Cap, 360 ms Sprig, 240 ms Ringo,
+ *   plus `COLD_START_VISIBLE_LATENCY_MS` (the swap is visible that long after the clock starts).
  *   The storyboards are the source of truth for the beat times, so a ready app no longer shortens the hold
  *   (the earlier "ready before 300 ms: end the hold at 160 ms" rule ran 60 to 200 ms ahead of the storyboards).
  */
@@ -324,9 +342,9 @@ export function computeHoldEndMs(params: {
     return Math.max(readyAt, COLD_START_REDUCED_MIN_HOLD_MS);
   }
   if (params.deepLink) {
-    return Math.max(readyAt, DEEP_LINK_HOLD_MS);
+    return Math.max(readyAt, DEEP_LINK_HOLD_MS) + COLD_START_VISIBLE_LATENCY_MS;
   }
-  return Math.max(readyAt, params.nominalHoldMs);
+  return Math.max(readyAt, params.nominalHoldMs) + COLD_START_VISIBLE_LATENCY_MS;
 }
 
 /** True when CSS `linear()` timing functions are supported in this engine. */

@@ -23,7 +23,8 @@
  * buddy is ever on screen; cleared synchronously in the commit that unmounts the
  * splash (or starts a crossfade to Today). `[data-mascot-home]` stays visible
  * and measurable throughout. */
-:root[data-splash-owns-buddy="true"] [data-mascot-layer] {
+:root[data-splash-owns-buddy="true"] [data-mascot-layer],
+:root[data-splash-owns-buddy="true"] [data-mascot-home] .mk-buddy {
   opacity: 0 !important;
   visibility: hidden !important;
 }
@@ -131,7 +132,8 @@
 
 /* During a crossfade exit (tap skip, Reduce Motion, hard cap) Today's buddy fades in over the same window
  * the splash and its flying buddy fade out, so the buddy does not pop into its slot. Opacity only. */
-:root[data-splash-fade] [data-mascot-layer] {
+:root[data-splash-fade] [data-mascot-layer],
+:root[data-splash-fade] [data-mascot-home] .mk-buddy {
   animation: cold-start-mascot-in var(--splash-fade-ms, 160ms) ease-out both;
 }
 
@@ -153,8 +155,16 @@
 /* ---- Backdrop with iris opening ---- */
 
 .cold-start-splash__backdrop {
+  /* Drawn at half size and scaled 2x: the iris mask repaints a quarter of the pixels per frame, which is what lets
+   * the simulator (and slower phones) hold a frame rate through the iris. The canvas is a flat colour, so the scale is
+   * invisible; the hole edge is anti-aliased at half resolution. (+1px overscan so the scaled edge never shows.) */
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: calc(50% + 1px);
+  height: calc(50% + 1px);
+  transform: scale(2);
+  transform-origin: 0 0;
   z-index: 1;
   background: var(--mike-canvas, #FFFFFF);
   opacity: 1;
@@ -181,12 +191,12 @@
 
 .cold-start-splash__backdrop.is-iris-active.is-iris-css {
   -webkit-mask-image: radial-gradient(
-    circle at 50% calc(50% - 27px),
+    circle at calc(50% - 0.5px) calc(50% - 14px),
     transparent var(--iris-r),
     #000 calc(var(--iris-r) + 1px)
   );
   mask-image: radial-gradient(
-    circle at 50% calc(50% - 27px),
+    circle at calc(50% - 0.5px) calc(50% - 14px),
     transparent var(--iris-r),
     #000 calc(var(--iris-r) + 1px)
   );
@@ -526,13 +536,17 @@
 /* ---- Reduce Motion: static hold, then one 200 ms opacity crossfade ---- */
 
 @media (prefers-reduced-motion: reduce) {
+  /* The backdrop is drawn at half size and scaled 2x (see its rule): it keeps its scale, only its animation stops. */
+  .cold-start-splash__backdrop {
+    animation: none !important;
+  }
+
   .cold-start-splash__head-turn,
   .cold-start-splash__letter,
   .cold-start-splash__m,
   .cold-start-splash__buddy,
   .cold-start-splash__buddy-body,
   .cold-start-splash__ring,
-  .cold-start-splash__backdrop,
   .cold-start-splash__flight-move,
   .cold-start-splash__flight-arc,
   .cold-start-splash__flight-scale,
@@ -566,13 +580,16 @@
   }
 }
 
+.cold-start-splash.is-still .cold-start-splash__backdrop {
+  animation: none !important;
+}
+
 .cold-start-splash.is-still .cold-start-splash__head-turn,
 .cold-start-splash.is-still .cold-start-splash__letter,
 .cold-start-splash.is-still .cold-start-splash__m,
 .cold-start-splash.is-still .cold-start-splash__buddy,
 .cold-start-splash.is-still .cold-start-splash__buddy-body,
 .cold-start-splash.is-still .cold-start-splash__ring,
-.cold-start-splash.is-still .cold-start-splash__backdrop,
 .cold-start-splash.is-still .cold-start-splash__flight-move,
 .cold-start-splash.is-still .cold-start-splash__flight-arc,
 .cold-start-splash.is-still .cold-start-splash__flight-scale,

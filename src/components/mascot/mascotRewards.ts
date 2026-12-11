@@ -11,12 +11,12 @@ import { useMascotDay } from "./mascotDay";
  * The reward loop, split so the animation can sit in the middle (see qa/mascot-v1/motion-handoff.md):
  *
  *   1. useMascotPlan()   evaluates today's gates. Pure and read-only: it NEVER marks anything as played.
- *   2. The buddy plays the moment (motion, not written yet).
+ *   2. The controller plays the eligible moment.
  *   3. commitMoment(plan) records it: counters, stickers, the one daily item, and the day record that stops a replay.
  *
  * Committing is separate on purpose: if the moment was never shown, it must not be spent.
  */
-export function useLoggingDays(): number {
+export function useLoggingDays(dayKey = todayKey()): number {
   const { state } = useAppState();
   return useMemo(() => {
     const days = new Set<string>();
@@ -24,8 +24,8 @@ export function useLoggingDays(): number {
       if (e.id.startsWith("demo-") || !isValidKey(e.date)) continue; // the sample diary never counts
       days.add(e.date);
     }
-    return loggingDays(days, todayKey()).days;
-  }, [state.diary]);
+    return loggingDays(days, dayKey).days;
+  }, [state.diary, dayKey]);
 }
 
 export function useMascotPlan(now: number = Date.now()): MomentPlan | null {
