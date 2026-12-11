@@ -1351,14 +1351,16 @@ function finalizeAiReply(
   return grounded;
 }
 
-/** Merge two online result lists, keeping the first occurrence of each recipe. */
+/** Merge two online result lists, keeping the first occurrence of each recipe.
+ *  Duplicates INSIDE either list are dropped too: several search terms return the same recipe, and a repeat left in
+ *  the list used up one of the two online slots (after the taste shuffle put it first, only one recipe was shown). */
 function mergeOnlineRecipes(
   first: readonly DiscoveredOnlineRecipe[],
   second: readonly DiscoveredOnlineRecipe[],
 ): DiscoveredOnlineRecipe[] {
-  const seen = new Set(first.map((r) => r.id));
-  const out = [...first];
-  for (const recipe of second) {
+  const seen = new Set<string>();
+  const out: DiscoveredOnlineRecipe[] = [];
+  for (const recipe of [...first, ...second]) {
     if (seen.has(recipe.id)) continue;
     seen.add(recipe.id);
     out.push(recipe);
