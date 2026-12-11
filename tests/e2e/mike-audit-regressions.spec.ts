@@ -914,16 +914,11 @@ test("R9: AXL dark add confirmation wraps in full above the dock", async ({ page
   expect(box.x + box.width).toBeLessThanOrEqual(402);
   expect(box.y + box.height).toBeLessThanOrEqual(dock.y);
 
-  // Dismissing the notice reveals the inline card with the same full copy.
+  // Dismissing the notice leaves Today without any inline Last addition card.
   await confirmation.getByRole("button", { name: "Dismiss confirmation" }).tap();
-  const inline = page.getByTestId("inline-last-addition");
-  await expect(inline).toBeVisible();
-  await expect(inline).toContainText("Last addition · Breakfast");
-  await expect(inline).toContainText("Banana · 60 g");
-  await expect(inline.getByRole("button", { name: "Undo last add" })).toBeVisible();
-  await inline.scrollIntoViewIfNeeded();
-  const inlineAction = inline.getByRole("button", { name: "Undo last add" });
-  expect((await inlineAction.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
+  await expect(page.getByText(/Last addition/)).toHaveCount(0);
 });
 
 /* ------------------------------------------------------------------ */

@@ -887,7 +887,7 @@ async function addBanana60(page: Page) {
   await page.getByRole("button", { name: "Add to breakfast" }).click();
 }
 
-test("R9: an add names the exact row, and Dismiss moves Undo last add inline", async ({ page }) => {
+test("R9: an add names the exact row, and Dismiss clears without leaving an inline card on Today", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -899,22 +899,15 @@ test("R9: an add names the exact row, and Dismiss moves Undo last add inline", a
   await expect(confirmation.getByRole("button", { name: "Undo last add" })).toBeVisible();
   await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
 
-  // Dismissing hides the notice and keeps the food; the SAME scoped action
-  // moves into the Diary scroller, with no second affordance anywhere.
+  // Dismissing hides the notice and keeps the food; no inline recovery card stays on Today.
   await clickTopmost(confirmation.getByRole("button", { name: "Dismiss confirmation" }));
   await expect(confirmation).toHaveCount(0);
-  const inline = page.getByTestId("inline-last-addition");
-  await expect(inline).toBeVisible();
-  await expect(inline).toContainText("Last addition · Breakfast");
-  await expect(inline).toContainText("Banana · 60 g");
-  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(1);
+  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(0);
 
   const before = (await stored(page)).diary;
   expect(before).toHaveLength(1);
   expect(before[0].grams).toBe(60);
-  await inline.getByRole("button", { name: "Undo last add" }).click();
-  expect((await stored(page)).diary).toHaveLength(0);
-  await expect(inline).toHaveCount(0);
 
   // Cold relaunch never recreates the transient recovery.
   await page.reload();
@@ -922,7 +915,7 @@ test("R9: an add names the exact row, and Dismiss moves Undo last add inline", a
   await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
 });
 
-test("R9: after the brief notice times out the inline action lasts until superseded", async ({ page }) => {
+test("R9: after the brief notice times out nothing stays on Today until a newer log", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -932,17 +925,16 @@ test("R9: after the brief notice times out the inline action lasts until superse
   // its own short timer can elapse.
   await page.mouse.move(5, 5);
   await expect(page.getByTestId("undo-confirmation")).toHaveCount(0, { timeout: 9000 });
-  const inline = page.getByTestId("inline-last-addition");
-  await expect(inline).toBeVisible();
-  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(1);
+  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(0);
 
-  // A newer, unrelated log supersedes it: one affordance, for the new event.
+  // A newer, unrelated log shows one confirmation for the new event.
   await clickTopmost(page.getByRole("button", { name: "Add food to Lunch" }));
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("40");
   await page.getByRole("button", { name: "Add to lunch" }).click();
-  await expect(inline).toHaveCount(0);
+  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
   const confirmation = page.getByTestId("undo-confirmation");
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText("Rolled oats, dry · 40 g");

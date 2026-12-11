@@ -4674,15 +4674,6 @@ html[data-mike-large-text] .portion-energy-summary {
 html[data-mike-large-text] .mike-target-bar-head {
   flex-wrap: wrap;
 }
-.mike-inline-recovery {
-  background: transparent;
-  border: 0;
-  border-top: 0;
-  border-bottom: 0;
-  border-radius: 0;
-  padding: 12px 0;
-  box-shadow: none;
-}
 
 /* ---------- Round 27 Deslopify Polish ---------- */
 
@@ -4842,7 +4833,7 @@ html[data-mike-large-text] .portion-ring-center span {
 /* Slide 2 micronutrient bars: use dedicated slate bar color so Teal = Carbs exclusively */
 
 /* 3. Unified native iOS secondary link language (zero stray web underlines anywhere) */
-:is(.text-link, .micro-link, .mike-row-action, .fm-res-link, .fm-resume-action, .portion-remove-entry, .ql-row-actions .text-link, .mike-inline-recovery button, .mike-streaks-help-link) {
+:is(.text-link, .micro-link, .mike-row-action, .fm-res-link, .fm-resume-action, .portion-remove-entry, .ql-row-actions .text-link, .mike-streaks-help-link) {
   text-decoration: none;
 }
 .ql-row-actions .ql-action-safe {
@@ -5792,60 +5783,9 @@ html[data-mike-large-text] .lf-cta-secondary {
   text-decoration: none;
 }
 
-.undo-row.mike-confirm .undo-action:focus-visible,
-.mike-inline-recovery-action:focus-visible {
+.undo-row.mike-confirm .undo-action:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
-}
-
-/* The late inline arm, in the Diary scroller after the nutrient summary.
-   It is a full card so a long food name wraps without overlapping the dock
-   or the first-meal links below it. */
-.mike-inline-recovery {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  margin: 12px 0;
-  padding: 14px 16px;
-  border-radius: var(--radius-16);
-  background: var(--mike-surface);
-  color: var(--mike-text);
-}
-
-.mike-inline-recovery-title {
-  margin: 0;
-  max-width: 100%;
-  font-size: 15px;
-  line-height: 21px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.mike-inline-recovery-detail {
-  margin: 0;
-  max-width: 100%;
-  color: var(--mike-text-2);
-  font-size: 13px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-.mike-inline-recovery-action {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 600;
-  color: var(--mike-focus);
-  text-align: left;
-  text-decoration: underline;
-  text-underline-position: from-font;
-  cursor: pointer;
 }
 
 .undo-dismiss {

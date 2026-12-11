@@ -163,6 +163,7 @@ describe("the save confirmation", () => {
     expect(event!.label).toBe("Added to Breakfast");
     expect(event!.undoLabel).toBe("Undo last add");
     expect(event!.ids).toEqual(["a"]);
+    expect("inlineLabel" in event!).toBe(false);
   });
 
   it("names the exact saved row and the Diary's scoped removal", () => {

@@ -60,7 +60,7 @@ import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
-import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { SavedMealUndo } from "./StickyActions";
 import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
@@ -650,7 +650,6 @@ export function DiaryScreen() {
                 ))}
               </DiaryMealDrag>
             </section>
-            <LastAdditionRecovery />
           </TodayLead>
         ),
         summary: () => <DayCompletion key="summary" entries={summaryEntries} energy={totals.totals.energy} />,

@@ -159,37 +159,6 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
   );
 }
 
-/** The late, inline arm of the SAME save event. Once the brief notice has
- *  timed out or been dismissed, the exact-row Undo moves into the Diary
- *  scroller for the selected day and session. It is the only recovery
- *  affordance on screen at that point, and it is never recreated on a
- *  reload, an edit or a newer log (all of which clear the transient event). */
-export function LastAdditionRecovery() {
-  const { state, dispatch } = useAppState();
-  const getFood = useFoodResolver(state.customFoods);
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
-  if (!event || event.kind !== "regular") return null;
-  // While the brief notice is on screen it owns the affordance.
-  if (state.dismissedConfirmationId !== event.id) return null;
-  const entry = state.diary.find((candidate) =>
-    candidate.date === state.selectedDate && event.ids.includes(candidate.id),
-  );
-  if (!entry) return null;
-  return (
-    <div className="mike-inline-recovery" role="status" aria-live="polite" data-testid="inline-last-addition">
-      <p className="mike-inline-recovery-title">{event.inlineLabel}</p>
-      {event.detail ? <p className="mike-inline-recovery-detail">{event.detail}</p> : null}
-      <button
-        type="button"
-        className="mike-inline-recovery-action"
-        onClick={() => dispatch({ type: "undoLastLog", eventId: event.id })}
-      >
-        {event.undoLabel}
-      </button>
-    </div>
-  );
-}
-
 /** The save feedback still lives in the footer; the Log food action itself
  *  is inline directly after the date on every text size. */
 export function DiaryActions() {

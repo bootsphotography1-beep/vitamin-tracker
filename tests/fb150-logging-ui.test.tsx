@@ -10,6 +10,7 @@ import { FoodRow } from "../src/components/v7/FoodRow";
 import { AmountCard, type UnitGroup } from "../src/components/v7/AmountCard";
 import { WhenControl } from "../src/components/v7/WhenControl";
 import { WeekStrip } from "../src/components/DateNav";
+import { DiaryScreen } from "../src/components/DiaryScreen";
 import { CustomFoodScreen, customDraftHasTypedFields } from "../src/components/CustomFoodScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { QuickLogScreen } from "../src/components/QuickLogScreen";
@@ -377,5 +378,35 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("true");
     click(dialog!.querySelector('[data-testid="foodlog-discard"]'));
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("false");
+  });
+
+  it("does not leave a Last addition card at the bottom of Today after logging or dismissing", () => {
+    function Harness() {
+      const { dispatch } = useAppState();
+      return createElement(
+        "div",
+        null,
+        createElement("button", {
+          "data-testid": "log-banana",
+          onClick: () => dispatch({
+            type: "saveEntry",
+            entry: entry({ id: "e-today-1", date: todayKey(), meal: "breakfast", name: "Banana", addedAt: Date.now() }),
+          }),
+        }, "log"),
+        createElement(DiaryScreen),
+        createElement(UndoRow),
+      );
+    }
+    const host = mount(createElement(AppStateProvider, null, createElement(Harness)));
+    click(host.querySelector('[data-testid="log-banana"]'));
+    expect(host.querySelector('[data-testid="undo-confirmation"]')?.textContent).toContain("Added to Breakfast");
+    expect(host.querySelector('[data-testid="inline-last-addition"]')).toBeNull();
+    expect(host.textContent).not.toContain("Last addition");
+
+    click(host.querySelector('button[aria-label="Dismiss confirmation"]'));
+    expect(host.querySelector('[data-testid="undo-confirmation"]')).toBeNull();
+    expect(host.querySelector('[data-testid="inline-last-addition"]')).toBeNull();
+    expect(host.textContent).not.toContain("Last addition");
+    expect(host.textContent).not.toContain("Undo last add");
   });
 });

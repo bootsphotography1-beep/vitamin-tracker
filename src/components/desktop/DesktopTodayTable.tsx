@@ -29,7 +29,6 @@ import { WeekStrip } from "../DateNav";
 import { FoodLogResumeCard } from "../FoodLogDraft";
 import { ResumeCard } from "../firstmeal/ResumeCard";
 import { DayCompletion } from "../DayCompletion";
-import { LastAdditionRecovery } from "../StickyActions";
 import { CopyMealSheet } from "../CopyMealSheet";
 import { CustomMealSheet } from "../CustomMealSheet";
 import { WeightLogSheet } from "../WeightLogSheet";
@@ -541,8 +540,6 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
           </p>
         ) : null}
       </section>
-
-      <LastAdditionRecovery />
 
       <DayCompletion entries={dayEntries} energy={dayTotals.totals.energy} />
 

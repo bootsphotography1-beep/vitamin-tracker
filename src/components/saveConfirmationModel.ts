@@ -24,12 +24,6 @@ export interface SaveEvent {
   /** "Banana · 60 g" for one row, "3 foods" for a batch. Read from the
    *  durable event's exact row ids, never invented. */
   detail?: string;
-  /** The inline card's heading after the brief notice clears:
-   *  "Last addition · Lunch". */
-  inlineLabel?: string;
-  /** The selected day the rows belong to (the date guard for the inline
-   *  recovery card). */
-  date?: string;
   /** The action scoped to this exact save. */
   undoLabel: string;
   kind: "regular" | "first-meal";
@@ -106,14 +100,11 @@ export function resolveSaveEvent(
   // The exact rows come from the durable event's ids. Reading the LIVE diary
   // keeps the copy exact and never describes a row that was edited away.
   const rows = diary.filter((entry) => reward.entryIds.includes(entry.id));
-  const meal = rows[0]?.meal;
   return {
     id: reward.id,
     ids: reward.entryIds,
     label: lastLog.label,
     detail: savedRowsDetail(rows, getFood),
-    inlineLabel: meal ? `Last addition · ${labelMeal(meal)}` : "Last addition",
-    date: rows[0]?.date,
     undoLabel: "Undo last add",
     kind: "regular",
   };
