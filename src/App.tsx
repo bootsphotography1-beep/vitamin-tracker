@@ -8,6 +8,7 @@ import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
+import { NudgeHost } from "./components/nudges/NudgeHost";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
@@ -343,6 +344,7 @@ function FirstMealHost({
           cameFromIntro={cameFromIntro.current}
         />
       ) : null}
+      {showsFlow || showsIntro ? null : <NudgeHost />}
       {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );

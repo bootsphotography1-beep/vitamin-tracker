@@ -4,6 +4,7 @@ import { useFoodResolver } from "../lib/foods";
 import { computeWeeklySupplementCheckIn, type WeeklySupplementCheckIn } from "../lib/supplementSuggestions";
 import { formatNumber } from "../lib/format";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 
 /** The "Vitamin guide" link plus the 7-day vitamin check, as shown at the
  *  bottom of Trends. Self-contained: it reads the diary and profile itself. */
@@ -13,6 +14,7 @@ export function WeeklySupplementSection() {
   const getFood = useFoodResolver(state.customFoods);
   const date = state.selectedDate;
   const openGuide = () => dispatch({ type: "navigate", view: "education" });
+  const openGaps = useNutrientNudgesOptional()?.openGaps;
 
   const checkIn = useMemo(
     () =>
@@ -31,6 +33,9 @@ export function WeeklySupplementSection() {
     <>
       <div className="mike-eat-links" role="group" aria-label="Guides">
         <button type="button" className="text-link" onClick={openGuide}>Vitamin guide</button>
+        {openGaps ? (
+          <button type="button" className="text-link" data-testid="open-gaps" onClick={() => openGaps(null)}>Gaps this week</button>
+        ) : null}
       </div>
       <WeeklySupplementCheckIn checkIn={checkIn} onOpenGuide={openGuide} />
     </>

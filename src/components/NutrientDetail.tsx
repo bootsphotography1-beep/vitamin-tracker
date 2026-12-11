@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
 import type { Food } from "../data/foodTypes";
@@ -34,6 +35,12 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [id]);
+
+  // Opening a nutrient detail skips today's nudge.
+  const noteInsightView = useNutrientNudgesOptional()?.noteInsightView;
+  useEffect(() => {
+    noteInsightView?.();
+  }, [id, noteInsightView]);
 
   const reported = useMemo(() => entries.flatMap((entry) => {
     const food = getFood(entry.foodId);

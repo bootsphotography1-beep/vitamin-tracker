@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { trackEvent } from "../lib/analytics";
 import { pushOverlayScreen } from "../lib/screenTracking";
 import { useAppState } from "../state/AppStateContext";
@@ -66,6 +67,18 @@ export function NutrientsScreen() {
   useEffect(() => {
     if (preview) return;
     recordTrendsOpened();
+  }, [preview]);
+
+  // Charts counts as looking at your nutrients today (skips today's nudge), and may offer the nudge explainer.
+  const nudges = useNutrientNudgesOptional();
+  const noteInsightView = nudges?.noteInsightView;
+  const offerExplainer = nudges?.offerExplainer;
+  useEffect(() => {
+    if (preview) return;
+    noteInsightView?.();
+    offerExplainer?.();
+    // Once per visit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview]);
 
   const shares = useMemo(() => macroEnergyShares(totals.totals), [totals]);
