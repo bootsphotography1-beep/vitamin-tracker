@@ -138,7 +138,7 @@
   font-weight: 650;
 }
 
-.diary-meals [data-diary-entry] { position: relative; }
+.diary-meals [data-entry-id] { position: relative; }
 
 .diary-meals [data-drag-origin="closed"] { display: none; }
 

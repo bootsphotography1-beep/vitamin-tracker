@@ -4,34 +4,29 @@ import { draftGrams } from "../lib/foodLogDraft";
 import { gramsLabel } from "./firstmeal/firstMealFormat";
 import { formatShort, todayKey } from "../lib/dates";
 
-/* Round 7 · ordinary food-log recovery surfaces.
+/* Ordinary food-log recovery surfaces.
  *
- * The safe-exit dialog is shared by dirty search and dirty new-portion exits:
- * Keep editing is primary and focused and returns to the same input; Escape /
- * Cancel follows that same safe path; Save for later closes only after the
- * durable checkpoint succeeded; Discard clears only the unfinished log. */
+ * Leaving a search needs no confirmation (it just leaves). The one confirm left is a custom food with
+ * unsaved fields: Keep editing is primary and focused, Escape follows that same safe path, and
+ * Discard drops only that unfinished food. There is no "Save for later". */
 
-export interface DirtyExitDialogProps {
+export interface DiscardConfirmDialogProps {
   open: boolean;
   title: string;
   description: string;
   onKeepEditing: () => void;
-  onSaveForLater: () => void;
   onDiscard: () => void;
-  error?: string | null;
   testId?: string;
 }
 
-export function DirtyExitDialog({
+export function DiscardConfirmDialog({
   open,
   title,
   description,
   onKeepEditing,
-  onSaveForLater,
   onDiscard,
-  error,
   testId,
-}: DirtyExitDialogProps) {
+}: DiscardConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -60,7 +55,6 @@ export function DirtyExitDialog({
     >
       <h2 id={titleId}>{title}</h2>
       <p id={descId}>{description}</p>
-      {error ? <p className="foodlog-exit-error" role="alert">{error}</p> : null}
       <form
         method="dialog"
         className="mike-confirm-dialog-actions"
@@ -71,9 +65,6 @@ export function DirtyExitDialog({
       >
         <button type="submit" className="mike-button" autoFocus data-testid="foodlog-keep-editing">
           Keep editing
-        </button>
-        <button type="button" className="mike-button mike-button-quiet" data-testid="foodlog-save-later" onClick={onSaveForLater}>
-          Save for later
         </button>
         <button type="button" className="mike-button mike-button-quiet mike-button-danger" data-testid="foodlog-discard" onClick={onDiscard}>
           Discard

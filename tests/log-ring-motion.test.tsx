@@ -1224,14 +1224,15 @@ describe("log-ring-motion.css", () => {
     expect(block).toMatch(/box-shadow:\s*var\(--mike-shadow\)/);
   });
 
-  it("draws the particle as an 8 pt accent dot with a glow, and fades the row from accent-soft", () => {
+  it("draws the particle as an 8 pt accent dot with a glow, and the landed row wears a 2 pt ring that fades by 1.85 s", () => {
     const dot = /\.log-motion-particle\s*{([^}]*)}/.exec(css)![1];
     expect(dot).toMatch(/width:\s*8px/);
     expect(dot).toMatch(/height:\s*8px/);
     expect(dot).toMatch(/background:\s*var\(--mike-accent\)/);
     expect(dot).toMatch(/box-shadow:/);
-    expect(css).toMatch(/log-row-highlight\s+1600ms/);
-    expect(css).toMatch(/from\s*{\s*background-color:\s*var\(--mike-accent-soft\)/);
+    // The row a log landed on (Figma 06): ring and halo in ink, in by 8%, held to 72%, gone at 1.85 s.
+    expect(css).toMatch(/\[data-landed="true"\][^{]*{[^}]*log-row-landed\s+1850ms/);
+    expect(css).toMatch(/@keyframes log-row-landed[\s\S]*0 0 0 2px[\s\S]*0 0 0 5px/);
   });
 
   it("holds the save confirmation back while the card is on screen", () => {

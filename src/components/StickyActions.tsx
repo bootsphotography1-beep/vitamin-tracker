@@ -8,6 +8,7 @@ import { formatShort, relativeLabel } from "../lib/dates";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { whenTimestamp } from "../lib/logWhen";
 import {
   CommitGate,
   buildLogEntries,
@@ -265,7 +266,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
       selection: quickLog.selection,
       date,
       meal: quickLog.meal,
-      now: Date.now(),
+      now: whenTimestamp(date, quickLog.time ?? ""),
       makeId: newEntryId,
       diary: state.diary,
       savedPortions: state.savedPortions,
@@ -280,7 +281,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
     if (result.entries.length === 1) {
       dispatch({ type: "saveEntry", entry: result.entries[0] });
     } else {
-      dispatch({ type: "saveEntries", entries: result.entries });
+      dispatch({ type: "saveEntries", entries: result.entries, land: true });
     }
     // The gate stays closed for this mount: the screen is about to close, and
     // a second activation in the same frame must not add a second copy.

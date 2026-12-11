@@ -13,8 +13,8 @@
 .mike-add-sheet.v7 .mike-add-sheet-footer::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--v7-bg); top: 8px; }
 
 .v7-log { display: flex; flex-direction: column; gap: 12px; position: relative; }
-.v7-log-head { position: relative; display: flex; align-items: center; gap: 6px; }
-.v7-log-head .v7-pill-micros { margin-inline-end: auto; }
+.v7-log-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.v7-log-when { position: relative; }
 .v7-log-section { display: flex; flex-direction: column; gap: 12px; }
 .v7-empty { margin: 8px 0 0; font-size: 13px; color: var(--v7-ink-3); }
 
@@ -24,3 +24,9 @@
 .v7-log .qla-opt, .v7-log .qla-day-arrow, .v7-log .qla-done { color: var(--v7-ink); }
 .v7-log .qla-done { background: var(--v7-primary); color: var(--v7-on-primary); }
 .v7-log .qla-opt[aria-checked="true"] { background: var(--v7-primary); color: var(--v7-on-primary); }
+
+/* Gutters (feedback 150 · Create a food): the standard 20 pt screen gutter lives INSIDE the panel that clips sideways
+ * (`.tab-panel` is overflow-x: clip), not outside it. Before, a field sat flush with the clip edge, so its 2 pt focus
+ * ring (3 pt with the offset) and a pill's edge were cut off. Now the ring has the whole gutter to draw in. */
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body { padding-left: 0; padding-right: 0; }
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body > .tab-panel { padding-left: 20px; padding-right: 20px; }

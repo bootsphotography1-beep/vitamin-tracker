@@ -266,6 +266,12 @@
 .v7-food-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; font-weight: 500; color: var(--v7-ink-3); white-space: nowrap; overflow: hidden; }
 .v7-food-meta > span { display: inline-flex; align-items: center; gap: 7px; }
 .v7-food-meta .v7-serving { font-size: 11px; font-weight: 400; color: var(--v7-ink-4); overflow: hidden; text-overflow: ellipsis; }
+/* What the row logs: calories over grams, right aligned, a fixed 64 pt column so every + lines up. */
+.v7-food-amount { flex: none; width: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.v7-food-kcal { font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--v7-ink); white-space: nowrap; }
+.v7-food-grams { font-size: 13px; line-height: 1.2; color: var(--v7-ink-3); white-space: nowrap; }
+/* A long name wraps to two lines rather than losing its calories. */
+.v7-food-row .v7-food-main .v7-food-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .v7-dot { flex: none; width: 6px; height: 6px; border-radius: 3px; background: var(--v7-ink-4); }
 .v7-dot[data-tone="vitamin"], .v7-bar-fill[data-tone="vitamin"] { background: var(--v7-vitamin-fill); }
 .v7-dot[data-tone="mineral"], .v7-bar-fill[data-tone="mineral"] { background: var(--v7-mineral); }

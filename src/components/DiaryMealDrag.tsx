@@ -118,7 +118,7 @@ export function DiaryMealDrag({
     let suppressClickUntil = 0;
     const layoutMotion = new Map<HTMLElement, Animation>();
 
-    const rowFor = (id: string) => list.querySelector<HTMLElement>(`[data-diary-entry="${CSS.escape(id)}"] .mike-food-swipe-fg`);
+    const rowFor = (id: string) => list.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"] .mike-food-swipe-fg`);
     const groupFor = (node: Element) => node.closest<HTMLElement>("[data-diary-meal]")?.dataset.diaryMeal;
     const groups = () => Array.from(list.querySelectorAll<HTMLElement>("[data-diary-meal]"));
     const scrollTop = () => scroller?.scrollTop ?? 0;
@@ -141,7 +141,7 @@ export function DiaryMealDrag({
     groups().forEach((group) => observer?.observe(group));
 
     const captureLayout = () => new Map(
-      Array.from(list.querySelectorAll<HTMLElement>("[data-diary-entry], .mike-meal-head, .diary-drop-empty"))
+      Array.from(list.querySelectorAll<HTMLElement>("[data-entry-id], .mike-meal-head, .diary-drop-empty"))
         .map((node) => [node, node.getBoundingClientRect()] as const)
         .filter(([, rect]) => rect.height > 0),
     );
@@ -380,9 +380,9 @@ export function DiaryMealDrag({
       suppressClickUntil = 0;
       if (hold || settle || event.touches.length !== 1 || document.documentElement.hasAttribute("data-mike-voice-over")) return;
       const source = (event.target as Element).closest<HTMLElement>(".mike-food-row");
-      const wrapper = source?.closest<HTMLElement>("[data-diary-entry]");
+      const wrapper = source?.closest<HTMLElement>("[data-entry-id]");
       if (!source || !wrapper || source.closest(".is-open, .is-removing, [aria-hidden='true']")) return;
-      const entry = liveEntries.current.find((row) => row.id === wrapper.dataset.diaryEntry);
+      const entry = liveEntries.current.find((row) => row.id === wrapper.dataset.entryId);
       if (!entry) return;
       const touch = event.touches[0];
       const start = touchPoint(touch);

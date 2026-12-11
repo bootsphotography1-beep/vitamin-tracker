@@ -92,6 +92,28 @@ const JustLoggedContext = createContext<string | null>(null);
 
 const EMPTY_IDS: readonly string[] = [];
 const EMPTY_ENTRIES: DiaryEntry[] = [];
+const EMPTY_SET: ReadonlySet<string> = new Set<string>();
+
+/** The rows a log just landed on: they wear the landing highlight while it plays. */
+const LandedRowsContext = createContext<ReadonlySet<string>>(EMPTY_SET);
+
+/** Rows landed on by a save: the highlight comes in over 150 ms, holds, and fades by 1.85 s (see log-ring-motion.css). */
+export const LANDING_HIGHLIGHT_MS = 1850;
+
+/** Scrolls a freshly logged row to about 40% of the way down the Today scroller. A row that is already
+ *  fully on screen, clear of the header and the dock, is left where it is. */
+export function scrollRowIntoLanding(row: HTMLElement, smooth: boolean): void {
+  const scroller = row.closest<HTMLElement>(".scroll-viewport");
+  if (!scroller) return;
+  const scrollerRect = scroller.getBoundingClientRect();
+  const rect = row.getBoundingClientRect();
+  const HEADER = 96;
+  const DOCK = 132;
+  if (rect.top >= scrollerRect.top + HEADER && rect.bottom <= scrollerRect.bottom - DOCK) return;
+  const rowTop = rect.top - scrollerRect.top + scroller.scrollTop;
+  const target = Math.max(0, rowTop + rect.height / 2 - scroller.clientHeight * 0.4);
+  scroller.scrollTo({ top: target, behavior: smooth ? "smooth" : "auto" });
+}
 
 /** Ids of the rows an explicit restore has just put back. Non-empty only while
  *  the restore motion runs, so FoodList mounts those rows already expanding. */
@@ -193,6 +215,31 @@ export function DiaryScreen() {
   const pending = state.pendingLogMotion;
   const { ring, stageRef, node: logMotionNode } = useLogRingMotion(date, previewing);
   const justLoggedId = useJustLoggedEntry(previewing ? null : pending);
+
+  /* After a log, return here scrolled to the new row with a brief highlight. It waits for the log-to-ring
+   * motion (if one is playing) and for Today to show the day the row was logged to, then runs once. */
+  const landing = state.logLanding;
+  const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(EMPTY_SET);
+  const landingTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!landing || previewing || pending || landing.date !== date) return;
+    const rows = landing.entryIds;
+    dispatch({ type: "consumeLogLanding", id: landing.id });
+    window.clearTimeout(landingTimer.current);
+    let frames = 0;
+    const settle = () => {
+      // Two frames so the new row is laid out (and any meal that was collapsed has opened) before measuring.
+      if (frames++ < 2) { window.requestAnimationFrame(settle); return; }
+      const row = rows
+        .map((id) => document.querySelector<HTMLElement>(`[data-entry-id="${id}"]`))
+        .find((node): node is HTMLElement => node !== null);
+      if (row) scrollRowIntoLanding(row, !reduced);
+      setLandedIds(new Set(rows));
+      landingTimer.current = window.setTimeout(() => setLandedIds(EMPTY_SET), LANDING_HIGHLIGHT_MS);
+    };
+    window.requestAnimationFrame(settle);
+  }, [landing, previewing, pending, date, dispatch, reduced]);
+  useEffect(() => () => window.clearTimeout(landingTimer.current), []);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
   const mealLists = useStableMealLists(entries);
@@ -484,6 +531,7 @@ export function DiaryScreen() {
 
   return (
     <JustLoggedContext.Provider value={justLoggedId}>
+    <LandedRowsContext.Provider value={landedIds}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
       {logMotionNode}
@@ -667,6 +715,7 @@ export function DiaryScreen() {
       </PushedPage>
     </div>
     </RestoredRowsContext.Provider>
+    </LandedRowsContext.Provider>
     </JustLoggedContext.Provider>
   );
 }
@@ -804,6 +853,7 @@ export function MealGroup({
     dispatch({
       type: "saveEntries",
       entries: copied,
+      land: true,
       // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     setMenuOpen(false);
@@ -1071,6 +1121,7 @@ function FoodList({
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
   const justLoggedId = useContext(JustLoggedContext);
+  const landedRows = useContext(LandedRowsContext);
   const restoredRows = useContext(RestoredRowsContext);
   const drag = useDiaryMealDrag();
   const [openRowId, setOpenRowId] = useState<string | null>(null);
@@ -1105,8 +1156,9 @@ function FoodList({
           <Fragment key={e.id}>
           {gap?.slot === i ? targetGap : null}
           <div
-            data-diary-entry={e.id}
+            data-entry-id={e.id}
             data-just-logged={justLoggedId === e.id ? "true" : undefined}
+            data-landed={landedRows.has(e.id) ? "true" : undefined}
             data-drag-origin={lifted ? (drag?.reduced ? "reduced" : drag?.preview?.target ? "closed" : "slot") : undefined}
             data-drag-landed={drag?.landedId === e.id ? "true" : undefined}
           >

@@ -11,6 +11,8 @@ import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
+import { WhenControl } from "./v7/WhenControl";
+import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 
@@ -49,6 +51,8 @@ export function CustomMealSheet({
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const [step, setStep] = useState<BuilderStep>("choose");
+  // Where and when this meal is logged: the sheet's meal and day to start with, "now" for the time.
+  const [when, setWhen] = useState<LogWhen>({ meal, date, time: "" });
 
   // Step 2A (Ingredients) state
   const [mealName, setMealName] = useState("");
@@ -66,6 +70,10 @@ export function CustomMealSheet({
   const [fatText, setFatText] = useState("");
   const [calorieOverride, setCalorieOverride] = useState<string | null>(null);
   const [quickError, setQuickError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setWhen({ meal, date, time: "" });
+  }, [open, meal, date]);
 
   useEffect(() => {
     if (!open) return;
@@ -206,13 +214,13 @@ export function CustomMealSheet({
     const validIngredients = ingredients.filter((ing) => ing.grams > 0);
     if (validIngredients.length === 0) return;
     haptic("light");
-    const now = Date.now();
+    const now = whenTimestamp(when.date, when.time);
     if (saveRecipe) {
       dispatch({
         type: "saveCustomRecipe",
         recipe: {
           id: `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          name: mealName.trim() || `Custom ${labelMeal(meal).toLowerCase()}`,
+          name: mealName.trim() || `Custom ${labelMeal(when.meal).toLowerCase()}`,
           servings,
           ingredients: validIngredients,
           createdAt: now,
@@ -221,17 +229,18 @@ export function CustomMealSheet({
     }
     const entries: DiaryEntry[] = validIngredients.map((ing, idx) => ({
       id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-      date,
+      date: when.date,
       foodId: ing.foodId,
       grams: Math.max(0.1, Math.round((ing.grams / servings) * 10) / 10),
       name: ing.name,
-      meal,
+      meal: when.meal,
       addedAt: now + idx,
     }));
     dispatch({
       type: "saveEntries",
       entries,
-      successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${labelMeal(meal)}`,
+      land: true,
+      successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${labelMeal(when.meal)}`,
     });
     onClose();
   };
@@ -243,7 +252,7 @@ export function CustomMealSheet({
       return;
     }
     haptic("light");
-    const label = quickName.trim() || `Quick ${labelMeal(meal).toLowerCase()}`;
+    const label = quickName.trim() || `Quick ${labelMeal(when.meal).toLowerCase()}`;
     const perServing: CustomFood["perServing"] = {
       energy: parsedCal,
       protein: parsedP,
@@ -270,7 +279,7 @@ export function CustomMealSheet({
       return;
     }
 
-    const now = Date.now();
+    const now = whenTimestamp(when.date, when.time);
     const foodId = `quick-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     const food: CustomFood = {
       id: foodId,
@@ -283,23 +292,24 @@ export function CustomMealSheet({
     };
     const entry: DiaryEntry = {
       id: `entry-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      date,
+      date: when.date,
       foodId,
       grams: 100,
       name: label,
-      meal,
+      meal: when.meal,
       addedAt: now,
     };
     dispatch({
       type: "saveQuickMacroEntry",
       food,
       entry,
-      successMessage: `Logged ${label} to ${labelMeal(meal)}`,
+      land: true,
+      successMessage: `Logged ${label} to ${labelMeal(when.meal)}`,
     });
     onClose();
   };
 
-  const mealLabel = labelMeal(meal);
+  const mealLabel = labelMeal(step === "choose" ? meal : when.meal);
 
   return (
     <div
@@ -341,6 +351,12 @@ export function CustomMealSheet({
             <Icon name="close" size={20} />
           </button>
         </div>
+
+        {step !== "choose" && !editingQuick ? (
+          <div className="mike-custom-when">
+            <WhenControl testId="custom-meal-when" value={when} onChange={(next) => setWhen((current) => ({ ...current, ...next }))} />
+          </div>
+        ) : null}
 
         {step === "choose" ? (
           <div className="mike-add-sheet-body mike-custom-choice-body">

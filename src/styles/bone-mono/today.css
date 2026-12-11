@@ -113,19 +113,6 @@
   transform: scale(0.94);
 }
 
-:root[data-skin="bone-mono"] .mike-today .mike-week-dot {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: transparent;
-  transition: background-color 260ms var(--bm-ease-out);
-}
-
-:root[data-skin="bone-mono"] .mike-today .mike-week-dot.is-logged {
-  background: var(--mike-accent);
-}
-
 :root[data-skin="bone-mono"] .mike-today .mike-week-day:focus-visible {
   outline: 2px solid var(--mike-accent);
   outline-offset: 2px;
@@ -701,7 +688,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-skin="bone-mono"] .mike-today .mike-week-chip,
-  :root[data-skin="bone-mono"] .mike-today .mike-week-dot,
   :root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-fill,
   :root[data-skin="bone-mono"] .mike-today .mike-macro-ring-fill,
   :root[data-skin="bone-mono"] .bm-roll-strip {

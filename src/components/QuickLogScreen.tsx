@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "../styles/quick-log-selection.css";
 import "../styles/quick-log-a.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
 import { useAppState, labelMeal } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
-import { MEALS, type MealSlot } from "../lib/nutrition";
-import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
+import { scaleFood } from "../lib/nutrition";
+import { formatShort, relativeLabel } from "../lib/dates";
 import {
   coveredPortionKeys,
   formatGrams,
@@ -33,6 +33,7 @@ import type { Food } from "../data/foodTypes";
 import { FoodRow } from "./v7/FoodRow";
 import { FavoriteTile } from "./v7/FavoriteTile";
 import { HeadPills } from "./v7/HeadPills";
+import { WhenControl } from "./v7/WhenControl";
 
 /** Log food (v7 frame 05). A meal and time row, Barcode · Search · Quick Add, the agent entry, then
  *  favorites, this meal's picks and the latest foods. A + adds a food to the batch; Log Foods saves the
@@ -60,10 +61,28 @@ export function QuickLogScreen() {
   );
 }
 
-/** Close, the time, the meal (opens the meal and day popover) and how many micronutrients today has covered. */
+/** Close, the micronutrient count, and the When control: the meal, the day and the time this batch is logged at. */
 function LogHead({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const { state, dispatch } = useAppState();
-  return <HeadPills date={state.quickLog.date} getFood={getFood} onClose={() => dispatch({ type: "closeQuickLog" })} context={<ContextPill />} />;
+  const { meal, date, time } = state.quickLog;
+  return (
+    <HeadPills
+      date={date}
+      getFood={getFood}
+      onClose={() => dispatch({ type: "closeQuickLog" })}
+      when={(
+        <WhenControl
+          testId="ql-when"
+          value={{ meal, date, time: time ?? "" }}
+          onChange={(next) => {
+            if (next.meal) dispatch({ type: "setQuickLogMeal", meal: next.meal });
+            if (next.date) dispatch({ type: "setQuickLogDate", date: next.date });
+            if (next.time !== undefined) dispatch({ type: "setQuickLogTime", time: next.time });
+          }}
+        />
+      )}
+    />
+  );
 }
 
 /** Barcode · Search · Quick Add. Search is this screen. */
@@ -239,6 +258,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         id={item.foodId}
         micros={item.food ? microShares(item.food, item.grams) : []}
         serving={item.food ? servingText(item.food, item.grams) : "no longer available"}
+        amount={item.food ? { grams: item.grams, kcal: scaleFood(item.food, item.grams).energy } : undefined}
         added={added || includedElsewhere}
         disabled={!item.food}
         onOpen={() => open(item.foodId, item.grams)}
@@ -349,134 +369,6 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
         <QuickLogActions confirmed />
       </div>
     </section>
-  );
-}
-
-/** "Today", "Yesterday", otherwise the short date. */
-function pillDay(date: string): string {
-  const rel = relativeLabel(date);
-  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
-}
-
-/** "Breakfast · Today ▾". Opens a popover to change the meal and step the day
- *  (never into the future). Choosing never logs anything and never changes what
- *  is already selected. */
-function ContextPill() {
-  const { state, dispatch } = useAppState();
-  const { meal, date } = state.quickLog;
-  const [open, setOpen] = useState(false);
-  const pillRef = useRef<HTMLButtonElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-
-  const close = useCallback((restoreFocus: boolean) => {
-    setOpen(false);
-    if (restoreFocus) pillRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    popRef.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus();
-    const onDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (popRef.current?.contains(target) || pillRef.current?.contains(target))) return;
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
-
-  const pickMeal = (next: MealSlot) => {
-    haptic("selection");
-    dispatch({ type: "setQuickLogMeal", meal: next });
-  };
-
-  const onMealKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
-    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const next = MEALS[(index + step + MEALS.length) % MEALS.length];
-    pickMeal(next.id);
-    window.requestAnimationFrame(() => popRef.current?.querySelector<HTMLElement>(`[data-meal="${next.id}"]`)?.focus());
-  };
-
-  const onPopKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape") return;
-    // The popover owns Escape: only it closes, not the whole sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    close(true);
-  };
-
-  return (
-    <>
-      <button
-        ref={pillRef}
-        type="button"
-        className="v7-pill v7-pill-icon"
-        data-testid="ql-context-pill"
-        aria-haspopup="dialog"
-        aria-expanded={open ? "true" : "false"}
-        aria-label={`Meal and day: ${labelMeal(meal)}, ${pillDay(date)}. Change`}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <Icon name={meal === "breakfast" ? "breakfast" : meal === "lunch" ? "lunch" : meal === "dinner" ? "dinner" : "snacks"} size={20} />
-      </button>
-      {open ? (
-        <div
-          ref={popRef}
-          className="qla-popover"
-          role="dialog"
-          aria-label="Meal and day"
-          data-testid="ql-context-popover"
-          onKeyDown={onPopKey}
-        >
-          <p className="qla-pop-label">Meal</p>
-          <div className="qla-seg" role="radiogroup" aria-label="Meal">
-            {MEALS.map((m, index) => (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                className="qla-opt"
-                data-meal={m.id}
-                aria-checked={meal === m.id ? "true" : "false"}
-                tabIndex={meal === m.id ? 0 : -1}
-                onClick={() => pickMeal(m.id)}
-                onKeyDown={(event) => onMealKey(event, index)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <p className="qla-pop-label">Day</p>
-          <div className="qla-day-row" role="group" aria-label="Day">
-            <button
-              type="button"
-              className="qla-day-arrow"
-              aria-label="Previous day"
-              onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, -1) })}
-            >
-              <Icon name="chevronLeft" size={20} />
-            </button>
-            <p className="qla-day-label" aria-live="polite">
-              {relativeLabel(date)} · {formatShort(date)}
-            </p>
-            <button
-              type="button"
-              className="qla-day-arrow"
-              aria-label="Next day"
-              disabled={isFuture(addDays(date, 1))}
-              onClick={() => dispatch({ type: "setQuickLogDate", date: addDays(date, 1) })}
-            >
-              <Icon name="chevronRight" size={20} />
-            </button>
-          </div>
-          <button type="button" className="qla-done" onClick={() => close(true)}>
-            Done
-          </button>
-        </div>
-      ) : null}
-    </>
   );
 }
 
