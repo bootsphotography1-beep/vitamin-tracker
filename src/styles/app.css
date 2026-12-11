@@ -4722,6 +4722,11 @@ html[data-mike-large-text] .mike-target-bar-head {
   box-shadow: none;
 }
 
+/* "Discard this food?" (Figma 11): Discard reads in red, Keep editing is the filled pill. */
+.foodlog-exit-dialog .mike-button.mike-button-danger { color: #c8372b; font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; } }
+:root[data-theme="dark"] .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; }
+
 /* Section heading restraint so 2-word headings stay clean on 1 line */
 
 /* Cal AI photo overlay right-aligned without Vision badge */

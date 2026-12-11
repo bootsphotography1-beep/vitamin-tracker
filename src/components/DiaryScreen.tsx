@@ -1149,6 +1149,7 @@ function FoodList({
                   <span className="mike-food-amount-line" data-testid={`diary-amount-${e.id}`}>
                     <span className="mike-food-grams">{isQuick ? "Quick macros" : portionText(e)}</span>
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <span className="ms-sr-only">, </span>
                     <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   </span>
                   <span className="mike-food-portion-sub">

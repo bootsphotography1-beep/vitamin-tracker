@@ -166,6 +166,7 @@ export function AmountCard({
         <p className={`v7-amount-sum${summary.grams && summary.kcal ? "" : " is-empty"}`} data-testid="portion-amount-summary" aria-live="polite">
           <Num>{summary.grams ?? "—"} g</Num>
           <span aria-hidden="true"> · </span>
+          <span className="sr-only">, </span>
           <strong><Num>{summary.kcal ?? "—"} kcal</Num></strong>
         </p>
       ) : (

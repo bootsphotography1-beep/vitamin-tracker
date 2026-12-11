@@ -67,12 +67,13 @@ describe("4 · calories with grams", () => {
 
   it("the amount card shows the live grams · kcal line, dimmed with dashes when the amount is not valid", () => {
     let host = mount(card({ summary: { grams: "250", kcal: "130" } }));
-    expect(host.querySelector('[data-testid="portion-amount-summary"]')?.textContent).toBe("250 g · 130 kcal");
+    // The visible text is "250 g · 130 kcal"; a screen-reader-only comma separates the two for VoiceOver.
+    expect(host.querySelector('[data-testid="portion-amount-summary"]')?.textContent?.replace(", ", "")).toBe("250 g · 130 kcal");
     expect(host.querySelector(".v7-amount-sum.is-empty")).toBeNull();
     act(() => mounted!.root.unmount());
     mounted!.host.remove();
     host = mount(card({ value: "", summary: { grams: null, kcal: null } }));
-    expect(host.querySelector('[data-testid="portion-amount-summary"]')?.textContent).toBe("— g · — kcal");
+    expect(host.querySelector('[data-testid="portion-amount-summary"]')?.textContent?.replace(", ", "")).toBe("— g · — kcal");
     expect(host.querySelector(".v7-amount-sum.is-empty")).not.toBeNull();
   });
 
