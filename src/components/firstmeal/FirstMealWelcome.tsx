@@ -53,8 +53,9 @@ export interface FirstMealWelcomeProps {
   /** The reveal's timeline, shared across fast-shell → full-app hydration so
    *  the sweep neither restarts nor plays twice. */
   handoff?: WelcomeHandoffState;
-  /** True when the user arrived via V7Intro (glp1 -> welcome), so shared CTA
-   *  chrome stays visible without re-running the actions blur-in. */
+  /** True when the user arrived via V7Intro (its last step hands off to this
+   *  screen), so shared CTA chrome stays visible without re-running the
+   *  actions blur-in. */
   fromIntro?: boolean;
 }
 
