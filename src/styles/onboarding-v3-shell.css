@@ -244,11 +244,6 @@
   color: #fff;
 }
 
-.signin.fm-shell-account .signin-google {
-  background: #fff;
-  color: #111417;
-}
-
 .signin.fm-shell-account .signin-providers .oauth-btn:disabled {
   background: var(--mike-surface);
   color: var(--mike-text-2);
@@ -259,6 +254,33 @@
   align-self: center;
   min-height: 44px;
   padding-inline: 16px;
+}
+
+/* Neutral helper under Apple after "no Apple Account": text colour only, no accent. */
+.signin.fm-shell-account .signin-apple-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--mike-text-2);
+}
+
+/* Apple-only prompt after a failed Sign in with Apple: neutral text and pill buttons, no accent colour. */
+.signin-apple-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.signin-apple-prompt .signin-apple-hint {
+  text-align: center;
+}
+
+.signin .signin-apple-prompt .signin-guest-continue,
+.signin .signin-apple-prompt .signin-another-way {
+  min-height: 60px;
+  border-radius: 999px;
+  box-shadow: none;
 }
 
 .signin.fm-shell-account .signin-account[hidden] {

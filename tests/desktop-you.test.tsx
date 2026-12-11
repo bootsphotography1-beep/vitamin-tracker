@@ -52,6 +52,7 @@ vi.mock("../src/state/AuthContext", async (importOriginal) => {
       verifyEmailOtp: async () => ({ ok: false }),
       oauthUrl: () => null,
       signInWithOAuth: async () => ({ ok: false, canceled: true }),
+      appleSignInBlocked: () => false,
     }),
   };
 });
