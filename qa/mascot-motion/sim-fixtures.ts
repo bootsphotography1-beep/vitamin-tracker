@@ -118,15 +118,23 @@ function startAnchorProbe(scroller: HTMLElement) {
   return () => { stopped = true; return { drift, frames, travel, reach }; };
 }
 
+/** The probe result is always written to the document element and the console. The on-screen banner is a debug aid only:
+ * it shows when localStorage "mascot-qa-banner" is "1", and never otherwise, so recordings stay clean. */
 function report(label: string, result: { drift: number; frames: number; travel: number; reach: number }) {
+  const text = `${label}: face drift ${result.drift.toFixed(3)} px, face travel ${result.travel.toFixed(3)} px, ${result.frames} frames, largest scroll step ${result.reach.toFixed(0)} px`;
+  document.documentElement.dataset.mascotQaReport = text;
+  console.info(text);
+  mark(`${label}:report`);
+  let debug = false;
+  try { debug = localStorage.getItem("mascot-qa-banner") === "1"; } catch { /* storage unavailable: no banner */ }
+  if (!debug) return;
   document.querySelectorAll(".mk-qa-report").forEach((n) => n.remove());
   const note = document.createElement("div");
   note.className = "mk-qa-report";
   note.setAttribute("data-mascot-layer", "");
   note.style.cssText = "position:fixed;z-index:20;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 4px);padding:6px 10px;border-radius:10px;background:#000c;color:#fff;font:600 11px/1.3 -apple-system,sans-serif;pointer-events:none";
-  note.textContent = `${label}: face drift ${result.drift.toFixed(3)} px, face travel ${result.travel.toFixed(3)} px, ${result.frames} frames, largest scroll step ${result.reach.toFixed(0)} px`;
+  note.textContent = text;
   document.body.append(note);
-  mark(`${label}:report`);
 }
 
 async function captureStills() {

@@ -1,5 +1,13 @@
 # Mascot motion QA
 
+## Run 8: greeting stays on screen when the header returns
+
+In run 7 the "Good evening" greeting vanished for 1 to 3 frames when the page bounced back to the top (frames 471-473 and 1143-1145 of `run7/scroll-up-down-reaction-60fps.mp4`). Root cause: the large title's hand-over to the compact title (`DiaryScreen.tsx`) ran from an IntersectionObserver, then a React state update, then a 180 ms opacity fade-in. The title could be back in view while the hide was still in force and then faded in. This was not mascot code. The page's scroll offset also reaches script a frame behind what is on screen, and a fast fling covers about 150 pt a frame. Fix: the hand-over now runs in the scroll event and sets the attribute on the DOM at once; the reveal has no transition (the hide still fades); and the title comes back 150 pt early on the way up. Regression test: `tests/e2e/mascot-motion.spec.ts` ("the greeting is visible on the first frame the header is back in view"), which failed before the fix with opacity 0 and 0.33 at scroll position 0.
+
+`run8/scroll-clean-60fps.mp4` is a clean fling clip. The frame-by-frame check (a face-and-greeting detector over every frame) found 0 frames with the header in view and the greeting missing, out of 549 header-visible frames in the delivered clip (the same detector flags 6 frames in the run 7 clip, at the frames Fin reported).
+
+The scroll-drift on-screen banner exists only in the QA fixtures (never in `src/`), and now shows only when `localStorage["mascot-qa-banner"] === "1"`. The result is always written to `document.documentElement.dataset.mascotQaReport` and the console.
+
 ## Run 7: face-only buddy anchored in the scroll content (current)
 
 Fin saw the roaming buddy lag and trail when the page scrolled. The roaming buddy is gone. The buddy is now only its face, drawn inside Today's header slot (`[data-mascot-home]`), which is part of the scroll content, so the page moves it and nothing else does. There is no position tween, no animation-frame follow, no scroll listener and no transform that catches up. Reactions are an expression swap plus a small scale pulse on the face (tap 1.12, giggle three pulses of 1.08, tier 2 two pulses of 1.12 with a group-colour ring, tier 3 three pulses of 1.14 with a gold ring that stays faint once settled). Reduce Motion is a static expression swap with no scale. Messages (bubble, toast, actions) live in a fixed lane above the tab pill and never on the content. Hats, scarves and hand items show on the earned items page; the face wears face items only.

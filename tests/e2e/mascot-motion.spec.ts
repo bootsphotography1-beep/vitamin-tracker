@@ -127,6 +127,38 @@ for (const width of [375, 393, 430]) {
   });
 }
 
+test("the greeting is visible on the first frame the header is back in view after a bounce to the top", async ({ browser, baseURL }) => {
+  const page = await today(browser, baseURL!, 393);
+  try {
+    const frames = await page.evaluate(async () => {
+      const scroller = document.querySelector<HTMLElement>(".phone-shell .scroll-viewport")!;
+      const title = document.querySelector<HTMLElement>(".mike-today-title")!;
+      const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r));
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const bad: { frame: number; top: number; opacity: number }[] = [];
+      let sampled = 0;
+      for (const [far, near] of [[320, 0], [260, 0], [140, 0]]) {
+        scroller.scrollTop = far;
+        await wait(450);
+        // Come back in a few big steps, like a fling bouncing off the top, and watch every frame.
+        for (const y of [near + 90, near + 40, near]) {
+          scroller.scrollTop = y;
+          await nextFrame();
+          const top = title.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+          const opacity = Number(getComputedStyle(title).opacity);
+          sampled++;
+          if (top >= 0 && opacity < 0.99) bad.push({ frame: sampled, top, opacity });
+        }
+        await wait(250);
+      }
+      return { bad, sampled };
+    });
+    expect(frames.bad, JSON.stringify(frames)).toEqual([]);
+  } finally {
+    await page.close();
+  }
+});
+
 test("Reduce Motion swaps the expression in place: no scale, no translation, no animation on the face", async ({ browser, baseURL }) => {
   const page = await today(browser, baseURL!, 393, "reduce");
   try {

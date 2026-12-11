@@ -337,15 +337,38 @@ export function DiaryScreen() {
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
     const node = titleRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const scroller = node.closest<HTMLElement>(".scroll-viewport");
-    const observer = new IntersectionObserver(([change]) => setTitleScrolled(!change.isIntersecting), {
-      root: scroller,
-      threshold: 0,
-      rootMargin: `-${node.offsetHeight}px 0px 0px 0px`,
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
+    const scroller = node?.closest<HTMLElement>(".scroll-viewport");
+    const head = node?.closest<HTMLElement>(".mike-today-head");
+    if (!node || !scroller || !head) return;
+    // The large title is hidden once its top passes the scroller's top edge. This runs in the scroll event
+    // itself (an IntersectionObserver plus a React render lagged a few frames behind a bounce back to the top,
+    // so the greeting was missing, then fading in, after the header had returned). The attribute is set on
+    // the DOM at once; the state only feeds the compact header title. The page's scroll offset reaches
+    // script a frame behind what is on screen, and a fast fling covers about 150 pt in a frame, so the title
+    // comes back that far early: it is already there when the header returns, and the hide is not delayed.
+    const REVEAL_AHEAD = 150;
+    let top = 0;
+    let scrolled = false;
+    const measure = () => {
+      top = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    };
+    const update = () => {
+      const next = scroller.scrollTop > (scrolled ? top + REVEAL_AHEAD : top);
+      if (next === scrolled) return;
+      scrolled = next;
+      if (next) head.setAttribute("data-title-scrolled", "true");
+      else head.removeAttribute("data-title-scrolled");
+      setTitleScrolled(next);
+    };
+    measure();
+    update();
+    const resized = () => { measure(); update(); };
+    scroller.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", resized);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      window.removeEventListener("resize", resized);
+    };
   }, [titleLabel]);
   useEffect(() => {
     setCompactHeaderTitle({ text: titleLabel, scrolled: titleScrolled });
