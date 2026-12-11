@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { FOODS } from "../src/data/foods";
@@ -6,8 +6,11 @@ import { CONSENT_VERSION } from "../src/data/planVersions";
 import { applyWebRoute, initialAppState, reducer } from "../src/state/AppStateContext";
 import { parseWebPath } from "../src/lib/webRoutes";
 import { buildPrivatePayload } from "../src/lib/notificationPayload";
+import { buildMealCheckInWidgetSnapshot } from "../src/lib/mealCheckInNotifications";
+import { askMike } from "../src/lib/mikeChat";
+import { computeTotals } from "../src/lib/nutrition";
 import { planMealOpportunities, type PlanInput } from "../src/lib/mealPlan";
-import { MEAL_IDEAS_ENABLED, mealIdeasEnabled, setMealIdeasEnabled } from "../src/lib/mikeFeatures";
+import { MEAL_IDEAS_ENABLED, mealIdeasEnabled, setMealIdeasEnabled, setMikeAnswersEnabled } from "../src/lib/mikeFeatures";
 import type { ReminderSchedule } from "../src/lib/reminderSchedule";
 import type { DiaryEntry } from "../src/lib/storage";
 
@@ -95,6 +98,16 @@ describe("meal ideas are off", () => {
     expect(result.plan.opportunities).toEqual([]);
     expect(result.ledger).toBe(ledger);
   });
+
+  it("omits the idea headline from private widget snapshots", () => {
+    const snapshot = () => buildMealCheckInWidgetSnapshot({
+      diary: [], schedule: SCHEDULE, energyLogged: null, energyTarget: 2000,
+      streakDays: 0, privacyMode: "private", now: NOW,
+    });
+    expect(snapshot().ideaHeadline).toBeUndefined();
+    setMealIdeasEnabled(true);
+    expect(snapshot().ideaHeadline).toBe("Your meal idea is ready.");
+  });
 });
 
 describe("positive control: with the flag on, the same paths do reach the surface", () => {
@@ -155,5 +168,24 @@ describe("the Ask Mike engine cannot produce ideas while its switches are off", 
     const { mikeAnswersEnabled, mikeRecipesEnabled } = await import("../src/lib/mikeFeatures");
     expect(mikeAnswersEnabled()).toBe(false);
     expect(mikeRecipesEnabled()).toBe(false);
+  });
+
+  it("stops a meal idea request before search or model calls even with AI answers enabled", async () => {
+    const fetch = vi.fn(() => Promise.reject(new Error("Unexpected network request")));
+    vi.stubGlobal("fetch", fetch);
+    setMikeAnswersEnabled(true);
+    try {
+      const reply = await askMike({
+        prompt: "Suggest a high-protein dinner recipe", diet: "none", exclusions: [], conversation: true,
+        context: { foodNames: [], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: [] },
+      });
+      expect(reply.reply).toMatch(/^Meal ideas are paused/);
+      expect(reply.suggestions).toEqual([]);
+      expect(reply.searchedOnline || reply.usedCloudAi || reply.usedAppleIntelligence).toBeFalsy();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      setMikeAnswersEnabled(false);
+      vi.unstubAllGlobals();
+    }
   });
 });

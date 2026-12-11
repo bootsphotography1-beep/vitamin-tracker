@@ -10,7 +10,7 @@ import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { askMike, mikeLogOnlyReply, type MikeChatContext } from "../lib/mikeChat";
-import { mikeAnswersEnabled } from "../lib/mikeFeatures";
+import { mealIdeasEnabled, mikeAnswersEnabled } from "../lib/mikeFeatures";
 import { rehydrateSuggestions, serializeSuggestions, suggestionPassesPreferences } from "../lib/mikeChatHistory";
 import { isGeneralThread } from "../lib/mikeConversation";
 import {
@@ -488,7 +488,7 @@ export function MikeChatPage() {
   const latestReply = [...latestOutput].reverse().find((entry) => entry.kind === "mike");
   const receipt = latestOutput.find((entry): entry is NoteLogEntry =>
     entry.kind === "log" && !entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId)));
-  const savedRecipes = day.latestRecipes;
+  const savedRecipes = mealIdeasEnabled() ? day.latestRecipes : undefined;
   const suggestions = useMemo(() => rehydrateSuggestions(savedRecipes?.cards, profile, diet, exclusions),
     [diet, exclusions, profile, savedRecipes]);
   const cards = useMemo(() => savedRecipes?.replyId === latestReply?.id
@@ -694,8 +694,8 @@ export function MikeChatPage() {
       // Count only after askMike succeeded (no exception, not aborted).
       if (premium) premium.recordFeatureUse("ask_mike");
       else recordSuccessfulFeatureUse("ask_mike");
-      const cards = reply.suggestions.filter((suggestion) =>
-        suggestionPassesPreferences(suggestion, current.preferences.diet, current.preferences.exclusions));
+      const cards = mealIdeasEnabled() ? reply.suggestions.filter((suggestion) =>
+        suggestionPassesPreferences(suggestion, current.preferences.diet, current.preferences.exclusions)) : [];
       addMikeReply(date, reply.reply, line.id, cards);
     };
     try {
@@ -953,7 +953,7 @@ export function MikeChatPage() {
 
       <div className="mc-notes" data-testid="mc-thread" aria-live="polite" onClick={focusLine}>
         {active.length === 0 && !busy ? (
-          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
+          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() && mealIdeasEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
         ) : null}
         {/* The open thread: after 30 idle minutes the page starts fresh (the day's notes stay saved). */}
         {active.map((entry) => {

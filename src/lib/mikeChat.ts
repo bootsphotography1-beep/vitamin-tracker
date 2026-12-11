@@ -837,6 +837,10 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
       implicitSlotSwitch,
   );
   const modeHistory = historyForActiveMode(history, params.lookingFor, inferredPreviousMode, modeSwitched);
+  const recipeRequest = isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched);
+  if (!recipesOn && (recipeRequest || context.weeklyPlanDay)) {
+    return textReply("Meal ideas are paused. You can still tell me what you ate to add it to your diary.");
+  }
   const isFollowUp = /^(?:and\b|what about\b|what else\b|why\b|how much\??$)/i.test(prompt);
   const id = nutrientFromPrompt(prompt) ?? (!modeSwitched && isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
   const preferences = applyRequestPreferences(params, !modeSwitched && isFollowUp ? `${lastPrompt} ${prompt}` : prompt);
@@ -976,7 +980,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     requestsMealIdeas(modeLastPrompt) ||
     (REFINE_RECIPE.test(modeLastPrompt) && modePrevious.some(requestsMealIdeas))
   );
-  if (!recipesOn && (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched) || id)) {
+  if (!recipesOn && id) {
     // Coaching only: a food or nutrient question gets a coach's answer, never
     // recipe cards.
     report("Thinking about your day…");
@@ -996,7 +1000,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
       ? `Let’s build from what you’ve logged: tell me one food you have on hand, like ${context.foodNames[0]}, and I’ll say what it gives you and what to pair it with. That gets you a real next bite without a recipe.`
       : "Start by logging one thing you ate today, even a coffee, and I’ll tell you what it covers and what to add next. One real data point beats a long plan.");
   }
-  if (isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched)) {
+  if (recipeRequest) {
     const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? modePrevious.find(requestsMealIdeas) : undefined;
     const refinements = original
       ? modePrevious.slice(0, modePrevious.indexOf(original)).filter((turn) => REFINE_RECIPE.test(turn)).reverse()

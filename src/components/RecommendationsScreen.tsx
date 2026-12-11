@@ -27,6 +27,7 @@ export function RecommendationsScreen() {
   const [mode, setMode] = useState<EatMode>("chat");
   const [visitedPlan, setVisitedPlan] = useState(false);
   const [planSelection, setPlanSelection] = useState<WeeklyPlanChatSelection | null>(null);
+  const planEnabled = mikeMealPlanEnabled();
   const targetKcal = targets?.energy ?? 2000;
   const plannedDay = planSelection && planner?.state.weeks[planSelection.weekStartKey]?.find((day) => day.dateKey === planSelection.dateKey);
   const replacing = plannedDay && planSelection?.replaceMealId
@@ -109,8 +110,7 @@ export function RecommendationsScreen() {
   return (
     <>
       <h1 className="sr-only" tabIndex={-1}>Meals</h1>
-      {/* The meal-plan tab is recipe suggestions; it returns with recipes. */}
-      {mikeMealPlanEnabled() ? (
+      {planEnabled ? (
       <div ref={tabs} className="mike-eat-modes" role="tablist" aria-label="Meals view" data-testid="eat-better-mode-tabs" onKeyDown={moveTab}>
         {EAT_MODES.map(({ id, label }) => (
           <button key={id} type="button" role="tab" id={`${modeId}-${id}`}
@@ -121,7 +121,8 @@ export function RecommendationsScreen() {
         ))}
       </div>
       ) : null}
-      <div role="tabpanel" id={`${modeId}-chat-panel`} aria-labelledby={`${modeId}-chat`} hidden={mode !== "chat"}>
+      <div role={planEnabled ? "tabpanel" : undefined} id={`${modeId}-chat-panel`}
+        aria-labelledby={planEnabled ? `${modeId}-chat` : undefined} hidden={planEnabled && mode !== "chat"}>
         {weeklyPlanDay && mealIdeasEnabled() ? (
           <MealIdeasSection profile={profile} getChatContext={getChatContext}
             plan={{ day: weeklyPlanDay, onAdd: addToPlan, onDone: closePlanChat }}
@@ -130,7 +131,7 @@ export function RecommendationsScreen() {
           <MikeChatPage />
         )}
       </div>
-      <div role="tabpanel" id={`${modeId}-plan-panel`} aria-labelledby={`${modeId}-plan`} hidden={mode !== "plan"}>
+      {planEnabled ? <div role="tabpanel" id={`${modeId}-plan-panel`} aria-labelledby={`${modeId}-plan`} hidden={mode !== "plan"}>
         {visitedPlan ? (
           <WeeklyMealPlanView
             onAskMike={beginPlanChat}
@@ -138,7 +139,7 @@ export function RecommendationsScreen() {
             onLogMeal={logRecipe}
           />
         ) : null}
-      </div>
+      </div> : null}
     </>
   );
 }

@@ -12,14 +12,17 @@ import { addDays, getDayCutoffHour, todayKey } from "../src/lib/dates";
 import * as nativeSpeech from "../src/lib/nativeSpeech";
 import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
 import {
+  appendMikeReply,
   appendUserLine,
   clearMikeNotesConversation,
   loadNotesStore,
+  saveNotesStore,
 } from "../src/lib/mikeNotes";
 import { defaultState, loadState, STORAGE_KEY } from "../src/lib/storage";
 
 import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
 import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
+import { setMealIdeasEnabled, setMikeMealPlanEnabled } from "../src/lib/mikeFeatures";
 
 // Mike's AI answers and recipe ideas are switched off in the app (logging only,
 // owner 2026-12-09). This suite covers that dormant capability, so it turns
@@ -34,9 +37,6 @@ vi.mock("../src/lib/mikeChat", async (importOriginal) => {
   return { ...actual, askMike: (...args: unknown[]) => askMikeMock(...args) };
 });
 
-const REMOVED_STRINGS = ["Talk to Mike", "Chats (", "Continue chat", "Vitamin guide", "7-day vitamin check"];
-
-let mounted: { root: Root; host: HTMLElement } | undefined;
 it("shows the meal and time for dictation and logs to the edited destination", async () => {
   const stop = vi.fn().mockResolvedValue("I had a banana for breakfast");
   const capture = vi.spyOn(nativeSpeech, "startSpeechCapture").mockResolvedValue({ stop, cancel: vi.fn() });
@@ -73,6 +73,9 @@ it("shows the meal and time for dictation and logs to the edited destination", a
   }
 });
 
+const REMOVED_STRINGS = ["Talk to Mike", "Chats (", "Continue chat", "Vitamin guide", "7-day vitamin check"];
+
+let mounted: { root: Root; host: HTMLElement } | undefined;
 
 function mount(node: ReactNode) {
   act(() => mounted?.root.unmount());
@@ -267,6 +270,34 @@ describe("Mike notes", () => {
     expect(host.querySelector('[data-testid="mc-recipe-first-card"]')).toBeNull();
     expect(host.querySelectorAll('[data-testid="mc-user-message"]')).toHaveLength(1);
     expect(askMikeMock.mock.calls[1][0].history).toContainEqual({ role: "mike", text: "First answer." });
+  });
+
+  it("hides saved meal ideas and the plan tab while keeping Ask Mike and saved cards", () => {
+    const date = todayKey(getDayCutoffHour());
+    const store = loadNotesStore();
+    const line = appendUserLine(store, date, "What should I make for dinner?");
+    appendMikeReply(store, date, "Here’s an option.", { replyToId: line.id, suggestions: [{
+      kind: "online", id: "saved-card", title: "Salmon bowl", ingredients: ["Salmon", "Rice"], steps: [],
+      sourceUrl: "https://recipes.example/salmon", sourceName: "Test recipes",
+      nutritionBasis: "published", estimatedCalories: 500,
+    }] });
+    saveNotesStore(store);
+    setMikeMealPlanEnabled(true);
+    try {
+      const on = mount(withProviders(createElement(RecommendationsScreen)));
+      expect(on.querySelector('[data-testid="mc-recipe-saved-card"]')).not.toBeNull();
+      expect(on.querySelector('[data-testid="eat-better-tab-plan"]')).not.toBeNull();
+
+      setMealIdeasEnabled(false);
+      const off = mount(withProviders(createElement(RecommendationsScreen)));
+      expect(off.querySelector('[data-testid="mc-recipe-saved-card"]')).toBeNull();
+      expect(off.querySelector('[role="tablist"], [role="tabpanel"]')).toBeNull();
+      expect(off.querySelector('[data-testid="mc-input"]')).not.toBeNull();
+      expect(off.textContent).toContain("Here’s an option.");
+      expect(loadNotesStore().days[date].latestRecipes?.cards[0]).toMatchObject({ id: "saved-card" });
+    } finally {
+      setMikeMealPlanEnabled(false);
+    }
   });
 
   it("keeps the chat when the page is opened again", async () => {

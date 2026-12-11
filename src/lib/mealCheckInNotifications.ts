@@ -12,6 +12,7 @@ import type { DiaryEntry } from "./storage";
 import type { ReminderSchedule } from "./reminderSchedule";
 import { defaultSchedule } from "./reminderSchedule";
 import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
+import { mealIdeasEnabled } from "./mikeFeatures";
 import { glp1MealCopy, glp1WeeklyCopy, WEEKLY_PRIVATE_COPY, WIDGET_WEEKLY_HEADLINE } from "./glp1Copy";
 import { reminderCadence, tailorsReminders, type Glp1Profile } from "./glp1Profile";
 import { PRIVATE_PAYLOAD_BODY, PRIVATE_PAYLOAD_HINT, PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
@@ -49,6 +50,8 @@ export interface MealCheckInInputs {
 
 export interface MealCheckInWidgetSnapshot {
   headline: string;
+  /** A private widget may offer a meal idea only while the feature is on. */
+  ideaHeadline?: string;
   timeRange: string | null;
   mealSlot: MealCheckInSlot | null;
   mealsLogged: number | null;
@@ -231,6 +234,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
   if (input.privacyMode === "private") {
     return {
       headline: PRIVATE_PAYLOAD_BODY,
+      ...(mealIdeasEnabled() ? { ideaHeadline: "Your meal idea is ready." } : {}),
       timeRange: null,
       mealSlot: null,
       mealsLogged: null,
