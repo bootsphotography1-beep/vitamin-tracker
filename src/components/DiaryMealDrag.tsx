@@ -198,6 +198,9 @@ export function DiaryMealDrag({
       const card = source.cloneNode(true) as HTMLElement;
       card.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
       card.querySelectorAll("button").forEach((button) => { button.tabIndex = -1; });
+      // The original tile is already visible. Its copy needs the cached
+      // image on the lift frame, before a lazy-load intersection fires.
+      card.querySelectorAll("img").forEach((image) => { image.loading = "eager"; });
       card.removeAttribute("style");
       card.classList.add("diary-drag-card");
       ghost.append(card);
