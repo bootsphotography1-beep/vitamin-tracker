@@ -2,7 +2,21 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "fontsource-woff2-only",
+      enforce: "pre",
+      apply: "build",
+      transform(code, id) {
+        if (!/node_modules\/@fontsource\/(inter|newsreader)\/.*\.css(?:\?|$)/.test(id)) return;
+        return code.replace(
+          /(url\(([^)]+)\.woff2\)\s+format\(['"]woff2['"]\)),\s*url\(\2\.woff\)\s+format\(['"]woff['"]\)/g,
+          "$1",
+        );
+      },
+    },
+  ],
   build: {
     target: "es2022",
   },
