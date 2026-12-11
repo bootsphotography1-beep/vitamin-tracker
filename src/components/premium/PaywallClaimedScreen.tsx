@@ -151,7 +151,7 @@ export function PaywallClaimedScreen({
           <div className="pw-mini-pass">
             <div className="pw-mini-pass-row">
               <span className="pw-mini-pass-brand">Mike</span>
-              <span className="pw-mini-pass-tag">FOUNDING MEMBER</span>
+              <span className="pw-mini-pass-tag">Founding member</span>
             </div>
             <div className="pw-mini-pass-row">
               <span className="pw-mini-pass-date">{claimedLabel}</span>

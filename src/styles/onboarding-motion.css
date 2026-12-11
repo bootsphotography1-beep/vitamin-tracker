@@ -155,7 +155,7 @@
     html[data-onb-move-buddy]::view-transition-group(onb-buddy) {
       --onb-from: var(--onb-buddy-from);
       --onb-to: var(--onb-buddy-to);
-      animation: onb-shared-move calc(480ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
+      animation: onb-shared-move calc(420ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
     }
 
     @supports (animation-timing-function: linear(0, 1)) {
@@ -171,7 +171,7 @@
     }
 
     html[data-onb-vt]::view-transition-old(onb-buddy),
-    html[data-onb-vt]::view-transition-new(onb-buddy) { animation-duration: calc(480ms * var(--onb-time)); }
+    html[data-onb-vt]::view-transition-new(onb-buddy) { animation-duration: calc(420ms * var(--onb-time)); }
 
     html[data-onb-vt]::view-transition-old(onb-ring),
     html[data-onb-vt]::view-transition-new(onb-ring) { animation-duration: calc(420ms * var(--onb-time)); }

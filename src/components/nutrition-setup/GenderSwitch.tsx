@@ -7,7 +7,7 @@ export type GenderValue = "" | "female" | "male";
 const OPTIONS: { id: GenderValue; label: string }[] = [
   { id: "female", label: "Female" },
   { id: "male", label: "Male" },
-  { id: "", label: "Prefer not to say" },
+  { id: "", label: "Other" },
 ];
 
 export interface GenderSwitchProps {
@@ -16,7 +16,7 @@ export interface GenderSwitchProps {
 }
 
 /**
- * Female | Male | Prefer not to say, as one pill track with a knob. Tapping
+ * Female | Male | Other, as one pill track with a knob. Tapping
  * a position, or dragging the knob and letting go, springs it to the nearest
  * position with a little overshoot, and every change gives a light tap.
  * It is a radiogroup for assistive tech, with the arrow keys moving it.

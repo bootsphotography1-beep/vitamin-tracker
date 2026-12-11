@@ -297,9 +297,9 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
       await settle();
 
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
-      expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+      expect(host.querySelector("h1")?.textContent).toBe("Create your account");
       // The four questions always save a profile, so the account keeps the targets too.
-      expect(host.querySelector(".screen-sub")?.textContent).toBe("A free account keeps today's log and your targets.");
+      expect(host.querySelector(".screen-sub")?.textContent).toBe("Keep your dinner and your targets, and use Mike on any device.");
       expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("Dinner · 1 food saved");
 
       expect(host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')?.hidden).toBe(true);
@@ -352,7 +352,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     click(host, "fm-skip-account");
     await settle();
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+    expect(host.querySelector("h1")?.textContent).toBe("Create your account");
     click(host, "signin-skip-account");
     expect(host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
@@ -384,7 +384,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("your targets");
     expect(host.querySelector(".screen-sub")?.textContent).toBe(
-      "A free account keeps today's log and your targets.",
+      "Keep your dinner and your targets, and use Mike on any device.",
     );
   });
 

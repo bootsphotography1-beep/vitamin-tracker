@@ -351,6 +351,29 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Light mode keeps the two-family gradient; the cards read it from --goal-from / --goal-to. */
+.tv3-goal-card { background: linear-gradient(150deg, var(--goal-from), var(--goal-to)); }
+
+/* Dark mode (Figma "Type + onboarding", slide 08 dark): neutral dark cards, the chosen one wears a light outline. */
+@media (prefers-color-scheme: dark) {
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tv3-goal-card {
+    background: var(--mike-sunken);
+    color: var(--mike-ink);
+    box-shadow: inset 0 0 0 1px var(--mike-rule);
+  }
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tv3-goal-card[data-selected="true"] {
+    box-shadow: 0 0 0 2px var(--mike-ink);
+  }
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tv3-goal-label { text-shadow: none; }
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-card {
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  box-shadow: inset 0 0 0 1px var(--mike-rule);
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-card[data-selected="true"] { box-shadow: 0 0 0 2px var(--mike-ink); }
+:root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-label { text-shadow: none; }
+
 .tv3-goal-card[data-selected="true"] {
   transform: scale(1.04);
   box-shadow: 0 0 0 3px var(--mike-text);

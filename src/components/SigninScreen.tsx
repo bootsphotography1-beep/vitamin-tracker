@@ -5,6 +5,7 @@ import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { Icon } from "./ui/Icon";
 import { OnboardingProgress } from "./onboarding/OnboardingProgress";
+import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/OnboardingIdentity";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
@@ -223,7 +224,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     <div className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}>
       {onboarding ? (
         <div className="fm-top" data-onb-header>
-          <button type="button" className="fm-back" onClick={back}>Back</button>
+          <OnboardingBackButton onClick={back} />
+          <OnboardingBuddyChip />
           <OnboardingProgress chapter={4} fill={1 / 2} />
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { OnboardingBackButton, OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
@@ -96,7 +97,7 @@ export interface NutritionSetupProps {
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "female", label: "Female" },
   { id: "male", label: "Male" },
-  { id: "", label: "Prefer not to say" },
+  { id: "", label: "Other" },
 ];
 
 /** First run: where each of the four questions starts, so every control has
@@ -965,16 +966,23 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       data-tv3-fam={firstRun && stepNum > 0 ? TARGETS_STEP_FAMILIES[Math.min(stepNum, TARGETS_STEP_FAMILIES.length) - 1] : undefined}
     >
       <div className="ns-top" data-onb-header>
-        <button
-          ref={backButton}
-          type="button"
-          className="fm-back"
-          data-testid="ns-back"
-          disabled={activitySyncing}
-          onClick={handleBack}
-        >
-          Back
-        </button>
+        {firstRun ? (
+          <>
+            <OnboardingBackButton innerRef={backButton} testId="ns-back" disabled={activitySyncing} onClick={handleBack} />
+            <OnboardingBuddyChip />
+          </>
+        ) : (
+          <button
+            ref={backButton}
+            type="button"
+            className="fm-back"
+            data-testid="ns-back"
+            disabled={activitySyncing}
+            onClick={handleBack}
+          >
+            Back
+          </button>
+        )}
         {firstRun ? (
           <TargetsProgress step={Math.max(1, stepNum)} total={totalSteps} />
         ) : (

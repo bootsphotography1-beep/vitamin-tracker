@@ -3,6 +3,7 @@ import { haptic } from "../../lib/haptics";
 import { trackEvent } from "../../lib/analytics";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import "../../styles/onboarding-connect-agent.css";
 
 export interface FirstMealConnectAgentProps {
@@ -63,6 +64,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
       data-motion={reduced ? "still" : "animated"}
     >
       <div className="fm-top onb-progress-header" data-onb-header>
+        <OnboardingBuddyChip />
         <OnboardingProgress chapter={4} fill={1} />
       </div>
       <h1 className="fm-title fm-connect-agent-title" tabIndex={-1}>

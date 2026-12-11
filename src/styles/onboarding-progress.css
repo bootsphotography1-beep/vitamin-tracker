@@ -16,3 +16,13 @@
   min-height: calc(env(safe-area-inset-top, 0px) + 47px);
 }
 .lf-onb-header .onb-progress { margin-left: auto; }
+
+/* Chevron Back and buddy chip in the fixed header (Figma "Type + onboarding", slides 05 to 12). */
+.fm-back.onb-back-icon {
+  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 18px; background: var(--mike-sunken, #f0f0f0); color: var(--mike-ink, currentColor); cursor: pointer;
+}
+.fm-back.onb-back-icon::before { content: ""; position: absolute; inset: -4px; }
+.onb-identity { display: inline-flex; font-family: inherit; }
+/* In the flex headers (ns-top, fm-top) the chip sits next to the chevron and pushes the progress bar to the end. */
+:is(.ns-top, .fm-top) > .onb-identity { margin-right: auto; }

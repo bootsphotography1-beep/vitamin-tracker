@@ -71,6 +71,28 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
+  it("puts the chevron Back and the buddy chip in the setup, targets and account headers", () => {
+    expect(read("src/components/nutrition-setup/NutritionSetup.tsx")).toContain("OnboardingBackButton");
+    expect(read("src/components/SigninScreen.tsx")).toContain("OnboardingBackButton");
+    for (const f of ["src/components/nutrition-setup/NutritionSetup.tsx", "src/components/SigninScreen.tsx", "src/components/firstmeal/FirstMealTargetsReveal.tsx", "src/components/firstmeal/FirstMealConnectAgent.tsx"]) {
+      expect(read(f), f).toContain("OnboardingBuddyChip");
+    }
+  });
+
+  it("holds the intro header at one height whether the Mike mark or the buddy chip is shown", () => {
+    expect(code("src/styles/v7/intro.css")).toMatch(/\.v7-intro-top\s*\{[^}]*min-height:\s*calc\(env\(safe-area-inset-top, 0px\) \+ 52px\)/);
+  });
+
+  it("draws the goal cards as neutral dark surfaces in dark mode", () => {
+    expect(code("src/styles/targets-v3.css")).toMatch(/data-theme="dark"\]\s+\.tv3-goal-card\s*\{[^}]*background:\s*var\(--mike-sunken\)/);
+  });
+
+  it("keeps the paywall and pass card in sentence case", () => {
+    for (const f of ["src/components/premium/FoundingPaywall.tsx", "src/components/premium/PaywallClaimedScreen.tsx", "src/components/CustomFoodScreen.tsx"]) {
+      expect(read(f), f).not.toMatch(/>[A-Z][A-Z ]{4,}</);
+    }
+  });
+
   it("replaced the three old styles", () => {
     expect(read("src/components/v7/V7Intro.tsx")).not.toContain("v7-progress");
     expect(read("src/components/v7/V7Intro.tsx")).toContain("OnboardingProgress");

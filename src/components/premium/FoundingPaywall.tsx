@@ -96,18 +96,18 @@ export function FoundingPaywall({
         <div className="pw-pass-row">
           <div>
             <div className="pw-pass-brand">Mike</div>
-            <div className="pw-pass-kind">FOUNDING MEMBER</div>
+            <div className="pw-pass-kind">Founding member</div>
           </div>
           <SegmentedRing size={46} radius={18} strokeWidth={4.5} segments={14} gapDeg={10} />
         </div>
         {trimmedName ? (
           <div className="pw-pass-meta">
-            <div className="pw-pass-label">MEMBER</div>
+            <div className="pw-pass-label">Member</div>
             <div className="pw-pass-value">{trimmedName}</div>
           </div>
         ) : null}
         <div className="pw-pass-meta2">
-          <div className="pw-pass-label">PREMIUM</div>
+          <div className="pw-pass-label">Premium</div>
           <div className="pw-pass-value is-green">Free forever</div>
         </div>
       </div>

@@ -201,7 +201,7 @@ describe("GenderSwitch", () => {
     const group = byTestId(host, "ns-gender-switch")!;
     expect(group.getAttribute("role")).toBe("radiogroup");
     const radios = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
-    expect(radios.map((r) => r.textContent)).toEqual(["Female", "Male", "Prefer not to say"]);
+    expect(radios.map((r) => r.textContent)).toEqual(["Female", "Male", "Other"]);
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
 
     click(host, "ns-gender-male");

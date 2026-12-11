@@ -434,7 +434,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
 
     click(host, "fm-skip-account");
     await settle();
-    expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+    expect(host.querySelector("h1")?.textContent).toBe("Create your account");
     // In onboarding, "Skip for now" continues as a guest straight away.
     click(host, "signin-skip-account");
     await settle();

@@ -199,8 +199,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   const exitLabel = deferLabel(!!api.draft);
   const saved = api.result();
   const hasTargetsProfile = profileSaved || hasSavedProfileFields();
-  const signupHeading = saved ? `Keep your ${mealNoun(saved.meal)}` : "Create your account";
-  const signupSubtitle = saved ? "A free account keeps today's log and your targets." : undefined;
+  const signupHeading = "Create your account";
+  const signupSubtitle = saved ? `Keep your ${mealNoun(saved.meal)} and your targets, and use Mike on any device.` : undefined;
   const stepDescription = screen === "nutrition"
     ? "Nutrition setup"
     : screen === "account"
