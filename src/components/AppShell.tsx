@@ -11,7 +11,6 @@ import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navIte
 import { haptic } from "../lib/haptics";
 import { useBuddyPrefs } from "../state/buddyStore";
 import { buddyById } from "./v7/buddies";
-import { DiaryActions } from "./StickyActions";
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
@@ -132,7 +131,6 @@ export function AppHeader({
   logRewardId,
   dayRewardDismissals,
   active,
-  suppressStreakPopups = false,
   minimal = false,
 }: {
   headerRef?: (node: HTMLElement | null) => void;
@@ -145,7 +143,6 @@ export function AppHeader({
   logRewardId?: string | null;
   dayRewardDismissals?: number;
   active?: boolean;
-  suppressStreakPopups?: boolean;
   /** Avatar only: no wordmark, no section context, no streak counter. */
   minimal?: boolean;
 }) {
@@ -194,7 +191,7 @@ export function AppHeader({
       )}
       {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
       <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
-        {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
+        {minimal ? null : <HeaderStreaks />}
         <button
           type="button"
           className="mike-header-avatar"
@@ -214,7 +211,7 @@ export function AppHeader({
 }
 
 /** Header streak counter, hidden completely when the user turns streaks off in Settings. */
-function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPopup?: boolean }) {
+function HeaderStreaks() {
   const [visible, setVisible] = useState(isStreaksVisible);
 
   useEffect(() => {
@@ -231,7 +228,7 @@ function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPo
   }, []);
 
   if (!visible) return null;
-  return <TrackingStreaks compact suppressAutomaticPopup={suppressAutomaticPopup} />;
+  return <TrackingStreaks compact />;
 }
 
 /** The single accessible content panel. A dock tap fades in the new contents. */
@@ -598,23 +595,6 @@ function NavTab({
         <span className="nav-label">{label}</span>
       </span>
     </button>
-  );
-}
-
-/** The sticky action layer above the dock. It is mounted once for the whole
- * phone shell, so there is never a duplicate action bar when a screen
- * re-renders or the keyboard opens. Each action keeps its own component
- * instance (and therefore its own duplicate-commit gate).
- * Quick Log is not here: its single commit lives in the Add food sheet's
- * footer (AddFoodSheet.tsx), so the phone shows exactly one commit control. */
-export function BottomActionLayer() {
-  const { state } = useAppState();
-  if (state.search.open || state.portion != null || state.customOpen || state.quickLog.open) return null;
-  if (state.view !== "diary") return null;
-  return (
-    <div className="sticky-actions">
-      <DiaryActions />
-    </div>
   );
 }
 

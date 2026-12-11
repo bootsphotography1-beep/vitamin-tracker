@@ -522,9 +522,9 @@ describe("a real save", () => {
       const days = container.querySelector('[data-testid="streak-days"]') as HTMLElement;
       expect(days.className).not.toContain("mike-streak-pulse");
 
-      // The Undo takes the row back: the counter falls and NOTHING pulses.
+      // Removing the row lowers the counter without a pulse.
       act(() => {
-        dispatch!({ type: "undoLastLog" });
+        dispatch!({ type: "removeEntry", entryId: entry.id });
       });
       expect(days.textContent?.trim()).toBe("0");
       expect(days.className).not.toContain("mike-streak-pulse");

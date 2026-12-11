@@ -464,19 +464,18 @@ test("an empty past day keeps Add food and Lunch directly hittable", async ({ pa
   await expectFoodsLogged(page, 0);
 });
 
-test("footer undo feedback brings back no second Add food button", async ({ page }) => {
+test("a Quick Log add shows no footer notice and keeps one Add food button", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openQuickLog(page, "Lunch");
   await page.getByRole("button", { name: /^Add Banana/ }).first().tap();
   await quickCommit(page).tap();
-  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Undo last add", exact: true })).toBeVisible();
-  await expect(page.getByTestId("undo-confirmation").getByRole("button", { name: /^(Add|Log) food$/ })).toHaveCount(0);
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo last add", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("ms-add-button")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 });
 
-test("Remove entry stays usable after the ordinary add confirmation expires", async ({ page }) => {
+test("Remove entry stays usable right after an add (which shows no notice)", async ({ page }) => {
   await openDiaryWithLunch(page);
   const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
   await addLunch.scrollIntoViewIfNeeded();
@@ -485,10 +484,7 @@ test("Remove entry stays usable after the ordinary add confirmation expires", as
   await page.getByRole("button", { name: /^Banana USDA/ }).tap();
   await page.getByLabel("Amount (g)").fill("60");
   await page.getByRole("button", { name: "Add to lunch" }).tap();
-  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
-  // The short add confirmation times out on its own; removal must not depend
-  // on it being on screen.
-  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0, { timeout: 9000 });
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
 
   await entryRow(page, 60).click();
   const remove = page.getByTestId("portion-remove-entry");
@@ -875,50 +871,6 @@ test("R9: the accessibility date label wraps between the day controls", async ({
     return text.left >= wrapper.left && text.right <= wrapper.right;
   });
   expect(fits).toBe(true);
-});
-
-/* Round 9 · the recovery notice must use its allocated space at the largest
- * text size in dark mode: the outcome and the exact entry wrap in full, the
- * action keeps its 44pt target, and neither overlaps the dock. */
-
-test("R9: AXL dark add confirmation wraps in full above the dock", async ({ page }) => {
-  await setAccessibilityExtraLarge(page);
-  await page.setViewportSize({ width: 402, height: 874 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await openDiaryWithLunch(page);
-  await openBananaPortion(page);
-
-  await page.getByLabel("Amount (g)").fill("60");
-  await page.getByRole("button", { name: "Add to breakfast" }).tap();
-  const confirmation = page.getByTestId("undo-confirmation");
-  await expect(confirmation).toBeVisible();
-  await page.waitForTimeout(350);
-
-  // The native AXL preflight elided this to "Added to …"; the whole outcome
-  // and the exact row now wrap inside the notice instead of being clipped.
-  const title = confirmation.locator(".undo-text");
-  await expect(title).toHaveText("Added to Breakfast");
-  const titleWidth = await title.evaluate((el) => ({
-    scroll: el.scrollWidth,
-    box: Math.ceil(el.getBoundingClientRect().width),
-  }));
-  expect(titleWidth.scroll).toBeLessThanOrEqual(titleWidth.box + 1);
-  expect(await title.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("clip");
-  await expect(confirmation).toContainText("Banana · 60 g");
-  const action = confirmation.getByRole("button", { name: "Undo last add" });
-  expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-
-  const box = (await confirmation.boundingBox())! as Box;
-  const dock = (await page.getByRole("navigation", { name: "Main" }).boundingBox())! as Box;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(402);
-  expect(box.y + box.height).toBeLessThanOrEqual(dock.y);
-
-  // Dismissing the notice leaves Today without any inline Last addition card.
-  await confirmation.getByRole("button", { name: "Dismiss confirmation" }).tap();
-  await expect(confirmation).toHaveCount(0);
-  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
-  await expect(page.getByText(/Last addition/)).toHaveCount(0);
 });
 
 /* ------------------------------------------------------------------ */

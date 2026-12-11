@@ -1914,7 +1914,6 @@ export function useLogRecipe() {
     dispatch({
       type: "saveEntries",
       entries,
-      successMessage: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
     });
     trackEvent("recipe_meal_logged", {
       meal_slot: item.recipe.meal,

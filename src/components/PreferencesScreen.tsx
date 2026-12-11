@@ -34,11 +34,8 @@ import { SlideStackView } from "./motion/SlideStackView";
 import { SFX_ENABLED_EVENT, cue, isSfxEnabled, setSfxEnabled } from "../lib/sfx";
 import {
   STREAKS_VISIBLE_KEY,
-  STREAK_POPUPS_KEY,
   STREAK_PREFS_EVENT,
-  isStreakPopupsEnabled,
   isStreaksVisible,
-  setStreakPopupsEnabled,
   setStreaksVisible,
 } from "../lib/streakPreferences";
 import { haptic } from "../lib/haptics";
@@ -487,17 +484,14 @@ function SoundEffectsRow() {
 /** Daily streak display & commitment pop-up switches. */
 function StreaksSettingsRows() {
   const [visible, setVisible] = useState(isStreaksVisible);
-  const [popups, setPopups] = useState(isStreakPopupsEnabled);
   const visibleDetailId = useId();
-  const popupsDetailId = useId();
 
   useEffect(() => {
     const sync = () => {
       setVisible(isStreaksVisible());
-      setPopups(isStreakPopupsEnabled());
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === STREAKS_VISIBLE_KEY || event.key === STREAK_POPUPS_KEY) {
+      if (event.key === null || event.key === STREAKS_VISIBLE_KEY) {
         sync();
       }
     };
@@ -516,50 +510,23 @@ function StreaksSettingsRows() {
     haptic("selection");
   };
 
-  const togglePopups = () => {
-    const next = !popups;
-    if (!setStreakPopupsEnabled(next)) return;
-    setPopups(next);
-    haptic("selection");
-  };
-
   return (
-    <>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={visible}
-        className="settings-row"
-        data-testid="streaks-visible-toggle"
-        aria-describedby={visibleDetailId}
-        onClick={toggleVisible}
-      >
-        <span className="settings-row-icon" data-icon="flame"><Icon name="flame" size={20} /></span>
-        <span className="settings-row-copy">
-          <strong>Daily streaks</strong>
-          <span id={visibleDetailId}>Show your streak in the header.</span>
-        </span>
-        <span className="settings-row-state" data-on={visible ? "true" : undefined} aria-hidden="true">{visible ? "On" : "Off"}</span>
-      </button>
-      {visible ? (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={popups}
-          className="settings-row settings-row--child"
-          data-testid="streak-popups-toggle"
-          aria-describedby={popupsDetailId}
-          onClick={togglePopups}
-        >
-          <span className="settings-row-icon" data-icon="flame"><Icon name="flame" size={20} /></span>
-          <span className="settings-row-copy">
-            <strong>Streak pop-ups</strong>
-            <span id={popupsDetailId}>A reminder on your first meal each day.</span>
-          </span>
-          <span className="settings-row-state" data-on={popups ? "true" : undefined} aria-hidden="true">{popups ? "On" : "Off"}</span>
-        </button>
-      ) : null}
-    </>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={visible}
+      className="settings-row"
+      data-testid="streaks-visible-toggle"
+      aria-describedby={visibleDetailId}
+      onClick={toggleVisible}
+    >
+      <span className="settings-row-icon" data-icon="flame"><Icon name="flame" size={20} /></span>
+      <span className="settings-row-copy">
+        <strong>Daily streaks</strong>
+        <span id={visibleDetailId}>Show your streak in the header.</span>
+      </span>
+      <span className="settings-row-state" data-on={visible ? "true" : undefined} aria-hidden="true">{visible ? "On" : "Off"}</span>
+    </button>
   );
 }
 

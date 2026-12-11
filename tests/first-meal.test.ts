@@ -643,10 +643,10 @@ describe("firstMealSync reducer mirror", () => {
       meal: "breakfast",
       addedAt: 1,
     };
-    // saveEntry still persists (withSave) and reports lastLog as before.
     const saved = reducer(state, { type: "saveEntry", entry });
     expect(saved.diary).toHaveLength(1);
-    expect(saved.lastLog).toEqual({ ids: ["e-single"], label: "Added to Breakfast" });
+    expect(saved.logReward?.entryIds).toEqual(["e-single"]);
+    expect(saved.toast).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).diary).toHaveLength(1);
     // saveEntries still works identically.
     const batch = reducer(saved, {
@@ -657,10 +657,8 @@ describe("firstMealSync reducer mirror", () => {
       ],
     });
     expect(batch.diary.map((e) => e.id)).toEqual(["e-single", "e-b1", "e-b2"]);
-    expect(batch.lastLog!.ids).toEqual(["e-b1", "e-b2"]);
-    // undoLastLog still removes exactly the last batch.
-    const undone = reducer(batch, { type: "undoLastLog" });
-    expect(undone.diary.map((e) => e.id)).toEqual(["e-single"]);
+    expect(batch.logReward?.entryIds).toEqual(["e-b1", "e-b2"]);
+    expect(batch.toast).toBeNull();
   });
 
   it("an ordinary reducer save carries a live draft forward (durable onboard step)", () => {

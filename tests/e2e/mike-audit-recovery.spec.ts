@@ -25,8 +25,7 @@ async function clearStorage(page: Page) {
 }
 
 async function seed(page: Page, payload: Record<string, unknown>) {
-  const today = await dateKey(page, 0);
-  await page.evaluate(([p, key]) => {
+  await page.evaluate((p) => {
     window.localStorage.setItem(
       "bloom:v1",
       JSON.stringify({
@@ -39,11 +38,7 @@ async function seed(page: Page, payload: Record<string, unknown>) {
         ...p,
       }),
     );
-    // The Streak commitment sheet opens once per day on the first save that grows the
-    // streak, and it covers the Diary. Mark today as already committed: that sheet is
-    // not part of these flows.
-    window.localStorage.setItem("mike:streak-committed-date:v1", key);
-  }, [payload, today] as const);
+  }, payload);
   await page.reload();
 }
 
@@ -887,58 +882,24 @@ async function addBanana60(page: Page) {
   await page.getByRole("button", { name: "Add to breakfast" }).click();
 }
 
-test("R9: an add names the exact row, and Dismiss clears without leaving an inline card on Today", async ({ page }) => {
+test("R9: an add shows no notice, no Undo and no inline card on Today", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await addBanana60(page);
-  const confirmation = page.getByTestId("undo-confirmation");
-  await expect(confirmation).toBeVisible();
-  await expect(confirmation).toContainText("Added to Breakfast");
-  await expect(confirmation).toContainText("Banana · 60 g");
-  await expect(confirmation.getByRole("button", { name: "Undo last add" })).toBeVisible();
-  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
-
-  // Dismissing hides the notice and keeps the food; no inline recovery card stays on Today.
-  await clickTopmost(confirmation.getByRole("button", { name: "Dismiss confirmation" }));
-  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
   await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(0);
+  await expect(page.locator(".toast")).toHaveCount(0);
 
   const before = (await stored(page)).diary;
   expect(before).toHaveLength(1);
   expect(before[0].grams).toBe(60);
 
-  // Cold relaunch never recreates the transient recovery.
+  // A reload never recreates one.
   await page.reload();
   await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
   await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
-});
-
-test("R9: after the brief notice times out nothing stays on Today until a newer log", async ({ page }) => {
-  await clearStorage(page);
-  await seed(page, { firstMeal: finishedFirstMeal() });
-
-  await addBanana60(page);
-  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
-  // The notice intentionally pauses while hovered; park the pointer away so
-  // its own short timer can elapse.
-  await page.mouse.move(5, 5);
-  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0, { timeout: 9000 });
-  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(0);
-
-  // A newer, unrelated log shows one confirmation for the new event.
-  await clickTopmost(page.getByRole("button", { name: "Add food to Lunch" }));
-  await page.getByLabel("Search foods").fill("oats");
-  await page.getByText("Rolled oats, dry", { exact: true }).first().click();
-  await page.getByLabel("Amount (g)").fill("40");
-  await page.getByRole("button", { name: "Add to lunch" }).click();
-  await expect(page.getByTestId("inline-last-addition")).toHaveCount(0);
-  const confirmation = page.getByTestId("undo-confirmation");
-  await expect(confirmation).toBeVisible();
-  await expect(confirmation).toContainText("Rolled oats, dry · 40 g");
-  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(1);
 });
 
 test("R9: a single-row removal never times out and keeps an exact Restore entry", async ({ page }) => {

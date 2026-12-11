@@ -2228,23 +2228,6 @@ html.kb-open .toast.toast-removal {
 
 /* ---------- v6: dominant sticky action + undo (thumb zone) ---------- */
 
-/* The stack floats 16px above the dock (dock 72px + 14px inset + 16px gap),
-   inside the lower thumb zone. It never covers a dock target or the home
-   indicator, and it is a single layer for the whole shell. */
-.sticky-actions {
-  position: absolute;
-  left: 0;
-  right: 0;
-  /* The dock is 70px tall and sits 14px above the safe-area bottom, so the
-     action stack floats 16px above it. */
-  bottom: calc(100px + var(--safe-bottom));
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 var(--space-5);
-}
-
 .sticky-action-main {
   width: 100%;
   max-width: 350px;
@@ -2299,48 +2282,6 @@ html.kb-open .toast.toast-removal {
 .sticky-action-error {
   color: var(--color-accent);
   font-weight: 600;
-}
-
-/* Undo after a durable save: accessible, persistent, above the thumb button.
-   It removes only the ids that the add created. */
-.undo-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 100%;
-  max-width: 350px;
-  min-height: 44px;
-  margin: 0 auto;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-16);
-  background: var(--mike-selection);
-  color: var(--mike-selection-ink);
-}
-
-.undo-text {
-  margin: 0;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 500;
-  color: var(--mike-selection-ink);
-}
-
-.undo-action {
-  flex: none;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 var(--space-1);
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 600;
-  color: var(--mike-selection-ink);
-  text-decoration: underline;
-  text-underline-position: from-font;
-  cursor: pointer;
 }
 
 /* A toast has to clear the whole stack when one is on screen. */
@@ -2743,14 +2684,9 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   touch-action: none;
 }
 
-.phone-bottom .bottom-nav.ms-dock,
-.phone-bottom .sticky-actions {
+.phone-bottom .bottom-nav.ms-dock {
   position: relative;
   inset: auto;
-}
-
-.phone-bottom .sticky-actions {
-  padding-inline: var(--space-5);
 }
 
 .mike-refresh-surface .scroll-viewport { scroll-padding-block: 8px; }
@@ -5728,89 +5664,6 @@ html[data-mike-large-text] .lf-cta-secondary {
  *  The grid is filled COLUMN by column — label, amount, track — so the
  *  three tracks always sit on one line, whatever an amount reads. */
 
-/* ---------- the saved-feedback row ---------- */
-
-/* The confirmation is its own notice above the thumb action: what was
-   added, the exact changed entry, an Undo for exactly that save, and a
-   dismiss button of its own. The copy OWNS its space and wraps; it is never
-   elided to "Added to …" to make room for the actions. */
-.undo-row.mike-confirm {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 2px 10px;
-  max-width: 350px;
-  padding: 10px 8px 10px 16px;
-  background: var(--mike-surface);
-  color: var(--mike-text);
-  box-shadow: 0 6px 18px rgba(1, 33, 78, 0.1);
-}
-
-.mike-confirm-copy {
-  display: flex;
-  flex: 1 1 170px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
-}
-
-.undo-row.mike-confirm .undo-text {
-  margin: 0;
-  max-width: 100%;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-  color: var(--mike-text);
-}
-
-.mike-confirm-detail {
-  margin: 0;
-  max-width: 100%;
-  color: var(--mike-text-2);
-  font-size: 13px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-.undo-row.mike-confirm .undo-action {
-  min-height: 44px;
-  padding: 0;
-  text-align: left;
-  color: var(--mike-focus);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.undo-row.mike-confirm .undo-action:focus-visible {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-}
-
-.undo-dismiss {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 18px;
-  color: var(--mike-text-2);
-  cursor: pointer;
-}
-
-.undo-dismiss:focus-visible {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-}
-
 .mike-confirm-dialog {
   box-sizing: border-box;
   width: min(340px, calc(100% - 32px));
@@ -5825,14 +5678,6 @@ html[data-mike-large-text] .lf-cta-secondary {
 .mike-confirm-dialog h2 { margin: 0; font: 400 30px/1.05 var(--mike-display); }
 .mike-confirm-dialog p { margin: 12px 0 18px; }
 .mike-confirm-dialog-actions { display: grid; gap: 8px; }
-
-/* ---------- reduced motion ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  .undo-dismiss {
-    transition: none !important;
-  }
-}
 
 /* §8 mike-streaks ================================================== */
 
@@ -16375,29 +16220,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   font-size: 15px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-/* ---- WS 4: Daily streak opt-out switches & modal opt-out link ------------ */
-.mike-more-list-card .settings-row.settings-row--child,
-.settings-row--child {
-  padding-left: 12px;
-}
-
-.mike-streak-commit-optout {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--mike-ink-2);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 /* ---- WS 6: Meal ••• menu, CopyMealSheet, CustomMealSheet, Quick tag ------ */

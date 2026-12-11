@@ -99,23 +99,22 @@ describe("delete / Undo regressions", () => {
     await unmount();
   });
 
-  it("removing a Mike-notes food leaves an unrelated lastLog card alone", () => {
+  it("undoing a Mike-notes log only withdraws a reward for its own rows", () => {
     const base: AppState = {
       ...initialAppState(),
       diary: [row("x", "lunch", 1), row("y", "lunch", 2)],
-      lastLog: { ids: ["x"], label: "Added to Lunch" },
+      logReward: { id: "log-x", kind: "regular", entryIds: ["x"] },
     };
     const removeY = (s: AppState) =>
       reducer(reducer(s, { type: "toast", toast: { kind: "info", message: "", undoIds: ["y"] } }), { type: "undoToast" });
     const kept = removeY(base);
     expect(ids(kept.diary)).toEqual(["x"]);
-    expect(kept.lastLog).toEqual(base.lastLog);
-    // Removing the row the card refers to still clears it.
+    expect(kept.logReward).toEqual(base.logReward);
     const cleared = reducer(
       reducer(base, { type: "toast", toast: { kind: "info", message: "", undoIds: ["x"] } }),
       { type: "undoToast" },
     );
-    expect(cleared.lastLog).toBeNull();
+    expect(cleared.logReward).toBeNull();
   });
 
   it("two quick deletes keep ONE Undo that restores both rows", async () => {

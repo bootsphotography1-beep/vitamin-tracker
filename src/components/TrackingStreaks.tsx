@@ -1,15 +1,12 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
+import { useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
 import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
 import {
   STREAKS_VISIBLE_KEY,
-  STREAK_POPUPS_KEY,
   STREAK_PREFS_EVENT,
-  isStreakPopupsEnabled,
   isStreaksVisible,
-  setStreakPopupsEnabled,
 } from "../lib/streakPreferences";
 import { StreakCommitmentModal } from "./StreakCommitmentModal";
 import { Icon } from "./ui/Icon";
@@ -19,46 +16,6 @@ const PULSE_MS = 260;
 /** How long the rising reward pill stays on screen. */
 const REWARD_PILL_MS = 1500;
 const seenRewards = new WeakSet<LogReward>();
-
-const AUTO_COMMIT_KEY = "mike:streak-committed-date:v1";
-let memoryCommittedDate: string | null = null;
-
-function readCommittedDate(): string | null {
-  try {
-    const v = localStorage.getItem(AUTO_COMMIT_KEY);
-    if (v !== null) return v;
-  } catch {
-    // fall through
-  }
-  try {
-    const v = sessionStorage.getItem(AUTO_COMMIT_KEY);
-    if (v !== null) return v;
-  } catch {
-    // fall through
-  }
-  return memoryCommittedDate;
-}
-
-function writeCommittedDate(value: string): void {
-  let ok = false;
-  try {
-    localStorage.setItem(AUTO_COMMIT_KEY, value);
-    ok = true;
-  } catch {
-    // fall through
-  }
-  if (!ok) {
-    try {
-      sessionStorage.setItem(AUTO_COMMIT_KEY, value);
-      ok = true;
-    } catch {
-      // fall through
-    }
-  }
-  // Robust memory fallback even when a storage getter succeeds but a setter
-  // throws: keep the in-memory copy in sync on every write.
-  memoryCommittedDate = value;
-}
 
 /** The local zone signature: it changes when the device moves to another
  *  zone or crosses a DST boundary. */
@@ -79,26 +36,17 @@ function zoneSignature(): string {
  *  injected into the algorithm, so the numbers follow the device's local
  *  calendar, and the counters always describe TODAY even when an older
  *  diary day is being browsed. */
-export function TrackingStreaks({
-  compact = false,
-  suppressAutomaticPopup = false,
-}: {
-  compact?: boolean;
-  /** Desktop Add food is modal; keep its focus return uninterrupted after a log. */
-  suppressAutomaticPopup?: boolean;
-} = {}) {
-  const { state, dispatch } = useAppState();
+export function TrackingStreaks({ compact = false }: { compact?: boolean } = {}) {
+  const { state } = useAppState();
   const preview = useContext(RoutePreviewContext);
   const [streaksVisible, setStreaksVisibleState] = useState(isStreaksVisible);
-  const [popupsEnabled, setPopupsEnabledState] = useState(isStreakPopupsEnabled);
 
   useEffect(() => {
     const sync = () => {
       setStreaksVisibleState(isStreaksVisible());
-      setPopupsEnabledState(isStreakPopupsEnabled());
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === STREAKS_VISIBLE_KEY || event.key === STREAK_POPUPS_KEY) sync();
+      if (event.key === null || event.key === STREAKS_VISIBLE_KEY) sync();
     };
     window.addEventListener(STREAK_PREFS_EVENT, sync);
     window.addEventListener("storage", onStorage);
@@ -125,7 +73,7 @@ export function TrackingStreaks({
     if (!reward) return null;
     const savedAt = entries.find((entry) => entry.id === reward.entryIds[0])?.addedAt;
     const isFresh = reward.kind === "regular" && savedAt !== undefined
-      && Date.now() - savedAt < 1000 && rewardMatches(reward, state.lastLog?.ids ?? []);
+      && Date.now() - savedAt < 1000;
     return isFresh ? null : reward;
   });
   const restoreFocusRef = useRef(false);
@@ -213,28 +161,8 @@ export function TrackingStreaks({
       // place as the counter pulse, so a reopened diary or an old log can
       // never raise it.
       setRewardPill({ id: reward.id, ...changed });
-      // Auto-open the Streak Commitment sheet at most once per local day,
-      // only when a fresh real save grew the day streak and we are not in a
-      // route preview.
-      if (changed.days && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
-        const today = todayKey();
-        if (readCommittedDate() !== today) {
-          writeCommittedDate(today);
-          setCommitOpen(true);
-        }
-      }
     }
-  }, [preview, reward, initialReward, entries, streaksVisible, popupsEnabled]);
-
-  const disablePopups = useCallback(() => {
-    setStreakPopupsEnabled(false);
-    setPopupsEnabledState(false);
-    setCommitOpen(false);
-    dispatch({
-      type: "toast",
-      toast: { kind: "info", message: "Streak pop-ups off. Turn them back on in Settings." },
-    });
-  }, [dispatch]);
+  }, [preview, reward, initialReward, entries]);
 
   useEffect(() => {
     if (!pulse) return;
@@ -335,7 +263,6 @@ export function TrackingStreaks({
           meals={streaks.meals}
           strip={weekStrip}
           onClose={() => setCommitOpen(false)}
-          onDisablePopups={disablePopups}
         />
       </>
     );
@@ -463,7 +390,6 @@ export function TrackingStreaks({
         meals={streaks.meals}
         strip={weekStrip}
         onClose={() => setCommitOpen(false)}
-        onDisablePopups={disablePopups}
       />
     </section>
   );

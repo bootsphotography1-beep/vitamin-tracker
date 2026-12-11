@@ -852,7 +852,6 @@ describe("pendingLogMotion in the reducer", () => {
 
   const cleared: Array<[string, (state: AppState) => AppState]> = [
     ["setDate", (s) => reducer(s, { type: "setDate", date: "2026-12-02" })],
-    ["undoLastLog", (s) => reducer(s, { type: "undoLastLog" })],
     ["removeEntry", (s) => reducer(s, { type: "removeEntry", entryId: "e-1" })],
     ["loadDemo", (s) => reducer(s, { type: "loadDemo", entries: [entry("demo-1", OATS, 40)] })],
     ["clearDemo", (s) => reducer(s, { type: "clearDemo" })],
@@ -1156,7 +1155,7 @@ describe("App: a new log lands on the top of Today", () => {
     }
   }
 
-  it("scrolls Today to the top, holds the save confirmation back, shows the card, then lets go", async () => {
+  it("scrolls Today to the top, shows the card, then lets go", async () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -1235,7 +1234,7 @@ describe("log-ring-motion.css", () => {
     expect(css).toMatch(/@keyframes log-row-landed[\s\S]*0 0 0 2px[\s\S]*0 0 0 5px/);
   });
 
-  it("holds the save confirmation back while the card is on screen", () => {
-    expect(css).toMatch(/\.phone-shell\[data-log-motion="true"\] \.phone-bottom \.sticky-actions\s*{[^}]*opacity:\s*0/);
+  it("has no save confirmation notice to hold back: the row highlight is the confirmation", () => {
+    expect(css).not.toMatch(/sticky-actions/);
   });
 });

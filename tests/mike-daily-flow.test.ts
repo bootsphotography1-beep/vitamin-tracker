@@ -3,17 +3,14 @@ import { NUTRIENT_MAP, type NutrientId } from "../src/data/nutrients";
 import type { NutrientTotal } from "../src/lib/nutrition";
 import type { NutritionProfile } from "../src/lib/nutrientReference";
 import type { FirstMealReceipt } from "../src/lib/firstMeal";
-import type { LastLog, LogReward } from "../src/state/AppStateContext";
 import {
   buildDiaryNutrientPreview,
   diaryMacroSegment,
   DIARY_PREVIEW_NUTRIENTS,
 } from "../src/components/diaryNutrientPreviewModel";
 import { RING_RADIUS, ringSectors } from "../src/components/macroRingLayout";
-import type { Food } from "../src/data/foodTypes";
-import { canUndoReceipt, resolveSaveEvent, savedRowsDetail } from "../src/components/saveConfirmationModel";
+import { canUndoReceipt } from "../src/lib/firstMeal";
 import { removeFirstMealLabel } from "../src/components/firstmeal/firstMealFormat";
-import type { DiaryEntry } from "../src/lib/storage";
 
 /* The daily flow (docs/design/mike-daily-flow/README.md · "Diary,
  * confirmation, and charts").
@@ -24,8 +21,7 @@ import type { DiaryEntry } from "../src/lib/storage";
  *   - an amount no food reported is a dash over a neutral track, never a
  *     zero and never a borrowed number;
  *   - the ring's sectors are contiguous and retain their original order;
- *   - a confirmation belongs to ONE save event, names exactly that save's
- *     rows, and never survives a relaunch. */
+ *   - saving a food shows no notice; the first-meal Undo stays durable. */
 
 function total(id: NutrientId, sum: number | null, complete = true): NutrientTotal {
   return { id, label: NUTRIENT_MAP[id].label, unit: NUTRIENT_MAP[id].unit, sum, complete };
@@ -136,10 +132,7 @@ describe("the macro ring", () => {
   });
 });
 
-describe("the save confirmation", () => {
-  const reward: LogReward = { id: "lr-a", kind: "regular", entryIds: ["a"] };
-  const log: LastLog = { ids: ["a"], label: "Added to Breakfast" };
-
+describe("the first-meal Undo", () => {
   const receipt: FirstMealReceipt = {
     draftId: "d1",
     date: "2026-11-19",
@@ -152,58 +145,13 @@ describe("the save confirmation", () => {
     undoneAt: null,
   };
 
-  it("offers nothing when no save happened in this session", () => {
-    expect(resolveSaveEvent(null, null, null)).toBeNull();
-    expect(resolveSaveEvent(null, null, receipt)).toBeNull();
-  });
-
-  it("confirms a fresh save and names exactly its rows", () => {
-    const event = resolveSaveEvent(reward, log, null);
-    expect(event).not.toBeNull();
-    expect(event!.label).toBe("Added to Breakfast");
-    expect(event!.undoLabel).toBe("Undo last add");
-    expect(event!.ids).toEqual(["a"]);
-    expect("inlineLabel" in event!).toBe(false);
-  });
-
-  it("names the exact saved row and the Diary's scoped removal", () => {
-    const row = {
-      id: "a", date: "2026-11-21", meal: "lunch", foodId: "usda-173944",
-      name: "Banana", grams: 60, addedAt: 1,
-    } as DiaryEntry;
-    expect(savedRowsDetail([row])).toBe("Banana · 60 g");
-    expect(savedRowsDetail([row, { ...row, id: "b" }])).toBe("2 foods");
-    expect(savedRowsDetail([])).toBe("");
-    // With a food resolver the detail carries the calories for the grams entered.
-    const banana = { id: "usda-173944", per100g: { energy: 89 } } as unknown as Food;
-    const getFood = (id: string) => (id === "usda-173944" ? banana : undefined);
-    expect(savedRowsDetail([row], getFood)).toBe("Banana · 60 g · 53 kcal");
-    expect(savedRowsDetail([row, { ...row, id: "b", grams: 100 }], getFood)).toBe("2 foods · 142 kcal");
-    // A food with no known energy keeps the grams-only line rather than showing 0 kcal.
-    expect(savedRowsDetail([{ ...row, foodId: "gone" }], getFood)).toBe("Banana · 60 g");
+  it("names the Diary's scoped removal", () => {
     expect(removeFirstMealLabel("Lunch")).toBe("Remove first lunch");
     expect(removeFirstMealLabel(null)).toBe("Remove first logged meal");
   });
 
-  it("offers nothing when the signal and the log describe different rows", () => {
-    // An edit of an existing row raises the log but is not a new save.
-    expect(resolveSaveEvent(reward, { ids: ["z"], label: "Added to Breakfast" }, null)).toBeNull();
-  });
-
-  it("confirms a first-meal save with the real meal", () => {
-    const event = resolveSaveEvent(
-      { id: "lr-a-b", kind: "first-meal", entryIds: ["a", "b"] },
-      null,
-      receipt,
-    );
-    expect(event!.label).toBe("Added to Lunch");
-    expect(event!.undoLabel).toBe("Undo meal · Lunch");
-    expect(event!.ids).toEqual(["a", "b"]);
-  });
-
-  it("never confirms an undone meal", () => {
+  it("never offers Undo for an undone meal", () => {
     const undone = { ...receipt, undone: true };
-    expect(resolveSaveEvent({ id: "lr-a-b", kind: "first-meal", entryIds: ["a", "b"] }, null, undone)).toBeNull();
     expect(canUndoReceipt(undone, receipt.date, ["a", "b"])).toBe(false);
   });
 

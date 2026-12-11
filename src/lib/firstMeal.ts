@@ -146,6 +146,19 @@ export interface FirstMealReceipt {
   undoneAt: number | null;
 }
 
+/** True when a receipt can still be undone: it was never undone, it belongs
+ *  to the selected day, and at least one of its rows is still in the diary. */
+export function canUndoReceipt(
+  receipt: FirstMealReceipt | null,
+  selectedDate: string,
+  diaryIds: string[],
+): boolean {
+  if (!receipt || receipt.undone) return false;
+  if (receipt.date !== selectedDate) return false;
+  if (receipt.entryIds.length === 0) return false;
+  return receipt.entryIds.some((id) => diaryIds.includes(id));
+}
+
 export interface FirstMealState {
   onboarding: FirstMealOnboarding;
   draft: FirstMealDraft | null;

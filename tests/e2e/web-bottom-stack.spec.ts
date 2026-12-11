@@ -1,10 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test";
 
-/* Web bottom stack (integration, 2026-12-04): the floating save confirmation (".desktop-save-toast") and the stopped-sync
- * notice (".sync-stalled-notice") share one stack 24 px from the bottom. The notice sits lowest; the confirmation floats 12 px
- * above it, so the two never overlap. Mocked Supabase (page.route only); the page clock is faked so the retry waits take no
- * real time. Evidence: test-results/web-bottom-stack/*.png */
+/* The stopped-sync notice stays 24 px from the bottom during a diary add. Mocked Supabase
+ * and a fake clock avoid waiting for real retries. Evidence: test-results/web-bottom-stack/*.png */
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.setTimeout(120_000);
@@ -74,26 +72,20 @@ for (const [width, height] of [[1440, 900], [768, 1024]] as const) {
     await expect(notice).toHaveCount(1);
     await expect(notice).toContainText(STALLED);
 
-    // Log a food: the confirmation appears while the notice is still up.
+    // Log a food: no save notice appears, and the stalled notice stays up on its own.
     await page.getByTestId("today-meals").getByRole("button", { name: "Add food to Breakfast" }).click();
     const dialog = page.getByRole("dialog", { name: "Add food" });
     await dialog.getByRole("searchbox", { name: "Search foods" }).fill("banana");
     await dialog.locator("[data-result-row]").first().click();
     await dialog.locator(".portion-commit-lane button").click();
     await expect(dialog).toBeHidden();
-    const toast = page.getByTestId("undo-confirmation");
-    await expect(toast).toBeVisible();
+    await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
     await expect(notice).toBeVisible();
 
-    await page.waitForTimeout(900); // the confirmation's entrance has settled
+    await page.waitForTimeout(900);
     const n = (await notice.boundingBox())!;
-    const t = (await toast.boundingBox())!;
     expect(Math.round(height - (n.y + n.height)), "notice sits 24 px from the bottom").toBe(24);
-    expect(Math.round(n.y - (t.y + t.height)), "12 px gap between the confirmation and the notice").toBe(12);
-    expect(t.y + t.height).toBeLessThanOrEqual(n.y);
-    // One shared stack holds both.
     await expect(page.locator("#bottom-stack").getByTestId("sync-stalled-notice")).toHaveCount(1);
-    await expect(page.locator("#bottom-stack").getByTestId("undo-confirmation")).toHaveCount(1);
     await page.screenshot({ path: `${OUT}/bottom-stack-${width}-light.png` });
   });
 }

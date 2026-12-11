@@ -16,7 +16,6 @@ import { PortionScreen } from "../src/components/PortionScreen";
 import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { Toast } from "../src/components/Toast";
-import { UndoRow } from "../src/components/StickyActions";
 import { clockLabel, dayName, whenLabel, whenTimestamp, type LogWhen } from "../src/lib/logWhen";
 import { addDays, todayKey } from "../src/lib/dates";
 import { AppStateProvider, initialAppState, reducer, useAppState } from "../src/state/AppStateContext";
@@ -275,7 +274,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(host.textContent).not.toMatch(/Logged to|Saved to My foods/);
   });
 
-  it("carries Quick Log meal and time through Quick Add -> Save -> My foods -> Log with diary confirmation and no Logged-to toast", () => {
+  it("carries Quick Log meal and time through Quick Add -> Save -> My foods -> Log with no Added to notice and no Logged-to toast", () => {
     function Harness() {
       const { state, dispatch } = useAppState();
       return <>
@@ -288,7 +287,6 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
           : state.portion ? <PortionScreen />
           : state.search.open ? <SearchScreen />
           : state.quickLog.open ? <QuickLogScreen /> : null}
-        <UndoRow />
         <Toast />
       </>;
     }
@@ -311,8 +309,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(new Date(logged.addedAt).getHours()).toBe(19);
     expect(new Date(logged.addedAt).getMinutes()).toBe(15);
     expect(host.querySelector('.toast')).toBeNull();
-    expect(host.textContent).toContain("Added to Dinner");
-    expect(host.textContent).not.toMatch(/Logged to|Saved to My foods/);
+    expect(host.textContent).not.toMatch(/Added to Dinner|Logged to|Saved to My foods/);
   });
 
   it("uses the same diary confirmation for a new quick macro food", () => {
@@ -380,7 +377,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("false");
   });
 
-  it("does not leave a Last addition card at the bottom of Today after logging or dismissing", () => {
+  it("shows no Added to notice, Last addition card or Undo at the bottom of Today after logging", () => {
     function Harness() {
       const { dispatch } = useAppState();
       return createElement(
@@ -394,19 +391,15 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
           }),
         }, "log"),
         createElement(DiaryScreen),
-        createElement(UndoRow),
       );
     }
     const host = mount(createElement(AppStateProvider, null, createElement(Harness)));
     click(host.querySelector('[data-testid="log-banana"]'));
-    expect(host.querySelector('[data-testid="undo-confirmation"]')?.textContent).toContain("Added to Breakfast");
-    expect(host.querySelector('[data-testid="inline-last-addition"]')).toBeNull();
-    expect(host.textContent).not.toContain("Last addition");
-
-    click(host.querySelector('button[aria-label="Dismiss confirmation"]'));
     expect(host.querySelector('[data-testid="undo-confirmation"]')).toBeNull();
     expect(host.querySelector('[data-testid="inline-last-addition"]')).toBeNull();
+    expect(host.textContent).not.toContain("Added to Breakfast");
     expect(host.textContent).not.toContain("Last addition");
     expect(host.textContent).not.toContain("Undo last add");
+    expect(host.querySelector('button[aria-label="Dismiss confirmation"]')).toBeNull();
   });
 });

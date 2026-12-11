@@ -426,7 +426,7 @@ test("relaunch opens Diary without repeating the celebration", async ({ page }) 
   await page.screenshot({ path: `${VER}/04-reopened-diary.png`, fullPage: true });
 });
 
-test("a durable Quick Log save shows one confirmation near Undo, and Undo takes it back", async ({ page }) => {
+test("a durable Quick Log save shows no confirmation notice and keeps the rows", async ({ page }) => {
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
@@ -435,18 +435,12 @@ test("a durable Quick Log save shows one confirmation near Undo, and Undo takes 
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
   await page.getByTestId("quick-log-commit").last().click();
 
-  // The compact confirmation appears near Undo.
-  const confirmation = page.getByTestId("undo-confirmation");
-  await expect(confirmation).toBeVisible();
-  await expect(confirmation).toContainText("Added to");
-  await expect(confirmation.getByRole("button", { name: "Undo last add" })).toBeVisible();
-  await page.screenshot({ path: `${VER}/05-confirmation.png`, fullPage: true });
-
-  // Undo removes exactly the rows the save created.
-  await confirmation.getByRole("button", { name: "Undo last add" }).click();
-  await expect(confirmation).toHaveCount(0);
+  // No notice and no Undo: the row highlight and the ring motion are the confirmation.
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo last add" })).toHaveCount(0);
+  await expect(page.locator(".toast")).toHaveCount(0);
   const diary = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
-  expect(diary).toBe(1);
+  expect(diary).toBe(2);
 });
 
 // Once a food is picked, the Quick Log sheet shows exactly one commit control (the sheet footer).
@@ -598,22 +592,22 @@ test.fail("320 px welcome stage keeps a 280 px width", async ({ page }) => {
   expect(Math.round(box.width)).toBe(280);
 });
 
-test("a second save is a second event: the confirmation replays and the reward is new", async ({ page }) => {
+test("a second save is a second event: the reward is new and no notice shows", async ({ page }) => {
   await clearStorage(page);
   await seedOneEntry(page);
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await page.getByTestId("ql-pick").first().click();
   await expect(page.getByTestId("quick-log-commit").last()).toBeVisible();
   await page.getByTestId("quick-log-commit").last().click();
-  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
   const first = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
   expect(first).toBe(2);
 
-  // Save again: the confirmation enters again for the new rows.
+  // Save again.
   await page.getByRole("button", { name: "Add food", exact: true }).click();
   await page.getByTestId("ql-pick").first().click();
   await page.getByTestId("quick-log-commit").last().click();
-  await expect(page.getByTestId("undo-confirmation")).toBeVisible();
+  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
   const entries = await page.evaluate(() => JSON.parse(window.localStorage.getItem("bloom:v1")!).diary.length);
   expect(entries).toBe(3);
 });

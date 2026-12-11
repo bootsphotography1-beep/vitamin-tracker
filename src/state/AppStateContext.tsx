@@ -81,13 +81,6 @@ export interface QuickLogState {
   time?: string;
 }
 
-/** The most recent successful add, for the sticky Undo above the thumb
- *  button. The ids are the exact rows that were created. */
-export interface LastLog {
-  ids: string[];
-  label: string;
-}
-
 /** The transient save signal (the shared contract in
  *  docs/design/mike-motion/subagent-prompts.md).
  *
@@ -172,7 +165,6 @@ export interface AppState {
     values: Record<string, string>;
   } | null;
   quickLog: QuickLogState;
-  lastLog: LastLog | null;
   /** The transient save signal. Null until a confirmed new save, and cleared
    *  by Undo or by an action that invalidates the saved rows. */
   logReward: LogReward | null;
@@ -181,7 +173,6 @@ export interface AppState {
   pendingLogMotion: PendingLogMotion | null;
   /** Where the diary lands after a log: the new rows to scroll to and highlight. Consumed by Today. */
   logLanding: LogLanding | null;
-  dismissedConfirmationId: string | null;
   /** Ids of rows put back by an EXPLICIT restore (Undo of a removal). Transient
    *  and never persisted: Today reads it on mount so a restored row appears
    *  with no new-log event and no celebration. Cleared when the diary, date,
@@ -267,12 +258,10 @@ export const initialAppState = (): AppState => {
     customOpen: false,
     customDraft: null,
     quickLog: { open: false, tab: "recent", date: today, meal: mealMoment(mikeNow()).slot, mealExplicit: false, selection: NO_SELECTION },
-    lastLog: null,
     // Transient: a reward never survives a reload.
     logReward: null,
     pendingLogMotion: null,
     logLanding: null,
-    dismissedConfirmationId: null,
     toast: null,
     tabNotice: null,
     diskRev: loaded.stamp,
@@ -313,7 +302,7 @@ export type Action =
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
   | { type: "moveEntry"; entryId: string; date: string; from: MealSlot; meal: MealSlot }
-  | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string; /** The person logged this from a log screen: return to Today and land on the new rows. */ land?: boolean }
+  | { type: "saveEntries"; entries: DiaryEntry[]; /** The person logged this from a log screen: return to Today and land on the new rows. */ land?: boolean }
   | { type: "removeEntry"; entryId: string }
   | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
   | { type: "dayCompletionFailed"; date: string; message: string }
@@ -321,8 +310,6 @@ export type Action =
   /** Pure mirror of a durable single-row restore the hook already wrote. */
   | { type: "restoredEntry"; entry: DiaryEntry; completedDays?: string[] }
   | { type: "undoToast" }
-  | { type: "undoLastLog"; eventId?: string }
-  | { type: "dismissSaveConfirmation"; id: string }
   /** The log-to-ring motion ended (or a tap finished it). With an `id`, only
    *  that motion is dismissed, so a late dismissal never cancels a newer log. */
   | { type: "dismissLogMotion"; id?: string }
@@ -940,9 +927,6 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "saveEntry": {
       const existing = state.diary.filter((e) => e.id !== action.entry.id);
       const diary = sortedDiary([...existing, action.entry]);
-      // An edit of a row that is already logged is not a new save. The
-      // confirmation still belongs to the save that CREATED the row; its copy
-      // reads the live row, so an edited weight is never stale copy.
       const created = createdEntryIds(state, [action.entry]);
       stampCreated(created, []);
       // Clear ONLY the draft this add completes, in the SAME durable write
@@ -979,9 +963,6 @@ function reduceCore(state: AppState, action: Action): AppState {
         activeFoodLogDraftId:
           action.draftId && state.activeFoodLogDraftId === action.draftId ? null : state.activeFoodLogDraftId,
         foodLogDraftError: null,
-        lastLog: created.length > 0
-          ? { ids: created, label: `Added to ${labelMeal(action.entry.meal)}` }
-          : state.lastLog,
         // The save signal is raised by the same write that records the row.
         // A failed write never reaches this point: `withSave` returns the
         // error and `failedWrite` restores the previous state, so a rejected
@@ -989,12 +970,6 @@ function reduceCore(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
-        // A new save is a new event: the brief notice may play again even if
-        // the previous one was dismissed or timed out.
-        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
-        // The persistent Undo row above the thumb button is the success
-        // feedback. An edit of a logged row shows no toast either: the row and
-        // the totals changing are the confirmation ("Changes saved." is gone).
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -1023,7 +998,6 @@ function reduceCore(state: AppState, action: Action): AppState {
       if (action.entries.length === 0) return state;
       const ids = action.entries.map((e) => e.id);
       const diary = sortedDiary([...removeIds(state.diary, ids), ...action.entries]);
-      const meal = action.entries[0].meal;
       const created = createdEntryIds(state, action.entries);
       stampCreated(created, []);
       const next = withSave(state, {
@@ -1046,18 +1020,10 @@ function reduceCore(state: AppState, action: Action): AppState {
         quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
         // A Quick Log batch is not an ordinary unfinished log: every draft,
         // including earlier deferred ones, is left exactly as it was.
-        lastLog: created.length > 0
-          ? { ids: created, label: `Added to ${labelMeal(meal)}` }
-          : state.lastLog,
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
-        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
-        toast: action.successMessage ? {
-          kind: "success",
-          message: action.successMessage,
-          undoIds: created,
-        } : null,
+        toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1122,16 +1088,11 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "undoToast": {
       const toast = state.toast;
       if (!toast) return state;
-      // Undo of an ADD removes exactly the rows that add created. The old
-      // implementation only cleared the toast when the entry already existed,
-      // which made Undo a no-op for every freshly logged food.
+      // The Mike chat receipt supplies the exact rows from its save.
       if (toast.undoIds && toast.undoIds.length > 0) {
         return withSave(state, {
           diary: removeIds(state.diary, toast.undoIds),
           toast: null,
-          // The Today card names the row(s) of ONE save: only taking back one
-          // of those clears it (removing some other row leaves it alone).
-          lastLog: state.lastLog?.ids.some((id) => toast.undoIds!.includes(id)) ? null : state.lastLog,
           logReward: withoutReward(state, toast.undoIds),
           pendingLogMotion: null,
         });
@@ -1158,29 +1119,6 @@ function reduceCore(state: AppState, action: Action): AppState {
       }
       return withSave(state, { toast: null });
     }
-    case "undoLastLog": {
-      if (!state.lastLog) return state;
-      if (action.eventId !== undefined) {
-        const ids = state.lastLog.ids;
-        if (state.logReward?.id !== action.eventId ||
-            !state.diary.some((entry) => entry.date === state.selectedDate && ids.includes(entry.id))) return state;
-      }
-      const next = withSave(state, {
-        diary: removeIds(state.diary, state.lastLog.ids),
-        lastLog: null,
-        toast: null,
-        // The used event must not leave a stale inline card behind.
-        dismissedConfirmationId: null,
-        // Undo takes the rows back, so the reward for them is withdrawn.
-        logReward: withoutReward(state, state.lastLog.ids),
-        pendingLogMotion: null,
-      });
-      return next.storageError ? failedWrite(state, next.storageError) : next;
-    }
-    case "dismissSaveConfirmation":
-      return state.logReward?.id === action.id && state.dismissedConfirmationId !== action.id
-        ? { ...state, dismissedConfirmationId: action.id }
-        : state;
     case "dismissLogMotion":
       return state.pendingLogMotion && (action.id === undefined || state.pendingLogMotion.id === action.id)
         ? { ...state, pendingLogMotion: null }
@@ -1235,9 +1173,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           : {}),
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
-        lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
         logReward: created.length > 0 ? { id: logRewardId(created), kind: "regular", entryIds: created } : state.logReward,
-        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -1290,7 +1226,6 @@ function reduceCore(state: AppState, action: Action): AppState {
           preferences: incoming.preferences,
           savedPortions: incoming.savedPortions,
           completedDays: readCompletedDays(incoming.completedDays, diary),
-          lastLog: null,
           logReward: null,
           pendingLogMotion: null,
           toast: { kind: "success", message: "Restored backup" },

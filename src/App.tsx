@@ -13,7 +13,6 @@ import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
   AppHeader,
-  BottomActionLayer,
   BottomNav,
   RouteFooterContext,
   TabPanel,
@@ -41,9 +40,8 @@ import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
 import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
 import type { SigninScreenProps } from "./components/SigninScreen";
-import { SavedMealUndo, UndoRow } from "./components/StickyActions";
+import { SavedMealUndo } from "./components/StickyActions";
 import { NUTRIENTS } from "./data/nutrients";
-import { BottomStackPortal } from "./components/BottomStack";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
 import { DesktopTodayScoreCard } from "./components/desktop/DesktopTodayScore";
@@ -1038,7 +1036,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
-        <BottomActionLayer />
         {footerRemovalToast ? <Toast /> : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
@@ -1415,7 +1412,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
   ];
   return (
     <nav className="desktop-rail" aria-label="Main">
-      <AppHeader suppressStreakPopups />
+      <AppHeader />
       <div className="rail-nav">
         {tabs.map((t) => {
           const active = section === t.section;
@@ -1443,16 +1440,8 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 function DesktopDiary() {
   // The micronutrient score card (the phone's ring, same animations) leads Today's
   // main column at every web width; the context panel keeps the day's numbers.
-  // The save confirmation ("Added to …" + Undo) floats at the bottom centre of the window. In the
-  // flow it pushed the score card and the table down by its height (131 px) for the length of the
-  // log-to-ring motion. SavedMealUndo is a lasting link, not a notice, so it stays in the flow.
   return (
     <>
-      <BottomStackPortal>
-        <div className="desktop-save-toast">
-          <UndoRow />
-        </div>
-      </BottomStackPortal>
       <SavedMealUndo />
       <DesktopTodayTable lead={<DesktopTodayScoreCard />} />
     </>
