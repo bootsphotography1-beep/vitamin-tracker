@@ -38,7 +38,7 @@ vi.mock("../src/lib/mikeChat", async (importOriginal) => {
 });
 
 it("shows the meal and time for dictation and logs to the edited destination", async () => {
-  const stop = vi.fn().mockResolvedValue("I had a banana for breakfast");
+  const stop = vi.fn().mockResolvedValue("I had a banana for dinner. What should I eat for breakfast?");
   const capture = vi.spyOn(nativeSpeech, "startSpeechCapture").mockResolvedValue({ stop, cancel: vi.fn() });
   try {
     const host = mount(withProviders(createElement(MikeChatPage)));
@@ -47,10 +47,10 @@ it("shows the meal and time for dictation and logs to the edited destination", a
     await act(async () => click(mic));
     expect(stop).toHaveBeenCalledOnce();
     const mealPill = host.querySelector('[data-testid="mc-when"] [data-testid="ql-context-pill"]');
-    expect(mealPill?.textContent).toContain("Breakfast");
+    expect(mealPill?.textContent).toContain("Dinner");
     click(mealPill);
     const sheet = document.querySelector('[data-testid="mc-when-sheet"]')!;
-    click(sheet.querySelector('[data-meal="dinner"]'));
+    click(sheet.querySelector('[data-meal="lunch"]'));
     click(sheet.querySelector('[aria-label="Previous day"]'));
     const time = sheet.querySelector('[data-testid="mc-when-time-input"]');
     act(() => {
@@ -58,15 +58,15 @@ it("shows the meal and time for dictation and logs to the edited destination", a
       time!.dispatchEvent(new Event("input", { bubbles: true }));
     });
     click(sheet.querySelector(".v7-when-done"));
-    expect(mealPill?.textContent).toContain("Dinner");
+    expect(mealPill?.textContent).toContain("Lunch");
     expect(host.querySelector('[data-testid="mc-when"] [data-testid="ql-time"]')?.textContent).toBe("Yesterday, 6:45 PM");
     pressEnter(activeInput(host));
     await flush(200);
     const [logged] = loadState().state.diary;
-    expect(logged).toMatchObject({ meal: "dinner", date: addDays(todayKey(getDayCutoffHour()), -1) });
+    expect(logged).toMatchObject({ meal: "lunch", date: addDays(todayKey(getDayCutoffHour()), -1) });
     expect(new Date(logged.addedAt).getHours()).toBe(18);
     expect(new Date(logged.addedAt).getMinutes()).toBe(45);
-    expect(host.querySelector('[data-testid="mc-receipt"]')?.textContent).toContain("Logged to Dinner");
+    expect(host.querySelector('[data-testid="mc-receipt"]')?.textContent).toContain("Logged to Lunch");
     expect(host.querySelector('[data-testid="mc-when"]')).toBeNull();
   } finally {
     capture.mockRestore();

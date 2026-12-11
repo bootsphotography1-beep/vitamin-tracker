@@ -53,7 +53,7 @@ import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
-import { inferMealSlotFromText, isLikelyFoodLogUtterance } from "../lib/voiceFoodLog";
+import { inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -474,7 +474,7 @@ export function MikeChatPage() {
   const today = todayKey(getDayCutoffHour());
   const quickLog = state.quickLog.open ? state.quickLog : null;
   const when: LogWhen = {
-    meal: logWhen.meal ?? (quickLog?.mealExplicit ? quickLog.meal : inferMealSlotFromText(draft, mikeNow())),
+    meal: logWhen.meal ?? (quickLog?.mealExplicit ? quickLog.meal : inferMealSlotFromText(splitTrailingQuestion(draft).food, mikeNow())),
     date: logWhen.date ?? quickLog?.date ?? today,
     time: logWhen.time ?? quickLog?.time ?? "",
   };
