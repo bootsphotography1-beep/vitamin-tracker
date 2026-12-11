@@ -51,7 +51,7 @@ The planner takes `now` and the zone as arguments, so to "simulate now" in a tes
 2. Launch Mike once so WebKit creates its storage, then quit it. Seed 7 logged days that are low in magnesium, fiber and vitamin D:
 
    ```sh
-   DB=$(find ~/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices booted -j | python3 -c 'import json,sys;print([d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["state"]=="Booted"][0])')/data/Containers/Data/Application -name localstorage.sqlite3 -path '*capacitor*' | head -1)
+   DB=$(find ~/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices booted -j | python3 -c 'import json,sys;print([d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["state"]=="Booted"][0])')/data/Containers/Data/Application -name localstorage.sqlite3 -path '*com.bootsphotography.Mike*' | head -1)
    python3 qa/nudge-sim-seed.py "$DB" explainer   # nudges off: opening Today offers the explainer
    python3 qa/nudge-sim-seed.py "$DB" on          # nudges on, with a sent note for mike://gaps
    python3 qa/nudge-sim-seed.py "$DB" on 20       # also: the planned nudge fires 20 seconds after launch

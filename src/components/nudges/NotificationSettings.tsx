@@ -163,7 +163,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
       <div className={`nn-group${dim}`}>
         <p className="nn-label">{SETTINGS_COPY.when}</p>
         <div className="nn-card">
-          <div className="nn-row nn-row--select">
+          <div className="nn-row nn-row--select nn-row--compact">
             <span className="nn-row-text"><span className="nn-row-title">{SETTINGS_COPY.sendAround}</span></span>
             <span className="nn-row-value"><span>{formatTime12h(settings.sendTime)}</span><ChevronRightIcon /></span>
             <select
@@ -181,7 +181,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               ))}
             </select>
           </div>
-          <button type="button" className="nn-row" aria-expanded={quietOpen} data-testid="nudge-quiet-hours" onClick={() => setQuietOpen((o) => !o)}>
+          <button type="button" className="nn-row nn-row--compact" aria-expanded={quietOpen} data-testid="nudge-quiet-hours" onClick={() => setQuietOpen((o) => !o)}>
             <span className="nn-row-text"><span className="nn-row-title">{SETTINGS_COPY.quietHours}</span></span>
             <span className="nn-row-value">
               <span>{formatTime12h(quietHours.quietFrom)} – {formatTime12h(quietHours.quietUntil)}</span>

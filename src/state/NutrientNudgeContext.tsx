@@ -296,14 +296,20 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   const closeGaps = useCallback(() => setGaps((prev) => ({ ...prev, open: false })), []);
 
   const loggedDays = evaluation.loggedDays;
-  const offerExplainer = useCallback(() => {
+  // Today and Charts ask on open; the answer waits until iOS has reported its access state.
+  const [offerPending, setOfferPending] = useState(false);
+  const offerExplainer = useCallback(() => setOfferPending(true), []);
+  const accessKnown = !native || reminders?.nativeNotificationAccess.supported === true;
+  useEffect(() => {
+    if (!offerPending || !accessKnown) return;
+    setOfferPending(false);
     if (!native || access === "denied" || access === "unsupported") return;
     const t = Date.now();
     const { settings, history } = storeRef.current;
     if (!shouldOfferNudgeExplainer({ loggedDays, enabled: settings.enabled, shownAt: history.explainerShownAt, nowMs: t })) return;
     setExplainerOpen(true);
     setStore((prev) => ({ ...prev, history: { ...prev.history, explainerShownAt: [...prev.history.explainerShownAt, t] } }));
-  }, [native, access, loggedDays]);
+  }, [offerPending, accessKnown, native, access, loggedDays]);
   const openExplainer = useCallback(() => setExplainerOpen(true), []);
   const closeExplainer = useCallback(() => setExplainerOpen(false), []);
 

@@ -25,7 +25,6 @@ BASE = [
     ("breakfast", "usda-173424", "Egg, hard-boiled", 100),
     ("lunch", "usda-171477", "Chicken breast, roasted", 120),
     ("lunch", "usda-169967", "Broccoli, cooked", 100),
-    ("lunch", "usda-169704", "Brown rice, cooked", 150),
     ("lunch", "usda-168462", "Spinach, raw", 30),
     ("snacks", "usda-169097", "Orange", 130),
 ]

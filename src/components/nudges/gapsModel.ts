@@ -84,7 +84,7 @@ export interface EasyIdea {
 /** A usual portion that brings at least this share of the target counts as a good source. */
 export const GOOD_SOURCE_PCT = 10;
 export const EASY_IDEA_LOOKBACK_DAYS = 60;
-export const MAX_EASY_IDEAS = 3;
+export const MAX_EASY_IDEAS = 2;
 
 /** Foods the person has logged before (last 60 days) whose usual portion is a good
  *  source of the given nutrients, best first. They chose these foods, so they fit
