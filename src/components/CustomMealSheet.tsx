@@ -239,6 +239,7 @@ export function CustomMealSheet({
     dispatch({
       type: "saveEntries",
       entries,
+      land: true,
       successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${labelMeal(when.meal)}`,
     });
     onClose();
@@ -302,6 +303,7 @@ export function CustomMealSheet({
       type: "saveQuickMacroEntry",
       food,
       entry,
+      land: true,
       successMessage: `Logged ${label} to ${labelMeal(when.meal)}`,
     });
     onClose();

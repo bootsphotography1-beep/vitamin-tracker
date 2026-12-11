@@ -153,6 +153,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     dispatch({
       type: "saveEntries",
       entries: copied,
+      land: true,
       // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     onClose();

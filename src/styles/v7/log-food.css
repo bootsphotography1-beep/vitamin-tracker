@@ -24,3 +24,9 @@
 .v7-log .qla-opt, .v7-log .qla-day-arrow, .v7-log .qla-done { color: var(--v7-ink); }
 .v7-log .qla-done { background: var(--v7-primary); color: var(--v7-on-primary); }
 .v7-log .qla-opt[aria-checked="true"] { background: var(--v7-primary); color: var(--v7-on-primary); }
+
+/* Gutters (feedback 150 · Create a food): the standard 20 pt screen gutter lives INSIDE the panel that clips sideways
+ * (`.tab-panel` is overflow-x: clip), not outside it. Before, a field sat flush with the clip edge, so its 2 pt focus
+ * ring (3 pt with the offset) and a pill's edge were cut off. Now the ring has the whole gutter to draw in. */
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body { padding-left: 0; padding-right: 0; }
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body > .tab-panel { padding-left: 20px; padding-right: 20px; }

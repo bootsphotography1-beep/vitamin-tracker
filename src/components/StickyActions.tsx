@@ -281,7 +281,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
     if (result.entries.length === 1) {
       dispatch({ type: "saveEntry", entry: result.entries[0] });
     } else {
-      dispatch({ type: "saveEntries", entries: result.entries });
+      dispatch({ type: "saveEntries", entries: result.entries, land: true });
     }
     // The gate stays closed for this mount: the screen is about to close, and
     // a second activation in the same frame must not add a second copy.
