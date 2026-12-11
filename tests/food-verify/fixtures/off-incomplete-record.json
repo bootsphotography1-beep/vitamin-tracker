@@ -1,0 +1,13 @@
+{
+  "source": "off",
+  "sourceId": "off-3017620422003",
+  "gtinUpc": "3017620422003",
+  "name": "Sample Chocolate Spread",
+  "brand": "Example Foods",
+  "servingGrams": 15,
+  "servingLabel": "1 tbsp",
+  "per100g": { "energy": 539, "protein": 5.4, "carbohydrates": 57.5 },
+  "servings": [{ "label": "1 tbsp", "grams": 15 }],
+  "sourceLicense": "ODbL-1.0",
+  "attribution": "Open Food Facts contributors"
+}
