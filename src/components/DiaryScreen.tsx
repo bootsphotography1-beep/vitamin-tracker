@@ -34,6 +34,7 @@ import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
 import { publishMascotDay } from "./mascot/mascotDay";
+import { setMascotHome } from "./mascot/mascotHome";
 import { computeEarnCovered } from "./mascot/earnCoverage";
 import { nutrientsAboveLimit } from "../lib/upperLimits";
 import { MikePillMark } from "./v7/MikePillMark";
@@ -466,9 +467,9 @@ export function DiaryScreen() {
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
-        {/* v7: the chosen buddy sits top-left (the Mike pill mark until one is chosen). */}
+        {/* v7: the chosen buddy's face sits top-left, inside the scroll content, as an empty soft perch when the buddy is off or away (the Mike pill mark until one is chosen). */}
         {buddyPrefs.buddy ? (
-          <span className="mk-home-perch" data-mascot-home aria-hidden="true" />
+          <span className="mk-home-perch" data-mascot-home ref={setMascotHome} />
         ) : (
           <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
         )}

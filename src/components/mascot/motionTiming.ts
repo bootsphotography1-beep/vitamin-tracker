@@ -12,5 +12,3 @@ export function spring(response: number, damping: number, duration: number): str
   return typeof CSS !== "undefined" && CSS.supports("animation-timing-function", easing)
     ? easing : "cubic-bezier(.22,1,.36,1)";
 }
-
-export const EDGE_EASE = "cubic-bezier(.22,1,.36,1)";

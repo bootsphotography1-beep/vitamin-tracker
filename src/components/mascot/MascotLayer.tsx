@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "../../styles/mascot.css";
 import { useAppState } from "../../state/AppStateContext";
 import { useBuddyPrefs } from "../../state/buddyStore";
@@ -8,8 +9,7 @@ import { getDayCutoffHour, todayKey } from "../../lib/dates";
 import { SvgRenderer } from "./renderers/svg/SvgRenderer";
 import type { BuddyRenderer } from "./renderers/types";
 import { updateSettings, useLedger } from "./rewardLedger";
-import { startWorldObserver, useMascotWorld } from "./mascotWorld";
-import { ART_BOX } from "./mascotPaths";
+import { useMascotHome } from "./mascotHome";
 import { useLoggingDays } from "./mascotRewards";
 import { useMascotController } from "./useMascotController";
 import { trackMascot } from "./mascotAnalytics";
@@ -106,11 +106,10 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
   const reduced = useReducedMotion();
   const dark = useDark();
   const { foreground, lowPower, keyboard, dialog, dayKey } = useEnvironment();
-  const world = useMascotWorld();
   const logging = useLoggingDays(dayKey);
+  const perch = useMascotHome();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [renderer, setRenderer] = useState<BuddyRenderer | null>(null);
-  const [edgeSide, setEdgeSide] = useState<-1 | 1>(1);
   const [goodbye, setGoodbye] = useState<string>();
   const [actions, setActions] = useState(false);
   const lastReward = useRef(state.logReward?.id);
@@ -121,11 +120,6 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
   const shown = today && settings.show && !hidden;
   const blocked = state.search.open || state.portion != null || state.customOpen || state.quickLog.open ||
     state.mikeChatOpen || keyboard || dialog;
-
-  useEffect(() => {
-    if (!shown || !scroller || !foreground) return;
-    return startWorldObserver();
-  }, [shown, scroller, foreground]);
 
   useLayoutEffect(() => {
     if (!host) return;
@@ -151,67 +145,66 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
     return !last || e.date > last ? e.date : last;
   }, undefined), [state.diary, dayKey]);
 
-  const showHandle = useCallback((side: -1 | 1, line?: string) => {
-    setEdgeSide(side);
-    setGoodbye(line);
-    setActions(false);
-  }, []);
+  const sayGoodbye = useCallback((line?: string) => { setGoodbye(line); setActions(false); }, []);
 
   const { presentation, controller } = useMascotController(host, renderer, scroller, {
     buddy: def?.id ?? "cap", name: def?.name ?? "Cap", dayKey, selectedDay: state.selectedDate,
     latestLoggingDay, logging, save, blocked, active: shown && foreground, reduced, lowPower,
-    reactions: settings.reactions, worldStamp: world.stamp,
-  }, showHandle);
+    reactions: settings.reactions,
+  }, sayGoodbye);
+
+  useEffect(() => { if (!hidden) setGoodbye(undefined); }, [hidden]);
+  useEffect(() => { if (!presentation.hit) setActions(false); }, [presentation.hit]);
 
   if (!today || !def || !settings.show) return null;
-  if (hidden && (blocked || !foreground)) return null;
   const openItems = () => {
     controller.current?.skip();
+    controller.current?.closeMenu();
     setActions(false);
     dispatch({ type: "navigate", view: "mascotItems" });
   };
   const hit = presentation.hit && !blocked && foreground && !hidden;
+  const menu = hit && (presentation.menu || actions);
+  const bringBack = () => {
+    setGoodbye(undefined);
+    updateSettings({ hiddenUntilDayKey: null });
+    trackMascot("mascot_shown", { via: "handle" });
+  };
 
   return (
-    <div className="mk-layer" data-mascot-layer data-reduced={reduced || undefined}>
-      {hidden ? (
-        <div className="mk-edge" data-side={edgeSide === -1 ? "left" : "right"}>
-          {goodbye && <div role="status" className="mk-edge-goodbye">{goodbye}</div>}
-          <button type="button" className="mk-edge-handle" aria-label={`Bring ${def.name} back`} data-haptic="off"
-            onClick={() => {
-              setGoodbye(undefined);
-              updateSettings({ hiddenUntilDayKey: null });
-              trackMascot("mascot_shown", { via: "handle" });
+    <>
+      {perch && createPortal(hidden ? (
+        // Away for the day: the perch stays empty and soft. Tapping it brings the buddy back.
+        <button type="button" className="mk-bring-back" aria-label={`Bring ${def.name} back`} data-haptic="off" onClick={bringBack} />
+      ) : (
+        <div ref={setHost} className="mk-buddy mk-face"
+          data-testid="mascot-buddy" data-buddy={def.id} data-reduced={reduced || undefined} aria-hidden={!hit}>
+          <button type="button" className="mk-hit" data-mascot-hit data-haptic="off" tabIndex={hit ? 0 : -1}
+            aria-label={`${def.name}, your buddy. Double tap to say hi.`}
+            onClick={(event) => { if (event.detail === 0) controller.current?.tap(); }}
+            onContextMenu={(event) => { event.preventDefault(); if (event.button === 2) setActions((open) => !open); }}
+            onKeyDown={(event) => {
+              if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                event.preventDefault();
+                setActions(true);
+              }
             }} />
         </div>
-      ) : (
-        <>
-          {presentation.scrim && <div className="mk-scrim" aria-hidden="true" />}
-          <div ref={setHost} className="mk-buddy" style={{ width: ART_BOX, height: ART_BOX }}
-            data-testid="mascot-buddy" data-buddy={def.id} aria-hidden={!hit}>
-            <div className="mk-contact" aria-hidden="true" />
-            <button type="button" className="mk-hit" data-mascot-hit data-haptic="off" tabIndex={hit ? 0 : -1}
-              aria-label={`${def.name}, your buddy. Double tap to say hi.`}
-              onClick={(event) => { if (event.detail === 0) controller.current?.tap(); }}
-              onContextMenu={(event) => { event.preventDefault(); if (event.button === 2) setActions((open) => !open); }}
-              onKeyDown={(event) => {
-                if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                  event.preventDefault();
-                  setActions(true);
-                }
-              }} />
-          </div>
+      ), perch)}
+      <div className="mk-layer" data-mascot-layer data-reduced={reduced || undefined}>
+        <div className="mk-lane">
           {hit && (
-            <div className={actions ? "mk-message mk-actions" : "mk-action-shortcuts"}>
-              <button type="button" data-haptic="off" onClick={() => controller.current?.hide()}>Hide buddy</button>
+            <div className={menu ? "mk-message mk-actions" : "mk-action-shortcuts"} role="group" aria-label="Buddy actions">
+              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>Hide buddy</button>
               <button type="button" data-haptic="off" onClick={openItems}>Open earned items</button>
             </div>
           )}
-          {!blocked && foreground && presentation.bubble && <Bubble data={presentation.bubble}
+          {hidden && goodbye && <div role="status" className="mk-message mk-bubble mk-goodbye">{goodbye}</div>}
+          {!blocked && foreground && !hidden && presentation.bubble && <Bubble data={presentation.bubble}
             openNutrient={(nutrientId) => dispatch({ type: "openNutrient", nutrientId, fromMap: true, privateSource: true })} />}
-          {!blocked && foreground && presentation.toast && <RewardToast data={presentation.toast} openItems={openItems} />}
-        </>
-      )}
-    </div>
+          {!blocked && foreground && !hidden && presentation.toast && <RewardToast data={presentation.toast} openItems={openItems} />}
+        </div>
+      </div>
+    </>
   );
 }

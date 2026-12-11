@@ -27,7 +27,16 @@ export interface RigOptions {
   /** Draw the props group (sparkles, zzz). */
   props?: boolean;
   halo?: boolean;
+  /** Face only: the head and its expression, cropped to a circle on the same grid. No limbs, no feet, no halo. */
+  face?: boolean;
 }
+
+/** Circle on the 107.1 grid that holds each buddy's face. Cap and Sprig crop their body; Ringo keeps the whole ring. */
+export const FACE_CROP: Record<RigBuddy, { cx: number; cy: number; r: number }> = {
+  cap: { cx: 53.55, cy: 52, r: 21.4 },
+  sprig: { cx: 53.55, cy: 66, r: 24 },
+  ringo: { cx: 53.55, cy: 54.89, r: 36.5 },
+};
 
 type Arm = "up" | "down" | "out";
 interface PoseDef {
@@ -249,6 +258,13 @@ export function rigSvg(opts: RigOptions): string {
     : "";
 
   const anchors = `<g id="anchors"><circle id="anchor-head" cx="${def.head[0]}" cy="${def.head[1]}" r="0.5" fill="none"/><circle id="anchor-eyes" cx="53.55" cy="${n(cy)}" r="0.5" fill="none"/><circle id="anchor-neck" cx="${def.neck[0]}" cy="${def.neck[1]}" r="0.5" fill="none"/><circle id="anchor-hand-r" cx="${n(def.shoulder[1][0] - def.armUp[6])}" cy="${n(def.shoulder[1][1] + def.armUp[7])}" r="0.5" fill="none"/></g>`;
+
+  if (opts.face) {
+    const { cx, cy, r } = FACE_CROP[buddy];
+    const zzz = P.zzz && opts.props !== false ? props : "";
+    const clip = `mk-face-${buddy}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(2 * r)}" height="${n(2 * r)}" viewBox="${n(cx - r)} ${n(cy - r)} ${n(2 * r)} ${n(2 * r)}" fill="none" overflow="visible"><defs><clipPath id="${clip}"><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}"/></clipPath></defs><g id="buddy"><g id="face-crop" clip-path="url(#${clip})">${body}${cheeks}<g id="eyes">${eyeParts.join("")}</g><g id="mouth">${mouthSvg}</g></g></g>${zzz}</svg>`;
+  }
 
   const bodyWrap = P.body ? ` transform="${P.body}"` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="107.1" height="107.1" viewBox="0 0 107.1 107.1" fill="none" overflow="visible">${halo}<g id="buddy"${bodyWrap}>${legs.join("")}${feet.join("")}${armPath(def, 0, P.armL, arm)}${armPath(def, 1, P.armR, arm)}${body}${cheeks}<g id="eyes">${eyeParts.join("")}</g><g id="mouth">${mouthSvg}</g>${anchors}</g>${props}</svg>`;

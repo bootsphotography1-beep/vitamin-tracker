@@ -9,34 +9,34 @@ import { emptyDayRecord, evaluateDay, MOMENT_GAP_MS, newlyCovered, type DayInput
 import { getMascotDay, useMascotDay } from "./mascotDay";
 import { trackMascot } from "./mascotAnalytics";
 import { commitLoggingItems, commitMoment, useMascotPlan } from "./mascotRewards";
-import { getWorld, refreshWorld } from "./mascotWorld";
-import { ART_BOX, at, clearAt, clearPath, distance, edge, FEET_IN_BOX, homePerch, hopPath, lerp, nearest, peekPoint, perches, routeAcrossPerches, visibleEdgePoint, type Perch, type Point } from "./mascotPaths";
-import { EDGE_EASE, spring } from "./motionTiming";
 import { applyMoment, getLedger, updateLedger, updateSettings } from "./rewardLedger";
 import type { BuddyRenderer, Reaction } from "./renderers/types";
 
-type Phase = "away" | "home" | "idle" | "look" | "sit" | "walk" | "hop" | "dodge" | "peek" | "held" | "drop"
-  | "tap" | "giggle" | "dizzy" | "micro" | "food" | "group" | "full" | "nod" | "headsup"
-  | "settled" | "drowse" | "sleep" | "reduced" | "edge";
+/**
+ * The buddy is a face anchored in Today's scroll content. It never moves: there is no position tween, no
+ * animation-frame follow and no scroll listener here. The page scrolls it. What the controller decides is
+ * which expression the face wears and when: taps, tier 1, 2 and 3 moments, the food-saved nod, the upper-limit
+ * heads-up, the greeting and sleep. The renderer owns how the face changes.
+ */
+type Phase = "away" | "home" | "idle" | "look" | "tap" | "giggle" | "dizzy" | "micro" | "food" | "group" | "full"
+  | "nod" | "headsup" | "settled" | "drowse" | "sleep" | "reduced";
 
-export interface BubbleData { text?: string; nutrient?: NutrientId; point: Point }
-export interface ToastData { text: string; item?: string; sticker?: string; point: Point }
+export interface BubbleData { text?: string; nutrient?: NutrientId }
+export interface ToastData { text: string; item?: string; sticker?: string }
 interface Presentation {
   phase: Phase;
   hit: boolean;
   bubble?: BubbleData;
   toast?: ToastData;
-  scrim: boolean;
+  /** The long-press actions (Hide buddy, Open earned items). */
+  menu: boolean;
 }
-const INITIAL: Presentation = { phase: "away", hit: false, scrim: false };
+const INITIAL: Presentation = { phase: "away", hit: false, menu: false };
 const COLOR = { vitamins: "var(--mk-vit)", minerals: "var(--mk-min)", electrolytes: "var(--mk-ele)" };
 const RING = '[data-testid="score-stage"]';
 const random = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-const pressPoint = (event: PointerEvent): Point => ({ x: event.clientX, y: event.clientY });
-const transform = (p: Point) => `translate3d(${p.x - ART_BOX / 2}px, ${p.y - FEET_IN_BOX}px, 0)`;
 const priority: Partial<Record<Phase, number>> = {
-  full: 10, group: 9, headsup: 8, held: 7, drop: 7, dodge: 6, food: 5, micro: 4, nod: 4,
-  tap: 3, giggle: 3, dizzy: 3, edge: 11,
+  full: 10, group: 9, headsup: 8, food: 5, micro: 4, nod: 4, tap: 3, giggle: 3, dizzy: 3,
 };
 
 interface Inputs {
@@ -52,17 +52,6 @@ interface Inputs {
   reduced: boolean;
   lowPower: boolean;
   reactions: boolean;
-  worldStamp: number;
-}
-interface Press {
-  id: number;
-  origin: Point;
-  last: Point;
-  at: number;
-  velocity: number;
-  top: number;
-  moved: boolean;
-  hit: HTMLButtonElement;
 }
 interface Moment {
   plan: MomentPlan;
@@ -71,18 +60,15 @@ interface Moment {
   shown: boolean;
 }
 
-interface PerchHandoff { skipGreeting?: boolean }
-let pendingHandoff: PerchHandoff | undefined;
 let mountedController: MascotController | undefined;
+let greeted = false;
 
-/** Hand ownership to Today in the same frame as a splash's resting pose.
- * A call before the perch mounts is consumed on the first measured layout. */
-export function startFromPerch(options: PerchHandoff = {}): void {
-  pendingHandoff = options;
-  mountedController?.takePerchHandoff();
+/** Kept for the splash hand-off: the splash's resting pose is the same face, so Today skips the greeting. */
+export function startFromPerch(options: { skipGreeting?: boolean } = {}): void {
+  if (options.skipGreeting) greeted = true;
+  mountedController?.rest();
 }
 
-let greeted = false;
 let lastHaptic = -Infinity;
 export function buddyHaptic(kind: HapticKind): void {
   const now = Date.now();
@@ -93,19 +79,15 @@ export function buddyHaptic(kind: HapticKind): void {
 
 class MascotController {
   private ui = INITIAL;
-  private point: Point = { x: -ART_BOX, y: 0 };
-  private opacity = 0;
-  private movement?: { animation: Animation; frames: { point: Point; opacity: number }[] };
-  private revision = 0;
   private director?: number;
   private resume?: number;
-  private scrollEnd?: number;
   private pressHold?: number;
   private pendingSkip?: number;
+  private revision = 0;
   private bubbleClock?: Animation;
   private toastClock?: Animation;
   private beats = new Set<Animation>();
-  private press?: Press;
+  private press?: { id: number; x: number; y: number; menu: boolean };
   private moment?: Moment;
   private covered = new Set<NutrientId>();
   private coveredDay?: string;
@@ -119,13 +101,7 @@ class MascotController {
   private quietUntil = 0;
   private awakeUntil = 0;
   private lastTouch = performance.now();
-  private screenAt = performance.now();
-  private lastWalk = -Infinity;
   private lastTrick = -Infinity;
-  private lastMeal?: Point;
-  private scrollY = 0;
-  private scrolling = false;
-  private scrollAt = 0;
   private resumeAt = 0;
   private sheetAt = -Infinity;
   private lastDay?: DayInputs | null;
@@ -136,14 +112,12 @@ class MascotController {
     private renderer: BuddyRenderer,
     private scroller: HTMLElement,
     private publish: (value: Presentation) => void,
-    private onHide: (side: -1 | 1, goodbye?: string) => void,
+    private onHide: (goodbye?: string) => void,
   ) {
-    this.scrollY = scroller.scrollTop;
     document.addEventListener("pointerdown", this.pointerDown, { capture: true, passive: true });
-    window.addEventListener("pointermove", this.pointerMove, { passive: false });
+    window.addEventListener("pointermove", this.pointerMove, { passive: true });
     window.addEventListener("pointerup", this.pointerUp, { passive: true });
     window.addEventListener("pointercancel", this.pointerCancel, { passive: true });
-    scroller.addEventListener("scroll", this.scroll, { passive: true });
   }
 
   private updateUI(patch: Partial<Presentation>) {
@@ -153,12 +127,11 @@ class MascotController {
   }
 
   private state(phase: Phase, tappable = false) {
-    const hitbox = { x: this.point.x - 22, y: this.point.y - 42, w: 44, h: 44 };
-    this.updateUI({ phase, hit: tappable && clearAt(this.point, getWorld(), hitbox) });
+    this.updateUI({ phase, hit: tappable });
   }
 
   private get frozen(): boolean {
-    return !this.inputs?.active || this.inputs.blocked || Date.now() < this.resumeAt || this.scrolling;
+    return !this.inputs?.active || this.inputs.blocked || Date.now() < this.resumeAt;
   }
 
   private get stationary(): boolean {
@@ -181,145 +154,45 @@ class MascotController {
       this.loggingPending = true;
     }
 
-    const routeChanged = previous && previous.selectedDay !== next.selectedDay;
-    if (!previous || routeChanged || previous.active !== next.active) this.screenAt = performance.now();
+    const routeChanged = !!previous && previous.selectedDay !== next.selectedDay;
     if (routeChanged) {
       this.interrupt(true);
       this.microPending = false;
       this.pendingSave = undefined;
       this.resumeAt = 0;
     }
-    if (previous?.reduced !== next.reduced || previous?.lowPower !== next.lowPower || previous?.reactions !== next.reactions) {
+    const modeChanged = previous?.reduced !== next.reduced || previous?.lowPower !== next.lowPower || previous?.reactions !== next.reactions;
+    if (modeChanged) {
       this.interrupt(true);
       this.renderer.setReducedMotion(next.reduced || next.lowPower);
       this.renderer.setQuiet(!next.reactions);
     }
     if (!next.active || next.blocked) {
-      if (!previous || previous.active !== next.active || previous.blocked !== next.blocked) this.goAway(next.active);
+      if (!previous || previous.active !== next.active || previous.blocked !== next.blocked) this.goAway();
       return;
     }
     if (previous?.blocked || (previous && !previous.active)) {
+      // A sheet or the keyboard closed, or the app came back: wait 400 ms after a sheet, then carry on.
       this.resumeAt = Date.now() + (previous.blocked ? 400 : 0);
       this.resumeAfter(this.resumeAt - Date.now(), () => {
         this.resumeAt = 0;
         this.sheetAt = Date.now();
-        refreshWorld();
-        this.returnToPerch();
+        this.renderer.setPaused(false);
+        this.rest(true);
       });
       return;
     }
-    if (this.frozen || this.takePerchHandoff()) return;
-
-    if ((previous && previous.worldStamp !== next.worldStamp) || routeChanged) {
-      const world = getWorld();
-      const current = this.currentPoint();
-      const standing = this.ui.phase !== "held" && this.ui.phase !== "away" && this.ui.phase !== "peek";
-      if (standing && (!clearAt(current, world) || current.y < world.insets.top + 40)) {
-        this.interrupt(true);
-        this.position(current, 0);
-        this.state("away");
-      }
-    }
-    if (this.ui.phase === "away" || routeChanged || previous?.reduced !== next.reduced ||
-      previous?.lowPower !== next.lowPower || previous?.reactions !== next.reactions ||
-      (this.stationary && previous?.worldStamp !== next.worldStamp && !this.moment) || (this.ui.phase === "peek" && previous?.worldStamp !== next.worldStamp)) {
-      this.returnToPerch();
+    if (this.frozen) return;
+    if (!previous || this.ui.phase === "away" || routeChanged || modeChanged) {
+      this.renderer.setPaused(false);
+      this.rest(true);
       return;
     }
     this.react(plan);
   }
 
-  takePerchHandoff(): boolean {
-    if (!pendingHandoff || this.frozen) return false;
-    const home = homePerch(getWorld());
-    if (!home) return false;
-    const { skipGreeting } = pendingHandoff;
-    pendingHandoff = undefined;
-    if (skipGreeting) greeted = true;
-    this.interrupt(true);
-    this.renderer.setPaused(false);
-    this.renderer.setSettled(false);
-    this.renderer.look(0, 0);
-    this.renderer.setLocomotion("idle");
-    this.position(home);
-    this.state("home", this.inputs?.reactions);
-    const revision = this.revision;
-    requestAnimationFrame(() => {
-      if (revision === this.revision && !this.frozen) this.rest(true);
-    });
-    return true;
-  }
-
-  private nowAt(frames: { point: Point; opacity: number }[]) {
-    const progress = this.movement?.animation.effect?.getComputedTiming().progress ?? 0;
-    const index = Math.min(frames.length - 2, Math.floor(progress * (frames.length - 1)));
-    const t = progress * (frames.length - 1) - index;
-    const a = frames[index];
-    const b = frames[index + 1];
-    return { point: lerp(a.point, b.point, t), opacity: a.opacity + (b.opacity - a.opacity) * t };
-  }
-
-  private currentPoint(): Point {
-    return this.movement ? this.nowAt(this.movement.frames).point : this.point;
-  }
-
-  private position(point: Point, opacity = 1) {
-    this.point = point;
-    this.opacity = opacity;
-    this.host.style.transform = transform(point);
-    this.host.style.opacity = String(opacity);
-  }
-
-  private cancelMove() {
-    if (!this.movement) return;
-    const { point, opacity } = this.nowAt(this.movement.frames);
-    this.movement.animation.cancel();
-    this.movement = undefined;
-    this.host.style.willChange = "";
-    this.position(point, opacity);
-  }
-
-  private async move(points: Point[], duration: number, easing = "linear", alphas?: number[]): Promise<boolean> {
-    this.cancelMove();
-    const to = points[points.length - 1];
-    const opacity = alphas?.[alphas.length - 1] ?? 1;
-    if (!this.host.animate || !duration) {
-      this.position(to, opacity);
-      return true;
-    }
-    const frames = points.map((point, i) => ({ point, opacity: alphas?.[i] ?? 1 }));
-    const travels = points.some((p) => distance(p, points[0]) > 0);
-    if (travels) this.host.style.willChange = "transform";
-    const animation = this.host.animate(frames.map((f) => ({ transform: transform(f.point), opacity: f.opacity })),
-      { duration, easing, fill: "both" });
-    this.movement = { animation, frames };
-    try { await animation.finished; } catch { return false; }
-    if (this.movement?.animation !== animation) return false;
-    this.position(to, opacity);
-    this.cancelMove();
-    return true;
-  }
-
-  private async slide(to: Point, entering: boolean, duration = entering ? 260 : 220): Promise<boolean> {
-    const from = this.currentPoint();
-    if (this.stationary) {
-      if (entering) this.position(to, 0);
-      return this.move([this.point, this.point], 200, "ease-out", entering ? [0, 1] : [this.opacity, 0]);
-    }
-    const world = getWorld();
-    const safe = visibleEdgePoint(entering ? to : from, entering ? from : to, world);
-    if (distance(safe, entering ? from : to) < 1) {
-      return this.move([from, to], duration, EDGE_EASE, entering ? [this.opacity, 1] : [this.opacity, 0]);
-    }
-    const before = lerp(safe, entering ? to : from, .38);
-    return entering
-      ? this.move([from, safe, before, to], duration, EDGE_EASE, [0, 0, 1, 1])
-      : this.move([from, before, safe, to], duration, EDGE_EASE, [this.opacity, this.opacity, 0, 0]);
-  }
-
   private interrupt(clearMessages = false) {
     this.revision++;
-    this.cancelMove();
     clearTimeout(this.director);
     clearTimeout(this.pressHold);
     clearTimeout(this.pendingSkip);
@@ -327,13 +200,12 @@ class MascotController {
     this.press = undefined;
     this.beats.forEach((a) => a.cancel());
     this.beats.clear();
-    this.renderer.setLocomotion("idle");
     if (this.moment?.shown) this.commit(this.moment);
     this.moment = undefined;
     if (clearMessages) {
       this.toastClock?.cancel();
       this.bubbleClock?.cancel();
-      this.updateUI({ bubble: undefined, toast: undefined, scrim: false });
+      this.updateUI({ bubble: undefined, toast: undefined, menu: false });
     }
   }
 
@@ -345,8 +217,7 @@ class MascotController {
     }, Math.max(0, delay));
   }
 
-  /** A WAAPI clock for the short beats inside an explicitly requested reaction.
-   * Reduced Motion has no director, interval, or timeout running in idle. */
+  /** A WAAPI clock for the short beats inside an explicitly requested reaction. Idle has no timer in Reduce Motion. */
   private beat(delay: number, run: () => void) {
     const revision = this.revision;
     if (!this.host.animate) return;
@@ -365,68 +236,12 @@ class MascotController {
     }, delay);
   }
 
-  private goAway(animate: boolean) {
+  private goAway() {
     this.interrupt(true);
     clearTimeout(this.resume);
-    clearTimeout(this.scrollEnd);
-    this.scrolling = false;
-    this.scrollY = this.scroller.scrollTop;
-    this.state("away");
-    if (this.inputs?.blocked) this.sheetAt = Date.now();
     this.renderer.setPaused(true);
-    if (animate && this.opacity) void this.slide(edge(this.point, getWorld()), false);
-    else this.position(this.point, 0);
-  }
-
-  private returnToPerch() {
-    if (this.frozen) return;
-    const world = getWorld();
-    if (!world.stamp) return;
-    const oldPhase = this.ui.phase;
-    const home = homePerch(world);
-    const target = this.stationary || this.night() ? home
-      : oldPhase === "peek" ? nearest(perches(world, this.point), this.point)
-        : home ?? nearest(perches(world, this.point), this.point);
-    this.renderer.setPaused(false);
-    if (!target) {
-      this.interrupt();
-      this.state("peek");
-      if (this.stationary) this.position(this.point, 0);
-      else {
-        this.position(peekPoint(world), 1);
-        this.renderer.setLocomotion("peek");
-      }
-      return;
-    }
-    this.interrupt();
-    if (oldPhase === "peek" && this.opacity && !this.stationary) {
-      void this.travel(target, "hop").then((arrived) => { if (arrived) this.rest(); });
-      return;
-    }
-    if (this.stationary) {
-      const visible = this.point.x >= 0 && this.opacity > 0;
-      if (visible && distance(this.point, target) > 2) {
-        const revision = this.revision;
-        this.state("edge");
-        void this.slide(this.point, false).then(async (done) => {
-          if (!done || revision !== this.revision) return;
-          if (await this.slide(target, true) && revision === this.revision) this.rest(true);
-        });
-        return;
-      }
-      this.position(target, 1);
-    } else if (oldPhase === "away" && this.point.x >= 0 && distance(this.point, target) > 2) {
-      const revision = this.revision;
-      this.state("edge");
-      this.position(edge(target, world), 0);
-      void this.slide(target, true).then((done) => { if (done && revision === this.revision) this.rest(true); });
-      return;
-    } else if (this.opacity === 0) this.position(target, 1);
-    else if (distance(this.point, target) > 2) {
-      void this.travel(target, "hop").then((arrived) => { if (arrived) this.rest(); });
-      return;
-    }
-    this.rest(true);
+    if (this.inputs?.blocked) this.sheetAt = Date.now();
+    this.state("away");
   }
 
   private night(now = new Date()): "drowse" | "sleep" | null {
@@ -436,40 +251,29 @@ class MascotController {
     return minutes >= 21 * 60 + 30 ? "drowse" : null;
   }
 
-  private rest(first = false) {
+  rest(first = false) {
     if (this.frozen || !this.inputs) return;
-    const home = homePerch(getWorld());
     const night = this.night();
-    if (night && this.inputs.reactions && home) {
-      if (distance(home, this.point) > 2) {
-        if (this.stationary) this.position(home);
-        else {
-          void this.travel(home, "hop").then((arrived) => { if (arrived) this.rest(first); });
-          return;
-        }
-      }
+    if (night && this.inputs.reactions) {
+      this.renderer.setSleep(night === "sleep" ? "deep" : "drowse");
       this.state(night, true);
-      this.renderer.setSleep(night === "sleep");
     } else {
       const settled = !!getLedger().celebrated[this.inputs.dayKey]?.full && this.inputs.selectedDay === this.inputs.dayKey;
+      this.renderer.setSleep("off");
       this.renderer.setSettled(settled);
       this.renderer.look(0, 0);
-      this.renderer.setLocomotion("idle");
-      this.state(this.stationary ? "reduced" : settled ? "settled" : !home || distance(this.point, home) > 2 ? "idle" : "home",
-        this.inputs.reactions);
+      this.state(this.stationary ? "reduced" : settled ? "settled" : "home", this.inputs.reactions);
     }
     if (this.react()) return;
-    if (!greeted && !night && this.inputs.reactions) {
+    if (!greeted && !night && this.inputs.reactions && !this.stationary) {
       greeted = true;
       const last = this.inputs.latestLoggingDay;
       const back = last && last <= addDays(this.inputs.dayKey, -3);
-      if (!this.stationary) {
-        this.say(back ? welcomeBack[this.inputs.buddy] : greeting[this.inputs.buddy]);
-        this.play("tap", "wave");
-        return;
-      }
+      this.say(back ? welcomeBack[this.inputs.buddy] : greeting[this.inputs.buddy]);
+      this.play("tap", "wave");
+      return;
     }
-    if (!this.stationary) this.schedule(first ? random(3000, 12000) : random(6000, 14000), () => this.direct(first));
+    if (!this.stationary) this.schedule(first ? random(3000, 12000) : random(6000, 14000), () => this.direct());
   }
 
   private schedule(delay: number, run: () => void) {
@@ -487,34 +291,20 @@ class MascotController {
     if (Number.isFinite(next)) this.arm(next, next === delay ? run : () => this.rest());
   }
 
-  private direct(first: boolean) {
+  /** The idle director: the face glances around, yawns after a long quiet spell, and now and then does an unlocked trick. */
+  private direct() {
     if (this.stationary || this.frozen || !this.inputs) return;
     if (this.night()) { this.rest(); return; }
     if (this.react()) return;
     const roll = Math.random() * 100;
     const now = performance.now();
-    if ((first || (roll >= 72 && roll < 90)) && now - this.screenAt >= 3000 &&
-        now - this.lastTouch >= 2000 && now - this.lastWalk >= 4000) {
-      const target = this.waypoint();
-      if (target) {
-        this.lastWalk = now;
-        void this.roam(target).then((arrived) => {
-          if (arrived) { this.lastWalk = performance.now(); this.rest(); }
-        });
-        return;
-      }
-    }
-    if (roll >= 40 && roll < 60) {
+    if (roll < 40) {
       this.state("look", true);
-      this.lookToward(getWorld().ring ?? { x: this.point.x + 80, y: this.point.y });
+      this.lookAtRing();
       this.schedule(random(1800, 2600), () => this.rest());
-    } else if (roll >= 60 && roll < 72) {
-      this.state("sit", true);
-      this.renderer.setLocomotion("sit");
-      this.schedule(random(6000, 14000), () => this.rest());
-    } else if (roll >= 90 && roll < 95) {
+    } else if (roll < 50) {
       this.play("tap", "yawn", now - this.lastTouch < 90_000 ? { stretch: true } : {});
-    } else if (roll >= 95 && now - this.lastTrick >= 180_000) {
+    } else if (roll < 55 && now - this.lastTrick >= 180_000) {
       const tricks = TRICK_LADDER.filter((t) => getLedger().tricks.includes(t.id));
       const trick = tricks[Math.floor(Math.random() * tricks.length)];
       if (trick) {
@@ -522,97 +312,19 @@ class MascotController {
         this.play("tap", "trick", { trick: trick.id });
         return;
       }
-      this.schedule(random(4000, 9000), () => this.direct(false));
+      this.schedule(random(4000, 9000), () => this.direct());
     } else {
       this.state("idle", true);
-      this.schedule(random(4000, 9000), () => this.direct(false));
+      this.schedule(random(4000, 9000), () => this.direct());
     }
   }
 
-  private waypoint(): Perch | undefined {
-    const world = getWorld();
-    const options = perches(world);
-    const here = this.currentPoint();
-    if (!Number.isFinite(this.lastWalk)) {
-      const broadest = options.reduce<Perch | undefined>((best, p) => !best ||
-        p.platform.x2 - p.platform.x1 > best.platform.x2 - best.platform.x1 ? p : best, undefined);
-      if (broadest && broadest.platform.x2 - broadest.platform.x1 >= 24) return broadest;
-    }
-    const local = options.filter(({ platform: p }) => Math.abs(p.y - here.y) < 2 && p.x1 <= here.x && p.x2 >= here.x);
-    const roll = Math.random();
-    const aim = roll < .3 ? this.lastMeal : roll < .5 ? world.ring : roll < .7 ? homePerch(world) : undefined;
-    const candidates = options.filter((p) => distance(p, here) >= 8);
-    const preferred = aim ? nearest(candidates, aim) : candidates[Math.floor(Math.random() * candidates.length)];
-    if (local.length && Math.random() < .55) {
-      const p = local[0].platform;
-      const x = here.x - p.x1 > p.x2 - here.x ? p.x1 : p.x2;
-      if (Math.abs(x - here.x) >= 8) return at(p, x);
-    }
-    return preferred;
-  }
-
-  private async roam(to: Point): Promise<boolean> {
-    const route = routeAcrossPerches(this.currentPoint(), to, getWorld());
-    if (!route) return this.travel(to, "walk");
-    for (const leg of route) {
-      if (this.frozen || !await this.travel(leg.to, leg.kind)) return false;
-    }
-    return true;
-  }
-
-  private async travel(to: Point, phase: "walk" | "hop" | "drop" | "dodge", peak?: number): Promise<boolean> {
-    const revision = this.revision;
-    const world = getWorld();
-    const from = this.currentPoint();
-    if (this.stationary) return false;
-    this.renderer.setPaused(false);
-    this.renderer.setFacing(to.x >= from.x ? 1 : -1);
-    const dx = Math.abs(to.x - from.x);
-    if (phase === "walk" && dx >= 8 && Math.abs(to.y - from.y) < 2 && clearPath(from, to, world)) {
-      this.state("walk");
-      this.renderer.setLocomotion("walk");
-      const leg = dx > 220 ? lerp(from, to, 220 / dx) : to;
-      return this.move([from, leg], Math.abs(leg.x - from.x) / 48 * 1000);
-    }
-    const path = hopPath(from, to, world, peak == null ? undefined : [peak, peak / 2, 5]);
-    if (path && this.opacity > 0) {
-      this.state(phase === "walk" ? "hop" : phase);
-      this.renderer.setLocomotion("hop");
-      const ms = phase === "drop" ? 320 : phase === "dodge" ? 260 : 380;
-      const easing = phase === "drop" ? spring(.30, .6, ms) : phase === "dodge" ? spring(.24, .7, ms) : EDGE_EASE;
-      if (!await this.move(path, ms, easing) || revision !== this.revision) return false;
-      this.renderer.land();
-      await this.pauseForLanding(revision);
-      return revision === this.revision;
-    }
-
-    this.state(phase === "dodge" ? "dodge" : phase === "drop" ? "drop" : "edge");
-    this.renderer.setLocomotion("peek");
-    const out = edge(from, world);
-    if (!await this.slide(out, false, phase === "dodge" ? 125 : 220) || revision !== this.revision) return false;
-    const entry = edge(to, world);
-    this.position(entry, 0);
-    const access = visibleEdgePoint(to, entry, world);
-    const walkIn = phase === "walk" && Math.abs(access.x - to.x) >= 16;
-    if (walkIn) {
-      const start = lerp(to, access, .82);
-      if (!await this.slide(start, true) || revision !== this.revision) return false;
-      return this.travel(to, "walk");
-    }
-    return this.slide(to, true, phase === "dodge" ? 135 : 260);
-  }
-
-  private pauseForLanding(revision: number): Promise<void> {
-    const a = this.host.animate?.([], { duration: 120 });
-    if (!a) return Promise.resolve();
-    this.beats.add(a);
-    return a.finished.catch(() => undefined).then(() => {
-      if (revision === this.revision) this.beats.delete(a);
-    });
-  }
-
-  private lookToward(point: Point) {
-    this.renderer.look((point.x - this.point.x) / 70, (point.y - this.point.y + 22) / 80);
+  /** One read per glance (never per frame): which way is the ring from the face? */
+  private lookAtRing() {
+    const ring = this.scroller.querySelector(RING)?.getBoundingClientRect();
+    const face = this.host.getBoundingClientRect();
+    if (!ring || !ring.width) { this.renderer.look(random(-1, 1), random(-.4, .4)); return; }
+    this.renderer.look((ring.x + ring.width / 2 - face.x) / 140, (ring.y + ring.height / 2 - face.y) / 220);
   }
 
   private play(phase: Phase, reaction: Reaction, options?: Parameters<BuddyRenderer["play"]>[1]) {
@@ -620,12 +332,8 @@ class MascotController {
     const revision = this.revision;
     this.state(phase, true);
     if (phase === "micro") {
-      if (getWorld().ring) this.lookToward(getWorld().ring!);
+      this.lookAtRing();
       this.ringPulse([], 460);
-    }
-    if (phase === "tap" && reaction === "tap" && !this.stationary) {
-      const hop = hopPath(this.point, this.point, getWorld(), [10, 5]);
-      if (hop) void this.move(hop, 420);
     }
     void this.renderer.play(reaction, options).then(() => {
       if (revision === this.revision) this.rest();
@@ -679,14 +387,6 @@ class MascotController {
       if (Date.now() - save.at < 5000 && this.inputs.selectedDay === this.inputs.dayKey) {
         this.say(foodSaved[this.inputs.buddy]);
         this.play("food", "wave");
-        const world = getWorld();
-        const meal = save.meal ? world.meals[save.meal] : undefined;
-        const close = meal && nearest(perches(world).filter((p) =>
-          distance(this.point, p) <= 120 && Math.abs(p.x - meal.x) < 90 && Math.abs(p.y - meal.y) < 90), meal);
-        if (close && this.ui.phase === "food" && !this.stationary) {
-          const path = hopPath(this.point, close, world);
-          if (path) void this.move(path, 380, EDGE_EASE);
-        }
         return true;
       }
     }
@@ -709,9 +409,7 @@ class MascotController {
     const moment = { plan, day, startedAt: Date.now(), shown: false };
     this.moment = moment;
     this.state(kind);
-    this.updateUI({ scrim: full && !this.stationary });
-    const world = getWorld();
-    if (world.ring) this.lookToward(world.ring);
+    this.lookAtRing();
     const color = plan.groups[0] ? COLOR[plan.groups[0]] : undefined;
     void this.renderer.play("cheer", { moment: kind, color });
     this.beat(duration, () => {
@@ -721,7 +419,6 @@ class MascotController {
     });
     this.beat(full ? 700 : 650, () => buddyHaptic("success"));
     this.beat(full ? 1000 : 800, () => this.ringPulse(plan.groups, this.stationary ? 300 : 680, color));
-    this.beat(2400, () => this.updateUI({ scrim: false }));
     this.beat(1500, () => {
       const valid = this.validPlan(moment);
       if (!valid) return;
@@ -737,23 +434,8 @@ class MascotController {
         text: full ? fullLine[buddy] : groupLine(buddy, plan.groups),
         item: itemName ? itemLine(itemName, name) : result.collectionComplete ? collectionLine[buddy] : undefined,
         sticker: sticker?.id ?? `${plan.groups[0] ?? "full"}:1`,
-        point: this.currentPoint(),
       });
     });
-    if (!this.stationary) {
-      this.beat(full ? 400 : 300, () => {
-        const live = getWorld();
-        const p2 = live.calories && nearest(perches(live, this.point).filter((p) =>
-          Math.abs(p.y - live.calories!.y) <= 24 && p.x > live.calories!.x + 100 && p.x < live.calories!.x + live.calories!.w), this.point);
-        const path = (p2 && hopPath(this.point, p2, live, [full ? 28 : 24, 14])) ||
-          hopPath(this.point, this.point, live, [full ? 28 : 24, 15, 6]);
-        if (path) void this.move(path, full ? 430 : 500, EDGE_EASE);
-      });
-      if (full) this.beat(830, () => {
-        const path = hopPath(this.currentPoint(), this.currentPoint(), getWorld(), [11, 6]);
-        if (path) void this.move(path, 170);
-      });
-    }
   }
 
   private validPlan(moment: Moment): MomentPlan | null {
@@ -781,9 +463,7 @@ class MascotController {
     this.commit(moment);
     this.moment = undefined;
     this.interrupt();
-    this.updateUI({ scrim: false });
     this.finishReaction();
-    if (moment.plan.kind === "full") this.host.animate?.([{ opacity: .66 }, { opacity: 1 }], { duration: 200 });
   };
 
   private finishReaction() {
@@ -791,26 +471,22 @@ class MascotController {
     this.rest();
   }
 
+  /** The ring's own pulse: an opacity dip on the paint that is already on screen. */
   private ringPulse(groups: MomentPlan["groups"], duration: number, color?: string) {
     const stage = this.scroller.querySelector(RING);
     const paints = stage?.querySelectorAll(".score-ring-3d, .mike-gauge");
     if (!paints) return;
-    for (const node of paints) {
+    const dip = (node: Element) => {
       const animation = node.animate?.([{ opacity: 1 }, { opacity: .6 }, { opacity: 1 }], { duration });
-      if (!animation) continue;
+      if (!animation) return;
       this.beats.add(animation);
       void animation.finished.catch(() => undefined).then(() => this.beats.delete(animation));
-    }
+    };
+    paints.forEach(dip);
     if (color && groups.length) {
-      const accent = this.scroller.querySelectorAll("[data-testid=score-gauge] [data-group], [data-testid=score-groups] [data-group]");
-      accent.forEach((node) => {
+      this.scroller.querySelectorAll("[data-testid=score-gauge] [data-group], [data-testid=score-groups] [data-group]").forEach((node) => {
         const group = node.getAttribute("data-group");
-        if (groups.some((g) => g === group || g === `${group}s`)) {
-          const animation = node.animate?.([{ opacity: 1 }, { opacity: .6 }, { opacity: 1 }], { duration });
-          if (!animation) return;
-          this.beats.add(animation);
-          void animation.finished.catch(() => undefined).then(() => this.beats.delete(animation));
-        }
+        if (groups.some((g) => g === group || g === `${group}s`)) dip(node);
       });
     }
   }
@@ -830,7 +506,7 @@ class MascotController {
         `bubble:${this.inputs!.dayKey}:${Date.now()}`],
     }));
     this.bubbleClock?.cancel();
-    this.updateUI({ bubble: { text, nutrient, point: this.currentPoint() } });
+    this.updateUI({ bubble: { text, nutrient } });
     this.bubbleClock = this.host.animate?.([], { duration: nutrient ? 2400 : 3300 });
     void this.bubbleClock?.finished.then(() => this.updateUI({ bubble: undefined })).catch(() => undefined);
     return true;
@@ -843,48 +519,6 @@ class MascotController {
     void this.toastClock?.finished.then(() => this.updateUI({ toast: undefined })).catch(() => undefined);
   }
 
-  private scroll = () => {
-    if (!this.inputs?.active || this.inputs.blocked) return;
-    const y = Math.max(0, Math.min(this.scroller.scrollTop, getWorld().scrollLimit));
-    const delta = y - this.scrollY;
-    if (!this.scrolling && Math.abs(delta) <= 8) return;
-    const now = Date.now();
-    const fast = Math.abs(delta) > 42 && now - this.scrollAt < 75;
-    this.scrollY = y;
-    this.scrollAt = now;
-    if (!this.scrolling) {
-      this.scrolling = true;
-      this.interrupt(true);
-      this.state("peek");
-      this.renderer.setLocomotion("peek");
-      this.renderer.setPaused(true);
-      if (this.stationary) void this.slide(this.point, false);
-      else {
-        const peek = peekPoint(getWorld());
-        if (fast) this.position(peek);
-        else {
-          const from = this.point;
-          const edgeStart = edge(from, getWorld(), 1);
-          const safe = visibleEdgePoint(from, edgeStart, getWorld());
-          void this.move([from, safe, edgeStart, { x: edgeStart.x, y: peek.y }, peek], 220, EDGE_EASE,
-            [clearAt(from, getWorld()) ? this.opacity : 0, 0, 0, 0, 1]);
-        }
-      }
-    } else if (fast && this.movement && !this.stationary) {
-      this.cancelMove();
-      this.position(peekPoint(getWorld()));
-    }
-    clearTimeout(this.scrollEnd);
-    this.scrollEnd = window.setTimeout(() => {
-      this.scrollEnd = undefined;
-      this.resumeAfter(400, () => {
-        this.scrolling = false;
-        refreshWorld();
-        this.returnToPerch();
-      });
-    }, 250);
-  };
-
   private scheduleSkip(delay: number) {
     clearTimeout(this.pendingSkip);
     this.pendingSkip = window.setTimeout(() => {
@@ -893,99 +527,49 @@ class MascotController {
     }, delay);
   }
 
+  private onFace = (event: PointerEvent) => event.target instanceof Element && !!event.target.closest(".mk-hit");
+
   private pointerDown = (event: PointerEvent) => {
     this.lastTouch = performance.now();
+    if (this.ui.menu && !(event.target instanceof Element && event.target.closest(".mk-actions"))) this.updateUI({ menu: false });
     if (this.frozen || !this.inputs?.reactions || !event.isPrimary || event.button !== 0) return;
-    // Defer skip past pointerdown so iOS WebKit does not suppress click on the touched control.
+    // Defer the skip past pointerdown so iOS WebKit still sends the click to the control that was touched.
     if (this.moment) { this.scheduleSkip(250); return; }
-    const target = event.target instanceof Element ? event.target : null;
-    const hit = target?.closest<HTMLButtonElement>(".mk-hit");
-    const point = pressPoint(event);
-    if (target?.closest(".mike-meal")) this.lastMeal = point;
-    if (hit && this.ui.hit) {
-      this.press = { id: event.pointerId, origin: point, last: point, at: performance.now(), velocity: 0,
-        top: this.scroller.scrollTop, moved: false, hit };
-      if (this.stationary || this.ui.phase === "sleep") return;
-      this.pressHold = window.setTimeout(() => {
-        const press = this.press;
-        if (!press || press.moved || this.frozen) return;
-        this.interrupt();
-        this.press = press;
-        this.state("held");
-        this.renderer.setLocomotion("held");
-        buddyHaptic("medium");
-      }, 450);
-      return;
-    }
-    if (this.stationary || this.night() || (priority[this.ui.phase] ?? 0) >= 6 || !this.opacity) return;
-    const p = this.currentPoint();
-    if (distance({ x: p.x, y: p.y - 20 }, point) > 80) return;
-    const targetPerch = nearest(perches(getWorld(), p).filter((dest) =>
-      distance(dest, p) >= 120 && distance({ x: dest.x, y: dest.y - 20 }, point) > 80), p);
-    if (!targetPerch) return;
-    this.interrupt();
-    void this.travel(targetPerch, "dodge").then((arrived) => { if (arrived) this.rest(); });
+    if (!this.ui.hit || !this.onFace(event)) return;
+    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, menu: false };
+    if (this.ui.phase === "sleep") return;
+    this.pressHold = window.setTimeout(() => {
+      if (!this.press || this.frozen) return;
+      this.press.menu = true;
+      buddyHaptic("medium");
+      this.updateUI({ menu: true });
+    }, 450);
   };
 
   private pointerMove = (event: PointerEvent) => {
-    const press = this.press;
-    if (!press || event.pointerId !== press.id) return;
-    const point = pressPoint(event);
-    const now = performance.now();
-    press.velocity = (point.x - press.last.x) / Math.max(1, now - press.at);
-    press.last = point;
-    press.at = now;
-    if (distance(point, press.origin) <= 6 && !press.moved) return;
-    press.moved = true;
-    clearTimeout(this.pressHold);
-    if (this.ui.phase === "held") {
-      if (event.cancelable) event.preventDefault();
-      const next = { x: point.x, y: point.y - 4 };
-      this.position(next, clearAt(next, getWorld()) ? 1 : 0);
-    } else if (Math.abs(point.y - press.origin.y) > Math.abs(point.x - press.origin.x)) {
-      // The fixed hit target is outside Today's scrolling element. Forward a
-      // vertical gesture that started on it, leaving ordinary scrolls alone.
-      if (event.cancelable) event.preventDefault();
-      this.scroller.scrollTop = press.top + press.origin.y - point.y;
+    if (!this.press || event.pointerId !== this.press.id) return;
+    // A touch that travels over 6 pt is the page scrolling, never a tap.
+    if (Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > 6) {
+      clearTimeout(this.pressHold);
+      this.press = undefined;
     }
   };
 
   private pointerUp = (event: PointerEvent) => {
     if (this.pendingSkip !== undefined) this.scheduleSkip(0);
     if (this.press?.id !== event.pointerId) return;
-    const press = this.press;
+    const { menu } = this.press;
     this.press = undefined;
     clearTimeout(this.pressHold);
-    const point = pressPoint(event);
-    const held = this.ui.phase === "held";
-    const width = getWorld().viewport.w;
-    const side: -1 | 1 = point.x < width / 2 ? -1 : 1;
-    const towardEdge = side * (point.x - press.origin.x) > 36;
-    const nearEdge = point.x < 40 || point.x > width - 40;
-    const fast = side * press.velocity > .45 && performance.now() - press.at < 120;
-    if (press.moved && towardEdge && nearEdge && (fast || held)) { this.hide(side); return; }
-    if (held) { this.drop(point); return; }
-    if (!press.moved && distance(point, press.origin) <= 6) this.tap();
+    if (!menu) this.tap();
   };
 
   private pointerCancel = (event: PointerEvent) => {
     if (this.pendingSkip !== undefined) this.scheduleSkip(0);
     if (this.press?.id !== event.pointerId) return;
-    const point = this.press.last;
     this.press = undefined;
     clearTimeout(this.pressHold);
-    if (this.ui.phase === "held") this.drop(point);
   };
-
-  private drop(point: Point) {
-    const world = getWorld();
-    const perch = nearest(perches(world, point), point);
-    if (!perch) { this.returnToPerch(); return; }
-    buddyHaptic("light");
-    const onPerch = Math.abs(perch.x - point.x) <= 1 && Math.abs(perch.y - point.y) <= 8;
-    void this.travel(onPerch ? { x: point.x, y: point.y } : perch, "drop")
-      .then((arrived) => { if (arrived) this.rest(); });
-  }
 
   tap = () => {
     if (!this.ui.hit || this.frozen || !this.inputs?.reactions) return;
@@ -993,7 +577,7 @@ class MascotController {
     const now = Date.now();
     if (this.ui.phase === "sleep" || this.ui.phase === "drowse") {
       this.awakeUntil = now + 180_000;
-      this.renderer.setLocomotion("idle");
+      this.renderer.setSleep("off");
       this.play("tap", "yawn", { wake: true });
       return;
     }
@@ -1016,32 +600,28 @@ class MascotController {
     }
   };
 
-  hide = (side: -1 | 1 = this.point.x < getWorld().viewport.w / 2 ? -1 : 1) => {
+  closeMenu = () => this.updateUI({ menu: false });
+
+  hide = () => {
     if (!this.inputs || this.frozen) return;
     const { dayKey, buddy } = this.inputs;
     const goodbye = this.bubbleWait() <= 0 && this.inputs.reactions ? hiddenLine[buddy] : undefined;
     this.interrupt(true);
-    this.state("edge");
     buddyHaptic("light");
-    void this.slide(edge(this.point, getWorld(), side), false).then((done) => {
-      if (!done) return;
-      this.onHide(side, goodbye);
-      updateSettings({ hiddenUntilDayKey: addDays(dayKey, 1) });
-      trackMascot("mascot_hidden", { via: "swipe" });
-    });
+    this.onHide(goodbye);
+    updateSettings({ hiddenUntilDayKey: addDays(dayKey, 1) });
+    trackMascot("mascot_hidden", { via: "menu" });
   };
 
   destroy() {
     this.interrupt();
     clearTimeout(this.resume);
-    clearTimeout(this.scrollEnd);
     this.bubbleClock?.cancel();
     this.toastClock?.cancel();
     document.removeEventListener("pointerdown", this.pointerDown, true);
     window.removeEventListener("pointermove", this.pointerMove);
     window.removeEventListener("pointerup", this.pointerUp);
     window.removeEventListener("pointercancel", this.pointerCancel);
-    this.scroller.removeEventListener("scroll", this.scroll);
   }
 }
 
@@ -1050,7 +630,7 @@ export function useMascotController(
   renderer: BuddyRenderer | null,
   scroller: HTMLElement | null,
   inputs: Inputs,
-  onHide: (side: -1 | 1, goodbye?: string) => void,
+  onHide: (goodbye?: string) => void,
 ) {
   const day = useMascotDay();
   const plan = useMascotPlan();

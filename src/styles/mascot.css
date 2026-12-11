@@ -1,27 +1,79 @@
-/* Buddy overlay and compositor motion. */
-:root { --z-mascot: 10; /* above Today's scroll content, below the tab pill and + button (.phone-bottom is 11) and every sheet */ }
+/* The buddy is a face anchored in Today's scroll content: nothing here positions or moves it.
+   Only transform and opacity animate, and only while a reaction plays. */
+:root { --z-mascot: 10; /* the fixed message lane: above Today's scroll content, below the tab pill and + button (.phone-bottom is 11) and every sheet */ }
 
-.mk-layer {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-mascot);
-  pointer-events: none;
-}
-
-.mk-buddy {
+/* The fixed, see-through layer holds only short messages (bubble, toast, actions). It never holds the buddy. */
+.mk-layer { position: fixed; inset: 0; z-index: var(--z-mascot); pointer-events: none; overflow: clip; }
+.mk-lane {
   position: absolute;
   left: 0;
-  top: 0;
-  pointer-events: none;
-  /* Colour roles for the rig (rigSvg css mode). Light and dark share the v7 nutrient tokens. */
+  right: 0;
+  bottom: 112px; /* clears the tab pill and the + button */
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+/* Today's header slot. The face lives inside it, so it scrolls with the page by itself. Same 40 x 40 box as the
+   empty perch, so the greeting never shifts. With the buddy off or hidden it stays an empty soft perch. */
+.mk-home-perch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mike-ink, #1a1a1a) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mike-ink, #1a1a1a) 8%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mk-home-perch { background: var(--mike-sunken, rgba(128, 128, 128, 0.14)); }
+}
+
+/* The face host. Colour roles for the rig (rigSvg css mode); light and dark share the v7 nutrient tokens. */
+.mk-buddy {
+  position: relative;
   --mk-vit: var(--v7-vitamin-fill, #FFB020);
   --mk-min: var(--v7-mineral, #4DA3FF);
   --mk-ele: var(--v7-electrolyte, #34D399);
 }
-
-.mk-stage { width: 100%; height: 100%; }
+.mk-face { position: absolute; inset: 0; }
+.mk-stage { position: relative; width: 100%; height: 100%; transform-origin: 50% 50%; pointer-events: none; }
 .mk-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mk-stage :is(#eyes, #sprout-l, #sprout-r, #halo, #props path, [data-slot]) { transform-box: fill-box; transform-origin: center; }
+.mk-stage [data-pupil] { transform: var(--mk-look, none); transition: transform 250ms ease-out; }
+.mk-stage[data-blink] #eyes { animation: mk-blink var(--mk-blink-interval, 5s) ease-in-out infinite; }
+.mk-stage[data-pose="sleep"] #props path { animation: mk-zzz 7.2s ease-out infinite both; }
+.mk-stage[data-pose="sleep"] #props path:nth-child(2) { animation-delay: 2.4s; }
+.mk-stage[data-pose="sleep"] #props path:nth-child(3) { animation-delay: 4.8s; }
+.mk-stage[data-paused] * { animation-play-state: paused !important; transition: none !important; }
+.mk-stage[data-quiet] * { animation: none !important; transition: none !important; }
+.mk-buddy[data-reduced] .mk-stage :not(#eyes) { animation: none; transition: none; }
+.mk-buddy[data-reduced] .mk-stage #eyes { animation-name: mk-blink-opacity; }
 
+/* The ring around the face: a group colour for tier 2, gold for tier 3, a faint gold ring once settled. */
+.mk-face-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--mk-ring, var(--mk-vit));
+  opacity: 0;
+  pointer-events: none;
+}
+.mk-buddy[data-ring="full"] .mk-face-ring { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--mk-vit) 55%, transparent); border-width: 3px; }
+.mk-buddy[data-ring] .mk-face-ring { opacity: .9; }
+.mk-buddy[data-settled]:not([data-ring]) .mk-face-ring { opacity: .35; --mk-ring: var(--mk-vit); }
+
+@keyframes mk-blink { 0%, 96.8%, 100% { transform: scaleY(1); } 98.4% { transform: scaleY(.1); } }
+@keyframes mk-blink-opacity { 0%, 96.8%, 100% { opacity: 1; } 98.4% { opacity: .18; } }
+@keyframes mk-zzz {
+  0% { opacity: 0; transform: translateY(0); }
+  8% { opacity: .66; }
+  33.33%, 100% { opacity: 0; transform: translateY(-14px); }
+}
+
+/* Hit area: 44 x 44 on the face. It is inside the scroll content, so a drag that starts on it scrolls the page natively. */
 .mk-hit {
   position: absolute;
   left: 50%;
@@ -34,106 +86,15 @@
   border-radius: 50%;
   background: transparent;
   pointer-events: none;
+  touch-action: auto;
 }
-
-/* Today's header slot while the buddy owns it: an empty, soft perch (no layout shift: same 40 x 40 box). */
-.mk-home-perch {
-  display: block;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--mike-ink, #1a1a1a) 6%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mike-ink, #1a1a1a) 8%, transparent);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .mk-home-perch { background: var(--mike-sunken, rgba(128, 128, 128, 0.14)); }
-}
-
-.mk-layer { overflow: clip; }
-.mk-buddy { opacity: 0; }
-.mk-stage {
-  position: relative;
-  transform-origin: 50% 90%;
-  transform: scale(var(--mk-art-scale, 1));
-}
-.mk-stage svg.mk-old-pose { position: absolute; inset: 0; }
-.mk-stage :is(.mk-rig-motion, #eyes, #body, #foot-l, #foot-r, #leg-l, #leg-r, #arm-l, #arm-r, #sprout-l, #sprout-r, #halo, #props path, [data-slot]) {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.mk-stage .mk-rig-motion { transform-origin: 50% 100%; }
-.mk-stage #arm-l { transform-origin: 100% 0; }
-.mk-stage #arm-r { transform-origin: 0 0; }
-.mk-stage #sprout-l { transform-origin: 100% 100%; }
-.mk-stage #sprout-r { transform-origin: 0 100%; }
-.mk-stage [id^="arc-"] { transform-box: view-box; transform-origin: 53.55px 54.89px; }
-.mk-stage [data-pupil] { transform: var(--mk-look, none); transition: transform 250ms ease-out; }
-.mk-stage[data-blink] #eyes { animation: mk-blink var(--mk-blink-interval, 5s) ease-in-out infinite; }
-.mk-stage[data-breathe] .mk-rig-motion { animation: mk-breathe 3.2s ease-in-out infinite; }
-.mk-stage[data-locomotion="sleep"][data-breathe] .mk-rig-motion { animation-duration: 5.2s; }
-.mk-stage[data-locomotion="walk"] .mk-rig-motion { animation: mk-waddle var(--mk-step-cycle) ease-in-out infinite; }
-.mk-stage[data-locomotion="walk"] #foot-l { animation: mk-step-left var(--mk-step-cycle) ease-in-out infinite; }
-.mk-stage[data-locomotion="walk"] #foot-r { animation: mk-step-right var(--mk-step-cycle) ease-in-out infinite; }
-.mk-stage[data-locomotion="walk"] #arm-l { animation: mk-arm-swing var(--mk-step-cycle) ease-in-out infinite; }
-.mk-stage[data-locomotion="walk"] #arm-r { animation: mk-arm-swing var(--mk-step-cycle) ease-in-out infinite reverse; }
-.mk-stage[data-locomotion="idle"] #sprout-l { animation: mk-leaf-sway 4.8s ease-in-out infinite; }
-.mk-stage[data-locomotion="idle"] #sprout-r { animation: mk-leaf-sway 5.4s ease-in-out infinite reverse; }
-.mk-stage[data-locomotion="sit"] :is(#leg-l, #foot-l) { animation: mk-arm-swing 2.4s ease-in-out infinite; }
-.mk-stage[data-locomotion="sit"] :is(#leg-r, #foot-r) { animation: mk-arm-swing 2.4s ease-in-out infinite reverse; }
-.mk-stage[data-pose="sleep"] #props path { animation: mk-zzz 7.2s ease-out infinite both; }
-.mk-stage[data-pose="sleep"] #props path:nth-child(2) { animation-delay: 2.4s; }
-.mk-stage[data-pose="sleep"] #props path:nth-child(3) { animation-delay: 4.8s; }
-.mk-stage[data-pose="settled"] #halo { opacity: .35; }
-.mk-stage[data-pose="settled"] #props { opacity: 0; }
-.mk-stage[data-paused] * { animation-play-state: paused !important; transition: none !important; }
-.mk-stage[data-quiet] * { animation: none !important; transition: none !important; }
-.mk-buddy[data-reduced] .mk-stage :not(#eyes) { animation: none; transition: none; }
-.mk-buddy[data-reduced] .mk-stage #eyes { animation-name: mk-blink-opacity; }
-
-@keyframes mk-breathe { 50% { transform: scale(1.02); } }
-@keyframes mk-blink { 0%, 96.8%, 100% { transform: scaleY(1); } 98.4% { transform: scaleY(.1); } }
-@keyframes mk-blink-opacity { 0%, 96.8%, 100% { opacity: 1; } 98.4% { opacity: .18; } }
-@keyframes mk-waddle {
-  0%, 100% { transform: translateY(-1px) rotate(calc(var(--mk-lean, 6deg) + 1deg)); }
-  25%, 75% { transform: translateY(-2px) rotate(calc(var(--mk-lean, 6deg) + 4deg)); }
-  50% { transform: translateY(0) rotate(calc(var(--mk-lean, 6deg) + 8deg)); }
-}
-@keyframes mk-step-left { 0%, 100% { transform: none; } 50% { transform: translate(2px, 3px); } }
-@keyframes mk-step-right { 0%, 100% { transform: none; } 50% { transform: translate(-2px, -3px); } }
-@keyframes mk-arm-swing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
-@keyframes mk-leaf-sway { 50% { transform: rotate(8deg); } }
-@keyframes mk-zzz {
-  0% { opacity: 0; transform: translateY(0); }
-  8% { opacity: .66; }
-  33.33%, 100% { opacity: 0; transform: translateY(-14px); }
-}
-
-.mk-hit { top: calc(90% - 20px); touch-action: auto; }
 .mk-buddy[aria-hidden="false"] .mk-hit { pointer-events: auto; }
-.mk-hit:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.mk-buddy[data-motion="walk"], .mk-buddy:is([data-motion="idle"], [data-motion="sit"], [data-motion="hop"], [data-motion="dodge"], [data-motion="drop"], [data-motion="edge"], [data-motion="peek"]) {
-  --mk-art-scale: .88;
-}
-.mk-contact {
-  position: absolute;
-  top: 87%;
-  left: 29%;
-  width: 42%;
-  height: 5px;
-  border-radius: 50%;
-  background: #000;
-  opacity: .12;
-}
-[data-theme="dark"] .mk-contact { opacity: .4; }
-.mk-buddy:is([data-motion="held"], [data-motion="peek"], [data-motion="edge"]) .mk-contact { opacity: 0; }
-.mk-buddy:is([data-motion="hop"], [data-motion="dodge"], [data-motion="drop"]) .mk-contact { transform: scaleX(.75); opacity: .08; }
-.mk-scrim { position: absolute; inset: 0; background: #000; animation: mk-scrim 2400ms both; }
-@keyframes mk-scrim { 0%, 100% { opacity: 0; } 16%, 72% { opacity: .1; } }
+.mk-hit:focus-visible, .mk-bring-back:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.mk-bring-back { position: absolute; inset: -2px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
 
-.mk-message, .mk-edge-goodbye {
-  position: absolute;
+.mk-message {
+  position: relative;
+  pointer-events: none;
   color: var(--mike-ink, CanvasText);
   background: color-mix(in srgb, var(--mike-surface, Canvas) 92%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
@@ -145,12 +106,14 @@
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .mk-message, .mk-edge-goodbye { background: var(--mike-surface, Canvas); }
+  .mk-message { background: var(--mike-surface, Canvas); }
 }
 .mk-message > [role="status"] { min-width: 0; }
-.mk-bubble { padding: 8px 12px; text-align: center; animation: mk-fade-in 200ms ease-out both; }
+.mk-bubble { width: min(222px, 100%); padding: 8px 12px; text-align: center; animation: mk-fade-in 200ms ease-out both; }
 .mk-bubble > [role="status"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mk-goodbye { animation: mk-fade-in 200ms both, mk-fade-out 200ms ease-in 3.1s forwards; }
 .mk-toast {
+  width: min(330px, 100%);
   min-height: 56px;
   display: flex;
   align-items: center;
@@ -168,21 +131,13 @@
 @keyframes mk-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mk-fade-out { to { opacity: 0; } }
 
-.mk-edge { position: absolute; top: 57%; right: 0; }
-.mk-edge[data-side="left"] { right: auto; left: 0; }
-.mk-edge-handle { position: relative; display: block; width: 44px; height: 44px; border: 0; background: transparent; pointer-events: auto; }
-.mk-edge-handle::before { content: ""; position: absolute; inset: 9px 0 9px auto; width: 8px; border-radius: 6px 0 0 6px; background: var(--mike-ink-muted, #858585); opacity: .65; }
-.mk-edge[data-side="left"] .mk-edge-handle::before { inset: 9px auto 9px 0; border-radius: 0 6px 6px 0; }
-.mk-edge-goodbye { top: 0; right: 20px; width: 210px; padding: 9px 12px; animation: mk-fade-in 200ms both, mk-fade-out 200ms ease-in 3.1s forwards; }
-.mk-edge[data-side="left"] .mk-edge-goodbye { right: auto; left: 20px; }
 .mk-action-shortcuts:not(:focus-within) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .mk-action-shortcuts:focus-within, .mk-actions {
-  position: absolute; top: calc(var(--safe-top, 0px) + 12px); left: 12px;
-  display: grid; gap: 4px; padding: 6px;
-  background: var(--v7-glass-fill, Canvas); border-radius: 14px;
+  display: grid; gap: 4px; padding: 6px; width: min(222px, 100%);
 }
+.mk-action-shortcuts:focus-within { background: var(--v7-glass-fill, Canvas); border-radius: 14px; }
 :is(.mk-actions, .mk-action-shortcuts:focus-within) button { pointer-events: auto; min-height: 44px; padding: 0 10px; }
 
 .mk-items { padding: 12px 16px 28px; font-variant-numeric: tabular-nums; }

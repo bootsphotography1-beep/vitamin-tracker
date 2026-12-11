@@ -56,60 +56,69 @@ async function today(browser: Browser, baseURL: string, width: number, reducedMo
   await expect(page.getByTestId("today-screen")).toBeVisible({ timeout: 45_000 });
   const legacy = page.getByRole("button", { name: /^Keep (in|on) this .* only$/ });
   if (await legacy.isVisible()) await legacy.click();
-  await expect(page.getByTestId("mascot-buddy")).toHaveCSS("opacity", "1", { timeout: 20_000 });
+  await expect(page.getByTestId("mascot-buddy")).toHaveAttribute("data-motion", /home|idle|look|reduced/, { timeout: 20_000 });
   await page.evaluate(() => { Math.random = () => .83; });
   return page;
 }
 
-async function sampleRoaming(page: Page, duration: number) {
-  return page.evaluate(async (duration) => {
-    const worldPath = "/src/components/mascot/mascotWorld.ts";
-    const { getWorld } = await import(/* @vite-ignore */ worldPath);
+/** Drive a fast fling up and down, and sample the face every frame: its position in the scroll content must never change. */
+async function sampleAnchor(page: Page, react: boolean) {
+  return page.evaluate(async (react) => {
+    const scroller = document.querySelector<HTMLElement>(".phone-shell .scroll-viewport")!;
     const host = document.querySelector<HTMLElement>('[data-testid="mascot-buddy"]')!;
-    const states = new Set<string>();
-    let samples = 0;
-    let violation: { phase: string; footprint: { x: number; y: number }; blocker: unknown } | null = null;
-    let walkedOnCard = false;
-    const start = performance.now();
-    return new Promise<{ states: string[]; samples: number; walkedOnCard: boolean; violation: typeof violation }>((resolve) => {
-      const sample = (now: number) => {
-        const style = getComputedStyle(host);
-        const phase = host.dataset.motion ?? "";
-        states.add(phase);
-        if (Number(style.opacity) > .025) {
-          const matrix = new DOMMatrixReadOnly(style.transform);
-          const x = matrix.m41 + 33.5;
-          const y = matrix.m42 + 96.4 / 107.1 * 67;
-          const { keepouts, platforms } = getWorld();
-          const blocker = keepouts.find((k: { x: number; y: number; w: number; h: number }) =>
-            x - 18 < k.x + k.w && x + 18 > k.x && y - 40 < k.y + k.h && y > k.y);
-          if (blocker && !violation) violation = { phase, footprint: { x, y }, blocker };
-          if (phase === "walk" && platforms.some((p: { kind: string; y: number; x1: number; x2: number }) =>
-            p.kind === "card" && Math.abs(p.y - y) < 1 && x >= p.x1 - 1 && x <= p.x2 + 1)) walkedOnCard = true;
-          samples++;
-        }
-        if (now - start >= duration) resolve({ states: [...states], samples, walkedOnCard, violation });
-        else requestAnimationFrame(sample);
+    const stage = host.querySelector<HTMLElement>(".mk-stage")!;
+    const home = document.querySelector<HTMLElement>("[data-mascot-home]")!;
+    const docY = () => host.getBoundingClientRect().y + scroller.scrollTop;
+    const baseline = docY();
+    const inContent = scroller.contains(host);
+    const fixedAncestor = (() => {
+      for (let el: HTMLElement | null = host; el && el !== scroller; el = el.parentElement) {
+        if (getComputedStyle(el).position === "fixed") return true;
+      }
+      return false;
+    })();
+    if (react) host.querySelector<HTMLButtonElement>(".mk-hit")!.click();
+    const worst = { drift: 0, travel: 0, scrolls: 0, sawReaction: false };
+    const limit = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const targets = [0, 260, 40, 420, 0, 360, 120, 0].map((y) => Math.min(y, limit));
+    let i = 0;
+    return new Promise<typeof worst & { inContent: boolean; fixedAncestor: boolean; hostInPerch: boolean; limit: number }>((resolve) => {
+      const frame = () => {
+        scroller.scrollTop = targets[Math.min(i, targets.length - 1)];
+        if (stage.getAnimations().some((a) => a.playState === "running")) worst.sawReaction = true;
+        worst.drift = Math.max(worst.drift, Math.abs(docY() - baseline));
+        const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
+        worst.travel = Math.max(worst.travel, Math.abs(m.m41), Math.abs(m.m42));
+        worst.scrolls++;
+        if (++i % 3 === 0 && i / 3 >= targets.length) resolve({ ...worst, inContent, fixedAncestor, hostInPerch: home.contains(host), limit });
+        else requestAnimationFrame(frame);
       };
-      requestAnimationFrame(sample);
+      requestAnimationFrame(frame);
     });
-  }, duration);
+  }, react);
 }
 
 for (const width of [375, 393, 430]) {
-  test(`keeps the Today controls and numbers clear while roaming for 30 s at ${width}px`, async ({ browser, baseURL }) => {
-    test.setTimeout(100_000);
+  test(`anchors the face in the scroll content with zero drift while flinging at ${width}px`, async ({ browser, baseURL }) => {
     const page = await today(browser, baseURL!, width);
     try {
-      const result = await sampleRoaming(page, 30_000);
-      await test.info().attach("roaming geometry", { body: JSON.stringify(result), contentType: "application/json" });
-      expect(result.violation, JSON.stringify(result)).toBeNull();
-      expect(result.samples).toBeGreaterThan(120);
-      expect(result.walkedOnCard, JSON.stringify(result)).toBe(true);
+      const idle = await sampleAnchor(page, false);
+      await test.info().attach("idle anchor", { body: JSON.stringify(idle), contentType: "application/json" });
+      expect(idle.inContent && idle.hostInPerch).toBe(true);
+      expect(idle.fixedAncestor).toBe(false);
+      expect(idle.limit).toBeGreaterThan(100);
+      expect(idle.drift).toBeLessThan(.01);
+      expect(idle.travel).toBe(0);
 
-      // Opening the dock's add control still reaches the button during motion.
-      const add = page.locator(".ms-add-button");
-      await add.tap({ timeout: 8000 });
+      // A reaction firing mid-scroll pulses the face in place: still zero drift, scale only.
+      const reacting = await sampleAnchor(page, true);
+      await test.info().attach("reaction anchor", { body: JSON.stringify(reacting), contentType: "application/json" });
+      expect(reacting.sawReaction).toBe(true);
+      expect(reacting.drift).toBeLessThan(.01);
+      expect(reacting.travel).toBe(0);
+
+      // Opening the dock's add control still reaches the button.
+      await page.locator(".ms-add-button").tap({ timeout: 8000 });
       await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
       await expect(page.getByTestId("mascot-buddy")).toHaveAttribute("data-motion", "away");
     } finally {
@@ -118,35 +127,38 @@ for (const width of [375, 393, 430]) {
   });
 }
 
-test("Reduce Motion holds the home transform through taps and sheet-away", async ({ browser, baseURL }) => {
+test("Reduce Motion swaps the expression in place: no scale, no translation, no animation on the face", async ({ browser, baseURL }) => {
   const page = await today(browser, baseURL!, 393, "reduce");
   try {
-    const buddy = page.getByTestId("mascot-buddy");
-    const transform = await buddy.evaluate((el) => getComputedStyle(el).transform);
-    const button = page.getByRole("button", { name: /Cap, your buddy/ });
-    await button.tap();
-    await expect(buddy).toHaveCSS("transform", transform);
+    const stage = page.getByTestId("mascot-buddy").locator(".mk-stage");
+    await expect(stage).toHaveCSS("transform", "none");
+    await page.getByRole("button", { name: /Cap, your buddy/ }).tap();
+    await expect(page.getByTestId("mascot-buddy")).toHaveAttribute("data-motion", "tap");
+    await expect(stage).toHaveCSS("transform", "none");
+    const transformAnimations = await stage.evaluate((el) =>
+      el.getAnimations().filter((a) => ((a.effect as KeyframeEffect).getKeyframes() as Keyframe[]).some((k) => "transform" in k)).length);
+    expect(transformAnimations).toBe(0);
     await page.locator(".ms-add-button").tap();
-    await expect(buddy).toHaveCSS("opacity", "0");
-    await expect(buddy).toHaveCSS("transform", transform);
+    await expect(page.getByTestId("mascot-buddy")).toHaveAttribute("data-motion", "away");
+    await expect(stage).toHaveCSS("transform", "none");
   } finally {
     await page.close();
   }
 });
 
-test("a splash can hand off the home pose and suppress the launch greeting", async ({ browser, baseURL }) => {
+test("a splash can hand off the home face and suppress the launch greeting", async ({ browser, baseURL }) => {
   const page = await today(browser, baseURL!, 393, "no-preference", true);
   try {
     const buddy = page.getByTestId("mascot-buddy");
     await expect(buddy).toHaveAttribute("data-motion", "home");
     await expect(buddy.locator(".mk-stage")).toHaveAttribute("data-pose", "rest");
     await expect(page.locator(".mk-bubble")).toHaveCount(0);
-    const x = await buddy.evaluate((el) => {
-      const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    const offset = await buddy.evaluate((el) => {
+      const b = el.getBoundingClientRect();
       const perch = document.querySelector("[data-mascot-home]")!.getBoundingClientRect();
-      return m.m41 + 33.5 - perch.x - perch.width / 2;
+      return Math.abs(b.x + b.width / 2 - perch.x - perch.width / 2) + Math.abs(b.y + b.height / 2 - perch.y - perch.height / 2);
     });
-    expect(x).toBeCloseTo(0, 1);
+    expect(offset).toBeLessThan(1);
   } finally {
     await page.close();
   }

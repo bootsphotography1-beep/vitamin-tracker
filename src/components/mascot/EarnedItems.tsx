@@ -32,7 +32,7 @@ export function EarnedItems({ onBack }: { onBack: () => void }) {
 
   useLayoutEffect(() => {
     if (!host.current || !buddy) return;
-    const r = new SvgRenderer(host.current);
+    const r = new SvgRenderer(host.current, { body: true });
     renderer.current = r;
     r.setQuiet(true);
     return () => { r.destroy(); renderer.current = undefined; };

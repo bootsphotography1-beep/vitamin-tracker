@@ -3,8 +3,6 @@ import { SCORE_NUTRIENT_IDS } from "../../src/components/diaryNutrientPreviewMod
 import { todayKey } from "../../src/lib/dates";
 import { saveState, type CustomFood, type DiaryEntry, type PersistedState } from "../../src/lib/storage";
 import { toneOf } from "../../src/lib/v7Micros";
-import { getWorld, refreshWorld } from "../../src/components/mascot/mascotWorld";
-import { at, homePerch, nearest, perches, type Point } from "../../src/components/mascot/mascotPaths";
 import { emptyLedger, getLedger, setLedger } from "../../src/components/mascot/rewardLedger";
 import { ADOPTION_KEY } from "../../src/lib/sync/adoption";
 import { setScoreRing3DEnabled } from "../../src/components/ScoreRing3D";
@@ -61,14 +59,9 @@ void import("../../src/main");
 
 interface ControllerProbe {
   renderer: BuddyRenderer;
-  interrupt: (messages?: boolean) => void;
-  position: (point: Point, opacity?: number) => void;
-  state: (phase: string, hit?: boolean) => void;
   tap: () => void;
+  skip: () => void;
   ui: { phase: string; toast?: unknown };
-  scrollEnd?: number;
-  resume?: number;
-  travel: (point: Point, kind: "walk" | "dodge") => Promise<boolean>;
 }
 const clock = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 async function waitFor(predicate: () => boolean, label: string) {
@@ -92,40 +85,55 @@ function sceneContext() {
   const controller = (window as unknown as { mascotFixtureController: ControllerProbe }).mascotFixtureController;
   const scroller = document.querySelector<HTMLElement>(".phone-shell .scroll-viewport");
   if (!controller || !scroller) throw new Error("Fixture controller or scroller missing");
-  refreshWorld();
-  const world = getWorld();
-  const ledges = perches(world).filter(({ platform }) => platform.kind === "card" && platform.x2 - platform.x1 >= 20);
-  const broad = (candidates: typeof ledges) => [...candidates].sort((a, b) =>
-    (b.platform.x2 - b.platform.x1) - (a.platform.x2 - a.platform.x1))[0];
-  const meal = broad(ledges.filter((p) => p.y > 460)) ?? broad(ledges);
-  const home = homePerch(world);
-  if (!meal || !home) throw new Error("Fixture could not find the home and card ledges");
-  const start = at(meal.platform, meal.platform.x1 + 2);
-  const end = at(meal.platform, meal.platform.x2 - 2);
-  const caloriesLedge = () => {
-    const w = getWorld();
-    const cands = perches(w).filter((p) => Math.abs(p.y - (w.calories?.y ?? 0)) < 24);
-    const chosen = nearest(cands, { x: 280, y: w.calories?.y ?? 0 });
-    return chosen ?? home;
+  return { controller, scroller };
+}
+
+/** The simulator's clock may be late evening, when the production buddy dozes. A tap wakes it for three minutes, as in the app. */
+async function wake(controller: ControllerProbe) {
+  if (controller.ui.phase === "drowse" || controller.ui.phase === "sleep") {
+    controller.tap();
+    await clock(1500);
+  }
+}
+
+/** Samples the face against the scroll content on every frame. The face is a child of the content, so this must stay at zero. */
+function startAnchorProbe(scroller: HTMLElement) {
+  const host = document.querySelector<HTMLElement>('[data-testid="mascot-buddy"]');
+  if (!host) throw new Error("Fixture could not find the face");
+  const docY = () => host.getBoundingClientRect().y + scroller.scrollTop;
+  const baseline = docY();
+  let drift = 0, frames = 0, travel = 0, stopped = false, last = scroller.scrollTop, reach = 0;
+  const stage = host.querySelector<HTMLElement>(".mk-stage")!;
+  const loop = () => {
+    if (stopped) return;
+    drift = Math.max(drift, Math.abs(docY() - baseline));
+    const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
+    travel = Math.max(travel, Math.abs(m.m41), Math.abs(m.m42));
+    reach = Math.max(reach, Math.abs(scroller.scrollTop - last));
+    last = scroller.scrollTop;
+    frames++;
+    requestAnimationFrame(loop);
   };
-  const place = (where: Point, pose: "idle" | "sit" = "idle") => {
-    controller.interrupt(true);
-    controller.position(where);
-    controller.renderer.setLocomotion(pose);
-    controller.state(pose, true);
-  };
-  return { controller, scroller, meal, home, start, end, calories: caloriesLedge, place };
+  requestAnimationFrame(loop);
+  return () => { stopped = true; return { drift, frames, travel, reach }; };
+}
+
+function report(label: string, result: { drift: number; frames: number; travel: number; reach: number }) {
+  document.querySelectorAll(".mk-qa-report").forEach((n) => n.remove());
+  const note = document.createElement("div");
+  note.className = "mk-qa-report";
+  note.setAttribute("data-mascot-layer", "");
+  note.style.cssText = "position:fixed;z-index:20;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 4px);padding:6px 10px;border-radius:10px;background:#000c;color:#fff;font:600 11px/1.3 -apple-system,sans-serif;pointer-events:none";
+  note.textContent = `${label}: face drift ${result.drift.toFixed(3)} px, face travel ${result.travel.toFixed(3)} px, ${result.frames} frames, largest scroll step ${result.reach.toFixed(0)} px`;
+  document.body.append(note);
+  mark(`${label}:report`);
 }
 
 async function captureStills() {
-  const { controller, scroller, home, start, end, calories, place } = sceneContext();
+  const { controller, scroller } = sceneContext();
   const still = async (label: string, settle = 0) => {
     await clock(settle);
     mark(label);
-    if (controller.ui.phase === "peek") {
-      clearTimeout(controller.scrollEnd);
-      clearTimeout(controller.resume);
-    }
     const running = document.getAnimations().filter((animation) => animation.playState === "running");
     for (const animation of running) animation.pause();
     await new Promise<void>((resume) => {
@@ -143,67 +151,57 @@ async function captureStills() {
     for (const animation of running) if (animation.playState === "paused") animation.play();
   };
 
+  await wake(controller);
   await clock(350);
-  // 01 walking on Meals row (pause near midpoint mid-stride)
-  place(start);
-  mark("01 walking");
-  const walkMidMs = Math.max(360, Math.min(1150, Math.round(((end.x - start.x) / 2 / 48) * 1000)));
-  const crossing = controller.travel(end, "walk");
-  await still("01 still", walkMidMs);
-  controller.interrupt(true);
-  await crossing.catch(() => undefined);
+  // 01 face at home, resting
+  mark("01 rest");
+  await still("01 still", 400);
 
-  // 02 perched on Calories card
-  place(calories(), "sit");
-  mark("02 perched");
-  await still("02 still", 260);
+  // 02 face glances at the ring
+  await wake(controller);
+  controller.renderer.look(1, .4);
+  mark("02 look");
+  await still("02 still", 500);
+  controller.renderer.look(0, 0);
 
-  // 03 peeking at right edge during scroll
-  place(start);
-  mark("03 peek");
-  scroller.scrollTop = 68;
-  await still("03 still", 320);
+  // 03 scrolled: the face is part of the content and goes up with it
+  scroller.scrollTop = 24;
+  mark("03 scrolled");
+  await still("03 still", 500);
   scroller.scrollTop = 0;
-  await clock(850);
-  refreshWorld();
+  await clock(500);
 
-  // 04 small tier 1 micro reaction
-  place(calories());
-  mark("04 micro");
+  // 04 small tier 1 reaction: expression swap and a small pulse
+  await wake(controller);
   setDay("small");
   await waitFor(() => controller.ui.phase === "micro", "tier 1");
-  await still("04 still", 200);
-  await clock(850);
+  await still("04 still", 160);
+  await clock(900);
 
-  // 05 group tier 2 celebration (Vitamins covered)
-  place(calories());
-  mark("05 group");
+  // 05 group tier 2 moment (vitamins covered)
   setDay("group");
   await waitFor(() => controller.ui.phase === "group", "tier 2");
   await waitFor(() => !!controller.ui.toast, "group toast");
-  await still("05 still", 210);
+  await still("05 still", 240);
   await clock(900);
 
-  // 06 full score tier 3 celebration (28 of 28 covered)
-  place(calories());
-  mark("06 full");
+  // 06 full score tier 3 moment (28 of 28 covered)
   setDay("full");
   await waitFor(() => controller.ui.phase === "full", "tier 3");
   await waitFor(() => !!controller.ui.toast, "full toast");
   await still("06 still", 260);
   await clock(900);
 
-  // 07 upper-limit heads-up (clear speech cooldown, keep earned items)
-  place(calories());
+  // 07 upper-limit heads-up (clear the speech cooldown, keep earned items; let the full-score toast leave first)
+  await waitFor(() => !controller.ui.toast, "toast to leave");
+  await clock(600);
   setLedger({ ...getLedger(), flags: [] });
-  mark("07 upper");
   setDay("upper");
   await waitFor(() => controller.ui.phase === "headsup", "upper-limit message");
   await still("07 still", 260);
   await clock(350);
 
   // Earned items page
-  place(home);
   await waitFor(() => [...document.querySelectorAll<HTMLButtonElement>("button")].some((button) =>
     button.textContent === "Open earned items"), "open earned items shortcut");
   openItems();
@@ -211,120 +209,43 @@ async function captureStills() {
   mark("Items still");
 }
 
-const LEAD_IN_MS = 450;
-
-async function clipWalk() {
-  const { controller, start, end, calories, place } = sceneContext();
-  place(start);
-  mark("clip:walk");
-  await clock(LEAD_IN_MS);
-  await controller.travel(end, "walk");
-  await clock(240);
-  await controller.travel(at(start.platform, (start.x + end.x) / 2), "walk");
-  await clock(200);
-  const cal = calories();
-  await controller.travel(cal, "walk");
-  if (cal.platform.x2 - cal.platform.x1 >= 18) {
-    const left = at(cal.platform, cal.platform.x1 + 2);
-    const right = at(cal.platform, cal.platform.x2 - 2);
-    await controller.travel(Math.abs(cal.x - left.x) > Math.abs(cal.x - right.x) ? left : right, "walk");
-  }
-  controller.renderer.setLocomotion("sit");
+/** Pairs with a real finger fling from the harness: a reaction fires in the middle of the scroll, and the probe watches the face. */
+async function clipScroll() {
+  const { controller, scroller } = sceneContext();
+  await wake(controller);
+  mark("clip:scroll");
+  const stop = startAnchorProbe(scroller);
   await clock(900);
-  mark("clip:walk:done");
-}
-
-async function clipDodge() {
-  const { controller, home, start, calories, place } = sceneContext();
-  place(home);
-  mark("clip:dodge");
-  await clock(LEAD_IN_MS);
-  // Real nearby pointerdown within 80pt triggers production dodge logic.
-  document.body.dispatchEvent(new PointerEvent("pointerdown", {
-    clientX: home.x + 36, clientY: home.y - 12, isPrimary: true, button: 0, bubbles: true,
-  }));
-  await clock(1100);
-  await controller.travel(calories(), "dodge");
-  await clock(950);
-  await controller.travel(start, "dodge");
-  await clock(850);
-  mark("clip:dodge:done");
-}
-
-async function clipPeek() {
-  const { scroller, start, place } = sceneContext();
-  place(start);
-  mark("clip:peek");
-  await clock(LEAD_IN_MS);
-  for (let y = 16; y <= 112; y += 16) {
-    scroller.scrollTop = y;
-    await clock(45);
+  for (let i = 0; i < 9; i++) {
+    // A reaction every 1.2 s, so one is on the face whenever it comes into view mid-fling.
+    controller.tap();
+    await clock(1200);
+    if (i === 2) setDay("group");
   }
-  await clock(1400);
-  for (let y = 96; y >= 0; y -= 16) {
-    scroller.scrollTop = y;
-    await clock(45);
-  }
-  await clock(1450);
-  mark("clip:peek:done");
+  await clock(1500);
+  report("scroll", stop());
 }
 
-async function clipTap() {
-  const { controller, calories, place } = sceneContext();
-  place(calories());
-  mark("clip:tap");
-  await clock(LEAD_IN_MS);
+/** The face alone: tap, giggle, dizzy, a small moment, a group moment and the full-score moment, spaced so each reads. */
+async function clipFace() {
+  const { controller } = sceneContext();
+  await wake(controller);
+  mark("clip:face");
+  await clock(900);
   controller.tap();
-  await clock(1150);
-  controller.tap();
-  await clock(170);
-  controller.tap();
-  await clock(170);
-  controller.tap();
-  await clock(2000);
-  mark("clip:tap:done");
-}
-
-async function clipMicro() {
-  const { controller, calories, place } = sceneContext();
-  place(calories());
-  mark("clip:micro");
-  await clock(LEAD_IN_MS);
+  await clock(1300);
+  for (let i = 0; i < 2; i++) { controller.tap(); await clock(170); }
+  await clock(1900);
   setDay("small");
   await waitFor(() => controller.ui.phase === "micro", "tier 1");
-  await clock(1350);
-  place(calories());
+  await clock(1700);
   setDay("group");
   await waitFor(() => controller.ui.phase === "group", "tier 2");
-  await clock(3400);
-  mark("clip:micro:done");
-}
-
-async function clipFull() {
-  const { controller, calories, place } = sceneContext();
-  place(calories());
-  mark("clip:full");
-  await clock(LEAD_IN_MS);
+  await clock(3300);
   setDay("full");
   await waitFor(() => controller.ui.phase === "full", "tier 3");
-  await clock(4500);
-  mark("clip:full:done");
-}
-
-async function clipReduced() {
-  const { controller, home, place } = sceneContext();
-  place(home);
-  mark("clip:reduced");
-  await clock(LEAD_IN_MS);
-  controller.tap();
-  await clock(1100);
-  setDay("group");
-  await waitFor(() => controller.ui.phase === "group", "reduced tier 2");
-  await clock(3000);
-  setDay("full");
-  await waitFor(() => controller.ui.phase === "full", "reduced tier 3");
-  await clock(3600);
-  mark("clip:reduced:done");
+  await clock(4800);
+  mark("clip:face:done");
 }
 
 function openItems() {
@@ -342,13 +263,8 @@ function showControls() {
   bar.style.cssText = "position:fixed;z-index:20;top:58px;left:104px;right:56px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center";
   const actions: [string, () => Promise<void>][] = [
     ["Capture stills", captureStills],
-    ["Clip walk", clipWalk],
-    ["Clip dodge", clipDodge],
-    ["Clip peek", clipPeek],
-    ["Clip tap", clipTap],
-    ["Clip micro", clipMicro],
-    ["Clip full", clipFull],
-    ["Clip reduced", clipReduced],
+    ["Clip scroll", clipScroll],
+    ["Clip face", clipFace],
   ];
   for (const [label, run] of actions) {
     const button = document.createElement("button");
@@ -369,8 +285,7 @@ function showControls() {
 }
 
 const timer = window.setInterval(() => {
-  if (!homePerch(getWorld()) || !document.querySelector(".mk-buddy[data-motion]") ||
-    document.querySelector("[data-testid=cold-start-splash]")) return;
+  if (!document.querySelector(".mk-buddy[data-motion]") || document.querySelector("[data-testid=cold-start-splash]")) return;
   window.clearInterval(timer);
   showControls();
 }, 400);
