@@ -68,6 +68,10 @@
   from { opacity: 0.35; }
 }
 
+[data-onb-fade][data-onb-fade] {
+  animation: onb-host-fade 140ms ease-out backwards !important;
+}
+
 /* app.css stills everything under the system setting with a global
    `* { animation: none !important }`. The onboarding steps are the one place
    that setting still gets the plain short fade, so these two win it back. */
@@ -97,12 +101,15 @@
     /* The step host (or the setup's step content) is the one element the
        browser lifts into its own layer for the crossfade. */
     html[data-onb-vt="journey"] .fm-overlay.fm-journey .fm-step-host,
-    html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content {
+    html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content,
+    html[data-onb-vt="targets"] .tv3-targets-step,
+    html[data-onb-vt="intro"] :is(.v7-intro-step, .fm-overlay.fm-journey .fm-step-host) {
       view-transition-name: onb-step;
     }
 
     html[data-onb-vt] {
       --onb-x: 14px;
+      --onb-time: 1;
       /* Only the step is captured. `:root` carries the browser's default
          `view-transition-name: root`; left alone, every transition would also
          snapshot the WHOLE page (header, progress bar, overlay) into
@@ -115,6 +122,75 @@
 
     html[data-onb-vt][data-onb-dir="back"] {
       --onb-x: -14px;
+      --onb-time: .85;
+    }
+
+    html[data-onb-vt] :is(.v7-intro, .fm-journey) [data-onb-header] { view-transition-name: onb-header; }
+    html[data-onb-vt] :is(.v7-intro, .fm-journey) [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
+    html[data-onb-vt="intro"] .v7-intro [data-onb-buddy] { view-transition-name: onb-buddy; }
+    html[data-onb-vt] .fm-journey [data-onb-ring],
+    html[data-onb-today] .mike-today [data-testid="score-stage"] { view-transition-name: onb-ring; }
+
+    html[data-onb-vt]::view-transition-group(onb-header),
+    html[data-onb-vt]::view-transition-group(onb-cta) {
+      z-index: 2;
+      animation: none;
+    }
+
+    /* The live header owns the fill animation. The old header never doubles it. */
+    html[data-onb-vt]::view-transition-old(onb-header) { display: none; }
+    html[data-onb-vt]::view-transition-new(onb-header) { animation: none; }
+    html[data-onb-vt]::view-transition-old(onb-cta),
+    html[data-onb-vt]::view-transition-new(onb-cta) {
+      animation-duration: calc(140ms * var(--onb-time));
+    }
+
+    html[data-onb-vt]::view-transition-group(onb-buddy),
+    html[data-onb-vt]::view-transition-group(onb-ring) {
+      z-index: 1;
+      transform-origin: top left;
+      animation: none;
+    }
+
+    html[data-onb-move-buddy]::view-transition-group(onb-buddy) {
+      --onb-from: var(--onb-buddy-from);
+      --onb-to: var(--onb-buddy-to);
+      animation: onb-shared-move calc(480ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
+    }
+
+    @supports (animation-timing-function: linear(0, 1)) {
+      html[data-onb-move-buddy]::view-transition-group(onb-buddy) {
+        animation-timing-function: var(--onb-buddy-spring);
+      }
+    }
+
+    html[data-onb-move-ring]::view-transition-group(onb-ring) {
+      --onb-from: var(--onb-ring-from);
+      --onb-to: var(--onb-ring-to);
+      animation: onb-shared-move calc(420ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
+    }
+
+    html[data-onb-vt]::view-transition-old(onb-buddy),
+    html[data-onb-vt]::view-transition-new(onb-buddy) { animation-duration: calc(480ms * var(--onb-time)); }
+
+    html[data-onb-vt]::view-transition-old(onb-ring),
+    html[data-onb-vt]::view-transition-new(onb-ring) { animation-duration: calc(420ms * var(--onb-time)); }
+
+    /* Shared names that exist on only one side exit or enter with the step instead of lingering. */
+    html[data-onb-vt]::view-transition-old(onb-buddy):only-child,
+    html[data-onb-vt]::view-transition-old(onb-ring):only-child {
+      animation: onb-host-out-flat calc(260ms * var(--onb-time)) cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    html[data-onb-vt]::view-transition-new(onb-buddy):only-child,
+    html[data-onb-vt]::view-transition-new(onb-ring):only-child {
+      animation: onb-host-in-flat calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    html[data-onb-today] .mike-today .mike-today-title {
+      --onb-layer-y: 8px;
+      --onb-layer-scale: 1;
+      animation: onb-layer-in 420ms cubic-bezier(.22, 1, .36, 1) backwards;
     }
 
     /* While the browser animates the step, the plain fade steps aside (the
@@ -158,12 +234,12 @@
       width: var(--onb-old-w, 100%);
       height: var(--onb-old-h, auto);
       mix-blend-mode: normal;
-      animation: onb-host-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+      animation: onb-host-out calc(260ms * var(--onb-time)) cubic-bezier(0.4, 0, 1, 1) both;
     }
 
     html[data-onb-vt]::view-transition-new(onb-step) {
       mix-blend-mode: normal;
-      animation: onb-host-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: onb-host-in calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     /* WebKit (iOS WKWebView, Safari) draws a FILTERED `::view-transition-new`
@@ -181,8 +257,16 @@
       }
 
       html[data-onb-vt] .fm-overlay.fm-journey [data-onb-in][data-onb-in][data-onb-in][data-onb-in] {
-        animation: onb-host-sharpen 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: onb-host-sharpen calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
       }
+    }
+
+    html:is([data-onb-vt="intro"], [data-onb-vt="targets"])::view-transition-old(onb-step) {
+      animation-name: onb-host-out-flat;
+    }
+
+    html:is([data-onb-vt="intro"], [data-onb-vt="targets"])::view-transition-new(onb-step) {
+      animation-name: onb-host-in-flat;
     }
 
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
@@ -273,6 +357,15 @@
     filter: blur(8px);
     transform: translate3d(calc(var(--onb-x, 14px) * -0.7), 0, 0) scale(0.97);
   }
+}
+
+@keyframes onb-host-out-flat {
+  to { opacity: 0; transform: translateX(calc(var(--onb-x) * -0.7)) scale(.97); }
+}
+
+@keyframes onb-shared-move {
+  from { transform: var(--onb-from); }
+  to { transform: var(--onb-to); }
 }
 
 @keyframes onb-layer-in {

@@ -252,7 +252,7 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
         events.some(
           (e) =>
             e.event === "onboarding_activity_inspected" &&
-            e.properties.activity_level === "light" &&
+            !("activity_level" in e.properties) &&
             e.properties.selected === true,
         ),
       ).toBe(true);

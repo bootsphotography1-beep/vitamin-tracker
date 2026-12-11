@@ -1,10 +1,11 @@
+import { useLayoutEffect, useRef } from "react";
+import { motionIsStill } from "../firstmeal/transitionOnboarding";
 import "../../styles/onboarding-progress.css";
 
 /**
  * The one onboarding progress bar: four short segments, one per chapter, in the fixed header on every first-run screen.
  *   1 You (buddy, health question, welcome)   2 First meal (add food, result)   3 Your day (about you ... reveal)   4 Keep it (account, connect)
  * Each segment fills from the left in proportion to the sub-steps done, so the count is always 4 and always honest.
- * Static here: the fill is a plain scaleX with no transition. The fill motion is in qa/type-onboarding/motion-handoff.md.
  */
 export const ONBOARDING_CHAPTERS = ["You", "First meal", "Your day", "Keep it"] as const;
 
@@ -28,8 +29,16 @@ export interface OnboardingProgressProps {
 
 export function OnboardingProgress({ chapter, fill, className, fillClassName, ariaLabel, ariaNow, ariaMax, ariaText, testId, srText }: OnboardingProgressProps) {
   const f = Math.min(1, Math.max(0, Number.isFinite(fill) ? fill : 0));
+  const bar = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = bar.current;
+    if (!node || !motionIsStill(node)) return;
+    const fade = node.animate?.([{ opacity: .85 }, { opacity: 1 }], { duration: 120, easing: "ease-out" });
+    return () => fade?.cancel();
+  }, [chapter, f]);
   return (
     <span
+      ref={bar}
       className={className ? `onb-progress ${className}` : "onb-progress"}
       role="progressbar"
       aria-label={ariaLabel ?? "Setup progress"}

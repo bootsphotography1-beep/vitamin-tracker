@@ -2,3 +2,18 @@
 .onb-progress { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 .onb-seg { position: relative; display: block; width: 28px; height: 4px; border-radius: 2px; background: var(--v7-rule, rgba(128, 128, 128, 0.25)); overflow: hidden; }
 .onb-fill { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--v7-ink, currentColor); transform-origin: left center; }
+.onb-seg > .onb-fill { transition: transform calc(420ms * var(--onb-time, 1)) cubic-bezier(.22, 1, .36, 1); }
+[data-motion="still"] .onb-seg > .onb-fill { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .onb-seg > .onb-fill { transition: none; }
+}
+
+.fm-top.onb-progress-header { justify-content: flex-end; min-height: 44px; }
+.lf-onb-header {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  min-height: calc(env(safe-area-inset-top, 0px) + 47px);
+  padding-inline-start: 52px;
+}
+.lf-onb-header .onb-progress { margin-left: auto; }

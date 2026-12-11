@@ -1,6 +1,11 @@
 import { useEffect, type CSSProperties, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { useBuddyPrefs } from "../../state/buddyStore";
+import { BuddyAvatar } from "../v7/BuddyAvatar";
+import { buddyById } from "../v7/buddies";
+import "../../styles/v7/intro.css";
 import {
   HEADLINE_IN_MS,
   FAMILY_LIGHT_TIMES,
@@ -67,6 +72,7 @@ export function FirstMealWelcome({
   handoff,
 }: FirstMealWelcomeProps) {
   const reduced = useReducedMotion();
+  const buddy = buddyById(useBuddyPrefs().buddy);
   const reveal = useWelcomeReveal(reduced, settled, handoff);
 
   // The held first frame and Reduce Motion stay silent.
@@ -131,6 +137,17 @@ export function FirstMealWelcome({
       data-from-splash={handoff?.fromSplash ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
+      {!fromYou ? (
+        <div className="v7 v7-intro-top lf-onb-header" data-onb-header>
+          {buddy ? (
+            <span className="v7-buddy-chip">
+              <BuddyAvatar buddy={buddy.id} size={36} />
+              <span className="v7-buddy-chip-name">{buddy.name}</span>
+            </span>
+          ) : null}
+          <OnboardingProgress chapter={1} fill={1} className="v7-intro-progress" />
+        </div>
+      ) : null}
       {fromYou ? (
         <button
           type="button"
@@ -207,9 +224,10 @@ export function FirstMealWelcome({
                 type="button"
                 className="lf-cta-primary"
                 data-testid="fm-get-started"
+                data-onb-cta
                 onClick={onGetStarted}
               >
-                Log your first meal
+                Get started
               </button>
               <button
                 type="button"

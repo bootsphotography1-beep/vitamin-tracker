@@ -56,6 +56,14 @@ describe("type: Satoshi replaces the serif", () => {
 });
 
 describe("onboarding progress: one bar", () => {
+  it("names the fixed chrome and each shared element in the motion stylesheet", () => {
+    const motion = code("src/styles/onboarding-motion.css");
+    for (const name of ["step", "header", "cta", "buddy", "ring"]) {
+      expect(motion).toContain(`view-transition-name: onb-${name};`);
+      expect(motion).toContain(`::view-transition-group(onb-${name})`);
+    }
+  });
+
   it("replaced the three old styles", () => {
     expect(read("src/components/v7/V7Intro.tsx")).not.toContain("v7-progress");
     expect(read("src/components/v7/V7Intro.tsx")).toContain("OnboardingProgress");

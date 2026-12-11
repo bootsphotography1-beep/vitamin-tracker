@@ -169,7 +169,7 @@ afterEach(() => {
 });
 
 describe("Welcome screen removes the separate try-it path", () => {
-  it("renders Log your first meal and Sign in without any Try it entry", () => {
+  it("renders Get started and Sign in without any Try it entry", () => {
     const { host } = mount(
       createElement(FirstMealWelcome, {
         onExit: () => {},
@@ -184,7 +184,7 @@ describe("Welcome screen removes the separate try-it path", () => {
       }),
     );
 
-    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Log your first meal");
+    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Get started");
     expect(host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
     expect(host.querySelector(".lf-subline")).toBeNull();
     expect(host.querySelector('[data-testid="fm-welcome-signin"]')?.textContent?.trim()).toBe(

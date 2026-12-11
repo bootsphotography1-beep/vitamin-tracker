@@ -366,7 +366,7 @@ describe("runtime: the onboarding setup emits no Health-derived analytics", () =
     expectNoHealthInEvents("setup with Apple Health");
   });
 
-  it("the setup's manual activity pick is still reported, as the person's own choice", async () => {
+  it("reports interaction with the activity picker without reporting the answer", async () => {
     window.localStorage.clear();
     mounted = mount(createElement(NutritionSetup, { initialStep: "activity", onFinish: vi.fn() }));
     await settle();
@@ -378,7 +378,7 @@ describe("runtime: the onboarding setup emits no Health-derived analytics", () =
     act(() => light!.click());
     const inspected = recorded.events.find((e) => e.event === "onboarding_activity_inspected");
     expect(inspected, "the manual pick was not reported").toBeDefined();
-    expect(inspected!.props.activity_level).toBe("light");
+    expect(inspected!.props).toEqual({ selected: true, surface: "onboarding" });
     expectNoHealthInEvents("manual activity pick");
   });
 });

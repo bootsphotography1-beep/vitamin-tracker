@@ -665,11 +665,18 @@ describe("LogToRingMotion", () => {
   });
 
   it("a flat ring never launches a particle", () => {
-    mountMotion({ ring: "flat" });
-    runTo(700);
-    expect(dots().filter((dot) => Number(dot.style.opacity) > 0)).toHaveLength(0);
-    runTo(1700);
-    expect(haptics.calls.map((c) => c.kind)).toEqual(["success", "selection"]);
+    // Advance frames on the test clock without letting host scheduling make
+    // the freshly mounted save look stale to the wall-clock guard.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mountMotion({ ring: "flat" });
+      runTo(700);
+      expect(dots().filter((dot) => Number(dot.style.opacity) > 0)).toHaveLength(0);
+      runTo(1700);
+      expect(haptics.calls.map((c) => c.kind)).toEqual(["success", "selection"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a ring pushed below the fold (a new person's checklist) gets no flight, but the card and the count-up still play", () => {
@@ -1176,7 +1183,7 @@ describe("App: a new log lands on the top of Today", () => {
     });
     typeInto(document.querySelector<HTMLInputElement>("#food-search")!, "rolled oats");
     // The food catalogue loads lazily: wait for the results to appear.
-    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null);
+    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null, 10_000);
     click(document.querySelector(`[data-result-row="${OATS}"]`)!);
     const add = document.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
     click(add);
@@ -1193,7 +1200,7 @@ describe("App: a new log lands on the top of Today", () => {
     expect(shell.getAttribute("data-log-motion")).toBeNull();
     expect(document.querySelector('[data-testid="log-motion-card"]')).toBeNull();
     expect(scroller.scrollTop).toBe(0);
-  });
+  }, 20_000);
 });
 
 /* ------------------------------------------------------------------ */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { haptic } from "../../lib/haptics";
 import { trackEvent } from "../../lib/analytics";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import "../../styles/onboarding-connect-agent.css";
 
 export interface FirstMealConnectAgentProps {
@@ -61,6 +62,9 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
       data-copy={copyState}
       data-motion={reduced ? "still" : "animated"}
     >
+      <div className="fm-top onb-progress-header" data-onb-header>
+        <OnboardingProgress chapter={4} fill={1} />
+      </div>
       <h1 className="fm-title fm-connect-agent-title" tabIndex={-1}>
         Log food from your own AI
       </h1>
@@ -119,6 +123,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
           type="button"
           className="mike-button mike-button-full"
           data-testid="fm-connect-agent-continue"
+          data-onb-cta
           data-sfx="advance"
           onClick={finish}
         >

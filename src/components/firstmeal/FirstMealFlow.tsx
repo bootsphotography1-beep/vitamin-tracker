@@ -231,7 +231,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     return () => {
       mountedFlows -= 1;
       window.setTimeout(() => {
-        if (mountedFlows === 0) cancelOnboardingTransition();
+        if (mountedFlows === 0 && !document.documentElement.hasAttribute("data-onb-today")) cancelOnboardingTransition();
       }, 0);
     };
   }, []);
@@ -292,10 +292,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       NutritionSetup.preload();
       SigninScreen.preload();
       FirstMealChooseMeal.preload();
+      FirstMealAddFood.preload();
     } else if (step === "choose-meal") {
       FirstMealAddFood.preload();
     } else if (step === "add-food") {
       FirstMealReview.preload();
+      FirstMealResult.preload();
     } else if (step === "review") {
       FirstMealResult.preload();
     }
@@ -482,7 +484,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("journey"));
       return null;
     }
-    completeFirstRun();
+    transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true });
     return null;
   };
 
@@ -520,7 +522,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("connect-agent"));
       return;
     }
-    completeFirstRun();
+    transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true });
     // Once per finished account step, with this render's auth and Premium state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishAfterAccount]);
@@ -561,17 +563,19 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => { api.setStep("review"); });
       return;
     }
-    const outcome = api.commit();
-    if (outcome.ok) {
-      setExitError(null);
-      trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
-      return;
-    }
-    if (/previous day/i.test(outcome.error ?? "")) {
-      setScreen("stale");
-      return;
-    }
-    setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+    transitionOnboarding("forward", () => {
+      const outcome = api.commit();
+      if (outcome.ok) {
+        setExitError(null);
+        trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
+        return;
+      }
+      if (/previous day/i.test(outcome.error ?? "")) {
+        setScreen("stale");
+        return;
+      }
+      setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+    });
   };
 
   return (
@@ -725,10 +729,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealTargetsReveal
             result={api.result()}
             continueLabel="Continue"
-            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true))}
+            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true), "journey", { toToday: true })}
           />
         ) : screen === "connect-agent" ? (
-          <FirstMealConnectAgent baseUrl={agentMcpBaseUrl() ?? ""} onContinue={completeFirstRun} />
+          <FirstMealConnectAgent
+            baseUrl={agentMcpBaseUrl() ?? ""}
+            onContinue={() => transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true })}
+          />
         ) : screen === "account" ? (
           <SigninScreen
             initialMode={accountMode}
@@ -814,7 +821,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 setScreen("nutrition");
               })}
               onSkipTargets={() => {
-                if (auth.status === "authenticated") finishAfterTargets(hasTargetsProfile);
+                if (auth.status === "authenticated") transitionOnboarding("forward", () => finishAfterTargets(hasTargetsProfile), "journey", { toToday: true });
                 else openAccount("signup");
               }}
             />

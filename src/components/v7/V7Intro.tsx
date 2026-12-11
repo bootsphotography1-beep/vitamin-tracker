@@ -1,5 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../ui/Icon";
+import { motionIsStill, transitionOnboarding } from "../firstmeal/transitionOnboarding";
+import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import "../../styles/v7/v7.css";
 import "../../styles/v7/intro.css";
@@ -14,29 +16,81 @@ import type { Glp1Frequency } from "../../lib/glp1Profile";
 /** The first two onboarding steps: choose a buddy, then the GLP-1 question. Everything stays on this device. */
 export function V7Intro({ onDone }: { onDone?: () => void }) {
   const prefs = useBuddyPrefs();
+  const reduced = useReducedMotion();
   const [step, setStep] = useState<"buddy" | "glp1">("buddy");
+  const [dir, setDir] = useState<"forward" | "back">("forward");
   const [pick, setPick] = useState<BuddyId | null>(prefs.buddy);
   const buddy = buddyById(pick);
 
-  const back = () => setStep("buddy");
-  // Swipe back (static, no follow animation): a clear right swipe from anywhere on the GLP-1 step goes back. Vertical scroll wins.
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const onDown = (e: ReactPointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; };
-  const onUp = (e: ReactPointerEvent) => {
-    const s0 = swipe.current; swipe.current = null;
-    if (!s0 || step !== "glp1") return;
-    const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
-    if (dx > 90 && Math.abs(dy) < Math.abs(dx) * 0.5) back();
+  const back = () => transitionOnboarding("back", () => {
+    dragged.current = false;
+    setDir("back");
+    setStep("buddy");
+  }, "intro");
+  const stage = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; at: number; locked: boolean } | null>(null);
+  const dragged = useRef(false);
+  const onDown = (event: ReactPointerEvent) => {
+    dragged.current = false;
+    if (step !== "glp1" || !event.isPrimary || event.button !== 0) return;
+    swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, locked: false };
+  };
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipe.current;
+    const host = stage.current;
+    if (!start || start.id !== event.pointerId || !host) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (!start.locked) {
+      if (Math.hypot(dx, dy) < 8) return;
+      if (dx <= 0 || Math.abs(dy) >= dx * 0.5) {
+        swipe.current = null;
+        return;
+      }
+      start.locked = dragged.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (motionIsStill(host)) return;
+    const width = event.currentTarget.clientWidth;
+    const distance = Math.max(0, dx);
+    host.dataset.swipe = "dragging";
+    host.style.transform = `translateX(${distance / (1 + distance / width)}px)`;
+    host.style.opacity = String(1 - 0.3 * Math.min(1, distance / (width * 0.35)));
+  };
+  const endSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipe.current;
+    if (!start || start.id !== event.pointerId) return;
+    swipe.current = null;
+    const width = event.currentTarget.clientWidth;
+    const dx = event.clientX - start.x;
+    if (event.type === "pointerup" && start.locked && dx > 8 &&
+        (dx > width * 0.35 || dx / Math.max(1, event.timeStamp - start.at) > 0.6)) {
+      back();
+      return;
+    }
+    const host = stage.current;
+    if (!host) return;
+    delete host.dataset.swipe;
+    host.style.removeProperty("transform");
+    host.style.removeProperty("opacity");
   };
 
-  const finish = () => {
+  const finish = () => transitionOnboarding("forward", () => {
     setBuddyPrefs({ introDone: true });
     onDone?.();
-  };
+  }, "intro");
 
   return (
-    <div className="v7 v7-intro" role="dialog" aria-modal="true" aria-label={step === "buddy" ? "Choose your buddy" : "GLP-1 medications"}>
-      <div className="v7-intro-top">
+    <div
+      className="v7 v7-intro"
+      data-step={step}
+      data-dir={dir}
+      data-motion={reduced ? "still" : "animated"}
+      role="dialog"
+      aria-modal="true"
+      aria-label={step === "buddy" ? "Choose your buddy" : "GLP-1 medications"}
+    >
+      <div className="v7-intro-top" data-onb-header>
         {step === "glp1" ? (
           <button type="button" className="v7-back" aria-label="Back" data-testid="v7-intro-back" onClick={back}>
             <Icon name="chevronLeft" size={20} />
@@ -55,7 +109,22 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
         )}
         <OnboardingProgress chapter={1} fill={step === "buddy" ? 1 / 3 : 2 / 3} className="v7-intro-progress" />
       </div>
-      <div className="v7-intro-scroll" onPointerDown={onDown} onPointerUp={onUp}>
+      <div
+        className="v7-intro-scroll"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={endSwipe}
+        onPointerCancel={endSwipe}
+        onLostPointerCapture={endSwipe}
+        onClickCapture={(event) => {
+          if (dragged.current && event.detail > 0) {
+            dragged.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
+      <div key={step} className="v7-intro-step" ref={stage}>
         {step === "buddy" ? (
           <>
             <h1 className="v7-title v7-intro-title">Choose your buddy</h1>
@@ -78,12 +147,17 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
           <Glp1Step name={buddy?.name ?? "Mike"} buddyId={pick} />
         )}
       </div>
+      </div>
       <div className="v7-intro-foot">
         <button
           type="button"
           className="v7-primary"
+          data-onb-cta
           disabled={step === "buddy" && !pick}
-          onClick={() => (step === "buddy" ? setStep("glp1") : finish())}
+          onClick={step === "buddy" ? () => transitionOnboarding("forward", () => {
+            setDir("forward");
+            setStep("glp1");
+          }, "intro") : finish}
         >
           Continue
         </button>
@@ -125,8 +199,8 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
       {def ? (
         <div className="v7-intro-buddy">
           <span className="v7-bubble">No pressure. Skip anything you like.</span>
-          <img className="v7-art-light" src={def.light} alt="" width={120} height={120} />
-          <img className="v7-art-dark" src={def.dark} alt="" width={120} height={120} />
+          <img className="v7-art-light" data-onb-buddy src={def.light} alt="" width={120} height={120} />
+          <img className="v7-art-dark" data-onb-buddy src={def.dark} alt="" width={120} height={120} />
         </div>
       ) : null}
     </>

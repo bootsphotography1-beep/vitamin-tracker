@@ -9,11 +9,13 @@ import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
-import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
+import { computeDraftNutrientTotals, type DraftRow, type DraftRowSnapshot, type ServingBasis } from "../../lib/firstMeal";
 import { findUniversalUnit } from "../../lib/portionUnits";
 import { deferLabel, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { MealStepProgress } from "./MealStepProgress";
+import { MealNutrientRing } from "./MealNutrientRing";
+import { mealCoverage } from "./mealCoverage";
 import { trackEvent } from "../../lib/analytics";
 import { cue } from "../../lib/sfx";
 import { haptic } from "../../lib/haptics";
@@ -267,12 +269,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
 
   const rows = draft.rows;
   const empty = rows.length === 0;
+  const coverage = !empty && onSave ? mealCoverage(computeDraftNutrientTotals(draft).totals) : null;
   const removingRow = rows.find((row) => row.rowId === removingRowId) ?? null;
 
   return (
     <>
     <div ref={panel} className={`fm-inner fm-food-view${empty ? " food-v3-empty" : ""}`} data-meal={meal} style={mealColors} data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
-      <div className="fm-top">
+      <div className="fm-top" data-onb-header>
         {/*
          * This is the first step INSIDE a draft: there is no earlier in-draft
          * page to go back to. The header exit defers the draft and returns to
@@ -289,15 +292,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         >
           {deferLabel(!!draft)}
         </button>
-        {progress ? (
-          <>
-            <MealStepProgress step={progress.step} total={progress.total} label="Add your foods" />
-            <span className="fm-top-balance" aria-hidden="true" />
-          </>
-        ) : null}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label="Add your foods" /> : null}
       </div>
       <header className="fm-food-head">
         {mealChip}
+        {coverage ? (
+          <MealNutrientRing shared percents={coverage.percents} size={44} animate={false} label={`Lit ${coverage.lit} of 28`} />
+        ) : null}
         <h1 className="fm-food-title" tabIndex={-1}>
           {rows.length === 0 ? `What's in your ${mealNoun(meal)}?` : `Your ${mealNoun(meal)}`}
         </h1>
@@ -406,6 +407,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             type="button"
             className="mike-button mike-button-full"
             data-testid="fm-save-meal"
+            data-onb-cta
             disabled={rows.length === 0}
             onClick={onSave}
           >

@@ -4,6 +4,7 @@ import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { Icon } from "./ui/Icon";
+import { OnboardingProgress } from "./onboarding/OnboardingProgress";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
@@ -198,6 +199,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         disabled={auth.busy || !auth.configured}
         hapticKind={onboarding ? "light" : undefined}
         data-sfx={onboarding ? "none" : undefined}
+        data-onb-cta={onboarding || undefined}
         onClick={() => void startOAuth("apple")}
       >
         <AppleBrandMark />
@@ -220,8 +222,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   return (
     <div className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}>
       {onboarding ? (
-        <div className="fm-top">
+        <div className="fm-top" data-onb-header>
           <button type="button" className="fm-back" onClick={back}>Back</button>
+          <OnboardingProgress chapter={4} fill={1 / 2} />
         </div>
       ) : null}
       {verifyEmail ? (

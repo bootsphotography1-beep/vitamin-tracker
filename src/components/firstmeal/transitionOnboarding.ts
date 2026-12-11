@@ -1,7 +1,8 @@
 import { startTransition } from "react";
 import { flushSync } from "react-dom";
+import { DROPDOWN_SPRING, springCss } from "../../lib/spring";
 
-type Scope = "journey" | "setup" | "food";
+type Scope = "journey" | "setup" | "food" | "intro" | "targets";
 
 /** The step host that is lifted into its own visual layer for each scope. The
  *  host is the ONLY live content tree: it is never cloned or mounted twice.
@@ -11,6 +12,8 @@ type Scope = "journey" | "setup" | "food";
 const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   journey: ".fm-step-host",
   setup: ".ns-step-content",
+  intro: ".v7-intro-step",
+  targets: ".tv3-targets-step",
 };
 
 /** How long the next step may take to commit before the snapshot overlap is
@@ -62,9 +65,9 @@ function startMotionAfterFirstPaint(): void {
     animations = document.getAnimations().filter((animation) => {
       const effect = animation.effect as unknown as { pseudoElement?: string | null; target?: Element | null } | null;
       const pseudo = effect?.pseudoElement ?? "";
-      if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-step");
-      // The new step's blur (see `markIncoming`) runs on the live step.
-      return effect?.target?.hasAttribute?.("data-onb-in") === true;
+      if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-");
+      return effect?.target?.matches?.("[data-onb-in], .onb-fill") === true ||
+        (animation as CSSAnimation).animationName?.startsWith("onb-");
     });
     for (const animation of animations) {
       animation.pause();
@@ -105,7 +108,7 @@ let committing = false;
 
 /** Reduce Motion: the system setting and the app's own (the `data-motion`
  *  flag the walkthrough sets from `useReducedMotion`). */
-function motionIsStill(host: HTMLElement): boolean {
+export function motionIsStill(host: HTMLElement): boolean {
   try {
     if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return true;
@@ -214,20 +217,48 @@ function endMotion(): void {
  *  and right when the blur settles, then a snap back as the transition lifts);
  *  a filter on the element is captured in place. The old host carries no mark,
  *  so the picture of the old step is never touched. */
-function markIncoming(selector: string | undefined): void {
-  if (!selector) return;
-  document.querySelector<HTMLElement>(selector)?.setAttribute("data-onb-in", "true");
+function incomingHost(scope: Scope): HTMLElement | null {
+  return document.querySelector<HTMLElement>(HOST_SELECTOR[scope]!) ??
+    (scope === "intro" ? document.querySelector<HTMLElement>(HOST_SELECTOR.journey!) : null);
 }
 
 /** Where the old picture sits and how big it is, relative to the new step's
  *  box (see pinOldPicture). The stylesheet reads these; nothing else does. */
 const PICTURE_VARS = ["--onb-old-left", "--onb-old-top", "--onb-old-w", "--onb-old-h"];
+const SHARED = ["buddy", "ring"] as const;
+const OVERLAY = ".v7-intro, .fm-overlay.fm-journey";
+
+function sharedRect(name: typeof SHARED[number], overlay: Element | null): DOMRect | undefined {
+  const elements = overlay?.querySelectorAll(name === "buddy" ? "[data-onb-buddy]" : "[data-onb-ring], [data-testid='score-stage']");
+  for (const element of elements ?? []) {
+    const rect = element.getBoundingClientRect();
+    if (rect.width && rect.height) return rect;
+  }
+}
+
+// Use the final snapshot size for the whole flight. Interpolating the browser's
+// default group dimensions would resize the layer during the transition.
+function moveShared(name: typeof SHARED[number], before: DOMRect | undefined, after: DOMRect | undefined): void {
+  if (!before || !after) return;
+  const style = document.documentElement.style;
+  document.documentElement.setAttribute(`data-onb-move-${name}`, "");
+  if (name === "buddy") style.setProperty("--onb-buddy-spring", springCss(DROPDOWN_SPRING.response, DROPDOWN_SPRING.dampingFraction).easing);
+  style.setProperty(`--onb-${name}-from`, `translate(${before.x}px, ${before.y}px) scale(${before.width / after.width}, ${before.height / after.height})`);
+  style.setProperty(`--onb-${name}-to`, `translate(${after.x}px, ${after.y}px)`);
+}
 
 function clearFlags(): void {
   const root = document.documentElement;
   root.removeAttribute("data-onb-vt");
   root.removeAttribute("data-onb-dir");
+  root.removeAttribute("data-onb-today");
+  root.style.removeProperty("--onb-buddy-spring");
   for (const name of PICTURE_VARS) root.style.removeProperty(name);
+  for (const name of SHARED) {
+    root.removeAttribute(`data-onb-move-${name}`);
+    root.style.removeProperty(`--onb-${name}-from`);
+    root.style.removeProperty(`--onb-${name}-to`);
+  }
 }
 
 /** The step's box can differ between two steps (the welcome is full-bleed, the
@@ -239,10 +270,8 @@ function clearFlags(): void {
  *  simply the new box) and pins the old picture at its own size and place with
  *  these four numbers; the new picture already fits the group exactly. Nothing
  *  but transform, opacity and filter ever moves. */
-function pinOldPicture(before: DOMRect | null, selector: string | undefined): void {
-  if (!before || !selector) return;
-  const next = document.querySelector<HTMLElement>(selector);
-  if (!next) return;
+function pinOldPicture(before: DOMRect | null, next: HTMLElement | null): void {
+  if (!before || !next) return;
   const after = next.getBoundingClientRect();
   const root = document.documentElement.style;
   root.setProperty("--onb-old-left", `${before.left - after.left}px`);
@@ -263,6 +292,7 @@ let replayUntil = 0;
 
 function onPointerDown(event: PointerEvent): void {
   if (!active || event.target !== document.documentElement) return;
+  active.commit();
   cancelOnboardingTransition();
   replayUntil = performance.now() + 1_000;
 }
@@ -330,7 +360,7 @@ export function transitionOnboarding(
   direction: "forward" | "back",
   update: () => void,
   scope: Scope = "journey",
-  options: { sync?: boolean } = {},
+  options: { sync?: boolean; toToday?: boolean } = {},
 ): void {
   const sync = options.sync === true;
   const selector = HOST_SELECTOR[scope];
@@ -343,6 +373,17 @@ export function transitionOnboarding(
     return;
   }
 
+  const quick = scope === "intro" || scope === "targets";
+  const fade = () => {
+    if (!quick) return;
+    const next = incomingHost(scope);
+    if (next !== host) next?.setAttribute("data-onb-fade", "");
+  };
+  const shortUpdate = () => {
+    runUpdate(scope, update, quick, sync);
+    fade();
+  };
+
   if (active) {
     // Interrupted: release the one in flight and take the plain fade. Skipping
     // a transition that has not called its update yet makes the browser call it
@@ -350,13 +391,13 @@ export function transitionOnboarding(
     // it first so the last activation is the one that wins.
     active.commit();
     cancelOnboardingTransition();
-    runUpdate(scope, update, false, sync);
+    shortUpdate();
     return;
   }
 
   const start = motionIsStill(host) ? null : viewTransitionStarter();
   if (!start) {
-    runUpdate(scope, update, false, sync);
+    shortUpdate();
     return;
   }
 
@@ -372,20 +413,46 @@ export function transitionOnboarding(
   };
 
   installTapRelease();
+  const overlay = host.closest(OVERLAY);
+  const oldFills = Array.from(overlay?.querySelectorAll<HTMLElement>(".onb-fill") ?? []);
   setFlags(scope, direction);
   let transition: ViewTransitionLike;
   try {
     transition = start(() => {
       // The step the browser just pictured, measured before it is replaced.
       const before = host.isConnected ? host.getBoundingClientRect() : null;
+      const oldShared = SHARED.map((name) => sharedRect(name, overlay));
       if (!commitOnce()) return undefined;
+      const prepare = () => {
+        const next = incomingHost(scope);
+        if (next && scope !== "intro" && scope !== "targets") next.setAttribute("data-onb-in", "true");
+        pinOldPicture(before, next);
+        const destination = next?.closest(OVERLAY) ?? document.querySelector(OVERLAY);
+        const toToday = !destination && options.toToday;
+        if (toToday) document.documentElement.setAttribute("data-onb-today", "");
+        const sharedDestination = destination ?? (toToday ? document.querySelector(".mike-today") : null);
+        SHARED.forEach((name, index) => moveShared(name, oldShared[index], sharedRect(name, sharedDestination)));
+        // Persistent headers transition in CSS. A new header starts at the
+        // previous screen's chapter fill so it can travel on the same clock.
+        if (oldFills.length === 4) {
+          destination?.querySelectorAll<HTMLElement>(".onb-fill").forEach((fill, index) => {
+            const old = oldFills[index];
+            if (!old || old === fill || old.style.transform === fill.style.transform) return;
+            fill.animate?.([{ transform: old.style.transform }, { transform: fill.style.transform }], {
+              duration: direction === "back" ? 357 : 420,
+              easing: "cubic-bezier(.22,1,.36,1)",
+            });
+          });
+        }
+      };
+      if (quick || sync || !host.isConnected) {
+        prepare();
+        return undefined;
+      }
       const replaced = untilHostReplaced(host);
       waiting = replaced;
       return replaced.promise.then((gaveUp) => {
-        if (!gaveUp) {
-          markIncoming(selector);
-          pinOldPicture(before, selector);
-        }
+        if (!gaveUp && active?.transition === transition) prepare();
         // The next screen is still loading: release the page now (the old step
         // stays put); it arrives with the plain fade when it lands.
         if (gaveUp && active?.transition === transition) cancelOnboardingTransition();
@@ -395,6 +462,7 @@ export function transitionOnboarding(
     // The capture was refused before it began.
     clearFlags();
     commitOnce();
+    fade();
     return;
   }
 
@@ -425,11 +493,13 @@ export function transitionOnboarding(
     // Capture failed: the browser skips the transition itself and the update
     // callback still runs; make sure it has.
     commitOnce();
+    if (active === mine) fade();
   });
 
   safety = window.setTimeout(() => {
     // A hidden or throttled tab may never call the update callback.
     if (!commitOnce()) return;
     if (active === mine) cancelOnboardingTransition();
+    fade();
   }, CALLBACK_SAFETY_MS);
 }
