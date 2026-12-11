@@ -21,13 +21,15 @@ import { AmountCard, type UnitGroup } from "./v7/AmountCard";
 import { MicroList } from "./v7/MicroList";
 import { FoodTile } from "./v7/FoodTile";
 import { HeadPills } from "./v7/HeadPills";
+import { WhenControl } from "./v7/WhenControl";
+import { whenTimestamp } from "../lib/logWhen";
 import { microShares } from "../lib/v7Micros";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
 import type { Food } from "../data/foodTypes";
 import { sourceLineFor } from "../data/catalogAccess";
 import { matchingExclusionLabels } from "../lib/allergens";
-import { formatShort, relativeLabel } from "../lib/dates";
+import { formatShort } from "../lib/dates";
 import { applyTimeInputToDate, timestampToTimeInput } from "../lib/format";
 import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { haptic } from "../lib/haptics";
@@ -65,14 +67,6 @@ const MAX_PLAUSIBLE_GRAMS = 10_000;
 
 /** A typed gram amount is capped at 3 kg. A serving count may reach the 10 kg limit. */
 const MAX_TYPED_GRAMS = 3000;
-
-/** "8:12 AM" from a time input value ("08:12"); now when there is none. */
-function clockLabel(timeInput: string): string {
-  const match = /^(\d{1,2}):(\d{2})/.exec(timeInput);
-  const d = new Date();
-  if (match) d.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-}
 
 function portionError(grams: number, mode: "grams" | "servings"): string | null {
   if (!Number.isFinite(grams) || grams <= 0) return "Enter an amount greater than 0.";
@@ -266,7 +260,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const [grams, setGrams] = useState(() => (Number.isFinite(initialGrams) ? initialGrams : NaN));
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
   const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
-  const date = existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate);
+  // The day a NEW log goes to starts as the Log food day (or the selected day) and can be changed in the When control.
+  const [logDate, setLogDate] = useState(() => existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
+  const date = existing?.date ?? logDate;
   const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : "";
   const [timeInput, setTimeInput] = useState(initialTimeInput);
   const discardDialog = useRef<HTMLDialogElement>(null);
@@ -374,6 +370,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     servingLabel: string;
     grams: number;
     meal: MealSlot;
+    date?: string;
   }) => {
     if (!isNewPortion) return { ok: true, error: null };
     const serving = resolveServingUnit(next.servingLabel, servings);
@@ -389,7 +386,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       servingLabel: next.servingLabel,
       servingGrams: next.mode === "servings" ? (serving?.grams ?? 0) : 0,
       meal: next.meal,
-      date: source?.date ?? date,
+      date: next.date ?? source?.date ?? date,
       quickLog: source?.quickLog ?? state.quickLog.open,
       updatedAt: Date.now(),
     };
@@ -522,7 +519,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ? (timeInput && timeInput !== initialTimeInput
           ? applyTimeInputToDate(existing.addedAt, date, timeInput)
           : existing.addedAt)
-        : Date.now(),
+        : whenTimestamp(date, timeInput),
     };
     dispatch({
       type: "saveEntry",
@@ -661,7 +658,24 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <HeadPills
             date={date}
             getFood={getFood}
-            meal={meal}
+            when={(
+              <WhenControl
+                testId="portion-when"
+                dateLocked={Boolean(existing)}
+                value={{ meal, date, time: timeInput }}
+                onChange={(next) => {
+                  if (next.meal) {
+                    setMeal(next.meal);
+                    checkpointPortion({ amount, mode, servingLabel, grams, meal: next.meal });
+                  }
+                  if (next.date) {
+                    setLogDate(next.date);
+                    checkpointPortion({ amount, mode, servingLabel, grams, meal, date: next.date });
+                  }
+                  if (next.time !== undefined) setTimeInput(next.time);
+                }}
+              />
+            )}
             onClose={() => {
               if (existing && (grams !== existing.grams || meal !== existing.meal || timeInput !== initialTimeInput)) {
                 discardDialog.current?.showModal();
@@ -674,9 +688,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             <FoodTile name={food.name} id={food.id} size={56} radius={18} />
             <div className="v7-portion-text">
               <h1 className="v7-portion-name" tabIndex={-1} data-testid="portion">{food.name}</h1>
-              <p className="v7-portion-sub">
-                {labelMeal(meal)} · {relativeLabel(date)}, <span className="v7-num">{clockLabel(timeInput)}</span>
-              </p>
             </div>
           </div>
         </div>
@@ -757,6 +768,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 grams: error ? null : String(Math.round(grams * 10) / 10),
                 kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
               }}
+              conversion={mode === "servings" && !error && portionBasisSummary !== portionGrams ? portionBasisSummary : null}
               amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
               error={error}
               unitTestId="portion-unit-select"
@@ -833,7 +845,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         </>
         )}
 
-        {draft || (v7Phone && !existing) ? null : (<>
+        {draft || v7Phone ? null : (<>
           <div className="portion-form-row">
             <div className="field">
               <label className="field-label" htmlFor="portion-meal" id="portion-meal-label">

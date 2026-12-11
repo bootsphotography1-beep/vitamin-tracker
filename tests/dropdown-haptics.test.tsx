@@ -161,20 +161,20 @@ describe("round10 · dropdown selection haptics", () => {
   it("fires one selectionChanged, after selectionStart, when Meal changes lunch → dinner", () => {
     const mounted = mount(editEntryApp());
     try {
-      const trigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-meal-select"]')!;
-      expect(trigger.getAttribute("data-value")).toBe("lunch");
-      tap(trigger);
+      // The meal is the When control's pill; picking Dinner in its sheet is one selection tick.
+      const pill = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ql-context-pill"]')!;
+      expect(pill.textContent).toContain("Lunch");
+      tap(pill);
       settle();
+      plugin.selectionChanged.mockClear();
+      plugin.calls.length = 0;
 
-      const listbox = document.querySelector('[data-testid="portion-meal-select-listbox"]')!;
-      expect(listbox).not.toBeNull();
-      const dinner = listbox.querySelector<HTMLButtonElement>('[role="option"][data-value="dinner"]')!;
+      const dinner = document.querySelector<HTMLButtonElement>('[data-testid="portion-when-sheet"] [role="radio"][data-meal="dinner"]')!;
       expect(dinner).not.toBeNull();
-
       tap(dinner);
       settle();
 
-      expect(trigger.getAttribute("data-value")).toBe("dinner");
+      expect(pill.textContent).toContain("Dinner");
       expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
       expect(plugin.calls).toEqual(["selectionStart", "selectionChanged"]);
     } finally {

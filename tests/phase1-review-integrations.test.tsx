@@ -299,7 +299,9 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     mount(createElement(Providers, null, createElement(PortionHarness)));
     click(document.querySelector('[data-testid="open-portion-btn"]'));
     await settle();
-    const timeInput = document.querySelector<HTMLInputElement>('[data-testid="portion-time-input"]');
+    // The time pill opens the Meal and time sheet; its time input carries the logged time.
+    click(document.querySelector('[data-testid="ql-time"]'));
+    const timeInput = document.querySelector<HTMLInputElement>('[data-testid="portion-when-time-input"]');
     expect(timeInput?.value).toBe("08:14");
     changeInput(timeInput!, "10:30");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes")) ?? null);
@@ -344,7 +346,9 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     expect(row).not.toBeNull();
     expect(row?.querySelector(".v7-food-name")?.textContent).toBe("Eggs");
     expect(row?.querySelector(".mike-food-macros-line")).toBeNull();
-    expect(row?.querySelector(".v7-serving")?.textContent).toMatch(/100\s?g/);
+    // The grams logged and the calories for them sit right of the text: "143 kcal" over "100 g".
+    expect(row?.querySelector(".v7-food-kcal")?.textContent).toMatch(/143\s?kcal/);
+    expect(row?.querySelector(".v7-food-grams")?.textContent).toMatch(/100\s?g/);
     expect(row?.querySelector('button.v7-add[aria-label="Add Eggs"]')).not.toBeNull();
     // Barcode / Search / Quick Add tabs replace the old search door with an inset scan button;
     // "Ask Mike instead" and the Photo button are gone.

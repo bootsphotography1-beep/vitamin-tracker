@@ -31,6 +31,7 @@ export function AmountCard({
   onUnitChange,
   perLabel,
   summary,
+  conversion = null,
   amountLabel = "Amount",
   error,
   unitTestId,
@@ -44,6 +45,9 @@ export function AmountCard({
   perLabel: string;
   /** The live "250 g · 130 kcal" line under the amount. It replaces `perLabel` when given. */
   summary?: { grams: string | null; kcal: string | null };
+  /** With a summary: the conversion behind it ("2 × 40 g = 80 g", "2 cup (480 g)"), shown small under the line
+   *  only when the unit is not plain grams. */
+  conversion?: string | null;
   /** Accessible name of the amount field. */
   amountLabel?: string;
   /** An error for the amount, announced and tied to the field. */
@@ -167,6 +171,7 @@ export function AmountCard({
       ) : (
         <p className="v7-amount-per"><Num>{perLabel}</Num></p>
       )}
+      {summary && conversion ? <p className="v7-amount-per" data-testid="portion-amount-conversion"><Num>{conversion}</Num></p> : null}
       {open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
     </div>
     {/* The error sits under the card, in the scroll content: never in the button bar. */}

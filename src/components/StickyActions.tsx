@@ -8,6 +8,7 @@ import { formatShort, relativeLabel } from "../lib/dates";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { whenTimestamp } from "../lib/logWhen";
 import {
   CommitGate,
   buildLogEntries,
@@ -265,7 +266,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
       selection: quickLog.selection,
       date,
       meal: quickLog.meal,
-      now: Date.now(),
+      now: whenTimestamp(date, quickLog.time ?? ""),
       makeId: newEntryId,
       diary: state.diary,
       savedPortions: state.savedPortions,

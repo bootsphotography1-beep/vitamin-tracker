@@ -22,3 +22,7 @@
 .mike-add-sheet.v7 .portion-commit-lane .btn-dominant:disabled { opacity: 0.35; }
 .mike-add-sheet.v7 .portion-form-rows { margin-top: 0; }
 .v7-portion-head .v7-log-head { margin-bottom: 0; }
+
+/* The Log Foods bar floats over the bottom of the scroll area, so anything scrolled into view (an error, a field)
+ * stops above it, with room for the safe area. */
+.mike-add-sheet.v7 .mike-add-sheet-scroll.scroll-viewport { scroll-padding-bottom: calc(96px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }

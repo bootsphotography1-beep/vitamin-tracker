@@ -77,6 +77,8 @@ export interface QuickLogState {
    *  Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
   reviewingMeal?: boolean;
+  /** The time of day the batch is logged at, "HH:mm". Empty or missing means "now" (the time Log Foods is tapped). */
+  time?: string;
 }
 
 /** The most recent successful add, for the sticky Undo above the thumb
@@ -353,6 +355,7 @@ export type Action =
     }
   | { type: "setQuickLogDate"; date: string }
   | { type: "setQuickLogMeal"; meal: MealSlot }
+  | { type: "setQuickLogTime"; time: string }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
   | { type: "toggleQuickLogPick"; pick: QuickLogPick }
   | { type: "reviewQuickLogMeal"; reviewing: boolean }
@@ -1316,6 +1319,8 @@ function reduceCore(state: AppState, action: Action): AppState {
           // Nothing is preselected: the batch starts empty and only holds
           // what the user explicitly added.
           selection: NO_SELECTION,
+          // "Now": the time follows the clock until the person sets one.
+          time: "",
         },
       };
     }
@@ -1347,6 +1352,8 @@ function reduceCore(state: AppState, action: Action): AppState {
       const selection = dropDestinationMealPicks(state.quickLog.selection, state.quickLog.date, action.meal);
       return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, pickedDuring: mealMoment(mikeNow()).slot, reviewingMeal: false } };
     }
+    case "setQuickLogTime":
+      return state.quickLog.time === action.time ? state : { ...state, quickLog: { ...state.quickLog, time: action.time } };
     case "selectQuickLog":
       return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };
     case "toggleQuickLogPick": {

@@ -1,0 +1,49 @@
+/* The When control (feedback 150, Figma "05a" and "05c"): two pills under the close button that open one
+ * "Meal and time" sheet. Meal icon + name, clock + "Today, 8:12 AM". 36 pt tall, 14 Medium. */
+.v7-when { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.v7-when-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 18px;
+  background: var(--v7-pill); color: var(--v7-ink); font-size: 14px; font-weight: 500; cursor: pointer; max-width: 100%;
+  -webkit-tap-highlight-color: transparent; transition: transform 90ms ease, background-color 150ms ease;
+}
+.v7-when-pill:active { transform: scale(0.97); }
+.v7-when-pill > span { white-space: nowrap; }
+.v7-when-pill .v7-when-chev { color: var(--v7-ink-3); }
+
+/* The sheet. It portals into the Log sheet (or body) and covers it with a scrim. */
+.v7-when-layer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: flex-end; background: transparent; }
+.v7-when-scrim { position: absolute; inset: 0; background: var(--v7-scrim); opacity: 1; }
+.v7-when-sheet {
+  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px calc(20px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  background: var(--v7-panel); color: var(--v7-ink); border-radius: 28px 28px 0 0; box-shadow: var(--v7-shadow-pop);
+  max-height: 92%; overflow-y: auto;
+}
+.v7-when-grab { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--v7-radio); margin-bottom: 8px; }
+.v7-when-title { margin: 0 0 6px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; font-family: var(--v7-sans); }
+.v7-when-sheet .v7-label { margin-top: 10px; font-size: 13px; font-weight: 500; }
+.v7-when-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 4px; border-radius: 24px; background: var(--v7-pill); }
+.v7-when-opt {
+  height: 40px; border: 0; border-radius: 20px; background: transparent; color: var(--v7-ink); font-size: 14px; font-weight: 500; cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.v7-when-opt[aria-checked="true"] { background: var(--v7-primary); color: var(--v7-on-primary); }
+.v7-when-day { display: flex; align-items: center; min-height: 48px; border-radius: 24px; background: var(--v7-pill); }
+.v7-when-arrow { width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: var(--v7-ink); cursor: pointer; }
+.v7-when-arrow:disabled { opacity: 0.3; cursor: default; }
+.v7-when-day-label { flex: 1; margin: 0; text-align: center; font-size: 15px; font-weight: 500; }
+.v7-when-time { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 18px; border-radius: 24px; background: var(--v7-pill); }
+.v7-when-time-field { position: relative; flex: 1; display: flex; align-items: center; min-height: 48px; font-size: 15px; font-weight: 500; }
+/* The native time input carries the iOS wheel; it is laid over the readable label so the whole row opens it. */
+.v7-when-time-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.02; font-size: 16px; border: 0; background: none; color: transparent; }
+.v7-when-now { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--v7-hover); color: var(--v7-ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.v7-when-done { margin-top: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .v7-when-sheet { animation: v7-when-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .v7-when-scrim { animation: v7-when-fade 200ms ease both; }
+}
+@keyframes v7-when-rise { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes v7-when-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* In the older sheets (Quick add, copy a meal) the control sits under the sheet header with the sheet's own gutter. */
+.mike-custom-when, .mike-copy-when { padding: 0 var(--space-5, 20px) 12px; }

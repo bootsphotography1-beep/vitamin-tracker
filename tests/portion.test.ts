@@ -93,7 +93,11 @@ function mountPortion(target: PortionTarget, opts: { desktop?: boolean } = {}): 
     if (!found) throw new Error("amount input not found");
     return found;
   };
-  const panel = (): string => container.querySelector(".v7-amount-per")?.textContent ?? container.querySelector(".portion-nutrition")?.textContent ?? "";
+  // The amount card's live "80 g · 303 kcal" line, then the unit conversion behind it ("2 × 40 g = 80 g") when there is one.
+  const panel = (): string => {
+    const card = [".v7-amount-sum", ".v7-amount-per"].map((sel) => container.querySelector(sel)?.textContent ?? "").join(" ").trim();
+    return card || container.querySelector(".portion-nutrition")?.textContent || "";
+  };
   const selectedUnit = (): string =>
     container.querySelector('[role="menu"] [role="menuitemradio"][aria-checked="true"] span')?.textContent?.trim() ?? "";
   const click = (el: HTMLElement) => {

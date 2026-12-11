@@ -13,8 +13,8 @@
 .mike-add-sheet.v7 .mike-add-sheet-footer::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--v7-bg); top: 8px; }
 
 .v7-log { display: flex; flex-direction: column; gap: 12px; position: relative; }
-.v7-log-head { position: relative; display: flex; align-items: center; gap: 6px; }
-.v7-log-head .v7-pill-micros { margin-inline-end: auto; }
+.v7-log-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.v7-log-when { position: relative; }
 .v7-log-section { display: flex; flex-direction: column; gap: 12px; }
 .v7-empty { margin: 8px 0 0; font-size: 13px; color: var(--v7-ink-3); }
 
