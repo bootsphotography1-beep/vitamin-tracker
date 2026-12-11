@@ -11,10 +11,13 @@ import { AmountCard, type UnitGroup } from "../src/components/v7/AmountCard";
 import { WhenControl } from "../src/components/v7/WhenControl";
 import { WeekStrip } from "../src/components/DateNav";
 import { CustomFoodScreen, customDraftHasTypedFields } from "../src/components/CustomFoodScreen";
+import { PortionScreen } from "../src/components/PortionScreen";
+import { SearchScreen } from "../src/components/SearchScreen";
+import { Toast } from "../src/components/Toast";
 import { clockLabel, dayName, whenLabel, whenTimestamp, type LogWhen } from "../src/lib/logWhen";
 import { addDays, todayKey } from "../src/lib/dates";
 import { AppStateProvider, initialAppState, reducer, useAppState } from "../src/state/AppStateContext";
-import type { DiaryEntry } from "../src/lib/storage";
+import { loadState, type CustomFood, type DiaryEntry } from "../src/lib/storage";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -242,6 +245,47 @@ describe("10 · Create a food gutters", () => {
 });
 
 describe("11 · leaving a search, and a custom food with typed fields", () => {
+  it("confirms saving to My foods, then logs the chosen food with a diary landing and no toast", () => {
+    function Harness() {
+      const { state, dispatch } = useAppState();
+      return <>
+        <button onClick={() => dispatch({ type: "openCustom", draft: {
+          name: "Homemade oat bar", servingGrams: "45", values: { energy: "180" },
+        } })}>Create a food</button>
+        {state.customOpen ? <CustomFoodScreen /> : state.portion ? <PortionScreen /> : state.search.open ? <SearchScreen /> : null}
+        <output>{state.logLanding?.entryIds[0]}</output>
+        <Toast />
+      </>;
+    }
+    const host = mount(<AppStateProvider><Harness /></AppStateProvider>);
+    const button = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === label);
+    click(button("Create a food"));
+    click(button("Save custom food"));
+    expect(host.textContent).toContain("Saved to My foods");
+    const [food] = loadState().state.customFoods;
+    click(host.querySelector(`[data-result-row="${food.id}"]`));
+    click(host.querySelector('[data-testid="portion-commit-lane"] button'));
+    const [logged] = loadState().state.diary;
+    expect(logged).toMatchObject({ foodId: food.id, name: food.name });
+    expect(host.querySelector("output")?.textContent).toBe(logged.id);
+    expect(host.querySelector('.toast')).toBeNull();
+    expect(host.textContent).not.toMatch(/Logged to|Saved to My foods/);
+  });
+
+  it("uses the same diary confirmation for a new quick macro food", () => {
+    const food: CustomFood = {
+      id: "quick-oat-bar", name: "Oat bar", servingGrams: 100, servingLabel: "1 serving",
+      createdAt: 1, perServing: { energy: 180 }, quickMacro: true,
+    };
+    const logged = entry({ foodId: food.id, name: food.name });
+    const next = reducer(initialAppState(), { type: "saveQuickMacroEntry", food, entry: logged, land: true });
+    expect(next.customFoods).toContainEqual(food);
+    expect(next.diary).toContainEqual(logged);
+    expect(next.toast).toBeNull();
+    expect(next.logLanding?.entryIds).toEqual([logged.id]);
+    expect(next.logReward?.entryIds).toEqual([logged.id]);
+  });
+
   it("no source offers Save for later or the Leave this search sheet in the search flow", () => {
     const search = readFileSync(resolve(process.cwd(), "src/components/SearchScreen.tsx"), "utf8");
     expect(search).not.toContain("Leave this search");

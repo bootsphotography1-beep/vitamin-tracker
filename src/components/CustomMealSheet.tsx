@@ -304,7 +304,6 @@ export function CustomMealSheet({
       food,
       entry,
       land: true,
-      successMessage: `Logged ${label} to ${labelMeal(when.meal)}`,
     });
     onClose();
   };
