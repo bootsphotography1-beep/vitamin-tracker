@@ -130,18 +130,44 @@ set search_path = public, pg_catalog
 as $$
 declare
   v_food_id uuid;
+  v_existing_status text;
 begin
   if current_user not in ('postgres', 'service_role') then
     raise exception 'permission denied for publish_verified_food' using errcode = '42501';
   end if;
+
+  select id, status into v_food_id, v_existing_status
+  from public.shared_foods
+  where source = p_source and source_id = p_source_id;
+  if v_food_id is not null and v_existing_status = 'revoked' then
+    return v_food_id;
+  end if;
+
+  if p_gtin_upc is not null then
+    select id into v_food_id
+    from public.shared_foods
+    where gtin_upc = p_gtin_upc
+      and not (source = p_source and source_id = p_source_id)
+    limit 1;
+    if v_food_id is not null then
+      return v_food_id;
+    end if;
+  end if;
+
   insert into public.shared_foods (source, source_id, gtin_upc, name, brand, serving_grams, serving_label, per_100g, servings, source_license, status, verified_at, updated_at)
   values (p_source, p_source_id, p_gtin_upc, p_name, p_brand, p_serving_grams, p_serving_label, p_per_100g, coalesce(p_servings, '[]'::jsonb), p_source_license, 'active', now(), now())
   on conflict (source, source_id) do update set
     gtin_upc = excluded.gtin_upc, name = excluded.name, brand = excluded.brand,
     serving_grams = excluded.serving_grams, serving_label = excluded.serving_label,
     per_100g = excluded.per_100g, servings = excluded.servings,
-    source_license = excluded.source_license, status = 'active', verified_at = now(), updated_at = now()
+    source_license = excluded.source_license, status = public.shared_foods.status, verified_at = now(), updated_at = now()
+  where public.shared_foods.status <> 'revoked'
   returning id into v_food_id;
+
+  if v_food_id is null then
+    select id into v_food_id from public.shared_foods where source = p_source and source_id = p_source_id;
+    return v_food_id;
+  end if;
 
   if p_gtin_upc is not null then
     insert into public.verified_barcode_foods (gtin_upc, name, brand, serving_grams, serving_label, per_100g, servings, verified_at, updated_at)

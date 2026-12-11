@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(13);
 
 set local role service_role;
 insert into auth.users (id, email) values
@@ -30,6 +30,22 @@ set local role service_role;
 select lives_ok($$select public.publish_verified_food('usda','rls-published','012345678905','Source title',null,100,'100 g','{"protein":20}','[]','public-domain')$$, 'service role publishes source row');
 select is((select name from public.verified_barcode_foods where gtin_upc='012345678905'), 'Human reviewed', 'publish does not overwrite existing human-reviewed barcode row');
 select is((select count(*)::int from information_schema.columns where table_schema='public' and table_name='shared_foods' and column_name ~* '(owner|user|client)'), 0, 'shared_foods has no owner, user, or client columns');
+
+select is(
+  public.publish_verified_food('usda','rls-revoked',null,'Attempted overwrite',null,100,'100 g','{"protein":99}','[]','public-domain'),
+  (select id from public.shared_foods where source='usda' and source_id='rls-revoked'),
+  're-publishing a revoked row returns its id'
+);
+select is(
+  (select status || ':' || name from public.shared_foods where source='usda' and source_id='rls-revoked'),
+  'revoked:Revoked row',
+  're-publishing a revoked row keeps it revoked and does not update content'
+);
+select is(
+  public.publish_verified_food('off','off-same-gtin','012345678905','OFF duplicate',null,100,'100 g','{"protein":20}','[]','ODbL-1.0'),
+  (select id from public.shared_foods where source='usda' and source_id='rls-published'),
+  'publishing a new source with an existing gtin returns the existing shared_foods id without inserting'
+);
 
 select * from finish();
 rollback;
