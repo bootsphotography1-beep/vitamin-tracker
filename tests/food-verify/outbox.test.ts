@@ -206,6 +206,7 @@ describe("food verification outbox", () => {
     enqueueCustomFoodVerification(SAMPLE_FOOD, { storage, autoFlush: true, flushOptions });
     enqueueCustomFoodVerification(SAMPLE_FOOD, { storage, autoFlush: true, flushOptions });
 
+    await Promise.resolve();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     resolveFetch(new Response(JSON.stringify({ status: "verified", reason: "matched" }), { status: 200 }));
     await flushVerificationOutbox(flushOptions);

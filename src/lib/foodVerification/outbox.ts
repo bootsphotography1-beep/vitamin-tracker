@@ -162,7 +162,9 @@ export function enqueueCustomFoodVerification(
   writeStore(storage, store);
 
   if (options?.autoFlush !== false) {
-    void flushVerificationOutbox({ ...options?.flushOptions, storage }).catch(() => {});
+    queueMicrotask(() => {
+      void flushVerificationOutbox({ ...options?.flushOptions, storage }).catch(() => {});
+    });
   }
   return "pending";
 }
@@ -195,7 +197,8 @@ async function runFlushVerificationOutbox(options?: FlushOptions): Promise<void>
   const entries = Object.entries(store.items);
   if (entries.length === 0) return;
 
-  const fetchImpl = options?.fetchImpl ?? fetch;
+  const fetchImpl = options?.fetchImpl ?? (typeof fetch === "function" ? fetch : null);
+  if (!fetchImpl) return;
   const endpoint = `${config.url.replace(/\/+$/, "")}/functions/v1/verify-custom-food`;
   let dirty = false;
 

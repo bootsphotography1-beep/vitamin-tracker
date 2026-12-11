@@ -164,10 +164,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastSuperwallUserId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (session?.accessToken) {
-      void flushVerificationOutbox().catch(() => {});
+    if (configured && session?.accessToken) {
+      queueMicrotask(() => {
+        void flushVerificationOutbox().catch(() => {});
+      });
     }
-  }, [session?.accessToken]);
+  }, [configured, session?.accessToken]);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.

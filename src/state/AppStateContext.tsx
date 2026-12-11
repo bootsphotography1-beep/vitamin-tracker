@@ -1137,9 +1137,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
         toast: { kind: "success", message: "Saved to My foods" },
       });
-      if (next.storageError) return failedWrite(state, next.storageError);
-      enqueueCustomFoodVerification(action.food);
-      return next;
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "updateCustomFood": {
       const exists = state.customFoods.some((c) => c.id === action.food.id);
@@ -1155,9 +1153,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         diary,
         toast: { kind: "info", message: "Saved changes" },
       });
-      if (next.storageError) return failedWrite(state, next.storageError);
-      enqueueCustomFoodVerification(action.food);
-      return next;
+      return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "saveQuickMacroEntry": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
@@ -1437,10 +1433,6 @@ function reduceCore(state: AppState, action: Action): AppState {
       return state.tabNotice ? { ...state, tabNotice: null } : state;
     case "syncApplied": {
       const diary = sortedDiary(action.diary);
-      const nextFoodIds = new Set(action.customFoods.map((food) => food.id));
-      for (const food of state.customFoods) {
-        if (!nextFoodIds.has(food.id)) dropDeletedCustomFood(food.id);
-      }
       return {
         ...state,
         diary,
@@ -1515,6 +1507,24 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     documentRouteConsumed = true;
   }, []);
   useEffect(() => attachForegroundFlush(), []);
+  const prevCustomFoodsRef = useRef<CustomFood[]>(state.customFoods);
+  useEffect(() => {
+    const prev = prevCustomFoodsRef.current;
+    prevCustomFoodsRef.current = state.customFoods;
+    if (prev === state.customFoods) return;
+    const prevById = new Map(prev.map((food) => [food.id, food]));
+    const nextIds = new Set(state.customFoods.map((food) => food.id));
+    for (const food of state.customFoods) {
+      if (prevById.get(food.id) !== food) {
+        enqueueCustomFoodVerification(food);
+      }
+    }
+    for (const food of prev) {
+      if (!nextIds.has(food.id)) {
+        dropDeletedCustomFood(food.id);
+      }
+    }
+  }, [state.customFoods]);
   useWebRouteSync({
     slice: {
       view: state.view,
