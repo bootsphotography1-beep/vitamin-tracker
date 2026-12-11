@@ -24,7 +24,6 @@ export const SETTINGS_COPY = {
   deniedBody: "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.",
   openSettings: "Open Settings",
   howOften: "How often",
-  glp1Daily: "Up to 1 a day while GLP-1 mode is on.",
   when: "When",
   sendAround: "Send around",
   quietHours: "Quiet hours",
@@ -41,9 +40,11 @@ export const SETTINGS_COPY = {
   sendInQuiet: "Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again.",
 } as const;
 
+const DAILY_OPTION = { value: "daily", title: "Daily", sub: "Up to 1 a day, only when something is low" } as const;
+
 export const FREQUENCY_OPTIONS: ReadonlyArray<{ value: NudgeFrequency; title: string; sub: string }> = [
   { value: "few-weekly", title: "A few times a week", sub: "Up to 3 nudges, never two days in a row" },
-  { value: "daily", title: "Daily", sub: "Up to 1 a day, only when something is low" },
+  DAILY_OPTION,
   { value: "weekly", title: "Weekly summary", sub: "One note on Sunday evening" },
 ];
 
@@ -135,12 +136,12 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
 
       <div className={`nn-group${dim}`} aria-disabled={!effectiveEnabled || undefined}>
         <p className="nn-label" id={`${sendId}-often`}>{SETTINGS_COPY.howOften}</p>
-        {nudges.glp1On ? (
+        {nudges.dailyCadenceRequired ? (
           <div className="nn-card">
-            <div className="nn-row" data-testid="nudge-glp1-daily">
+            <div className="nn-row" data-testid="nudge-daily-cadence">
               <span className="nn-row-text">
-                <span className="nn-row-title">Daily</span>
-                <span className="nn-row-sub">{SETTINGS_COPY.glp1Daily}</span>
+                <span className="nn-row-title">{DAILY_OPTION.title}</span>
+                <span className="nn-row-sub">{DAILY_OPTION.sub}</span>
               </span>
             </div>
           </div>

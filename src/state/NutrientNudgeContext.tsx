@@ -55,7 +55,7 @@ export interface NutrientNudgeContextValue {
   effectiveEnabled: boolean;
   /** iOS notification access as nudges see it. */
   access: NudgeAccess;
-  glp1On: boolean;
+  dailyCadenceRequired: boolean;
   /** 3 unopened nudges dropped the cadence to weekly. */
   backedOff: boolean;
   quietHours: { quietFrom: string; quietUntil: string };
@@ -326,7 +326,7 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     updateSettings,
     effectiveEnabled,
     access,
-    glp1On,
+    dailyCadenceRequired: glp1On,
     backedOff: !glp1On && store.history.backedOffAt != null,
     quietHours,
     setQuietHours,

@@ -145,7 +145,7 @@ describe("Notifications settings (07)", () => {
     window.localStorage.setItem(NUDGE_STORAGE_KEY, JSON.stringify({ version: 2, settings: { enabled: true, frequency: "weekly" } }));
     const host = mount(withProviders(createElement(NotificationSettings, { onBack: () => undefined })));
     await settle();
-    expect(host.querySelector('[data-testid="nudge-glp1-daily"]')?.textContent).toContain(SETTINGS_COPY.glp1Daily);
+    expect(host.querySelector('[data-testid="nudge-daily-cadence"]')?.textContent).toContain("Up to 1 a day");
     expect(host.querySelector('[role="radiogroup"]')).toBeNull();
     act(() => setGlp1Profile({ onGlp1: false, frequency: null }));
     expect(host.querySelector('[data-testid="nudge-frequency-weekly"]')?.getAttribute("aria-checked")).toBe("true");
@@ -319,7 +319,7 @@ describe("copy rules", () => {
       EXPLAINER_COPY.turnOn, EXPLAINER_COPY.notNow, EXPLAINER_COPY.footnote];
     for (const line of all) {
       expect(line).not.toMatch(/deficien/i);
-      expect(line.replaceAll("GLP-1", "")).not.toMatch(/\b[A-Z]{3,}\b/);
+      expect(line).not.toMatch(/\b[A-Z]{3,}\b/);
       expect(line).not.toMatch(/\b\d+\s?(mg|mcg|iu)\b/i);
     }
   });
