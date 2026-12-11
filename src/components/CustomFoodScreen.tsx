@@ -8,6 +8,7 @@ import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
+import { DiscardConfirmDialog } from "./FoodLogDraft";
 
 /** Nutrients offered on the label-entry form, in a stable order. */
 const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[] = [
@@ -28,6 +29,21 @@ const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[
   { id: "folateDfe", placeholder: "mcg DFE" },
 ];
 
+/** True when the person has typed something into the form (a scanned barcode alone is not typing). */
+export function customDraftHasTypedFields(draft: {
+  name: string;
+  brand?: string;
+  servingGrams: string;
+  values: Partial<Record<string, string>>;
+}): boolean {
+  return (
+    draft.name.trim() !== "" ||
+    (draft.brand ?? "").trim() !== "" ||
+    draft.servingGrams.trim() !== "" ||
+    Object.values(draft.values).some((value) => (value ?? "").trim() !== "")
+  );
+}
+
 /** Custom food label entry (design: 05 · Custom food / label entry).
  *  Blank values are stored as null — unknown — never as zero. */
 export function CustomFoodScreen({
@@ -40,6 +56,7 @@ export function CustomFoodScreen({
   const draft = state.customDraft ?? { name: "", servingGrams: "", servingUnitId: "g", values: {} };
   const servingUnitId = draft.servingUnitId ?? "g";
   const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
+  const [discardOpen, setDiscardOpen] = useState(false);
   const selectedUnit = CUSTOM_FOOD_UNITS.find((u) => u.id === servingUnitId) ?? CUSTOM_FOOD_UNITS[0];
 
   const setServingUnitId = (nextUnitId: string) => {
@@ -104,7 +121,11 @@ export function CustomFoodScreen({
           type="button"
           className="mike-close-btn"
           aria-label="Close"
-          onClick={() => dispatch({ type: "closeCustom" })}
+          onClick={() => {
+            // Leaving with nothing typed just leaves. Typed fields ask once: Keep editing or Discard.
+            if (customDraftHasTypedFields(draft)) setDiscardOpen(true);
+            else dispatch({ type: "closeCustom" });
+          }}
         >
           <Icon name="close" size={20} />
         </button>
@@ -225,6 +246,19 @@ export function CustomFoodScreen({
 
       <Button onClick={save}>Save custom food</Button>
       <p className="micro-note">Saved privately on this device. Sign in anytime to sync.</p>
+
+      <DiscardConfirmDialog
+        open={discardOpen}
+        title="Discard this food?"
+        description={draft.name.trim() ? `The details for ${draft.name.trim()} have not been saved.` : "The details you entered have not been saved."}
+        testId="custom-food-discard"
+        onKeepEditing={() => setDiscardOpen(false)}
+        onDiscard={() => {
+          setDiscardOpen(false);
+          dispatch({ type: "setCustomDraft", draft: null });
+          dispatch({ type: "closeCustom" });
+        }}
+      />
     </>
   );
 }

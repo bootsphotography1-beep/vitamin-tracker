@@ -30,6 +30,7 @@ export function AmountCard({
   groups,
   onUnitChange,
   perLabel,
+  summary,
   amountLabel = "Amount",
   error,
   unitTestId,
@@ -41,6 +42,8 @@ export function AmountCard({
   groups: ReadonlyArray<UnitGroup>;
   onUnitChange: (id: string) => void;
   perLabel: string;
+  /** The live "250 g · 130 kcal" line under the amount. It replaces `perLabel` when given. */
+  summary?: { grams: string | null; kcal: string | null };
   /** Accessible name of the amount field. */
   amountLabel?: string;
   /** An error for the amount, announced and tied to the field. */
@@ -56,7 +59,13 @@ export function AmountCard({
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   const menuId = useId();
   const errorId = useId();
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const current = groups.flatMap((g) => g.options).find((o) => o.id === unitId);
+
+  // A new error scrolls into view so it can never sit behind the Log Foods bar.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
 
   // The scrim dims what is below the amount card; the card itself and what sits above it stay clear.
   useLayoutEffect(() => {
@@ -80,6 +89,7 @@ export function AmountCard({
   }, [open]);
 
   return (
+    <>
     <div ref={cardRef} className="v7-card v7-amount" style={DD_STYLE}>
       <div className="v7-amount-row">
         <input
@@ -148,9 +158,19 @@ export function AmountCard({
           </div>
         </div>
       </div>
-      <p className="v7-amount-per"><Num>{perLabel}</Num></p>
-      {error ? <p id={errorId} className="v7-error" role="alert">{error}</p> : null}
+      {summary ? (
+        <p className={`v7-amount-sum${summary.grams && summary.kcal ? "" : " is-empty"}`} data-testid="portion-amount-summary" aria-live="polite">
+          <Num>{summary.grams ?? "—"} g</Num>
+          <span aria-hidden="true"> · </span>
+          <strong><Num>{summary.kcal ?? "—"} kcal</Num></strong>
+        </p>
+      ) : (
+        <p className="v7-amount-per"><Num>{perLabel}</Num></p>
+      )}
       {open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
     </div>
+    {/* The error sits under the card, in the scroll content: never in the button bar. */}
+    {error ? <p ref={errorRef} id={errorId} className="v7-error" role="alert">{error}</p> : null}
+    </>
   );
 }

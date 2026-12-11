@@ -753,6 +753,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               groups={v7Groups}
               onUnitChange={onUnitChange}
               perLabel={`Per ${portionBasisSummary}`}
+              summary={{
+                grams: error ? null : String(Math.round(grams * 10) / 10),
+                kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
+              }}
               amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
               error={error}
               unitTestId="portion-unit-select"

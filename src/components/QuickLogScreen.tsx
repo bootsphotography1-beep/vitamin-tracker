@@ -5,7 +5,7 @@ import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
 import { useAppState, labelMeal } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
-import { MEALS, type MealSlot } from "../lib/nutrition";
+import { MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
 import { addDays, formatShort, isFuture, relativeLabel } from "../lib/dates";
 import {
   coveredPortionKeys,
@@ -239,6 +239,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         id={item.foodId}
         micros={item.food ? microShares(item.food, item.grams) : []}
         serving={item.food ? servingText(item.food, item.grams) : "no longer available"}
+        amount={item.food ? { grams: item.grams, kcal: scaleFood(item.food, item.grams).energy } : undefined}
         added={added || includedElsewhere}
         disabled={!item.food}
         onOpen={() => open(item.foodId, item.grams)}
