@@ -12,8 +12,10 @@ import { WhenControl } from "../src/components/v7/WhenControl";
 import { WeekStrip } from "../src/components/DateNav";
 import { CustomFoodScreen, customDraftHasTypedFields } from "../src/components/CustomFoodScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
+import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { Toast } from "../src/components/Toast";
+import { UndoRow } from "../src/components/StickyActions";
 import { clockLabel, dayName, whenLabel, whenTimestamp, type LogWhen } from "../src/lib/logWhen";
 import { addDays, todayKey } from "../src/lib/dates";
 import { AppStateProvider, initialAppState, reducer, useAppState } from "../src/state/AppStateContext";
@@ -269,6 +271,46 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(logged).toMatchObject({ foodId: food.id, name: food.name });
     expect(host.querySelector("output")?.textContent).toBe(logged.id);
     expect(host.querySelector('.toast')).toBeNull();
+    expect(host.textContent).not.toMatch(/Logged to|Saved to My foods/);
+  });
+
+  it("carries Quick Log meal and time through Quick Add -> Save -> My foods -> Log with diary confirmation and no Logged-to toast", () => {
+    function Harness() {
+      const { state, dispatch } = useAppState();
+      return <>
+        <button data-testid="open-ql" onClick={() => dispatch({ type: "openQuickLog", meal: "dinner" })}>Open</button>
+        <button data-testid="set-time" onClick={() => dispatch({ type: "setQuickLogTime", time: "19:15" })}>Time</button>
+        <button data-testid="fill-custom" onClick={() => dispatch({ type: "setCustomDraft", draft: {
+          name: "Evening shake", servingGrams: "250", values: { energy: "220" },
+        } })}>Fill</button>
+        {state.customOpen ? <CustomFoodScreen />
+          : state.portion ? <PortionScreen />
+          : state.search.open ? <SearchScreen />
+          : state.quickLog.open ? <QuickLogScreen /> : null}
+        <UndoRow />
+        <Toast />
+      </>;
+    }
+    const host = mount(<AppStateProvider><Harness /></AppStateProvider>);
+    // Even if an earlier Search visited breakfast, opening Quick Log clears that stale meal.
+    click(host.querySelector('[data-testid="open-ql"]'));
+    click(host.querySelector('[data-testid="set-time"]'));
+    click(host.querySelector('[data-testid="ql-tab-quick-add"]'));
+    click(host.querySelector('[data-testid="fill-custom"]'));
+    const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save custom food");
+    click(saveBtn);
+    expect(host.textContent).toContain("Saved to My foods");
+    const [food] = loadState().state.customFoods;
+    click(host.querySelector(`[data-result-row="${food.id}"]`));
+    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-context-pill"]')?.textContent).toContain("Dinner");
+    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-time"]')?.textContent).toContain("7:15 PM");
+    click(host.querySelector('[data-testid="portion-commit-lane"] button'));
+    const [logged] = loadState().state.diary;
+    expect(logged).toMatchObject({ foodId: food.id, meal: "dinner" });
+    expect(new Date(logged.addedAt).getHours()).toBe(19);
+    expect(new Date(logged.addedAt).getMinutes()).toBe(15);
+    expect(host.querySelector('.toast')).toBeNull();
+    expect(host.textContent).toContain("Added to Dinner");
     expect(host.textContent).not.toMatch(/Logged to|Saved to My foods/);
   });
 

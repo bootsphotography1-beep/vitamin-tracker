@@ -214,7 +214,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     const today = todayKey();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
 
-    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen), createElement(Toast)));
     click(document.body.querySelector('[data-testid="meal-more-dinner"]'));
     click(document.body.querySelector('[data-testid="meal-menu-custom-dinner"]'));
     click(document.body.querySelector('[data-testid="custom-meal-choose-quick"]'));
@@ -230,6 +230,8 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(document.body.textContent).toContain("Vitamins and minerals stay unrecorded (—).");
 
     click(document.body.querySelector('[data-testid="quick-macro-submit"]'));
+    expect(document.body.querySelector(".toast")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Logged .* to /);
     const savedState = loadState().state;
     const dinnerEntry = savedState.diary.find((e) => e.date === today && e.meal === "dinner")!;
     expect(dinnerEntry).toBeTruthy();
@@ -253,7 +255,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     const today = todayKey();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState()));
 
-    const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
+    const host = mount(createElement(Providers, null, createElement(DiaryScreen), createElement(Toast)));
     click(document.body.querySelector('[data-testid="meal-more-snacks"]'));
     click(document.body.querySelector('[data-testid="meal-menu-custom-snacks"]'));
     click(document.body.querySelector('[data-testid="custom-meal-choose-ingredients"]'));
@@ -270,6 +272,9 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(document.body.querySelector('[data-testid="custom-meal-servings"]')?.textContent).toBe("2");
     click(document.body.querySelector('[data-testid="custom-meal-save-recipe"]'));
     click(document.body.querySelector('[data-testid="custom-meal-log-ingredients"]'));
+
+    expect(document.body.querySelector(".toast")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Logged .* to /);
 
     const saved = loadState().state;
     expect(saved.customRecipes).toHaveLength(1);

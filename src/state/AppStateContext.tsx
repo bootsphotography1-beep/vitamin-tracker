@@ -1040,7 +1040,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           : {}),
         selectedDate: state.quickLog.open || (action.land && created.length > 0) ? action.entries[0].date : state.selectedDate,
         portion: null,
-        search: { ...state.search, open: false },
+        search: { ...state.search, open: false, meal: undefined },
         customOpen: false,
         // A saved batch leaves nothing selected behind.
         quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
@@ -1357,7 +1357,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       return {
         ...state,
         portion: null,
-        search: { ...state.search, open: false },
+        search: { ...state.search, open: false, meal: undefined },
         customOpen: false,
         mikeChatOpen: false,
         quickLog: {

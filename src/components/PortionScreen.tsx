@@ -263,7 +263,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   // The day a NEW log goes to starts as the Log food day (or the selected day) and can be changed in the When control.
   const [logDate, setLogDate] = useState(() => existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
   const date = existing?.date ?? logDate;
-  const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : "";
+  const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : (state.quickLog.open ? (state.quickLog.time ?? "") : "");
   const [timeInput, setTimeInput] = useState(initialTimeInput);
   const discardDialog = useRef<HTMLDialogElement>(null);
   const discardTitle = useId();

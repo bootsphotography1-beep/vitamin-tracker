@@ -237,11 +237,11 @@ export function CustomMealSheet({
       meal: when.meal,
       addedAt: now + idx,
     }));
+    // Today's "Added to …" card (with Undo) confirms this; no second toast.
     dispatch({
       type: "saveEntries",
       entries,
       land: true,
-      successMessage: `Logged ${entries.length} item${entries.length === 1 ? "" : "s"} to ${labelMeal(when.meal)}`,
     });
     onClose();
   };
