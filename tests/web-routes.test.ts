@@ -360,8 +360,12 @@ describe("AppStateProvider routing", () => {
     stubWidth(true);
     delete (window as { Capacitor?: unknown }).Capacitor;
   });
-  afterEach(() => {
+  afterEach(async () => {
     unmount();
+    // useWebRouteSync leaves a 600 ms Back safety-net timer behind when a page
+    // unmounts mid-Back. Let it fire now, with nothing mounted, so it cannot
+    // rewrite the URL inside the next test (its timing depended on machine load).
+    await new Promise((resolve) => setTimeout(resolve, 650));
     window.matchMedia = realMatchMedia;
     delete (window as { Capacitor?: unknown }).Capacitor;
     vi.restoreAllMocks();
