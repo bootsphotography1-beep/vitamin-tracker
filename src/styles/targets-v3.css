@@ -359,7 +359,7 @@
   :root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tv3-goal-card {
     background: var(--mike-sunken);
     color: var(--mike-ink);
-    box-shadow: inset 0 0 0 1px var(--mike-rule);
+    box-shadow: inset 0 0 0 1px var(--v7-glass-edge);
   }
   :root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tv3-goal-card[data-selected="true"] {
     box-shadow: 0 0 0 2px var(--mike-ink);
@@ -369,7 +369,7 @@
 :root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-card {
   background: var(--mike-sunken);
   color: var(--mike-ink);
-  box-shadow: inset 0 0 0 1px var(--mike-rule);
+  box-shadow: inset 0 0 0 1px var(--v7-glass-edge);
 }
 :root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-card[data-selected="true"] { box-shadow: 0 0 0 2px var(--mike-ink); }
 :root:root[data-skin="bone-mono"][data-theme="dark"] .tv3-goal-label { text-shadow: none; }

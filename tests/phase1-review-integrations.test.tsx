@@ -186,13 +186,15 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
     click(skipBtn);
     await settle();
     // The step change runs through the onboarding transition, which can finish after a few ticks.
-    for (let i = 0; i < 40 && host.querySelector("h1")?.textContent !== "Keep your lunch"; i++) {
+    for (let i = 0; i < 40 && host.querySelector("h1")?.textContent !== "Create your account"; i++) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 25));
       });
     }
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    expect(host.querySelector("h1")?.textContent).toBe("Keep your lunch");
+    // The account title is "Create your account" (Figma "Type + onboarding", slide 12); the meal moves into the subtitle.
+    expect(host.querySelector("h1")?.textContent).toBe("Create your account");
+    expect(host.textContent).toContain("Keep your lunch");
     click(host.querySelector('[data-testid="signin-skip-account"]'));
     await settle();
     const saved = loadState().state;
