@@ -92,6 +92,23 @@ function accessOf(result: MikeNotificationAccessResult | null | undefined): Nudg
 
 const TICK_MS = 60_000;
 
+/** QA only (docs/notifications/README.md): with `mike:qa:nudge-fire-in-seconds` set to a whole
+ *  number from 5 to 3600, the planned nudge is handed to iOS to fire that many seconds after it
+ *  was planned instead of at its slot, so a delivered notification can be checked on a simulator.
+ *  The copy, the note id and every rule stay the same. Absent in normal use; nothing is sent anywhere. */
+export const QA_FIRE_IN_SECONDS_KEY = "mike:qa:nudge-fire-in-seconds";
+
+function qaFireInSeconds(): number | null {
+  try {
+    const raw = window.localStorage.getItem(QA_FIRE_IN_SECONDS_KEY);
+    if (raw == null) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 5 && n <= 3600 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   const { state: appState } = useAppState();
   const reminders = useRemindersOptional();
@@ -205,9 +222,18 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
 
   // Each run replaces the single pending native request.
   const lastPayload = useRef<string | null>(null);
+  const qaFire = useRef<{ id: string; fireAt: string } | null>(null);
   useEffect(() => {
     if (!native || access === "unsupported") return;
-    const items = plan.request ? [plan.request] : [];
+    let request = plan.request;
+    const qaSeconds = request ? qaFireInSeconds() : null;
+    if (request && qaSeconds != null) {
+      if (qaFire.current?.id !== request.id) {
+        qaFire.current = { id: request.id, fireAt: new Date(Date.now() + qaSeconds * 1000).toISOString() };
+      }
+      request = { ...request, fireAt: qaFire.current.fireAt };
+    }
+    const items = request ? [request] : [];
     const payload = JSON.stringify(items);
     if (lastPayload.current === payload) return;
     lastPayload.current = payload;
