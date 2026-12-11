@@ -31,7 +31,8 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolea
 }
 
 /** Today week strip (Bone Mono): seven days, each a weekday label over a date
- *  chip, with a clay dot under the days that have food logged. Tapping a day selects it; the arrows step a week. */
+ *  chip. There is no marker under a day: whether food was logged is in each day's accessible name only.
+ *  Tapping a day selects it; the arrows step a week. */
 export function WeekStrip() {
   const { state, dispatch } = useAppState();
   const today = todayKey();
@@ -69,7 +70,6 @@ export function WeekStrip() {
             >
               <span className="mike-week-letter" aria-hidden="true">{WEEKDAY_SHORT[weekday]}</span>
               <span className="mike-week-chip" aria-hidden="true">{day}</span>
-              <span className={`mike-week-dot${hasLog ? " is-logged" : ""}`} aria-hidden="true" />
             </button>
           );
         })}

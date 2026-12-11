@@ -10,5 +10,4 @@
 :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow { width: 26px; }
 :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-strip { padding: 7px 8px 2px; }
 :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day { min-height: 0; padding: 0; gap: 3px; position: relative; }
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day .mike-week-dot { position: absolute; left: 50%; bottom: -3px; margin: 0 0 0 -2px; }
 :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-future { opacity: 0.38; }

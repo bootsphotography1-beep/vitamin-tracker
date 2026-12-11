@@ -977,9 +977,9 @@ function reduceCore(state: AppState, action: Action): AppState {
         // the previous one was dismissed or timed out.
         dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
         // The persistent Undo row above the thumb button is the success
-        // feedback; a second transient toast would duplicate it and could sit
-        // over the dominant action.
-        toast: created.length > 0 ? null : { kind: "info", message: "Changes saved." },
+        // feedback. An edit of a logged row shows no toast either: the row and
+        // the totals changing are the confirmation ("Changes saved." is gone).
+        toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
