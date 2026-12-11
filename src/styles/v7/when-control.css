@@ -12,9 +12,9 @@
 
 /* The sheet. It portals into the Log sheet (or body) and covers it with a scrim. */
 .v7-when-layer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: flex-end; background: transparent; }
-.v7-when-scrim { position: absolute; inset: 0; background: var(--v7-scrim); opacity: 1; }
+.v7-when-scrim { position: absolute; inset: 0; z-index: 1; background: var(--v7-scrim); opacity: 1; }
 .v7-when-sheet {
-  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px calc(20px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  position: relative; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 12px 20px calc(20px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--v7-panel); color: var(--v7-ink); border-radius: 28px 28px 0 0; box-shadow: var(--v7-shadow-pop);
   max-height: 92%; overflow-y: auto;
 }

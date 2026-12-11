@@ -34,7 +34,7 @@ const seed = {
 const scenarios = {
   // Create a food: Log food -> Quick Add tab; type the name and brand, focus the brand field.
   async createFood(page, shot) {
-    await page.click('[data-testid="quick-log-open"], button[aria-label="Add food"]').catch(async () => { await page.getByRole("button", { name: /add food|log food/i }).first().click(); });
+    await page.click('[data-testid="ms-add-button"]');
     await page.waitForSelector('[data-testid="v7-log-food"]');
     await page.click('[data-testid="ql-tab-quick-add"]');
     await page.waitForSelector("text=Create a food");
@@ -52,7 +52,7 @@ const scenarios = {
   },
   // Log food with the When control and kcal on rows; then the amount screen.
   async logFood(page, shot) {
-    await page.click('[data-testid="quick-log-open"]').catch(async () => { await page.getByRole("button", { name: /add food|log food/i }).first().click(); });
+    await page.click('[data-testid="ms-add-button"]');
     await page.waitForSelector('[data-testid="v7-log-food"]');
     await page.waitForTimeout(400);
     await shot("log-food");
@@ -61,6 +61,54 @@ const scenarios = {
     await page.waitForTimeout(400);
     await shot("when-sheet");
   },
+};
+
+scenarios.amount = async (page, shot) => {
+  await page.click('[data-testid="ms-add-button"]');
+  await page.waitForSelector('[data-testid="v7-log-food"]');
+  await page.locator('[data-testid="v7-food-row"] .v7-food-main').first().click();
+  await page.waitForSelector('[data-testid="portion-amount-input"]');
+  await page.waitForTimeout(500);
+  await shot("amount");
+  await page.fill('[data-testid="portion-amount-input"]', "");
+  await page.waitForTimeout(400);
+  await shot("amount-error");
+  const m = await page.evaluate(() => {
+    const err = document.querySelector(".v7-error"); const bar = document.querySelector(".mike-add-sheet-footer");
+    const e = err?.getBoundingClientRect(); const b = bar?.getBoundingClientRect();
+    return { errBottom: e && Math.round(e.bottom), barTop: b && Math.round(b.top), vh: window.innerHeight };
+  });
+  console.log("amount-error", JSON.stringify(m));
+  await page.fill('[data-testid="portion-amount-input"]', "250");
+  await page.waitForTimeout(300);
+  await shot("amount-250");
+  await page.click('[data-testid="ql-time"]');
+  await page.waitForSelector('[data-testid="portion-when-sheet"]');
+  await page.waitForTimeout(400);
+  await shot("amount-when-sheet");
+};
+scenarios.landing = async (page, shot) => {
+  await page.click('[data-testid="ms-add-button"]');
+  await page.waitForSelector('[data-testid="v7-log-food"]');
+  await page.locator("button.v7-add").first().click();
+  await page.waitForTimeout(200);
+  await page.click('[data-testid="ql-time"]');
+  await page.waitForSelector('[data-testid="ql-when-sheet"]');
+  await page.click('[data-testid="ql-when-sheet"] [role="radio"][data-meal="dinner"]');
+  await page.click('[data-testid="ql-when-sheet"] .v7-when-done');
+  await page.waitForTimeout(300);
+  await page.click('[data-testid="quick-log-commit"]');
+  await page.waitForSelector('[data-landed="true"]', { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await shot("landed");
+  const m = await page.evaluate(() => {
+    const row = document.querySelector('[data-landed="true"]'); const sc = document.querySelector(".scroll-viewport");
+    const r = row?.getBoundingClientRect(); const s = sc?.getBoundingClientRect();
+    return { found: !!row, rowCenterPct: r && s ? Math.round(((r.top + r.height / 2 - s.top) / s.height) * 100) : null, scrollTop: sc && Math.round(sc.scrollTop), meal: row?.closest("[data-meal]")?.getAttribute("data-meal") };
+  });
+  console.log("landing", JSON.stringify(m));
+  await page.waitForTimeout(2200);
+  await shot("after-highlight");
 };
 
 const browser = await webkit.launch();
