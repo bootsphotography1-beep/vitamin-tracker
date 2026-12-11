@@ -221,7 +221,12 @@ export function DiaryScreen() {
   const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(EMPTY_SET);
   const landingTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!landing || previewing || pending || landing.date !== date) return;
+    if (!landing || previewing || pending) return;
+    // A landing for another day than the one shown is stale (the person moved on): drop it.
+    if (landing.date !== date) {
+      dispatch({ type: "consumeLogLanding", id: landing.id });
+      return;
+    }
     const rows = landing.entryIds;
     dispatch({ type: "consumeLogLanding", id: landing.id });
     window.clearTimeout(landingTimer.current);
