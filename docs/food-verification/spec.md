@@ -43,4 +43,4 @@ All work is local to the `t3/custom-food-verification` worktree. Do not push, fe
 
 ## Run locally / tests
 
-Run `npm run typecheck` and `npm test`. If Deno is available, run `deno test --allow-env --allow-read supabase/functions/verify-custom-food`. For pgTAP, first run `supabase status`; if no local stack is running, use `supabase start`, `supabase db reset`, `supabase test db`, then stop only the stack started for this task. Never connect this migration to a remote project.
+Run `npm run typecheck`, `npx vitest run tests/food-verify`, and `npm test`. To regenerate the bundled catalog ID list for the edge function, run `node scripts/build-verify-catalog-ids.mjs`. If Deno is available, run `deno test --allow-env --allow-read supabase/functions/verify-custom-food/handler_test.ts`. For pgTAP, first run `supabase status`; if no local stack is running, use `supabase start`, `supabase db reset`, `supabase test db`, then stop only the stack started for this task. Never connect this migration to a remote project.
