@@ -33,6 +33,7 @@ import {
   APPLE_HEALTH_WORKOUT_DAYS,
   isAppleHealthAvailable,
   isAppleHealthEnabled,
+  setAppleHealthEnabled,
   setAppleHealthActivityOverrideEnabled,
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
@@ -179,6 +180,8 @@ const HEALTH_DENIED_NOTE =
 const HEALTH_ACCESS_ERROR =
   "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
 const HEALTH_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
+/** First run: access granted, nothing recorded yet. Not an error: Apple Health is connected, the slider decides for now. */
+const HEALTH_CONNECTED_NO_DATA_NOTE = `Apple Health is connected. Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet, so pick your level for now.`;
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -765,6 +768,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivitySyncing(true);
     const result = await syncAppleHealthWorkoutActivity();
     setActivitySyncing(false);
+    // The Health sheet just answered covers energy, sleep, weight and glucose too, so the app counts Health
+    // as connected, as every Connect Apple Health button does. Before this (feedback 150) the first run asked
+    // here and only the activity level used it: Today, Charts and More kept saying "Connect Apple Health".
+    if ((result.outcome === "synced" || result.outcome === "no_data") && !isAppleHealthEnabled()) {
+      setAppleHealthEnabled(true);
+    }
     if (result.outcome === "synced" && result.activity) {
       setActivityManual(false);
       setActivityNote(
@@ -797,7 +806,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       return;
     }
     setActivityManual(true);
-    if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
+    // An empty window is not a failed read (feedback 150: it showed "couldn’t read… Try again" and read as "Health doesn’t link").
+    if (result.outcome === "no_data") setActivityNote(HEALTH_CONNECTED_NO_DATA_NOTE);
+    else if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
     else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
     else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
     else setActivityError(HEALTH_READ_ERROR);
@@ -1172,6 +1183,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               />
             )}
 
+            {activityManual && activityNote && !activitySyncing && !healthReading ? (
+              <p className="ns-note" role="status" data-testid="ns-activity-health-note">
+                {activityNote}
+              </p>
+            ) : null}
             {activityError ? (
               <p className="ns-error" role="alert">
                 {activityError}
