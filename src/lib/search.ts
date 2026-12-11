@@ -363,6 +363,9 @@ const BRAND_ALIASES: Record<string, readonly string[]> = {
   costco: ["kirkland"],
 };
 
+/** Retailer range labels a query may carry without the food repeating them. */
+const OPTIONAL_RANGE_LABELS: ReadonlySet<string> = new Set(["signature"]);
+
 /** Lower case, split on punctuation, stop words removed, stemmed, canonical. */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
@@ -423,7 +426,12 @@ export function parseQuery(query: string): ParsedQuery {
   const all = tokenize(trimmed);
   // A number that only states the ratio is a hint, not a word the food has
   // to repeat: "96 lean ground beef" must still find a 95% lean record.
-  const tokens = ratio.lean === undefined ? all : all.filter((token) => !/^\d+$/.test(token));
+  const counted = ratio.lean === undefined ? all : all.filter((token) => !/^\d+$/.test(token));
+  // A range label ("Kirkland Signature") is not a word the food has to repeat:
+  // "Kirkland Organic Coconut Water" is what "kirkland signature coconut
+  // water" means. It only drops out when other words remain to search by.
+  const withoutLabels = counted.filter((token) => !OPTIONAL_RANGE_LABELS.has(token));
+  const tokens = withoutLabels.length > 0 ? withoutLabels : counted;
   return { normalized: normalize(trimmed), tokens, ratio };
 }
 

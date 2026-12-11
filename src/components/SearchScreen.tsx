@@ -61,6 +61,8 @@ const SEARCH_FOCUSED_CLASS = "mike-search-focused";
 /** The app shell listens for this to re-reveal after the focused layout flips. */
 const REVEAL_EVENT = "mike:reveal-focused";
 const TOUCH_CLICK_TIMEOUT_MS = 500;
+/** How long typing must pause before the online databases are asked. */
+const ONLINE_SEARCH_DEBOUNCE_MS = 250;
 
 /** A result's subtitle line: its source, then "per 100 g". The spaces between
  *  a number and its unit are non-breaking, so "100 g" never splits across two
@@ -114,7 +116,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
-  const [onlineLoading, setOnlineLoading] = useState(false);
+  /* The query the online search last finished for, and whether it could reach
+   * the food databases. Pending is DERIVED from it (see below), so the empty
+   * state can never flash between a keystroke and the effect that starts the
+   * search. */
+  const [onlineSettled, setOnlineSettled] = useState<{ query: string; failed: boolean } | null>(null);
+  const [onlineRetry, setOnlineRetry] = useState(0);
   const [hideExcluded, setHideExcluded] = useState(false);
   useEffect(() => {
     if (!needsCatalog || catalogFoods) return;
@@ -126,38 +133,42 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     return () => { active = false; };
   }, [catalogFoods, catalogRetry, needsCatalog]);
 
-  // Quiet background search across USDA FoodData Central and Open Food Facts
-  // whenever the user types 2+ chars — results merge seamlessly without a
-  // noisy "Searching live..." banner shifting the list.
+  // Live search across USDA FoodData Central and Open Food Facts. Every
+  // keystroke restarts it: the previous request is cancelled, a short pause
+  // lets a burst of typing settle into one request, and the last answer stays
+  // on screen (re-filtered by the new text) until the next one lands.
   useEffect(() => {
     const trimmed = query.trim();
     if (tab !== "all" || trimmed.length < 2) {
       setOnlineFoods([]);
-      setOnlineLoading(false);
+      setOnlineSettled(null);
       return;
     }
     const controller = new AbortController();
     let active = true;
-    setOnlineLoading(true);
     const timer = window.setTimeout(() => {
       searchOnlineFoods(trimmed, { signal: controller.signal }).then(
         (outcome) => {
           if (!active) return;
           setOnlineFoods(outcome.foods);
-          setOnlineLoading(false);
+          setOnlineSettled({ query: trimmed, failed: outcome.status !== "ok" && outcome.foods.length === 0 });
         },
         () => {
           if (!active) return;
-          setOnlineLoading(false);
+          setOnlineSettled({ query: trimmed, failed: true });
         },
       );
-    }, 320);
+    }, ONLINE_SEARCH_DEBOUNCE_MS);
     return () => {
       active = false;
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, tab]);
+  }, [query, tab, onlineRetry]);
+  const trimmedQuery = query.trim();
+  const onlineWanted = tab === "all" && trimmedQuery.length >= 2;
+  const onlinePending = onlineWanted && onlineSettled?.query !== trimmedQuery;
+  const onlineFailed = onlineWanted && !onlinePending && onlineSettled?.failed === true;
   /* The day the chosen food will actually be logged to. A Quick Log preview
    * can sit on another day, so the selected diary date is only the target
    * when no Quick Log is open. The first-meal draft keeps its own flow. */
@@ -666,6 +677,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams)}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">Saved portion · {portion.grams} g</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
 
+      {results.length > 0 && onlinePending && needsCatalog ? (
+        <p className="food-search-more" role="status" aria-live="polite" data-testid="search-pending-more">
+          Searching more foods…
+        </p>
+      ) : null}
+
       {hidden > 0 ? (
         <p className="food-search-more search-secondary">
           Showing the first {shown.length} of {results.length} matches. Keep typing to narrow it down.
@@ -682,10 +699,27 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             }}>Try again</button>
           ) : null}
         </div>
-      ) : results.length === 0 && onlineLoading ? (
-        <div className="food-search-empty" role="status" aria-live="polite">
+      ) : results.length === 0 && onlinePending ? (
+        <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
           <p className="card-body">Searching…</p>
         </div>
+      ) : results.length === 0 && onlineFailed ? (
+        <section className="food-search-empty" role="status" data-testid="search-unreachable">
+          <p className="strong">Couldn’t reach the online food databases.</p>
+          <p className="card-body">Check your connection and try again, or enter the label from your package.</p>
+          <button type="button" className="mike-button mike-button-quiet" onClick={() => setOnlineRetry((attempt) => attempt + 1)}>
+            Try again
+          </button>
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full search-secondary"
+              onClick={() => dispatch({ type: "openCustom" })}
+            >
+              Create a custom food
+            </button>
+          ) : null}
+        </section>
       ) : results.length === 0 ? (
         <section className="food-search-empty">
           <p className="strong">No foods match this search.</p>
