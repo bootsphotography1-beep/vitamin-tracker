@@ -598,7 +598,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       step: "goal",
       skipped: !includeGoal,
       goal: goal === "maintain" ? null : goal,
-      goal_delta_kg: goal === "maintain" ? null : signedGoalDeltaKg(),
       calorie_mode: includeGoal && goal !== "track-only" ? calorieMode : null,
       did_save_profile: hasAnyValue,
     });

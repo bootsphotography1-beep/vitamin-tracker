@@ -233,6 +233,11 @@ describe("R53 · PostHog onboarding funnel analytics", () => {
       click(mounted.host.querySelector('[data-testid="ns-weight-continue"]')!);
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "goal")).toBe(true);
       click(mounted.host.querySelector('[data-testid="ns-goal-continue"]')!);
+      const goalCompleted = events.find(
+        (e) => e.event === "onboarding_step_completed" && e.properties.step === "goal",
+      );
+      expect(goalCompleted).toBeDefined();
+      expect(goalCompleted?.properties).not.toHaveProperty("goal_delta_kg");
       expect(events.some((e) => e.event === "onboarding_step_viewed" && e.properties.step === "activity")).toBe(true);
       click(mounted.host.querySelector('[data-testid="ns-activity-manual"]')!);
 
