@@ -42,8 +42,8 @@
   inset: 0;
   z-index: 2147483000;
   overflow: hidden;
-  background: var(--mike-canvas, #F4F5F6);
-  color: var(--mike-ink, #111417);
+  background: var(--mike-canvas, #FFFFFF);
+  color: var(--mike-ink, #000000);
   opacity: 1;
   transition: opacity 250ms ease-out;
   pointer-events: auto;
@@ -197,7 +197,7 @@
   line-height: var(--cold-start-wordmark-line);
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--mike-ink, #111417);
+  color: var(--mike-ink, #000000);
   will-change: opacity;
 }
 
@@ -332,3 +332,14 @@
     transform: translate3d(0, 0, 0);
   }
 }
+
+/* The buddy for a returning user sits in the same box as the original M, invisible until the swap under the veil dissolve
+   (the swap and everything after it are the motion work: qa/splash-v1/motion-handoff.md). The first web frame is the M, like the native frame. */
+.cold-start-splash__buddy { position: absolute; inset: 0; opacity: 0; pointer-events: none; transform-origin: 50% 100%; }
+.cold-start-splash__buddy img { display: block; width: 100%; height: 100%; }
+.cold-start-splash__buddy .v7-art-dark { display: none; }
+@media (prefers-color-scheme: dark) { .cold-start-splash__buddy .v7-art-light { display: none; } .cold-start-splash__buddy .v7-art-dark { display: block; } }
+:root[data-theme="dark"] .cold-start-splash__buddy .v7-art-light { display: none; }
+:root[data-theme="dark"] .cold-start-splash__buddy .v7-art-dark { display: block; }
+:root[data-theme="light"] .cold-start-splash__buddy .v7-art-light { display: block; }
+:root[data-theme="light"] .cold-start-splash__buddy .v7-art-dark { display: none; }

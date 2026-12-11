@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { RING_SIZE } from "./micronutrientRingGeometry";
 import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { readSplashFigure, splashFliesToPerch } from "../lib/splashFigure";
+import { buddyById } from "./v7/buddies";
 import {
   WELCOME_HEAD_ARC_PATHS,
   WELCOME_HEAD_GLOW_BLUR,
@@ -212,6 +214,9 @@ export function ColdStartSplash({
   onLanded,
 }: ColdStartSplashProps) {
   const reduced = useReducedMotion();
+  // The picked buddy (or the original M). Read once, synchronously, so the first frame is right; the swap itself is motion work.
+  const [figure] = useState(readSplashFigure);
+  const buddy = figure === "mark" ? null : buddyById(figure);
   const [active] = useState(shouldShowColdStartSplash);
   /** False while a native veil still covers the splash: its motion is paused
    *  and the hold has not started. Always true outside the iOS shell. */
@@ -356,6 +361,8 @@ export function ColdStartSplash({
       className={`cold-start-splash${fading ? " is-fading" : ""}${handing ? " is-handoff" : ""}${reduced ? " is-still" : ""}${revealed ? "" : " is-awaiting-reveal"}`}
       data-testid="cold-start-splash"
       data-phase={phase}
+      data-figure={figure}
+      data-flies-to-perch={splashFliesToPerch(figure) ? "true" : "false"}
       data-motion={reduced ? "still" : "animated"}
       style={{ transitionDuration: `${fadeMs}ms` }}
       role="img"
@@ -403,6 +410,12 @@ export function ColdStartSplash({
             <div className="cold-start-splash__hop">
               <MikeMascot size={COLD_START_MARK_PX} pose="smile" variant="stage" />
             </div>
+            {buddy ? (
+              <div className="cold-start-splash__buddy" data-testid="cold-start-buddy" data-buddy={buddy.id} aria-hidden="true">
+                <img className="v7-art-light" src={buddy.light} alt="" width={COLD_START_MARK_PX} height={COLD_START_MARK_PX} />
+                <img className="v7-art-dark" src={buddy.dark} alt="" width={COLD_START_MARK_PX} height={COLD_START_MARK_PX} />
+              </div>
+            ) : null}
           </div>
         </div>
         <p className="cold-start-splash__wordmark">

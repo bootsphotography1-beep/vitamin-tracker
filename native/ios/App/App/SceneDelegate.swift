@@ -94,8 +94,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     fileprivate static var launchCanvasColor: UIColor {
         UIColor { trait in
             trait.userInterfaceStyle == .dark
-                ? UIColor(red: 18.0 / 255, green: 16.0 / 255, blue: 14.0 / 255, alpha: 1)
-                : UIColor(red: 244.0 / 255, green: 239.0 / 255, blue: 231.0 / 255, alpha: 1)
+                ? UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+                : UIColor(red: 1, green: 1, blue: 1, alpha: 1)
         }
     }
 
