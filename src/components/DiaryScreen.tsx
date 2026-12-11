@@ -766,11 +766,12 @@ export function MealGroup({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
 
+  const incoming = isTarget ? preview?.entry : undefined;
   const subtotalText = useMemo(() => {
-    const shown = isTarget && preview ? [...entries, preview.entry] : entries;
+    const shown = incoming ? [...entries, incoming] : entries;
     const energy = shown.length ? computeTotals(shown, getFood).totals.energy.sum : null;
     return energy == null ? EM_DASH : `${formatNumber(energy, "kcal")} kcal`;
-  }, [entries, getFood, isTarget, preview]);
+  }, [entries, getFood, incoming]);
 
   // Only the options menu reads yesterday, so nothing is computed while it is
   // closed (every diary change used to filter the diary once per meal).
@@ -1077,19 +1078,24 @@ function FoodList({
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
+  const rows = useMemo(() => entries.map((entry) => {
+    const rawCustom = state.customFoods.find((food) => food.id === entry.foodId);
+    const food = getFood(entry.foodId);
+    const nutrients = food ? scaleFood(food, entry.grams) : null;
+    return {
+      entry, food, rawCustom,
+      kcal: nutrients?.energy ?? null,
+      micros: nutrients ? countReportedMicros(nutrients) : 0,
+    };
+  }), [entries, getFood, state.customFoods]);
   const targetGap = gap ? (
     <div className="diary-drop-gap" style={{ height: gap.height }} aria-hidden="true" />
   ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
-      {entries.map((e, i) => {
-        const rawCustom = state.customFoods.find((c) => c.id === e.foodId);
+      {rows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
         const isQuick = Boolean(rawCustom?.quickMacro);
-        const food = getFood(e.foodId);
-        const nutrients = food ? scaleFood(food, e.grams) : null;
-        const kcal = nutrients?.energy ?? null;
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
-        const micros = nutrients ? countReportedMicros(nutrients) : 0;
         const energyId = `${rowPrefix}-${e.id}-energy`;
         const actionsId = `${rowPrefix}-${e.id}-move`;
         const timeLabel = formatLogTime(e.addedAt);
