@@ -3333,7 +3333,6 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
   color: var(--mike-text);
   box-shadow: none;
 }
-.phone-bottom .toast-removal .toast-action { color: var(--mike-focus); }
 .phone-bottom .toast-removal .toast-error-text { color: var(--mike-validation); }
 .toast-detail { margin: 6px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .toast-error-text { margin: 6px 0 0; font-size: 12px; line-height: 17px; color: var(--mike-forest-ink); }
