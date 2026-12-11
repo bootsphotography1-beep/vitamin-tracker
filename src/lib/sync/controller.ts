@@ -456,8 +456,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
 
   function enqueueAll(changes: LocalChanges): void {
     stampEnqueued(changes);
-    for (const food of changes.customFoods) engine.enqueueCustomFood(food);
-    for (const entry of changes.entries) engine.enqueueEntry(entry);
+    // One outbox write and one status announcement for the whole batch (was one of each per changed row).
+    engine.enqueueBatch({ customFoods: changes.customFoods, entries: changes.entries });
   }
 
   /** Compare disk with the shadow and enqueue what differs (idempotent). */
