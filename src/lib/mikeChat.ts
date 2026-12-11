@@ -341,8 +341,8 @@ function education(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[]
     ? `Sources that fit your preferences include ${sources.join(", ")}.`
     : `I couldn’t find a verified source of ${NUTRIENT_MAP[id].label.toLowerCase()} that fits your preferences.`;
   const body = includeRole && role ? `${role} ${sourceLine}` : sourceLine;
-  // Facts first, then the meal-first offer: Mike is a coach, not a textbook.
-  return `${body} Want me to pull up a few meals rich in it?`;
+  // Facts first; only offer meal suggestions while recipes are enabled.
+  return mikeRecipesEnabled() ? `${body} Want me to pull up a few meals rich in it?` : body;
 }
 
 function cookingTip(prompt: string): string | undefined {
@@ -456,6 +456,11 @@ function restrictionReply(prompt: string): string {
   }
   const labels = [...tags].map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase());
   const doctor = "For anything about the allergy itself, a doctor is the right person.";
+  if (!mikeRecipesEnabled()) {
+    return labels.length > 0
+      ? `Thanks for telling me. I’ll keep ${labels.join(" and ")} in mind in this chat. ${doctor} What would you like help with?`
+      : `Thanks for telling me. ${doctor} What would you like help with?`;
+  }
   return labels.length > 0
     ? `Thanks for telling me. I’ll keep ${labels.join(" and ")} out of the meal ideas I suggest in this chat. ${doctor} What would you like help with?`
     : `Thanks for telling me. I can only filter a few common ones (dairy, eggs, fish, peanuts, tree nuts, gluten), so please check each recipe’s ingredients for that one yourself. ${doctor} What would you like help with?`;
@@ -532,7 +537,9 @@ export function buildHelpfulFallbackReply(
     return "Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.";
   }
   if (/\b(?:was\s*n['’]?t|is\s*n['’]?t|not)\s+(?:a\s+)?question\b|\b(?:misunderstood|you(?:['’]re|\s+are)\s+wrong|that['’]?s\s+(?:not|wrong)|did\s*n['’]?t\s+(?:mean|ask))\b/.test(text)) {
-    return "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log.";
+    return mikeRecipesEnabled()
+      ? "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log."
+      : "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: a question about your day, or a food to log.";
   }
   if (isStatedRestriction(prompt) && !isRedFlagPrompt(prompt)) return restrictionReply(prompt);
   // Answer what they said, in the exchange they are in. A short reply to
