@@ -5,6 +5,7 @@ import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { useBuddyPrefs } from "../../state/buddyStore";
 import { BuddyAvatar } from "../v7/BuddyAvatar";
 import { buddyById } from "../v7/buddies";
+import { MikePillMark } from "../v7/MikePillMark";
 import "../../styles/v7/intro.css";
 import {
   HEADLINE_IN_MS,
@@ -150,7 +151,12 @@ export function FirstMealWelcome({
               <BuddyAvatar buddy={buddy.id} size={36} />
               <span className="v7-buddy-chip-name">{buddy.name}</span>
             </span>
-          ) : null}
+          ) : (
+            <span className="v7-mike-mark">
+              <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
+              <span className="v7-mike-mark-name">Mike</span>
+            </span>
+          )}
           <OnboardingProgress chapter={1} fill={1} className="v7-intro-progress" />
         </div>
       ) : null}
