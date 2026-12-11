@@ -1157,7 +1157,7 @@ describe("App: a new log lands on the top of Today", () => {
       STORAGE_KEY,
       JSON.stringify({
         ...defaultState(),
-        diary: [entry("seed-1", SPINACH, 100, { date: addDays(todayKey(), -1), name: "Spinach, raw" })],
+        diary: [entry("seed-1", SPINACH, 100, { date: addDays(todayKey(), -5), name: "Spinach, raw" })],
         firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
       }),
     );
@@ -1189,7 +1189,7 @@ describe("App: a new log lands on the top of Today", () => {
     expect(shell.getAttribute("data-sheet-open")).toBeNull();
     expect(document.querySelector('[data-testid="log-motion-card"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="today-screen"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("2");
+    expect(document.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("1");
     expect(document.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
     expect(document.querySelector('[data-testid="undo-confirmation"]')).toBeNull();
     expect(document.querySelector(".toast")).toBeNull();

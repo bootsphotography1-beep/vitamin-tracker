@@ -216,10 +216,13 @@ export function TrackingStreaks({
       // place as the counter pulse, so a reopened diary or an old log can
       // never raise it.
       setRewardPill({ id: reward.id, ...changed });
-      // Auto-open the Streak Commitment sheet at most once per local day,
-      // only when a fresh real save grew the day streak and we are not in a
-      // route preview.
-      if (changed.days && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
+      // Auto-open the Streak Commitment sheet at most once per local day, only on the
+      // fresh real save that STARTS a streak (day streak 0 to 1, including a new streak
+      // after a break), never on later days that extend it, and not in a route preview.
+      const idSet = new Set(ids);
+      const startsStreak = changed.days
+        && getTrackingStreaks(entries.filter((entry) => !idSet.has(entry.id)), current).days === 0;
+      if (startsStreak && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
         const today = todayKey();
         if (readCommittedDate() !== today) {
           writeCommittedDate(today);
