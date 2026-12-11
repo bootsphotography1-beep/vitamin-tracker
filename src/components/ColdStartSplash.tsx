@@ -25,11 +25,10 @@ import {
   BUDDY_SPLASH_SPECS,
   COLD_START_EARLY_HOLD_MS,
   COLD_START_EARLY_READY_THRESHOLD_MS,
+  COLD_START_HARD_CAP_MS,
   COLD_START_QUIET_FRAME_MS,
   COLD_START_QUIET_FRAMES,
-  COLD_START_QUIET_LEAD_MS,
   COLD_START_QUIET_MAX_EXTRA_MS,
-  COLD_START_HARD_CAP_MS,
   COLD_START_MAX_WAIT_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
@@ -41,7 +40,6 @@ import {
   computeHoldEndMs,
   computeIrisEndRadiusPx,
   splashSpringEasing,
-  supportsCssPropertyIris,
 } from "../lib/splashTimeline";
 import {
   claimSplashBuddy,
@@ -252,14 +250,6 @@ export function markColdStartDone(): void {
 /** Test helper: pretend the page has just cold-started. */
 export function resetColdStartSplashForTest(): void {
   coldStartDone = false;
-  // The unit tests drive time with fake timers and a frame loop that never ticks, so the gate is off unless a test
-  // turns it on (see the quiet-gate test).
-  quietGateEnabled = false;
-}
-
-let quietGateEnabled = true;
-export function setColdStartQuietGateForTest(on: boolean): void {
-  quietGateEnabled = on;
 }
 
 /** `?splash=1` keeps the splash on screen so it can be inspected (Playwright). */
@@ -313,6 +303,48 @@ export interface ColdStartSplashProps {
   irisMode?: "property" | "svg";
 }
 
+/**
+ * Runs `run` on the first moment the main thread has had COLD_START_QUIET_FRAMES calm frames in a row (at most
+ * COLD_START_QUIET_MAX_EXTRA_MS later). A compositor animation or transition that is started on a frame that then stalls
+ * is first presented late and catches up, which reads as a jump; Today finishing its mount is exactly such a stall.
+ * Returns a cancel function.
+ */
+function whenMainThreadCalm(run: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+    run();
+    return () => {};
+  }
+  let rafId = 0;
+  let calm = 0;
+  let done = false;
+  let last = performance.now();
+  const startedAt = last;
+  const go = () => {
+    if (done) return;
+    done = true;
+    window.cancelAnimationFrame(rafId);
+    window.clearTimeout(capId);
+    run();
+  };
+  const capId = window.setTimeout(go, COLD_START_QUIET_MAX_EXTRA_MS + 100);
+  const tick = () => {
+    const now = performance.now();
+    calm = now - last <= COLD_START_QUIET_FRAME_MS ? calm + 1 : 0;
+    last = now;
+    if (calm >= COLD_START_QUIET_FRAMES || now - startedAt >= COLD_START_QUIET_MAX_EXTRA_MS) {
+      go();
+      return;
+    }
+    rafId = window.requestAnimationFrame(tick);
+  };
+  rafId = window.requestAnimationFrame(tick);
+  return () => {
+    done = true;
+    window.cancelAnimationFrame(rafId);
+    window.clearTimeout(capId);
+  };
+}
+
 export function ColdStartSplash({
   ready,
   onDone,
@@ -334,7 +366,7 @@ export function ColdStartSplash({
   const [revealed, setRevealed] = useState(!veiled);
   const [deepLink, setDeepLink] = useState(() => deepLinkProp ?? isDeepLinkColdStart());
   const [useCssIris] = useState(() =>
-    irisModeProp ? irisModeProp === "property" : supportsCssPropertyIris(),
+    irisModeProp ? irisModeProp === "property" : true,
   );
 
   // Opening sequence states
@@ -564,8 +596,10 @@ export function ColdStartSplash({
 
     const rootEl = rootRef.current;
     if (rootEl) {
-      // The CSS iris is drawn at half size (see the backdrop rule), so its radius is in half-size px.
-      rootEl.style.setProperty("--iris-end", `${useCssIris ? irisEndPx / 2 : irisEndPx}px`);
+      // The CSS iris is five transform animations (see the backdrop rules): the hole radius ends at --iris-end, centred on the ring.
+      rootEl.style.setProperty("--iris-end", `${irisEndPx}px`);
+      rootEl.style.setProperty("--iris-cx", `${vw / 2}px`);
+      rootEl.style.setProperty("--iris-cy", `${vh / 2 - 27}px`);
       rootEl.style.setProperty("--splash-squash-ms", `${schedule.squashMs}ms`);
       rootEl.style.setProperty("--splash-iris-ms", `${schedule.irisMs}ms`);
       rootEl.style.setProperty("--splash-iris-ease", schedule.irisEase);
@@ -657,51 +691,27 @@ export function ColdStartSplash({
         reduced,
         deepLink,
       });
+
+      // The iris is compositor-driven (transform animations), so a busy main thread cannot freeze it mid-way, and when the
+      // app was ready by the hold's end the opening starts on that exact time, no gating. The one case left is an opening
+      // that was held up waiting for the app: it starts the moment Today finishes mounting, when the main thread is at its
+      // busiest, and a frame stalled at the very start makes the animation's first presented frame a jump. Only then it
+      // waits for a few calm frames (at most COLD_START_QUIET_MAX_EXTRA_MS); that opening is already off the storyboard.
       const wait = Math.max(0, targetAt - elapsed);
-      // Quiet gate: the opening starts at the hold's end, or, if the main thread is busy then (Today is still
-      // hydrating, which froze the iris into a one-frame cut on the simulator), at the first moment it has had a few
-      // calm frames, at most GATE_MAX_EXTRA_MS later. The check starts GATE_LEAD_MS before the hold ends, so a quiet
-      // app is not delayed at all.
-      let rafId = 0;
-      let leadId = 0;
-      let dueId = 0;
-      let calm = 0;
-      let due = false;
-      let opened = false;
-      const open = () => {
-        if (opened) return;
-        opened = true;
-        openNow();
-      };
-      const gateStart = performance.now();
-      let last = gateStart;
-      const tick = () => {
-        const now = performance.now();
-        calm = now - last <= COLD_START_QUIET_FRAME_MS ? calm + 1 : 0;
-        last = now;
-        if ((due && calm >= COLD_START_QUIET_FRAMES) || (due && now - gateStart >= wait + COLD_START_QUIET_MAX_EXTRA_MS)) {
-          open();
-          return;
-        }
-        rafId = window.requestAnimationFrame(tick);
-      };
-      const hasFrames = quietGateEnabled && typeof window.requestAnimationFrame === "function";
-      leadId = window.setTimeout(() => {
-        if (hasFrames) rafId = window.requestAnimationFrame(tick);
-      }, Math.max(0, wait - COLD_START_QUIET_LEAD_MS));
-      dueId = window.setTimeout(() => {
-        due = true;
-        // Already calm at the hold's end (the common case): open on the exact time. Otherwise the frame loop opens
-        // it at the first calm moment, or after the cap, whichever comes first.
-        if (!hasFrames || calm >= COLD_START_QUIET_FRAMES) open();
-        else if (!rafId) rafId = window.requestAnimationFrame(tick);
-        const capId = window.setTimeout(open, COLD_START_QUIET_MAX_EXTRA_MS + 250);
-        leadId = capId;
+      const readyBound = !reduced && !deepLink && readyAt > schedule.nominalHoldMs && typeof window.requestAnimationFrame === "function";
+      if (!readyBound) {
+        const dueId = window.setTimeout(openNow, wait);
+        return () => {
+          window.clearTimeout(dueId);
+        };
+      }
+      let cancelGate = () => {};
+      const dueId = window.setTimeout(() => {
+        cancelGate = whenMainThreadCalm(openNow);
       }, wait);
       return () => {
-        window.clearTimeout(leadId);
         window.clearTimeout(dueId);
-        if (rafId) window.cancelAnimationFrame(rafId);
+        cancelGate();
       };
     }
 
@@ -809,18 +819,89 @@ export function ColdStartSplash({
   // click all count, so a tap is never lost to whichever event the platform delivers.
   const requestSkip = () => {
     if (handoff || held || phase === "fading" || finishedRef.current) return;
-    if (!revealed) {
+    // Not yet revealed, or Today is not mounted yet: remember the tap. The crossfade then starts the moment there is a
+    // Today under the splash to fade to (a fade to an empty screen followed by Today popping in is a cut, not a fade).
+    if (!revealed || !ready) {
       skipRequestedRef.current = true;
       return;
     }
     startCrossfade("skip", COLD_START_SKIP_FADE_MS);
   };
 
+  // A tap that was waiting for the swap or for Today to mount: the crossfade starts on the first calm frames after that (Today
+  // finishing its mount stalls the main thread, and a transition started on a stalled frame is first presented half way).
+  const skipGateRef = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!skipRequestedRef.current || !active || !revealed || handoff || held || finishedRef.current) return;
+    if (!skipRequestedRef.current || !active || !revealed || !ready || handoff || held || finishedRef.current) return;
     skipRequestedRef.current = false;
-    startCrossfade("skip", COLD_START_SKIP_FADE_MS);
-  }, [active, revealed, handoff, held, startCrossfade]);
+    skipGateRef.current = whenMainThreadCalm(() => {
+      if (!finishedRef.current) startCrossfade("skip", COLD_START_SKIP_FADE_MS); // a tap wins over whatever beat is playing
+    });
+  }, [active, revealed, ready, handoff, held, startCrossfade]);
+  useEffect(() => () => skipGateRef.current(), []);
+
+  // QA hooks (seeded localStorage keys, absent in normal use). `mike:qa:iris-probe` = "1": a ring pattern sits directly under the
+  // splash, so the hole's size is measurable frame by frame in a screen recording (Today's own content is mostly blank canvas).
+  // `mike:qa:iris-probe` or `mike:qa:splash-beacon` = "1": a small square in the top-left corner whose colour is the splash phase,
+  // so a recording carries the JS clock (it is painted over in the published clips).
+  useEffect(() => {
+    if (!active) return;
+    let probeOn = false;
+    let beaconOn = false;
+    try {
+      probeOn = window.localStorage.getItem("mike:qa:iris-probe") === "1";
+      beaconOn = probeOn || window.localStorage.getItem("mike:qa:splash-beacon") === "1";
+    } catch {
+      return;
+    }
+    if (!beaconOn) return;
+    const cleanups: Array<() => void> = [];
+    if (probeOn) {
+      const probe = document.createElement("div");
+      probe.setAttribute("data-testid", "splash-qa-probe");
+      probe.style.cssText =
+        "position:fixed;inset:0;z-index:2147482999;pointer-events:none;background:repeating-radial-gradient(circle at 50% calc(50% - 27px),#000 0 4px,#fff 4px 8px)";
+      document.body.appendChild(probe);
+      cleanups.push(() => probe.remove());
+    }
+    const colours: Record<string, string> = {
+      veiled: "#ffffff", hold: "#ff0000", squash: "#00ff00", iris: "#0000ff", flight: "#ff00ff", land: "#ffff00", fading: "#00ffff", handoff: "#ff8000",
+    };
+    const beacon = document.createElement("div");
+    beacon.setAttribute("data-testid", "splash-qa-beacon");
+    beacon.style.cssText = "position:fixed;left:6px;top:64px;width:14px;height:14px;z-index:2147483600;pointer-events:none;background:#808080";
+    document.body.appendChild(beacon);
+    const paint = () => {
+      const ph = document.querySelector('[data-testid="cold-start-splash"]')?.getAttribute("data-phase") ?? "veiled";
+      beacon.style.background = colours[ph] ?? "#808080";
+    };
+    const mo = new MutationObserver(paint);
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-phase"] });
+    paint();
+    cleanups.push(() => {
+      mo.disconnect();
+      beacon.remove();
+    });
+    return () => cleanups.forEach((c) => c());
+  }, [active]);
+
+  // QA hook for the simulator, where an XCUITest tap waits for the app to be idle and so can never land during the
+  // animated splash: a seeded localStorage key fires a synthetic pointerdown on the splash that many ms after t = 0.
+  // It goes through the same React handler a finger does. Absent in normal use.
+  useEffect(() => {
+    if (!active || !revealed || handoff) return;
+    let afterMs = Number.NaN;
+    try {
+      afterMs = Number(window.localStorage.getItem("mike:qa:splash-tap-after-ms"));
+    } catch {
+      return;
+    }
+    if (!Number.isFinite(afterMs) || afterMs <= 0) return;
+    const id = window.setTimeout(() => {
+      rootRef.current?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerType: "touch" }));
+    }, afterMs);
+    return () => window.clearTimeout(id);
+  }, [active, revealed, handoff]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
@@ -893,7 +974,15 @@ export function ColdStartSplash({
         data-testid="cold-start-backdrop"
         aria-hidden="true"
       >
-        {!useCssIris ? (
+        {useCssIris ? (
+          <>
+            <div className="cold-start-splash__veil cold-start-splash__veil--left" data-testid="cold-start-veil-left" />
+            <div className="cold-start-splash__veil cold-start-splash__veil--right" data-testid="cold-start-veil-right" />
+            <div className="cold-start-splash__veil cold-start-splash__veil--top" data-testid="cold-start-veil-top" />
+            <div className="cold-start-splash__veil cold-start-splash__veil--bottom" data-testid="cold-start-veil-bottom" />
+            <div className="cold-start-splash__hole" data-testid="cold-start-hole" />
+          </>
+        ) : (
           <svg
             className="cold-start-splash__iris-svg"
             data-testid="cold-start-iris-svg"
@@ -923,7 +1012,7 @@ export function ColdStartSplash({
               mask="url(#cold-start-iris-mask)"
             />
           </svg>
-        ) : null}
+        )}
       </div>
 
       {/* Layer 3: 28-segment ring (opening edge), original M, and Satoshi 700 wordmark */}

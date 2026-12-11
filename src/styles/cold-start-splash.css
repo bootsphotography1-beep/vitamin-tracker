@@ -7,17 +7,12 @@
  *   1. Native UIKit launch veil (until it dissolves over 240 ms)
  *   2. .cold-start-splash__buddy-overlay (z-index: 3, pointer-events: none)
  *   3. .cold-start-splash__stack (z-index: 2, ring + M + wordmark, pointer-events: none)
- *   4. .cold-start-splash__backdrop (z-index: 1, v7 ground #FFFFFF/#000000 with iris mask)
+ *   4. .cold-start-splash__backdrop (z-index: 1, v7 ground #FFFFFF/#000000: four solid veil panels and a circular
+ *      hole, all moved by transform animations on the compositor)
  *   5. Today underneath (MascotLayer hidden via html[data-splash-owns-buddy="true"] until hand-off)
  *
- * Rules: only transform, opacity and the iris radius animate. No filter: blur on
+ * Rules: only transform and opacity animate. No filter: blur on
  * exit, no glow, no rules or borders, no all caps. */
-
-@property --iris-r {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 
 /* While the splash owns the visible buddy, hide Today's MascotLayer so only one
  * buddy is ever on screen; cleared synchronously in the commit that unmounts the
@@ -128,13 +123,16 @@
 
 .cold-start-splash.is-fading.is-skipping {
   pointer-events: auto;
+  /* A tap skip is a linear blend of the splash into Today: an ease-out spends most of a 160 ms fade in its first
+   * two or three frames, which reads as a cut. */
+  transition-timing-function: linear;
 }
 
 /* During a crossfade exit (tap skip, Reduce Motion, hard cap) Today's buddy fades in over the same window
  * the splash and its flying buddy fade out, so the buddy does not pop into its slot. Opacity only. */
 :root[data-splash-fade] [data-mascot-layer],
 :root[data-splash-fade] [data-mascot-home] .mk-buddy {
-  animation: cold-start-mascot-in var(--splash-fade-ms, 160ms) ease-out both;
+  animation: cold-start-mascot-in var(--splash-fade-ms, 160ms) linear both;
 }
 
 @keyframes cold-start-mascot-in {
@@ -152,24 +150,20 @@
   pointer-events: none;
 }
 
-/* ---- Backdrop with iris opening ---- */
+/* ---- Backdrop with iris opening ----
+ * The hole is made of transforms only, so nothing on the main thread can freeze it: four solid veil panels (left,
+ * right, top, bottom of the iris centre) slide outwards, and a square tile with a circular hole (the corners are
+ * canvas colour) scales up between them. One `animation-timing-function` drives all five, so the panel edges stay
+ * exactly on the tile's edges (the panels overlap it by half a pixel, so no seam). Hole radius = --iris-end x the
+ * tile's scale. Before the iris starts the panels overlap and the screen is one opaque canvas. */
 
 .cold-start-splash__backdrop {
-  /* Drawn at half size and scaled 2x: the iris mask repaints a quarter of the pixels per frame, which is what lets
-   * the simulator (and slower phones) hold a frame rate through the iris. The canvas is a flat colour, so the scale is
-   * invisible; the hole edge is anti-aliased at half resolution. (+1px overscan so the scaled edge never shows.) */
   position: absolute;
-  left: 0;
-  top: 0;
-  width: calc(50% + 1px);
-  height: calc(50% + 1px);
-  transform: scale(2);
-  transform-origin: 0 0;
+  inset: 0;
   z-index: 1;
-  background: var(--mike-canvas, #FFFFFF);
   opacity: 1;
   pointer-events: none;
-  will-change: opacity, mask-image, -webkit-mask-image;
+  overflow: hidden;
 }
 
 .cold-start-splash__backdrop.is-iris-svg {
@@ -189,18 +183,89 @@
   fill: var(--mike-canvas, #FFFFFF);
 }
 
-.cold-start-splash__backdrop.is-iris-active.is-iris-css {
-  -webkit-mask-image: radial-gradient(
-    circle at calc(50% - 0.5px) calc(50% - 14px),
-    transparent var(--iris-r),
-    #000 calc(var(--iris-r) + 1px)
+.cold-start-splash__veil {
+  position: absolute;
+  background: var(--mike-canvas, #FFFFFF);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.cold-start-splash__veil--left {
+  left: 0;
+  top: 0;
+  width: var(--iris-cx, 201px);
+  height: 100%;
+  transform: translate3d(0.5px, 0, 0);
+}
+
+.cold-start-splash__veil--right {
+  left: var(--iris-cx, 201px);
+  top: 0;
+  right: 0;
+  height: 100%;
+  transform: translate3d(-0.5px, 0, 0);
+}
+
+.cold-start-splash__veil--top {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--iris-cy, 410px);
+  transform: translate3d(0, 0.5px, 0);
+}
+
+.cold-start-splash__veil--bottom {
+  left: 0;
+  top: var(--iris-cy, 410px);
+  width: 100%;
+  bottom: 0;
+  transform: translate3d(0, -0.5px, 0);
+}
+
+.cold-start-splash__hole {
+  position: absolute;
+  /* Drawn at half size and scaled up 2x by the animation: a quarter of the pixels to rasterise (the first frame of the iris
+   * must not wait on a 2000 px gradient), and a layer that is never scale(0), so it is painted during the hold. */
+  left: calc(var(--iris-cx, 201px) - var(--iris-end, 600px) / 2);
+  top: calc(var(--iris-cy, 410px) - var(--iris-end, 600px) / 2);
+  width: var(--iris-end, 600px);
+  height: var(--iris-end, 600px);
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    transparent calc(100% - 0.75px),
+    var(--mike-canvas, #FFFFFF) 100%
   );
-  mask-image: radial-gradient(
-    circle at calc(50% - 0.5px) calc(50% - 14px),
-    transparent var(--iris-r),
-    #000 calc(var(--iris-r) + 1px)
-  );
-  animation: cold-start-iris var(--splash-iris-ms, 360ms) var(--splash-iris-ease, cubic-bezier(0.65, 0, 0.35, 1)) forwards;
+  transform: scale(0.002) translateZ(0);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil,
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__hole {
+  animation-duration: var(--splash-iris-ms, 360ms);
+  animation-timing-function: var(--splash-iris-ease, cubic-bezier(0.65, 0, 0.35, 1));
+  animation-fill-mode: forwards;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil--left {
+  animation-name: cold-start-iris-left;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil--right {
+  animation-name: cold-start-iris-right;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil--top {
+  animation-name: cold-start-iris-top;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil--bottom {
+  animation-name: cold-start-iris-bottom;
+}
+
+.cold-start-splash__backdrop.is-iris-active .cold-start-splash__hole {
+  animation-name: cold-start-iris-hole;
 }
 
 .cold-start-splash__backdrop.is-iris-done {
@@ -536,8 +601,8 @@
 /* ---- Reduce Motion: static hold, then one 200 ms opacity crossfade ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  /* The backdrop is drawn at half size and scaled 2x (see its rule): it keeps its scale, only its animation stops. */
-  .cold-start-splash__backdrop {
+  .cold-start-splash__veil,
+  .cold-start-splash__hole {
     animation: none !important;
   }
 
@@ -580,7 +645,8 @@
   }
 }
 
-.cold-start-splash.is-still .cold-start-splash__backdrop {
+.cold-start-splash.is-still .cold-start-splash__veil,
+.cold-start-splash.is-still .cold-start-splash__hole {
   animation: none !important;
 }
 
@@ -626,7 +692,7 @@
   opacity: 1;
 }
 
-/* ---- Keyframes (transform, opacity, and --iris-r only) ---- */
+/* ---- Keyframes (transform and opacity only) ---- */
 
 @keyframes cold-start-turn {
   to {
@@ -663,13 +729,29 @@
   }
 }
 
-@keyframes cold-start-iris {
-  from {
-    --iris-r: 0px;
-  }
-  to {
-    --iris-r: var(--iris-end, 1400px);
-  }
+@keyframes cold-start-iris-left {
+  from { transform: translate3d(0.5px, 0, 0); }
+  to { transform: translate3d(calc(0.5px - var(--iris-end, 600px)), 0, 0); }
+}
+
+@keyframes cold-start-iris-right {
+  from { transform: translate3d(-0.5px, 0, 0); }
+  to { transform: translate3d(calc(var(--iris-end, 600px) - 0.5px), 0, 0); }
+}
+
+@keyframes cold-start-iris-top {
+  from { transform: translate3d(0, 0.5px, 0); }
+  to { transform: translate3d(0, calc(0.5px - var(--iris-end, 600px)), 0); }
+}
+
+@keyframes cold-start-iris-bottom {
+  from { transform: translate3d(0, -0.5px, 0); }
+  to { transform: translate3d(0, calc(var(--iris-end, 600px) - 0.5px), 0); }
+}
+
+@keyframes cold-start-iris-hole {
+  from { transform: scale(0.002) translateZ(0); }
+  to { transform: scale(2) translateZ(0); }
 }
 
 @keyframes cold-start-buddy-exit {

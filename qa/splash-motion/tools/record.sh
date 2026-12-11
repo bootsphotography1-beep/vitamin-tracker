@@ -5,6 +5,9 @@ BID=com.bootsphotography.Mike
 AD=${AGENT_DEVICE}
 SP=${SPLASH_QA_WORK}
 $SP/seed.sh $BUDDY >/dev/null
+[ -n "$PROBE" ] && $SP/addkey.sh mike:qa:iris-probe 1 >/dev/null
+[ -n "$BEACON" ] && $SP/addkey.sh mike:qa:splash-beacon 1 >/dev/null
+[ -n "$TAPMS" ] && $SP/addkey.sh mike:qa:splash-tap-after-ms $TAPMS >/dev/null
 $AD settings appearance $SCHEME >/dev/null 2>&1
 OUT=$SP/raw/$NAME.mp4; rm -f $OUT
 # wait for a quiet window: 1-min load average under ${MAXLOAD:-25}, max ~6 min

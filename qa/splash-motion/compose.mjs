@@ -1,4 +1,4 @@
-// node qa/splash-motion/compose.mjs <buddy> [light|dark] [run directory, default run7]
+// node qa/splash-motion/compose.mjs <buddy> [light|dark] [run directory, default run8]
 // Figma beats on the top row, simulator stills at the same storyboard times underneath.
 //  - Figma beats: qa/splash-motion/figma/<buddy>-beat<1..6>@3x.png, exported at 3x from the storyboard frames
 //    (node 74:250 Cap, 74:643 Sprig, 74:1048 Ringo).
@@ -8,7 +8,7 @@
 // Output: qa/splash-motion/<run>/figma-vs-sim-<buddy>-<scheme>.png
 import { webkit } from "playwright";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-const [buddy, scheme = "light", run = "run7"] = process.argv.slice(2);
+const [buddy, scheme = "light", run = "run8"] = process.argv.slice(2);
 const dir = "qa/splash-motion";
 const NODE = { cap: "74:250", sprig: "74:643", ringo: "74:1048" }[buddy];
 const BEATS = {
@@ -41,7 +41,7 @@ h1{font-size:16px;margin:0 0 4px}p{margin:0 0 16px;color:#555;max-width:1250px}
 .tag{font-size:11px;color:#888;margin:0 0 3px}.cap{font-size:11px;color:#666}
 </style>
 <h1>${buddy[0].toUpperCase() + buddy.slice(1)}: Figma storyboard ${NODE} vs iOS simulator, ${scheme}</h1>
-<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the wordmark exit, which starts exactly when the iris starts, so the iris start lines up by construction. By request nothing flies over Today any more: the buddy leaves in place as the iris opens and the mascot fades in at the header at the landing beat, so the sim intentionally differs from the Figma tiles at the Flight beat; at the Land and Home beats the header buddy is the new face-only buddy (anchored in the scroll content), not the full-body art in the tile. ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
+<p>Top: Figma at 3x. Bottom: a simulator still at the same storyboard beat, from the cold-start recording. t = 0 is derived from the iris start (the phase beacon in the recording, corrected for the main-thread paint lag, minus the storyboard's iris start), so the iris start lines up by construction. The Home still is taken about 250 ms after the Figma Home time, once the header face has finished fading in. By request nothing flies over Today any more: the buddy leaves in place as the iris opens and the mascot fades in at the header at the landing beat, so the sim intentionally differs from the Figma tiles at the Flight beat; at the Land and Home beats the header buddy is the new face-only buddy (anchored in the scroll content), not the full-body art in the tile. ${scheme === "dark" ? "The storyboards are light only, so the Figma row shows the light tiles, with Figma's own dark frames for the hold" + (buddy === "cap" ? " and the landed beat" : "") + "." : ""}</p>
 <div class="row">${[0, 1, 2, 3, 4, 5].map(col).join("")}</div>`;
 const br = await webkit.launch();
 const page = await br.newPage({ viewport: { width: 6 * (W + 16) + 56, height: 900 }, deviceScaleFactor: 2 });

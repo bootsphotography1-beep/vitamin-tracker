@@ -24,14 +24,13 @@ export const NATIVE_VEIL_DISSOLVE_MS = 240;
  */
 export const COLD_START_VISIBLE_LATENCY_MS = 60;
 /**
- * Quiet gate before the opening: it starts when the main thread has had `COLD_START_QUIET_FRAMES` consecutive frames of at
- * most `COLD_START_QUIET_FRAME_MS`, checked from `COLD_START_QUIET_LEAD_MS` before the hold ends and waited for at most
- * `COLD_START_QUIET_MAX_EXTRA_MS` past it. A busy main thread (Today still hydrating) otherwise freezes the iris.
+ * Quiet gate, only for an opening that was held up waiting for the app (ready later than the hold): it starts when the main
+ * thread has had `COLD_START_QUIET_FRAMES` consecutive frames of at most `COLD_START_QUIET_FRAME_MS`, waited for at most
+ * `COLD_START_QUIET_MAX_EXTRA_MS`. An app that is ready by the hold's end opens on the exact time, with no gate.
  */
 export const COLD_START_QUIET_FRAME_MS = 24;
 export const COLD_START_QUIET_FRAMES = 3;
-export const COLD_START_QUIET_LEAD_MS = 70;
-export const COLD_START_QUIET_MAX_EXTRA_MS = 400;
+export const COLD_START_QUIET_MAX_EXTRA_MS = 300;
 /** Shortest hold when the app is already ready before 300 ms from reveal. */
 export const COLD_START_EARLY_HOLD_MS = 160;
 /** App ready strictly before this mark shortens the hold to max(ready, 160 ms). */
@@ -370,24 +369,6 @@ export function splashSpringEasing(
   if (!canLinear) return SPRING_FALLBACK_EASING;
   const effectiveDamping = options.noOvershoot ? 0.999 : dampingFraction;
   return springCss(response, effectiveDamping).easing;
-}
-
-/**
- * True when `@property` typed `<length>` animation inside `mask-image` is supported.
- * Otherwise `ColdStartSplash` falls back to an SVG `<mask>` `<circle>` animated by WAAPI.
- */
-export function supportsCssPropertyIris(): boolean {
-  try {
-    if (typeof CSS === "undefined" || typeof CSS.registerProperty !== "function" || typeof CSS.supports !== "function") {
-      return false;
-    }
-    const maskOk =
-      CSS.supports("mask-image", "radial-gradient(circle at 50% calc(50% - 27px), transparent 0px, #000 1px)") ||
-      CSS.supports("-webkit-mask-image", "radial-gradient(circle at 50% calc(50% - 27px), transparent 0px, #000 1px)");
-    return maskOk;
-  } catch {
-    return false;
-  }
 }
 
 /**

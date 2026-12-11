@@ -191,6 +191,14 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
 /** Returning-user cold start: the splash paints first, the app (and its saved
  *  data) loads behind it, and the splash dissolves once the app has painted
  *  (min 600 ms). Warm launches never reach this component. */
+let appChunk: Promise<typeof import("./AppBootstrap")> | null = null;
+/** The app chunk's import starts before the splash first renders (see below), so it loads and runs alongside the
+ *  splash's first frames and the hold, which is what lets Today be ready by the storyboard's hold end. */
+function loadAppBootstrap() {
+  appChunk ??= import("./AppBootstrap");
+  return appChunk;
+}
+
 function ColdStartRoot() {
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [appReady, setAppReady] = useState(false);
@@ -198,7 +206,7 @@ function ColdStartRoot() {
 
   useEffect(() => {
     let active = true;
-    import("./AppBootstrap").then((mod) => {
+    loadAppBootstrap().then((mod) => {
       if (active) setAppMod(() => mod.default);
     });
     return () => {
@@ -221,6 +229,7 @@ if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
   const { DevGallery } = await import("./components/v7/DevGallery");
   root.render(<DevGallery />);
 } else if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
+  void loadAppBootstrap();
   root.render(
     <React.StrictMode>
       <ColdStartRoot />

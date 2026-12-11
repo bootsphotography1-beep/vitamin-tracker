@@ -30,7 +30,6 @@ import {
   ColdStartSplash,
   LAUNCH_REVEAL_EVENT,
   resetColdStartSplashForTest,
-  setColdStartQuietGateForTest,
   shouldShowColdStartSplash,
   type ColdStartSplashProps,
 } from "../src/components/ColdStartSplash";
@@ -151,13 +150,12 @@ describe("per-buddy schedules, CSS linear() springs, and motion rules", () => {
     expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("linear");
   });
 
-  it("uses Satoshi 700, @property --iris-r, no filter: blur, no haptic and no analytics", () => {
+  it("uses Satoshi 700, transform-only iris, no filter: blur, no haptic and no analytics", () => {
     const css = readFileSync("src/styles/cold-start-splash.css", "utf8");
     const tsx = readFileSync("src/components/ColdStartSplash.tsx", "utf8");
     const timeline = readFileSync("src/lib/splashTimeline.ts", "utf8");
     const handoff = readFileSync("src/lib/splashMascotHandoff.ts", "utf8");
 
-    expect(css).toMatch(/@property --iris-r \{\s*syntax: "<length>";/);
     expect(css).toMatch(/\.cold-start-splash__wordmark \{[^}]*font-family: var\(--font-display[^}]*font-weight: 700;/);
     expect(css).not.toMatch(/filter:\s*blur\(/);
     for (const src of [tsx, timeline, handoff]) {
@@ -232,6 +230,10 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
   }
 
   const splashEl = () => host.querySelector<HTMLElement>('[data-testid="cold-start-splash"]');
+  /** Advance in frame-sized steps until the splash reaches `phase` (the calm-frames gate takes a few frames, at most 400 ms). */
+  function advanceUntilPhase(phase: string, maxMs = 700) {
+    for (let t = 0; t < maxMs && splashEl()?.getAttribute("data-phase") !== phase; t += 16) advance(16);
+  }
 
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -392,6 +394,37 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     document.body.removeEventListener("pointerdown", bodyPointerDown);
   });
 
+  it("skip: a tap while Today is not mounted yet waits for it, so the crossfade fades to Today and not to an empty screen", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    renderSplash({ ready: false });
+    advance(100);
+    act(() => {
+      splashEl()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    });
+    advance(50);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold"); // not ready: no fade yet
+    renderSplash({ ready: true });
+    advanceUntilPhase("fading"); // the crossfade starts on the first calm frames after Today has mounted (the cap is 400 ms)
+    expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
+    expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
+  });
+
+  it("the QA hook seeds a tap at a fixed time after t = 0", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    window.localStorage.setItem("mike:qa:splash-tap-after-ms", "150");
+    try {
+      renderSplash({ ready: true });
+      advance(149);
+      expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+      advance(2);
+      expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
+    } finally {
+      window.localStorage.removeItem("mike:qa:splash-tap-after-ms");
+    }
+  });
+
   it("skip: a tap that arrives before the swap has painted is remembered and skips as soon as it does", () => {
     seedBuddy("cap");
     mountTodayPerch();
@@ -409,7 +442,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
       act(() => {
         window.dispatchEvent(new Event(LAUNCH_REVEAL_EVENT));
       });
-      advance(1);
+      advanceUntilPhase("fading");
       expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
       expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
       advance(COLD_START_SKIP_FADE_MS);
@@ -431,11 +464,23 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
   });
 
-  it("quiet gate: a busy main thread at the hold's end delays the opening to the first calm frames (at most 400 ms), a calm one does not", () => {
+  it("the opening starts on the hold's exact end even when the main thread is busy (there is no gate: the iris is compositor-driven)", () => {
     seedBuddy("cap");
     mountTodayPerch();
-    setColdStartQuietGateForTest(true);
-    let now = 1000;
+    // Frame callbacks never arrive: a gate waiting on frames would never open.
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    renderSplash({ ready: true });
+    advance(220 + L - 1);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+    advance(1);
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+  });
+
+  it("an opening held up waiting for the app starts on the first calm frames (at most 300 ms later); the app being ready in time never waits", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    let now = 5000;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
@@ -445,19 +490,39 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
       const cb = frames.shift();
       act(() => cb?.(now));
     };
+    renderSplash({ ready: false });
+    advance(600); // the app is late: the hold (280 ms) is over, Today is still mounting
     renderSplash({ ready: true });
-    // The hold is 220 + 60 ms. In the 70 ms lead before it, the main thread is busy (100 ms frames): not calm.
-    advance(210);
-    frame(100);
-    advance(70);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("hold"); // due, but not calm: waits
-    frame(100);
+    advance(L + 1); // the visible-swap latency after the app became ready
+    frame(100); // busy: not calm
     expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
     frame(16);
     frame(16);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("hold"); // two calm frames
-    frame(16);
-    expect(splashEl()?.getAttribute("data-phase")).toBe("squash"); // three calm frames: opens
+    expect(splashEl()?.getAttribute("data-phase")).toBe("hold");
+    frame(16); // third calm frame
+    expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
+  });
+
+  it("the iris is five transform animations on the compositor: no mask, no @property, panels and hole share one timing function", () => {
+    const css = readFileSync("src/styles/cold-start-splash.css", "utf8");
+    expect(css).not.toMatch(/mask-image/);
+    expect(css).not.toMatch(/@property/);
+    for (const name of ["left", "right", "top", "bottom", "hole"]) {
+      expect(css).toMatch(new RegExp(`@keyframes cold-start-iris-${name} \\{`));
+    }
+    expect(css).toMatch(/\.cold-start-splash__veil,\s*\.cold-start-splash__backdrop\.is-iris-active \.cold-start-splash__hole \{|is-iris-active \.cold-start-splash__veil,[^{]*is-iris-active \.cold-start-splash__hole \{\s*animation-duration: var\(--splash-iris-ms/);
+    seedBuddy("ringo");
+    mountTodayPerch();
+    renderSplash({ ready: true });
+    for (const id of ["left", "right", "top", "bottom"]) {
+      expect(host.querySelector(`[data-testid="cold-start-veil-${id}"]`)).not.toBeNull();
+    }
+    expect(host.querySelector('[data-testid="cold-start-hole"]')).not.toBeNull();
+    advance(240 + L + 90);
+    const root = splashEl()!;
+    expect(root.style.getPropertyValue("--iris-end")).not.toBe("");
+    expect(Number.parseFloat(root.style.getPropertyValue("--iris-cy"))).toBeGreaterThan(0);
+    expect(host.querySelector('[data-testid="cold-start-backdrop"]')?.className).toContain("is-iris-active");
   });
 
   it("max wait 1.2 s: opens onto Today if Today has painted even while data is still not ready", () => {
@@ -564,7 +629,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it("supports the SVG <mask> <circle> WAAPI fallback when @property is unavailable", () => {
+  it("supports the SVG <mask> <circle> WAAPI fallback when the transform iris is not used", () => {
     seedBuddy("ringo");
     mountTodayPerch();
     renderSplash({ ready: true, irisMode: "svg" });

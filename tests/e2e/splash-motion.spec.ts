@@ -153,7 +153,7 @@ test("first veiled frame matches native (M visible, buddy hidden, sweep and word
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await splash.waitFor({ state: "attached", timeout: 15_000 });
-    // The iris backdrop is drawn at half size and scaled 2x: in every mode it must still cover the whole screen.
+    // The iris backdrop must cover the whole screen in every mode.
     const backdrop = await page.evaluate(() => {
       const r = document.querySelector(".cold-start-splash__backdrop")!.getBoundingClientRect();
       return { w: r.width, h: r.height };
@@ -297,13 +297,21 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
               const buddyEl = el.querySelector<HTMLElement>(".cold-start-splash__buddy");
               const layer = document.querySelector<HTMLElement>("[data-mascot-home] .mk-buddy");
               const cs = getComputedStyle(bd);
+              const hole = el.querySelector<HTMLElement>(".cold-start-splash__hole");
+              const scaleOf = (e: HTMLElement | null) => {
+                const m = e ? new DOMMatrix(getComputedStyle(e).transform) : null;
+                return m ? m.a : 0;
+              };
               const phase = el.getAttribute("data-phase") ?? "";
               if (!t0 && phase !== "veiled") t0 = performance.now();
               irisEnd = Number.parseFloat(el.style.getPropertyValue("--iris-end")) || irisEnd;
               samples.push({
                 t: performance.now(),
                 phase,
-                r: Number.parseFloat(cs.getPropertyValue("--iris-r")) || 0,
+                // The hole radius: the tile's scale times its radius (--iris-end), all transform animations.
+                r: scaleOf(hole) * ((Number.parseFloat(el.style.getPropertyValue("--iris-end")) || 0) / 2) > 1.5
+                  ? scaleOf(hole) * (Number.parseFloat(el.style.getPropertyValue("--iris-end")) / 2)
+                  : 0,
                 mask: cs.maskImage || cs.webkitMaskImage || "none",
                 opacity: cs.opacity,
                 bx: buddyEl ? buddyEl.getBoundingClientRect().left + buddyEl.getBoundingClientRect().width / 2 : 0,
@@ -332,15 +340,15 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       const off = (actual: number, expected: number) => Math.abs(actual - expected);
       expect(off(squashAt! - t0, sb.holdMs + VISIBLE_LATENCY_MS)).toBeLessThan(60);
 
-      // 2. Today is hidden until the iris: through hold and squash the backdrop is opaque with no mask.
+      // 2. Today is hidden until the iris: through hold and squash the backdrop is opaque with a closed hole.
       for (const x of samples.filter((q) => q.phase === "hold" || q.phase === "squash")) {
-        expect(x.mask).toBe("none");
+        expect(x.r).toBe(0);
         expect(x.opacity).toBe("1");
       }
 
       // 3. The iris grows from the buddy over the storyboard duration: monotonic, many intermediate frames, no pop.
       const iris = samples.filter((x) => x.phase === "iris" || x.phase === "flight" || x.phase === "land").filter((x) => x.r > 0);
-      expect(irisEnd).toBeGreaterThan(220); // half-size px: the CSS iris is drawn at half size and scaled 2x
+      expect(irisEnd).toBeGreaterThan(440); // px: the farthest screen corner from the iris centre
       const mid = iris.filter((x) => x.r > 0.1 * irisEnd && x.r < 0.9 * irisEnd);
       expect(mid.length).toBeGreaterThanOrEqual(5);
       for (let i = 1; i < iris.length; i += 1) {
@@ -456,6 +464,8 @@ test("tap skip exits within ~160 ms without passing the tap to Today", async ({ 
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-phase", "veiled");
+    // A tap before Today has mounted waits for it (there is nothing to crossfade to); the native shell reveals after the app has loaded.
+    await page.waitForSelector("[data-mascot-home]", { state: "attached", timeout: 15_000 });
     await page.evaluate(() => {
       (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
       window.dispatchEvent(new Event("mike:launch-reveal"));
@@ -486,7 +496,7 @@ test("Reduce Motion performs a single 200 ms crossfade with no squash, iris or f
     await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-motion", "still");
-    // The iris backdrop is drawn at half size and scaled 2x: in every mode it must still cover the whole screen.
+    // The iris backdrop must cover the whole screen in every mode.
     const backdrop = await page.evaluate(() => {
       const r = document.querySelector(".cold-start-splash__backdrop")!.getBoundingClientRect();
       return { w: r.width, h: r.height };
