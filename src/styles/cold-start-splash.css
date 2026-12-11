@@ -129,6 +129,21 @@
   pointer-events: auto;
 }
 
+/* During a crossfade exit (tap skip, Reduce Motion, hard cap) Today's buddy fades in over the same window
+ * the splash and its flying buddy fade out, so the buddy does not pop into its slot. Opacity only. */
+:root[data-splash-fade] [data-mascot-layer] {
+  animation: cold-start-mascot-in var(--splash-fade-ms, 160ms) ease-out both;
+}
+
+@keyframes cold-start-mascot-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* First native launch: the splash's canvas stays up until the ring has landed
  * on the Welcome ring, then it unmounts in one commit. */
 .cold-start-splash.is-handoff {

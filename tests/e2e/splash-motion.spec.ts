@@ -228,6 +228,166 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
   });
 }
 
+// Storyboard values read off the Figma tiles (74:250 Cap, 74:643 Sprig, 74:1048 Ringo): hold, iris duration, and the
+// share of the flight (position and scale) done at a fraction of the flight time.
+const STORYBOARD = {
+  cap: { holdMs: 220, irisStartMs: 340, flightStartMs: 420, irisMs: 360, flightMs: 500, progress: [[0.44, 0.45]] },
+  sprig: { holdMs: 360, irisStartMs: 500, flightStartMs: 580, irisMs: 460, flightMs: 500, progress: [[0.24, 0.12], [0.64, 0.7]] },
+  ringo: { holdMs: 240, irisStartMs: 330, flightStartMs: 380, irisMs: 320, flightMs: 480, progress: [[0.146, 0.1], [0.5625, 0.55]] },
+} as const;
+
+for (const buddy of ["cap", "sprig", "ringo"] as const) {
+  test(`storyboard fidelity (${buddy}): hold, a smooth iris over its full duration with Today hidden until then, and buddy size along the flight`, async ({ baseURL }) => {
+    const page = await sharedCtx.newPage();
+    try {
+      await seedReturningUser(page, { buddy, withVeil: true });
+      await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
+      const splash = page.getByTestId("cold-start-splash");
+      await expect(splash).toHaveAttribute("data-phase", "veiled");
+      await page.waitForSelector("[data-mascot-home]", { state: "attached", timeout: 15_000 });
+      // Sample every animation frame from just before the reveal until the splash is gone.
+      const sampling = page.evaluate(
+        () =>
+          new Promise<{
+            t0: number;
+            irisEnd: number;
+            targetScale: number;
+            samples: Array<{ t: number; phase: string; r: number; mask: string; opacity: string; w: number }>;
+          }>((resolve) => {
+            const samples: Array<{ t: number; phase: string; r: number; mask: string; opacity: string; w: number }> = [];
+            const root = () => document.querySelector<HTMLElement>('[data-testid="cold-start-splash"]');
+            let t0 = 0;
+            let irisEnd = 0;
+            let targetScale = 0;
+            const tick = () => {
+              const el = root();
+              if (!el) {
+                resolve({ t0, irisEnd, targetScale, samples });
+                return;
+              }
+              const bd = el.querySelector<HTMLElement>(".cold-start-splash__backdrop")!;
+              const sc = el.querySelector<HTMLElement>(".cold-start-splash__flight-scale");
+              const cs = getComputedStyle(bd);
+              const phase = el.getAttribute("data-phase") ?? "";
+              if (!t0 && phase !== "veiled") t0 = performance.now();
+              irisEnd = Number.parseFloat(el.style.getPropertyValue("--iris-end")) || irisEnd;
+              targetScale = Number.parseFloat(el.style.getPropertyValue("--splash-target-scale")) || targetScale;
+              samples.push({
+                t: performance.now(),
+                phase,
+                r: Number.parseFloat(cs.getPropertyValue("--iris-r")) || 0,
+                mask: cs.maskImage || cs.webkitMaskImage || "none",
+                opacity: cs.opacity,
+                w: sc ? sc.getBoundingClientRect().width : 0,
+              });
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }),
+      );
+      await page.evaluate(() => {
+        (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+        window.dispatchEvent(new Event("mike:launch-reveal"));
+      });
+      const { t0, irisEnd, targetScale, samples } = await sampling;
+      const sb = STORYBOARD[buddy];
+
+      // 1. Hold: the squash starts at the storyboard's hold, counted from the first painted swap frame.
+      const squashAt = samples.find((x) => x.phase === "squash")?.t;
+      expect(squashAt, "squash phase seen").toBeDefined();
+      // Timing checks are one-sided: running AHEAD of the storyboard is a bug; a late timer is machine load.
+      const lateBy = (actual: number, expected: number) => actual - expected;
+      expect(lateBy(squashAt! - t0, sb.holdMs)).toBeGreaterThan(-60);
+      expect(lateBy(squashAt! - t0, sb.holdMs)).toBeLessThan(400);
+
+      // 2. Today is hidden until the iris: through hold and squash the backdrop is opaque with no mask.
+      for (const x of samples.filter((q) => q.phase === "hold" || q.phase === "squash")) {
+        expect(x.mask).toBe("none");
+        expect(x.opacity).toBe("1");
+      }
+
+      // 3. The iris grows from the buddy over the storyboard duration: monotonic, many intermediate frames, no pop.
+      const iris = samples.filter((x) => x.phase === "iris" || x.phase === "flight" || x.phase === "land").filter((x) => x.r > 0);
+      expect(irisEnd).toBeGreaterThan(450);
+      const mid = iris.filter((x) => x.r > 0.1 * irisEnd && x.r < 0.9 * irisEnd);
+      expect(mid.length).toBeGreaterThanOrEqual(5);
+      for (let i = 1; i < iris.length; i += 1) {
+        expect(iris[i].r).toBeGreaterThanOrEqual(iris[i - 1].r - 0.5);
+        expect(iris[i].r - iris[i - 1].r).toBeLessThan(0.4 * irisEnd);
+      }
+      const first = iris[0];
+      // The hole starts to open, and the buddy starts to fly, at the storyboard's beat times (a few frames of slack).
+      expect(lateBy(first.t - t0, sb.irisStartMs)).toBeGreaterThan(-60);
+      expect(lateBy(first.t - t0, sb.irisStartMs)).toBeLessThan(400);
+      const flightAt = samples.find((x) => x.phase === "flight")?.t;
+      expect(flightAt, "flight phase seen").toBeDefined();
+      expect(lateBy(flightAt! - t0, sb.flightStartMs)).toBeGreaterThan(-60);
+      expect(lateBy(flightAt! - t0, sb.flightStartMs)).toBeLessThan(400);
+      const full = iris.find((x) => x.r >= 0.98 * irisEnd);
+      expect(full, "iris reaches the screen corner").toBeDefined();
+      expect(lateBy(full!.t - first.t, sb.irisMs)).toBeGreaterThan(-130);
+      expect(lateBy(full!.t - first.t, sb.irisMs)).toBeLessThan(300);
+
+      // 4. Buddy size along the flight matches the tile sizes (progress = share of the 104 pt -> perch scale done).
+      const flight = samples.filter((x) => x.phase === "flight");
+      expect(flight.length).toBeGreaterThan(4);
+      const fStart = flight[0].t;
+      for (const [tau, expected] of sb.progress) {
+        const at = fStart + tau * sb.flightMs;
+        const near = samples.reduce((best, x) => (Math.abs(x.t - at) < Math.abs(best.t - at) ? x : best), flight[0]);
+        const progress = (1 - near.w / 104) / (1 - targetScale);
+        expect(Math.abs(progress - expected), `flight progress at ${tau}`).toBeLessThan(0.2);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test("tap before the swap paints is remembered, and the skip is a crossfade of the splash and Today's buddy", async ({ baseURL }) => {
+  const page = await sharedCtx.newPage();
+  try {
+    await seedReturningUser(page, { buddy: "cap", withVeil: true });
+    await page.goto(baseURL!, { waitUntil: "domcontentloaded" });
+    const splash = page.getByTestId("cold-start-splash");
+    await expect(splash).toHaveAttribute("data-phase", "veiled");
+    await page.waitForSelector("[data-mascot-home]", { state: "attached", timeout: 15_000 });
+    const fade = page.evaluate(
+      () =>
+        new Promise<Array<{ splash: number; buddy: number }>>((resolve) => {
+          const out: Array<{ splash: number; buddy: number }> = [];
+          const tick = () => {
+            const el = document.querySelector<HTMLElement>('[data-testid="cold-start-splash"]');
+            if (!el) {
+              resolve(out);
+              return;
+            }
+            if (el.getAttribute("data-phase") === "fading") {
+              const layer = document.querySelector<HTMLElement>("[data-mascot-layer]");
+              out.push({ splash: Number(getComputedStyle(el).opacity), buddy: layer ? Number(getComputedStyle(layer).opacity) : -1 });
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    await splash.tap({ force: true }); // while still veiled: remembered, not lost
+    await expect(splash).toHaveAttribute("data-phase", "veiled");
+    await page.evaluate(() => {
+      (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
+      window.dispatchEvent(new Event("mike:launch-reveal"));
+    });
+    await expect(splash).toHaveCount(0, { timeout: 3_000 });
+    const series = await fade;
+    expect(series.length).toBeGreaterThanOrEqual(3);
+    // Splash fades 1 -> 0 while Today's buddy fades 0 -> 1: some frames have both partly visible.
+    expect(series.some((x) => x.splash > 0.1 && x.splash < 0.9)).toBe(true);
+    expect(series.some((x) => x.buddy > 0.1 && x.buddy < 0.9)).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
 test("tap skip exits within ~160 ms without passing the tap to Today", async ({ baseURL }) => {
   const page = await sharedCtx.newPage();
   try {

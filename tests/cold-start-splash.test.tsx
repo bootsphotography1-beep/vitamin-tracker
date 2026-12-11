@@ -22,7 +22,7 @@ import {
   resetColdStartSplashForTest,
   shouldShowColdStartSplash,
 } from "../src/components/ColdStartSplash";
-import { COLD_START_MARK_IRIS_MS } from "../src/lib/splashTimeline";
+import { COLD_START_MARK_HOLD_MS, COLD_START_MARK_IRIS_MS } from "../src/lib/splashTimeline";
 import {
   cancelOnboardingTransition,
   ONBOARDING_LAZY_WAIT_MS,
@@ -107,11 +107,11 @@ describe("cold-start splash", () => {
     expect(host.querySelector(".cold-start-splash__wordmark")?.textContent).toBe("Mike");
   });
 
-  it.each([0, 100])("shortens the hold to max(ready, 160 ms) when the app is ready at %i ms", (readyAt) => {
+  it.each([0, 100])("holds the 300 ms storyboard hold even when the app is ready at %i ms", (readyAt) => {
     render(false);
     advance(readyAt);
     render(true);
-    advance(COLD_START_EARLY_HOLD_MS - readyAt - 1);
+    advance(COLD_START_MARK_HOLD_MS - readyAt - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
@@ -132,7 +132,7 @@ describe("cold-start splash", () => {
   it("opens the iris for a returning mark figure and unmounts once the iris completes", () => {
     const onDone = vi.fn();
     render(true, onDone);
-    advance(COLD_START_EARLY_HOLD_MS);
+    advance(COLD_START_MARK_HOLD_MS);
     const el = splash() as HTMLElement;
     expect(el.getAttribute("data-phase")).toBe("iris");
     advance(COLD_START_MARK_IRIS_MS - 1);
@@ -152,7 +152,7 @@ describe("cold-start splash", () => {
   it("skips the splash completely on a warm launch", () => {
     expect(shouldShowColdStartSplash()).toBe(true);
     render(true);
-    advance(COLD_START_EARLY_HOLD_MS + COLD_START_MARK_IRIS_MS);
+    advance(COLD_START_MARK_HOLD_MS + COLD_START_MARK_IRIS_MS);
     expect(splash()).toBeNull();
     expect(shouldShowColdStartSplash()).toBe(false);
 
@@ -276,7 +276,7 @@ describe("cold-start splash under the native launch veil", () => {
     expect(post).toHaveBeenCalledWith("splash");
   });
 
-  it("starts the motion and the early-ready 160 ms hold when the veil starts to lift", () => {
+  it("starts the motion and the 300 ms hold when the veil starts to lift", () => {
     render(true);
     advance(300);
     act(() => {
@@ -284,7 +284,7 @@ describe("cold-start splash under the native launch veil", () => {
     });
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(false);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
-    advance(COLD_START_EARLY_HOLD_MS - 1);
+    advance(COLD_START_MARK_HOLD_MS - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     advance(1);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
@@ -296,7 +296,7 @@ describe("cold-start splash under the native launch veil", () => {
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(true);
     advance(1);
     expect(splash()?.classList.contains("is-awaiting-reveal")).toBe(false);
-    advance(COLD_START_EARLY_HOLD_MS);
+    advance(COLD_START_MARK_HOLD_MS);
     expect(splash()?.getAttribute("data-phase")).toBe("iris");
   });
 

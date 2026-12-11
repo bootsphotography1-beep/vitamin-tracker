@@ -15,6 +15,7 @@ import {
   SPRING_FALLBACK_EASING,
   buildSplashSchedule,
   computeHoldEndMs,
+  computeIrisEndRadiusPx,
   splashSpringEasing,
 } from "../src/lib/splashTimeline";
 import {
@@ -130,11 +131,25 @@ describe("per-buddy schedules, CSS linear() springs, and motion rules", () => {
     expect(splashSpringEasing(0.26, 0.5, { supportsLinear: false })).toBe(SPRING_FALLBACK_EASING);
   });
 
-  it("enforces early-ready shortening without delaying a ready app past 300 ms", () => {
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: false })).toBe(160);
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 210, reduced: false, deepLink: false })).toBe(210);
-    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 300, reduced: false, deepLink: false })).toBe(360);
+  it("holds for the storyboard's nominal hold even when the app is ready early (beat times match the Figma storyboards)", () => {
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: false })).toBe(360);
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 210, reduced: false, deepLink: false })).toBe(360);
+    expect(computeHoldEndMs({ nominalHoldMs: 220, readyAtMs: 0, reduced: false, deepLink: false })).toBe(220);
+    expect(computeHoldEndMs({ nominalHoldMs: 240, readyAtMs: 500, reduced: false, deepLink: false })).toBe(500);
     expect(computeHoldEndMs({ nominalHoldMs: 220, readyAtMs: 0, reduced: true, deepLink: false })).toBe(COLD_START_REDUCED_MIN_HOLD_MS);
+    expect(computeHoldEndMs({ nominalHoldMs: 360, readyAtMs: 0, reduced: false, deepLink: true })).toBe(DEEP_LINK_HOLD_MS);
+  });
+
+  it("iris: reaches the farthest screen corner exactly when it ends, with eases fitted to the storyboard tiles", () => {
+    // Ring centre is 27 pt above the screen centre; farthest corner of a 402 x 874 screen is the bottom corner.
+    expect(computeIrisEndRadiusPx(402, 874)).toBe(Math.ceil(Math.hypot(201, 874 - (437 - 27)) * 1.02));
+    expect(computeIrisEndRadiusPx(402, 874)).toBeLessThan(560);
+    expect(BUDDY_SPLASH_SPECS.cap.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+    expect(BUDDY_SPLASH_SPECS.sprig.irisEase).toBe("cubic-bezier(0.42, 0, 0.58, 1)");
+    expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
+    for (const id of ["cap", "sprig", "ringo"] as const) {
+      expect(buildSplashSchedule(id).flightEase).toBe(BUDDY_SPLASH_SPECS[id].flightEase);
+    }
   });
 
   it("uses Satoshi 700, @property --iris-r, no filter: blur, no haptic and no analytics", () => {
@@ -344,7 +359,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
 
     const onDone = vi.fn();
     renderSplash({ ready: true, onDone });
-    advance(COLD_START_EARLY_HOLD_MS + 100); // mid-squash
+    advance(220 + 60); // mid-squash (Cap holds 220 ms, squashes to 340 ms)
     expect(splashEl()?.getAttribute("data-phase")).toBe("squash");
 
     const ev = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
@@ -357,13 +372,56 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
     expect(splashEl()?.style.transitionDuration).toBe(`${COLD_START_SKIP_FADE_MS}ms`);
     expect(handoffTarget).toHaveBeenCalledWith({ skipGreeting: true });
+    // Today's buddy fades in while the splash fades out (a crossfade, not a pop into the slot).
+    expect(document.documentElement.getAttribute("data-splash-fade")).toBe("true");
+    expect(document.documentElement.style.getPropertyValue("--splash-fade-ms")).toBe(`${COLD_START_SKIP_FADE_MS}ms`);
 
     advance(COLD_START_SKIP_FADE_MS - 1);
     expect(splashEl()).not.toBeNull();
     advance(1);
     expect(splashEl()).toBeNull();
+    expect(document.documentElement.hasAttribute("data-splash-fade")).toBe(false);
     expect(onDone).toHaveBeenCalledTimes(1);
     document.body.removeEventListener("pointerdown", bodyPointerDown);
+  });
+
+  it("skip: a tap that arrives before the swap has painted is remembered and skips as soon as it does", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { mikeFirstPaint: { postMessage: vi.fn() } } };
+    delete (window as unknown as { __mikeLaunchReveal?: boolean }).__mikeLaunchReveal;
+    try {
+      renderSplash({ ready: true });
+      expect(splashEl()?.getAttribute("data-phase")).toBe("veiled");
+      const ev = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+      act(() => {
+        splashEl()!.dispatchEvent(ev);
+      });
+      expect(splashEl()?.getAttribute("data-phase")).toBe("veiled");
+
+      act(() => {
+        window.dispatchEvent(new Event(LAUNCH_REVEAL_EVENT));
+      });
+      advance(1);
+      expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
+      expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
+      advance(COLD_START_SKIP_FADE_MS);
+      expect(splashEl()).toBeNull();
+    } finally {
+      delete (window as unknown as { webkit?: unknown }).webkit;
+      delete (window as unknown as { __mikeLaunchReveal?: boolean }).__mikeLaunchReveal;
+    }
+  });
+
+  it("skip: a click alone (no pointer-down delivered) still skips", () => {
+    seedBuddy("cap");
+    mountTodayPerch();
+    renderSplash({ ready: true });
+    advance(100);
+    act(() => {
+      splashEl()!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    expect(splashEl()?.getAttribute("data-exit")).toBe("skip");
   });
 
   it("max wait 1.2 s: opens onto Today if Today has painted even while data is still not ready", () => {
@@ -420,7 +478,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     setReducedMotion(false);
     root = createRoot(host);
     renderSplash({ ready: true });
-    advance(COLD_START_EARLY_HOLD_MS + 140 + 80); // mid-flight
+    advance(360 + 140 + 80); // mid-flight (Sprig holds 360 ms)
     expect(splashEl()?.getAttribute("data-phase")).toBe("flight");
     act(() => setReducedMotion(true));
     expect(splashEl()?.getAttribute("data-phase")).toBe("fading");
@@ -435,7 +493,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     mountTodayPerch();
     expect(shouldShowColdStartSplash()).toBe(true);
     renderSplash({ ready: true });
-    advance(160 + 90 + 50 + 480 + 130);
+    advance(240 + 90 + 50 + 480 + 130);
     expect(splashEl()).toBeNull();
     expect(shouldShowColdStartSplash()).toBe(false);
 
@@ -480,15 +538,15 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     const animateSpy = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
     (circle as unknown as { animate: typeof animateSpy }).animate = animateSpy;
 
-    // 160 ms early hold + 90 ms Ringo quick dip -> iris starts at 250 ms.
-    advance(160 + 90);
+    // 240 ms Ringo hold + 90 ms quick dip -> iris starts at 330 ms.
+    advance(240 + 90);
     expect(splashEl()?.getAttribute("data-phase")).toBe("iris");
     expect(animateSpy).toHaveBeenCalledTimes(1);
     const [keyframes, opts] = animateSpy.mock.calls[0] as unknown as [Array<{ r: string }>, { duration: number; easing: string }];
     expect(keyframes[0].r).toBe("0px");
-    expect(Number.parseFloat(keyframes[1].r)).toBeGreaterThan(1000);
+    expect(Number.parseFloat(keyframes[1].r)).toBeGreaterThan(400);
     expect(opts.duration).toBe(320);
-    expect(opts.easing).toBe("cubic-bezier(0.2, 0.8, 0.2, 1)");
+    expect(opts.easing).toBe("cubic-bezier(0.4, 0, 0.2, 1)");
   });
 
   it("defers the M-to-buddy swap, sweep and wordmark until mike:launch-reveal (t = 0)", () => {

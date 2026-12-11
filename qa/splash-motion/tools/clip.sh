@@ -4,7 +4,7 @@ B=$1; S=$2; TAG=${3:-$B-$S}
 SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
 cd $SP
 for a in 1 2 3 4; do
-  N=$TAG-b$a
+  N=$TAG-m$a
   ./record.sh $N $B $S cold 22 >/dev/null 2>&1
   echo "== $N $(cat raw/$N.load)" | tee -a raw/$TAG.log
   ./an.sh $N $B 2>&1 | tee -a raw/$TAG.log

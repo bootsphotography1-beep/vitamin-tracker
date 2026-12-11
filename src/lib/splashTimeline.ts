@@ -75,6 +75,8 @@ export interface BuddySplashSpec {
   flightSDriftPx: number;
   flightRotateDeg: readonly [number, number, number];
   flightSpring: BuddySpringSpec;
+  /** Flight travel and scale easing fitted to the Figma storyboard tiles (see the note above BUDDY_SPLASH_SPECS). */
+  flightEase: string;
   flightNoOvershoot: boolean;
   landStartMs: number;
   landMs: number;
@@ -107,7 +109,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     stretchEase: "cubic-bezier(0.22, 1, 0.36, 1)",
     irisStartMs: 340,
     irisMs: 360,
-    irisEase: "cubic-bezier(0.22, 1, 0.36, 1)",
+    irisEase: "cubic-bezier(0.4, 0, 0.2, 1)",
     ringExitMs: 240,
     flightStartMs: 420,
     flightMs: 500,
@@ -115,6 +117,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 0,
     flightRotateDeg: [0, -6, 0],
     flightSpring: { response: 0.26, dampingFraction: 0.5 },
+    flightEase: "cubic-bezier(0.4, 0, 0.5, 1)",
     flightNoOvershoot: false,
     landStartMs: 920,
     landMs: 180,
@@ -145,7 +148,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     stretchEase: "ease-out",
     irisStartMs: 500,
     irisMs: 460,
-    irisEase: "cubic-bezier(0.65, 0, 0.35, 1)",
+    irisEase: "cubic-bezier(0.42, 0, 0.58, 1)",
     ringExitMs: 300,
     flightStartMs: 580,
     flightMs: 500,
@@ -153,6 +156,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 14,
     flightRotateDeg: [-2, 3, 0],
     flightSpring: { response: 0.34, dampingFraction: 0.65 },
+    flightEase: "cubic-bezier(0.42, 0, 0.58, 1)",
     flightNoOvershoot: true,
     landStartMs: 1080,
     landMs: 120,
@@ -183,7 +187,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     stretchEase: "ease-out",
     irisStartMs: 330,
     irisMs: 320,
-    irisEase: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    irisEase: "cubic-bezier(0.4, 0, 0.2, 1)",
     ringExitMs: 200,
     flightStartMs: 380,
     flightMs: 480,
@@ -191,6 +195,7 @@ export const BUDDY_SPLASH_SPECS: Readonly<Record<BuddyId, BuddySplashSpec>> = {
     flightSDriftPx: 0,
     flightRotateDeg: [0, 0, 0],
     flightSpring: { response: 0.28, dampingFraction: 0.7 },
+    flightEase: "cubic-bezier(0.38, 0, 0.6, 1)",
     flightNoOvershoot: false,
     landStartMs: 860,
     landMs: 130,
@@ -221,6 +226,7 @@ export interface SplashSchedule {
   /** Time from beat-2/open start until flight starts (null when figure === "mark"). */
   flightOffsetMs: number | null;
   flightMs: number;
+  flightEase: string;
   /** Time from beat-2/open start until land starts (null when figure === "mark"). */
   landOffsetMs: number | null;
   landMs: number;
@@ -257,6 +263,7 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
       wordmarkExitMs,
       flightOffsetMs: null,
       flightMs: 0,
+      flightEase: "cubic-bezier(0.42, 0, 0.58, 1)",
       landOffsetMs: null,
       landMs: 0,
       landSquashMs: 0,
@@ -296,6 +303,7 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
     wordmarkExitMs,
     flightOffsetMs,
     flightMs,
+    flightEase: spec.flightEase,
     landOffsetMs,
     landMs,
     landSquashMs,
@@ -306,11 +314,12 @@ export function buildSplashSchedule(figure: SplashFigure, options: { deepLink?: 
 }
 
 /**
- * Cold-start hold end time (ms from reveal) once `ready` is true at `readyAtMs`:
- * - Reduce Motion: at least 300 ms from reveal (`max(readyAtMs, 300)`).
+ * Cold-start hold end time (ms from the first painted swap frame) once `ready` is true at `readyAtMs`:
+ * - Reduce Motion: at least 300 ms (`max(readyAtMs, 300)`).
  * - Deep link: 160 ms hold (`max(readyAtMs, 160)`).
- * - Ready early (before 300 ms): end the hold at `max(readyAtMs, 160)` (never longer than the nominal hold).
- * - Otherwise: wait until `max(readyAtMs, nominalHoldMs)`.
+ * - Otherwise the storyboard's hold, `max(readyAtMs, nominalHoldMs)`: 220 ms Cap, 360 ms Sprig, 240 ms Ringo.
+ *   The storyboards are the source of truth for the beat times, so a ready app no longer shortens the hold
+ *   (the earlier "ready before 300 ms: end the hold at 160 ms" rule ran 60 to 200 ms ahead of the storyboards).
  */
 export function computeHoldEndMs(params: {
   nominalHoldMs: number;
@@ -324,9 +333,6 @@ export function computeHoldEndMs(params: {
   }
   if (params.deepLink) {
     return Math.max(readyAt, DEEP_LINK_HOLD_MS);
-  }
-  if (readyAt < COLD_START_EARLY_READY_THRESHOLD_MS) {
-    return Math.max(readyAt, Math.min(params.nominalHoldMs, COLD_START_EARLY_HOLD_MS));
   }
   return Math.max(readyAt, params.nominalHoldMs);
 }
@@ -374,9 +380,17 @@ export function supportsCssPropertyIris(): boolean {
   }
 }
 
-/** 120% of the screen diagonal, in CSS pixels (iris end radius). */
+/**
+ * Iris end radius in CSS pixels: the distance from the iris centre (the ring centre, 27 pt above the screen
+ * centre) to the farthest screen corner, plus 2%. The hole therefore finishes covering the screen exactly when
+ * the iris animation ends, so the growth is visible over the whole storyboard duration (a 120% of the
+ * diagonal radius finished covering the screen after only 40 to 80% of it).
+ */
 export function computeIrisEndRadiusPx(viewportW: number, viewportH: number): number {
   const w = Math.max(1, viewportW);
   const h = Math.max(1, viewportH);
-  return Math.ceil(Math.hypot(w, h) * 1.2);
+  const cx = w / 2;
+  const cy = h / 2 - 27;
+  const far = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
+  return Math.ceil(far * 1.02);
 }

@@ -7,12 +7,14 @@ N=$1; B=${2:-cap}; SP=${SPLASH_QA_WORK:-/tmp/splash-qa}
 case $N in *dark*) NAVCROP="crop=600:200:300:1500"; THR=8;; *) NAVCROP="crop=300:100:100:2250"; THR=4;; esac
 V=$SP/raw/$N.mp4
 ffmpeg -v error -y -i $V -vf "crop=120:120:529:1137,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=$SP/raw/$N.figfull.txt" -f null - 2>/dev/null &
+case $N in *dark*) VISTHR=3;; *) VISTHR=1.5;; esac
+ffmpeg -v error -y -i $V -vf "crop=90:90:18:1185,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=$SP/raw/$N.visfull.txt" -f null - 2>/dev/null &
 ffmpeg -v error -y -i $V -vf "$NAVCROP,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=$SP/raw/$N.navfull.txt" -f null - 2>/dev/null &
 ffmpeg -v error -y -i $V -vf "scale=196:-1" -fps_mode passthrough -f framehash -hash md5 $SP/raw/$N.fh2 2>/dev/null &
 wait
-python3 -I - $N $SP $THR $B <<'PY' | tee $SP/raw/$N.res
+python3 -I - $N $SP $THR $B $VISTHR <<'PY' | tee $SP/raw/$N.res
 import sys
-n,sp,thr,b=sys.argv[1],sys.argv[2],float(sys.argv[3]),sys.argv[4]
+n,sp,thr,b,vthr=sys.argv[1],sys.argv[2],float(sys.argv[3]),sys.argv[4],float(sys.argv[5])
 def series(f):
     rows=[];t=None
     for l in open(f"{sp}/raw/{n}.{f}.txt"):
@@ -42,6 +44,13 @@ for l in open(f"{sp}/raw/{n}.fh2"):
         f=[x.strip() for x in l.split(",")]
         if f[-1]!=last: uq.append(int(f[2])*tb); last=f[-1]
 END={"cap":1100,"sprig":1200,"ringo":990}[b]
+vis=series("visfull")
+tv=None
+if origin:
+    vb=([y for t,y in vis if t<=origin] or [vis[0][1]])[-1]
+    tv=next((t for t,y in vis if t>origin and abs(y-vb)>vthr),None)
+print(f"t_irisvis={tv if tv is None else round(tv,3)}")
+print(f"irisvis_ms_after_origin={None if not (tv and origin) else round((tv-origin)*1000)}")
 print(f"t_origin={origin if origin is None else round(origin,3)}")
 print(f"t_iris={ti if ti is None else round(ti,3)}")
 print(f"iris_ms_after_origin={None if not (ti and origin) else round((ti-origin)*1000)}")

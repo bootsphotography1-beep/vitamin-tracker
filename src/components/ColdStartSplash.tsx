@@ -340,6 +340,7 @@ export function ColdStartSplash({
   const [minElapsed, setMinElapsed] = useState(false);
   const [armed, setArmed] = useState(false);
   const [gone, setGone] = useState(!active);
+  const skipRequestedRef = useRef(false);
 
   const held = hold ?? isColdStartSplashHeld();
 
@@ -356,8 +357,12 @@ export function ColdStartSplash({
   const finishedRef = useRef(false);
   const handedOffRef = useRef(false);
   const openingStartedRef = useRef(false);
-  const revealedAtRef = useRef<number | null>(veiled ? null : Date.now());
-  const readyAtRef = useRef<number | null>(!veiled && ready ? 0 : null);
+  // t = 0 is stamped in a layout effect, in the commit that removes `is-awaiting-reveal` (that commit starts the
+  // swap), so React's render latency after the reveal event is not counted against the storyboard times. It is
+  // never taken from an animation frame: frame callbacks can arrive hundreds of ms late on a busy main thread,
+  // and that would stretch the whole opening.
+  const revealedAtRef = useRef<number | null>(null);
+  const readyAtRef = useRef<number | null>(null);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== "undefined" ? window.innerWidth || 402 : 402,
     h: typeof window !== "undefined" ? window.innerHeight || 874 : 874,
@@ -405,6 +410,8 @@ export function ColdStartSplash({
     finishedRef.current = true;
     clearSequenceTimers();
     markColdStartDone();
+    document.documentElement.removeAttribute("data-splash-fade");
+    document.documentElement.style.removeProperty("--splash-fade-ms");
     setGone(true);
     onLandedRef.current?.();
     onDoneRef.current?.();
@@ -425,6 +432,8 @@ export function ColdStartSplash({
   useLayoutEffect(() => {
     return () => {
       clearSequenceTimers();
+      document.documentElement.removeAttribute("data-splash-fade");
+      document.documentElement.style.removeProperty("--splash-fade-ms");
       if (finishedRef.current) {
         performMascotHandoffOnce();
       } else {
@@ -460,7 +469,6 @@ export function ColdStartSplash({
   useEffect(() => {
     if (!active || revealed) return;
     const reveal = () => {
-      if (revealedAtRef.current === null) revealedAtRef.current = Date.now();
       if (isDeepLinkColdStart()) setDeepLink(true);
       setRevealed(true);
       setPhase((prev) => (prev === "veiled" ? "hold" : prev));
@@ -476,7 +484,11 @@ export function ColdStartSplash({
     };
   }, [active, revealed]);
 
-  // Stamp the exact elapsed ms from reveal when `ready` first becomes true.
+  useLayoutEffect(() => {
+    if (active && revealed && revealedAtRef.current === null) revealedAtRef.current = Date.now();
+  }, [active, revealed]);
+
+  // Stamp the exact elapsed ms from t = 0 when `ready` first becomes true (0 when it was ready before t = 0).
   useEffect(() => {
     if (!active || !revealed || !ready) return;
     if (readyAtRef.current === null) {
@@ -493,6 +505,11 @@ export function ColdStartSplash({
       openingStartedRef.current = true;
       // Release Today's P0 buddy immediately so it is seated in its slot as Today fades in.
       performMascotHandoffOnce();
+      // Today's buddy fades in over the same window the splash (and its flying buddy) fades out, so the
+      // skip and Reduce Motion exits are a crossfade and the buddy does not pop into its slot.
+      const html = document.documentElement;
+      html.style.setProperty("--splash-fade-ms", `${durationMs}ms`);
+      html.setAttribute("data-splash-fade", "true");
       setExitReason(reason);
       setActiveFadeMs(durationMs);
       setPhase("fading");
@@ -546,7 +563,7 @@ export function ColdStartSplash({
       rootEl.style.setProperty("--splash-flight-ms", `${schedule.flightMs}ms`);
       rootEl.style.setProperty("--splash-land-down-ms", `${schedule.landSquashMs}ms`);
       rootEl.style.setProperty("--splash-land-up-ms", `${schedule.landReboundMs}ms`);
-      rootEl.style.setProperty("--splash-spring-flight", springStyles.flight);
+      rootEl.style.setProperty("--splash-spring-flight", schedule.flightEase);
       rootEl.style.setProperty("--splash-spring-land", springStyles.land);
     }
 
@@ -762,19 +779,38 @@ export function ColdStartSplash({
     return () => window.clearTimeout(id);
   }, [phase, finish]);
 
-  // Tap to skip: swallow the tap on the splash canvas and jump to a 160 ms crossfade.
+  // Tap to skip: swallow the tap on the splash canvas and jump to a 160 ms crossfade. A tap that arrives
+  // before the swap has painted is remembered and skips the moment it does; pointer-down, pointer-up and
+  // click all count, so a tap is never lost to whichever event the platform delivers.
+  const requestSkip = () => {
+    if (handoff || held || phase === "fading" || finishedRef.current) return;
+    if (!revealed) {
+      skipRequestedRef.current = true;
+      return;
+    }
+    startCrossfade("skip", COLD_START_SKIP_FADE_MS);
+  };
+
+  useEffect(() => {
+    if (!skipRequestedRef.current || !active || !revealed || handoff || held || finishedRef.current) return;
+    skipRequestedRef.current = false;
+    startCrossfade("skip", COLD_START_SKIP_FADE_MS);
+  }, [active, revealed, handoff, held, startCrossfade]);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
-    if (handoff || held || !revealed || phase === "fading" || finishedRef.current) return;
+    if (handoff || held || phase === "fading" || finishedRef.current) return;
     event.preventDefault();
-    startCrossfade("skip", COLD_START_SKIP_FADE_MS);
+    requestSkip();
   };
 
   const swallowPointerEvent = (event: ReactPointerEvent<HTMLDivElement> | ReactMouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (phase === "fading" && exitReason === "skip") {
       event.preventDefault();
+      return;
     }
+    requestSkip();
   };
 
   if (gone) return null;
