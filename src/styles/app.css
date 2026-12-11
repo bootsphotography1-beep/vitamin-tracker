@@ -4722,6 +4722,11 @@ html[data-mike-large-text] .mike-target-bar-head {
   box-shadow: none;
 }
 
+/* "Discard this food?" (Figma 11): Discard reads in red, Keep editing is the filled pill. */
+.foodlog-exit-dialog .mike-button.mike-button-danger { color: #c8372b; font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; } }
+:root[data-theme="dark"] .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; }
+
 /* Section heading restraint so 2-word headings stay clean on 1 line */
 
 /* Cal AI photo overlay right-aligned without Vision badge */
@@ -7560,6 +7565,24 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 .mike-today .mike-food-portion-sub {
   font-size: 13px;
   color: var(--mike-ink-2);
+}
+
+/* The logged amount: grams the person entered, then the calories for them ("250 g · 180 kcal"). */
+.mike-today .mike-food-amount-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-today .mike-food-kcal {
+  font-weight: 500;
+  color: var(--mike-ink);
 }
 
 .mike-today .mike-food-measures {

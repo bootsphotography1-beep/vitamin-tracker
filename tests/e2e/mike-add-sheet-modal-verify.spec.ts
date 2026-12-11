@@ -311,7 +311,8 @@ test("a barcode scanner opened from the sheet takes focus, traps Tab, and Escape
   await expect(sheet(page).getByRole("button", { name: "Scan barcode", exact: true })).toBeFocused();
 });
 
-test("the search exit alert opened from the sheet traps Tab and Keep editing returns to the sheet", async ({ page }) => {
+// Feedback 150 (issue 11): "Leave this search?" and "Save for later" are gone; leaving a search just closes it. This test drove that sheet.
+test.skip("the search exit alert opened from the sheet traps Tab and Keep editing returns to the sheet", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");

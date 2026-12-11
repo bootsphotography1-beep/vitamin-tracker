@@ -24,7 +24,6 @@ import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
 import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
-import { DirtyExitDialog } from "./FoodLogDraft";
 import {
   initialRowTapState,
   releaseClickSuppression,
@@ -176,12 +175,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
   /* Round 7 · the ordinary search checkpoint. The first-meal walkthrough
    * (`draft` prop) keeps its own storage and is deliberately untouched. */
-  const [exitOpen, setExitOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const recovery = useFoodLogRecovery();
   const ordinary = !draft;
   const destinationMeal = state.search.meal ?? state.quickLog.meal ?? "breakfast";
-  const dirty = ordinary && searchIsDirty(query);
   const activeDraft = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
 
   const checkpointSearch = (nextQuery: string, nextTab: "all" | "my") => {
@@ -211,15 +208,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     return recovery.checkpoint(next);
   };
 
+  /* Leaving a search just leaves it: there is nothing to confirm. A typed query is dropped along with
+   * its checkpoint, so an abandoned search never turns into a resume card later. */
   const requestClose = () => {
-    if (dirty) {
-      // Dismiss the software keyboard before presenting the alertdialog so all
-      // three actions (Keep editing, Save for later, Discard) stay unobstructed.
-      searchInput.current?.blur();
-      setExitOpen(true);
-    } else {
-      dispatch({ type: "closeSearch" });
-    }
+    if (ordinary && activeDraft?.step === "search") recovery.discard(activeDraft.id);
+    dispatch({ type: "closeSearch" });
   };
 
   const custom = useMemo<Food[]>(
@@ -751,33 +744,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
       )}
 
       <p className="food-search-note search-secondary">Food amounts shown per 100 g.</p>
-
-      <DirtyExitDialog
-        open={exitOpen}
-        title="Leave this search?"
-        description="Save your search to pick up here later."
-        error={state.foodLogDraftError}
-        testId="foodlog-search-exit"
-        onKeepEditing={() => {
-          setExitOpen(false);
-          requestAnimationFrame(() => searchInput.current?.focus());
-        }}
-        onSaveForLater={() => {
-          // The write's own outcome — never last render's error flag — decides
-          // whether the dialog closes. On failure it stays open with the input.
-          const outcome = checkpointSearch(query, tab);
-          if (!outcome.ok) return;
-          recovery.endSession();
-          setExitOpen(false);
-          dispatch({ type: "closeSearch" });
-        }}
-        onDiscard={() => {
-          const outcome = recovery.discard(activeDraft?.id ?? null);
-          if (!outcome.ok) return;
-          setExitOpen(false);
-          dispatch({ type: "closeSearch" });
-        }}
-      />
     </>
   );
 }

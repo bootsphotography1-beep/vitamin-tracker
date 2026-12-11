@@ -8,6 +8,7 @@ import { formatShort, relativeLabel } from "../lib/dates";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { whenTimestamp } from "../lib/logWhen";
 import {
   CommitGate,
   buildLogEntries,
@@ -44,7 +45,8 @@ const CONFIRMATION_MS = 6000;
  *  the logged meal link in the diary. */
 export function UndoRow() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   const entry = event && state.diary.find((candidate) =>
     candidate.date === state.selectedDate && event.ids.includes(candidate.id),
   );
@@ -164,7 +166,8 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
  *  reload, an edit or a newer log (all of which clear the transient event). */
 export function LastAdditionRecovery() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   if (!event || event.kind !== "regular") return null;
   // While the brief notice is on screen it owns the affordance.
   if (state.dismissedConfirmationId !== event.id) return null;
@@ -263,7 +266,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
       selection: quickLog.selection,
       date,
       meal: quickLog.meal,
-      now: Date.now(),
+      now: whenTimestamp(date, quickLog.time ?? ""),
       makeId: newEntryId,
       diary: state.diary,
       savedPortions: state.savedPortions,
@@ -278,7 +281,7 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
     if (result.entries.length === 1) {
       dispatch({ type: "saveEntry", entry: result.entries[0] });
     } else {
-      dispatch({ type: "saveEntries", entries: result.entries });
+      dispatch({ type: "saveEntries", entries: result.entries, land: true });
     }
     // The gate stays closed for this mount: the screen is about to close, and
     // a second activation in the same frame must not add a second copy.

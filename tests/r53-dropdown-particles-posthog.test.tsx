@@ -82,32 +82,28 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
       // No native <select> anywhere on PortionScreen
       expect(mounted.host.querySelectorAll("select")).toHaveLength(0);
 
-      // Meal custom dropdown opens, lists all 4 meals with icons, and selects Dinner
-      const mealTrigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-meal-select"]')!;
-      expect(mealTrigger).not.toBeNull();
-      expect(mealTrigger.getAttribute("data-value")).toBe("lunch");
-      expect(mealTrigger.getAttribute("aria-expanded")).toBe("false");
+      // The meal is the When control's pill: it opens the Meal and time sheet with all 4 meals, and picking Dinner changes it.
+      const mealPill = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ql-context-pill"]')!;
+      expect(mealPill).not.toBeNull();
+      expect(mealPill.textContent).toContain("Lunch");
+      expect(mealPill.getAttribute("aria-expanded")).toBe("false");
 
-      click(mealTrigger);
-      expect(mealTrigger.getAttribute("aria-expanded")).toBe("true");
-      const listbox = document.querySelector('[data-testid="portion-meal-select-listbox"]');
-      expect(listbox).not.toBeNull();
-      const options = listbox!.querySelectorAll<HTMLButtonElement>('[role="option"]');
+      click(mealPill);
+      expect(mealPill.getAttribute("aria-expanded")).toBe("true");
+      const sheet = document.querySelector('[data-testid="portion-when-sheet"]');
+      expect(sheet).not.toBeNull();
+      const options = sheet!.querySelectorAll<HTMLButtonElement>('[role="radio"][data-meal]');
       expect(options).toHaveLength(4);
-      expect(Array.from(options).map((o) => o.getAttribute("data-value"))).toEqual([
+      expect(Array.from(options).map((o) => o.getAttribute("data-meal"))).toEqual([
         "breakfast",
         "lunch",
         "dinner",
         "snacks",
       ]);
 
-      const dinnerOption = listbox!.querySelector<HTMLButtonElement>('[role="option"][data-value="dinner"]')!;
-      click(dinnerOption);
-
-      expect(mealTrigger.getAttribute("data-value")).toBe("dinner");
-      expect(mealTrigger.getAttribute("aria-expanded")).toBe("false");
-      // Editing an entry: the commit button stays "Save changes", and the meal reads Dinner under the food name.
-      expect(mounted.host.querySelector(".v7-portion-sub")?.textContent).toContain("Dinner");
+      click(sheet!.querySelector<HTMLButtonElement>('[role="radio"][data-meal="dinner"]')!);
+      expect(mealPill.textContent).toContain("Dinner");
+      // Editing an entry: the commit button stays "Save changes".
       expect(mounted.host.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save changes");
     } finally {
       mounted.unmount();

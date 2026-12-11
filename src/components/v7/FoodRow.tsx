@@ -10,6 +10,7 @@ export function FoodRow({
   id,
   micros,
   serving,
+  amount,
   added = false,
   disabled = false,
   onOpen,
@@ -18,7 +19,10 @@ export function FoodRow({
   name: string;
   id?: string;
   micros: ReadonlyArray<Pick<MicroShare, "short" | "pct" | "tone">>;
-  serving: string;
+  /** The meta line's serving text. Left out when `amount` is given. */
+  serving?: string;
+  /** What this row logs: the grams and the calories for them, shown right of the text. */
+  amount?: { grams: number; kcal: number | null };
   added?: boolean;
   disabled?: boolean;
   onOpen?: () => void;
@@ -37,9 +41,15 @@ export function FoodRow({
               <span className="v7-nut">{m.short} <Num>{m.pct}%</Num></span>
             </span>
           ))}
-          <span className="v7-serving">{serving}</span>
+          {amount ? null : <span className="v7-serving">{serving}</span>}
         </span>
       </button>
+      {amount ? (
+        <span className="v7-food-amount" data-testid="v7-food-amount">
+          <span className="v7-food-kcal"><Num>{amount.kcal == null ? "—" : `${Math.round(amount.kcal)} kcal`}</Num></span>
+          <span className="v7-food-grams"><Num>{`${Math.round(amount.grams * 10) / 10} g`}</Num></span>
+        </span>
+      ) : null}
       <button
         type="button"
         className="v7-add"

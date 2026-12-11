@@ -249,6 +249,8 @@
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-name { font-size: 15px; line-height: 20px; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-val { font-size: 16px; line-height: 20px; font-family: var(--v7-num); }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-energy-unit { font-size: 12px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-amount-line { font-family: var(--v7-num); font-size: 13px; line-height: 16px; color: var(--v7-ink-3); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-kcal { color: var(--v7-ink); font-weight: 500; }
 /* "+19 micros" is grey: no warm accent. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-food-micros, :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meta-accent { color: var(--v7-ink-3); font-weight: 500; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .food-star { color: var(--v7-ink-3); }

@@ -10,6 +10,7 @@ import {
   DIARY_PREVIEW_NUTRIENTS,
 } from "../src/components/diaryNutrientPreviewModel";
 import { RING_RADIUS, ringSectors } from "../src/components/macroRingLayout";
+import type { Food } from "../src/data/foodTypes";
 import { canUndoReceipt, resolveSaveEvent, savedRowsDetail } from "../src/components/saveConfirmationModel";
 import { removeFirstMealLabel } from "../src/components/firstmeal/firstMealFormat";
 import type { DiaryEntry } from "../src/lib/storage";
@@ -172,6 +173,13 @@ describe("the save confirmation", () => {
     expect(savedRowsDetail([row])).toBe("Banana · 60 g");
     expect(savedRowsDetail([row, { ...row, id: "b" }])).toBe("2 foods");
     expect(savedRowsDetail([])).toBe("");
+    // With a food resolver the detail carries the calories for the grams entered.
+    const banana = { id: "usda-173944", per100g: { energy: 89 } } as unknown as Food;
+    const getFood = (id: string) => (id === "usda-173944" ? banana : undefined);
+    expect(savedRowsDetail([row], getFood)).toBe("Banana · 60 g · 53 kcal");
+    expect(savedRowsDetail([row, { ...row, id: "b", grams: 100 }], getFood)).toBe("2 foods · 142 kcal");
+    // A food with no known energy keeps the grams-only line rather than showing 0 kcal.
+    expect(savedRowsDetail([{ ...row, foodId: "gone" }], getFood)).toBe("Banana · 60 g");
     expect(removeFirstMealLabel("Lunch")).toBe("Remove first lunch");
     expect(removeFirstMealLabel(null)).toBe("Remove first logged meal");
   });

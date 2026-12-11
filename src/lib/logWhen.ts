@@ -1,0 +1,41 @@
+import { applyTimeInputToDate, timestampToTimeInput } from "./format";
+import { formatShort, relativeLabel } from "./dates";
+import type { MealSlot } from "./nutrition";
+
+/** Where and when a food is logged: the meal, the day and the time of day.
+ *  `time` is an "HH:mm" string, or "" for "now" (the time the person taps Log). */
+export interface LogWhen {
+  meal: MealSlot;
+  date: string;
+  time: string;
+}
+
+/** "08:12" for the given moment. */
+export function timeInputOf(ms: number): string {
+  return timestampToTimeInput(ms);
+}
+
+/** The timestamp a new log is stamped with. An untouched time ("") is the current clock time, put on the
+ *  chosen day, so a log for another day still lands at a real time of day. */
+export function whenTimestamp(date: string, time: string, nowMs: number = Date.now()): number {
+  return applyTimeInputToDate(nowMs, date, time || timeInputOf(nowMs));
+}
+
+/** "8:12 AM" from an "HH:mm" value, or from the current time when there is none. */
+export function clockLabel(time: string, nowMs: number = Date.now()): string {
+  const match = /^(\d{1,2}):(\d{2})/.exec(time);
+  const d = new Date(nowMs);
+  if (match) d.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/** "Today", "Yesterday", otherwise the short date ("Thu, Nov 19"). */
+export function dayName(date: string): string {
+  const rel = relativeLabel(date);
+  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
+}
+
+/** "Today, 8:12 AM": the text of the time pill. */
+export function whenLabel(date: string, time: string, nowMs: number = Date.now()): string {
+  return `${dayName(date)}, ${clockLabel(time, nowMs)}`;
+}
