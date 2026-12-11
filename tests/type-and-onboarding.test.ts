@@ -64,6 +64,13 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
+  it("lets the shared bar lay itself out: no legacy rule stacks the four segments in a column", () => {
+    for (const f of css) {
+      const rule = /\.tv3-progress\s*\{([^}]*)\}/.exec(code(f));
+      if (rule) expect(rule[1], f).not.toMatch(/flex-direction:\s*column|display:\s*flex/);
+    }
+  });
+
   it("replaced the three old styles", () => {
     expect(read("src/components/v7/V7Intro.tsx")).not.toContain("v7-progress");
     expect(read("src/components/v7/V7Intro.tsx")).toContain("OnboardingProgress");

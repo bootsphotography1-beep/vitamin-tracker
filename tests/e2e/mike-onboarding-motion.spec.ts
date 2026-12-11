@@ -93,6 +93,15 @@ test("a short right drag returns to rest and a long one commits Back", async ({ 
 });
 
 test("the first meal and targets reuse the ring and advance through the remaining chapters", async ({ page }) => {
+  // The ring hand-off flag lives only for the length of the transition, so a fast machine can finish it before an
+  // assertion samples the attribute. Count every time it is set instead.
+  await page.addInitScript(() => {
+    (window as unknown as { __ringMoves: number }).__ringMoves = 0;
+    new MutationObserver(() => {
+      if (document.documentElement.hasAttribute("data-onb-move-ring")) (window as unknown as { __ringMoves: number }).__ringMoves += 1;
+    }).observe(document, { attributes: true, subtree: true, attributeFilter: ["data-onb-move-ring"] });
+  });
+  const ringMoves = () => page.evaluate(() => (window as unknown as { __ringMoves: number }).__ringMoves);
   await chooseCap(page);
   await next(page).click();
   await expect(intro(page)).toHaveAttribute("data-step", "glp1");
@@ -106,7 +115,7 @@ test("the first meal and targets reuse the ring and advance through the remainin
   await page.getByTestId("portion-commit-lane").getByRole("button").click();
   await expect(page.getByTestId("fm-add-food").locator("[data-onb-ring]")).toBeVisible();
   await page.getByTestId("fm-save-meal").click();
-  await expect(root(page)).toHaveAttribute("data-onb-move-ring", "");
+  await expect.poll(ringMoves).toBeGreaterThanOrEqual(1);
   await expect(page.getByTestId("fm-result").getByRole("progressbar")).toHaveAttribute("data-chapter", "2");
 
   for (const button of ["fm-set-targets", "ns-about-continue", "ns-height-continue", "ns-goal-continue", "ns-activity-continue"]) {
@@ -115,7 +124,7 @@ test("the first meal and targets reuse the ring and advance through the remainin
   }
   await expect(page.getByTestId("fm-targets-building")).toBeVisible();
   await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
-  await expect(root(page)).toHaveAttribute("data-onb-move-ring", "");
+  await expect.poll(ringMoves).toBeGreaterThanOrEqual(2);
   await expect(page.locator(".tv3-targets-root [data-chapter='3']")).toBeVisible();
   await page.getByTestId("fm-targets-continue").click();
   await expect(page.locator(".signin-onboarding [data-chapter='4']")).toBeVisible();

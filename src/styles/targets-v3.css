@@ -38,12 +38,9 @@
 .ns-flow[data-tv3] .ns-top { align-items: flex-start; }
 
 .tv3-progress {
+  /* The shared 4-part onboarding bar (onboarding-progress.css) lays itself out; this only places it in the header. */
   margin-left: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  padding-top: 14px;
+  padding-top: 20px;
 }
 
 .tv3-progress-bars { display: flex; gap: 6px; }
