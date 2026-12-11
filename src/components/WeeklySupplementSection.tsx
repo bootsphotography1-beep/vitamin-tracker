@@ -37,9 +37,9 @@ export function WeeklySupplementSection() {
   );
 }
 
-/** 7-day micronutrient check-in: shows quiet progress before Day 7, then unlocks
- *  food-first + evidence-based supplement form guidance when a micronutrient
- *  averages below 65% of the active reference across complete logged days. */
+/** 7-day micronutrient check-in: shows quiet progress until 4 of the last 7
+ *  days are logged, then food-first + supplement form guidance for any
+ *  micronutrient the shared 7-day rule (lib/lowNutrients.ts) calls low. */
 function WeeklySupplementCheckIn({
   checkIn,
   onOpenGuide,
@@ -55,7 +55,7 @@ function WeeklySupplementCheckIn({
         data-testid="weekly-supplement-progress"
       >
         <h2 className="mike-sup-title">7-day vitamin check</h2>
-        <p className="mike-sup-sub">{checkIn.loggedDays} of {checkIn.requiredDays} days logged</p>
+        <p className="mike-sup-sub">{checkIn.loggedDays} of {checkIn.requiredDays} days logged this week</p>
       </section>
     );
   }
@@ -69,7 +69,7 @@ function WeeklySupplementCheckIn({
       <div className="mike-sup-section-head">
         <h2 className="mike-sup-title">7-day vitamin check</h2>
         <p className="mike-sup-sub">
-          Based on your past {checkIn.loggedDays} days of logged foods.
+          Based on {checkIn.loggedDays} logged days in the last 7.
         </p>
       </div>
 
@@ -84,7 +84,7 @@ function WeeklySupplementCheckIn({
         <section className="card mike-sup-steady">
           <p className="strong">Your vitamins look steady</p>
           <p className="card-body">
-            Over the past 7 logged days, your tracked vitamins and minerals averaged at or above 65% of your targets.
+            Over the last 7 days, none of your tracked vitamins and minerals ran low.
           </p>
         </section>
       ) : (

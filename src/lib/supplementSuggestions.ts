@@ -1,29 +1,29 @@
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
-import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
-import { addDays } from "./dates";
-import { getNutrientReference, type NutritionProfile } from "./nutrientReference";
-import { computeTotals, round } from "./nutrition";
+import type { NutrientId, Unit } from "../data/nutrients";
+import { evaluateSevenDayLowNutrients, LOW_NUTRIENT_LOOKBACK_DAYS, MIN_LOGGED_DAYS } from "./lowNutrients";
+import type { NutritionProfile } from "./nutrientReference";
 import type { DiaryEntry } from "./storage";
 
 /**
- * 7-day consistent micronutrient check-in & supplement guidance.
+ * 7-day micronutrient check-in & supplement guidance.
  *
- * Strictly honors Mike's honesty rules:
- *  - Counts real logged days within the trailing 14-day window ending on `selectedDate`.
- *  - Requires at least 7 logged days to unlock supplement suggestions.
- *  - Never treats missing/unreported food-label data (`blank`) as 0: only days
- *    where every logged entry reported that nutrient (`complete === true`) are
- *    counted, and at least 5 complete days out of the 7 are required before
- *    flagging a consistent shortfall.
- *  - Compares against the user's active reference (NASEM DRI when profile is set,
- *    otherwise general FDA Daily Value) and never prescribes doses.
+ * What counts as low comes from the shared 7-day rule in lib/lowNutrients.ts,
+ * the same one the nutrient nudges use, so the app and a notification never
+ * disagree:
+ *  - the last 7 full days before `selectedDate` (that day itself is excluded);
+ *  - at least 4 logged days (food in 2 or more meal slots) to unlock;
+ *  - never treats missing/unreported food-label data as 0: a nutrient needs
+ *    at least 3 days where every logged food reported it;
+ *  - low = average under 65% of the active reference and under 75% on at
+ *    least 3 of those days. Iron, potassium and calcium need age and sex.
+ *  - Compares against the user's active reference (NASEM DRI when age and sex
+ *    are set, otherwise the FDA Daily Value) and never prescribes doses.
  */
 
-export const SUPPLEMENT_CHECKIN_DAYS = 7;
-export const SUPPLEMENT_WINDOW_DAYS = 14;
-const MIN_COMPLETE_DAYS = 5;
-const LOW_AVG_PCT_THRESHOLD = 65;
-const LOW_DAY_PCT_THRESHOLD = 75;
+/** The check looks at the last 7 full days. */
+export const SUPPLEMENT_CHECKIN_DAYS = LOW_NUTRIENT_LOOKBACK_DAYS;
+/** Logged days needed in those 7 before anything can be called low. */
+export const SUPPLEMENT_REQUIRED_LOGGED_DAYS = MIN_LOGGED_DAYS;
 const MAX_SUGGESTIONS = 3;
 
 export interface SupplementSuggestion {
@@ -51,11 +51,11 @@ export interface SupplementSuggestion {
 }
 
 export interface WeeklySupplementCheckIn {
-  /** Distinct logged days found in the trailing 14-day window (capped at 7). */
+  /** Logged days (food in 2+ meal slots) in the last 7 full days. */
   loggedDays: number;
   requiredDays: number;
   unlocked: boolean;
-  /** True when unlocked and at least one micronutrient had >=5 complete days. */
+  /** True when unlocked and at least one micronutrient had 3+ complete days. */
   hasSufficientData: boolean;
   suggestions: SupplementSuggestion[];
 }
@@ -234,17 +234,6 @@ function pickFoodExamples(guide: SupplementGuideEntry, diet: DietPattern, exclus
   return guide.foods.omnivore;
 }
 
-function activeReferenceFor(id: NutrientId, profile?: NutritionProfile): { value: number; label: string } | null {
-  const ref = getNutrientReference(id, profile);
-  if (profile?.referenceMode !== "general" && ref.dri && ref.driComparable && ref.dri.value > 0) {
-    return { value: ref.dri.value, label: `NASEM ${ref.dri.kind}` };
-  }
-  if (ref.fdaDailyValue != null && ref.dvComparable && ref.fdaDailyValue > 0) {
-    return { value: ref.fdaDailyValue, label: "FDA Daily Value" };
-  }
-  return null;
-}
-
 export function computeWeeklySupplementCheckIn(
   diary: readonly DiaryEntry[],
   selectedDate: string,
@@ -253,79 +242,41 @@ export function computeWeeklySupplementCheckIn(
   diet: DietPattern,
   exclusions: ExclusionTag[],
 ): WeeklySupplementCheckIn {
-  const earliestDate = addDays(selectedDate, -(SUPPLEMENT_WINDOW_DAYS - 1));
-  const byDate = new Map<string, DiaryEntry[]>();
-  for (const entry of diary) {
-    if (entry.date > selectedDate || entry.date < earliestDate) continue;
-    const list = byDate.get(entry.date);
-    if (list) list.push(entry);
-    else byDate.set(entry.date, [entry]);
-  }
+  const result = evaluateSevenDayLowNutrients({
+    diary,
+    todayDate: selectedDate,
+    getFood,
+    targets: { profile },
+    nutrientIds: TRACKED_MICROS,
+  });
 
-  const recentDates = Array.from(byDate.keys()).sort((a, b) => (a < b ? 1 : -1)).slice(0, SUPPLEMENT_CHECKIN_DAYS);
-  const loggedDays = recentDates.length;
-
-  if (loggedDays < SUPPLEMENT_CHECKIN_DAYS) {
-    return {
-      loggedDays,
-      requiredDays: SUPPLEMENT_CHECKIN_DAYS,
-      unlocked: false,
-      hasSufficientData: false,
-      suggestions: [],
-    };
-  }
-
-  const dayTotalsList = recentDates.map((date) => computeTotals(byDate.get(date)!, getFood));
-  let hasSufficientData = false;
-  const candidates: SupplementSuggestion[] = [];
-
-  for (const id of TRACKED_MICROS) {
-    const guide = SUPPLEMENT_GUIDES[id];
-    const ref = activeReferenceFor(id, profile);
-    if (!guide || !ref) continue;
-
-    const completeAmounts: number[] = [];
-    let daysLow = 0;
-    for (const day of dayTotalsList) {
-      const total = day.totals[id];
-      if (!total || !total.complete || total.sum == null) continue;
-      completeAmounts.push(total.sum);
-      if ((total.sum / ref.value) * 100 < LOW_DAY_PCT_THRESHOLD) {
-        daysLow += 1;
-      }
-    }
-
-    if (completeAmounts.length < MIN_COMPLETE_DAYS) continue;
-    hasSufficientData = true;
-
-    const avg = completeAmounts.reduce((sum, v) => sum + v, 0) / completeAmounts.length;
-    const avgPct = (avg / ref.value) * 100;
-    if (avgPct >= LOW_AVG_PCT_THRESHOLD || daysLow < MIN_COMPLETE_DAYS) continue;
-
-    candidates.push({
-      nutrientId: id,
-      label: NUTRIENT_MAP[id].label,
-      unit: NUTRIENT_MAP[id].unit,
-      averageAmount: round(avg, 1),
-      referenceAmount: ref.value,
-      referenceLabel: ref.label,
-      averagePct: Math.round(avgPct),
-      daysLow,
-      completeDays: completeAmounts.length,
+  const suggestions: SupplementSuggestion[] = [];
+  for (const item of result.lowNutrients) {
+    const guide = SUPPLEMENT_GUIDES[item.nutrientId];
+    if (!guide) continue;
+    suggestions.push({
+      nutrientId: item.nutrientId,
+      label: item.label,
+      unit: item.unit,
+      averageAmount: item.averageAmount,
+      referenceAmount: item.targetAmount,
+      referenceLabel: item.targetLabel,
+      averagePct: item.roundedPct,
+      daysLow: item.daysUnder75,
+      completeDays: item.countedDays,
       supplementForm: diet === "vegan" && guide.veganForm ? guide.veganForm : guide.form,
       practicalNote: guide.note,
       foodExamples: pickFoodExamples(guide, diet, exclusions),
       ...(guide.foodFirstPriority ? { foodFirstPriority: true } : {}),
     });
+    if (suggestions.length >= MAX_SUGGESTIONS) break;
   }
 
-  candidates.sort((a, b) => a.averagePct - b.averagePct);
-
   return {
-    loggedDays,
-    requiredDays: SUPPLEMENT_CHECKIN_DAYS,
-    unlocked: true,
-    hasSufficientData,
-    suggestions: candidates.slice(0, MAX_SUGGESTIONS),
+    loggedDays: result.loggedDays,
+    requiredDays: result.requiredLoggedDays,
+    unlocked: result.enoughLoggedDays,
+    hasSufficientData: result.hasSufficientData,
+    suggestions,
   };
 }
