@@ -7562,6 +7562,24 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   color: var(--mike-ink-2);
 }
 
+/* The logged amount: grams the person entered, then the calories for them ("250 g · 180 kcal"). */
+.mike-today .mike-food-amount-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mike-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mike-today .mike-food-kcal {
+  font-weight: 500;
+  color: var(--mike-ink);
+}
+
 .mike-today .mike-food-measures {
   flex: none;
   display: flex;

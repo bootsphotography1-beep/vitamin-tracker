@@ -1089,6 +1089,12 @@ function FoodList({
                     {isQuick ? <span className="mike-quick-tag">Quick</span> : null}
                     {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
                   </span>
+                  {/* What was logged: the grams the person entered, then the calories for them. */}
+                  <span className="mike-food-amount-line" data-testid={`diary-amount-${e.id}`}>
+                    <span className="mike-food-grams">{isQuick ? "Quick macros" : portionText(e)}</span>
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
+                  </span>
                   <span className="mike-food-portion-sub">
                     <span>{isQuick ? "Quick macros" : portionText(e)}</span>
                     {agent ? (
@@ -1102,11 +1108,7 @@ function FoodList({
                   </span>
                 </span>
                 <span className="mike-food-measures">
-                  <span className="mike-food-energy-main" id={energyId}>
-                    <span className="mike-food-energy-val">{energyLabel}</span>
-                    {kcal != null ? <span className="mike-food-energy-unit">kcal</span> : null}
-                    {food ? <span className="ms-sr-only"> {sourceLineFor(food)}</span> : null}
-                  </span>
+                  {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
                   {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>

@@ -44,7 +44,8 @@ const CONFIRMATION_MS = 6000;
  *  the logged meal link in the diary. */
 export function UndoRow() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   const entry = event && state.diary.find((candidate) =>
     candidate.date === state.selectedDate && event.ids.includes(candidate.id),
   );
@@ -164,7 +165,8 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
  *  reload, an edit or a newer log (all of which clear the transient event). */
 export function LastAdditionRecovery() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   if (!event || event.kind !== "regular") return null;
   // While the brief notice is on screen it owns the affordance.
   if (state.dismissedConfirmationId !== event.id) return null;
