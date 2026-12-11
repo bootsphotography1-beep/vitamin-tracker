@@ -518,7 +518,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
     expect(splashEl()?.getAttribute("data-phase")).not.toBe("squash");
   });
 
-  it("pinned iris: the five animations are created paused at 0, started on an animation frame with that frame's time as their start time, and the ring/wordmark/buddy exits begin one frame later", () => {
+  it("pinned iris: the iris animations are created paused at 0, started on an animation frame with that frame's time as their start time, and the ring/wordmark/buddy exits begin one frame later", () => {
     seedBuddy("cap");
     mountTodayPerch();
     const made: Array<{ el: Element; kf: unknown; opts: Record<string, unknown>; a: Record<string, unknown> }> = [];
@@ -543,7 +543,7 @@ describe("splash timeline integration: buddy openings, skip, max wait, Reduce Mo
       renderSplash({ ready: true });
       expect(splashEl()?.getAttribute("data-iris-engine")).toBe("waapi");
       advance(220 + L + 120); // hold + squash: the iris beat
-      expect(made).toHaveLength(5);
+      expect(made).toHaveLength(6); // four veil panels and the hole bitmap in both colours
       for (const m of made) {
         expect(m.opts.fill).toBe("both");
         expect(m.opts.duration).toBe(360);

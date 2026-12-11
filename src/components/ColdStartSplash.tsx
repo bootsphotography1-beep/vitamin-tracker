@@ -14,6 +14,8 @@ import { MikeMascot } from "./motion/MikeMascot";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { readSplashFigure, splashFliesToPerch } from "../lib/splashFigure";
 import { buddyById } from "./v7/buddies";
+import holeLightInline from "../assets/splash/iris-hole-light.png?inline";
+import holeDarkInline from "../assets/splash/iris-hole-dark.png?inline";
 import capLightInline from "../assets/v7/buddies/cap-light.svg?inline";
 import capDarkInline from "../assets/v7/buddies/cap-dark.svg?inline";
 import sprigLightInline from "../assets/v7/buddies/sprig-light.svg?inline";
@@ -416,6 +418,9 @@ function runWhenIdle(dueMs: number, run: () => void): () => void {
   };
 }
 
+/** The hole bitmap's start scale (its CSS rest scale too): a 20 pt hole on the farthest-corner tile, hidden behind the buddy. */
+const HOLE_START_SCALE = 0.04;
+
 export function ColdStartSplash({
   ready,
   onDone,
@@ -681,12 +686,14 @@ export function ColdStartSplash({
       const backdrop = rootRef.current?.querySelector<HTMLElement>(".cold-start-splash__backdrop");
       if (!backdrop || typeof window.requestAnimationFrame !== "function") return false;
       const R = endRadiusPx;
+      const r0 = HOLE_START_SCALE * R; // the hole's radius when the iris starts: the panels start there and move out with the bitmap's edge
       const defs: Array<[string, string, string]> = [
-        [".cold-start-splash__veil--left", "translate3d(0.5px, 0, 0)", `translate3d(${0.5 - R}px, 0, 0)`],
-        [".cold-start-splash__veil--right", "translate3d(-0.5px, 0, 0)", `translate3d(${R - 0.5}px, 0, 0)`],
-        [".cold-start-splash__veil--top", "translate3d(0, 0.5px, 0)", `translate3d(0, ${0.5 - R}px, 0)`],
-        [".cold-start-splash__veil--bottom", "translate3d(0, -0.5px, 0)", `translate3d(0, ${R - 0.5}px, 0)`],
-        [".cold-start-splash__hole", "scale(0.002) translateZ(0)", "scale(2) translateZ(0)"],
+        [".cold-start-splash__veil--left", `translate3d(${0.5 - r0}px, 0, 0)`, `translate3d(${0.5 - R}px, 0, 0)`],
+        [".cold-start-splash__veil--right", `translate3d(${r0 - 0.5}px, 0, 0)`, `translate3d(${R - 0.5}px, 0, 0)`],
+        [".cold-start-splash__veil--top", `translate3d(0, ${0.5 - r0}px, 0)`, `translate3d(0, ${0.5 - R}px, 0)`],
+        [".cold-start-splash__veil--bottom", `translate3d(0, ${r0 - 0.5}px, 0)`, `translate3d(0, ${R - 0.5}px, 0)`],
+        [".cold-start-splash__hole--light", `scale(${HOLE_START_SCALE}) translateZ(0)`, "scale(1) translateZ(0)"],
+        [".cold-start-splash__hole--dark", `scale(${HOLE_START_SCALE}) translateZ(0)`, "scale(1) translateZ(0)"],
       ];
       const anims: Animation[] = [];
       try {
@@ -708,10 +715,10 @@ export function ColdStartSplash({
       let rafB = 0;
       let rafC = 0;
       const timelineNow = () => (document.timeline?.currentTime as number | null | undefined) ?? performance.now();
-      // The first part of the ramp is hidden behind the ring and buddy (about 105 pt of the 516 pt). While it runs, a frame
+      // The first part of the ramp is hidden behind the ring and buddy (about 105 pt of the 516 pt, which the ramp reaches after 20% of its duration for the linear buddies and 30% for Sprig). While it runs, a frame
       // that arrives late (a long commit or a stalled main thread) is not allowed to eat the hole's clock: the start time is
       // moved on by the stall, so the hole is still at 0 when it first shows instead of having caught up with the wall clock.
-      const hiddenMs = durationMs * (easing === "linear" ? 0.15 : 0.28);
+      const hiddenMs = durationMs * (easing === "linear" ? 0.24 : 0.32);
       rafA = window.requestAnimationFrame((ts) => {
         if (stopped) return;
         let startAt = timelineNow() + COLD_START_IRIS_PRESENT_LATENCY_MS;
@@ -788,6 +795,7 @@ export function ColdStartSplash({
     if (rootEl) {
       // The CSS iris is five transform animations (see the backdrop rules): the hole radius ends at --iris-end, centred on the ring.
       rootEl.style.setProperty("--iris-end", `${irisEndPx}px`);
+      rootEl.style.setProperty("--iris-r0", `${HOLE_START_SCALE * irisEndPx}px`);
       rootEl.style.setProperty("--iris-cx", `${vw / 2}px`);
       rootEl.style.setProperty("--iris-cy", `${vh / 2 - 27}px`);
       rootEl.style.setProperty("--splash-squash-ms", `${schedule.squashMs}ms`);
@@ -1025,14 +1033,88 @@ export function ColdStartSplash({
     if (!active) return;
     let probeOn = false;
     let beaconOn = false;
+    let frameLogOn = false;
     try {
       probeOn = window.localStorage.getItem("mike:qa:iris-probe") === "1";
       beaconOn = probeOn || window.localStorage.getItem("mike:qa:splash-beacon") === "1";
+      frameLogOn = window.localStorage.getItem("mike:qa:frame-log") === "1";
     } catch {
       return;
     }
-    if (!beaconOn) return;
+    if (!beaconOn && !frameLogOn) return;
     const cleanups: Array<() => void> = [];
+    if (frameLogOn) {
+      // `mike:qa:frame-log` = "1": the main thread's view of the splash, written to localStorage `qa:framelog` when it unmounts:
+      // every animation frame (time, gap since the previous, the hole animation's currentTime), every stretch of 25 ms or more in which
+      // a 5 ms timer did not run (main-thread blocks, with their start and length) and every phase change.
+      const t0 = performance.now();
+      const events: Array<Array<string | number>> = [];
+      let last = t0;
+      let lastTick = t0;
+      let rafId = 0;
+      const frame = () => {
+        const n = performance.now();
+        const a = document.querySelector(".cold-start-splash__hole")?.getAnimations?.()[0];
+        events.push(["f", Math.round((n - t0) * 10) / 10, Math.round((n - last) * 10) / 10, a ? Math.round(Number(a.currentTime)) : -1]);
+        last = n;
+        rafId = window.requestAnimationFrame(frame);
+      };
+      rafId = window.requestAnimationFrame(frame);
+      const tick = window.setInterval(() => {
+        const n = performance.now();
+        if (n - lastTick > 25) events.push(["block", Math.round((lastTick - t0) * 10) / 10, Math.round((n - lastTick) * 10) / 10]);
+        lastTick = n;
+      }, 5);
+      let lastPhase = "";
+      const mark = () => {
+        const ph = document.querySelector('[data-testid="cold-start-splash"]')?.getAttribute("data-phase") ?? "";
+        if (ph !== lastPhase) {
+          lastPhase = ph;
+          events.push(["phase", Math.round((performance.now() - t0) * 10) / 10, ph]);
+        }
+      };
+      const mo = new MutationObserver(mark);
+      mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-phase"] });
+      mark();
+      cleanups.push(() => {
+        window.cancelAnimationFrame(rafId);
+        window.clearInterval(tick);
+        mo.disconnect();
+        try {
+          window.localStorage.setItem("qa:framelog", JSON.stringify({ t0Epoch: Date.now() - (performance.now() - t0), events }));
+        } catch {
+          // ignore
+        }
+      });
+    }
+    // `mike:qa:stall-ms` = "100" and `mike:qa:stall-at-ms` = "120": a controlled experiment, the main thread is blocked for 100 ms
+    // 120 ms after the iris phase begins, to see whether the hole keeps opening while the main thread is blocked.
+    let stallMs = 0;
+    let stallAt = 0;
+    try {
+      stallMs = Number(window.localStorage.getItem("mike:qa:stall-ms")) || 0;
+      stallAt = Number(window.localStorage.getItem("mike:qa:stall-at-ms")) || 0;
+    } catch {
+      // ignore
+    }
+    if (stallMs > 0) {
+      let armed = true;
+      const stallObserver = new MutationObserver(() => {
+        const ph = document.querySelector('[data-testid="cold-start-splash"]')?.getAttribute("data-phase");
+        if (armed && ph === "iris") {
+          armed = false;
+          window.setTimeout(() => {
+            const end = performance.now() + stallMs;
+            while (performance.now() < end) {
+              // busy
+            }
+          }, stallAt);
+        }
+      });
+      stallObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-phase"] });
+      cleanups.push(() => stallObserver.disconnect());
+    }
+    if (!beaconOn) return () => cleanups.forEach((c) => c());
     if (probeOn) {
       const probe = document.createElement("div");
       probe.setAttribute("data-testid", "splash-qa-probe");
@@ -1158,7 +1240,8 @@ export function ColdStartSplash({
             <div className="cold-start-splash__veil cold-start-splash__veil--right" data-testid="cold-start-veil-right" />
             <div className="cold-start-splash__veil cold-start-splash__veil--top" data-testid="cold-start-veil-top" />
             <div className="cold-start-splash__veil cold-start-splash__veil--bottom" data-testid="cold-start-veil-bottom" />
-            <div className="cold-start-splash__hole" data-testid="cold-start-hole" />
+            <img className="cold-start-splash__hole cold-start-splash__hole--light" data-testid="cold-start-hole" src={holeLightInline} alt="" decoding="sync" draggable={false} />
+            <img className="cold-start-splash__hole cold-start-splash__hole--dark" data-testid="cold-start-hole-dark" src={holeDarkInline} alt="" decoding="sync" draggable={false} />
           </>
         ) : (
           <svg

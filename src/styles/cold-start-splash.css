@@ -151,6 +151,8 @@
 }
 
 /* ---- Backdrop with iris opening ----
+ * --iris-r0 is the radius of the hole when the iris starts (the bitmap's start scale, 0.04, of --iris-end): the panels start at that
+ * radius and move out with the bitmap's edge, so the hole stays a circle.
  * The hole is made of transforms only, so nothing on the main thread can freeze it: four solid veil panels (left,
  * right, top, bottom of the iris centre) slide outwards, and a square tile with a circular hole (the corners are
  * canvas colour) scales up between them. One `animation-timing-function` drives all five, so the panel edges stay
@@ -195,7 +197,7 @@
   top: 0;
   width: var(--iris-cx, 201px);
   height: 100%;
-  transform: translate3d(0.5px, 0, 0);
+  transform: translate3d(calc(0.5px - var(--iris-r0, 24px)), 0, 0);
 }
 
 .cold-start-splash__veil--right {
@@ -203,7 +205,7 @@
   top: 0;
   right: 0;
   height: 100%;
-  transform: translate3d(-0.5px, 0, 0);
+  transform: translate3d(calc(var(--iris-r0, 24px) - 0.5px), 0, 0);
 }
 
 .cold-start-splash__veil--top {
@@ -211,7 +213,7 @@
   top: 0;
   width: 100%;
   height: var(--iris-cy, 410px);
-  transform: translate3d(0, 0.5px, 0);
+  transform: translate3d(0, calc(0.5px - var(--iris-r0, 24px)), 0);
 }
 
 .cold-start-splash__veil--bottom {
@@ -219,26 +221,48 @@
   top: var(--iris-cy, 410px);
   width: 100%;
   bottom: 0;
-  transform: translate3d(0, -0.5px, 0);
+  transform: translate3d(0, calc(var(--iris-r0, 24px) - 0.5px), 0);
 }
 
 .cold-start-splash__hole {
+  /* A bitmap (src/assets/splash/iris-hole-*.png, made by qa/splash-motion/tools/make-hole-texture.py): canvas-coloured square
+   * with the circle (the hole at its final radius) cut out. It is uploaded to the compositor once and only scaled, from a 20 pt
+   * hole hidden behind the buddy up to 1, so nothing is rasterised while the hole opens. */
   position: absolute;
-  /* Drawn at half size and scaled up 2x by the animation: a quarter of the pixels to rasterise (the first frame of the iris
-   * must not wait on a 2000 px gradient), and a layer that is never scale(0), so it is painted during the hold. */
-  left: calc(var(--iris-cx, 201px) - var(--iris-end, 600px) / 2);
-  top: calc(var(--iris-cy, 410px) - var(--iris-end, 600px) / 2);
-  width: var(--iris-end, 600px);
-  height: var(--iris-end, 600px);
-  background: radial-gradient(
-    circle closest-side at 50% 50%,
-    transparent calc(100% - 0.75px),
-    var(--mike-canvas, #FFFFFF) 100%
-  );
-  transform: scale(0.002) translateZ(0);
+  left: calc(var(--iris-cx, 201px) - var(--iris-end, 600px));
+  top: calc(var(--iris-cy, 410px) - var(--iris-end, 600px));
+  width: calc(var(--iris-end, 600px) * 2);
+  height: calc(var(--iris-end, 600px) * 2);
+  max-width: none;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+  transform: scale(0.04) translateZ(0);
   transform-origin: 50% 50%;
   will-change: transform;
   backface-visibility: hidden;
+}
+
+/* The bitmap in the colour of the splash's canvas: light by default, dark under the dark scheme or an in-app dark theme. */
+.cold-start-splash__hole--dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cold-start-splash__hole--light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .cold-start-splash__hole--dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .cold-start-splash__hole--light {
+  display: none;
+}
+
+:root[data-theme="dark"] .cold-start-splash__hole--dark {
+  display: block;
 }
 
 .cold-start-splash__backdrop.is-iris-active .cold-start-splash__veil,
@@ -730,28 +754,28 @@
 }
 
 @keyframes cold-start-iris-left {
-  from { transform: translate3d(0.5px, 0, 0); }
+  from { transform: translate3d(calc(0.5px - var(--iris-r0, 24px)), 0, 0); }
   to { transform: translate3d(calc(0.5px - var(--iris-end, 600px)), 0, 0); }
 }
 
 @keyframes cold-start-iris-right {
-  from { transform: translate3d(-0.5px, 0, 0); }
+  from { transform: translate3d(calc(var(--iris-r0, 24px) - 0.5px), 0, 0); }
   to { transform: translate3d(calc(var(--iris-end, 600px) - 0.5px), 0, 0); }
 }
 
 @keyframes cold-start-iris-top {
-  from { transform: translate3d(0, 0.5px, 0); }
+  from { transform: translate3d(0, calc(0.5px - var(--iris-r0, 24px)), 0); }
   to { transform: translate3d(0, calc(0.5px - var(--iris-end, 600px)), 0); }
 }
 
 @keyframes cold-start-iris-bottom {
-  from { transform: translate3d(0, -0.5px, 0); }
+  from { transform: translate3d(0, calc(var(--iris-r0, 24px) - 0.5px), 0); }
   to { transform: translate3d(0, calc(var(--iris-end, 600px) - 0.5px), 0); }
 }
 
 @keyframes cold-start-iris-hole {
-  from { transform: scale(0.002) translateZ(0); }
-  to { transform: scale(2) translateZ(0); }
+  from { transform: scale(0.04) translateZ(0); }
+  to { transform: scale(1) translateZ(0); }
 }
 
 @keyframes cold-start-buddy-exit {
