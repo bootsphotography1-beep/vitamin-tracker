@@ -24,6 +24,7 @@ export const SETTINGS_COPY = {
   deniedBody: "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.",
   openSettings: "Open Settings",
   howOften: "How often",
+  glp1Daily: "Up to 1 a day while GLP-1 mode is on.",
   when: "When",
   sendAround: "Send around",
   quietHours: "Quiet hours",
@@ -134,29 +135,40 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
 
       <div className={`nn-group${dim}`} aria-disabled={!effectiveEnabled || undefined}>
         <p className="nn-label" id={`${sendId}-often`}>{SETTINGS_COPY.howOften}</p>
-        <div className="nn-card" role="radiogroup" aria-labelledby={`${sendId}-often`}>
-          {FREQUENCY_OPTIONS.map((option) => {
-            const checked = settings.frequency === option.value && !nudges.backedOff
-              || (nudges.backedOff && option.value === "weekly");
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                className="nn-row"
-                data-testid={`nudge-frequency-${option.value}`}
-                onClick={() => updateSettings({ frequency: option.value })}
-              >
-                <span className="nn-row-text">
-                  <span className="nn-row-title">{option.title}</span>
-                  <span className="nn-row-sub">{option.sub}</span>
-                </span>
-                <span className="nn-radio-dot" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
+        {nudges.glp1On ? (
+          <div className="nn-card">
+            <div className="nn-row" data-testid="nudge-glp1-daily">
+              <span className="nn-row-text">
+                <span className="nn-row-title">Daily</span>
+                <span className="nn-row-sub">{SETTINGS_COPY.glp1Daily}</span>
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="nn-card" role="radiogroup" aria-labelledby={`${sendId}-often`}>
+            {FREQUENCY_OPTIONS.map((option) => {
+              const checked = settings.frequency === option.value && !nudges.backedOff
+                || (nudges.backedOff && option.value === "weekly");
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  className="nn-row"
+                  data-testid={`nudge-frequency-${option.value}`}
+                  onClick={() => updateSettings({ frequency: option.value })}
+                >
+                  <span className="nn-row-text">
+                    <span className="nn-row-title">{option.title}</span>
+                    <span className="nn-row-sub">{option.sub}</span>
+                  </span>
+                  <span className="nn-radio-dot" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        )}
         {nudges.backedOff ? <p className="nn-note" data-testid="nudge-backoff">{SETTINGS_COPY.backedOff}</p> : null}
       </div>
 

@@ -87,7 +87,7 @@ function context(extra: Partial<NudgeContext> = {}): NudgeContext {
     quietHours: { quietFrom: "21:30", quietUntil: "07:00" },
     diet: { diet: "none", exclusions: [] },
     glp1MealCheckInsOn: false,
-    glp1WeeklyCheckInOn: false,
+    glp1On: false,
     otherNotifications: [],
     lastLoggedDate: "2026-12-08",
     ...extra,
@@ -386,8 +386,48 @@ describe("planNutrientNudge: frequency caps", () => {
     expect(result.request!.body).toBe("Most things looked steady. Magnesium ran a little low. Tap to see ideas.");
   });
 
-  it("weekly summary: skipped while the GLP-1 weekly check-in is on", () => {
-    expect(plan(low, { settings: { frequency: "weekly" }, context: { glp1WeeklyCheckInOn: true } }).request).toBeNull();
+  it.each(["few-weekly", "weekly"] as const)("uses daily in GLP-1 mode even with %s selected and four recent nudges", (frequency) => {
+    const h = history([
+      { date: "2026-12-03" },
+      { date: "2026-12-05" },
+      { date: "2026-12-07" },
+      { date: "2026-12-08" },
+    ]);
+    const glp1 = plan(low, { history: h, settings: { frequency, sendTime: "18:15" }, context: { glp1On: true } });
+    expect(localFire(glp1)).toBe("2026-12-09 18:15");
+    expect(glp1.note?.kind).toBe("single");
+    const standard = plan(low, { history: h, settings: { frequency, sendTime: "18:15" } });
+    expect(localFire(standard)).toBe(frequency === "few-weekly" ? "2026-12-12 18:15" : "2026-12-13 18:15");
+  });
+
+  it("allows a daily nudge on Sunday alongside the GLP-1 weekly check-in", () => {
+    const sunday = "2026-12-13";
+    const result = plan(low, {
+      now: at(sunday, "09:00"),
+      settings: { frequency: "weekly" },
+      context: { glp1On: true, otherNotifications: [{ kind: "weekly", fireAt: at(sunday, "17:30") }] },
+    });
+    expect(localFire(result)).toBe("2026-12-13 17:30");
+    expect(result.note?.kind).toBe("single");
+  });
+
+  it("counts a due nudge toward the daily cap even when the foreground suppresses its banner", () => {
+    const planned = history([{ date: WEDNESDAY, fireAt: at(WEDNESDAY, "08:00") }]).sent[0];
+    const h = reconcileNudgeHistory(history([], { planned }), MORNING);
+    expect(h.sent).toEqual([planned]);
+    expect(localFire(plan(low, { history: h, context: { glp1On: true } }))).toBe("2026-12-10 17:30");
+  });
+
+  it("keeps quiet hours in GLP-1 mode", () => {
+    expect(plan(low, {
+      context: { glp1On: true, quietHours: { quietFrom: "17:00", quietUntil: "07:00" } },
+    }).request).toBeNull();
+  });
+
+  it("keeps the daily GLP-1 cadence even when the usual cadence has backed off", () => {
+    const h = history([], { backedOffAt: MORNING - DAY });
+    expect(localFire(plan(low, { history: h, context: { glp1On: true } }))).toBe("2026-12-09 17:30");
+    expect(localFire(plan(low, { history: h }))).toBe("2026-12-13 17:30");
   });
 
   it("log nudges count toward the cap", () => {

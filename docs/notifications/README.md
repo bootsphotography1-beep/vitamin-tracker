@@ -16,6 +16,8 @@ Local notifications that name a nutrient that has been low for a few days, with 
 
 All 15 nutrients start selected. The on-device migration selects zinc, vitamin A, vitamin E, vitamin K and choline for existing users and preserves the selection of the other ten.
 
+GLP-1 mode uses the daily cadence at the chosen send time. The weekly check-in can occur on the same day. The one-per-day cap, quiet hours, nutrient rest and other eligibility checks still apply. If Mike is open at send time, iOS suppresses the banner and the due nudge still counts toward the cap. Weekly back-off and the chosen frequency apply outside GLP-1 mode.
+
 Quiet hours are one setting for every Mike notification. They are the reminder schedule's `quietFrom`/`quietUntil`. Before a schedule exists they are kept in `bloom:reminders:v1` as `quietHours`, with a default of 9:30 PM to 7:00 AM.
 
 ### When the explainer shows

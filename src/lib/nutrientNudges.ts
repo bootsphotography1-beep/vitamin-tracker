@@ -460,8 +460,8 @@ export interface NudgeContext {
   diet: DietInput;
   /** GLP-1 meal check-ins are on (they already prompt logging). */
   glp1MealCheckInsOn: boolean;
-  /** The GLP-1 weekly check-in is on (it carries the weekly summary). */
-  glp1WeeklyCheckInOn: boolean;
+  /** GLP-1 mode uses the daily cadence. This flag stays on the device. */
+  glp1On: boolean;
   /** Other Mike notifications already due. */
   otherNotifications: readonly OtherMikeNotification[];
   /** Local date of the most recent diary entry, if any. */
@@ -511,7 +511,12 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / DAY_MS);
 }
 
-function effectiveFrequency(settings: NutrientNudgeSettings, history: NutrientNudgeHistory): NudgeFrequency {
+function effectiveFrequency(
+  settings: NutrientNudgeSettings,
+  history: NutrientNudgeHistory,
+  glp1On: boolean,
+): NudgeFrequency {
+  if (glp1On) return "daily";
   return history.backedOffAt != null ? "weekly" : settings.frequency;
 }
 
@@ -585,7 +590,7 @@ export function planNutrientNudge(
   if (!isValidSendTime(settings.sendTime)) return none("no-slot");
 
   const todayDate = localDateInZone(nowMs, context.timeZone);
-  const frequency = effectiveFrequency(settings, history);
+  const frequency = effectiveFrequency(settings, history, context.glp1On);
   const sent = history.sent;
   const active = lows.activeLowNutrients.filter((item) => picked.has(item.nutrientId));
   const enough = lows.enoughLoggedDays;
@@ -600,7 +605,6 @@ export function planNutrientNudge(
     // A send time inside quiet hours (for example after a time-zone change) skips the day; it never moves.
     if (isClockInQuietHours(localTimeInZone(fireAt, context.timeZone), context.quietHours)) continue;
     if (frequency === "weekly" && weekdayOfKey(date) !== SUNDAY) continue;
-    if (frequency === "weekly" && context.glp1WeeklyCheckInOn) continue;
     if (!capsAllow(date, frequency, sent)) continue;
     // Already looked at Gaps, Charts or a nutrient detail today.
     if (date === todayDate && history.lastInsightViewDate === todayDate) continue;

@@ -55,6 +55,7 @@ export interface NutrientNudgeContextValue {
   effectiveEnabled: boolean;
   /** iOS notification access as nudges see it. */
   access: NudgeAccess;
+  glp1On: boolean;
   /** 3 unopened nudges dropped the cadence to weekly. */
   backedOff: boolean;
   quietHours: { quietFrom: string; quietUntil: string };
@@ -179,19 +180,21 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
 
   const quietHours = reminders?.quietHours ?? { quietFrom: "21:30", quietUntil: "07:00" };
   const pendingCheckIns = reminders?.pendingCheckIns;
+  const glp1On = tailorsReminders(glp1);
+  const glp1MealCheckInsOn = glp1On && reminderCadence(glp1) === "meal-check-ins";
   const nudgeContext = useMemo(
     () => ({
       timeZone,
       quietHours,
       diet: { diet: appState.preferences.diet, exclusions: appState.preferences.exclusions },
-      glp1MealCheckInsOn: tailorsReminders(glp1) && reminderCadence(glp1) === "meal-check-ins",
-      glp1WeeklyCheckInOn: reminderCadence(glp1) === "weekly-check-in",
+      glp1MealCheckInsOn,
+      glp1On,
       otherNotifications: pendingCheckIns ?? [],
       lastLoggedDate,
     }),
     // quietHours is a fresh object per render without a provider; compare its fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [timeZone, quietHours.quietFrom, quietHours.quietUntil, appState.preferences, glp1, pendingCheckIns, lastLoggedDate],
+    [timeZone, quietHours.quietFrom, quietHours.quietUntil, appState.preferences, glp1On, glp1MealCheckInsOn, pendingCheckIns, lastLoggedDate],
   );
 
   const access = native ? accessOf(reminders?.nativeNotificationAccess) : "unsupported";
@@ -323,7 +326,8 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     updateSettings,
     effectiveEnabled,
     access,
-    backedOff: store.history.backedOffAt != null,
+    glp1On,
+    backedOff: !glp1On && store.history.backedOffAt != null,
     quietHours,
     setQuietHours,
     turnOn,
@@ -340,7 +344,7 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     closeExplainer,
     noteInsightView,
   }), [
-    store.settings, updateSettings, effectiveEnabled, access, store.history.backedOffAt, quietHours, setQuietHours,
+    store.settings, updateSettings, effectiveEnabled, access, glp1On, store.history.backedOffAt, quietHours, setQuietHours,
     turnOn, turnOff, openSystemSettings, evaluation, plan, gaps, openGaps, closeGaps, explainerOpen,
     offerExplainer, openExplainer, closeExplainer, noteInsightView,
   ]);

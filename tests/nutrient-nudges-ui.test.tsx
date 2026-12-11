@@ -41,6 +41,7 @@ const { NudgeHost } = await import("../src/components/nudges/NudgeHost");
 const { GAPS_COPY, nudgeSectionLabel } = await import("../src/components/nudges/GapsSheet");
 const { EXPLAINER_COPY } = await import("../src/components/nudges/NudgeExplainerSheet");
 const { NUDGE_STORAGE_KEY } = await import("../src/lib/nutrientNudges");
+const { setGlp1Profile } = await import("../src/state/buddyStore");
 const { STORAGE_KEY } = await import("../src/lib/storage");
 const { addDays, todayKey } = await import("../src/lib/dates");
 const { deviceTimeZone, resolveLocalTime } = await import("../src/lib/localTime");
@@ -106,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => mounted?.root.unmount());
   mounted = undefined;
+  setGlp1Profile({ onGlp1: null, frequency: null });
   window.localStorage.clear();
   document.body.innerHTML = "";
 });
@@ -135,6 +137,18 @@ describe("Notifications settings (07)", () => {
     // Without age and sex, the iron, calcium and potassium note shows.
     expect(text).toContain(SETTINGS_COPY.ageSexFoot);
     expect(host.querySelector('[data-testid="nudge-denied"]')).toBeNull();
+  });
+
+  it("shows the daily cadence in GLP-1 mode and restores the chosen cadence when it is off", async () => {
+    native.status = "authorized";
+    setGlp1Profile({ onGlp1: true, frequency: "weekly" });
+    window.localStorage.setItem(NUDGE_STORAGE_KEY, JSON.stringify({ version: 2, settings: { enabled: true, frequency: "weekly" } }));
+    const host = mount(withProviders(createElement(NotificationSettings, { onBack: () => undefined })));
+    await settle();
+    expect(host.querySelector('[data-testid="nudge-glp1-daily"]')?.textContent).toContain(SETTINGS_COPY.glp1Daily);
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    act(() => setGlp1Profile({ onGlp1: false, frequency: null }));
+    expect(host.querySelector('[data-testid="nudge-frequency-weekly"]')?.getAttribute("aria-checked")).toBe("true");
   });
 
   it("switching on when iOS already allows notifications skips the explainer and the prompt", async () => {
@@ -305,7 +319,7 @@ describe("copy rules", () => {
       EXPLAINER_COPY.turnOn, EXPLAINER_COPY.notNow, EXPLAINER_COPY.footnote];
     for (const line of all) {
       expect(line).not.toMatch(/deficien/i);
-      expect(line).not.toMatch(/\b[A-Z]{3,}\b/);
+      expect(line.replaceAll("GLP-1", "")).not.toMatch(/\b[A-Z]{3,}\b/);
       expect(line).not.toMatch(/\b\d+\s?(mg|mcg|iu)\b/i);
     }
   });
