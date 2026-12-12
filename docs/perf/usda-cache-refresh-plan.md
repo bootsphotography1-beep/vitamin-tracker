@@ -21,7 +21,7 @@ Data involved: public USDA FoodData Central product data keyed by barcode. No us
 
 1. **Check the release.** Read the FoodData Central download page for the Branded Foods JSON release date and compare with `meta.json` of the last load (`release`). If equal, stop.
 2. **Download and build locally.** About 196 MB zipped, 3.2 GB unzipped. `build` streams it in about 25 seconds and writes `rows.ndjson` (one row per GTIN-14, sorted). Disk needed: about 3.5 GB in a scratch folder outside the repo. Nothing is sent anywhere.
-3. **Load in place with a skip-unchanged test.** Use the same batched upsert as the first load, with this `WHERE` on the conflict update. (The loader's first-load `WHERE` is `c.not_found or c.fetched_at < excluded.fetched_at`; a `--refresh` option with the clause below is to be added to `usda_bulk_import.py` before the first refresh.)
+3. **Load in place with a skip-unchanged test.** Use the same batched upsert as the first load, with this `WHERE` on the conflict update. The loader now has this as `load --refresh` (checkpoint file `checkpoint-refresh.json`, `VACUUM` every 50 batches, hard stop at 440 MB, `--dry-run` for a plan with no remote call). It was tested against a throwaway local Postgres, not against the hosted project. It has not been run on the hosted project.
 
    ```sql
    on conflict (gtin) do update
@@ -29,12 +29,13 @@ Data involved: public USDA FoodData Central product data keyed by barcode. No us
          fetched_at = excluded.fetched_at, expires_at = excluded.expires_at
      where c.not_found
         or (c.foods is distinct from excluded.foods and c.fetched_at < excluded.fetched_at)
-        or c.expires_at < now() + interval '7 days'
    ```
+``
 
    - `c.foods is distinct from excluded.foods` is a plain jsonb comparison. It is the "content hash": an unchanged product is skipped, so it writes nothing and leaves no dead row. No new column or migration is needed. (A stored hash column would save CPU but needs a migration, so it is not proposed.)
    - `c.fetched_at < excluded.fetched_at` keeps a live row that was fetched from the USDA API after the release date (it is at least as fresh). Live rows are replaced only when they are expired (the last clause).
    - A not-found row is always replaced by a real product.
+   - There is deliberately no clause that rewrites a row only because its `expires_at` is near. An unchanged row that expires is a plain cache miss and is refetched live for that one code.
    - Rows that are new in the release are inserted; products that left the release stay until they expire. They are not deleted by the refresh.
 4. **Batch size: 1,000 rows** (about 1 MB of SQL, about 3 to 4 seconds per call through `supabase db query --linked`). Larger batches were not needed. Keep the checkpoint file, so a stopped run resumes at the next batch.
 5. **Vacuum between chunks** (below), then **verify**: row count, database size, and one smoke lookup.
@@ -48,7 +49,7 @@ An updated row leaves its old version behind as a dead tuple (about 0.9 KB) and 
 - **Check first that VACUUM can run through the sanctioned path.** Run `supabase db query --linked "vacuum public.usda_barcode_cache"` once on a small day. If the Management API wraps statements in a transaction it will refuse; then rely on autovacuum and use the stop rule below.
 - **Autovacuum:** the default triggers at 20% dead rows, which here is about 84,000 rows, too coarse. Proposed (needs a migration, not applied): `alter table public.usda_barcode_cache set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 5000);`.
 - **Index bloat:** if `pg_indexes_size` exceeds about 1.5 times its value after the first load (about 20 MB for the 13 MB primary key), run `reindex index concurrently` on the bloated index. It needs temporary space for one copy of that index only, not the table.
-- **Stop rule inside the loader:** pause and vacuum when the database passes 440 MB; stop and report when it passes 470 MB. If a release changes more than about half of the rows, do not refresh in place: report that the Free plan cannot take it and choose between shape C (no ingredients or household text, about 40% smaller rows), a smaller product set, or Pro.
+- **Stop rule inside the loader:** `--refresh` vacuums every 50 batches and again when the database passes 440 MB, then stops and reports if it is still past 440 MB. If a release changes more than about half of the rows, do not refresh in place: report that the Free plan cannot take it and choose between shape C (no ingredients or household text, about 40% smaller rows), a smaller product set, or Pro.
 
 ## Expected size, time and cost
 

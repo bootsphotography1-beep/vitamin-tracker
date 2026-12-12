@@ -7,6 +7,13 @@ using the compact row shape ("shape B"). Public USDA product data only: no user 
           checkpoint file, a database-size guard, and nothing that needs a database password
   status  print the checkpoint
 
+`load --refresh` is the in-place refresh for a new release (docs/perf/usda-cache-refresh-plan.md): the same
+batched upsert, but a row is rewritten only when its content changed (`foods IS DISTINCT FROM excluded.foods`),
+a not-found row becomes a product, and a fresher live row is kept. Unchanged rows are skipped, so nothing is
+rewritten just to move `expires_at`. It runs `VACUUM` every 50 batches, hard-stops at 440 MB, keeps its own
+checkpoint (`checkpoint-refresh.json`) and resumes from it. `--dry-run` reads only local files, prints the plan and
+the first batch statement, and makes no remote call. There is no scheduler: a person starts every run.
+
 Typical use (from the repo root, CLI logged in; no secret is read or printed by this script):
   python3 scripts/usda-bulk-import/usda_bulk_import.py build --json <dataset.json> --work <dir> --release 2026-10-29
   python3 scripts/usda-bulk-import/usda_bulk_import.py load  --work <dir> --project-ref <ref> --pilot
@@ -144,11 +151,13 @@ def sql_literal(s):
     return "'" + s.replace("'", "''") + "'"
 
 
-def batch_sql(rows, fetched_at):
+def batch_sql(rows, fetched_at, refresh=False):
     values = ",\n".join(
         f"({sql_literal(r['gtin'])},{sql_literal(r['foods'])}::jsonb,'usda-bulk',false,"
         f"{sql_literal(fetched_at)}::timestamptz,{sql_literal(r['expires_at'])}::timestamptz)"
         for r in rows)
+    where = ("c.not_found or (c.foods is distinct from excluded.foods and c.fetched_at < excluded.fetched_at)"
+             if refresh else "c.not_found or c.fetched_at < excluded.fetched_at")
     # Only replace a row that is a "not found", or older than this data. A fresher live-cached row (source
     # 'usda', fetched from the API after the dataset date) is left alone, and re-running skips every row it
     # already loaded (same fetched_at), so a re-run never rewrites the table or leaves dead rows behind.
@@ -159,7 +168,7 @@ def batch_sql(rows, fetched_at):
   on conflict (gtin) do update
     set foods = excluded.foods, source = excluded.source, not_found = false,
         fetched_at = excluded.fetched_at, expires_at = excluded.expires_at
-    where c.not_found or c.fetched_at < excluded.fetched_at
+    where {where}
   returning (xmax = 0) as inserted)
 select count(*) filter (where inserted) as inserted, count(*) filter (where not inserted) as updated,
        pg_database_size(current_database()) as db_bytes, (select count(*) from public.usda_barcode_cache) as table_rows
@@ -184,19 +193,48 @@ def run_sql(project_ref, path):
     return payload["rows"][0]
 
 
+def measure_db(project_ref, work):
+    path = os.path.join(work, "size.sql")
+    open(path, "w").write("select pg_database_size(current_database()) as db_bytes;\n")
+    return int(run_sql(project_ref, path)["db_bytes"])
+
+
+def run_vacuum(project_ref, work):
+    """Plain VACUUM (never FULL). Returns False when this path refuses it (e.g. wrapped in a transaction)."""
+    path = os.path.join(work, "vacuum.sql")
+    open(path, "w").write("vacuum public.usda_barcode_cache;\n")
+    p = subprocess.run(["supabase", "db", "query", "--linked", "-o", "json", "-f", path],
+                       capture_output=True, text=True, timeout=900)
+    return p.returncode == 0
+
+
 def cmd_load(a):
+    if a.refresh:
+        a.stop_bytes = min(a.stop_bytes, a.refresh_stop_bytes)
+
     meta = json.load(open(os.path.join(a.work, "meta.json")))
     rows = [json.loads(l) for l in open(os.path.join(a.work, "rows.ndjson"), encoding="utf-8")]
-    ck_path = os.path.join(a.work, "checkpoint.json")
+    ck_path = os.path.join(a.work, "checkpoint-refresh.json" if a.refresh else "checkpoint.json")
     ck = json.load(open(ck_path)) if os.path.exists(ck_path) else dict(next_batch=0, inserted=0, updated=0, skipped=0,
                                                                         db_bytes=None, batches=[], started=time.time())
     total_batches = (len(rows) + a.batch - 1) // a.batch
     last = min(total_batches, ck["next_batch"] + a.pilot_batches) if a.pilot else total_batches
     tmp = os.path.join(a.work, "batch.sql")
+    if a.dry_run:
+        remaining = last - ck["next_batch"]
+        print(json.dumps(dict(mode="refresh" if a.refresh else "first-load", rows=len(rows), batch_size=a.batch,
+                              batches_total=total_batches, batches_to_run=remaining,
+                              vacuum_every=a.vacuum_every if a.refresh else None,
+                              vacuums=(remaining // a.vacuum_every if a.refresh else 0),
+                              stop_bytes=a.stop_bytes, resume_from_batch=ck["next_batch"], remote_calls=0), indent=1))
+        if rows[:1]:
+            print("-- first batch statement (first 1 row shown):")
+            print(batch_sql(rows[:1], meta["fetched_at"], a.refresh))
+        return 0
     t0 = time.time()
     for b in range(ck["next_batch"], last):
         chunk = rows[b * a.batch:(b + 1) * a.batch]
-        open(tmp, "w", encoding="utf-8").write(batch_sql(chunk, meta["fetched_at"]))
+        open(tmp, "w", encoding="utf-8").write(batch_sql(chunk, meta["fetched_at"], a.refresh))
         t1 = time.time()
         res = run_sql(a.project_ref, tmp)
         ins, upd, db = int(res["inserted"]), int(res["updated"]), int(res["db_bytes"])
@@ -209,7 +247,14 @@ def cmd_load(a):
         projected = db + per_row * (len(rows) - done_rows)
         print(f"batch {b + 1}/{total_batches} ins={ins} upd={upd} {time.time() - t1:.1f}s db={db / 1e6:.1f} MB "
               f"projected_final={projected / 1e6:.1f} MB", flush=True)
-        if db > a.stop_bytes or projected > a.stop_projected_bytes:
+        if a.refresh and ((b + 1) % a.vacuum_every == 0 or db > a.stop_bytes):
+            ok = run_vacuum(a.project_ref, a.work)
+            print("vacuum " + ("ran" if ok else "was refused by this path; relying on autovacuum"), flush=True)
+            if ok:
+                db = measure_db(a.project_ref, a.work)  # the hard stop looks at the size after the vacuum
+                ck["db_bytes"] = db
+                json.dump(ck, open(ck_path, "w"))
+        if db > a.stop_bytes or (not a.refresh and projected > a.stop_projected_bytes):
             print(f"STOP: database size {db} bytes / projected {int(projected)} bytes is past the guard "
                   f"({a.stop_bytes} / {a.stop_projected_bytes}). Nothing further was written.", flush=True)
             return 3
@@ -228,6 +273,10 @@ def main():
     l.add_argument("--base-bytes", type=int, default=14382771, help="database size before any import")
     l.add_argument("--stop-bytes", type=int, default=450_000_000)
     l.add_argument("--stop-projected-bytes", type=int, default=470_000_000)
+    l.add_argument("--refresh", action="store_true", help="in-place refresh for a new release (see docstring)")
+    l.add_argument("--dry-run", action="store_true", help="plan only: local files, no remote call, no checkpoint")
+    l.add_argument("--vacuum-every", type=int, default=50)
+    l.add_argument("--refresh-stop-bytes", type=int, default=440_000_000)
     s = sub.add_parser("status"); s.add_argument("--work", required=True)
     a = ap.parse_args()
     if a.cmd == "build": return cmd_build(a)

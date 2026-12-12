@@ -256,12 +256,12 @@ describe("decideCache", () => {
 
 describe("cacheRowFor", () => {
   it("writes a found row with the 30-day TTL", () => {
-    const foods = [{ fdcId: 1, description: "Cola", foodNutrients: [], foodMeasures: [] }];
+    const foods = [{ fdcId: 1, description: "Cola", foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }], foodMeasures: [] }];
     const row = cacheRowFor(GTIN_14_FORM, foods, NOW);
     expect(FOUND_TTL_MS).toBe(30 * 24 * 60 * 60 * 1000);
     expect(row).toEqual({
       gtin: GTIN_14_FORM,
-      foods,
+      foods: [{ fdcId: 1, description: "Cola", n: { "208": 140 } }],
       not_found: false,
       fetched_at: new Date(NOW).toISOString(),
       expires_at: new Date(NOW + FOUND_TTL_MS).toISOString(),

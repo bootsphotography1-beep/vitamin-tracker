@@ -164,6 +164,18 @@ Why: the Free plan has 500 MB, and the function's own row shape (about 1.5 KB pe
 - **Expiry.** `expires_at` is 60 to 90 days after the load, spread evenly by a stable function of the GTIN, so rows never expire together and a refetch storm cannot happen. An expired row is a normal cache miss: the function asks USDA for that one code.
 - **Result.** 420,575 rows inserted, 0 updated, 4 kept as fresher live rows; table now 420,580 rows. Database 14.4 MB to 418.3 MB (table 403.8 MB, indexes 25.4 MB). Monthly refresh plan: `docs/perf/usda-cache-refresh-plan.md`.
 
+## Compact live writes (committed locally, redeploy pending Fin's OK)
+
+Live lookups used to cache every nutrient USDA returns (84 for Cheerios, about 5 KB as JSON, 1,451 bytes stored). The code now writes the same compact row shape as the bulk import: only the 36 nutrients the app maps, in `n`, with ingredients and household serving text kept (about 850 bytes for Cheerios, about 650 on average). The caller's answer for that request is unchanged; a later read of the compact row gives the same app result. Legacy full rows still read fine. `foodMeasures` are not kept in the cache (the bulk import has none either).
+
+**Not deployed.** The live function (v3) still writes full rows. To ship it:
+
+```
+supabase functions deploy usda-barcode --project-ref lunogrxfxqgvblyarchc
+```
+
+Then smoke test: `SMOKE_ROUNDS=3 node scripts/smoke-usda-edge.mjs --app-path` (known code, unknown code, app path), plus a code that is not cached yet (for example `SMOKE_KNOWN_UPC=<a real UPC not in the table>`), then read back with `select pg_column_size(foods), foods->0 ? 'n' as compact from public.usda_barcode_cache where gtin = '<that gtin 14>'` (expect `compact = true`).
+
 ## Operating notes
 
 - **Purge old rows.** Expired rows are ignored on read, but they stay in the table. Purge rows that expired more than a week ago:

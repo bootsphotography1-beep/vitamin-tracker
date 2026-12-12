@@ -6,6 +6,7 @@ import {
   FOUND_TTL_MS,
   cacheRowFor,
   decideCache,
+  compactItem as compactCacheItem,
   exactMatches,
   hasUsableNutrients,
   readCachedItem,
@@ -282,5 +283,115 @@ describe("the app maps a compact item to the same Food as the legacy item", () =
   it("a compact item with no nutrients maps to nothing (never an empty food)", () => {
     expect(mapFdcSearchItem({ ...compactItem, n: {} } as never)).toBeNull();
     expect(mapFdcSearchItem({ ...compactItem, n: { "301": 100 } } as never)).toBeNull();
+  });
+});
+
+/* ---- live lookups write the compact shape ---- */
+
+// A live USDA answer: more nutrients than the app maps (84 for Cheerios), a kJ row, a vitamin D in IU row.
+const liveItem = {
+  fdcId: 2517161,
+  description: "Cheerios Cereal",
+  dataType: "Branded",
+  brandName: "Cheerios",
+  brandOwner: "General Mills",
+  gtinUpc: "016000275287",
+  ingredients: "WHOLE GRAIN OATS, CORN STARCH",
+  householdServingFullText: "3/4 cup",
+  servingSize: 28,
+  servingSizeUnit: "g",
+  foodNutrients: [
+    { nutrientNumber: "208", value: 359, unitName: "KCAL" },
+    { nutrientNumber: "268", value: 1502, unitName: "kJ" },
+    { nutrientNumber: "203", value: 12.8, unitName: "G" },
+    { nutrientNumber: "204", value: 6.41, unitName: "G" },
+    { nutrientNumber: "205", value: 74.4, unitName: "G" },
+    { nutrientNumber: "301", value: 333, unitName: "MG" },
+    { nutrientNumber: "324", value: 80, unitName: "IU" },
+    { nutrientNumber: "328", value: 120, unitName: "IU" },
+    { nutrientNumber: "269", value: 4, unitName: "G" },
+    { nutrientNumber: "2000", value: 4, unitName: "G" },
+  ],
+  foodMeasures: [],
+};
+
+function liveCore(cached: CacheRow | null = null) {
+  const store = new Map<string, CacheRow>();
+  if (cached) store.set(cached.gtin, cached);
+  const scheduled: Promise<unknown>[] = [];
+  const deps: Deps = {
+    searchUsda: async () => ({ kind: "ok", payload: { foods: [liveItem] } }),
+    cache: { get: async (g) => store.get(g) ?? null, put: async (r) => void store.set(r.gtin, r) },
+    now: () => NOW,
+    schedule: (w) => void scheduled.push(w),
+  };
+  return { deps, store, scheduled };
+}
+
+describe("live lookups write compact rows", () => {
+  it("writes the live item as shape B: mapped nutrients only, ingredients and household text kept", async () => {
+    const t = liveCore();
+    const result = await resolveBarcode(t.deps, "016000275287");
+    await Promise.all(t.scheduled);
+    expect(result.status).toBe("match");
+    const written = t.store.get("00016000275287")!;
+    const item = (written.foods as Array<Record<string, unknown>>)[0];
+    expect(item.foodNutrients).toBeUndefined();
+    expect(item.foodMeasures).toBeUndefined();
+    expect(item.ingredients).toBe(liveItem.ingredients);
+    expect(item.householdServingFullText).toBe("3/4 cup");
+    // 268 (kJ), 324, 269 and 2000 are not mapped by the app and are not stored; vitamin D IU became mcg.
+    expect(item.n).toEqual({ "208": 359, "203": 12.8, "204": 6.41, "205": 74.4, "301": 333, "328": 3 });
+  });
+
+  it("the compact write reads back (readCachedItem) into the same app result as the uncompacted item", () => {
+    const row = cacheRowFor("00016000275287", [liveItem as never], NOW);
+    const back = readCachedItem((row.foods as unknown[])[0])!;
+    const viaCompact = mapFdcSearchItem(back as never);
+    const direct = mapFdcSearchItem(liveItem as never);
+    expect(viaCompact).not.toBeNull();
+    expect(viaCompact!.per100g).toEqual(direct!.per100g);
+    expect(viaCompact!.name).toBe(direct!.name);
+    expect(viaCompact!.servings).toEqual(direct!.servings);
+    expect(viaCompact!.ingredients).toBe(direct!.ingredients);
+    expect(viaCompact!.tags).toEqual(direct!.tags);
+  });
+
+  it("the caller's answer for a live lookup still carries the item's nutrients", async () => {
+    const t = liveCore();
+    const result = await resolveBarcode(t.deps, "016000275287");
+    expect(result.status === "match" && result.source === "usda").toBe(true);
+    if (result.status === "match") expect(result.foods[0].foodNutrients.length).toBe(liveItem.foodNutrients.length);
+  });
+
+  it("a second scan is a cache hit on the compact row with the same app result", async () => {
+    const t = liveCore();
+    const first = await resolveBarcode(t.deps, "016000275287");
+    await Promise.all(t.scheduled);
+    const second = await resolveBarcode(t.deps, "016000275287");
+    expect(second.status === "match" && second.source === "cache").toBe(true);
+    if (first.status === "match" && second.status === "match") {
+      expect(mapFdcSearchItem(second.foods[0] as never)!.per100g).toEqual(mapFdcSearchItem(first.foods[0] as never)!.per100g);
+    }
+  });
+
+  it("never writes a row without usable nutrients", () => {
+    expect(compactCacheItem({ ...liveItem, foodNutrients: [{ nutrientNumber: "301", value: 5 }] } as never)).toBeNull();
+    expect(compactCacheItem({ ...liveItem, foodNutrients: [{ nutrientNumber: "208", value: 900, unitName: "kJ" }] } as never)).toBeNull();
+    expect(() => cacheRowFor("00016000275287", [{ ...liveItem, foodNutrients: [] } as never], NOW)).toThrow();
+  });
+
+  it("legacy full rows (all nutrients, array shape) are still read", async () => {
+    const legacy = row([{ ...liveItem }], { gtin: "00016000275287" });
+    const t = liveCore(legacy);
+    const result = await resolveBarcode(t.deps, "016000275287");
+    expect(result.status === "match" && result.source === "cache").toBe(true);
+    if (result.status === "match") expect(result.foods[0].foodNutrients.length).toBe(liveItem.foodNutrients.length);
+  });
+
+  it("a compact row is much smaller than the full one", () => {
+    const full = JSON.stringify([liveItem]).length;
+    const compact = JSON.stringify(cacheRowFor("00016000275287", [liveItem as never], NOW).foods).length;
+    expect(compact).toBeLessThan(full);
   });
 });

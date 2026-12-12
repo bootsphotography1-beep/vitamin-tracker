@@ -251,13 +251,44 @@ export function decideCache(row: CacheRow | null | undefined, nowMs: number): Ca
   return { kind: "hit", foods };
 }
 
-/** The row to write after a clean answer from USDA. Only called for 2xx answers; failures are never cached. */
+/** The 36 USDA nutrient numbers the app maps (FDC_NUTRIENT_NUMBER_MAP in src/lib/onlineFoodSearch.ts). Only these
+ *  are written to the cache: the rest (an API answer can carry 80+) is never read by the app. */
+const MAPPED_NUMBERS: ReadonlySet<string> = new Set([
+  "208", "957", "958", "203", "204", "205", "291", "320", "401", "328", "323", "430", "404", "405", "406", "415",
+  "435", "418", "410", "416", "301", "305", "304", "303", "309", "306", "307", "312", "315", "317", "314", "313",
+  "302", "316", "310", "421",
+]);
+
+/**
+ * Shape B: the compact item the bulk import also writes (`n`: USDA number -> value, ingredients and household
+ * serving text kept). Applies what the app's mapper would apply, so the app result is the same: a kJ energy row
+ * is dropped, vitamin D in IU becomes mcg, and the last value for a repeated number wins. Null when the item has
+ * no nutrient the app can show. `foodMeasures` are not kept (the bulk import has none either).
+ */
+export function compactItem(item: SlimFdcItem): Record<string, unknown> | null {
+  const n: Record<string, number> = {};
+  for (const nut of item.foodNutrients) {
+    if (!MAPPED_NUMBERS.has(nut.nutrientNumber) || !Number.isFinite(nut.value) || nut.value < 0) continue;
+    const unit = (nut.unitName ?? "").toUpperCase();
+    if (ENERGY_NUMBERS.has(nut.nutrientNumber) && unit === "KJ") continue;
+    n[nut.nutrientNumber] = nut.nutrientNumber === "328" && unit === "IU" ? nut.value / 40 : nut.value;
+  }
+  if (!Object.keys(n).some((k) => MACRO_NUMBERS.has(k))) return null;
+  const { foodNutrients: _drop, foodMeasures: _drop2, ...rest } = item;
+  return { ...rest, n };
+}
+
+/** The row to write after a clean answer from USDA. Only called for 2xx answers; failures are never cached.
+ *  Found rows are written compact. Throws when `foods` is not empty but nothing in it is usable, so a row
+ *  without usable nutrients can never be written. */
 export function cacheRowFor(gtin14: string, foods: SlimFdcItem[], nowMs: number): CacheRow {
   const notFound = foods.length === 0;
+  const compact = foods.map(compactItem).filter((f): f is Record<string, unknown> => f !== null);
+  if (!notFound && compact.length === 0) throw new RangeError("no item with usable nutrients to cache");
   const ttl = notFound ? NOT_FOUND_TTL_MS : FOUND_TTL_MS;
   return {
     gtin: gtin14,
-    foods: notFound ? null : foods,
+    foods: notFound ? null : compact,
     not_found: notFound,
     fetched_at: new Date(nowMs).toISOString(),
     expires_at: new Date(nowMs + ttl).toISOString(),
