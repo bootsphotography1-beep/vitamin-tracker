@@ -36,7 +36,7 @@ Checked against the built `dist/` output and the source (no runtime browser chec
 | `img-src` | `'self' data: blob: https:` | Recipe thumbnails come from remote `https:` URLs returned by the recipe service (TheMealDB or the AI endpoint). `data:` comes from canvas JPEG exports, and `blob:` from photo previews. |
 | `font-src` | `'self'` | Fonts are bundled from `@fontsource`. There is no Google Fonts request. |
 | `media-src` | `'self' blob:` | Sound effects are local `mp3` files. |
-| `connect-src` | `'self'`, `https://*.supabase.co`, USDA FoodData Central `api.nal.usda.gov`, Open Food Facts `search.openfoodfacts.org` and `world.openfoodfacts.org`, TheMealDB `www.themealdb.com`, PostHog `*.i.posthog.com` | Every `fetch` in `src/` that is not same-origin. Supabase Auth, data and the `mike-chat` function use `*.supabase.co`. Sync is the 8 s poll, so no `wss://` socket is allowed (Realtime is off). |
+| `connect-src` | `'self'`, `https://*.supabase.co` (Auth, data, and the `mike-chat`, `usda-barcode` and `delete-account` functions), Open Food Facts `search.openfoodfacts.org` and `world.openfoodfacts.org`, TheMealDB `www.themealdb.com`, PostHog `*.i.posthog.com` | Every `fetch` in `src/` that is not same-origin. Supabase Auth, data and the `mike-chat` function use `*.supabase.co`. Sync is the 8 s poll, so no `wss://` socket is allowed (Realtime is off). |
 | `frame-ancestors` / `X-Frame-Options` | `'none'` / `DENY` | Clickjacking protection. Both are set for older clients. |
 | `object-src`, `base-uri`, `form-action` | `'none'`, `'self'`, `'self'` | Minimal surface. |
 
@@ -46,7 +46,7 @@ Checked against the built `dist/` output and the source (no runtime browser chec
 - `*.supabase.co` allows any Supabase project. Pin it to the project host (for example `https://<project-ref>.supabase.co`) once the production project is fixed.
 - If you set `VITE_RECIPE_AI_URL`, `VITE_BARCODE_LOOKUP_URL` or `VITE_BARCODE_VERIFIED_URL` to a host outside the list above, add that host to `connect-src`. Otherwise the browser blocks it.
 - If PostHog's toolbar, recorder or surveys are enabled, their scripts load from PostHog asset hosts. Add those to `script-src` and `connect-src` before enabling them. The current `posthog-js` init does not load them.
-- `VITE_USDA_FDC_API_KEY` is read in the browser (`src/lib/onlineFoodSearch.ts`), so any value is public in the bundle. Treat it as a public key, or move the USDA call behind a server route. This is an existing issue, not a hosting one.
+- USDA FoodData Central is reached through the `usda-barcode` Supabase Edge Function, which holds the API key as a function secret (`USDA_FDC_API_KEY`). The app no longer reads `VITE_USDA_FDC_API_KEY` and nothing USDA-related ships in the bundle. See `docs/perf/usda-edge-proxy.md`.
 - Not set here: `Permissions-Policy` (camera and microphone are used for barcode and voice input). The browser default allows same-origin use.
 
 ## Owner actions (not done by a worker)

@@ -167,10 +167,12 @@ async function mockNetwork(page: Page, scenario: Scenario) {
   );
 
   await page.route(
-    (url) => url.hostname === "api.nal.usda.gov",
+    // USDA is answered by the project's usda-barcode Edge Function (no USDA key in the app).
+    (url) => url.pathname.endsWith("/functions/v1/usda-barcode"),
     (route) => {
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
-      return json(route, 200, { foods: usdaFoods });
+      if (usdaFoods.length === 0) return json(route, 200, { status: "not-found", source: "usda" });
+      return json(route, 200, { status: "match", source: "usda", foods: usdaFoods });
     },
   );
 

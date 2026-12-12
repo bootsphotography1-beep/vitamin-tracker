@@ -16,7 +16,7 @@ import { scanMark } from "./scanPerf";
  * (`blank !== 0`: missing values stay absent/undefined, explicit 0 stays 0).
  */
 
-const FDC_SEARCH_URL = "https://api.nal.usda.gov/fdc/v1/foods/search";
+const USDA_EDGE_FUNCTION = "usda-barcode";
 const OFF_SAL_SEARCH_URL = "https://search.openfoodfacts.org/search";
 const OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
 const OFF_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
@@ -232,13 +232,37 @@ export interface OnlineFoodSearchOutcome {
 
 const memoryCache = new Map<string, OnlineFoodSearchOutcome>();
 
-function configuredFdcApiKey(): string {
+function readPublicEnv(key: string): string | undefined {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const fromVite = env?.VITE_USDA_FDC_API_KEY?.trim();
-  if (fromVite) return fromVite;
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  const fromProc = proc?.env?.VITE_USDA_FDC_API_KEY?.trim();
-  return fromProc || "DEMO_KEY";
+  let value = env?.[key];
+  if (!value) {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    value = proc?.env?.[key];
+  }
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * Where USDA FoodData Central barcode answers come from: the project's `usda-barcode` Edge Function.
+ * The USDA API key lives only there (function secret `USDA_FDC_API_KEY`); the app sends the project's
+ * public (publishable) key, exactly as it does for the verified-foods table. `null` when Supabase is
+ * not configured, in which case the USDA source reports "unavailable" instead of guessing.
+ */
+function usdaEdgeConfig(): { url: string; headers: Record<string, string> } | null {
+  const base = readPublicEnv("VITE_SUPABASE_URL");
+  // Optional explicit URL (for `supabase functions serve` or a staging project).
+  const explicit = readPublicEnv("VITE_USDA_BARCODE_URL");
+  const key = readPublicEnv("VITE_SUPABASE_ANON_KEY") ?? readPublicEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if ((!base && !explicit) || !key) return null;
+  return {
+    url: explicit ?? `${base!.replace(/\/+$/, "")}/functions/v1/${USDA_EDGE_FUNCTION}`,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+    },
+  };
 }
 
 function normalizeQueryKey(query: string): string {
@@ -528,34 +552,6 @@ interface OffSalHit {
   nutriments?: Record<string, unknown>;
 }
 
-async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
-  const apiKey = configuredFdcApiKey();
-  const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
-    `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: {
-        query,
-        dataType: ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"],
-        pageSize: 25,
-        requireAllWords: query.trim().includes(" "),
-      },
-      signal,
-      timeoutMs: 5000,
-    },
-  );
-  const mapped: Food[] = [];
-  const seen = new Set<string>();
-  for (const item of payload.foods ?? []) {
-    const food = mapFdcSearchItem(item);
-    if (!food || seen.has(food.id)) continue;
-    seen.add(food.id);
-    mapped.push(food);
-  }
-  return mapped;
-}
-
 function normalizeSalBrand(brands?: string | string[]): string | undefined {
   if (typeof brands === "string") return brands;
   if (!Array.isArray(brands) || brands.length === 0) return undefined;
@@ -737,21 +733,13 @@ export async function searchOnlineFoods(
   const sources: Array<"usda" | "openfoodfacts"> = [];
   let anySucceeded = false;
 
-  const [usdaResult, offResult] = await Promise.allSettled([
-    queryUsdaFdc(key, options?.signal),
-    queryOpenFoodFacts(key, options?.signal),
-  ]);
+  // The USDA name search is no longer made from the app: its API key moved server side
+  // (Edge Function `usda-barcode`, barcode lookups only), and the app must not hold a key or use the
+  // shared DEMO_KEY. Open Food Facts answers the name search on its own.
+  const [offResult] = await Promise.allSettled([queryOpenFoodFacts(key, options?.signal)]);
 
   if (options?.signal?.aborted) {
     throw new DOMException("Aborted", "AbortError");
-  }
-
-  if (usdaResult.status === "fulfilled") {
-    anySucceeded = true;
-    if (usdaResult.value.length > 0) {
-      sources.push("usda");
-      foods.push(...usdaResult.value);
-    }
   }
 
   if (offResult.status === "fulfilled") {
@@ -928,44 +916,47 @@ async function lookupBarcodeInOpenFoodFacts(
   return { ok: true, foods };
 }
 
+interface UsdaEdgeResponse {
+  status?: string;
+  source?: string;
+  foods?: FdcSearchFood[];
+}
+
+/**
+ * USDA FoodData Central branded lookup through the `usda-barcode` Edge Function. The function tries
+ * every spelling of the code (12, 13 and 14 digit), reads and fills the shared cache, and answers
+ * with the FoodData Central items the app already maps. Anything but a clean match or not-found
+ * (429, 5xx, timeout, 401) throws, which the caller reports as "unavailable", never as "not found".
+ */
 async function lookupBarcodeInUsdaFdc(
   scan: ProductBarcode,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; foods: Food[] }> {
-  const apiKey = configuredFdcApiKey();
-  const terms = barcodeSearchTerms(scan);
+  const edge = usdaEdgeConfig();
+  if (!edge) return { ok: false, foods: [] };
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
+  const payload = await requestJson<UsdaEdgeResponse>(edge.url, {
+    method: "POST",
+    headers: edge.headers,
+    body: { code: scan.searchTerm },
+    signal,
+    timeoutMs: BARCODE_REQUEST_TIMEOUT_MS,
+  });
+  if (payload?.status === "not-found") return { ok: true, foods: [] };
+  if (payload?.status !== "match" || !Array.isArray(payload.foods)) throw new Error("Unexpected USDA proxy payload");
+
+  const found: Food[] = [];
   const seen = new Set<string>();
-
-  const attempt = async (term: string): Promise<Food[]> => {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
-      `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: {
-          query: term,
-          dataType: ["Branded"],
-          pageSize: 15,
-        },
-        signal,
-        timeoutMs: BARCODE_REQUEST_TIMEOUT_MS,
-      },
-    );
-    const found: Food[] = [];
-    for (const item of payload.foods ?? []) {
-      const mapped = mapFdcSearchItem(item);
-      if (!mapped || seen.has(mapped.id)) continue;
-      // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
-      if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
-      seen.add(mapped.id);
-      found.push(mapped);
-    }
-    return found;
-  };
-
-  const foods = await firstTermHit(terms, attempt);
-  return { ok: true, foods };
+  for (const item of payload.foods) {
+    const mapped = mapFdcSearchItem(item);
+    if (!mapped || seen.has(mapped.id)) continue;
+    // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
+    if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
+    seen.add(mapped.id);
+    found.push(mapped);
+  }
+  return { ok: true, foods: found };
 }
 
 type SourceOutcome = { ok: true; foods: Food[] } | { ok: false };
@@ -1058,18 +1049,20 @@ export async function lookupBarcodeOnline(
 
 /**
  * Prime DNS, TCP and TLS to the hosts a barcode lookup uses. Fire-and-forget;
- * every failure is ignored. The USDA call carries no API key so it is refused
- * by the gateway before it can count against any quota, the Open Food Facts
- * one fetches a static file, and none of these requests carry a barcode or any
- * user data. `extraUrls` lets the caller add a
- * host it owns (the verified table).
+ * every failure is ignored. The USDA source is the project's `usda-barcode` Edge
+ * Function: a GET with no key is refused by the function (405) before it reads
+ * the cache or spends any USDA quota, and it wakes a cold function instance as
+ * well. The Open Food Facts one fetches a static file, and none of these requests
+ * carry a barcode or any user data. `extraUrls` lets the caller add a host it
+ * owns (the verified table).
  */
 export function warmOnlineFoodSources(extraUrls: string[] = []): void {
+  const edge = usdaEdgeConfig();
   const urls = [
     // A static file, not the product API: Open Food Facts throttles API calls
     // that arrive close together, and the real lookup must not be the one refused.
     "https://world.openfoodfacts.org/robots.txt",
-    "https://api.nal.usda.gov/fdc/v1/foods/search",
+    ...(edge ? [edge.url] : []),
     ...extraUrls,
   ];
   const nativeHttp = getNativeCapacitorHttp();

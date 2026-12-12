@@ -38,8 +38,14 @@ const offHit = (code = CODE) =>
     },
   });
 
+const USDA_PROXY_URL = "https://usda-proxy.test/functions/v1/usda-barcode";
+
+// The `usda-barcode` Edge Function's answer: FoodData Central items, exact GTIN only.
 const usdaHit = (gtin = CODE) =>
   json({
+    status: "match",
+    source: "usda",
+    gtin: gtin.padStart(14, "0"),
     foods: [{
       fdcId: 888001,
       description: "PLAIN OATS",
@@ -50,7 +56,7 @@ const usdaHit = (gtin = CODE) =>
     }],
   });
 
-const usdaEmpty = () => json({ foods: [] });
+const usdaEmpty = () => json({ status: "not-found", source: "usda", gtin: CODE.padStart(14, "0") });
 const offMissing = () => json({ status: 0 }, 404);
 
 interface Call { url: string; signal?: AbortSignal; query?: string }
@@ -60,8 +66,8 @@ function stubFetch(respond: Responder) {
   const calls: Call[] = [];
   const fetcher = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
-    const body = init?.body ? (JSON.parse(String(init.body)) as { query?: string }) : {};
-    const call: Call = { url, signal: init?.signal ?? undefined, query: body.query };
+    const body = init?.body ? (JSON.parse(String(init.body)) as { code?: string }) : {};
+    const call: Call = { url, signal: init?.signal ?? undefined, query: body.code };
     calls.push(call);
     return respond(call);
   });
@@ -77,7 +83,7 @@ function pendingUntilAborted(signal?: AbortSignal): Promise<never> {
 }
 
 const isOff = (c: Call) => c.url.includes("openfoodfacts.org");
-const isUsda = (c: Call) => c.url.includes("api.nal.usda.gov");
+const isUsda = (c: Call) => c.url === USDA_PROXY_URL;
 const isVerified = (c: Call) => c.url.includes("verified_barcode_foods");
 
 beforeEach(() => {
@@ -90,6 +96,9 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "");
+  // USDA is reached through the project's Edge Function; the key it needs is the public one.
+  vi.stubEnv("VITE_USDA_BARCODE_URL", USDA_PROXY_URL);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_test_public_key");
 });
 
 afterEach(() => {
@@ -224,39 +233,39 @@ describe("the first good provider answer is not held back by a slow one", () => 
   });
 });
 
-describe("other spellings of the code run together, not one after another", () => {
+describe("USDA is asked once; the function tries the other spellings", () => {
   const usdaQueries = (calls: Call[]) => calls.filter(isUsda).map((c) => c.query);
 
-  it("asks USDA for the remaining spellings all at once after the first comes back empty", async () => {
-    const releases: Array<() => void> = [];
-    const { calls } = stubFetch((call) => {
-      if (isOff(call)) return offMissing();
-      if (call.query === CODE) return usdaEmpty();
-      return new Promise((resolve) => { releases.push(() => resolve(usdaEmpty())); });
-    });
-    const pending = lookupBarcode(CODE);
-    // Both other spellings are requested before either has answered.
-    await vi.waitFor(() => expect(releases.length).toBe(2));
-    expect(usdaQueries(calls)).toHaveLength(3);
-    releases.forEach((release) => release());
-    expect((await pending).status).toBe("not-found");
-  });
-
-  it("takes the first USDA spelling that hits without waiting for the slower one", async () => {
-    stubFetch((call) => {
-      if (isOff(call)) return offMissing();
-      if (call.query === CODE) return usdaEmpty();
-      if (call.query === "00077034085228") return usdaHit();
-      return pendingUntilAborted(call.signal); // the 13-digit spelling never answers
-    });
-    const result = await lookupBarcode(CODE);
-    expect(result.status).toBe("match");
-  });
-
-  it("asks USDA only once when the first spelling hits", async () => {
-    const { calls } = stubFetch((call) => (isOff(call) ? offMissing() : usdaHit()));
+  it("sends one USDA request with the scanned code and the public key, never an API key", async () => {
+    const { calls, fetcher } = stubFetch((call) => (isOff(call) ? offMissing() : usdaHit()));
     await lookupBarcode(CODE);
     expect(usdaQueries(calls)).toEqual([CODE]);
+    const usdaCall = fetcher.mock.calls.find((c) => String(c[0]) === USDA_PROXY_URL)!;
+    const init = usdaCall[1] as RequestInit;
+    expect(init.method).toBe("POST");
+    const headers = init.headers as Record<string, string>;
+    expect(headers.apikey).toBe("sb_publishable_test_public_key");
+    expect(String(usdaCall[0])).not.toMatch(/api_key|nal\.usda\.gov/);
+    expect(fetcher.mock.calls.every((c) => !String(c[0]).includes("api.nal.usda.gov"))).toBe(true);
+  });
+
+  it("does not ask again for the 12/13/14 digit spellings itself when USDA has nothing", async () => {
+    const { calls } = stubFetch((call) => (isOff(call) ? offMissing() : usdaEmpty()));
+    expect((await lookupBarcode(CODE)).status).toBe("not-found");
+    expect(usdaQueries(calls)).toEqual([CODE]);
+  });
+
+  it("reports unavailable, not not-found, when the function answers 503 (USDA rate limit or outage)", async () => {
+    stubFetch((call) => (isOff(call) ? offMissing() : json({ status: "unavailable", reason: "rate_limited" }, 503)));
+    expect((await lookupBarcode(CODE)).status).toBe("unavailable");
+  });
+
+  it("reports unavailable when Supabase is not configured, and makes no USDA request", async () => {
+    vi.stubEnv("VITE_USDA_BARCODE_URL", "");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+    const { calls } = stubFetch((call) => (isOff(call) ? offMissing() : usdaEmpty()));
+    expect((await lookupBarcode(CODE)).status).toBe("unavailable");
+    expect(calls.some(isUsda)).toBe(false);
   });
 
   it("asks Open Food Facts once for a UPC/EAN code, even when it has no such product", async () => {
@@ -364,9 +373,11 @@ describe("connection warm-up", () => {
     warmBarcodeLookup();
     const urls = fetcher.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.includes("openfoodfacts.org"))).toBe(true);
-    expect(urls.some((u) => u.includes("api.nal.usda.gov"))).toBe(true);
+    // USDA is warmed through the Supabase function host (no key, no barcode), never api.nal.usda.gov.
+    expect(urls.some((u) => u === USDA_PROXY_URL)).toBe(true);
+    expect(urls.every((u) => !u.includes("api.nal.usda.gov"))).toBe(true);
     expect(urls.every((u) => !u.includes(CODE))).toBe(true);
-    expect(urls.every((u) => !/api_key/.test(u))).toBe(true); // the USDA warm-up carries no key
+    expect(urls.every((u) => !/api_key/.test(u))).toBe(true);
     // Open Food Facts is warmed with a static file, never its throttled product API.
     expect(urls.every((u) => !u.includes("/api/v2/product"))).toBe(true);
 

@@ -87,3 +87,11 @@ verify_jwt = false
 # user's JWT (signature + expiry) before the function runs; the function then
 # re-reads the user from /auth/v1/user and ignores the request body entirely.
 verify_jwt = true
+
+[functions.usda-barcode]
+# usda-barcode proxies USDA FoodData Central so the API key (function secret USDA_FDC_API_KEY) never ships
+# in the app. verify_jwt is OFF on purpose: the app calls Supabase with a publishable key (sb_publishable_...),
+# which is not a JWT, so the gateway's JWT check would reject anonymous users. The function checks the
+# `apikey` header against the project's public keys itself (as mike-chat does), rate limits cache misses per
+# address, and only ever serves public product data.
+verify_jwt = false

@@ -110,22 +110,8 @@ describe("onlineFoodSearch — mapping, sanitization & ranking", () => {
     expect(hits.map((h) => h.id)).toContain("usda-2283034");
   });
 
-  it("queries USDA FDC, falls back to Open Food Facts when hits are sparse, and caches per query", async () => {
+  it("searches Open Food Facts only (no USDA key in the app) and caches per query", async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({
-          foods: [
-            {
-              fdcId: 2705856,
-              description: "Beef, bacon, cooked",
-              dataType: "Survey (FNDDS)",
-              foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 449 }],
-            },
-          ],
-        }),
-      })
       .mockResolvedValueOnce({
         ok: true,
         headers: new Headers({ "content-type": "application/json" }),
@@ -144,12 +130,13 @@ describe("onlineFoodSearch — mapping, sanitization & ranking", () => {
 
     const first = await searchOnlineFoods("beef bacon");
     expect(first.status).toBe("ok");
-    expect(first.sources).toEqual(["usda", "openfoodfacts"]);
-    expect(first.foods.map((f) => f.id)).toEqual(["usda-2705856", "off-0818360023504"]);
+    expect(first.sources).toEqual(["openfoodfacts"]);
+    expect(first.foods.map((f) => f.id)).toEqual(["off-0818360023504"]);
+    expect(fetchMock.mock.calls.every((c) => !String(c[0]).includes("api.nal.usda.gov"))).toBe(true);
 
     // Second call hits session/memory cache without firing fetch again.
     const second = await searchOnlineFoods("  BEEF   bacon ");
-    expect(second.foods.length).toBe(2);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(second.foods.length).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

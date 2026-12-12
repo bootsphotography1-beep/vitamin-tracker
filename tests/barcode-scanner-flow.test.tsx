@@ -39,7 +39,8 @@ beforeEach(() => {
   vi.stubEnv("VITE_BARCODE_LOOKUP_URL", "");
   vi.stubEnv("VITE_BARCODE_VERIFIED_URL", "");
   vi.stubEnv("VITE_SUPABASE_URL", "");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_test_public_key");
+  vi.stubEnv("VITE_USDA_BARCODE_URL", "https://usda-proxy.test/functions/v1/usda-barcode");
 });
 afterEach(() => {
   vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
@@ -101,7 +102,7 @@ describe("barcode scanner resolution flow", () => {
       const url = String(input);
       calls.push(url);
       if (url.includes("openfoodfacts.org")) return new Response("missing", { status: 404 });
-      return new Response(JSON.stringify({ foods: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ status: "not-found", source: "usda" }), { status: 200, headers: { "content-type": "application/json" } });
     }));
     const result = await lookupBarcode("099887766550");
     expect(result.status).toBe("not-found");
@@ -114,7 +115,7 @@ describe("barcode scanner resolution flow", () => {
       const url = String(input);
       calls.push(url);
       if (url.includes("openfoodfacts.org")) return new Response("missing", { status: 404 });
-      return new Response(JSON.stringify({ foods: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ status: "not-found", source: "usda" }), { status: 200, headers: { "content-type": "application/json" } });
     }));
     const result = await lookupBarcode("12345670", "ean8");
     expect(result.status).toBe("not-found");

@@ -26,9 +26,9 @@ The report was that a scan feels "super slow" next to Cronometer. This note reco
 
 - The verified table and the providers are asked at the same time. A verified hit still wins and cancels the provider requests; if the providers are already in, a still-pending verified request gets 300 ms (`VERIFIED_PRIORITY_GRACE_MS`) and is then left behind.
 - Once one provider has found the product the other gets 300 ms (`SECOND_SOURCE_GRACE_MS`). Two close answers still reach the two-match picker; a slow one no longer holds the first back.
-- USDA: the scanned spelling goes first; if it is empty the remaining spellings run together and the first hit wins.
+- USDA: the scanned spelling goes first; if it is empty the remaining spellings run together and the first hit wins. (Since `feat/usda-edge-proxy` this runs inside the `usda-barcode` Edge Function, see `usda-edge-proxy.md`; the app sends one request.)
 - Open Food Facts: one request for UPC and EAN codes. It folds the 12, 13 and 14 digit spellings itself (checked live on three products and three unknown codes), and it answers 429 to requests that arrive close together, which turned a genuine "not found" into "unavailable". An explicit EAN-8 keeps its padded spellings.
-- `warmBarcodeLookup()` runs when the scanner opens, while the camera starts. It opens connections to Open Food Facts (a static file, not its throttled API), USDA (no key, so it cannot use quota) and the verified host. It sends no barcode and no user data, and runs at most once per 90 s.
+- `warmBarcodeLookup()` runs when the scanner opens, while the camera starts. It opens connections to Open Food Facts (a static file, not its throttled API), USDA (since `feat/usda-edge-proxy`: the Supabase function host, a GET with no key that the function refuses before it can use quota) and the verified host. It sends no barcode and no user data, and runs at most once per 90 s.
 - Matches are cached for the session (15 minutes, 40 entries, keyed on the canonical GTIN-14). Not-found and unavailable are never cached.
 - Plain `fetch` lookups now stop after 6 s, like the native ones.
 - Web camera: the decoder and `getUserMedia` start together instead of one after the other.

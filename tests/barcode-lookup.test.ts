@@ -54,6 +54,15 @@ function fakeFetch(body: unknown, status = 200): typeof fetch {
   return fetcher;
 }
 
+const USDA_PROXY = "https://usda-proxy.test/functions/v1/usda-barcode";
+const usdaNotFound = { status: "not-found", source: "usda", gtin: "00077034085228" };
+
+/** USDA answers come from the project's Edge Function; point the app at a fake one. */
+function useUsdaProxy(): void {
+  vi.stubEnv("VITE_USDA_BARCODE_URL", USDA_PROXY);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_test_public_key");
+}
+
 function configure(): void {
   vi.stubEnv("VITE_BARCODE_LOOKUP_URL", URL);
 }
@@ -67,6 +76,7 @@ beforeEach(() => {
   // a local .env is handled in fakeFetch.
   vi.stubEnv("VITE_BARCODE_VERIFIED_URL", "");
   vi.stubEnv("VITE_SUPABASE_URL", "");
+  useUsdaProxy();
   vi.unstubAllGlobals();
 });
 
@@ -142,7 +152,7 @@ describe("lookupBarcode — status contract", () => {
         ok: true,
         status: 200,
         headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ foods: [] }),
+        json: async () => usdaNotFound,
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -170,7 +180,7 @@ describe("lookupBarcode — status contract", () => {
         ok: true,
         status: 200,
         headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ foods: [] }),
+        json: async () => usdaNotFound,
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -211,7 +221,7 @@ describe("lookupBarcode — status contract", () => {
         ok: true,
         status: 200,
         headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ foods: [] }),
+        json: async () => usdaNotFound,
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -219,44 +229,56 @@ describe("lookupBarcode — status contract", () => {
     expect(result.status).toBe("not-found");
   });
 
-  it("tries equivalent GTIN spellings on USDA FDC (e.g. 13-digit EAN-13 -> 12-digit UPC-A)", async () => {
-    const seenQueries: string[] = [];
+  it("sends one USDA request through the Edge Function and accepts a 12-digit FDC record for a 13-digit scan", async () => {
+    const usdaBodies: Array<{ code?: string }> = [];
     const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("openfoodfacts.org")) {
         return { ok: false, status: 404, json: async () => ({ status: 0 }) };
       }
-      const body = init?.body ? JSON.parse(String(init.body)) as { query?: string } : {};
-      if (body.query) seenQueries.push(body.query);
-      if (body.query === "077034085228") {
-        return {
-          ok: true,
-          status: 200,
-          headers: new Headers({ "content-type": "application/json" }),
-          json: async () => ({
-            foods: [{
-              fdcId: 888001,
-              description: "PLAIN OATS",
-              brandName: "QUAKER",
-              dataType: "Branded",
-              gtinUpc: "077034085228",
-              foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 375 }],
-            }],
-          }),
-        };
-      }
+      expect(url).toBe(USDA_PROXY);
+      usdaBodies.push(JSON.parse(String(init?.body)) as { code?: string });
       return {
         ok: true,
         status: 200,
         headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({ foods: [] }),
+        json: async () => ({
+          status: "match",
+          source: "cache",
+          gtin: "00077034085228",
+          foods: [{
+            fdcId: 888001,
+            description: "PLAIN OATS",
+            brandName: "QUAKER",
+            dataType: "Branded",
+            gtinUpc: "077034085228",
+            foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 375 }],
+          }],
+        }),
       };
     });
     vi.stubGlobal("fetch", fetchMock);
     const result = await lookupBarcode("0077034085228");
     expect(result.status).toBe("match");
-    expect(seenQueries).toContain("0077034085228");
-    expect(seenQueries).toContain("077034085228");
+    // The function tries the 12/13/14 digit spellings; the app asks once with the scanned code.
+    expect(usdaBodies).toEqual([{ code: "0077034085228" }]);
+  });
+
+  it("ignores a USDA record whose GTIN is a different product", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      if (String(input).includes("openfoodfacts.org")) return { ok: false, status: 404, json: async () => ({ status: 0 }) };
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({
+          status: "match",
+          source: "usda",
+          foods: [{ fdcId: 1, description: "OTHER", dataType: "Branded", gtinUpc: "070847811169", foodNutrients: [{ nutrientNumber: "208", value: 100 }] }],
+        }),
+      };
+    }));
+    expect((await lookupBarcode("077034085228")).status).toBe("not-found");
   });
 
   it("handles plain-text 404 and immediate AbortSignal on native CapacitorHttp", async () => {
@@ -266,7 +288,7 @@ describe("lookupBarcode — status contract", () => {
       if (opts.url.includes("openfoodfacts.org")) {
         return { status: 404, data: "Not Found" };
       }
-      return { status: 200, data: { foods: [] } };
+      return { status: 200, data: usdaNotFound };
     });
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise });
     const notFound = await lookupBarcode("077034085228");
