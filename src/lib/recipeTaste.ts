@@ -226,13 +226,23 @@ export function tasteScore(recipe: TasteRecipe, taste: RecipeTaste): number {
   return score;
 }
 
+/** The rotation source `applyTaste` uses when no `rng` is passed. Production
+ *  leaves it at Math.random; tests install a seeded or fixed one. */
+let tasteRng: () => number = Math.random;
+
+/** Test seam: replace the default rotation source, or pass `null` to restore Math.random. */
+export function setTasteRng(rng: (() => number) | null): void {
+  tasteRng = rng ?? Math.random;
+}
+
 /** Drop turned-down and recently shown recipes (liked ones may return), then
- *  order by taste with a little shuffle so equal fits rotate. */
+ *  order by taste with a little shuffle so equal fits rotate. `rng` supplies
+ *  the shuffle (defaults to the module rotation source, Math.random in production). */
 export function applyTaste<T extends TasteRecipe>(
   recipes: readonly T[],
   taste: RecipeTaste = readTaste(),
   now = Date.now(),
-  random: () => number = Math.random,
+  rng: () => number = tasteRng,
 ): T[] {
   const recent = new Set(taste.recent.filter((r) => now - r.at < RECENT_WINDOW_MS).map((r) => r.id));
   const kept = recipes.filter((recipe) =>
@@ -240,7 +250,7 @@ export function applyTaste<T extends TasteRecipe>(
   // When everything is recent, show the fresh-enough ones rather than nothing.
   const pool = kept.length > 0 ? kept : recipes.filter((recipe) => !taste.dislikedIds.includes(recipe.id));
   return pool
-    .map((recipe) => ({ recipe, score: tasteScore(recipe, taste) + random() * 0.5 }))
+    .map((recipe) => ({ recipe, score: tasteScore(recipe, taste) + rng() * 0.5 }))
     .sort((a, b) => b.score - a.score)
     .map(({ recipe }) => recipe);
 }
