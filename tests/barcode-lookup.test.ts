@@ -10,6 +10,7 @@ import {
   getRememberedFood,
   reloadRememberedFoods,
   clearRememberedFoods,
+  clearBarcodeLookupCache,
   type BarcodeResult,
 } from "../src/lib/barcodeLookup";
 import { getFoodResolver } from "../src/lib/foods";
@@ -59,6 +60,7 @@ function configure(): void {
 
 beforeEach(() => {
   clearRememberedFoods();
+  clearBarcodeLookupCache();
   vi.unstubAllEnvs();
   // The verified-store lookup reads its endpoint (an explicit URL, or the Supabase URL
   // plus key) at call time; blank what the process environment can supply. A value from
@@ -275,7 +277,7 @@ describe("lookupBarcode — status contract", () => {
     const hanging = vi.fn(() => new Promise(() => {}));
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise: hanging });
     const controller = new AbortController();
-    const pending = lookupBarcode("077034085228", undefined, { signal: controller.signal });
+    const pending = lookupBarcode("077034085228", undefined, controller.signal);
     await vi.waitFor(() => expect(hanging).toHaveBeenCalled());
     controller.abort();
     const aborted = await pending;

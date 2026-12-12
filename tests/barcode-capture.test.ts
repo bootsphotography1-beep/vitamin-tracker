@@ -270,6 +270,44 @@ it("rejects an already-aborted signal without prompting for the camera", async (
   expect(trackStop).not.toHaveBeenCalled();
 });
 
+it("asks for the camera while the decoder is still loading, not after", async () => {
+  let releaseFormats!: (formats: string[]) => void;
+  FakeBarcodeDetector.getSupportedFormats.mockReturnValue(
+    new Promise<string[]>((resolve) => { releaseFormats = resolve; }),
+  );
+
+  const promise = startBarcodeCapture(video, vi.fn(), new AbortController().signal);
+  await flush();
+  // The decoder is not ready, yet the camera has already been requested.
+  expect(getUserMedia).toHaveBeenCalledTimes(1);
+  expect(detectorInstances).toHaveLength(0);
+  expect(videoPlay).not.toHaveBeenCalled();
+
+  releaseFormats(["ean_13", "ean_8", "upc_a", "upc_e"]);
+  await expect(promise).resolves.toBeUndefined();
+  expect(videoPlay).toHaveBeenCalledTimes(1);
+  expect(video.srcObject).toBe(stream);
+});
+
+it("stops a camera stream that arrives after an abort during decoder loading", async () => {
+  let releaseFormats!: (formats: string[]) => void;
+  FakeBarcodeDetector.getSupportedFormats.mockReturnValue(
+    new Promise<string[]>((resolve) => { releaseFormats = resolve; }),
+  );
+  const controller = new AbortController();
+  const promise = startBarcodeCapture(video, vi.fn(), controller.signal);
+  await flush();
+  controller.abort();
+  await expect(promise).rejects.toMatchObject({ reason: "aborted" });
+
+  releaseFormats(["ean_13"]);
+  await flush();
+  // The stream was granted in the meantime; it must be released, never shown.
+  expect(trackStop).toHaveBeenCalledTimes(1);
+  expect(videoPlay).not.toHaveBeenCalled();
+  expect(video.srcObject).toBeNull();
+});
+
 it("rejects on abort before permission settles and stops the late stream", async () => {
   const lateStop = vi.fn();
   const lateTrack = { kind: "video", stop: lateStop } as unknown as MediaStreamTrack;

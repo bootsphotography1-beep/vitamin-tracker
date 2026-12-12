@@ -2,6 +2,7 @@ import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from ".
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
+import { scanMark } from "./scanPerf";
 
 /**
  * Live online multi-database food search.
@@ -124,18 +125,25 @@ async function requestJson<T>(
     return resp.data as T;
   }
 
-  const res = await fetch(url, {
-    method: options.method,
-    headers: options.headers,
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-    signal: options.signal,
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const contentType = res.headers?.get?.("content-type") ?? "application/json";
-  if (contentType && !contentType.includes("json")) {
-    throw new Error("Non-JSON response");
+  // Native HTTP carries its own timeouts; a plain fetch has none, so give it the
+  // same cap rather than let a stalled connection wait for the browser's own.
+  const limit = options.timeoutMs ? withTimeout(options.signal, options.timeoutMs) : null;
+  try {
+    const res = await fetch(url, {
+      method: options.method,
+      headers: options.headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      signal: limit?.signal ?? options.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const contentType = res.headers?.get?.("content-type") ?? "application/json";
+    if (contentType && !contentType.includes("json")) {
+      throw new Error("Non-JSON response");
+    }
+    return (await res.json()) as T;
+  } finally {
+    limit?.done();
   }
-  return (await res.json()) as T;
 }
 
 /** Maps USDA nutrient numbers (string) and nutrientIds to our 34-nutrient registry. */
@@ -781,48 +789,111 @@ function barcodeSearchTerms(scan: ProductBarcode): string[] {
   return [...terms];
 }
 
-async function lookupBarcodeInOpenFoodFacts(
-  scan: ProductBarcode,
-  signal?: AbortSignal,
-): Promise<{ ok: boolean; foods: Food[] }> {
+/** Cap for one barcode request. Native HTTP already carries its own timeouts; a
+ *  plain `fetch` has none, so a stalled connection would leave "Looking up
+ *  product…" on screen for minutes. */
+const BARCODE_REQUEST_TIMEOUT_MS = 6000;
+
+/** How long the second database gets after the first one has already found the
+ *  product. Both answers are shown together (the two-match picker) when they
+ *  arrive close together; a straggler no longer holds the first answer back. */
+export const SECOND_SOURCE_GRACE_MS = 300;
+
+/** An abort signal that also fires after `ms`, and the cleanup that disarms it. */
+function withTimeout(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; done: () => void } {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, ms);
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    },
+  };
+}
+
+/**
+ * Try each spelling of a code. The first spelling goes alone, because almost
+ * every scan hits on it and that keeps the common case at one request. When it
+ * comes back empty the remaining spellings run together (not one after
+ * another) and the first hit wins. A failure only surfaces when nothing hit.
+ */
+async function firstTermHit<T>(terms: string[], attempt: (term: string) => Promise<T[]>): Promise<T[]> {
+  const [first, ...rest] = terms;
+  const head = await attempt(first);
+  if (head.length > 0 || rest.length === 0) return head;
+  return new Promise<T[]>((resolve, reject) => {
+    let pending = rest.length;
+    let failure: unknown;
+    let failed = false;
+    const settleOne = () => {
+      pending -= 1;
+      if (pending > 0) return;
+      if (failed) reject(failure);
+      else resolve([]);
+    };
+    for (const term of rest) {
+      attempt(term).then(
+        (foods) => {
+          if (foods.length > 0) resolve(foods);
+          else settleOne();
+        },
+        (error) => {
+          failed = true;
+          failure = error;
+          settleOne();
+        },
+      );
+    }
+  });
+}
+
+async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSignal): Promise<Food[]> {
   const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+  const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
   const nativeHttp = getNativeCapacitorHttp();
-  for (const term of barcodeSearchTerms(scan)) {
-    const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
-    let status = 0;
-    let data: unknown = null;
-    if (nativeHttp) {
+  let status = 0;
+  let data: unknown = null;
+  if (nativeHttp) {
     const resp = await raceWithAbort(
       nativeHttp({
         method: "GET",
         url,
         headers: { Accept: "application/json" },
-        connectTimeout: 6000,
-        readTimeout: 6000,
+        connectTimeout: BARCODE_REQUEST_TIMEOUT_MS,
+        readTimeout: BARCODE_REQUEST_TIMEOUT_MS,
       }),
       signal,
     );
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     status = resp.status;
     // Check status BEFORE parsing JSON so a plain-text 404 doesn't throw.
-    if (status === 404) continue;
+    if (status === 404) return [];
     if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
     data = typeof resp.data === "string" ? JSON.parse(resp.data) : resp.data;
-    } else {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal,
-    });
-    status = res.status;
-    if (status === 404) continue;
-    if (!res.ok) throw new Error(`HTTP ${status}`);
-    data = await res.json();
+  } else {
+    const limit = withTimeout(signal, BARCODE_REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: limit.signal,
+      });
+      status = res.status;
+      if (status === 404) return [];
+      if (!res.ok) throw new Error(`HTTP ${status}`);
+      data = await res.json();
+    } finally {
+      limit.done();
     }
+  }
 
   const payload = data as { status?: number; code?: string; product?: OffProduct } | null;
   if (!payload || typeof payload !== "object") throw new Error("Unexpected OFF payload");
-  if (payload.status === 0 || !payload.product) continue;
+  if (payload.status === 0 || !payload.product) return [];
 
   const rawProd = payload.product;
   // Require a GTIN explicitly returned by Open Food Facts — never copy the
@@ -833,16 +904,28 @@ async function lookupBarcodeInOpenFoodFacts(
       : typeof payload.code === "string" && payload.code.trim()
         ? payload.code.trim()
         : "";
-  if (!prodCode || !matchesProductBarcode(scan, prodCode)) {
-    continue;
-  }
+  if (!prodCode || !matchesProductBarcode(scan, prodCode)) return [];
   const food = mapOpenFoodFactsItem({ ...rawProd, code: prodCode });
-  if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) {
-    continue;
-  }
-  return { ok: true, foods: [food] };
-  }
-  return { ok: true, foods: [] };
+  if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) return [];
+  return [food];
+}
+
+async function lookupBarcodeInOpenFoodFacts(
+  scan: ProductBarcode,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; foods: Food[] }> {
+  // Open Food Facts folds UPC-A, EAN-13 and GTIN-14 spellings of one product
+  // into a single record (checked live: the 12, 13 and 14 digit forms of the
+  // same code all return it, and the 404 for an unknown code is identical for
+  // every spelling), so ONE request covers them. Asking again for another
+  // spelling only adds requests to a host that answers 429 to a second request
+  // inside about a second, which turned a genuine "not found" into
+  // "unavailable". An 8-digit code keeps its padded spellings: the fold is not
+  // confirmed for those.
+  const terms = barcodeSearchTerms(scan);
+  const offTerms = scan.format === "ean8" ? terms : terms.slice(0, 1);
+  const foods = await firstTermHit(offTerms, (term) => fetchOffTerm(scan, term, signal));
+  return { ok: true, foods };
 }
 
 async function lookupBarcodeInUsdaFdc(
@@ -851,10 +934,9 @@ async function lookupBarcodeInUsdaFdc(
 ): Promise<{ ok: boolean; foods: Food[] }> {
   const apiKey = configuredFdcApiKey();
   const terms = barcodeSearchTerms(scan);
-  const foods: Food[] = [];
   const seen = new Set<string>();
 
-  for (const term of terms) {
+  const attempt = async (term: string): Promise<Food[]> => {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const payload = await requestJson<{ foods?: FdcSearchFood[] }>(
       `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(apiKey)}`,
@@ -867,26 +949,36 @@ async function lookupBarcodeInUsdaFdc(
           pageSize: 15,
         },
         signal,
-        timeoutMs: 6000,
+        timeoutMs: BARCODE_REQUEST_TIMEOUT_MS,
       },
     );
+    const found: Food[] = [];
     for (const item of payload.foods ?? []) {
       const mapped = mapFdcSearchItem(item);
       if (!mapped || seen.has(mapped.id)) continue;
       // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
       if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
       seen.add(mapped.id);
-      foods.push(mapped);
+      found.push(mapped);
     }
-    if (foods.length > 0) break;
-  }
+    return found;
+  };
+
+  const foods = await firstTermHit(terms, attempt);
   return { ok: true, foods };
 }
+
+type SourceOutcome = { ok: true; foods: Food[] } | { ok: false };
 
 /**
  * Direct multi-database barcode lookup (USDA FoodData Central Branded Foods +
  * Open Food Facts v2 product API) using native CapacitorHttp on iOS (bypassing
  * WKWebView CORS) and fetch on web. Always verifies exact GTIN equality.
+ *
+ * Both databases are asked at once. Once one has found the product the other
+ * gets `SECOND_SOURCE_GRACE_MS` to answer too (so a close second record still
+ * reaches the picker); after that the product is returned without waiting for
+ * a slow or stalled database.
  */
 export async function lookupBarcodeOnline(
   scan: ProductBarcode,
@@ -899,31 +991,55 @@ export async function lookupBarcodeOnline(
     return { status: "unavailable" };
   }
 
-  const [usdaResult, offResult] = await Promise.allSettled([
-    lookupBarcodeInUsdaFdc(scan, signal),
-    lookupBarcodeInOpenFoodFacts(scan, signal),
-  ]);
+  // A child signal lets the winner cancel a straggler without touching the caller's.
+  const inner = new AbortController();
+  const relay = () => inner.abort();
+  if (signal?.aborted) inner.abort();
+  signal?.addEventListener("abort", relay, { once: true });
+
+  const settle = (run: Promise<{ ok: boolean; foods: Food[] }>, done: string): Promise<SourceOutcome> =>
+    run.then(
+      (value): SourceOutcome => (value.ok ? { ok: true, foods: value.foods } : { ok: false }),
+      (): SourceOutcome => ({ ok: false }),
+    ).finally(() => scanMark(done));
+
+  const outcomes: Array<SourceOutcome | undefined> = [undefined, undefined];
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  await new Promise<void>((resolve) => {
+    const check = () => {
+      if (outcomes.every(Boolean)) {
+        resolve();
+        return;
+      }
+      const hit = outcomes.some((o) => o?.ok && o.foods.length > 0);
+      if (hit && graceTimer === undefined) graceTimer = setTimeout(resolve, SECOND_SOURCE_GRACE_MS);
+    };
+    const sources = [
+      settle(lookupBarcodeInUsdaFdc(scan, inner.signal), "lookup:usda-done"),
+      settle(lookupBarcodeInOpenFoodFacts(scan, inner.signal), "lookup:off-done"),
+    ];
+    sources.forEach((source, index) => {
+      void source.then((outcome) => {
+        outcomes[index] = outcome;
+        check();
+      });
+    });
+    // The caller aborting settles the wait too (its requests reject at once).
+  });
+  if (graceTimer !== undefined) clearTimeout(graceTimer);
+  signal?.removeEventListener("abort", relay);
+  inner.abort(); // cancels a source still in flight; a finished one is unaffected
 
   if (signal?.aborted) {
     return { status: "unavailable" };
   }
 
+  const [usdaResult, offResult] = outcomes;
   const matches: Food[] = [];
   const seenIds = new Set<string>();
-  const usdaSucceeded = usdaResult.status === "fulfilled" && usdaResult.value.ok;
-  const offSucceeded = offResult.status === "fulfilled" && offResult.value.ok;
-
-  if (usdaSucceeded) {
-    for (const f of usdaResult.value.foods) {
-      if (!seenIds.has(f.id)) {
-        seenIds.add(f.id);
-        matches.push(f);
-      }
-    }
-  }
-
-  if (offSucceeded) {
-    for (const f of offResult.value.foods) {
+  for (const outcome of [usdaResult, offResult]) {
+    if (!outcome?.ok) continue;
+    for (const f of outcome.foods) {
       if (!seenIds.has(f.id)) {
         seenIds.add(f.id);
         matches.push(f);
@@ -937,5 +1053,35 @@ export async function lookupBarcodeOnline(
   // Only report a genuine "not-found" when EVERY upstream database answered
   // cleanly with zero hits. If one returned 404 and the other errored (503/network),
   // surface "unavailable" so the user knows the lookup was incomplete.
-  return usdaSucceeded && offSucceeded ? { status: "not-found" } : { status: "unavailable" };
+  return usdaResult?.ok && offResult?.ok ? { status: "not-found" } : { status: "unavailable" };
+}
+
+/**
+ * Prime DNS, TCP and TLS to the hosts a barcode lookup uses. Fire-and-forget;
+ * every failure is ignored. The USDA call carries no API key so it is refused
+ * by the gateway before it can count against any quota, the Open Food Facts
+ * one fetches a static file, and none of these requests carry a barcode or any
+ * user data. `extraUrls` lets the caller add a
+ * host it owns (the verified table).
+ */
+export function warmOnlineFoodSources(extraUrls: string[] = []): void {
+  const urls = [
+    // A static file, not the product API: Open Food Facts throttles API calls
+    // that arrive close together, and the real lookup must not be the one refused.
+    "https://world.openfoodfacts.org/robots.txt",
+    "https://api.nal.usda.gov/fdc/v1/foods/search",
+    ...extraUrls,
+  ];
+  const nativeHttp = getNativeCapacitorHttp();
+  for (const url of urls) {
+    try {
+      if (nativeHttp) {
+        void nativeHttp({ method: "GET", url, connectTimeout: 4000, readTimeout: 4000 }).catch(() => undefined);
+      } else if (typeof fetch === "function") {
+        void fetch(url, { method: "GET", mode: "no-cors", cache: "no-store" }).catch(() => undefined);
+      }
+    } catch {
+      // Warm-up is best effort.
+    }
+  }
 }
