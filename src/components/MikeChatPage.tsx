@@ -50,6 +50,7 @@ import { computeTotals, type MealSlot } from "../lib/nutrition";
 import { familyColor, familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
+import { getMealConfig, resolveLogMeal } from "../lib/diaryMeals";
 import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
@@ -855,7 +856,7 @@ export function MikeChatPage() {
       perServing: { energy: recipe.calories, protein: recipe.protein, carbohydrates: recipe.carbs, totalFat: recipe.fat, fiber: recipe.fiber },
     };
     const entry: DiaryEntry = {
-      id: newEntryId(1), date: today, meal: recipe.meal, foodId, name: recipe.title, addedAt, grams: food.servingGrams,
+      id: newEntryId(1), date: today, meal: resolveLogMeal(getMealConfig(), recipe.meal), foodId, name: recipe.title, addedAt, grams: food.servingGrams,
     };
     setPendingLog({ id: recipe.id, entries: [entry.id] });
     dispatch({ type: "saveQuickMacroEntry", food, entry });

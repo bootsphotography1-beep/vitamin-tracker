@@ -1,6 +1,6 @@
 import { Icon } from "./ui/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { labelMeal, useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState, useResolvedQuickLog } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
@@ -99,7 +99,7 @@ export function DiaryLogButton() {
 export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?: boolean; v7?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
   const { date } = quickLog;
   const [busy, setBusy] = useState(false);
   const gate = useRef<CommitGate | null>(null);

@@ -1,8 +1,10 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
+import { useDiaryMeals } from "../state/useDiaryMeals";
+import { mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
-import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood } from "../lib/nutrition";
 import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
@@ -87,6 +89,7 @@ import {
   requestAppleHealthAccess,
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
+import "../styles/today-meals.css";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
@@ -138,13 +141,17 @@ function useStableList<T>(next: T[]): T[] {
 /** One list per meal, each keeping its identity until one of its own rows
  *  changes: restoring or removing a lunch row leaves the other meals' lists
  *  (and their subtotal memos) untouched. */
-function useStableMealLists(entries: DiaryEntry[]): Record<string, DiaryEntry[]> {
+function useStableMealLists(entries: DiaryEntry[], groups: DayMealGroup[]): Record<string, DiaryEntry[]> {
   const ref = useRef<Record<string, DiaryEntry[]>>({});
   const next: Record<string, DiaryEntry[]> = {};
-  for (const m of MEALS) {
-    const list = mealOf(entries, m.id).sort((a, b) => a.addedAt - b.addedAt);
-    const prior = ref.current[m.id];
-    next[m.id] = prior && sameItems(prior, list) ? prior : list;
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  for (const group of groups) {
+    const list = group.entryIds
+      .map((id) => byId.get(id))
+      .filter((entry): entry is DiaryEntry => entry != null)
+      .sort((a, b) => a.addedAt - b.addedAt);
+    const prior = ref.current[group.id];
+    next[group.id] = prior && sameItems(prior, list) ? prior : list;
   }
   ref.current = next;
   return next;
@@ -255,7 +262,9 @@ export function DiaryScreen() {
   useEffect(() => () => window.clearTimeout(landingTimer.current), []);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
-  const mealLists = useStableMealLists(entries);
+  const diaryMeals = useDiaryMeals();
+  const mealGroups = useMemo(() => diaryMeals.groupsFor(entries), [diaryMeals, entries]);
+  const mealLists = useStableMealLists(entries, mealGroups);
   const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
   const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
   const hasEntries = summaryEntries.length > 0;
@@ -482,8 +491,10 @@ export function DiaryScreen() {
     targets.forEach((node) => node.classList.add("bm-reveal"));
   }, [date]);
 
-  const viewMeal = (meal: MealSlot) => {
-    const heading = document.getElementById(`diary-meal-${meal}`);
+  const viewMeal = (meal: MealId) => {
+    // A meal this device does not know sits in the "Other meal" group.
+    const shown = mealGroups.some((group) => group.id === meal) ? meal : OTHER_MEAL_ID;
+    const heading = document.getElementById(`diary-meal-${shown}`);
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "start" });
   };
@@ -595,8 +606,16 @@ export function DiaryScreen() {
                 </span>
               </div>
               <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
-                {MEALS.map((m) => (
-                  <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
+                {mealGroups.map((group) => (
+                  <MealGroup
+                    key={group.id}
+                    meal={group.id}
+                    label={group.name}
+                    date={date}
+                    entries={mealLists[group.id] ?? EMPTY_ENTRIES}
+                    tag={group.tag}
+                    isLogTarget={group.isLogTarget}
+                  />
                 ))}
               </DiaryMealDrag>
             </section>
@@ -718,21 +737,30 @@ export function MealGroup({
   label,
   date,
   entries,
+  tag = null,
+  isLogTarget = true,
 }: {
-  meal: MealSlot;
+  meal: MealId;
   label: string;
   date?: string;
   entries: DiaryEntry[];
+  /** "Hidden" / "Removed" for an archived meal that still has food today; null otherwise. */
+  tag?: string | null;
+  /** Only a visible meal takes new food (+, repeat yesterday, copy, custom meal). An archived meal or the "Other meal"
+   *  group is expandable and editable but has no add button. */
+  isLogTarget?: boolean;
 }) {
   const { state, dispatch } = useAppState();
   const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
   const isEmpty = entries.length === 0;
+  const spec = mealIconSpec(meal);
+  const isOther = meal === OTHER_MEAL_ID;
   const drag = useDiaryMealDrag();
   const preview = drag?.preview;
   const isOrigin = preview?.entry.meal === meal;
   const isTarget = preview?.target === meal;
-  const isCandidate = Boolean(preview && !isOrigin);
+  const isCandidate = Boolean(preview && !isOrigin && isLogTarget);
   const arrival = drag?.arriving;
   const arrivingHere = arrival?.meal === meal && entries.some((entry) => entry.id === arrival.id) ? arrival : null;
   const restoredRows = useContext(RestoredRowsContext);
@@ -815,6 +843,8 @@ export function MealGroup({
       className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
       data-meal={meal}
       data-diary-meal={meal}
+      data-log-target={isLogTarget ? undefined : "false"}
+      data-meal-status={tag ? tag.toLowerCase() : isOther ? "other" : undefined}
       data-drop-zone={isTarget ? "target" : isCandidate ? "available" : undefined}
     >
       <div className="mike-meal-head">
@@ -825,6 +855,7 @@ export function MealGroup({
           aria-controls={isEmpty ? undefined : listId}
           onClick={() => {
             if (isEmpty) {
+              if (!isLogTarget) return;
               haptic("light");
               dispatch({ type: "openSearch", meal });
             } else {
@@ -833,8 +864,14 @@ export function MealGroup({
             }
           }}
         >
+          <span className="meal-icon mike-meal-tile" data-slot={spec.slot} aria-hidden="true">
+            <Icon name={spec.icon} size={16} />
+          </span>
           <span className="mike-meal-name">
-            <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
+            <span className="mike-meal-title-wrap">
+              <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
+              {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{tag}</span> : null}
+            </span>
             <MealSubtotal
               value={subtotalText}
               meal={meal}
@@ -847,7 +884,7 @@ export function MealGroup({
             className={`mike-chevron${listCollapsed && !isEmpty ? " is-collapsed" : ""}`}
           />
         </button>
-        <button
+        {!isOther ? <button
           type="button"
           className="mike-meal-more mike-icon-button"
           data-testid={`meal-more-${meal}`}
@@ -859,18 +896,20 @@ export function MealGroup({
           }}
         >
           <Icon name="more" size={16} />
-        </button>
-        <button
-          type="button"
-          className="mike-meal-add mike-icon-button"
-          aria-label={`Add food to ${label}`}
-          onClick={() => {
-            haptic("light");
-            dispatch({ type: "openSearch", meal });
-          }}
-        >
-          <Icon name="plus" size={16} />
-        </button>
+        </button> : null}
+        {isLogTarget ? (
+          <button
+            type="button"
+            className="mike-meal-add mike-icon-button"
+            aria-label={`Add food to ${label}`}
+            onClick={() => {
+              haptic("light");
+              dispatch({ type: "openSearch", meal });
+            }}
+          >
+            <Icon name="plus" size={16} />
+          </button>
+        ) : null}
       </div>
       <div
         id={listId}
@@ -931,7 +970,7 @@ export function MealGroup({
               </button>
             </div>
             <div className="mike-meal-menu-list">
-              {yesterdayEntries.length > 0 ? (
+              {isLogTarget && yesterdayEntries.length > 0 ? (
                 <button
                   type="button"
                   role="menuitem"
@@ -948,7 +987,7 @@ export function MealGroup({
                   </span>
                 </button>
               ) : null}
-              <button
+              {isLogTarget ? <button
                 type="button"
                 role="menuitem"
                 className="mike-meal-menu-row"
@@ -962,8 +1001,8 @@ export function MealGroup({
                 <span className="mike-meal-menu-copy">
                   <strong>Copy from another day…</strong>
                 </span>
-              </button>
-              <button
+              </button> : null}
+              {isLogTarget ? <button
                 type="button"
                 role="menuitem"
                 className="mike-meal-menu-row"
@@ -978,7 +1017,7 @@ export function MealGroup({
                 <span className="mike-meal-menu-copy">
                   <strong>Add custom meal…</strong>
                 </span>
-              </button>
+              </button> : null}
               {entries.length > 0 ? (
                 <button
                   type="button"
@@ -1003,7 +1042,7 @@ export function MealGroup({
         document.body,
       ) : null}
 
-      {createPortal(
+      {isLogTarget ? createPortal(
         <CopyMealSheet
           open={copyOpen}
           targetDate={activeDate}
@@ -1011,7 +1050,7 @@ export function MealGroup({
           onClose={() => setCopyOpen(false)}
         />,
         document.body,
-      )}
+      ) : null}
 
       {createPortal(
         <CustomMealSheet
@@ -1030,7 +1069,7 @@ export function MealGroup({
   );
 }
 
-function MealSubtotal({ value, meal, duration }: { value: string; meal: MealSlot; duration: number }) {
+function MealSubtotal({ value, meal, duration }: { value: string; meal: MealId; duration: number }) {
   const current = useRef<HTMLSpanElement>(null);
   const outgoing = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
@@ -1075,6 +1114,7 @@ function FoodList({
   const landedRows = useContext(LandedRowsContext);
   const restoredRows = useContext(RestoredRowsContext);
   const drag = useDiaryMealDrag();
+  const visibleMealIds = useDiaryMeals().visible.map((meal) => meal.id);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   // The last row of a meal is leaving: the list's bottom padding collapses
   // with it instead of vanishing when the empty meal commits.
@@ -1143,7 +1183,7 @@ function FoodList({
                 aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
                 ref={(node) => {
-                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal));
+                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal, visibleMealIds));
                   else node?.removeAttribute("aria-actions");
                 }}
                 onClick={() => {

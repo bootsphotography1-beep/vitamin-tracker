@@ -2,7 +2,7 @@ import "../../styles/icons.css";
 
 export type IconName =
   | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
-  | "breakfast" | "lunch" | "dinner" | "snacks" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
+  | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
   | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp";
 
@@ -33,6 +33,8 @@ const paths: Record<IconName, string> = {
   lunch: "M12 5v2 M12 17v2 M5 12h2 M17 12h2 M7 7l1.5 1.5 M15.5 15.5 17 17 M17 7l-1.5 1.5 M8.5 15.5 7 17 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   dinner: "M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z",
   // v7 snack glyph: a cookie (replaces the old asterisk)
+  /* Any meal the person added: a plate (ring and centre). */
+  mealGeneric: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
   snacks: "M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4z M8.7 9.4h.01 M12.6 13.8h.01 M8.4 14.6h.01 M15.6 16.8h.01",
   energy: "M13 2c1 4-3 5-3 9 0 2 1 3 2 3 2 0 3-2 3-4 3 3 4 5 3 8a7 7 0 0 1-14-2c0-5 4-9 9-14z",
   flame: "M12 3c2 3-1 5 1 7 1-1 2-2 2-4 4 3 6 7 4 11-1 3-4 5-7 4-4-1-6-4-5-8 .5-3 3-6 5-10z M12 13c-2 2-2 3-1 5 .5 1 2 1 3 0 1-1 0-3-2-5z",

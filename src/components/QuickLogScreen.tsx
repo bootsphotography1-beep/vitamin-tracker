@@ -3,7 +3,7 @@ import "../styles/quick-log-selection.css";
 import "../styles/quick-log-a.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
-import { useAppState, labelMeal } from "../state/AppStateContext";
+import { useAppState, labelMeal, useResolvedQuickLog } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
 import { scaleFood } from "../lib/nutrition";
 import { formatShort, relativeLabel } from "../lib/dates";
@@ -41,7 +41,7 @@ import { WhenControl } from "./v7/WhenControl";
 export function QuickLogScreen() {
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
   const reviewing = quickLog.reviewingMeal === true && quickLog.selection.some((pick) => pick.kind === "meal");
 
   return (
@@ -63,8 +63,8 @@ export function QuickLogScreen() {
 
 /** Close, the micronutrient count, and the When control: the meal, the day and the time this batch is logged at. */
 function LogHead({ getFood }: { getFood: (id: string) => Food | undefined }) {
-  const { state, dispatch } = useAppState();
-  const { meal, date, time } = state.quickLog;
+  const { dispatch } = useAppState();
+  const { meal, date, time } = useResolvedQuickLog();
   return (
     <HeadPills
       date={date}
@@ -192,7 +192,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const covered = useCoveredPortions(getFood);
   const favourites = useFavouriteFoods();
   const catalogReady = useFavouriteCatalogReady(favourites);
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
 
   const items = useMemo<LogItem[]>(() => {
     const saved = savedShortcuts(state.savedPortions, getFood).map<LogItem>((item) => ({
@@ -315,7 +315,7 @@ function shortName(name: string): string {
  *  logged, so the review and the commit agree. */
 function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const { state, dispatch } = useAppState();
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
   const resolved = useMemo(
     () =>
       resolveSelection(quickLog.selection, {
@@ -376,7 +376,7 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
  *  that is already in it reads as included instead of adding a duplicate. */
 function useCoveredPortions(getFood: (id: string) => Food | undefined): Set<string> {
   const { state } = useAppState();
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
   return useMemo(
     () =>
       coveredPortionKeys(

@@ -55,6 +55,8 @@ import { GLP1_SETTINGS_COPY, glp1SettingsDetail } from "../lib/glp1Copy";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
 import { NotificationSettings } from "./nudges/NotificationSettings";
+import { MealsScreen, mealCountLabel } from "./MealsScreen";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 
 type DietOption = { id: DietPattern; label: string };
@@ -90,6 +92,8 @@ export function PreferencesScreen() {
   const [showBuddy, setShowBuddy] = useState(false);
   const [showGlp1, setShowGlp1] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showMeals, setShowMeals] = useState(false);
+  const mealCount = useDiaryMeals().visible.length;
   const nudges = useNutrientNudgesOptional();
   const buddyName = buddyById(useBuddyPrefs().buddy)?.name ?? "Choose a buddy";
   const glp1Profile = useGlp1Profile();
@@ -199,6 +203,8 @@ export function PreferencesScreen() {
               ? "glp1"
             : showNotifications
               ? "notifications"
+            : showMeals
+              ? "meals"
             : showAgents
               ? "agents"
             : showPrivacy
@@ -215,6 +221,7 @@ export function PreferencesScreen() {
     setShowBuddy(false);
     setShowGlp1(false);
     setShowNotifications(false);
+    setShowMeals(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
   // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
@@ -249,6 +256,8 @@ export function PreferencesScreen() {
         <NotificationSettings onBack={() => setShowNotifications(false)} />
       ) : showBuddy ? (
         <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
+      ) : showMeals ? (
+        <MealsScreen onBack={() => setShowMeals(false)} />
       ) : showAgents ? (
         <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (
@@ -280,6 +289,7 @@ export function PreferencesScreen() {
               onClick={() => setShowHealth(true)}
             />
             <SettingsRow title="Daily Targets" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit daily targets" onClick={() => setShowReference(true)} />
+            <SettingsRow title="Meals" detail={mealCountLabel(mealCount)} icon="mealGeneric" testId="open-meals" actionLabel="Edit meals" onClick={() => setShowMeals(true)} />
             <SettingsRow
               title="Today Page"
               detail={todayLayoutDetail(todayLayout)}

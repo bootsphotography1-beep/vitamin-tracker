@@ -39,7 +39,8 @@ export interface DayTotals {
 export interface DiaryEntryLike {
   foodId: string;
   grams: number;
-  meal: MealSlot;
+  /** A default meal id or a lowercase uuid (see MealId in diaryMeals.ts). */
+  meal: string;
 }
 
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snacks";

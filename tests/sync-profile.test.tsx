@@ -235,7 +235,7 @@ describe("account documents · the sync", () => {
   });
 
   it("covers every document the ticket names", () => {
-    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diet_preferences", "nutrition_profile", "saved_portions"]);
+    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diary_meals", "diet_preferences", "nutrition_profile", "saved_portions"]);
   });
 });
 

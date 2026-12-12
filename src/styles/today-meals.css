@@ -1,0 +1,51 @@
+/* The person's own meals on Today: a small tile per meal, one-line names with an ellipsis, and a quiet text tag
+   ("Hidden" for a hidden default, "Removed" for a removed added meal) on archived meals that still have food. */
+
+.mike-today .mike-meal-tile,
+.dtt-meal-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--meal-fill, var(--mike-sunken));
+  flex: none;
+}
+
+.mike-today .mike-meal-tile svg,
+.dtt-meal-tile svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The name block can shrink so a long name is cut instead of pushing the kcal and the buttons out. */
+/* The tag sits under the name (not beside it) so a long name keeps its room on a phone. */
+.mike-today .mike-meal-title-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+}
+
+.mike-today .mike-meal-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mike-today .mike-meal-tag { align-self: flex-start; }
+
+.mike-today .mike-meal-tag,
+.dtt-meal-tag {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--mike-ink-3);
+  white-space: nowrap;
+}
+
+.dtt-meal-tile { margin-inline-end: 6px; }
+.dtt-meal-tag { margin-inline-start: 8px; align-self: center; }
+.dtt-meal-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtt-meal-line { min-width: 0; }

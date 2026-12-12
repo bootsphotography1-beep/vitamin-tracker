@@ -26,9 +26,11 @@
  *      foods are not in the remote `foods` table). Use `packServingsSnapshot`
  *      to carry it inside the immutable `servings_snapshot` jsonb. */
 
-import type { MealSlot } from "../nutrition";
+import type { MealId } from "../diaryMeals";
 
-export type { MealSlot };
+/** A default meal id or a lowercase uuid of a meal the person added (the wire column accepts both). */
+export type MealSlot = MealId;
+export type { MealId };
 
 /** Nutrient amounts per 100 g. `null` = unknown, `0` = known zero. Never coerced. */
 export type NutrientMap = Record<string, number | null>;

@@ -6,9 +6,10 @@ import { NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
-import { computeTotals, scaleFood, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood } from "../lib/nutrition";
 import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
+import type { MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
 import { WhenControl } from "./v7/WhenControl";
@@ -18,7 +19,7 @@ import { InputField } from "./ui/InputField";
 
 export interface CustomMealSheetProps {
   open: boolean;
-  meal: MealSlot;
+  meal: MealId;
   date: string;
   initialTime?: string;
   editingQuick?: { entry: DiaryEntry; food: CustomFood } | null;

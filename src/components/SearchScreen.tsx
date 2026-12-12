@@ -12,7 +12,8 @@ import { CustomMealSheet } from "./CustomMealSheet";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
-import type { MealSlot } from "../lib/nutrition";
+import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
@@ -22,7 +23,6 @@ import {
   usualStandingsForQuery,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
-import { mealTitle } from "./firstmeal/firstMealFormat";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
@@ -49,7 +49,7 @@ const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).B
  *  of the diary, and the screen owns its own query. */
 export interface SearchDraftProps {
   query: string;
-  meal?: MealSlot;
+  meal?: MealId;
   onQueryChange: (query: string) => void;
   onSelect: (food: Food) => void;
   onQuickAdd?: (food: Food, grams: number) => void;
@@ -178,7 +178,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const destinationMeal = state.search.meal ?? state.quickLog.meal ?? "breakfast";
+  const diaryMeals = useDiaryMeals();
+  // The meal comes from the person's own meals: one hidden meanwhile falls back to their first visible meal.
+  const destinationMeal = resolveLogMeal(diaryMeals.config, state.search.meal ?? state.quickLog.meal);
 
   /* Leaving a search just leaves it: nothing is asked and nothing is kept. */
   const requestClose = () => {
@@ -423,7 +425,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             {/* Name the same effective meal and day the portion editor will
                 receive — from the global Add food route, a meal button, Quick
                 Log preview, or a resumed past-day draft. */}
-            {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
+            {`Log to ${diaryMeals.nameOf(destinationMeal)} · ${formatShort(targetDate)}`}
           </p>
         </div>
       )}

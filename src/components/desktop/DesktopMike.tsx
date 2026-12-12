@@ -16,7 +16,8 @@ import {
   nextChatEpoch,
 } from "../../lib/mikeChatSession";
 import { aiRoute } from "../../lib/mikeRecipeAssistant";
-import { computeTotals, percentOfDailyValue, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
+import { computeTotals, percentOfDailyValue, type NutrientTotal } from "../../lib/nutrition";
+import { defaultLogMeal, type MealId } from "../../lib/diaryMeals";
 import { ideaHeading, servingText } from "../../lib/planCopy";
 import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../lib/recommendations";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -87,13 +88,9 @@ interface ThreadMessage {
   source?: "cloud" | "device";
 }
 
-/** Morning, afternoon, evening: which slot a gap-card portion is prefilled into. */
-function mealForNow(date: Date = new Date()): MealSlot {
-  const hour = date.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 21) return "dinner";
-  return "snacks";
+/** Which meal a gap-card portion is prefilled into: the clock's meal (mealMoment), or the first visible meal when it is hidden. */
+function mealForNow(date: Date = new Date()): MealId {
+  return defaultLogMeal(date);
 }
 
 /** Unknown values show an em dash, never zero. */

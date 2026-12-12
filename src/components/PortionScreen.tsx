@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { mealIconSpec, mealTag, resolveLogMeal, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
 import { useAppState, labelMeal } from "../state/AppStateContext";
@@ -6,7 +8,7 @@ import { GramsAmountInput } from "./GramsAmountInput";
 import { cue } from "../lib/sfx";
 import { useRouteFooterTarget } from "./AppShell";
 import { useFoodResolver } from "../lib/foods";
-import { computeTotals, scaleFood, type DiaryEntryLike, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood, type DiaryEntryLike } from "../lib/nutrition";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
 import { buildProgressRow } from "./nutrientProgressModel";
@@ -49,13 +51,6 @@ import { CustomFoodVerificationBlock } from "./CustomFoodVerificationBlock";
 import { FoodSourceLine } from "./FoodSourceLine";
 import "../styles/food-logging-v3.css";
 
-const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
-  { id: "breakfast", label: "Breakfast" },
-  { id: "lunch", label: "Lunch" },
-  { id: "dinner", label: "Dinner" },
-  { id: "snacks", label: "Snacks" },
-];
-
 /** Calories and macronutrients: the first thing under the portion controls. */
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
 /** The v9.1 nutrients (fat breakdown, sugar, cholesterol, net carbs) live in the "Nutrition in this serving" card and are never
@@ -82,7 +77,7 @@ function portionError(grams: number, mode: "grams" | "servings"): string | null 
 
 export interface PortionDraftProps {
   food: Food;
-  meal: MealSlot;
+  meal: MealId;
   portion?: { amount: number; basis: ServingBasis };
   /** A new food's starting weight, e.g. a photo estimate (grams mode). */
   presetGrams?: number;
@@ -226,6 +221,7 @@ function MacroColumns({
  *  once the calorie block scrolls away, and the sticky CTA logs the portion. */
 export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraftProps; desktop?: boolean } = {}) {
   const { state, dispatch } = useAppState();
+  const diaryMeals = useDiaryMeals();
   const { profile, targets: profileTargets } = useNutritionProfile();
   const liveTarget = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
@@ -257,7 +253,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const [amount, setAmount] = useState(initialAmount);
   const [grams, setGrams] = useState(() => (Number.isFinite(initialGrams) ? initialGrams : NaN));
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
-  const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
+  const [meal, setMeal] = useState<MealId>(existing?.meal ?? resolveLogMeal(diaryMeals.config, target?.meal));
   // The day a NEW log goes to starts as the Log food day (or the selected day) and can be changed in the When control.
   const [logDate, setLogDate] = useState(() => existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
   const date = existing?.date ?? logDate;
@@ -589,11 +585,25 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     ];
   })();
 
-  const mealSelectOptions: MikeSelectOption[] = MEAL_OPTIONS.map((m) => ({
-    value: m.id,
-    label: m.label,
-    icon: <span className="meal-icon" data-slot={m.id} aria-hidden="true"><Icon name={m.id} size={20} /></span>,
-  }));
+  // The person's visible meals in their order. An entry sitting in a hidden or removed meal keeps it as one extra, tagged
+  // option at the end, so the dropdown never shows a blank.
+  const mealSelectOptions: MikeSelectOption[] = diaryMeals.visible.map((m) => {
+    const spec = mealIconSpec(m.id);
+    return {
+      value: m.id,
+      label: diaryMeals.nameOf(m.id),
+      icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
+    };
+  });
+  if (!diaryMeals.visible.some((m) => m.id === meal)) {
+    const spec = mealIconSpec(meal);
+    const tag = mealTag(diaryMeals.statusOf(meal));
+    mealSelectOptions.push({
+      value: meal,
+      label: tag ? `${diaryMeals.nameOf(meal)} (${tag})` : diaryMeals.nameOf(meal),
+      icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
+    });
+  }
 
   return (
     <div className={`food-detail food-v3-portion${draft ? " food-v3-portion-draft" : ""}${desktop ? " desktop-portion" : ""}`}>
@@ -790,7 +800,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 value={meal}
                 options={mealSelectOptions}
                 onChange={(nextValue) => {
-                  const nextMeal = nextValue as MealSlot;
+                  const nextMeal: MealId = nextValue;
                   setMeal(nextMeal);
                 }}
               />

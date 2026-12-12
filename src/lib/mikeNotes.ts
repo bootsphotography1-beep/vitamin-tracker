@@ -12,7 +12,7 @@ import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayK
 import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt, isStatedRestriction } from "./mikeChat";
 import { isGeneralTask, leadsWithTaskVerb } from "./mikeConversation";
 import { isPersistedSuggestion, loadSessions, type PersistedSuggestion } from "./mikeChatHistory";
-import type { MealSlot } from "./nutrition";
+import { isMealId, type MealId } from "./diaryMeals";
 import type { CustomFood } from "./storage";
 import {
   isLikelyFoodLogUtterance,
@@ -34,7 +34,7 @@ export interface NoteLoggedItem {
 }
 
 export interface NoteLogRef {
-  meal: MealSlot;
+  meal: MealId;
   totalKcal: number | null;
   entryIds: string[];
   items: NoteLoggedItem[];
@@ -141,7 +141,7 @@ export function precedingMikeTurn(day: NoteDayDocument | undefined, lineId: stri
 }
 
 export type NoteFoodResolution =
-  | { kind: "logged"; mealSlot: MealSlot; items: VoiceLogResolvedItem[]; unmatched?: VoiceLogResolvedItem[] }
+  | { kind: "logged"; mealSlot: MealId; items: VoiceLogResolvedItem[]; unmatched?: VoiceLogResolvedItem[] }
   | { kind: "unclear"; followUp: string }
   /** The search only found foods that share no word with the line ("that
    *  wasn't a question tho" → Thompson grapes): it was chat, not food. */
@@ -160,9 +160,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isMealSlot(value: unknown): value is MealSlot {
-  return value === "breakfast" || value === "lunch" || value === "dinner" || value === "snacks";
-}
 
 function finiteOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -192,7 +189,7 @@ function readLoggedItem(value: unknown): NoteLoggedItem | null {
 }
 
 function readLogRef(value: unknown): NoteLogRef | null {
-  if (!isRecord(value) || !isMealSlot(value.meal)) return null;
+  if (!isRecord(value) || !isMealId(value.meal)) return null;
   if (!Array.isArray(value.entryIds) || !value.entryIds.every((id) => typeof id === "string")) return null;
   if (!Array.isArray(value.items)) return null;
   const items = value.items

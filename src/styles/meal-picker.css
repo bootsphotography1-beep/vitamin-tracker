@@ -1,0 +1,27 @@
+/* The meal picker in the "Meal and time" sheet once the person has 5+ visible meals (or a long name, or an entry in a hidden or
+ * removed meal): a vertical radio list. 44 pt rows, one line per meal, a generic plate for added meals, a scrolling list at 10
+ * meals so Done stays on screen. Four short-named meals keep the segmented control (.v7-when-seg). */
+.v7-when-list {
+  display: flex; flex-direction: column; border-radius: 20px; background: var(--v7-pill); padding: 0 12px;
+  /* The list scrolls inside the sheet; the title above and Day, Time and Done below stay put. */
+  max-height: clamp(132px, calc(100dvh - 430px), 440px); overflow-y: auto; overscroll-behavior: contain;
+}
+.v7-when-row {
+  position: relative; display: flex; align-items: center; gap: 12px; flex: none; width: 100%; min-height: 44px; height: 44px; padding: 0;
+  border: 0; background: transparent; color: var(--v7-ink); font: inherit; font-size: 16px; font-weight: 400; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.v7-when-row + .v7-when-row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--v7-radio); opacity: 0.7; }
+.v7-when-row[aria-checked="true"] { font-weight: 500; }
+.v7-when-row:focus-visible { outline: 2px solid var(--v7-primary); outline-offset: -2px; border-radius: 12px; }
+.v7-when-row-icon { width: 24px; height: 24px; border-radius: 12px; background: var(--meal-fill, var(--v7-hover)); }
+.v7-when-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v7-when-row-tag { flex: none; font-size: 13px; color: var(--v7-ink-3); }
+.v7-when-radio { flex: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--v7-ink-3); background: transparent; }
+.v7-when-row[aria-checked="true"] .v7-when-radio { border-color: var(--v7-primary); box-shadow: inset 0 0 0 4px var(--v7-pill); background: var(--v7-primary); }
+.v7-when-row-extra { color: var(--v7-ink); }
+.v7-when-note { margin: 2px 4px 0; font-size: 13px; line-height: 1.35; color: var(--v7-ink-3); }
+.v7-when-pill-label { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: no-preference) {
+  .v7-when-radio { transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease; }
+}

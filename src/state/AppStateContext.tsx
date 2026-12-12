@@ -1,9 +1,8 @@
-import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
-import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
-import type { MealSlot } from "../lib/nutrition";
+import { getMealConfig, mealName, defaultLogMeal, resolveLogMeal, subscribeMealConfig, type MealId } from "../lib/diaryMeals";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, shouldShowFirstRun, type FirstMealState } from "../lib/firstMeal";
 import { parseWebPath, useWebRouteSync, webRoutingAvailable, type WebRoute } from "../lib/webRoutes";
@@ -43,7 +42,7 @@ export type View =
 
 export interface PortionTarget {
   foodId: string;
-  meal: MealSlot;
+  meal: MealId;
   /** Existing entry id when editing. */
   entryId?: string;
   presetGrams?: number;
@@ -61,13 +60,13 @@ export interface QuickLogState {
   date: string;
   /** The destination meal. Set when the sheet opens, from the clock by the same
    *  rule Mike logs by (mealMoment), and never moved while it is open. */
-  meal: MealSlot;
+  meal: MealId;
   /** True once the user has chosen the meal by hand. An explicit choice
    *  wins over the clock while the clock still points at the same meal. */
   mealExplicit: boolean;
   /** The clock's meal when the hand pick was made. Once the clock moves on
    *  (lunch to dinner), the pick expires and + follows the clock again. */
-  pickedDuring?: MealSlot;
+  pickedDuring?: MealId;
   /** The explicit batch: empty on open, grown one + tap at a time, in any tab.
    *  Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
@@ -145,7 +144,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealSlot; autoScan?: boolean };
+  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -247,7 +246,7 @@ export const initialAppState = (): AppState => {
     search: { open: false, query: "", tab: "all" },
     customOpen: false,
     customDraft: null,
-    quickLog: { open: false, tab: "recent", date: today, meal: mealMoment(mikeNow()).slot, mealExplicit: false, selection: NO_SELECTION },
+    quickLog: { open: false, tab: "recent", date: today, meal: defaultLogMeal(), mealExplicit: false, selection: NO_SELECTION },
     // Transient: a reward never survives a reload.
     logReward: null,
     pendingLogMotion: null,
@@ -280,7 +279,7 @@ export type Action =
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget }
   | { type: "closePortion" }
-  | { type: "openSearch"; meal?: MealSlot; autoScan?: boolean }
+  | { type: "openSearch"; meal?: MealId; autoScan?: boolean }
   | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
@@ -288,7 +287,7 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry }
-  | { type: "moveEntry"; entryId: string; date: string; from: MealSlot; meal: MealSlot }
+  | { type: "moveEntry"; entryId: string; date: string; from: MealId; meal: MealId }
   | {
       type: "saveEntries";
       entries: DiaryEntry[];
@@ -313,7 +312,7 @@ export type Action =
   | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
-  | { type: "clearMealEntries"; date: string; meal: MealSlot }
+  | { type: "clearMealEntries"; date: string; meal: MealId }
   | { type: "restoreBackup"; mode: "merge" | "replace"; backupState: PersistedState }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
   | { type: "setPreferences"; preferences: Preferences }
@@ -325,14 +324,14 @@ export type Action =
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
-  | { type: "openQuickLog"; meal?: MealSlot }
+  | { type: "openQuickLog"; meal?: MealId }
   | { type: "openMikeChat"; prompt?: string }
   | { type: "consumeMikeChatPrompt" }
   | { type: "closeMikeChat" }
   | { type: "closeQuickLog" }
   | { type: "setQuickLogTab"; tab: QuickLogTab }
   | { type: "setQuickLogDate"; date: string }
-  | { type: "setQuickLogMeal"; meal: MealSlot }
+  | { type: "setQuickLogMeal"; meal: MealId }
   | { type: "setQuickLogTime"; time: string }
   | { type: "consumeLogLanding"; id: string }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
@@ -1147,9 +1146,10 @@ function reduceCore(state: AppState, action: Action): AppState {
       // Breakfast. A hand pick wins while the clock still points at the meal
       // it was made in. A minute tick, a foreground refresh or a schedule
       // change never moves it while the sheet is open.
-      const clockSlot = mealMoment(mikeNow()).slot;
+      // The clock's meal is the person's own: a hidden default falls back to their first visible meal.
+      const clockSlot = defaultLogMeal();
       const keepPick = state.quickLog.mealExplicit && state.quickLog.pickedDuring === clockSlot;
-      const meal = keepPick ? state.quickLog.meal : (action.meal ?? clockSlot);
+      const meal = resolveLogMeal(getMealConfig(), keepPick ? state.quickLog.meal : (action.meal ?? clockSlot));
       // The sheet opens OVER the current tab (no view change), so + from Trends
       // keeps Trends behind it. A saved log still returns to Today on commit.
       return {
@@ -1199,7 +1199,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       // A hand-picked meal is an explicit choice: it wins over inference
       // until the user picks another one.
       const selection = dropDestinationMealPicks(state.quickLog.selection, state.quickLog.date, action.meal);
-      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, pickedDuring: mealMoment(mikeNow()).slot, reviewingMeal: false } };
+      return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, pickedDuring: defaultLogMeal(), reviewingMeal: false } };
     }
     case "setQuickLogTime":
       return state.quickLog.time === action.time ? state : { ...state, quickLog: { ...state.quickLog, time: action.time } };
@@ -1356,8 +1356,21 @@ function reduceCore(state: AppState, action: Action): AppState {
   }
 }
 
-export function labelMeal(m: MealSlot): string {
-  return { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" }[m];
+/** The meal's name as the person sees it: their own name for a renamed or added meal, the default name otherwise. */
+export function labelMeal(m: MealId): string {
+  return mealName(getMealConfig(), m);
+}
+
+/** The Log sheet's state with its meal resolved against the person's visible meals: a meal hidden or removed while the sheet
+ *  was open logs to their first visible meal instead of a meal that is no longer a target. */
+export function useResolvedQuickLog(): AppState["quickLog"] {
+  const { state } = useAppState();
+  const config = useSyncExternalStore(subscribeMealConfig, getMealConfig, getMealConfig);
+  const { quickLog } = state;
+  return useMemo(() => {
+    const meal = resolveLogMeal(config, quickLog.meal);
+    return meal === quickLog.meal ? quickLog : { ...quickLog, meal };
+  }, [config, quickLog]);
 }
 
 interface Ctx {

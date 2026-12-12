@@ -78,6 +78,8 @@ import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallContr
 import { AiConsentHost } from "./components/AiConsentSheet";
 import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
+import { getMealConfig } from "./lib/diaryMeals";
+import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
@@ -283,7 +285,8 @@ function FirstMealHost({
       return;
     }
     const meal = detail.meal;
-    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+    // A meal the person has hidden (or one this device does not know) falls back to their first visible meal.
+    const slot = deepLinkMeal(getMealConfig(), meal);
     dispatch({ type: "openSearch", meal: slot });
   }, [dispatch, openGaps]);
   const firstLaunch = useRef(api.shouldShow);
@@ -1292,11 +1295,10 @@ function DesktopApp() {
     returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
     // W-05's meal section exposes the stable data-meal contract around its
     // row controls; use it instead of parsing translated accessible names.
+    // The attribute may name any of the person's meals; only a visible log target is accepted. Anything else (the
+    // plain rail button, a hidden meal) goes by the clock, falling back to the first visible meal.
     const meal = active?.closest<HTMLElement>("[data-meal]")?.dataset.meal;
-    dispatch({
-      type: "openSearch",
-      meal: meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined,
-    });
+    dispatch({ type: "openSearch", meal: addButtonMeal(getMealConfig(), meal) });
   }, [dispatch]);
 
   useEffect(() => {

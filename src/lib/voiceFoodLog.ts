@@ -5,6 +5,7 @@ import { rememberBarcodeFood } from "./barcodeLookup";
 import { customToFood } from "./foods";
 import { isFoodScaleQuestion } from "./mikeChat";
 import { mealMoment } from "./mikeMealMoment";
+import { getMealConfig, mealName, resolveLogMeal, type MealConfig, type MealId } from "./diaryMeals";
 import { consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
@@ -43,7 +44,8 @@ export interface VoiceLogResolvedItem {
 export interface VoiceLogPlan {
   /** "unclear" means nothing is logged; `reply` is a follow-up question. */
   intent: "log_food" | "question" | "recipe_request" | "unclear";
-  mealSlot: MealSlot;
+  /** A visible meal id (a default or one of the person's own meals). */
+  mealSlot: MealId;
   reply: string;
   items: VoiceLogResolvedItem[];
   /** A trailing question to answer on the next line after the log. */
@@ -62,14 +64,19 @@ const QUANTITY_UNIT_PATTERN =
   /\b(?:\d+(?:\.\d+|\/\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|couple)\s+(?:large\s+|medium\s+|small\s+)?(?:eggs?|slices?|pieces?|cups?|tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|grams?|g\b|ml|bowls?|handfuls?|servings?|pats?|scoops?|fillets?|bananas?|apples?|coffees?|toasts?|yogurts?|avocados?|potatoes?|bagels?|muffins?)\b/i;
 const MEAL_CONTEXT_PATTERN = /\bfor\s+(?:breakfast|lunch|dinner|supper|snacks?)\b/i;
 
-export function inferMealSlotFromText(text: string, now: Date = new Date()): MealSlot {
+/** The meal a spoken or typed log goes to: an explicit word ("breakfast", "lunch", "dinner", "snack") wins, else the shared
+ *  clock (mealMoment). The result is always a VISIBLE meal: when the chosen default is hidden on this account the log goes to
+ *  the first visible meal (resolveLogMeal). Added meals are never inferred from the clock or the words. */
+export function inferMealSlotFromText(text: string, now: Date = new Date(), config: MealConfig = getMealConfig()): MealId {
   const lower = text.toLowerCase();
-  if (/\b(?:breakfast|morning|brunch)\b/.test(lower)) return "breakfast";
-  if (/\b(?:lunch|midday)\b/.test(lower)) return "lunch";
-  if (/\b(?:dinner|supper|tonight)\b/.test(lower)) return "dinner";
-  if (/\bsnacks?\b/.test(lower)) return "snacks";
+  let slot: MealSlot;
+  if (/\b(?:breakfast|morning|brunch)\b/.test(lower)) slot = "breakfast";
+  else if (/\b(?:lunch|midday)\b/.test(lower)) slot = "lunch";
+  else if (/\b(?:dinner|supper|tonight)\b/.test(lower)) slot = "dinner";
+  else if (/\bsnacks?\b/.test(lower)) slot = "snacks";
   // One shared source for "which meal is it by the clock": the Log sheet, the tab + and voice logging all read mealMoment().
-  return mealMoment(now).slot;
+  else slot = mealMoment(now).slot;
+  return resolveLogMeal(config, slot);
 }
 
 /** Fast client-side router: returns true when the utterance looks like food
@@ -331,7 +338,7 @@ export function parseFoodLogLocally(
   now: Date = new Date(),
 ): {
   intent: "log_food";
-  mealSlot: MealSlot;
+  mealSlot: MealId;
   items: VoiceLogParseItem[];
   reply: string;
   /** A question that followed the foods ("…, how much protein is that?"). */
@@ -342,7 +349,7 @@ export function parseFoodLogLocally(
     return { ...parseFoodLogLocally(split.food, now), question: split.question };
   }
   const mealSlot = inferMealSlotFromText(text, now);
-  const slotTitle = mealSlot[0].toUpperCase() + mealSlot.slice(1);
+  const slotTitle = mealName(getMealConfig(), mealSlot);
   if (BARE_MEAL_PROMPT.test(text.replace(/^(?:please\s+)?(?:log|record|add|track)\s+/i, "").trim())) {
     return {
       intent: "log_food",
@@ -698,7 +705,7 @@ export interface ParseAndResolveOptions extends ResolveVoiceFoodOptions {
   now?: Date;
 }
 
-function unclearPlan(mealSlot: MealSlot, followUp: string): VoiceLogPlan {
+function unclearPlan(mealSlot: MealId, followUp: string): VoiceLogPlan {
   return { intent: "unclear", mealSlot, reply: followUp, items: [] };
 }
 
@@ -749,7 +756,9 @@ export async function parseAndResolveVoiceLog(
   const localOrCloud = parsed && parsed.intent === "log_food" && Array.isArray(parsed.items) && parsed.items.length > 0
     ? {
         intent: "log_food" as const,
-        mealSlot: (parsed.mealSlot as VoiceLogMealSlot | null) ?? inferMealSlotFromText(prompt, now),
+        mealSlot: parsed.mealSlot
+          ? resolveLogMeal(getMealConfig(), parsed.mealSlot as VoiceLogMealSlot)
+          : inferMealSlotFromText(prompt, now),
         items: parsed.items,
         reply: parsed.reply || `Got it — check these portions and tap Log.`,
       }

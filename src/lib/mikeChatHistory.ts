@@ -9,6 +9,7 @@ import {
 } from "./mikeRecipeAssistant";
 import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
+import { isMealId, type MealId } from "./diaryMeals";
 
 export const MIKE_CHAT_HISTORY_KEY = "mike:chat-history:v1";
 export const MIKE_CHAT_ACTIVE_KEY = "mike:chat-active:v1";
@@ -90,10 +91,11 @@ export interface PersistedVoiceLogItem {
 }
 
 export interface PersistedVoiceLog {
-  mealSlot: MealSlot;
+  /** A default meal id or one of the person's own meals (a lowercase uuid). */
+  mealSlot: MealId;
   date?: string;
   time?: string;
-  loggedMeal?: MealSlot;
+  loggedMeal?: MealId;
   loggedEntryIds?: string[];
   items: PersistedVoiceLogItem[];
 }
@@ -195,7 +197,7 @@ export function isPersistedSuggestion(value: unknown): value is PersistedSuggest
 }
 
 function sanitizeVoiceLog(value: unknown): PersistedVoiceLog | undefined {
-  if (!isRecord(value) || !isMealSlot(value.mealSlot) || !Array.isArray(value.items)) return undefined;
+  if (!isRecord(value) || !isMealId(value.mealSlot) || !Array.isArray(value.items)) return undefined;
   const items: PersistedVoiceLogItem[] = [];
   for (const raw of value.items) {
     if (!isRecord(raw)) continue;
@@ -236,7 +238,7 @@ function sanitizeVoiceLog(value: unknown): PersistedVoiceLog | undefined {
     mealSlot: value.mealSlot,
     ...(typeof value.date === "string" && isValidKey(value.date) ? { date: value.date } : {}),
     ...(typeof value.time === "string" && /^(?:|(?:[01]\d|2[0-3]):[0-5]\d)$/.test(value.time) ? { time: value.time } : {}),
-    ...(isMealSlot(value.loggedMeal) ? { loggedMeal: value.loggedMeal } : {}),
+    ...(isMealId(value.loggedMeal) ? { loggedMeal: value.loggedMeal } : {}),
     ...(isTextList(value.loggedEntryIds) && value.loggedEntryIds.length > 0
       ? { loggedEntryIds: value.loggedEntryIds }
       : {}),

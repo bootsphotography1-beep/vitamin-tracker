@@ -1,5 +1,5 @@
 import type { ExclusionTag } from "../data/foodTypes";
-import type { MealSlot } from "./nutrition";
+import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { isValidKey } from "./dates";
 
@@ -13,7 +13,9 @@ export interface DiaryEntry {
   /** Display snapshot (food may be edited/removed later). */
   name: string;
   qualifier?: string;
-  meal: MealSlot;
+  /** A default meal id (breakfast, lunch, dinner, snacks) or the lowercase uuid of a meal the person added. Never reassigned
+   *  when a meal is hidden or removed; a meal id this device does not know shows under "Other meal". */
+  meal: MealId;
   addedAt: number;
   /** Set when a connected AI agent logged this entry. Carried from the synced servings snapshot
    *  (`agentMarkerFromSnapshot`); display only. Absent for everything the person logged in the app. */

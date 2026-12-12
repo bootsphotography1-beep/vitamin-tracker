@@ -17,7 +17,7 @@ import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
-import type { MealSlot } from "../lib/nutrition";
+import type { MealId } from "../lib/diaryMeals";
 import {
   FOOD_MODE_OPTIONS,
   didFoodModeSwitch,
@@ -481,7 +481,7 @@ interface ChatStreamProps {
   streamRef: React.RefObject<HTMLDivElement>;
   onLog: (item: EvaluatedMealRecipe, key: string) => void;
   onUpdateVoiceLog: (messageId: string, nextVoiceLog: PersistedVoiceLog) => void;
-  onFindInDiary: (query: string, meal?: MealSlot) => void;
+  onFindInDiary: (query: string, meal?: MealId) => void;
   onCancel: () => void;
   plan: PlanChatActions | undefined;
 }
@@ -1581,7 +1581,7 @@ function AskMikeRecipesPanel({
   );
 
   const findInDiary = useCallback(
-    (query: string, meal?: MealSlot) => {
+    (query: string, meal?: MealId) => {
       dispatch({ type: "closeMikeChat" });
       dispatch({ type: "openSearch", ...(meal ? { meal } : {}) });
       dispatch({ type: "setSearchQuery", query });

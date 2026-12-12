@@ -13,7 +13,7 @@
 
 import type { AppleHealthGlucoseDay, AppleHealthGlucoseSample } from "./appleHealth";
 import type { DiaryEntry } from "./storage";
-import type { MealSlot } from "./nutrition";
+import type { MealId } from "./diaryMeals";
 
 export type GlucoseUnit = "mg/dL" | "mmol/L";
 
@@ -190,7 +190,7 @@ export function dailyAveragePoints(days: readonly AppleHealthGlucoseDay[], unit:
 // ---------- meals ----------
 
 export interface MealGlucose {
-  readonly meal: MealSlot;
+  readonly meal: MealId;
   /** When the meal was logged as eaten (earliest entry in that meal). */
   readonly timeMs: number;
   readonly carbsG: number | null;
@@ -211,9 +211,9 @@ export function mealMarkers(
   entries: readonly DiaryEntry[],
   dateKey: string,
   carbsOf: (entry: DiaryEntry) => number | null,
-): { meal: MealSlot; timeMs: number; carbsG: number | null }[] {
+): { meal: MealId; timeMs: number; carbsG: number | null }[] {
   const { startMs, endMs } = dayBounds(dateKey);
-  const byMeal = new Map<MealSlot, { timeMs: number; carbs: number; carbsKnown: boolean }>();
+  const byMeal = new Map<MealId, { timeMs: number; carbs: number; carbsKnown: boolean }>();
   for (const e of entries) {
     if (e.date !== dateKey || !Number.isFinite(e.addedAt) || e.addedAt < startMs || e.addedAt >= endMs) continue;
     const carbs = carbsOf(e);
@@ -234,7 +234,7 @@ export function mealMarkers(
 /** What the readings did in the two hours after each meal. Nothing is
  *  guessed: with too few readings, the rise stays null. */
 export function mealGlucose(
-  markers: readonly { meal: MealSlot; timeMs: number; carbsG: number | null }[],
+  markers: readonly { meal: MealId; timeMs: number; carbsG: number | null }[],
   samples: readonly AppleHealthGlucoseSample[],
 ): MealGlucose[] {
   return markers.map((m) => {

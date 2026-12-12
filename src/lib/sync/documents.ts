@@ -5,6 +5,10 @@
  *    diet_preferences   diet + exclusions
  *    custom_recipes     the person's own recipes
  *    saved_portions     pinned food + portion shortcuts
+ *    diary_meals        the person's meals (names, order, hidden / removed): a list merged per meal id, the NEWER
+ *                       `updatedAt` winning a clash (not "this device wins"), then the order normalised. A meal is never
+ *                       deleted (hide / remove is an `archivedAt` stamp), so no meal is ever dropped by a merge. It is a
+ *                       device setting, not account-owned content: it skips the per-account provenance registry.
  *
  *  Each is ONE row in `account_documents` (migration 202612040008, applied to production 2026-12-04) whose
  *  body is `{ v: 1, value }`. The account stores only the current value; what makes the sync safe is what THIS device
@@ -58,12 +62,13 @@
  *  these (the provider creates no controller for them), so a guest makes ZERO requests. */
 
 import { hashValue } from "../hash";
+import { defaultMealConfig, normalizeMealConfig } from "../diaryMeals";
 import type { RestRequest } from "./client";
 import type { KeyValueStore } from "./outbox";
 import type { GuestSummary } from "./adoption";
 import { SyncError, toIso, toSyncError } from "./types";
 
-export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipes", "saved_portions"] as const;
+export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipes", "saved_portions", "diary_meals"] as const;
 export type DocKey = (typeof DOC_KEYS)[number];
 export type DocValues = Record<DocKey, unknown>;
 
@@ -94,7 +99,36 @@ const SPEC: Record<DocKey, DocSpec> = {
   diet_preferences: { kind: "object", empty: { diet: "none", exclusions: [] } },
   custom_recipes: { kind: "list", empty: [] },
   saved_portions: { kind: "list", empty: [] },
+  // The untouched four defaults say nothing: they are never pushed on their own.
+  diary_meals: { kind: "list", empty: defaultMealConfig().meals },
 };
+
+/** Device settings that follow the device, not an account: no provenance stamps, no guest / adopt step (see diary_meals above). */
+function isDeviceDoc(key: DocKey): boolean {
+  return key === "diary_meals";
+}
+
+/** Who wins when both sides changed the same item. diary_meals: the newer `updatedAt` (ties: the lexicographically larger
+ *  JSON, so every device picks the same one); everything else: `clash` says. */
+function clashPick(key: DocKey, l: unknown, r: unknown, clash: "local" | "remote"): "l" | "r" {
+  if (key === "diary_meals") {
+    const at = (v: unknown) => (isObject(v) && typeof v.updatedAt === "string" ? Date.parse(v.updatedAt) || 0 : 0);
+    const dl = at(l);
+    const dr = at(r);
+    if (dl !== dr) return dl > dr ? "l" : "r";
+    return JSON.stringify(l) >= JSON.stringify(r) ? "l" : "r";
+  }
+  return clash === "local" ? "l" : "r";
+}
+
+/** A merged diary_meals list in one canonical shape (sorted by order then id, orders 0..n-1) so every device writes and hashes
+ *  the same value whatever order it merged in. Other documents pass through. */
+function finalizeMerge(key: DocKey, entries: Array<[string, unknown]>): Array<[string, unknown]> {
+  if (key !== "diary_meals") return entries;
+  const meals = entries.map(([, v]) => v) as Array<{ id: string; order?: number }>;
+  meals.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return normalizeMealConfig({ v: 1, meals }).meals.map((m) => [m.id, m] as [string, unknown]);
+}
 
 /** What the app stores locally for the documents. `read` is a FRESH, normalised read; `write` makes the value durable
  *  (and mirrors it into app state) and throws when it cannot. */
@@ -290,6 +324,7 @@ export function documentHash(key: DocKey, value: unknown): string {
 
 export function isEmptyDocument(key: DocKey, value: unknown): boolean {
   if (documentHash(key, value) === documentHash(key, SPEC[key].empty)) return true;
+  if (key === "diary_meals" && Array.isArray(value) && value.length === 0) return true; // no meals read = nothing to say
   // An object whose every field is the default (or that has no field) says nothing: `{}` is "no preferences" too.
   if (SPEC[key].kind === "object" && isObject(value)) {
     const defaults = SPEC[key].empty as Record<string, unknown>;
@@ -369,15 +404,16 @@ function merge3(
       else if (rh === bh) pick = inL ? "l" : "none"; // the account did not touch it: this device's state (incl. a delete) wins
       else if (!inL) pick = "r"; // deleted here, edited there: the edit wins
       else if (!inR) pick = "l"; // deleted there, edited here: the edit wins
-      else pick = clash === "local" ? "l" : "r";
+      else pick = clashPick(key, l.get(k), r.get(k), clash);
     } else if (!inL) pick = "r";
     else if (!inR) pick = "l";
     else if (clash === "remote" && k in defaults && hashValue(defaults[k]) === rh && lh !== rh) pick = "l"; // the account only holds the default
-    else pick = clash === "local" ? "l" : "r";
+    else pick = clashPick(key, l.get(k), r.get(k), clash);
+    if (pick === "none" && key === "diary_meals") pick = inL ? "l" : "r"; // a meal is never dropped by a merge
     if (pick === "l") out.push([k, l.get(k)]);
     else if (pick === "r") out.push([k, r.get(k)]);
   }
-  return out;
+  return finalizeMerge(key, out);
 }
 
 /** Merge two different values of one document with NO shared base (first sync, or the pure helper). `first` = this
@@ -535,6 +571,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     const guestBefore = JSON.stringify(guest);
     let changed = false;
     for (const key of DOC_KEYS) {
+      if (isDeviceDoc(key)) continue;
       const live = new Set<string>();
       for (const [item, value] of itemEntries(key, values[key])) {
         if (isDefaultField(key, item, value)) continue;
@@ -610,6 +647,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
   /** After a write: every item that is part of the merge is now this account's (it was pulled from, or equals, its
    *  copy); an item that is no longer on the device loses its stamp. */
   function restamp(key: DocKey, ownedItems: ReadonlySet<string>): void {
+    if (isDeviceDoc(key)) return;
     let fresh: unknown;
     try {
       fresh = local.read()[key];
@@ -748,6 +786,10 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
     const mine: Array<[string, unknown]> = [];
     const foreign: Array<[string, unknown]> = [];
     for (const entry of itemEntries(key, value)) {
+      if (isDeviceDoc(key)) {
+        mine.push(entry);
+        continue;
+      }
       const owner = owners[ownerKey(key, entry[0])];
       // Another account's item, or one nobody owns (guest): neither is this account's to push, count or delete.
       (!owner || owner.o !== ownerId ? foreign : mine).push(entry);
@@ -985,6 +1027,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
         const owners = readOwners();
         const guest = readGuest();
         for (const key of DOC_KEYS) {
+          if (isDeviceDoc(key)) continue;
           let n = 0;
           for (const [item, value] of itemEntries(key, values[key])) {
             const id = ownerKey(key, item);
@@ -1013,6 +1056,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
       const guest = readGuest();
       let n = 0;
       for (const key of DOC_KEYS) {
+        if (isDeviceDoc(key)) continue;
         for (const [item, value] of itemEntries(key, values[key])) {
           const id = ownerKey(key, item);
           if (isDefaultField(key, item, value) || owners[id] || guest[id] === undefined) continue;

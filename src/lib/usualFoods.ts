@@ -1,5 +1,5 @@
 import type { Food } from "../data/foodTypes";
-import type { MealSlot } from "./nutrition";
+import type { MealId as MealSlot } from "./diaryMeals";
 
 /**
  * "Your usual": the query -> pick memory behind the food search ranking.

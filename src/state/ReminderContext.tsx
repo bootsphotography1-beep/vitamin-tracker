@@ -25,6 +25,7 @@ import {
 } from "../lib/mealCheckInNotifications";
 import { glp1ProfileFromStored } from "../lib/glp1Profile";
 import { useBuddyPrefs } from "./buddyStore";
+import { useDiaryMeals } from "./useDiaryMeals";
 import {
   clearMealReminders,
   getNotificationAccessStatus,
@@ -270,8 +271,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [buddyPrefs.glp1, buddyPrefs.glp1Schedule],
   );
 
+  // A hidden default meal gets no check-in, so the schedule re-plans when the person's meals change.
+  const diaryMeals = useDiaryMeals();
   const checkInInput = useMemo(
     () => ({
+      meals: diaryMeals.config,
       schedule: stored.schedule,
       diary: appState.diary,
       energyLogged,
@@ -283,7 +287,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       glp1,
       buddy: buddyPrefs.buddy,
     }),
-    [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
+    [diaryMeals.config, stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
   // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is

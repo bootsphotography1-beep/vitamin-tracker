@@ -437,7 +437,7 @@ function gramKey(grams: number): string {
   return String(Math.round(grams * 100) / 100);
 }
 
-function duplicateKey(foodId: string, grams: number, meal: MealSlot, date: string): string {
+function duplicateKey(foodId: string, grams: number, meal: string, date: string): string {
   return `${foodId}|${gramKey(grams)}|${meal}|${date}`;
 }
 

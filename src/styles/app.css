@@ -2922,6 +2922,11 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #0369a1;
   --meal-fill: rgba(56, 189, 248, 0.24);
 }
+/* Any meal the person added: one generic slate plate (Figma "Extra meals" 08a). */
+.meal-icon[data-slot="extra"] {
+  color: #5b6672;
+  --meal-fill: #e6e9ed;
+}
 /* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
   color: #6a58d6;
@@ -2943,6 +2948,10 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   .meal-icon[data-slot="snacks"] {
     color: #9a8cf2;
     --meal-fill: #2b2744;
+  }
+  .meal-icon[data-slot="extra"] {
+    color: #a3adb8;
+    --meal-fill: #2a3238;
   }
 }
 .fm-option-selected > .meal-icon {

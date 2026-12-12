@@ -84,6 +84,12 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   help_faq_opened: ["surface"],
   food_scale_link_clicked: ["scale_id", "surface"],
   recipe_meal_logged: ["meal_slot", "ingredient_count"],
+  // Meals manager (More > Meals): counts and booleans only. Never a meal name or id.
+  meals_settings_opened: [],
+  meal_added: ["meal_count"],
+  meal_removed: ["meal_count"],
+  meal_renamed: ["is_default"],
+  meals_reordered: [],
   recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count"],
   auth_oauth_started: ["provider", "platform"],
   auth_oauth_succeeded: ["provider", "platform"],
@@ -458,7 +464,29 @@ export function sanitizeAnalyticsProperties(
   const eventKeys = Object.prototype.hasOwnProperty.call(EVENT_PROPERTY_ALLOWLIST, event)
     ? EVENT_PROPERTY_ALLOWLIST[event]
     : [];
-  return pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]);
+  return sanitizeValues(pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]));
+}
+
+const MEAL_SLOT_VALUES: readonly string[] = ["breakfast", "lunch", "dinner", "snacks", "extra"];
+const MEAL_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Value checks after the key allowlist. `meal_slot` is only ever a default slot or "extra": a meal id (uuid shape) is
+ *  reported as "extra"; any other string (a custom meal's name) is dropped. `meal_count` is a whole number 0..10. */
+function sanitizeValues(props: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...props };
+  if ("meal_slot" in out) {
+    const v = out.meal_slot;
+    if (typeof v === "string" && MEAL_SLOT_VALUES.includes(v)) out.meal_slot = v;
+    else if (typeof v === "string" && MEAL_ID_SHAPE.test(v)) out.meal_slot = "extra";
+    else delete out.meal_slot;
+  }
+  if ("meal_count" in out) {
+    const v = out.meal_count;
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 10) out.meal_count = v;
+    else delete out.meal_count;
+  }
+  if ("is_default" in out && typeof out.is_default !== "boolean") delete out.is_default;
+  return out;
 }
 
 export function trackEvent(
