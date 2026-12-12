@@ -97,7 +97,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   const filterName = useId();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine">("results");
+  const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine" | "meals">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
   // Desktop and the first-meal draft can open straight on the scanner.
   const scanFromDraft = Boolean(draft) && startInBarcode;
@@ -111,7 +111,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     }
   }, [autoScan, dispatch]);
   const query = draft ? draft.query : state.search.query;
-  const tab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : "all") : state.search.tab;
+  const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
@@ -574,7 +574,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
       ) : null}
       </DeferredScreen>
 
-      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a private food</button> : null}
+      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a custom food</button> : null}
 
       {state.foodLogDraftError ? (
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
@@ -610,7 +610,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
       {desktop ? (
         <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
-          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"] ] as const).map(([value, label]) => (
+          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Custom meals"] ] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
           ))}
         </div>
@@ -634,10 +634,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
           </button>
         </div>
       ) : null}
-      {!desktop || desktopTab === "results" || desktopTab === "mine" ? <div className="search-results-head">
-        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : "Food results"}</p>
+      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
+        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Custom meals" : "Food results"}</p>
       </div> : null}
-      {!desktop || desktopTab === "results" || desktopTab === "mine" ? <div className="food-search-results">
+      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="food-search-results">
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
@@ -651,7 +651,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               onKeyDown={desktopRowKeyDown}
               {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
             >
-              <FoodRowIcon className="search-result-icon" id={f.id} name={f.name} size={48} />
+              <FoodRowIcon className="search-result-icon" id={f.id} name={f.name} size={48} customMeal={f.customMeal} />
               <span className="food-content">
                 <span className="food-name-line">
                   <span className="food-name">{f.name}</span>

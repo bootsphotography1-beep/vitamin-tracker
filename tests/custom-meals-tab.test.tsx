@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { SearchScreen } from "../src/components/SearchScreen";
+import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
+import { FoodRowIcon } from "../src/components/ui/FoodRowIcon";
 import type { Food } from "../src/data/foodTypes";
 import { FOOD_VERIFY_STORAGE_KEY } from "../src/lib/foodVerification/config";
 import { enqueueCustomFoodVerification } from "../src/lib/foodVerification/outbox";
@@ -216,5 +218,115 @@ describe("Custom meals are never verified", () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync("src/components/SearchScreen.tsx", "utf8");
     expect(source).not.toMatch(/analytics|posthog|trackEvent/i);
+  });
+});
+
+function renderDesktop() {
+  return mount(
+    createElement(
+      AuthProvider,
+      null,
+      createElement(AppStateProvider, null, createElement(SearchScreen, { desktop: true }), createElement(Probe)),
+    ),
+  );
+}
+function desktopTab(host: HTMLElement, label: string) {
+  click([...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label) ?? null);
+}
+
+describe("Custom meals tab: desktop Add food panel", () => {
+  it("adds Custom meals to the desktop tab list", () => {
+    seed([FOOD, MEAL_A]);
+    const host = renderDesktop();
+    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+      "Results", "Recent", "Saved portions", "Mine", "Custom meals",
+    ]);
+  });
+
+  it("lists custom meals with the Custom meal label, no chip, no privacy wording", () => {
+    seed([FOOD, MEAL_A, MEAL_B]);
+    const host = renderDesktop();
+    desktopTab(host, "Custom meals");
+    expect(host.querySelector(".search-section-label")?.textContent).toBe("Custom meals");
+    expect(rowNames(host)).toEqual(expect.arrayContaining(["Chicken rice bowl", "Turkey wrap"]));
+    expect(rowNames(host)).not.toContain("Overnight oats");
+    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal", "Custom meal"]);
+    expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/Quick entry|private|public database|verif|shared/i);
+    desktopTab(host, "Mine");
+    expect(rowNames(host)).toContain("Overnight oats");
+    expect(rowNames(host)).not.toContain("Chicken rice bowl");
+  });
+
+  it("searches within the tab and opens a row like Mine does", () => {
+    seed([FOOD, MEAL_A, MEAL_B]);
+    const host = renderDesktop();
+    desktopTab(host, "Custom meals");
+    changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "wrap");
+    expect(rowNames(host)).toEqual(["Turkey wrap"]);
+    click(host.querySelector('[data-result-row="quick-wrap"]'));
+    expect(latest?.portion?.foodId).toBe("quick-wrap");
+  });
+
+  it("empty state: No custom meals yet, with Create a custom meal opening the sheet", () => {
+    seed([FOOD]);
+    const host = renderDesktop();
+    desktopTab(host, "Custom meals");
+    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals yet");
+    click(host.querySelector('[data-testid="custom-meals-create"]'));
+    expect(document.body.querySelector('[data-testid="custom-meal-sheet"]')).not.toBeNull();
+  });
+});
+
+describe("Custom meal rows use the bolt", () => {
+  it("mobile rows: the bolt for custom meals, the group glyph for custom foods", () => {
+    seed([FOOD, MEAL_A]);
+    const host = renderSearch();
+    pickTab(host, "Custom meals");
+    expect(host.querySelector(".search-result .food-row-icon")?.getAttribute("data-food-icon")).toBe("customMeal");
+    pickTab(host, "My foods");
+    expect(host.querySelector(".search-result .food-row-icon")?.getAttribute("data-food-icon")).not.toBe("customMeal");
+  });
+
+  it("desktop rows use the bolt too", () => {
+    seed([MEAL_A]);
+    const host = renderDesktop();
+    desktopTab(host, "Custom meals");
+    expect(host.querySelector(".search-result .food-row-icon")?.getAttribute("data-food-icon")).toBe("customMeal");
+  });
+
+  it("the icon never turns into a bundled photo or a name-matched glyph", () => {
+    const host = mount(createElement(FoodRowIcon, { name: "Salmon bowl", id: "salmon-bowl", customMeal: true }));
+    const icon = host.querySelector(".food-row-icon");
+    expect(icon?.getAttribute("data-food-icon")).toBe("customMeal");
+    expect(icon?.querySelector("img")).toBeNull();
+    expect(icon?.querySelector("path")?.getAttribute("d")).toBe("M13.2 3 5.4 13.2h5.52L9.96 21 18 10.8h-5.52z");
+  });
+});
+
+describe("no privacy wording on custom food and meal UI", () => {
+  it("the first-meal walkthrough button reads Create a custom food", () => {
+    seed([]);
+    const host = mount(
+      createElement(
+        AuthProvider,
+        null,
+        createElement(
+          AppStateProvider,
+          null,
+          createElement(SearchScreen, { draft: { query: "", onQueryChange: () => {}, onSelect: () => {}, onCreateCustom: () => {} } }),
+        ),
+      ),
+    );
+    const action = host.querySelector(".mike-row-action");
+    expect(action?.textContent).toBe("Create a custom food");
+    expect(host.textContent).not.toMatch(/private/i);
+  });
+
+  it("the create custom food screen says nothing about privacy", () => {
+    seed([]);
+    const host = mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(CustomFoodScreen))));
+    expect(host.textContent).toContain("Saved on this device. Sign in anytime to sync.");
+    expect(host.textContent).not.toMatch(/private|not linked to you|never shared|never your diary/i);
   });
 });

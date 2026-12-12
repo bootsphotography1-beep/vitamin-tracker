@@ -1015,7 +1015,7 @@ function FoodList({
                   }
                 }}
               >
-                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={48} />
+                <FoodRowIcon className="mike-food-thumb" id={e.foodId} name={e.name} size={48} customMeal={isQuick} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>

@@ -230,7 +230,7 @@ export function CustomFoodScreen({
       ) : null}
 
       <Button onClick={save}>Save custom food</Button>
-      <p className="micro-note">Saved privately on this device. Sign in anytime to sync.</p>
+      <p className="micro-note">Saved on this device. Sign in anytime to sync.</p>
     </>
   );
 }

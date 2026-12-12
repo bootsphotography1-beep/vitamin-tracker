@@ -243,6 +243,8 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(document.body.querySelector(".mike-quick-tag")).toBeNull();
     expect(document.body.querySelector('[data-meal="dinner"] .mike-food-portion-sub')?.textContent).toContain("Custom meal");
     expect(document.body.querySelector('[data-meal="dinner"] [data-testid="verification-chip"]')).toBeNull();
+    // Custom meal rows carry the bolt from the approved design.
+    expect(document.body.querySelector('[data-meal="dinner"] .mike-food-thumb')?.getAttribute("data-food-icon")).toBe("customMeal");
     click(document.body.querySelector('[data-meal="dinner"] .mike-food-row'));
     const editKcal = document.body.querySelector<HTMLInputElement>('[data-testid="quick-macro-kcal"]')!;
     expect(editKcal.value).toBe("370");

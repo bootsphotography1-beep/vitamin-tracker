@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 describe("DesktopAddFood", () => {
-  it("uses one modal dialog, one mode menu that lists all six entry methods, and the four search tabs", async () => {
+  it("uses one modal dialog, one mode menu that lists all six entry methods, and the five search tabs", async () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -58,7 +58,7 @@ describe("DesktopAddFood", () => {
     const items = [...host.querySelectorAll('[role="menu"][aria-label="Add food method"] [role="menuitemradio"]')];
     expect(items.map((item) => item.textContent)).toEqual(["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"]);
     expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false", "false"]);
-    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Mine"]);
+    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Mine", "Custom meals"]);
     expect(host.querySelector('[role="complementary"][aria-label="Portion details"]')).not.toBeNull();
   });
 
