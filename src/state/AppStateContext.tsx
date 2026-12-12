@@ -27,6 +27,7 @@ import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appl
 import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
+import type { FoodSearchTab } from "../lib/search";
 import { attachForegroundFlush, dropDeletedCustomFood, enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
 
 export type View =
@@ -147,7 +148,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean };
+  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealSlot; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -296,7 +297,7 @@ export type Action =
   | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
-  | { type: "setSearchTab"; tab: "all" | "my" }
+  | { type: "setSearchTab"; tab: FoodSearchTab }
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }

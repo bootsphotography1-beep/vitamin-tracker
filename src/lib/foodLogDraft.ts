@@ -1,6 +1,7 @@
 import { isValidKey } from "./dates";
 import { isMealSlot, type DraftRowSnapshot, type ServingBasis } from "./firstMeal";
 import type { MealSlot } from "./nutrition";
+import type { FoodSearchTab } from "./search";
 
 /* Ordinary food logging — the UNFINISHED log checkpoint (Mike Round 7).
  *
@@ -36,7 +37,7 @@ export interface FoodLogDraft {
   /** Raw search query (may be empty or mid-edit). */
   query: string;
   /** Catalogue filter. */
-  tab: "all" | "my";
+  tab: FoodSearchTab;
   /** Food captured when a result was chosen; null while only searching. */
   food: DraftRowSnapshot | null;
   /** Raw entered amount, kept verbatim so invalid input stays editable. */
@@ -111,7 +112,7 @@ export function sanitizeFoodLogDraft(raw: unknown): FoodLogDraft | null {
   const d = raw as Partial<FoodLogDraft> & Record<string, unknown>;
   if (d.step !== "search" && d.step !== "portion") return null;
   if (typeof d.query !== "string") return null;
-  if (d.tab !== "all" && d.tab !== "my") return null;
+  if (d.tab !== "all" && d.tab !== "my" && d.tab !== "meals") return null;
   if (typeof d.amount !== "string") return null;
   if (d.mode !== "grams" && d.mode !== "servings") return null;
   if (typeof d.servingLabel !== "string") return null;

@@ -1,5 +1,5 @@
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { FoodPhotoEstimator } from "./FoodPhotoEstimator";
 import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
@@ -7,12 +7,13 @@ import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { CustomFoodRowChip } from "./CustomFoodRowChip";
+import { CustomMealSheet } from "./CustomMealSheet";
 import { rememberBarcodeFood } from "../lib/barcodeLookup";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import type { MealSlot } from "../lib/nutrition";
-import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual } from "../lib/search";
+import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
   recordUsualPick,
@@ -169,6 +170,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   /* Round 7 · the ordinary search checkpoint. The first-meal walkthrough
    * (`draft` prop) keeps its own storage and is deliberately untouched. */
   const [exitOpen, setExitOpen] = useState(false);
+  const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const recovery = useFoodLogRecovery();
   const ordinary = !draft;
@@ -176,7 +178,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   const dirty = ordinary && searchIsDirty(query);
   const activeDraft = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
 
-  const checkpointSearch = (nextQuery: string, nextTab: "all" | "my") => {
+  const checkpointSearch = (nextQuery: string, nextTab: FoodSearchTab) => {
     if (!ordinary) return { ok: true, error: null };
     if (!searchIsDirty(nextQuery)) {
       // An emptied search is no longer an unfinished log. Discard only the
@@ -216,6 +218,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
   const custom = useMemo<Food[]>(
     () => state.customFoods.filter((c) => !c.quickMacro).map(customToFood),
+    [state.customFoods],
+  );
+  /** Custom meals: the quick-macro foods My foods leaves out. Their own tab only. */
+  const mealFoods = useMemo<Food[]>(
+    () => state.customFoods.filter((c) => c.quickMacro).map((c) => ({ ...customToFood(c), customMeal: true })),
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);
@@ -260,7 +267,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     [usualStandings],
   );
   const results = useMemo(() => {
-    const ranked = filterFoods(hasQuery ? all : curated, query, tab, {
+    const ranked = filterFoods(tab === "meals" ? mealFoods : hasQuery ? all : curated, query, tab, {
       frequency: diaryFrequency,
       usual: usualWeights,
     });
@@ -276,7 +283,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     const combined = restored.length > 0 ? promoteUsual([...restored, ...ranked], usualWeights) : ranked;
     if (!hideExcluded || state.preferences.exclusions.length === 0) return combined;
     return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
+  }, [all, curated, mealFoods, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const desktopRecents = useMemo(() => {
     const seen = new Set<string>();
@@ -578,6 +585,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
           {([
             { value: "all", label: "All foods" },
             { value: "my", label: "My foods" },
+            { value: "meals", label: "Custom meals" },
           ] as const).map(({ value, label }) => (
             <label key={value} className={`chip search-filter${tab === value ? " chip-selected" : ""}`}>
               <input
@@ -654,8 +662,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 ) : null}
                 {f.custom ? (
                   <>
-                    <span className="mike-vrow-label">Custom food</span>
-                    <CustomFoodRowChip foodId={f.id} />
+                    <span className="mike-vrow-label">{f.customMeal ? "Custom meal" : "Custom food"}</span>
+                    {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
                     <span className="food-sub">
                       <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
                     </span>
@@ -725,6 +733,20 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         <div className="food-search-empty" role="status" aria-live="polite">
           <p className="card-body">Searching…</p>
         </div>
+      ) : results.length === 0 && tab === "meals" ? (
+        <section className="food-search-empty" data-testid="custom-meals-empty">
+          <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full search-secondary"
+              data-testid="custom-meals-create"
+              onClick={() => setMealSheetOpen(true)}
+            >
+              Create a custom meal
+            </button>
+          ) : null}
+        </section>
       ) : results.length === 0 ? (
         <section className="food-search-empty">
           <p className="strong">No foods match this search.</p>
@@ -747,15 +769,28 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             <button
               type="button"
               className="btn btn-primary btn-full search-secondary"
-              onClick={() => dispatch({ type: "openCustom" })}
+              {...(tab === "meals" ? { "data-testid": "custom-meals-create" } : {})}
+              onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
             >
-              Create a custom food
+              {tab === "meals" ? "Create a custom meal" : "Create a custom food"}
             </button>
           ) : null}
         </>
       )}
 
-      {shown.length === 0 || shown.some((f) => !f.custom) ? (
+      {!draft
+        ? createPortal(
+            <CustomMealSheet
+              open={mealSheetOpen}
+              meal={destinationMeal}
+              date={targetDate}
+              onClose={() => setMealSheetOpen(false)}
+            />,
+            document.body,
+          )
+        : null}
+
+      {tab !== "meals" && (shown.length === 0 || shown.some((f) => !f.custom)) ? (
         <p className="food-search-note search-secondary">Food amounts shown per 100 g.</p>
       ) : null}
 
