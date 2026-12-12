@@ -78,7 +78,7 @@ The Stone & Tide aliases in `src/styles/app.css` (`--mike-coral*`, `--mike-succe
 - **Bone Mono motion** (from the owner's Marked "Animations" saves; tokens in `bone-mono/tokens.css`; every one is off under Reduce Motion):
   - *Stretch to label* (tab bar): the hero pill's leading edge travels first (440 ms, `cubic-bezier(.22,1,.36,1)`), the trailing edge follows 90 ms later, and the new label blurs in.
   - *Details settle* (`.bm-reveal`): blur 8→0, y 8→0, scale .985→1, 420 ms, 50 ms stagger. Today sections, recipe cards, taste chips, onboarding steps.
-  - *Rolling numbers* (`RollingNumber`, `TargetOdometer`): odometer digits, 520 ms, 30 ms per-digit stagger. Calories, macros, onboarding target.
+  - *Rolling numbers* (`RollingNumber`): odometer digits, 520 ms, 30 ms per-digit stagger. Calories, macros, onboarding target.
   - *Reaction pop* (`.bm-pop`): 380 ms overshoot `cubic-bezier(.34,1.56,.64,1)` on Like / Not for me; Not for me then collapses the card with a blur.
   - *Controls that react* (onboarding): press .97, selection fill sweeps from the tap point (240 ms), checkmarks draw (220 ms).
   - *Card dark→light* (onboarding plan card): morphs into the inverted hero card on confirm (360 ms).

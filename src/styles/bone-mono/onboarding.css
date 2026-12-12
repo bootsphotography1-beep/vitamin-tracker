@@ -334,15 +334,6 @@
   text-align: start;
 }
 
-:root[data-skin="bone-mono"] .fm-target-odometer { display: inline-flex; }
-:root[data-skin="bone-mono"] .fm-target-digit { display: block; height: 1lh; overflow: hidden; }
-:root[data-skin="bone-mono"] .fm-target-reel {
-  display: flex;
-  flex-direction: column;
-  transform: translateY(-75%);
-  animation: bm-target-roll var(--bm-dur-roll) var(--bm-ease-roll) 200ms both;
-}
-
 @keyframes bm-target-invert {
   from { background: var(--mike-surface); color: var(--mike-ink); }
   to { background: var(--mike-hero); color: var(--mike-hero-ink); }
@@ -351,11 +342,6 @@
 @keyframes bm-target-details {
   from { color: var(--mike-ink-2); opacity: 0; }
   to { color: var(--mike-hero-sub); opacity: 1; }
-}
-
-@keyframes bm-target-roll {
-  from { transform: translateY(0); }
-  to { transform: translateY(-75%); }
 }
 
 :root[data-skin="bone-mono"] .fm2-journey {
@@ -478,7 +464,7 @@
 
   :root[data-skin="bone-mono"] .fm-overlay :is(
     .fm-targets .fm-targets-hero, .fm-targets .fm-targets-kcal-label,
-    .fm-targets .fm-targets-macros, .fm-target-reel,
+    .fm-targets .fm-targets-macros,
     .fm-option-selected > svg:last-child path, .ns-choice-card.is-selected .ns-choice-check path
   ),
   :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] :is(.mike-dropdown-check.is-visible, .mike-dropdown-box.is-checked) path { animation: none; }
