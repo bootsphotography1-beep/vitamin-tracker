@@ -37,6 +37,10 @@ import {
   segmentEmissive,
   segmentSideColor,
   segmentTopColor,
+  setScoreRing3DEnabled,
+  groupAccent,
+  ringTargetPoint,
+  flatSegmentTargetPoint,
 } from "../src/components/ScoreRing3D";
 import { NUTRIENT_MAP, type NutrientId } from "../src/data/nutrients";
 import type { NutrientTotal } from "../src/lib/nutrition";
@@ -237,7 +241,8 @@ function exampleScore(covered = 17, score: number | null = 62): MicronutrientSco
     total: segments.length,
     score,
     vitamins: { covered: 9, total: 14 },
-    minerals: { covered: 8, total: 14 },
+    minerals: { covered: 8, total: 12 },
+    electrolytes: { covered: 0, total: 2 },
     lowLabels: [],
   };
 }
@@ -273,6 +278,8 @@ function pointer(target: EventTarget, type: string, x: number, y: number) {
 }
 
 beforeEach(() => {
+  // Today draws the flat v7 ring by default; these tests are about the WebGL ring, so turn it on.
+  setScoreRing3DEnabled(true);
   // The ring logs why it is flat; keep the run quiet unless a test inspects it.
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -290,6 +297,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setScoreRing3DEnabled(false);
   cleanup?.();
   cleanup = undefined;
   window.matchMedia = originalMatchMedia;
@@ -331,29 +339,38 @@ describe("3D score ring · spec constants", () => {
     expect(segmentDepth(7)).toBe(14);
   });
 
-  it("colours each segment by coverage: track when missing, accent at 45% at half, accent when covered (Bone Mono)", () => {
-    expect(segmentTopColor(0, true)).toBe(0x2a2622);
-    expect(segmentTopColor(0.5, true)).toBe(0x80614b);
-    expect(segmentTopColor(1, true)).toBe(0xe8a87c);
-    expect(segmentTopColor(0, false)).toBe(0xe6ded2);
-    expect(segmentTopColor(0.5, false)).toBe(0xc8a187);
-    expect(segmentTopColor(1, false)).toBe(0xa4572c);
+  it("colours each segment by coverage: grey track when missing, its group colour when covered (Mike v7)", () => {
+    // Vitamins amber, minerals blue; the track is --v7-radio. No clay, no peach.
+    expect(segmentTopColor(0, true)).toBe(0x3a3a3a);
+    expect(segmentTopColor(1, true)).toBe(0xffb020);
+    expect(segmentTopColor(1, true, "mineral")).toBe(0x4da3ff);
+    expect(segmentTopColor(0, false)).toBe(0xdadada);
+    expect(segmentTopColor(1, false)).toBe(0xe09400);
+    expect(segmentTopColor(1, false, "mineral")).toBe(0x1e7fe8);
+    expect(groupAccent(false)).toBe(0xe09400);
+    expect(groupAccent(true, "mineral")).toBe(0x4da3ff);
     expect(mixHex(0x000000, 0xffffff, 0.5)).toBe(0x808080);
-    // The half colour is the accent at 45% over the track, in both modes.
-    expect(0x80614b).toBe(mixHex(0x2a2622, 0xe8a87c, 0.45));
-    expect(0xc8a187).toBe(mixHex(0xe6ded2, 0xa4572c, 0.45));
-    // In between is a real mix, warming toward the accent as coverage rises.
-    expect(segmentTopColor(0.25, true)).toBe(mixHex(0x2a2622, 0x80614b, 0.5));
-    expect(segmentTopColor(0.75, true)).toBe(mixHex(0x80614b, 0xe8a87c, 0.5));
-    // No green or teal anywhere in the ring: red always leads green.
-    const red = (hex: number) => (hex >> 16) & 0xff;
-    const green = (hex: number) => (hex >> 8) & 0xff;
+    // In between is a straight mix of the track and the group colour.
+    expect(segmentTopColor(0.5, true)).toBe(mixHex(0x3a3a3a, 0xffb020, 0.5));
+    expect(segmentTopColor(0.25, false, "mineral")).toBe(mixHex(0xdadada, 0x1e7fe8, 0.25));
+    // No warm bone or clay anywhere: the old Bone Mono values are gone.
     for (const dark of [true, false]) {
       for (const coverage of [0, 0.25, 0.5, 0.75, 1]) {
-        const hex = segmentTopColor(coverage, dark);
-        expect(red(hex)).toBeGreaterThanOrEqual(green(hex));
+        expect([0xa4572c, 0xe8a87c, 0xc8a187, 0x80614b, 0xe6ded2, 0x2a2622]).not.toContain(segmentTopColor(coverage, dark));
       }
     }
+  });
+
+  it("flies a landing particle to the flat ring's segment when 3D is off, and to the 3D face when it is on", () => {
+    const rect = { left: 10, top: 20, width: 88, height: 88, right: 98, bottom: 108, x: 10, y: 20, toJSON() { return {}; } } as DOMRect;
+    // The gauge starts at bottom left and runs clockwise: segment 0 (a vitamin) sits low on the left.
+    const flat = flatSegmentTargetPoint(rect, 0, 28);
+    expect(flat.x).toBeLessThan(rect.left + 44);
+    expect(flat.y).toBeGreaterThan(rect.top + 44);
+    setScoreRing3DEnabled(false);
+    expect(ringTargetPoint(rect, 3, 28, 1)).toEqual(flatSegmentTargetPoint(rect, 3, 28));
+    setScoreRing3DEnabled(true);
+    expect(ringTargetPoint(rect, 3, 28, 1)).toEqual(segmentTargetPoint(rect, 3, 28, 1));
   });
 
   it("puts the side walls at 55% of the face brightness", () => {
@@ -546,7 +563,10 @@ describe("3D score ring · centre text and VoiceOver", () => {
     }));
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("44");
     expect(stageOf(host).getAttribute("aria-label")).toBe("Micronutrient score 44 of 100, 18 of 28 nutrients covered");
-    expect(host.querySelectorAll('[data-segment="covered"]')).toHaveLength(18);
+    // Ticket 5 drives coverage: the gauge arc fills from it.
+    const fills = [...host.querySelectorAll("g[data-fill]")].map((g) => Number(g.getAttribute("data-fill")));
+    expect(fills).toHaveLength(1);
+    expect(fills[0]).toBeGreaterThan(0);
   });
 
   it("styles the centre as Bold 58/64 tabular and Medium 15/20 ink-3, with no rules or borders", () => {
@@ -575,7 +595,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     stubReduceMotion(true);
     const { host } = mount(hero(exampleScore()));
     await advance(40);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
     expect(three.state.renderers).toHaveLength(0);
@@ -588,7 +609,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     stubReduceMotion(false);
     const { host } = mount(hero(exampleScore()));
     await advance(40);
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
     expect(three.state.renderers).toHaveLength(0);
@@ -603,7 +625,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     await advance(60);
     expect(host.querySelector('[data-testid="score-ring-3d"]')).toBeNull();
     expect(canvasOf()).toBeNull();
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
   });
 
@@ -620,7 +643,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     expect(stageOf(host).classList.contains("is-3d")).toBe(true);
     expect(stageOf(host).classList.contains("is-3d-ready")).toBe(true);
     expect(stageOf(host).dataset.ring).toBe("3d");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
 
     const lost = new Event("webglcontextlost", { cancelable: true });
     act(() => { canvas!.dispatchEvent(lost); });
@@ -632,7 +656,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
     expect(stageOf(host).classList.contains("is-3d-ready")).toBe(false);
     expect(stageOf(host).dataset.ring).toBe("flat");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(three.state.renderers[0].disposed).toBe(true);
     // The centre text and label survive the swap.
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("62");
@@ -662,7 +687,8 @@ describe("3D score ring · fallbacks to the flat SVG ring", () => {
     flag.reduced = true;
     await act(async () => { notify?.(); await sleep(20); });
     expect(canvasOf()).toBeNull();
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
     expect(stageOf(host).classList.contains("is-3d")).toBe(false);
     expect(three.state.renderers[0].disposed).toBe(true);
   });
@@ -804,7 +830,8 @@ describe("3D score ring · context creation retry", () => {
     expect(three.state.rendererParams).toHaveLength(2);
     expect(canvasOf()).toBeNull();
     expect(stageOf(host).getAttribute("data-ring-reason")).toBe("unavailable");
-    expect(host.querySelectorAll(".mike-score-seg")).toHaveLength(28);
+    // The fixture marks every segment a mineral, so the flat gauge draws its one mineral arc.
+    expect(host.querySelectorAll(".mike-gauge-fill")).toHaveLength(1);
   });
 });
 
@@ -854,23 +881,23 @@ describe("3D score ring · the live ring", () => {
     const covered = three.state.meshes[0];
     const empty = three.state.meshes[27];
     expect(covered.scale.z / empty.scale.z).toBeCloseTo(segmentDepth(1) / segmentDepth(0.2), 6);
-    expect(covered.material[0].color.hex).toBe(segmentTopColor(1, true));
-    expect(empty.material[0].color.hex).toBe(segmentTopColor(0.2, true));
-    expect(covered.material[1].color.hex).toBe(segmentSideColor(1, true));
+    expect(covered.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
+    expect(empty.material[0].color.hex).toBe(segmentTopColor(0.2, true, "mineral"));
+    expect(covered.material[1].color.hex).toBe(segmentSideColor(1, true, "mineral"));
     expect(covered.material[0].emissiveIntensity).toBe(0.25);
     expect(empty.material[0].emissiveIntensity).toBe(0);
     expect(three.state.sprites[0].visible).toBe(true); // bloom on a full segment
     expect(three.state.sprites[27].visible).toBe(false);
   });
 
-  it("uses the light palette (red #D93036 → green #1F9254) under the light theme", async () => {
+  it("uses the light palette (amber vitamins, blue minerals) under the light theme", async () => {
     stubWebGL(true);
     stubReduceMotion(false);
     document.documentElement.setAttribute("data-theme", "light");
     mount(hero(exampleScore(2, 10)));
     await advance(80);
-    expect(three.state.meshes[0].material[0].color.hex).toBe(segmentTopColor(1, false));
-    expect(three.state.meshes[27].material[0].color.hex).toBe(segmentTopColor(0.2, false));
+    expect(three.state.meshes[0].material[0].color.hex).toBe(segmentTopColor(1, false, "mineral"));
+    expect(three.state.meshes[27].material[0].color.hex).toBe(segmentTopColor(0.2, false, "mineral"));
   });
 
   it("renders on demand: a frame to start, then nothing while idle", async () => {
@@ -921,26 +948,29 @@ describe("3D score ring · the live ring", () => {
 
     const sizes: number[] = [];
     three.state.onRender = () => sizes.push(halo.scale.x);
-    view.rerender(hero(base, {
-      segmentCoverageOverrides: { [id]: 1 },
-      segmentPulseTimestamps: { [id]: 2 },
-    }));
-    await advance(520);
+    vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+    try {
+      view.rerender(hero(base, {
+        segmentCoverageOverrides: { [id]: 1 },
+        segmentPulseTimestamps: { [id]: 2 },
+      }));
+      act(() => vi.advanceTimersByTime(520));
 
-    expect(mesh.scale.z / before).toBeCloseTo(segmentDepth(1) / segmentDepth(0.2), 6);
-    expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true));
-    expect(mesh.material[0].emissiveIntensity).toBe(0.25);
-    expect(halo.visible).toBe(true);
-    expect(halo.scale.x).toBe(restingSize);
-    expect(Math.max(...sizes)).toBeGreaterThan(restingSize * 1.15);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(restingSize * 1.25 + 1e-6);
-    // Other segments were untouched.
-    expect(three.state.meshes[21].scale.z).toBeCloseTo(before, 9);
+      expect(mesh.scale.z / before).toBeCloseTo(segmentDepth(1) / segmentDepth(0.2), 6);
+      expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
+      expect(mesh.material[0].emissiveIntensity).toBe(0.25);
+      expect(halo.visible).toBe(true);
+      expect(halo.scale.x).toBe(restingSize);
+      expect(Math.max(...sizes)).toBeGreaterThan(restingSize * 1.15);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(restingSize * 1.25 + 1e-6);
+      expect(three.state.meshes[21].scale.z).toBeCloseTo(before, 9);
 
-    // Back to idle: the loop stops after the 260 ms landing.
-    const idle = three.state.renderCalls;
-    await advance(120);
-    expect(three.state.renderCalls).toBe(idle);
+      const idle = three.state.renderCalls;
+      act(() => vi.advanceTimersByTime(120));
+      expect(three.state.renderCalls).toBe(idle);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not replay a hit for an unchanged timestamp, and does not pulse on first mount", async () => {
@@ -964,7 +994,7 @@ describe("3D score ring · the live ring", () => {
     three.state.onRender = () => sizes.push(halo.scale.x);
     view.rerender(hero(base, { segmentCoverageOverrides: { [id]: 1 } }));
     await advance(520);
-    expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true));
+    expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
     expect(mesh.scale.z).toBeGreaterThan(three.state.meshes[21].scale.z);
     expect(Math.max(...sizes)).toBe(restingSize);
   });
@@ -984,7 +1014,7 @@ describe("3D score ring · the live ring", () => {
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     await advance(420);
     expect(three.state.renderCalls).toBeGreaterThan(frozen);
-    expect(three.state.meshes[20].material[0].color.hex).toBe(segmentTopColor(1, true));
+    expect(three.state.meshes[20].material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
   });
 
   it("disposes everything on unmount", async () => {

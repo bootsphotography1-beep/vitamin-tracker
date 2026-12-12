@@ -45,6 +45,13 @@ import { haptic } from "../lib/haptics";
 import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
 import { agentMcpBaseUrl } from "../lib/agentGrants";
 import { isUuid } from "../lib/sync/types";
+import { consumeConnectedAgentsRequest } from "../lib/agentsRequest";
+import { EarnedItems } from "./mascot/EarnedItems";
+import { BuddyPicker } from "./v7/BuddyPicker";
+import { Glp1Settings } from "./v7/Glp1Settings";
+import { buddyById } from "./v7/buddies";
+import { useBuddyPrefs, useGlp1Profile } from "../state/buddyStore";
+import { GLP1_SETTINGS_COPY, glp1SettingsDetail } from "../lib/glp1Copy";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
 
@@ -76,8 +83,12 @@ export function PreferencesScreen() {
   const [showProfile, setShowProfile] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
-  const [showAgents, setShowAgents] = useState(false);
+  const [showAgents, setShowAgents] = useState(consumeConnectedAgentsRequest);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showBuddy, setShowBuddy] = useState(false);
+  const [showGlp1, setShowGlp1] = useState(false);
+  const buddyName = buddyById(useBuddyPrefs().buddy)?.name ?? "Choose a buddy";
+  const glp1Profile = useGlp1Profile();
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
   // Null outside a PremiumProvider (standalone tests): the Superwall bridge
@@ -168,7 +179,8 @@ export function PreferencesScreen() {
 
   const todayLayout = useTodayLayout();
 
-  const subKey = showReference
+  const [showItems, setShowItems] = useState(false);
+  const subKey = showItems ? "mascotItems" : showReference
     ? "reference"
     : showProfile
       ? "profile"
@@ -176,18 +188,25 @@ export function PreferencesScreen() {
         ? "health"
         : showExport
           ? "export"
-          : showAgents
-            ? "agents"
+          : showBuddy
+            ? "buddy"
+            : showGlp1
+              ? "glp1"
+            : showAgents
+              ? "agents"
             : showPrivacy
               ? "privacy"
               : "root";
   const closeSub = () => {
+    if (showItems) { setShowItems(false); return; }
     setShowReference(false);
     setShowProfile(false);
     setShowHealth(false);
     setShowExport(false);
     setShowAgents(false);
     setShowPrivacy(false);
+    setShowBuddy(false);
+    setShowGlp1(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
   // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
@@ -197,7 +216,9 @@ export function PreferencesScreen() {
 
   return (
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {showReference ? (
+      {showItems ? (
+        <EarnedItems onBack={() => setShowItems(false)} />
+      ) : showReference ? (
         <ReferenceSettings
           profile={profile}
           onSave={update}
@@ -214,6 +235,10 @@ export function PreferencesScreen() {
         <AppleHealthPanel variant="settings" onBack={() => setShowHealth(false)} onEnabledChange={setHealthEnabled} />
       ) : showExport ? (
         <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />
+      ) : showGlp1 ? (
+        <Glp1Settings onBack={() => setShowGlp1(false)} />
+      ) : showBuddy ? (
+        <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
       ) : showAgents ? (
         <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (
@@ -223,6 +248,8 @@ export function PreferencesScreen() {
           <h1 className="sr-only mike-page-title" tabIndex={-1}>More</h1>
 
           <section className="mike-more-list-card" aria-label="Goals and health">
+            <SettingsRow title="Buddy" detail={buddyName} icon="spark" testId="open-buddy-picker" actionLabel="Choose your buddy" onClick={() => setShowBuddy(true)} />
+            <SettingsRow title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} icon="reminders" testId="open-glp1-settings" actionLabel={GLP1_SETTINGS_COPY.rowAction} onClick={() => setShowGlp1(true)} />
             <SettingsRow title="My Goals" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit goals" onClick={() => setShowProfile(true)} />
             <SettingsRow
               title="Apple Health"

@@ -32,6 +32,10 @@ const SCHEDULE: ReminderSchedule = {
   savedAt: 0,
 };
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("private payload", () => {
   it("carries only the allowlisted fields and the constant copy", () => {
     const payload = buildPrivatePayload("meal-breakfast@2026-11-16");
@@ -39,9 +43,9 @@ describe("private payload", () => {
     expect(payload.title).toBe(PRIVATE_PAYLOAD_TITLE);
     expect(payload.title).toBe("Mike");
     expect(payload.body).toBe(PRIVATE_PAYLOAD_BODY);
-    expect(payload.body).toBe("Your meal idea is ready.");
+    expect(payload.body).toBe("Time to log a meal.");
     expect(payload.hint).toBe(PRIVATE_PAYLOAD_HINT);
-    expect(payload.hint).toBe("Open Mike to see it.");
+    expect(payload.hint).toBe("Open Mike when you're ready.");
     expect(isPrivatePayload(payload)).toBe(true);
   });
 

@@ -89,7 +89,7 @@ describe("meal check-in widget snapshot", () => {
   it("stays generic in private, even with a passing check-in", () => {
     expect(NOTIFICATION_PRIVACY_KEY).toBe("mike:notification-privacy:v1");
     expect(buildMealCheckInWidgetSnapshot(input({ privacyMode: "private", diary: [entry("breakfast")] }))).toEqual({
-      headline: "Your meal idea is ready.",
+      headline: "Time to log a meal.",
       timeRange: null,
       mealSlot: null,
       mealsLogged: null,
@@ -97,7 +97,7 @@ describe("meal check-in widget snapshot", () => {
       energyTarget: null,
       streakDays: null,
       privacyMode: "private",
-      footer: "Open Mike to see it.",
+      footer: "Open Mike when you're ready.",
     });
   });
 
@@ -144,8 +144,8 @@ describe("pending missed-meal check-ins", () => {
     expect(job).toEqual(expect.objectContaining({
       mealSlot: "dinner",
       title: "Mike",
-      subtitle: "Your meal idea is ready.",
-      body: "Open Mike to see it.",
+      subtitle: "Time to log a meal.",
+      body: "Open Mike when you're ready.",
       privacyMode: "private",
     }));
   });

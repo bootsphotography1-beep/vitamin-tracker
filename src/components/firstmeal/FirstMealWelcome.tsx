@@ -1,6 +1,12 @@
 import { useEffect, type CSSProperties, type Ref } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { useBuddyPrefs } from "../../state/buddyStore";
+import { BuddyAvatar } from "../v7/BuddyAvatar";
+import { buddyById } from "../v7/buddies";
+import { MikePillMark } from "../v7/MikePillMark";
+import "../../styles/v7/intro.css";
 import {
   HEADLINE_IN_MS,
   FAMILY_LIGHT_TIMES,
@@ -48,6 +54,10 @@ export interface FirstMealWelcomeProps {
   /** The reveal's timeline, shared across fast-shell → full-app hydration so
    *  the sweep neither restarts nor plays twice. */
   handoff?: WelcomeHandoffState;
+  /** True when the user arrived via V7Intro (its last step hands off to this
+   *  screen), so shared CTA chrome stays visible without re-running the
+   *  actions blur-in. */
+  fromIntro?: boolean;
 }
 
 /** First-launch welcome: the Today score ring, drawn flat, lights up the 28
@@ -65,8 +75,10 @@ export function FirstMealWelcome({
   fromYou,
   profileSaved,
   handoff,
+  fromIntro,
 }: FirstMealWelcomeProps) {
   const reduced = useReducedMotion();
+  const buddy = buddyById(useBuddyPrefs().buddy);
   const reveal = useWelcomeReveal(reduced, settled, handoff);
 
   // The held first frame and Reduce Motion stay silent.
@@ -129,8 +141,25 @@ export function FirstMealWelcome({
       data-arrival={reveal.arriving ? "playing" : "done"}
       data-held={reveal.held ? "true" : undefined}
       data-from-splash={handoff?.fromSplash ? "true" : undefined}
+      data-from-intro={fromIntro ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
+      {!fromYou ? (
+        <div className="v7 v7-intro-top lf-onb-header" data-onb-header>
+          {buddy ? (
+            <span className="v7-buddy-chip">
+              <BuddyAvatar buddy={buddy.id} size={36} />
+              <span className="v7-buddy-chip-name">{buddy.name}</span>
+            </span>
+          ) : (
+            <span className="v7-mike-mark">
+              <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
+              <span className="v7-mike-mark-name">Mike</span>
+            </span>
+          )}
+          <OnboardingProgress chapter={1} fill={1} className="v7-intro-progress" />
+        </div>
+      ) : null}
       {fromYou ? (
         <button
           type="button"
@@ -207,9 +236,10 @@ export function FirstMealWelcome({
                 type="button"
                 className="lf-cta-primary"
                 data-testid="fm-get-started"
+                data-onb-cta
                 onClick={onGetStarted}
               >
-                Log your first meal
+                Get started
               </button>
               <button
                 type="button"

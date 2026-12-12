@@ -82,6 +82,12 @@ const EVENT_PROPERTIES = {
   premium_signin_started: ["variant"],
   premium_claimed: ["variant", "was_guest"],
   premium_banner_tapped: ["variant"],
+  // Mascot events; mascotAnalytics.ts further narrows each value to its catalog.
+  mascot_hidden: ["via"],
+  mascot_shown: ["via"],
+  mascot_item_equipped: ["slot", "item_id"],
+  mascot_cap_tab_opened: [],
+  mascot_reward_earned: ["reward_kind", "reward_id"],
   superwall_paywall_open: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   superwall_paywall_close: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   superwall_transaction_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,

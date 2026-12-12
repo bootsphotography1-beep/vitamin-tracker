@@ -81,6 +81,10 @@ function input(overrides: Partial<PlanInput> = {}): PlanInput {
 /* M1 · the snoozed state is read, never guessed                       */
 /* ------------------------------------------------------------------ */
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("M1 · a snooze is only ever reported when it really happened", () => {
   it("never reports a snooze for an idea the user did not snooze", () => {
     const { plan } = planMealOpportunities(input());
@@ -287,8 +291,8 @@ describe("m2 · the private payload has one shape on both sides", () => {
   it("keeps the copy as three separate lines", () => {
     const payload = buildBackendPayload("op_abc123");
     expect(payload.title).toBe("Mike");
-    expect(payload.body).toBe("Your meal idea is ready.");
-    expect(payload.hint).toBe("Open Mike to see it.");
+    expect(payload.body).toBe("Time to log a meal.");
+    expect(payload.hint).toBe("Open Mike when you're ready.");
     expect(payload.body).not.toContain("Open Mike");
   });
 

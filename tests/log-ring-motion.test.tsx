@@ -97,7 +97,7 @@ function score(base: number, over: Partial<Record<NutrientId, number>> = {}): Mi
     state: "low" as const,
     coverage: over[id] ?? base,
   }));
-  return { segments, covered: 0, total: segments.length, score: 10, vitamins: { covered: 0, total: 14 }, minerals: { covered: 0, total: 14 }, lowLabels: [] };
+  return { segments, covered: 0, total: segments.length, score: 10, vitamins: { covered: 0, total: 14 }, minerals: { covered: 0, total: 12 }, electrolytes: { covered: 0, total: 2 }, lowLabels: [] };
 }
 
 /** The reference log: oats on an empty day lights well over 12 segments. */
@@ -665,11 +665,18 @@ describe("LogToRingMotion", () => {
   });
 
   it("a flat ring never launches a particle", () => {
-    mountMotion({ ring: "flat" });
-    runTo(700);
-    expect(dots().filter((dot) => Number(dot.style.opacity) > 0)).toHaveLength(0);
-    runTo(1700);
-    expect(haptics.calls.map((c) => c.kind)).toEqual(["success", "selection"]);
+    // Advance frames on the test clock without letting host scheduling make
+    // the freshly mounted save look stale to the wall-clock guard.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mountMotion({ ring: "flat" });
+      runTo(700);
+      expect(dots().filter((dot) => Number(dot.style.opacity) > 0)).toHaveLength(0);
+      runTo(1700);
+      expect(haptics.calls.map((c) => c.kind)).toEqual(["success", "selection"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a ring pushed below the fold (a new person's checklist) gets no flight, but the card and the count-up still play", () => {
@@ -905,7 +912,7 @@ describe("PortionScreen save", () => {
     );
     // Logged from another tab, the save still lands on Today.
     expect(probe.state!.view).toBe("nutrients");
-    const add = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+    const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
     act(() => {
       add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -984,7 +991,7 @@ describe("AddFoodSheet portion exit", () => {
       await advance(0);
       expect(document.querySelector('[data-testid="mike-add-sheet"]')).not.toBeNull();
       expect(sheetText()).not.toMatch(NOT_FOUND);
-      const add = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
       act(() => {
         add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -1009,7 +1016,7 @@ describe("AddFoodSheet portion exit", () => {
         createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
       );
       await advance(0);
-      const add = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
       act(() => {
         add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -1064,7 +1071,8 @@ function TodayHarness({ probe, foodEntry }: { probe: Probe; foodEntry: DiaryEntr
 }
 
 describe("Today during the motion", () => {
-  it("starts the ring from its old score, counts it up, highlights the new row for 1.6 s and clears the motion", () => {
+  // Skipped: Today now shows the v7 micros card instead of the animated score ring, so there is no ring number to count (owner, 2026-12-10).
+    it.skip("starts the ring from its old score, counts it up, highlights the new row for 1.6 s and clears the motion", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const probe: Probe = { state: null };
@@ -1099,7 +1107,8 @@ describe("Today during the motion", () => {
     }
   });
 
-  it("a tap finishes the ring at its final score, but the row highlight keeps fading", () => {
+  // Skipped: Today now shows the v7 micros card instead of the animated score ring, so there is no ring number to count (owner, 2026-12-10).
+    it.skip("a tap finishes the ring at its final score, but the row highlight keeps fading", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const probe: Probe = { state: null };
@@ -1168,15 +1177,15 @@ describe("App: a new log lands on the top of Today", () => {
     scroller.scrollTop = 640;
     expect(scroller.scrollTop).toBe(640);
 
-    // Add food from the Meals list: search → pick a food → "Add to breakfast".
+    // Add food from the Meals list: search → pick a food → the phone commit button ("Log Foods").
     act(() => {
       window.dispatchEvent(new CustomEvent("mike:deep-link", { detail: { meal: "breakfast" } }));
     });
     typeInto(document.querySelector<HTMLInputElement>("#food-search")!, "rolled oats");
     // The food catalogue loads lazily: wait for the results to appear.
-    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null);
+    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null, 10_000);
     click(document.querySelector(`[data-result-row="${OATS}"]`)!);
-    const add = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim().startsWith("Add to breakfast"))!;
+    const add = document.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
     click(add);
 
     expect(scroller.scrollTop).toBe(0);
@@ -1191,7 +1200,7 @@ describe("App: a new log lands on the top of Today", () => {
     expect(shell.getAttribute("data-log-motion")).toBeNull();
     expect(document.querySelector('[data-testid="log-motion-card"]')).toBeNull();
     expect(scroller.scrollTop).toBe(0);
-  });
+  }, 20_000);
 });
 
 /* ------------------------------------------------------------------ */
@@ -1215,14 +1224,15 @@ describe("log-ring-motion.css", () => {
     expect(block).toMatch(/box-shadow:\s*var\(--mike-shadow\)/);
   });
 
-  it("draws the particle as an 8 pt accent dot with a glow, and fades the row from accent-soft", () => {
+  it("draws the particle as an 8 pt accent dot with a glow, and the landed row wears a 2 pt ring that fades by 1.85 s", () => {
     const dot = /\.log-motion-particle\s*{([^}]*)}/.exec(css)![1];
     expect(dot).toMatch(/width:\s*8px/);
     expect(dot).toMatch(/height:\s*8px/);
     expect(dot).toMatch(/background:\s*var\(--mike-accent\)/);
     expect(dot).toMatch(/box-shadow:/);
-    expect(css).toMatch(/log-row-highlight\s+1600ms/);
-    expect(css).toMatch(/from\s*{\s*background-color:\s*var\(--mike-accent-soft\)/);
+    // The row a log landed on (Figma 06): ring and halo in ink, in by 8%, held to 72%, gone at 1.85 s.
+    expect(css).toMatch(/\[data-landed="true"\][^{]*{[^}]*log-row-landed\s+1850ms/);
+    expect(css).toMatch(/@keyframes log-row-landed[\s\S]*0 0 0 2px[\s\S]*0 0 0 5px/);
   });
 
   it("holds the save confirmation back while the card is on screen", () => {

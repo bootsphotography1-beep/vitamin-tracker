@@ -832,3 +832,21 @@ describe("Mike conversation", () => {
     expect(diary.reply).toContain(oats.name);
   });
 });
+
+describe("Mike conversation: duplicate live results", () => {
+  it("never lets a repeated live recipe take a second online slot, whatever order the taste shuffle gives", async () => {
+    // Every search term returns the same three recipes, so each id arrives twice. The shuffle puts a duplicate first in
+    // about one run in five; with the duplicates dropped the answer is always two distinct online recipes.
+    const meals = [
+      { idMeal: "9101", strMeal: "Lemon Lentil Bowl", strCategory: "Vegan", strMealThumb: "https://example.com/a.jpg", strInstructions: "Simmer lentils until tender.", strIngredient1: "Lentils", strMeasure1: "1 cup" },
+      { idMeal: "9102", strMeal: "Spiced Chickpea Stew", strCategory: "Vegan", strMealThumb: "https://example.com/b.jpg", strInstructions: "Simmer chickpeas with spices.", strIngredient1: "Chickpeas", strMeasure1: "1 can" },
+      { idMeal: "9103", strMeal: "Roasted Veggie Quinoa", strCategory: "Vegan", strMealThumb: "https://example.com/c.jpg", strInstructions: "Roast vegetables and toss with quinoa.", strIngredient1: "Quinoa", strMeasure1: "1 cup" },
+    ];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => ({ ok: true, json: async () => ({ meals }) }) as Response);
+    for (let run = 0; run < 25; run++) {
+      localStorage.clear();
+      const reply = await askMike({ prompt: "Give me a high-iron dinner without dairy or peanuts", context, diet: "vegan", exclusions: ["dairy", "peanuts"] });
+      expect(reply.suggestions.filter((s) => s.kind === "online").length, `run ${run}`).toBe(2);
+    }
+  });
+});

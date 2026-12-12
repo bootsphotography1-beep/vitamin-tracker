@@ -1,0 +1,59 @@
+/*
+ * v7 glass touch (owner, 2026-12-10): a hint of translucency, a faint light hairline and a soft shadow on the cards,
+ * and one shared soft track behind the week strip. Subtle on purpose: the fill stays at ~72-80% so text keeps its
+ * contrast, and the blur is light. Loaded after skin.css; the doubled :root outranks the Today surface rules.
+ */
+:root:root[data-skin="bone-mono"] {
+  --v7-glass-fill: rgba(246, 246, 246, 0.74);
+  --v7-glass-edge: rgba(255, 255, 255, 0.85);
+  --v7-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 8px 22px -2px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --v7-soft-shadow: 0 8px 22px -2px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --v7-glass-blur: blur(14px) saturate(1.15);
+  --v7-track-fill: rgba(240, 240, 240, 0.72);
+}
+@media (prefers-color-scheme: dark) {
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]) {
+    --v7-glass-fill: rgba(26, 26, 26, 0.62);
+    --v7-glass-edge: rgba(255, 255, 255, 0.11);
+    --v7-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 26px -2px rgba(0, 0, 0, 0.6), 0 2px 5px rgba(0, 0, 0, 0.5);
+    --v7-soft-shadow: 0 10px 26px -2px rgba(0, 0, 0, 0.6), 0 2px 5px rgba(0, 0, 0, 0.5);
+    --v7-track-fill: rgba(30, 30, 30, 0.7);
+  }
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"] {
+  --v7-glass-fill: rgba(26, 26, 26, 0.62);
+  --v7-glass-edge: rgba(255, 255, 255, 0.11);
+  --v7-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 26px -2px rgba(0, 0, 0, 0.6), 0 2px 5px rgba(0, 0, 0, 0.5);
+  --v7-soft-shadow: 0 10px 26px -2px rgba(0, 0, 0, 0.6), 0 2px 5px rgba(0, 0, 0, 0.5);
+  --v7-track-fill: rgba(30, 30, 30, 0.7);
+}
+
+/* Today cards: score, calories, each logged food, empty meals, the Get started card. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.mike-bento-card, .mike-kcal-hero, .mike-food-swipe-fg, .mike-meal--empty, .mike-get-started) {
+  background: var(--v7-glass-fill);
+  border: 1px solid var(--v7-glass-edge);
+  box-shadow: var(--v7-glass-shadow);
+  -webkit-backdrop-filter: var(--v7-glass-blur);
+  backdrop-filter: var(--v7-glass-blur);
+}
+
+/* Week strip: one shared soft track. Unselected days lose their tile; the selected day stays the black pill.
+ * The track's padding is taken out of the strip's own outer padding, so the strip takes the same room as before. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week { padding: 0; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-strip {
+  padding: 2px 4px; margin: 0; border-radius: 30px;
+  background: var(--v7-track-fill); border: 1px solid var(--v7-glass-edge); box-shadow: var(--v7-glass-shadow);
+  -webkit-backdrop-filter: var(--v7-glass-blur); backdrop-filter: var(--v7-glass-blur);
+}
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day:not(.is-selected) .mike-week-chip { background: transparent; border-color: transparent; }
+
+/* Search results and Log food cards. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result,
+.mike-add-sheet.v7 .v7-agent-wrap {
+  background: var(--v7-glass-fill);
+  border: 1px solid var(--v7-glass-edge);
+  box-shadow: var(--v7-glass-shadow);
+  -webkit-backdrop-filter: var(--v7-glass-blur);
+  backdrop-filter: var(--v7-glass-blur);
+}
+.mike-add-sheet.v7 .v7-agent-wrap .v7-agent-row { background: none; }

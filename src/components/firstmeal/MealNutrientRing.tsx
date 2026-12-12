@@ -25,6 +25,7 @@ export interface MealNutrientRingProps {
   children?: ReactNode;
   className?: string;
   testId?: string;
+  shared?: boolean;
 }
 
 /**
@@ -34,7 +35,7 @@ export interface MealNutrientRingProps {
  * meal carried is hidden. The same ring the Today screen scores the day
  * with, so the first meal reads as the first piece of that ring.
  */
-export function MealNutrientRing({ percents, size, animate = true, celebrate = false, label, children, className, testId }: MealNutrientRingProps) {
+export function MealNutrientRing({ percents, size, animate = true, celebrate = false, label, children, className, testId, shared }: MealNutrientRingProps) {
   const reduced = useReducedMotion();
   const moving = animate && !reduced;
   const litCount = percents.filter((percent) => percent != null && percent >= LIT_PERCENT).length;
@@ -57,6 +58,7 @@ export function MealNutrientRing({ percents, size, animate = true, celebrate = f
     <div
       className={`fmr${className ? ` ${className}` : ""}`}
       data-testid={testId}
+      data-onb-ring={shared || undefined}
       data-motion={moving ? "animated" : "still"}
       style={{ "--fmr-size": `${size}px` } as CSSProperties}
     >

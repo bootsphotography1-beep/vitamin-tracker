@@ -226,6 +226,9 @@ const COST_EXTRA_HEAD_WORD = 32;
 const COST_DIFFERENT_SUBJECT = 55;
 /** A word that only matched the start of a longer one (e.g. "bread" -> "breadfruit"). */
 const COST_LOOSE_WORD = 48;
+/** A word that only matched as a small typo ("cocunut" for "coconut"). Costs
+ *  on top of the loose cost, so a typo ranks below any clean prefix match. */
+const COST_TYPO_WORD = 40;
 /** A longer name is a less canonical answer than a short one. */
 const COST_LONG_WORD = 2;
 const COST_LONG_WORDS_MAX = 12;
@@ -297,12 +300,79 @@ export function stem(word: string): string {
   return word;
 }
 
-/** Lower case, split on punctuation, stop words removed, stemmed. */
+/**
+ * How many single-letter slips (insert, delete, replace or swap two adjacent
+ * letters) a query word may carry and still find its food word. Words of
+ * three letters or fewer get none, so "oak" never finds "oat"; a four-letter
+ * word gets one, so "watr" finds "water".
+ */
+function typoBudget(word: string): number {
+  if (word.length >= 9) return 2;
+  if (word.length >= 4) return 1;
+  return 0;
+}
+
+/**
+ * Optimal-string-alignment distance between two words, answered only as far
+ * as `limit`. Returns false as soon as no alignment can stay within it.
+ */
+export function withinEditDistance(a: string, b: string, limit: number): boolean {
+  if (Math.abs(a.length - b.length) > limit) return false;
+  let twoBack: number[] | null = null;
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      if (twoBack && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, twoBack[j - 2] + 1);
+      }
+      current.push(value);
+      if (value < rowMin) rowMin = value;
+    }
+    if (rowMin > limit) return false;
+    twoBack = previous;
+    previous = current;
+  }
+  return previous[b.length] <= limit;
+}
+
+/**
+ * Spellings and names for one food that the catalogues use differently. Each
+ * word is rewritten to its canonical form on both sides of a match, so "yoghurt"
+ * finds "Yogurt" and "catsup" finds "Ketchup".
+ */
+const CANONICAL_WORDS: Record<string, string> = {
+  yoghurt: "yogurt",
+  yoghourt: "yogurt",
+  catsup: "ketchup",
+  garbanzo: "chickpea",
+  aubergine: "eggplant",
+  courgette: "zucchini",
+  prawn: "shrimp",
+};
+
+/**
+ * Brand names that name the same range. A record branded "Kirkland Signature"
+ * is also a "Costco" product, so either word finds it.
+ */
+const BRAND_ALIASES: Record<string, readonly string[]> = {
+  kirkland: ["costco"],
+  costco: ["kirkland"],
+};
+
+/** Retailer range labels a query may carry without the food repeating them. */
+const OPTIONAL_RANGE_LABELS: ReadonlySet<string> = new Set(["signature"]);
+
+/** Lower case, split on punctuation, stop words removed, stemmed, canonical. */
 export function tokenize(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
     if (!raw) continue;
-    const token = stem(raw);
+    const stemmed = stem(raw);
+    const token = CANONICAL_WORDS[stemmed] ?? stemmed;
     if (token.length < 2 || STOP_WORDS.has(token)) continue;
     out.push(token);
   }
@@ -356,7 +426,12 @@ export function parseQuery(query: string): ParsedQuery {
   const all = tokenize(trimmed);
   // A number that only states the ratio is a hint, not a word the food has
   // to repeat: "96 lean ground beef" must still find a 95% lean record.
-  const tokens = ratio.lean === undefined ? all : all.filter((token) => !/^\d+$/.test(token));
+  const counted = ratio.lean === undefined ? all : all.filter((token) => !/^\d+$/.test(token));
+  // A range label ("Kirkland Signature") is not a word the food has to repeat:
+  // "Kirkland Organic Coconut Water" is what "kirkland signature coconut
+  // water" means. It only drops out when other words remain to search by.
+  const withoutLabels = counted.filter((token) => !OPTIONAL_RANGE_LABELS.has(token));
+  const tokens = withoutLabels.length > 0 ? withoutLabels : counted;
   return { normalized: normalize(trimmed), tokens, ratio };
 }
 
@@ -431,7 +506,11 @@ function indexOf(food: Food): FoodIndex {
   const text = searchText(food);
   const nameWords = tokenize(food.name);
   const qualifierWords = tokenize(food.qualifier ?? "");
-  const brandWords = tokenize(food.brand ?? "");
+  const ownBrandWords = tokenize(food.brand ?? "");
+  // A brand alias ("Costco" for a "Kirkland Signature" record) is searchable
+  // as a brand word of its own.
+  const aliasWords = [...ownBrandWords, ...nameWords].flatMap((word) => BRAND_ALIASES[word] ?? []);
+  const brandWords = [...ownBrandWords, ...aliasWords];
   const { head, detail, taxonomySubjects } = nameSegments(food.name);
   const normalizedName = normalize(food.name);
   const normalizedBrand = normalize(food.brand ?? "");
@@ -441,7 +520,7 @@ function indexOf(food: Food): FoodIndex {
     (w) => !PACKAGING_WORDS.has(w) && !/^\d+$/.test(w),
   ).length;
   const index: FoodIndex = {
-    tokens: new Set(tokenize(text)),
+    tokens: new Set([...tokenize(text), ...aliasWords]),
     nameWords,
     meaningfulNameWordsCount,
     labelWords: [...nameWords, ...qualifierWords],
@@ -476,7 +555,22 @@ function hasToken(tokens: Set<string>, token: string): boolean {
   for (const candidate of tokens) {
     if (candidate.length > token.length && candidate.startsWith(token)) return true;
   }
-  return false;
+  return typoMatchIn(tokens, token) !== null;
+}
+
+/**
+ * The food word a query word is a small typo of ("cocunut" -> "coconut"), or
+ * null when none is. Only a word long enough to carry a typo budget is
+ * checked, and the food word must itself be a real word, not a fragment.
+ */
+function typoMatchIn(words: Iterable<string>, token: string): string | null {
+  const budget = typoBudget(token);
+  if (budget === 0) return null;
+  for (const word of words) {
+    if (word.length < 4 || word === token) continue;
+    if (withinEditDistance(token, word, budget)) return word;
+  }
+  return null;
 }
 
 /** Check whether a query asked for a given word (exact or prefix match). */
@@ -492,16 +586,22 @@ function queryAsksFor(asked: Set<string>, word: string): boolean {
  * Where a word sits in a list of words. An exact word wins; a longer word
  * that starts with it counts as a looser match.
  */
-function findWord(words: string[], token: string): { index: number; exact: boolean } | null {
+function findWord(
+  words: string[],
+  token: string,
+): { index: number; exact: boolean; fuzzy: boolean; word: string } | null {
   let loose = -1;
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index];
-    if (word === token) return { index, exact: true };
+    if (word === token) return { index, exact: true, fuzzy: false, word };
     if (loose === -1 && token.length >= 3 && word.length > token.length && word.startsWith(token)) {
       loose = index;
     }
   }
-  return loose === -1 ? null : { index: loose, exact: false };
+  if (loose !== -1) return { index: loose, exact: false, fuzzy: false, word: words[loose] };
+  const typo = typoMatchIn(words, token);
+  if (typo === null) return null;
+  return { index: words.indexOf(typo), exact: false, fuzzy: true, word: typo };
 }
 
 /** Do the matched words sit next to each other, in either word order? */
@@ -527,6 +627,8 @@ interface NameMatch {
   exact: boolean;
   /** Query words that only matched the start of a longer word. */
   loose: number;
+  /** Query words that only matched as a small typo of a name word. */
+  fuzzy: number;
   /** Query words that were found in the name itself, not the qualifier. */
   inName: number;
   /** The query named the word that IS the food (or its USDA taxonomy subject). */
@@ -545,6 +647,7 @@ interface NameMatch {
 function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
   const positions: number[] = [];
   let loose = 0;
+  let fuzzy = 0;
   let inName = 0;
   let namesFood = false;
   let namesHead = false;
@@ -563,6 +666,7 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
           phrase: false,
           exact: false,
           loose,
+          fuzzy,
           inName,
           namesFood: false,
           namesHead: false,
@@ -574,16 +678,20 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
     positions.push(found.index);
     if (found.index < index.nameWords.length) inName += 1;
     if (!found.exact) loose += 1;
+    if (found.fuzzy) fuzzy += 1;
+    // A typo is read as the food word it stands for ("cocunut" is "coconut"),
+    // so it can still name the food itself.
+    const named = found.fuzzy ? found.word : token;
     // The query reached the food's own name. It reached the food itself
     // when it names the word the food is: "rice" finds "Brown rice, cooked"
     // directly, and "coffee" finds "Beverages, coffee, brewed" directly,
     // while "oatmeal" only describes "Bread, oatmeal".
-    if (index.headWords.has(token)) {
+    if (index.headWords.has(named)) {
       namesHead = true;
-      if (token === index.foodWord) namesFood = true;
+      if (named === index.foodWord) namesFood = true;
     } else if (
       index.foodWord &&
-      (index.foodWord === `${token}es` || index.foodWord === `${token}e`)
+      (index.foodWord === `${named}es` || index.foodWord === `${named}e`)
     ) {
       // Simple English plural inflection only (e.g. "tomato" -> "tomatoes",
       // "potato" -> "potatoes") — NOT unrelated compounds like "breadfruit"
@@ -592,9 +700,9 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
       namesFood = true;
     } else if (
       index.hasTaxonomyCategoryHead &&
-      (index.taxonomySubjects.has(token) ||
-        index.taxonomySubjects.has(`${token}es`) ||
-        index.taxonomySubjects.has(`${token}e`))
+      (index.taxonomySubjects.has(named) ||
+        index.taxonomySubjects.has(`${named}es`) ||
+        index.taxonomySubjects.has(`${named}e`))
     ) {
       namesHead = true;
       namesFood = true;
@@ -605,6 +713,7 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
     phrase: isPhrase(positions),
     exact: sameWords(index.nameWords, tokens),
     loose,
+    fuzzy,
     inName,
     namesFood,
     namesHead,
@@ -805,6 +914,7 @@ export function scoreFood(
           ? SCORE_SCATTERED
           : SCORE_ELSEWHERE;
     score -= match.loose * COST_LOOSE_WORD;
+    score -= match.fuzzy * COST_TYPO_WORD;
 
     const detailExtra = extraDetailWords(index, asked);
     const headExtra = extraHeadWords(index, asked);
@@ -935,4 +1045,71 @@ export function promoteUsual(foods: Food[], usual: ReadonlyMap<string, number> |
 export function foodImageUrl(food: Food): string | undefined {
   const url = (food as Food & { imageUrl?: unknown }).imageUrl;
   return typeof url === "string" && url.length > 0 ? url : undefined;
+}
+
+/** Brand words a query can be corrected to even before the catalogue loads:
+ *  the popular and regional store brands, plus every brand alias. */
+const KNOWN_BRAND_WORDS: ReadonlySet<string> = new Set([
+  ...POPULAR_BRANDS.flatMap((brand) => tokenize(brand)),
+  ...REGIONAL_STORE_BRANDS.flatMap((brand) => tokenize(brand)),
+  ...Object.keys(BRAND_ALIASES),
+  ...Object.values(BRAND_ALIASES).flat(),
+]);
+
+const FOOD_WORDS_CACHE = new WeakMap<readonly Food[], Set<string>>();
+
+/** Every word a food list can be found by: names, qualifiers and brands. */
+export function foodWordsOf(foods: readonly Food[]): Set<string> {
+  const cached = FOOD_WORDS_CACHE.get(foods);
+  if (cached) return cached;
+  const words = new Set<string>();
+  for (const food of foods) {
+    for (const word of tokenize(searchText(food))) words.add(word);
+  }
+  FOOD_WORDS_CACHE.set(foods, words);
+  return words;
+}
+
+/**
+ * The one known word a misspelt query word is a typo of, or null. A word is
+ * corrected only when it is five letters or more, is not already a known word,
+ * and exactly one known word lies nearest within the typo budget. An
+ * ambiguous word is left as typed.
+ */
+function uniqueTypoCorrection(word: string, foodWords: ReadonlySet<string>): string | null {
+  const budget = typoBudget(word);
+  for (let distance = 1; distance <= budget; distance += 1) {
+    let found: string | null = null;
+    let ambiguous = false;
+    for (const candidate of [...foodWords, ...KNOWN_BRAND_WORDS]) {
+      if (candidate.length < 4 || candidate === word) continue;
+      if (!withinEditDistance(word, candidate, distance)) continue;
+      if (found !== null && found !== candidate) ambiguous = true;
+      found = candidate;
+    }
+    if (found !== null) return ambiguous ? null : found;
+  }
+  return null;
+}
+
+/**
+ * The query with obvious misspellings corrected against the catalogue's words
+ * and the known brands: "kirkand cocnut water" becomes "kirkland coconut
+ * water". Used to build the remote requests, which match words exactly. The
+ * caller keeps the typed query for local ranking. With no catalogue words to
+ * check against, the query is returned unchanged.
+ */
+export function correctTypos(query: string, foodWords: ReadonlySet<string> | undefined): string {
+  if (!foodWords || foodWords.size === 0) return query;
+  let changed = false;
+  const words = query.trim().split(/\s+/).map((raw) => {
+    const word = raw.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (word.length < 5) return raw;
+    if (foodWords.has(word) || foodWords.has(stem(word)) || KNOWN_BRAND_WORDS.has(word)) return raw;
+    const corrected = uniqueTypoCorrection(word, foodWords);
+    if (corrected === null) return raw;
+    changed = true;
+    return corrected;
+  });
+  return changed ? words.join(" ") : query;
 }

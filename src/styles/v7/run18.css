@@ -1,0 +1,13 @@
+/* Run 18: Today polish. Frames: Figma "v7 run 18" (light and dark). */
+
+/* Calories: the big number is back up to 44 pt, and the macro values to 15 pt (they had shrunk to 34 and 13). */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-eaten { font-size: 44px; line-height: 50px; margin: 0 0 2px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-value { font-size: 15px; line-height: 20px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-goal { font-size: 15px; }
+
+/* Date strip: a little wider (arrows 26 pt, side padding inside the pill) so an end day is never cut off; more air above
+   the day labels and a tighter pill under the numbers. The today dot sits on the pill's bottom edge. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow { width: 26px; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-strip { padding: 7px 8px 2px; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day { min-height: 0; padding: 0; gap: 3px; position: relative; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-future { opacity: 0.38; }

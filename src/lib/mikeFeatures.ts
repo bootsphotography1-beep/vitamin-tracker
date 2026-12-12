@@ -47,3 +47,21 @@ export function setMikeAnswersEnabled(enabled: boolean): void {
 export function setMikeMealPlanEnabled(enabled: boolean): void {
   mealPlanEnabled = enabled;
 }
+
+/** Meal ideas: the reminder-linked "meal idea" screen (MealIdeaScreen, the `mealIdea` view and
+ *  the /meal-idea route), its planner, and the meal-idea and recipe-idea entry points in Ask Mike
+ *  and Meals. Off until the feature is designed (owner, 2026-12-10). Nothing is deleted. While
+ *  this is off, every route, button and notification path checks it and lands on Today. */
+export const MEAL_IDEAS_ENABLED = false;
+
+let mealIdeasOn = MEAL_IDEAS_ENABLED;
+
+/** Whether the meal-idea surfaces may be reached. */
+export function mealIdeasEnabled(): boolean {
+  return mealIdeasOn;
+}
+
+/** Tests and previews only. */
+export function setMealIdeasEnabled(enabled: boolean): void {
+  mealIdeasOn = enabled;
+}

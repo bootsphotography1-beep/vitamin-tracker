@@ -22,7 +22,7 @@ import {
 } from "../src/components/nutrition-setup/macroSplitEdit";
 import { cleanProfile, loadProfile, saveProfile } from "../src/lib/nutrientReference";
 import { customMacroSplit, estimateNutritionTargets } from "../src/lib/nutritionTargets";
-import { writeStoredAppleHealthWorkoutSummary } from "../src/lib/appleHealth";
+import { isAppleHealthEnabled, writeStoredAppleHealthWorkoutSummary } from "../src/lib/appleHealth";
 import * as haptics from "../src/lib/haptics";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -201,7 +201,7 @@ describe("GenderSwitch", () => {
     const group = byTestId(host, "ns-gender-switch")!;
     expect(group.getAttribute("role")).toBe("radiogroup");
     const radios = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
-    expect(radios.map((r) => r.textContent)).toEqual(["Female", "Male", "Prefer not to say"]);
+    expect(radios.map((r) => r.textContent)).toEqual(["Female", "Male", "Other"]);
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
 
     click(host, "ns-gender-male");
@@ -308,13 +308,14 @@ describe("ActivitySlider", () => {
 });
 
 describe("TargetsProgress", () => {
-  it("draws four bars in the targets colours with N of 4", () => {
+  it("is chapter 3 of the one four-part onboarding bar, and still says N of 4", () => {
     const { host } = mount(createElement(TargetsProgress, { step: 3, total: 4 }));
     const bar = byTestId(host, "ns-progress")!;
     expect(bar.getAttribute("aria-valuetext")).toBe("3 of 4");
     expect(bar.textContent).toBe("3 of 4");
-    const fills = Array.from(bar.querySelectorAll<HTMLElement>(".tv3-progress-fill")).map((f) => f.style.background);
-    expect(fills).toEqual(["var(--fam-sky)", "var(--fam-leaf)", "var(--fam-berry)", "var(--fam-coral)"]);
+    const fills = Array.from(bar.querySelectorAll<HTMLElement>(".onb-fill")).map((f) => f.style.transform);
+    // Two chapters done, the third three quarters in, the fourth not started: always four segments.
+    expect(fills).toEqual(["scaleX(1)", "scaleX(1)", "scaleX(0.75)", "scaleX(0)"]);
   });
 });
 
@@ -450,6 +451,35 @@ describe("NutritionSetup, first run (four questions)", () => {
       expect(loadProfile().profile.activity).toBe("moderate");
     });
 
+    it("counts Apple Health as connected once the activity step's sheet is answered (feedback 150)", async () => {
+      installHealth(trained);
+      expect(isAppleHealthEnabled()).toBe(false);
+      setup(vi.fn(), { initialStep: "activity" });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(isAppleHealthEnabled()).toBe(true);
+    });
+
+    it("also connects when access is granted but nothing is recorded yet", async () => {
+      installHealth(empty);
+      setup(vi.fn(), { initialStep: "activity" });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(isAppleHealthEnabled()).toBe(true);
+    });
+
+    it("does not connect when the Health request fails", async () => {
+      const { requestAccess } = installHealth(trained);
+      requestAccess.mockRejectedValueOnce(new Error("AUTHORIZATION_FAILED"));
+      setup(vi.fn(), { initialStep: "activity" });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(isAppleHealthEnabled()).toBe(false);
+    });
+
     it("falls back to the slider when nothing is recorded", async () => {
       installHealth(empty);
       const { host } = setup(vi.fn(), { initialStep: "activity" });
@@ -459,6 +489,9 @@ describe("NutritionSetup, first run (four questions)", () => {
       expect(byTestId(host, "ns-activity-slider")).not.toBeNull();
       expect(byTestId(host, "ns-activity-health")).toBeNull();
       expect(byTestId(host, "ns-activity-sync")).toBeNull();
+      // Nothing recorded is not a failed read (feedback 150): a calm note that Health is connected, no error.
+      expect(host.querySelector(".ns-error")).toBeNull();
+      expect(host.querySelector(".ns-note")?.textContent).toContain("Apple Health is connected.");
     });
   });
 

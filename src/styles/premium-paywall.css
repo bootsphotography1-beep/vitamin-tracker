@@ -30,7 +30,7 @@
   --pw-chip-bg: rgba(17, 20, 23, 0.04);
   --pw-ring-from: rgb(27, 138, 145);
   --pw-ring-to: rgb(30, 142, 78);
-  --pw-serif: "Newsreader", "New York", Georgia, serif;
+  --pw-serif: var(--font-display);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -382,7 +382,7 @@
 
 .pw-f-sig {
   font-family: var(--pw-serif);
-  font-style: italic;
+  font-style: normal;
   font-size: 14px;
   color: var(--pw-ink-2);
   margin-top: 6px;
@@ -579,4 +579,24 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+/* A sheet without the close row (the "lock it in" sign-in) still has to clear the status bar and the
+ * Dynamic Island at the top and the home indicator at the bottom: .pw-top normally carries the top inset
+ * (feedback 150: the title sat under the status bar). Padding the sheet, not the scroller, keeps scrolled
+ * content clipped below the status bar. */
+.pw-sheet.pw-sheet-bare {
+  padding-top: calc(12px + var(--safe-top, env(safe-area-inset-top, 0px)));
+}
+
+.pw-sheet.pw-sheet-bare:not(:has(.pw-foot)) .pw-pad {
+  padding-bottom: calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+/* The sign-in title follows the v7 "12 Account" frame (Figma qiuJYDqhPFgJT9stRGG80N, node 66:1200):
+ * the 33/40 title, not the 44 px screen title that wrapped to three lines in the sheet. */
+:root:root .pw-signin-wrap .signin .screen-head > .heading {
+  font: var(--type-title, 600 33px/40px var(--font-display));
+  letter-spacing: var(--type-title-ls, -0.02em);
+  min-height: 0;
 }

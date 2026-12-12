@@ -5,14 +5,13 @@ import "../styles/ai-consent.css";
 
 /** What a cloud AI request can contain in this build. Mike only logs food
  *  (src/lib/mikeFeatures.ts: AI answers and recipes are off), so the only
- *  Gemini requests are `voice_log` (the words of a food line and the hour) and
- *  `label_ocr` (a label photo and its barcode). Shared by the consent sheet and
+ *  Gemini request is `voice_log` (the words of a food line and the hour). Photo
+ *  food recognition and label photos are removed (v7, owner 2026-12-10). Shared by the consent sheet and
  *  More › Privacy so the two never disagree with each other or the policy.
  *  If answers or recipes come back on, update this, the sheet, policy
  *  section 4, and bump AI_CONSENT_KEY so everyone is asked again. */
 export const AI_SENT_ITEMS: readonly string[] = [
   "The food you type or say to log it (the words, never the audio), and the hour of the day",
-  "Nutrition-label photos you take, with the barcode number",
 ];
 
 export const AI_NOT_SENT =
@@ -27,7 +26,7 @@ export const AI_GOOGLE_USE =
 /** The consent sheet, kept short (owner, 2026-12-09: the first version was
  *  confusing): what is sent, who gets it, and how Google may use it. */
 export const AI_SHEET_POINTS: readonly string[] = [
-  "Sends only the food you type or say to log, and nutrition-label photos.",
+  "Sends only the food you type or say to log.",
   `Goes to ${AI_PROVIDER_NAME} through Mike’s server. Never your name, email, diary or Health data.`,
   AI_GOOGLE_USE,
 ];

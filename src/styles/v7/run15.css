@@ -1,0 +1,33 @@
+/*
+ * Run 15 (owner, 2026-12-10), designed in Figma first (v7 file, page "v7 run 15"):
+ *  1. Dark Today text sits in the glass: pure white eases to #E6E6E6 and the greys to #9C9C9C (still AA on the card fill).
+ *  2. Every pill and card casts a slight soft shadow (--v7-soft-shadow, defined in glass.css).
+ *  3. The tab bar is one more see-through pill that contains Today, Trends and the buddy tab; the + stays separate.
+ * The top-left buddy is deliberately untouched.
+ */
+
+/* 1 · softer text, dark only */
+@media (prefers-color-scheme: dark) {
+  :root:root[data-skin="bone-mono"][data-surface="today-v7"]:not([data-theme="light"]) { --mike-ink: #e6e6e6; --mike-ink-2: #a3a3a3; --mike-ink-3: #9c9c9c; }
+}
+:root:root[data-skin="bone-mono"][data-surface="today-v7"][data-theme="dark"] { --mike-ink: #e6e6e6; --mike-ink-2: #a3a3a3; --mike-ink-3: #9c9c9c; }
+
+/* 2 · soft shadow on the small pills too (cards and the week track already take --v7-glass-shadow) */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.mike-meal-add, .mike-meal-more),
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-header-avatar,
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-add-button {
+  box-shadow: var(--v7-soft-shadow);
+}
+
+/* 3 · tab bar: contains every tab, more translucent, more blur */
+:root:root[data-skin="bone-mono"] .phone-bottom .bottom-nav.ms-dock {
+  flex: 0 0 auto; width: max-content; min-width: max-content; max-width: none; overflow: visible;
+  background: color-mix(in srgb, var(--mike-surface) 52%, transparent);
+  border: 1px solid var(--v7-glass-edge);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  backdrop-filter: blur(28px) saturate(1.2);
+  box-shadow: var(--v7-soft-shadow);
+}
+/* The idle tabs are 52 pt wide, but a flex-basis alone is not counted by the dock's own max-content width,
+ * which is what left the buddy tab hanging outside the pill. A real width makes the pill contain all three. */
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item:not(.nav-item-active) { width: 52px; min-width: 52px; }

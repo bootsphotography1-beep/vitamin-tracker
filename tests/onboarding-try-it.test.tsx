@@ -169,7 +169,7 @@ afterEach(() => {
 });
 
 describe("Welcome screen removes the separate try-it path", () => {
-  it("renders Log your first meal and Sign in without any Try it entry", () => {
+  it("renders Get started and Sign in without any Try it entry", () => {
     const { host } = mount(
       createElement(FirstMealWelcome, {
         onExit: () => {},
@@ -184,7 +184,7 @@ describe("Welcome screen removes the separate try-it path", () => {
       }),
     );
 
-    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Log your first meal");
+    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Get started");
     expect(host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
     expect(host.querySelector(".lf-subline")).toBeNull();
     expect(host.querySelector('[data-testid="fm-welcome-signin"]')?.textContent?.trim()).toBe(
@@ -297,9 +297,9 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
       await settle();
 
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
-      expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+      expect(host.querySelector("h1")?.textContent).toBe("Create your account");
       // The four questions always save a profile, so the account keeps the targets too.
-      expect(host.querySelector(".screen-sub")?.textContent).toBe("A free account keeps today's log and your targets.");
+      expect(host.querySelector(".screen-sub")?.textContent).toBe("Keep your dinner and your targets, and use Mike on any device.");
       expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("Dinner · 1 food saved");
 
       expect(host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')?.hidden).toBe(true);
@@ -321,14 +321,14 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     }
   });
 
-  it("shows search, camera and barcode actions in order and lets search add a food", async () => {
+  it("shows search and barcode actions in order (no camera) and lets search add a food", async () => {
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
 
     const actions = Array.from(host.querySelectorAll(".fm-search-pill, .food-v3-method"));
     expect(actions.map((action) => action.getAttribute("data-testid"))).toEqual([
-      "fm-add-another-food", "fm-snap-photo", "fm-scan-barcode",
+      "fm-add-another-food", "fm-scan-barcode",
     ]);
     expect(host.querySelector('[data-testid="fm-quick-picks"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-save-meal"]')).toBeNull();
@@ -352,7 +352,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     click(host, "fm-skip-account");
     await settle();
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    expect(host.querySelector("h1")?.textContent).toBe("Keep your dinner");
+    expect(host.querySelector("h1")?.textContent).toBe("Create your account");
     click(host, "signin-skip-account");
     expect(host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-journey-starts"]')).toBeNull();
@@ -384,7 +384,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("your targets");
     expect(host.querySelector(".screen-sub")?.textContent).toBe(
-      "A free account keeps today's log and your targets.",
+      "Keep your dinner and your targets, and use Mike on any device.",
     );
   });
 

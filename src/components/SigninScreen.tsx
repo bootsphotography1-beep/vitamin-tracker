@@ -4,6 +4,8 @@ import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { Icon } from "./ui/Icon";
+import { OnboardingProgress } from "./onboarding/OnboardingProgress";
+import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/OnboardingIdentity";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
@@ -78,6 +80,13 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  /** The last Sign in with Apple attempt failed: show the Apple-only prompt (continue as guest, or sign in another way). */
+  const [appleFailed, setAppleFailed] = useState(false);
+  /** iOS said no Apple Account on this device: show the Settings / Google / email helper under Apple. */
+  const [appleAccountMissing, setAppleAccountMissing] = useState(false);
+  /** Bumped by "Sign in another way" so the email field gets focus once it is revealed. */
+  const [focusEmailRequest, setFocusEmailRequest] = useState(0);
+  const emailSection = useRef<HTMLElement>(null);
   const verifyHeading = useRef<HTMLHeadingElement>(null);
   /** "Skip for now" asks first: what a guest gives up (owner, 2026-12-04). */
   const [confirmSkip, setConfirmSkip] = useState(false);
@@ -96,6 +105,12 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   useEffect(() => {
     if (confirmSkip) skipHeading.current?.focus();
   }, [confirmSkip]);
+
+  // After "Sign in another way" reveals the email form, focus its first field (runs after the unhide commits).
+  useEffect(() => {
+    if (focusEmailRequest === 0) return;
+    emailSection.current?.querySelector("input")?.focus();
+  }, [focusEmailRequest]);
 
   const complete = () => {
     if (mode === "signup") haptic(onboarding ? "success" : "medium");
@@ -116,6 +131,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setLocalError(null);
+    setAppleFailed(false);
     auth.clearError();
     const outcome = mode === "signup"
       ? await auth.signUpWithEmail(email, password)
@@ -138,6 +154,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
   const startOAuth = async (provider: "apple" | "google") => {
     if (auth.busy) return;
+    // A repeat Apple tap after "no Apple Account" makes no iOS call, so keep the explanation on screen.
+    if (provider === "apple" && auth.appleSignInBlocked()) return;
     setLocalError(null);
     auth.clearError();
     if (!isNativeIOS()) {
@@ -149,6 +167,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     }
     const outcome = await auth.signInWithOAuth(provider);
     if (outcome.canceled) return;
+    setAppleAccountMissing(provider === "apple" && outcome.reason === "apple_account_unavailable");
+    setAppleFailed(provider === "apple" && !outcome.ok);
     if (!outcome.ok) {
       setLocalError(outcome.message);
       return;
@@ -157,6 +177,44 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   };
 
   const shownError = localError ?? auth.error;
+
+  /** Reveal the email form (it may sit behind "Use email instead") and put the cursor in it. */
+  const signInAnotherWay = () => {
+    setEmailExpanded(true);
+    setFocusEmailRequest((count) => count + 1);
+  };
+
+  // Only a failed Sign in with Apple offers these two choices; other errors (such as a wrong email password) don't.
+  const applePrompt = appleFailed ? (
+    <div className="signin-apple-prompt" role="group" aria-label="Other ways to continue">
+      <p className="signin-apple-hint">Continue without an account, or sign in another way?</p>
+      {onboarding && onContinueAsGuest ? (
+        <Button
+          variant="secondary"
+          full
+          className="signin-guest-continue"
+          data-testid="signin-continue-without-account"
+          data-sfx="none"
+          onClick={() => {
+            haptic("light");
+            onContinueAsGuest();
+          }}
+        >
+          Continue without an account
+        </Button>
+      ) : null}
+      <Button
+        variant="secondary"
+        full
+        className="signin-another-way"
+        data-testid="signin-another-way"
+        data-sfx={onboarding ? "none" : undefined}
+        onClick={signInAnotherWay}
+      >
+        Sign in another way
+      </Button>
+    </div>
+  ) : null;
 
   const chooseMode = (next: Mode) => {
     if (onboarding) haptic("light");
@@ -198,11 +256,17 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         disabled={auth.busy || !auth.configured}
         hapticKind={onboarding ? "light" : undefined}
         data-sfx={onboarding ? "none" : undefined}
+        data-onb-cta={onboarding || undefined}
         onClick={() => void startOAuth("apple")}
       >
         <AppleBrandMark />
         Continue with Apple
       </Button>
+      {appleAccountMissing ? (
+        <p className="signin-apple-hint">
+          Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.
+        </p>
+      ) : null}
       <Button
         variant="secondary"
         className="oauth-btn signin-google"
@@ -220,8 +284,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   return (
     <div className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}>
       {onboarding ? (
-        <div className="fm-top">
-          <button type="button" className="fm-back" onClick={back}>Back</button>
+        <div className="fm-top" data-onb-header>
+          <OnboardingBackButton onClick={back} />
+          <OnboardingBuddyChip />
+          <OnboardingProgress chapter={4} fill={1 / 2} />
         </div>
       ) : null}
       {verifyEmail ? (
@@ -329,10 +395,19 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 Use email instead
               </button>
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
+              {applePrompt}
             </>
-          ) : null}
+          ) : (
+            // Apple and Google sit above the email form outside onboarding too (feedback 150): in a sheet on a
+            // smaller iPhone, or with the keyboard up, buttons below the form were off screen and read as missing.
+            <>
+              {providers}
+              {applePrompt}
+            </>
+          )}
 
           <section
+            ref={emailSection}
             id={onboarding ? `${id}-email` : undefined}
             className="signin-account"
             data-testid="signin-account-card"
@@ -394,7 +469,6 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </form>
           </section>
 
-          {onboarding ? null : providers}
 
           {onContinueAsGuest ? (
             <div className="signin-skip-wrap">

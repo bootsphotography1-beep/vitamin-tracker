@@ -485,6 +485,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
     const signinDialog = queryDialog("Create your free account to lock it in");
     expect(signinDialog).not.toBeNull();
     expect(signinDialog!.textContent).toContain("Create your free account to lock it in");
+    // No close row in this sheet, so the sheet itself carries the top safe-area inset (feedback 150).
+    expect(signinDialog!.classList.contains("pw-sheet-bare")).toBe(true);
     expect(events.filter((e) => e.event === "premium_signin_started")).toHaveLength(1);
 
     // Cancel sign-in -> returns to paywall without dismissing or claiming.

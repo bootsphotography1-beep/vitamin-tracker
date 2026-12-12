@@ -28,6 +28,7 @@ import { useMikeChatContext } from "../MikeChatPage";
 import { MikeMessageText } from "../MikeMessageText";
 import { Icon } from "../ui/Icon";
 import { thisPlace } from "../SyncStatus";
+import { mealIdeasEnabled } from "../../lib/mikeFeatures";
 import "../../styles/desktop-mike.css";
 
 /* Desktop Mike (W-09): the recommendations page and the docked Ask Mike panel.
@@ -268,7 +269,7 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
         )}
       </section>
 
-      {ideas.length > 0 ? (
+      {mealIdeasEnabled() && ideas.length > 0 ? (
         <section aria-labelledby="dmk-ideas-title" className="dmk-block">
           <h2 id="dmk-ideas-title" className="dmk-section-title">Meal ideas</h2>
           <ul className="dmk-list">

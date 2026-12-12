@@ -1,3 +1,5 @@
+import { EarnedItems } from "./components/mascot/EarnedItems";
+import { MascotLayer } from "./components/mascot/MascotLayer";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal } from "react-dom";
@@ -65,12 +67,15 @@ import {
 } from "./lib/keyboardViewport";
 import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
+import { V7Intro } from "./components/v7/V7Intro";
+import { useBuddyPrefs } from "./state/buddyStore";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
 import { AiConsentHost } from "./components/AiConsentSheet";
 import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
+import { mealIdeasEnabled } from "./lib/mikeFeatures";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
@@ -265,8 +270,15 @@ function FirstMealHost({
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
   const pendingSavedResult = api.step === "result" &&
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
+  const buddyPrefs = useBuddyPrefs();
+  /* v7 onboarding steps 1–2 (buddy, GLP-1) come first on a true first run only. */
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
+  /* v7 steps 1–2 (buddy, GLP-1): first on a true first run, and once for everyone who already has an account on this device
+   * (they never saw them in onboarding), so every user gets the buddy on Today. Not while another onboarding flow is open. */
+  const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
+  const cameFromIntro = useRef(false);
+  if (showsIntro) cameFromIntro.current = true;
   const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);
@@ -304,10 +316,12 @@ function FirstMealHost({
       showsOnboardingFlow={showsFlow}
     >
       {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
-      {showsFlow ? (
+      {showsIntro ? <V7Intro /> : null}
+      {showsFlow && !showsIntro ? (
         <FirstMealFlow
           initialWelcomeAction={initialWelcomeAction}
-          welcomeHandoff={welcomeHandoff}
+          welcomeHandoff={cameFromIntro.current ? undefined : welcomeHandoff}
+          cameFromIntro={cameFromIntro.current}
         />
       ) : null}
       {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
@@ -487,7 +501,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       return;
     }
     // Settings is reached from the avatar, not a tab: back returns to Today.
-    if (state.view === "preferences") {
+    if (state.view === "preferences" || state.view === "mascotItems") {
       dispatch({ type: "navigate", view: "diary" });
       return;
     }
@@ -991,6 +1005,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
           </RouteBlend>
         </div>
       </div>
+      {/* The buddy: a see-through layer above Today's scroll content and below the dock (.phone-bottom, z 11) and every sheet. */}
+      <MascotLayer scroller={scroller} suspended={suspended} />
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
@@ -1077,6 +1093,7 @@ function headerScrollTitle(route: string, view: View): string {
     case "recommendations":
       return "Mike";
     case "preferences":
+    case "mascotItems":
       return "";
     case "signin":
       return "Sign in";
@@ -1102,6 +1119,8 @@ function viewLabel(view: View): string {
       return "Meals";
     case "preferences":
       return "More";
+    case "mascotItems":
+      return "Earned items";
     case "education":
       return "Vitamin guide";
     case "account":
@@ -1133,9 +1152,11 @@ function PrimaryTabView({ view }: { view: View }) {
 
 /** Underlying phone content beneath the full-screen AddFoodSheet modal. */
 function MobileBaseContent() {
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   if (state.portion && state.portion.entryId) return <PortionScreen />;
   switch (state.view) {
+    case "mascotItems":
+      return <EarnedItems onBack={() => dispatch({ type: "navigate", view: "diary" })} />;
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
@@ -1152,7 +1173,7 @@ function MobileBaseContent() {
     case "signin":
       return <SigninScreen initialMode={state.signinMode} />;
     case "mealIdea":
-      return <MealIdeaScreen />;
+      return mealIdeasEnabled() ? <MealIdeaScreen /> : null;
     case "help":
       return <HelpFaqScreen />;
     default:
@@ -1203,7 +1224,7 @@ function DesktopPage({ addOpen }: { addOpen: boolean }) {
     case "dailyPlan":
       return <DesktopMikePage />;
     case "mealIdea":
-      return <MealIdeaScreen />;
+      return mealIdeasEnabled() ? <MealIdeaScreen /> : null;
     case "preferences":
     case "rhythm":
     case "reminders":

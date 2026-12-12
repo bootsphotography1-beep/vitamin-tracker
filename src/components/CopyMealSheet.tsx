@@ -7,6 +7,8 @@ import { MEALS, computeTotals, scaleFood, type MealSlot } from "../lib/nutrition
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { Icon } from "./ui/Icon";
+import { WhenControl } from "./v7/WhenControl";
+import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 
 export interface CopyMealSheetProps {
   open: boolean;
@@ -35,8 +37,15 @@ const RECENT_DAY_LIMIT = 14;
 
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
-export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMealSheetProps) {
+export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose }: CopyMealSheetProps) {
   const { state, dispatch } = useAppState();
+  // Where and when the copies are logged: the meal and day the sheet opened for, "now" for the time.
+  const [when, setWhen] = useState<LogWhen>({ meal: openedMeal, date: openedDate, time: "" });
+  const targetDate = when.date;
+  const targetMeal = when.meal;
+  useEffect(() => {
+    if (open) setWhen({ meal: openedMeal, date: openedDate, time: "" });
+  }, [open, openedMeal, openedDate]);
   const getFood = useFoodResolver(state.customFoods);
   const [filterMode, setFilterMode] = useState<"same" | "all">("same");
   // null = the default pick: just the most recent meal in the list. Copying
@@ -130,7 +139,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
   const handleCopy = () => {
     if (selectedEntries.length === 0) return;
     haptic("light");
-    const now = Date.now();
+    const now = whenTimestamp(when.date, when.time);
     const copied: DiaryEntry[] = selectedEntries.map((src, idx) => ({
       id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
       date: targetDate,
@@ -144,6 +153,7 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
     dispatch({
       type: "saveEntries",
       entries: copied,
+      land: true,
       // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     onClose();
@@ -174,6 +184,10 @@ export function CopyMealSheet({ open, targetDate, targetMeal, onClose }: CopyMea
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
+        </div>
+
+        <div className="mike-copy-when">
+          <WhenControl testId="copy-meal-when" value={when} onChange={(next) => setWhen((current) => ({ ...current, ...next }))} />
         </div>
 
         <div className="mike-segmented" role="tablist" aria-label="Filter meals">

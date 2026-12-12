@@ -5,8 +5,6 @@ import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
-import "@fontsource/newsreader/latin-400.css";
-import "@fontsource/newsreader/latin-400-italic.css";
 import "./styles/app.css";
 import "./styles/app-depth.css";
 import "./styles/editorial-type.css";
@@ -16,7 +14,15 @@ import "./styles/bone-mono/chrome.css";
 import "./styles/bone-mono/today.css";
 import "./styles/bone-mono/mike.css";
 import "./styles/bone-mono/onboarding.css";
+import "./styles/v7/v7.css";
+import "./styles/v7/skin.css";
+import "./styles/v7/glass.css";
+import "./styles/v7/run15.css";
+import "./styles/v7/run18.css";
+import "./styles/v7/run21.css";
+import "./styles/v7/type.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
+import { registerMascotHandoff } from "./lib/splashMascotHandoff";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
@@ -33,6 +39,9 @@ import {
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
 
 applyStoredMikeTheme();
+
+// The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
+void import("./components/mascot/useMascotController").then((m) => registerMascotHandoff(m.startFromPerch));
 initAnalytics();
 startScreenTracking();
 installGlobalTapHaptics();
@@ -183,6 +192,14 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
 /** Returning-user cold start: the splash paints first, the app (and its saved
  *  data) loads behind it, and the splash dissolves once the app has painted
  *  (min 600 ms). Warm launches never reach this component. */
+let appChunk: Promise<typeof import("./AppBootstrap")> | null = null;
+/** The app chunk's import starts before the splash first renders (see below), so it loads and runs alongside the
+ *  splash's first frames and the hold, which is what lets Today be ready by the storyboard's hold end. */
+function loadAppBootstrap() {
+  appChunk ??= import("./AppBootstrap");
+  return appChunk;
+}
+
 function ColdStartRoot() {
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [appReady, setAppReady] = useState(false);
@@ -190,7 +207,7 @@ function ColdStartRoot() {
 
   useEffect(() => {
     let active = true;
-    import("./AppBootstrap").then((mod) => {
+    loadAppBootstrap().then((mod) => {
       if (active) setAppMod(() => mod.default);
     });
     return () => {
@@ -208,7 +225,12 @@ function ColdStartRoot() {
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
+if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
+  // Dev-only v7 component gallery (never part of a production build).
+  const { DevGallery } = await import("./components/v7/DevGallery");
+  root.render(<DevGallery />);
+} else if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
+  void loadAppBootstrap();
   root.render(
     <React.StrictMode>
       <ColdStartRoot />

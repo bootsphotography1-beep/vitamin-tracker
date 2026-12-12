@@ -21,7 +21,7 @@ import { labelMeal, type PendingLogMotion } from "../state/AppStateContext";
 import { MICRONUTRIENT_RING_SEGMENTS } from "./diaryNutrientPreviewModel";
 import { EM_DASH } from "./macroTotalsModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { segmentTargetPoint } from "./ScoreRing3D";
+import { ringTargetPoint } from "./ScoreRing3D";
 import "../styles/log-ring-motion.css";
 
 declare global {
@@ -156,7 +156,7 @@ export function LogToRingMotion({ motion, plan, stageRef, getFood, onFrame, onDo
       };
       const rect = stageEl.getBoundingClientRect();
       const targets = activePlan.particles.map((particle) =>
-        segmentTargetPoint(rect, particle.segmentIndex, MICRONUTRIENT_RING_SEGMENTS, particle.after),
+        ringTargetPoint(rect, particle.segmentIndex, MICRONUTRIENT_RING_SEGMENTS, particle.after),
       );
       for (const particle of particleFramesAt(activePlan, elapsed, mode, origin, targets)) {
         const dot = dotRefs.current[particle.index];

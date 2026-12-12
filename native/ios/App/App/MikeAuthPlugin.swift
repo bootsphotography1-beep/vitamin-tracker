@@ -63,7 +63,7 @@ public final class MikeAuthPlugin: CAPPlugin, CAPBridgedPlugin {
                 case .success(let payload):
                     call.resolve(payload)
                 case .failure(let failure):
-                    call.reject(failure.message, failure.code, failure.underlying)
+                    call.reject(failure.message, failure.code, failure.underlying, failure.diagnostics)
                 }
             }
             self.activeAppleAuth = coordinator
@@ -106,7 +106,7 @@ public final class MikeAuthPlugin: CAPPlugin, CAPBridgedPlugin {
                 case .success(let payload):
                     call.resolve(payload)
                 case .failure(let failure):
-                    call.reject(failure.message, failure.code, failure.underlying)
+                    call.reject(failure.message, failure.code, failure.underlying, failure.diagnostics)
                 }
             }
             self.activeWebAuth = coordinator
@@ -137,11 +137,30 @@ private struct AuthPluginFailure: Error, Sendable {
     let message: String
     let code: String
     let underlying: (any Error & Sendable)?
+    /// The iOS error code of the failure (e.g. 1000 from ASAuthorizationError).
+    let iosErrorCode: Int?
+    /// Domain and code of the error iOS attached as NSUnderlyingErrorKey, when there is one.
+    let underlyingDomain: String?
+    let underlyingCode: Int?
 
     init(message: String, code: String, underlying: Error? = nil) {
         self.message = message
         self.code = code
-        self.underlying = underlying.map { $0 as NSError }
+        let nsError = underlying.map { $0 as NSError }
+        self.underlying = nsError
+        self.iosErrorCode = nsError?.code
+        let inner = nsError?.userInfo[NSUnderlyingErrorKey] as? NSError
+        self.underlyingDomain = inner?.domain
+        self.underlyingCode = inner?.code
+    }
+
+    /// Reject `data` for the JS side: numbers and framework domain names only, never text or user data.
+    var diagnostics: [String: Any] {
+        var data: [String: Any] = [:]
+        if let iosErrorCode { data["error_code"] = iosErrorCode }
+        if let underlyingDomain { data["underlying_domain"] = underlyingDomain }
+        if let underlyingCode { data["underlying_code"] = underlyingCode }
+        return data
     }
 }
 

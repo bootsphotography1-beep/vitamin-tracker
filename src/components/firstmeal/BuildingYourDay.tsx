@@ -90,6 +90,7 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
     <div className="fm-inner tv3-build" data-testid="fm-targets-building" data-percent={percent}>
       <div
         className="tv3-build-ring"
+        data-onb-ring
         role="progressbar"
         aria-label="Building your day"
         aria-valuemin={0}

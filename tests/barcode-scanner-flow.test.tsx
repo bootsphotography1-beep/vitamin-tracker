@@ -272,13 +272,15 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     expect(seams.lookup).not.toHaveBeenCalled();
   });
 
-  it("a no-hit scan shows the photo / create fallback and does not select", async () => {
+  it("a no-hit scan shows the manual label / create fallback and does not select", async () => {
     seams.lookup = vi.fn(async () => ({ status: "not-found", message: "no product matched this barcode" }));
     seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
     await mount();
     expect(onSelect).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).not.toBeNull();
+    expect(text()).toContain("You can add it from its nutrition label");
+    expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).toBeNull();
+    expect(host.querySelector('input[type="file"]')).toBeNull();
     await click("Enter label manually");
     expect(onCreateWithDraft).toHaveBeenCalledTimes(1);
     expect(onCreateWithDraft.mock.calls[0][0].gtinUpc).toBe("016000275287");

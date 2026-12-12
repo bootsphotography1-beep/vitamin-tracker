@@ -18,10 +18,13 @@ import { useNutritionProfile } from "../components/reference/useNutritionProfile
 import {
   buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
+  mealRemindersEnabled,
   NOTIFICATION_PRIVACY_KEY,
   type MealCheckInWidgetSnapshot,
   type NotificationPrivacyMode,
 } from "../lib/mealCheckInNotifications";
+import { glp1ProfileFromStored } from "../lib/glp1Profile";
+import { useBuddyPrefs } from "./buddyStore";
 import {
   clearMealReminders,
   getNotificationAccessStatus,
@@ -241,6 +244,14 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   const result = useMemo(() => planMealOpportunities(planInput), [planInput]);
 
+  // The GLP-1 profile and the buddy come from the device-only buddy store. Changing
+  // either changes checkInInput, which re-plans and re-syncs the native reminders.
+  const buddyPrefs = useBuddyPrefs();
+  const glp1 = useMemo(
+    () => glp1ProfileFromStored(buddyPrefs),
+    [buddyPrefs.glp1, buddyPrefs.glp1Schedule],
+  );
+
   const checkInInput = useMemo(
     () => ({
       schedule: stored.schedule,
@@ -251,15 +262,17 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       privacyMode,
       now,
       pausedDates: stored.pausedDates,
+      glp1,
+      buddy: buddyPrefs.buddy,
     }),
-    [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates],
+    [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
-  // Meal reminders are disabled: clear any previously scheduled notifications on native iOS.
-  const remindersEnabled = false;
+  // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is
+  // empty, so any reminders left in the native queue are cleared, as they always were.
   const missedItems = useMemo(
-    () => remindersEnabled ? buildMissedMealScheduleItems(checkInInput) : [],
-    [remindersEnabled, checkInInput],
+    () => mealRemindersEnabled(glp1) ? buildMissedMealScheduleItems(checkInInput) : [],
+    [checkInInput, glp1],
   );
 
   const reminderItems = missedItems;

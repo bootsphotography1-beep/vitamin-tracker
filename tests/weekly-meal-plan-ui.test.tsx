@@ -84,6 +84,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("Weekly Meal Plan", () => {
   it("keeps Ask Mike first, omits any shopping cart control, and generates This Week and Next Week independently", () => {
     const host = mount(<RecommendationsScreen />);

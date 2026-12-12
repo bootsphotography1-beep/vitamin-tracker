@@ -176,6 +176,12 @@ export function getRememberedFood(id: string): Food | undefined {
   return loadRemembered()[id];
 }
 
+/** Every barcode-scanned food remembered on this device. Name search reads
+ *  these too, so a product scanned once can be found by typing its name. */
+export function rememberedBarcodeFoods(): Food[] {
+  return Object.values(loadRemembered());
+}
+
 /** Remembered foods whose gtinUpc matches the scan exactly (leading zeros kept). */
 export function getRememberedFoodsByGtin(scan: ProductBarcode): Food[] {
   return Object.values(loadRemembered()).filter(

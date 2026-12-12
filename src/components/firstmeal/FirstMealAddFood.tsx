@@ -1,6 +1,5 @@
 import { Icon } from "../ui/Icon";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
@@ -10,16 +9,15 @@ import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
-import type { DraftRow, DraftRowSnapshot, ServingBasis } from "../../lib/firstMeal";
+import { computeDraftNutrientTotals, type DraftRow, type DraftRowSnapshot, type ServingBasis } from "../../lib/firstMeal";
 import { findUniversalUnit } from "../../lib/portionUnits";
 import { deferLabel, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { MealStepProgress } from "./MealStepProgress";
+import { MealNutrientRing } from "./MealNutrientRing";
+import { mealCoverage } from "./mealCoverage";
 import { trackEvent } from "../../lib/analytics";
 import { cue } from "../../lib/sfx";
-import { customToFood } from "../../lib/foods";
-import { FOODS } from "../../data/foods";
-import { FoodPhotoEstimator } from "../FoodPhotoEstimator";
 import { haptic } from "../../lib/haptics";
 import { familyColor, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import "../../styles/food-logging-v3.css";
@@ -61,15 +59,8 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [signinOpen, setSigninOpen] = useState(false);
   /** The search opens straight on the barcode scanner (the "Scan" tile). */
   const [startScan, setStartScan] = useState(false);
-  /** The photo sheet ("Snap your meal") is open. */
-  const [photoOpen, setPhotoOpen] = useState(false);
-  /** A photo estimate opened in the portion screen starts at these grams. */
+  /** Grams a portion screen opens at. */
   const [presetGrams, setPresetGrams] = useState<number | null>(null);
-  /** What a photo can be matched to: the person's own foods, then the catalogue. */
-  const photoFoods = useMemo(
-    () => [...state.customFoods.filter((food) => !food.quickMacro).map(customToFood), ...FOODS],
-    [state.customFoods],
-  );
   const [error, setError] = useState<string | null>(null);
   // Round 9: removing one unsaved row is confirmed in place. The dialog and
   // its error are ephemeral component state — only the confirmed action calls
@@ -277,30 +268,14 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   }
 
   const rows = draft.rows;
-  /** A photo estimate goes straight into the meal, by weight. */
-  const addFromPhoto = (food: Food, grams: number) => {
-    const outcome = api.addRow({
-      amount: Math.max(1, Math.round(grams)),
-      basis: { kind: "grams" },
-      food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-    });
-    setError(outcome.error);
-    if (!outcome.ok) return;
-    setPhotoOpen(false);
-    trackEvent("onboarding_photo_logged", { meal_slot: meal });
-    try {
-      cue("success");
-    } catch {
-      // Sound and haptics are decorative.
-    }
-  };
   const empty = rows.length === 0;
+  const coverage = !empty && onSave ? mealCoverage(computeDraftNutrientTotals(draft).totals) : null;
   const removingRow = rows.find((row) => row.rowId === removingRowId) ?? null;
 
   return (
     <>
     <div ref={panel} className={`fm-inner fm-food-view${empty ? " food-v3-empty" : ""}`} data-meal={meal} style={mealColors} data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
-      <div className="fm-top">
+      <div className="fm-top" data-onb-header>
         {/*
          * This is the first step INSIDE a draft: there is no earlier in-draft
          * page to go back to. The header exit defers the draft and returns to
@@ -317,15 +292,13 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         >
           {deferLabel(!!draft)}
         </button>
-        {progress ? (
-          <>
-            <MealStepProgress step={progress.step} total={progress.total} label="Add your foods" />
-            <span className="fm-top-balance" aria-hidden="true" />
-          </>
-        ) : null}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label="Add your foods" /> : null}
       </div>
       <header className="fm-food-head">
         {mealChip}
+        {coverage ? (
+          <MealNutrientRing shared percents={coverage.percents} size={44} animate={false} label={`Lit ${coverage.lit} of 28`} />
+        ) : null}
         <h1 className="fm-food-title" tabIndex={-1}>
           {rows.length === 0 ? `What's in your ${mealNoun(meal)}?` : `Your ${mealNoun(meal)}`}
         </h1>
@@ -355,25 +328,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           </button>
 
           <div className="food-v3-methods" data-testid="fm-add-methods">
-            <button
-              type="button"
-              className="food-v3-method food-v3-method-photo"
-              data-testid="fm-snap-photo"
-              onClick={() => {
-                haptic("light");
-                trackEvent("onboarding_add_method_tapped", { method: "photo", meal_slot: meal });
-                // Keep the browser file chooser inside the tap's user activation.
-                flushSync(() => setPhotoOpen(true));
-              }}
-            >
-              <span className="food-v3-method-icon" aria-hidden="true">
-                <Icon name="camera" size={24} />
-              </span>
-              <span>
-                <span className="food-v3-method-title">{`Snap your ${mealNoun(meal)}`}</span>
-                <span className="food-v3-method-sub">Opens your camera</span>
-              </span>
-            </button>
             <button
               type="button"
               className="food-v3-method food-v3-method-barcode"
@@ -453,6 +407,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             type="button"
             className="mike-button mike-button-full"
             data-testid="fm-save-meal"
+            data-onb-cta
             disabled={rows.length === 0}
             onClick={onSave}
           >
@@ -491,26 +446,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       {rows.length > 0 ? <p className="mike-note">Nothing is logged until you save the meal.</p> : null}
     </div>
 
-    {photoOpen ? (
-      <FoodPhotoEstimator
-        open
-        startWith="camera"
-        mealLabel={mealNoun(meal)}
-        foods={photoFoods}
-        diet={state.preferences.diet}
-        exclusions={state.preferences.exclusions}
-        onClose={() => setPhotoOpen(false)}
-        onDirectLog={addFromPhoto}
-        onApplyEstimate={(food, grams) => {
-          setPhotoOpen(false);
-          openMode("portion", () => {
-            setSelected(food);
-            setEditingRowId(null);
-            setPresetGrams(Math.max(1, Math.round(grams)));
-          });
-        }}
-      />
-    ) : null}
 
     {removingRow ? (
       <dialog

@@ -8,6 +8,7 @@ import { formatShort, relativeLabel } from "../lib/dates";
 import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { whenTimestamp } from "../lib/logWhen";
 import {
   CommitGate,
   buildLogEntries,
@@ -44,7 +45,8 @@ const CONFIRMATION_MS = 6000;
  *  the logged meal link in the diary. */
 export function UndoRow() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   const entry = event && state.diary.find((candidate) =>
     candidate.date === state.selectedDate && event.ids.includes(candidate.id),
   );
@@ -164,7 +166,8 @@ function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedA
  *  reload, an edit or a newer log (all of which clear the transient event). */
 export function LastAdditionRecovery() {
   const { state, dispatch } = useAppState();
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary);
+  const getFood = useFoodResolver(state.customFoods);
+  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
   if (!event || event.kind !== "regular") return null;
   // While the brief notice is on screen it owns the affordance.
   if (state.dismissedConfirmationId !== event.id) return null;
@@ -211,7 +214,7 @@ export function DiaryLogButton() {
 
 /** The Quick Log commit bar: the selected food/portion/meal summary sits
  *  directly above the main action, and the action names the real target. */
-export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } = {}) {
+export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?: boolean; v7?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { quickLog } = state;
@@ -263,7 +266,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
       selection: quickLog.selection,
       date,
       meal: quickLog.meal,
-      now: Date.now(),
+      now: whenTimestamp(date, quickLog.time ?? ""),
       makeId: newEntryId,
       diary: state.diary,
       savedPortions: state.savedPortions,
@@ -278,7 +281,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
     if (result.entries.length === 1) {
       dispatch({ type: "saveEntry", entry: result.entries[0] });
     } else {
-      dispatch({ type: "saveEntries", entries: result.entries });
+      dispatch({ type: "saveEntries", entries: result.entries, land: true });
     }
     // The gate stays closed for this mount: the screen is about to close, and
     // a second activation in the same frame must not add a second copy.
@@ -286,6 +289,38 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
 
   // Nothing picked: no bar at all (the sheet has no duplicate "Search foods"
   // CTA). The later-day confirmation always has a batch, so it still renders.
+  if (v7) {
+    // v7 Log food bottom bar: the search door (222 pt) and Log Foods (123 pt).
+    return (
+      <>
+        {action.error ? <p className="sticky-action-error" role="alert">{action.error}</p> : null}
+        <div className="v7 v7-bar">
+          <button
+            type="button"
+            className="v7-search-field"
+            data-testid="ql-search-door"
+            onClick={() => {
+              haptic("light");
+              dispatch({ type: "openSearch" });
+            }}
+          >
+            <Icon name="search" size={20} />
+            <span>Search for a food</span>
+          </button>
+          <button
+            type="button"
+            className="v7-primary"
+            data-testid="quick-log-commit"
+            disabled={quickLog.selection.length === 0 || action.disabled || busy}
+            aria-busy={busy ? "true" : undefined}
+            onClick={commit}
+          >
+            Log Foods
+          </button>
+        </div>
+      </>
+    );
+  }
   if (quickLog.selection.length === 0 && !confirmed) return null;
 
   const destination = `${labelMeal(quickLog.meal)} · ${dayLabel(date)}`;

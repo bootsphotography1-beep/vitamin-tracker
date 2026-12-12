@@ -80,7 +80,9 @@ describe("Today scroll: pinned summary (G4) and compact title (G5)", () => {
 
   it("the large title hands over to the compact one at the scroller's top edge, sliced never", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toMatch(/rootMargin: `-\$\{node\.offsetHeight\}px 0px 0px 0px`/);
+    // The hand-over runs in the scroll event (an observer and a render lagged behind a bounce to the top).
+    expect(diary).toMatch(/const next = scroller\.scrollTop > \(scrolled \? top \+ REVEAL_AHEAD : top\);/);
+    expect(diary).toMatch(/head\.setAttribute\("data-title-scrolled", "true"\)/);
     expect(diary).toMatch(/setCompactHeaderTitle\(\{ text: titleLabel, scrolled: titleScrolled \}\)/);
     expect(diary).toMatch(/return \(\) => setCompactHeaderTitle\(null\);/);
     const css = read("src/styles/today-health-and-macro.css");

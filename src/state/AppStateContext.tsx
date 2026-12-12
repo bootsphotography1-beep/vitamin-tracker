@@ -27,12 +27,14 @@ import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appl
 import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
+import { mealIdeasEnabled } from "../lib/mikeFeatures";
 
 export type View =
   | "diary"
   | "nutrients"
   | "recommendations"
   | "preferences"
+  | "mascotItems"
   | "education"
   | "account"
   | "signin"
@@ -75,6 +77,8 @@ export interface QuickLogState {
    *  Stored by reference so a removed food can never be resurrected. */
   selection: QuickLogSelection;
   reviewingMeal?: boolean;
+  /** The time of day the batch is logged at, "HH:mm". Empty or missing means "now" (the time Log Foods is tapped). */
+  time?: string;
 }
 
 /** The most recent successful add, for the sticky Undo above the thumb
@@ -131,6 +135,13 @@ export interface PendingLogMotion {
   startedAt: number;
 }
 
+/** A save just created these rows: Today scrolls to the first one and highlights them, once. Transient, never persisted. */
+export interface LogLanding {
+  id: string;
+  entryIds: string[];
+  date: string;
+}
+
 export interface AppState {
   diary: DiaryEntry[];
   completedDays: string[];
@@ -168,6 +179,8 @@ export interface AppState {
   /** The log-to-ring animation to play on Today. Transient, never persisted;
    *  cleared when it ends, on a tap, or when the rows it describes change. */
   pendingLogMotion: PendingLogMotion | null;
+  /** Where the diary lands after a log: the new rows to scroll to and highlight. Consumed by Today. */
+  logLanding: LogLanding | null;
   dismissedConfirmationId: string | null;
   /** Ids of rows put back by an EXPLICIT restore (Undo of a removal). Transient
    *  and never persisted: Today reads it on mount so a restored row appears
@@ -197,6 +210,7 @@ export interface AppState {
   /** A failed checkpoint keeps the input and surfaces the truth here. */
   foodLogDraftError: string | null;
   nutrientDetail: NutrientId | null;
+  privateNutrientDetail?: boolean;
   dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
@@ -257,6 +271,7 @@ export const initialAppState = (): AppState => {
     // Transient: a reward never survives a reload.
     logReward: null,
     pendingLogMotion: null,
+    logLanding: null,
     dismissedConfirmationId: null,
     toast: null,
     tabNotice: null,
@@ -297,7 +312,8 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
-  | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string }
+  | { type: "moveEntry"; entryId: string; date: string; from: MealSlot; meal: MealSlot }
+  | { type: "saveEntries"; entries: DiaryEntry[]; successMessage?: string; /** The person logged this from a log screen: return to Today and land on the new rows. */ land?: boolean }
   | { type: "removeEntry"; entryId: string }
   | { type: "dayCompletionSync"; date: string; completedDays: string[]; celebrate: boolean }
   | { type: "dayCompletionFailed"; date: string; message: string }
@@ -313,7 +329,7 @@ export type Action =
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "updateCustomFood"; food: CustomFood; entryId?: string; entryName?: string }
-  | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; successMessage?: string }
+  | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; successMessage?: string; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
   | { type: "clearMealEntries"; date: string; meal: MealSlot }
@@ -324,7 +340,7 @@ export type Action =
   | { type: "retrySave" }
   | { type: "loadDemo"; entries: DiaryEntry[] }
   | { type: "clearDemo" }
-  | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean }
+  | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean; privateSource?: boolean }
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
@@ -350,6 +366,8 @@ export type Action =
     }
   | { type: "setQuickLogDate"; date: string }
   | { type: "setQuickLogMeal"; meal: MealSlot }
+  | { type: "setQuickLogTime"; time: string }
+  | { type: "consumeLogLanding"; id: string }
   | { type: "selectQuickLog"; selection: QuickLogSelection }
   | { type: "toggleQuickLogPick"; pick: QuickLogPick }
   | { type: "reviewQuickLogMeal"; reviewing: boolean }
@@ -674,7 +692,19 @@ function accumulateRemoval(
  *  describe (search, portion, custom food, Quick Log, Mike chat), then lands
  *  on the page, exactly as the matching navigation would. Nothing is written
  *  to storage: a URL is a view of the diary, never an edit of it. */
+/** While meal ideas are off, no state can sit on the meal-idea view: it lands on Today.
+ *  Every route (in-app navigation, web and notification deep links, the reminder "open idea" action)
+ *  passes through here, so the meal-idea screen cannot be reached. */
+function withoutMealIdeaView(state: AppState): AppState {
+  if (state.view !== "mealIdea" || mealIdeasEnabled()) return state;
+  return { ...state, view: "diary", mealIdeaKey: null };
+}
+
 export function applyWebRoute(state: AppState, route: WebRoute): AppState {
+  return withoutMealIdeaView(applyWebRouteCore(state, route));
+}
+
+function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
   const closed: AppState = {
     ...state,
     search: { ...state.search, open: false, autoScan: undefined },
@@ -683,6 +713,7 @@ export function applyWebRoute(state: AppState, route: WebRoute): AppState {
     quickLog: state.quickLog.open ? { ...state.quickLog, open: false } : state.quickLog,
     mikeChatOpen: false,
     nutrientDetail: null,
+    privateNutrientDetail: false,
   };
   const go = (view: View, signinMode?: "signup" | "signin") =>
     reduceCore(closed, { type: "navigate", view, signinMode });
@@ -738,7 +769,7 @@ function initialAppStateForUrl(): AppState {
 
 /** Keep restore motion scoped to the diary and view that received the rows. */
 export function reducer(state: AppState, action: Action): AppState {
-  const next = reduceCore(state, action);
+  const next = withoutMealIdeaView(reduceCore(state, action));
   if (
     next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds &&
     (next.diary !== state.diary || next.selectedDate !== state.selectedDate || next.view !== state.view)
@@ -940,6 +971,7 @@ function reduceCore(state: AppState, action: Action): AppState {
             }
           : {}),
         selectedDate: startsMotion || state.quickLog.open ? action.entry.date : state.selectedDate,
+        logLanding: created.length > 0 ? { id: `landing-${action.entry.id}`, entryIds: created, date: action.entry.date } : state.logLanding,
         portion: null,
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
@@ -961,9 +993,29 @@ function reduceCore(state: AppState, action: Action): AppState {
         // the previous one was dismissed or timed out.
         dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
         // The persistent Undo row above the thumb button is the success
-        // feedback; a second transient toast would duplicate it and could sit
-        // over the dominant action.
-        toast: created.length > 0 ? null : { kind: "info", message: "Changes saved." },
+        // feedback. An edit of a logged row shows no toast either: the row and
+        // the totals changing are the confirmation ("Changes saved." is gone).
+        toast: null,
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "moveEntry": {
+      if (action.from === action.meal) return state;
+      const entry = state.diary.find((row) => row.id === action.entryId);
+      if (!entry || entry.date !== action.date || entry.meal !== action.from) return state;
+
+      // A drag can outlive a sync update or an edit in another tab. Rebase
+      // the meal-only change onto the latest row, and never revive a deletion.
+      const snapshot = readSnapshot();
+      const disk = snapshot && state.diskRev !== undefined && snapshot.stamp !== state.diskRev
+        ? sanitizePersistedState(snapshot.raw)
+        : null;
+      const latest = disk ? disk.diary.find((row) => row.id === entry.id) : entry;
+      if (!latest || latest.date !== action.date || latest.meal !== action.from) return state;
+      const moved = { ...latest, meal: action.meal };
+      const next = withSave(state, {
+        diary: sortedDiary(state.diary.map((row) => row === entry ? moved : row)),
+        restoredEntryIds: undefined,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -976,7 +1028,17 @@ function reduceCore(state: AppState, action: Action): AppState {
       stampCreated(created, []);
       const next = withSave(state, {
         diary,
-        selectedDate: state.quickLog.open ? action.entries[0].date : state.selectedDate,
+        // A saved batch returns to Today, on the day it was logged to, and lands on its first new row.
+        ...(action.land && created.length > 0
+          ? {
+              view: "diary" as const,
+              nutrientDetail: null,
+              mealIdeaKey: null,
+              mikeChatOpen: false,
+              logLanding: { id: `landing-${created[0]}`, entryIds: created, date: action.entries[0].date },
+            }
+          : {}),
+        selectedDate: state.quickLog.open || (action.land && created.length > 0) ? action.entries[0].date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false },
         customOpen: false,
@@ -1123,6 +1185,8 @@ function reduceCore(state: AppState, action: Action): AppState {
       return state.pendingLogMotion && (action.id === undefined || state.pendingLogMotion.id === action.id)
         ? { ...state, pendingLogMotion: null }
         : state;
+    case "consumeLogLanding":
+      return state.logLanding && state.logLanding.id === action.id ? { ...state, logLanding: null } : state;
     case "dismissToast":
       return { ...state, toast: null };
     case "saveCustomFood": {
@@ -1161,6 +1225,13 @@ function reduceCore(state: AppState, action: Action): AppState {
       const next = withSave(state, {
         customFoods,
         diary,
+        ...(action.land
+          ? {
+              view: "diary" as const,
+              selectedDate: action.entry.date,
+              logLanding: { id: `landing-${action.entry.id}`, entryIds: [action.entry.id], date: action.entry.date },
+            }
+          : {}),
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
         lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
@@ -1264,7 +1335,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "openNutrient": {
       const next = action.fromMap ? reduceCore(state, { type: "navigate", view: "nutrients" }) : state;
-      return { ...next, nutrientDetail: action.nutrientId };
+      return { ...next, nutrientDetail: action.nutrientId, privateNutrientDetail: action.privateSource };
     }
     case "closeNutrient":
       return { ...state, nutrientDetail: null };
@@ -1300,6 +1371,8 @@ function reduceCore(state: AppState, action: Action): AppState {
           // Nothing is preselected: the batch starts empty and only holds
           // what the user explicitly added.
           selection: NO_SELECTION,
+          // "Now": the time follows the clock until the person sets one.
+          time: "",
         },
       };
     }
@@ -1331,6 +1404,8 @@ function reduceCore(state: AppState, action: Action): AppState {
       const selection = dropDestinationMealPicks(state.quickLog.selection, state.quickLog.date, action.meal);
       return { ...state, quickLog: { ...state.quickLog, meal: action.meal, selection, mealExplicit: true, pickedDuring: mealMoment(mikeNow()).slot, reviewingMeal: false } };
     }
+    case "setQuickLogTime":
+      return state.quickLog.time === action.time ? state : { ...state, quickLog: { ...state.quickLog, time: action.time } };
     case "selectQuickLog":
       return { ...state, quickLog: { ...state.quickLog, selection: action.selection, reviewingMeal: false } };
     case "toggleQuickLogPick": {
@@ -1513,7 +1588,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       customOpen: state.customOpen,
       quickLogOpen: state.quickLog.open,
       portion: state.portion ? { editing: Boolean(state.portion.entryId) } : null,
-      nutrientDetail: state.nutrientDetail,
+      nutrientDetail: state.privateNutrientDetail ? null : state.nutrientDetail,
       mealIdeaKey: state.mealIdeaKey,
       signinMode: state.signinMode,
     },

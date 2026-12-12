@@ -7,7 +7,7 @@ import { WeeklyMealPlanView } from "./WeeklyMealPlanView";
 import { useWeeklyMealPlanOptional } from "../state/WeeklyMealPlanContext";
 import { dayCalorieFit, type WeeklyPlanChatSelection } from "../lib/weeklyMealPlan";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
-import { mikeMealPlanEnabled } from "../lib/mikeFeatures";
+import { mealIdeasEnabled, mikeMealPlanEnabled } from "../lib/mikeFeatures";
 
 const EAT_MODES = [
   { id: "chat", label: "Ask Mike" },
@@ -122,7 +122,7 @@ export function RecommendationsScreen() {
       </div>
       ) : null}
       <div role="tabpanel" id={`${modeId}-chat-panel`} aria-labelledby={`${modeId}-chat`} hidden={mode !== "chat"}>
-        {weeklyPlanDay ? (
+        {weeklyPlanDay && mealIdeasEnabled() ? (
           <MealIdeasSection profile={profile} getChatContext={getChatContext}
             plan={{ day: weeklyPlanDay, onAdd: addToPlan, onDone: closePlanChat }}
           />

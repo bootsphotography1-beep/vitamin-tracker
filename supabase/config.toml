@@ -87,3 +87,10 @@ verify_jwt = false
 # user's JWT (signature + expiry) before the function runs; the function then
 # re-reads the user from /auth/v1/user and ignores the request body entirely.
 verify_jwt = true
+
+[functions.food-search]
+# USDA FoodData Central keyword search behind the USDA_API_KEY function secret,
+# so the app bundle carries no USDA key. The function itself checks the
+# project's public key; the gateway JWT check is off (publishable keys are not
+# JWTs), as for mike-chat.
+verify_jwt = false

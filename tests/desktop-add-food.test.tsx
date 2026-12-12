@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 describe("DesktopAddFood", () => {
-  it("uses one modal dialog, one mode menu that lists all six entry methods, and the four search tabs", async () => {
+  it("uses one modal dialog, one mode menu that lists all five entry methods, and the four search tabs", async () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -56,34 +56,35 @@ describe("DesktopAddFood", () => {
     expect(host.querySelectorAll('[data-testid="desktop-add-mode-trigger"]')).toHaveLength(1);
     await act(async () => trigger!.click());
     const items = [...host.querySelectorAll('[role="menu"][aria-label="Add food method"] [role="menuitemradio"]')];
-    expect(items.map((item) => item.textContent)).toEqual(["Search", "Barcode", "Photo", "Voice", "Quick log", "Custom"]);
-    expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false", "false"]);
+    expect(items.map((item) => item.textContent)).toEqual(["Search", "Barcode", "Voice", "Quick log", "Custom"]);
+    expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
     expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Mine"]);
     expect(host.querySelector('[role="complementary"][aria-label="Portion details"]')).not.toBeNull();
   });
 
-  it("Quick log mode renders Variant A: context pill, search door with scan, chips, no bar until a food is picked", async () => {
+  it("Quick log mode renders the v7 Log food layout: context pill, Barcode/Search/Quick Add tabs, picks rows, no commit until a food is added", async () => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     await act(async () => root.render(<AppStateProvider><QuickLogHarness /></AppStateProvider>));
     const panel = host.querySelector(".desktop-add-mode-panel")!;
     expect(panel).not.toBeNull();
-    expect(panel.querySelector('[data-testid="ql-context-pill"]')!.textContent).toContain("Breakfast");
-    expect(panel.querySelector('button[aria-label="Scan barcode"]')).not.toBeNull();
-    expect(panel.textContent).toContain("Search foods, brands, recipes");
-    expect([...panel.querySelectorAll('[aria-label="Filter list"] button')].map((chip) => chip.textContent)).toEqual(["All", "Favourites", "Meals"]);
-    // The old duplicate CTA and the old tabs are gone, and nothing is committable yet.
-    expect(panel.textContent).not.toContain("Search foods ·");
-    expect(panel.querySelector('[role="tablist"]')).toBeNull();
+    expect(panel.querySelector('[data-testid="v7-log-food"]')).not.toBeNull();
+    expect(panel.querySelector('[data-testid="ql-context-pill"]')!.getAttribute("aria-label")).toContain("Breakfast");
+    expect([...panel.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(["Barcode", "Search", "Quick Add"]);
+    // The mobile bottom bar (search door + Log Foods) belongs to AddFoodSheet; desktop keeps its inline commit bar.
+    expect(panel.querySelector('[data-testid="ql-search-door"]')).toBeNull();
+    // The old Variant A pieces are gone, and nothing is committable yet.
+    expect(panel.querySelector('button[aria-label="Scan barcode"]')).toBeNull();
+    expect(panel.querySelector('[aria-label="Filter list"]')).toBeNull();
     expect(panel.querySelector('[data-testid="quick-log-commit"]')).toBeNull();
 
-    const add = panel.querySelector<HTMLButtonElement>('button[aria-label="Add Rolled oats, dry"]');
+    const add = panel.querySelector<HTMLButtonElement>('button.v7-add[aria-label="Add Rolled oats, dry"]');
     expect(add).not.toBeNull();
     await act(async () => add!.click());
     const commit = panel.querySelector('[data-testid="quick-log-commit"]');
     expect(commit?.textContent).toBe("Log 1 food");
-    await act(async () => panel.querySelector<HTMLButtonElement>('button[aria-label="Remove Rolled oats, dry"]')!.click());
+    await act(async () => panel.querySelector<HTMLButtonElement>('button.v7-add[aria-label="Remove Rolled oats, dry"]')!.click());
     expect(panel.querySelector('[data-testid="quick-log-commit"]')).toBeNull();
   });
 });

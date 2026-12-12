@@ -10,6 +10,7 @@ import {
   type ProgressStatus,
 } from "./nutrientProgressModel";
 import { resolveReference } from "./reference/referenceState";
+import { toneOf, type MicroTone } from "../lib/v7Micros";
 
 /** The Diary's daily-nutrient console (Cronometer target-bar clarity × Mike
  *  open-canvas restraint).
@@ -233,17 +234,22 @@ export function buildDiaryNutrientPreview(
  *  except sodium, which is a limit rather than a goal. */
 export const SCORE_NUTRIENT_IDS: NutrientId[] = MICRONUTRIENT_PROGRESS_IDS.filter((id) => id !== "sodium");
 
+/** What the single number in the middle of the Today gauge shows: the 0 to 100 score, or the
+ *  covered count ("2" of 28). Fin chose the score (2026-12-10); flip this to switch. The other
+ *  figure stays as the small secondary line. */
+export const SCORE_RING_CENTRE: "score" | "covered" = "score";
+
 /** The canonical ring: one segment per scored micronutrient (28) on Today's ring. */
 export const MICRONUTRIENT_RING_SEGMENTS = SCORE_NUTRIENT_IDS.length;
 
-const VITAMIN_ID = /vitamin|thiamin|riboflavin|niacin|folate|folic|pantothen|biotin|choline|b6|b12/i;
 
 export type MicronutrientSegmentState = "covered" | "partial" | "low" | "unknown";
 
 export interface MicronutrientSegment {
   id: NutrientId;
   label: string;
-  group: "vitamin" | "mineral";
+  /** Vitamin, mineral or electrolyte: always `toneOf` (src/lib/v7Micros.ts), the one grouping every screen reads. */
+  group: MicroTone;
   state: MicronutrientSegmentState;
   /** 0..1 fill used by the 3D ring's height and colour. Zero for an empty day
    *  or a nutrient with no usable reference (no-data / no-reference /
@@ -259,6 +265,7 @@ export interface MicronutrientScore {
   score: number | null;
   vitamins: { covered: number; total: number };
   minerals: { covered: number; total: number };
+  electrolytes: { covered: number; total: number };
   /** Labels of nutrients measured below their reference, lowest first. */
   lowLabels: string[];
 }
@@ -302,7 +309,7 @@ export function buildMicronutrientScore(
     return {
       id: row.id,
       label: row.label,
-      group: VITAMIN_ID.test(row.id) ? "vitamin" : "mineral",
+      group: toneOf(row.id),
       state: hasEntries ? segmentStateOf(row) : "unknown",
       coverage,
     };
@@ -325,6 +332,7 @@ export function buildMicronutrientScore(
     score: hasEntries && total > 0 ? Math.round(((covered + partial * 0.5) / total) * 100) : null,
     vitamins: groupCount("vitamin"),
     minerals: groupCount("mineral"),
+    electrolytes: groupCount("electrolyte"),
     lowLabels: lowRows.map(({ row }) => row.label),
   };
 }

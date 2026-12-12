@@ -14,7 +14,7 @@ import { STORAGE_KEY, type PersistedState } from "../src/lib/storage";
  * grams that reach the diary are read back from localStorage. Asserting the
  * arithmetic in the test file itself would only restate the implementation. */
 
-function Harness({ target }: { target: PortionTarget }) {
+function Harness({ target, desktop = false }: { target: PortionTarget; desktop?: boolean }) {
   const { state, dispatch } = useAppState();
   const opened = useRef(false);
   useEffect(() => {
@@ -22,7 +22,7 @@ function Harness({ target }: { target: PortionTarget }) {
     opened.current = true;
     dispatch({ type: "openPortion", target });
   }, [dispatch, target]);
-  return state.portion ? createElement(PortionScreen) : null;
+  return state.portion ? createElement(PortionScreen, { desktop }) : null;
 }
 
 interface Mounted {
@@ -32,19 +32,21 @@ interface Mounted {
   unitSelect: () => HTMLButtonElement;
   input: () => HTMLInputElement;
   panel: () => string;
+  selectedUnit: () => string;
   setAmount: (value: string) => void;
   addToBreakfast: () => void;
   persisted: () => PersistedState;
   unmount: () => void;
 }
 
-function mountPortion(target: PortionTarget): Mounted {
+function mountPortion(target: PortionTarget, opts: { desktop?: boolean } = {}): Mounted {
+  const desktop = !!opts.desktop;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
 
   act(() => {
-    root.render(createElement(AppStateProvider, null, createElement(Harness, { target })));
+    root.render(createElement(AppStateProvider, null, createElement(Harness, { target, desktop })));
   });
 
   const button = (label: string): HTMLButtonElement => {
@@ -54,12 +56,10 @@ function mountPortion(target: PortionTarget): Mounted {
     if (!found) throw new Error(`button not found: ${label}`);
     return found;
   };
-  /* The sticky CTA reads "Add to <meal> · N kcal", so it is found by its prefix. */
+  /* The phone commit button reads "Log Foods"; the desktop one "Add to <meal> · N kcal". */
   const addButton = (): HTMLButtonElement => {
-    const found = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim().startsWith("Add to breakfast"),
-    );
-    if (!found) throw new Error("add to breakfast button not found");
+    const found = container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant');
+    if (!found) throw new Error("commit button not found");
     return found;
   };
   const unitSelect = (): HTMLButtonElement => {
@@ -67,25 +67,39 @@ function mountPortion(target: PortionTarget): Mounted {
     if (!found) throw new Error("portion unit select not found");
     return found;
   };
+  /* The v7 unit pill opens a role="menu" of menuitemradio rows; the row's own
+   * label (first span) names the unit. "__grams__" is the grams row, "g". */
+  const unitRow = (value: string): HTMLButtonElement => {
+    const wanted = value === "__grams__" ? "g" : value;
+    const row = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitemradio"]'))
+      .find((r) => r.querySelector("span")?.textContent?.trim() === wanted);
+    if (!row) throw new Error(`portion unit row not found: ${value}`);
+    return row;
+  };
   const selectUnit = (value: string) => {
     const trigger = unitSelect();
     act(() => {
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const option = document.querySelector<HTMLButtonElement>(
-      `[data-testid="portion-unit-select-listbox"] [role="option"][data-value="${CSS.escape(value)}"]`,
-    );
-    if (!option) throw new Error(`portion unit option not found: ${value}`);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const option = unitRow(value);
     act(() => {
       option.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   };
   const input = (): HTMLInputElement => {
-    const found = container.querySelector<HTMLInputElement>('[data-mike-amount-editor] :is(input[role="spinbutton"], input.field-input)');
+    const found = container.querySelector<HTMLInputElement>('[data-testid="portion-amount-input"], [data-mike-amount-editor] :is(input[role="spinbutton"], input.field-input)');
     if (!found) throw new Error("amount input not found");
     return found;
   };
-  const panel = (): string => container.querySelector(".portion-nutrition")?.textContent ?? "";
+  // The amount card's live "80 g · 303 kcal" line, then the unit conversion behind it ("2 × 40 g = 80 g") when there is one.
+  const panel = (): string => {
+    const card = [".v7-amount-sum", ".v7-amount-per"].map((sel) => container.querySelector(sel)?.textContent ?? "").join(" ").trim();
+    return card || container.querySelector(".portion-nutrition")?.textContent || "";
+  };
+  const selectedUnit = (): string =>
+    container.querySelector('[role="menu"] [role="menuitemradio"][aria-checked="true"] span')?.textContent?.trim() ?? "";
   const click = (el: HTMLElement) => {
     act(() => {
       el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -112,6 +126,7 @@ function mountPortion(target: PortionTarget): Mounted {
     unitSelect,
     input,
     panel,
+    selectedUnit,
     setAmount,
     addToBreakfast: () => click(addButton()),
     persisted,
@@ -194,8 +209,10 @@ describe("portion conversion is what gets persisted", () => {
     try {
       app.setAmount("40");
       expect(app.panel()).toContain("40 g");
-      expect(app.container.querySelector('[data-testid="portion-energy-summary"]')).not.toBeNull();
-      expect(app.container.querySelector('[data-testid="portion-daily-total"]')).not.toBeNull();
+      // The v7 phone screen has no energy ring / daily-total section; it lists the entry's micronutrients instead.
+      expect(app.container.querySelector('[data-testid="portion-energy-summary"]')).toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-daily-total"]')).toBeNull();
+      expect(app.container.querySelector(".v7-micro-list")).not.toBeNull();
 
       app.addToBreakfast();
 
@@ -211,8 +228,10 @@ describe("portion conversion is what gets persisted", () => {
     const app = mountPortion(target);
     try {
       app.setAmount("80");
-      expect(app.unitSelect().getAttribute("data-value")).toBe("__grams__");
+      expect(app.selectedUnit()).toBe("g");
+      expect(app.unitSelect().textContent?.trim()).toBe("g");
       app.selectUnit(oatsServing);
+      expect(app.selectedUnit()).toBe(oatsServing);
       expect(app.input().value).toBe("2");
       expect(app.panel()).toContain("2 × 40 g = 80 g");
       app.selectUnit("__grams__");
@@ -259,12 +278,12 @@ describe("portion conversion is what gets persisted", () => {
   });
 });
 
-/* Food detail v3 · calories and macros come first; micronutrients sit below
+/* Food detail v3 (desktop layout; the phone v7 screen has no hero or kcal CTA) · calories and macros come first; micronutrients sit below
  * them; the sticky CTA names the meal and the portion's kcal. */
 describe("food detail layout", () => {
   it("puts calories and macros before the micronutrients", () => {
     window.localStorage.clear();
-    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" }, { desktop: true });
     try {
       const hero = app.container.querySelector(".food-hero");
       const micros = app.container.querySelector(".food-micros");
@@ -280,7 +299,7 @@ describe("food detail layout", () => {
 
   it("the sticky CTA shows the meal and the portion's kcal", () => {
     window.localStorage.clear();
-    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" }, { desktop: true });
     try {
       app.setAmount("40");
       // Rolled oats: 379 kcal per 100 g, so 40 g is 152 kcal.
@@ -295,13 +314,47 @@ describe("food detail layout", () => {
 
   it("an unknown kcal reads as a dash, never as a number", () => {
     window.localStorage.clear();
-    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" }, { desktop: true });
     try {
       app.setAmount("0");
       const cta = Array.from(document.querySelectorAll("button")).find((b) =>
         b.textContent?.includes("Add to breakfast"),
       );
       expect(cta?.textContent?.trim()).toBe("Add to breakfast · — kcal");
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
+describe("v7 phone micronutrients card", () => {
+  it("lists up to 6 vitamins/minerals of the entry with a % daily value, and drops them for an invalid amount", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      app.setAmount("100");
+      const card = app.container.querySelector(".v7-portion-micros");
+      expect(card?.textContent).toContain("Micronutrients in this entry");
+      expect(card?.textContent).toContain("% daily value");
+      const rows = Array.from(card!.querySelectorAll(".v7-micro-row"));
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThanOrEqual(6);
+      for (const r of rows) expect(r.querySelector(".v7-micro-name")?.textContent).toBeTruthy();
+      for (const r of rows) expect(r.querySelector(".v7-micro-pct")?.textContent).toMatch(/^\d+%$/);
+      app.setAmount("0");
+      expect(app.container.querySelector(".v7-micro-row")).toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("the commit button reads Log Foods and stays disabled while the amount is invalid", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.textContent?.trim()).toBe("Log Foods");
+      app.setAmount("0");
+      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.disabled).toBe(true);
     } finally {
       app.unmount();
     }
@@ -317,7 +370,7 @@ describe("food detail % of daily target", () => {
   it("a reported micronutrient with a target shows its % of daily target", () => {
     window.localStorage.clear();
     // Rolled oats report iron (4.25 mg per 100 g) and calcium, both with a published reference.
-    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" }, { desktop: true });
     try {
       app.setAmount("100");
       for (const label of ["Iron", "Calcium"]) {
@@ -338,7 +391,7 @@ describe("food detail % of daily target", () => {
     // Soy milk (shelf stable) does not report vitamin C, so that row is unknown.
     const foodWithoutVitaminC = Object.values(FOOD_MAP).find((f) => f.per100g.vitaminC == null);
     expect(foodWithoutVitaminC, "a catalogue food without vitamin C").toBeTruthy();
-    const app = mountPortion({ foodId: foodWithoutVitaminC!.id, meal: "breakfast" });
+    const app = mountPortion({ foodId: foodWithoutVitaminC!.id, meal: "breakfast" }, { desktop: true });
     try {
       app.setAmount("100");
       const row = Array.from(app.container.querySelectorAll<HTMLElement>(".food-micros-body .portion-row")).find(
@@ -359,7 +412,7 @@ describe("food detail % of daily target", () => {
  * restored invalid value and an error typed after focus both keep that
  * association, so the shell can bring the whole group above the accessory bar. */
 describe("portion keyboard focus group", () => {
-  it("a restored invalid amount shows the full message beside its visible label", () => {
+  it("a restored invalid amount shows the full message beside its accessible name", () => {
     window.localStorage.clear();
     const restored: PortionTarget = {
       foodId: "usda-173904",
@@ -375,9 +428,9 @@ describe("portion keyboard focus group", () => {
       expect(errorId).toBeTruthy();
       const error = document.getElementById(errorId!);
       expect(error?.textContent).toBe("Enter an amount greater than 0.");
-      const label = Array.from(app.container.querySelectorAll<HTMLLabelElement>("label.field-label"))
-        .find((node) => node.htmlFor === input.id);
-      expect(label?.textContent).toBe("Number of servings");
+      // v7: the field is named by aria-label (no visible <label>), and the error is a role="alert" paragraph.
+      expect(input.getAttribute("aria-label")).toBe("Number of servings");
+      expect(error?.getAttribute("role")).toBe("alert");
       expect(app.container.querySelector("[data-mike-amount-editor]")).toBeTruthy();
     } finally {
       app.unmount();

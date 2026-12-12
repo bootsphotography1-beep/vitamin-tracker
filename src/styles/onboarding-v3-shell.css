@@ -33,7 +33,7 @@
 }
 
 .lf-welcome .lf-headline {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(2rem, 8.65vw, 2.75rem);
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -45,7 +45,7 @@
 }
 
 .lf-welcome .wnr-caption {
-  font-style: italic;
+  font-style: normal;
 }
 
 .lf-welcome .lf-actions {
@@ -210,7 +210,7 @@
 
 .signin.fm-shell-account .screen-head > .fm-title {
   min-height: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-weight: 400;
 }
 
@@ -259,6 +259,33 @@
   align-self: center;
   min-height: 44px;
   padding-inline: 16px;
+}
+
+/* Neutral helper under Apple after "no Apple Account": text colour only, no accent. */
+.signin.fm-shell-account .signin-apple-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--mike-text-2);
+}
+
+/* Apple-only prompt after a failed Sign in with Apple: neutral text and pill buttons, no accent colour. */
+.signin-apple-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.signin-apple-prompt .signin-apple-hint {
+  text-align: center;
+}
+
+.signin .signin-apple-prompt .signin-guest-continue,
+.signin .signin-apple-prompt .signin-another-way {
+  min-height: 60px;
+  border-radius: 999px;
+  box-shadow: none;
 }
 
 .signin.fm-shell-account .signin-account[hidden] {

@@ -82,10 +82,12 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             let items = (call.getArray("items") as? [[String: Any]]) ?? []
             var desired: [String: UNNotificationRequest] = [:]
             for item in items {
-                // Every reminder is a meal reminder and needs a valid meal slot. Anything
-                // else (such as the retired daily check-in) is skipped here, and any copy
-                // still pending from an older build is removed as stale below.
-                guard let slot = Self.mealSlot(item["mealSlot"] as? String),
+                // A meal reminder needs a valid meal slot. The weekly check-in ("weekly")
+                // has none and opens the app's default view. Anything else (such as the
+                // retired daily check-in) is skipped here, and any copy still pending from
+                // an older build is removed as stale below.
+                let slot = Self.mealSlot(item["mealSlot"] as? String)
+                guard slot != nil || item["kind"] as? String == "weekly",
                       let id = item["id"] as? String, !id.isEmpty,
                       let fireAt = item["fireAt"] as? String,
                       let date = Self.parseISO(fireAt), date > now else { continue }
@@ -101,7 +103,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                     subtitle: item["subtitle"] as? String,
                     body: item["body"] as? String,
                     showsProgress: item["privacyMode"] as? String == "progress",
-                    slot: slot
+                    slot: slot,
+                    weekly: item["kind"] as? String == "weekly"
                 )
                 let identifier = Self.reminderPrefix + id
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -154,7 +157,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 subtitle: call.getString("subtitle"),
                 body: call.getString("body"),
                 showsProgress: call.getString("privacyMode") == "progress",
-                slot: Self.mealSlot(call.getString("mealSlot"))
+                slot: Self.mealSlot(call.getString("mealSlot")),
+                weekly: false
             )
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
             let request = UNNotificationRequest(identifier: Self.testPrefix + UUID().uuidString, content: content, trigger: trigger)
@@ -237,13 +241,16 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         return value
     }
 
+    /// Private (lock-screen) copy. Must match PRIVATE_PAYLOAD_* in src/lib/notificationPayload.ts
+    /// and WEEKLY_PRIVATE_COPY in src/lib/glp1Copy.ts.
     private static func content(
-        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?
+        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = showsProgress ? title ?? "Mike" : "Mike"
-        content.subtitle = showsProgress ? subtitle ?? "" : "Your meal idea is ready."
-        content.body = showsProgress ? body ?? "" : "Open Mike to see it."
+        let privateSubtitle = weekly ? "Your weekly check-in is ready." : "Time to log a meal."
+        content.subtitle = showsProgress ? subtitle ?? "" : privateSubtitle
+        content.body = showsProgress ? body ?? "" : "Open Mike when you're ready."
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         var userInfo: [String: Any] = ["privacyMode": showsProgress ? "progress" : "private"]

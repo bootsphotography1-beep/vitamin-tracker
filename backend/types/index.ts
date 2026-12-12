@@ -182,7 +182,7 @@ export type PermissionState =
  */
 export interface PrivateNotificationPayload {
   title: "Mike";
-  body: "Your meal idea is ready. Open Mike to see it.";
+  body: "Time to log a meal. Open Mike when you're ready.";
   /** Opaque, stable identifier. Carries no information about the meal. */
   opportunityId: string;
   /** In-app route carrying only the opaque id. */

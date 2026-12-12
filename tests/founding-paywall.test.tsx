@@ -56,10 +56,10 @@ describe("FoundingPaywall", () => {
 
     // Pass card, headline, sub-line, signature.
     expect(text).toContain("Mike");
-    expect(text).toContain("FOUNDING MEMBER");
-    expect(text).toContain("MEMBER");
+    expect(text).toContain("Founding member");
+    expect(text).toContain("Member");
     expect(text).toContain("Fin");
-    expect(text).toContain("PREMIUM");
+    expect(text).toContain("Premium");
     expect(text).toContain("Free forever");
     expect(text).toContain("Thanks for downloading.");
     expect(text).toContain("Premium is yours, for good.");

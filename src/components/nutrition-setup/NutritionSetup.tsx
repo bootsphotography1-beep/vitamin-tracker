@@ -1,3 +1,5 @@
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { OnboardingBackButton, OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
@@ -31,13 +33,14 @@ import {
   APPLE_HEALTH_WORKOUT_DAYS,
   isAppleHealthAvailable,
   isAppleHealthEnabled,
+  setAppleHealthEnabled,
   setAppleHealthActivityOverrideEnabled,
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
 import { useAppState } from "../../state/AppStateContext";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
@@ -95,7 +98,7 @@ export interface NutritionSetupProps {
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "female", label: "Female" },
   { id: "male", label: "Male" },
-  { id: "", label: "Prefer not to say" },
+  { id: "", label: "Other" },
 ];
 
 /** First run: where each of the four questions starts, so every control has
@@ -177,6 +180,8 @@ const HEALTH_DENIED_NOTE =
 const HEALTH_ACCESS_ERROR =
   "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
 const HEALTH_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
+/** First run: access granted, nothing recorded yet. Not an error: Apple Health is connected, the slider decides for now. */
+const HEALTH_CONNECTED_NO_DATA_NOTE = `Apple Health is connected. Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet, so pick your level for now.`;
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -597,8 +602,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     trackEvent("onboarding_step_completed", {
       step: "goal",
       skipped: !includeGoal,
-      goal: goal === "maintain" ? null : goal,
-      calorie_mode: includeGoal && goal !== "track-only" ? calorieMode : null,
       did_save_profile: hasAnyValue,
     });
     goToActivityOrPast();
@@ -655,7 +658,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     trackEvent("onboarding_step_completed", {
       step: "activity",
       skipped: !includeActivity,
-      activity_level: chosen ?? null,
       did_save_profile: hasAnyValue,
     });
     goPastActivity();
@@ -766,6 +768,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivitySyncing(true);
     const result = await syncAppleHealthWorkoutActivity();
     setActivitySyncing(false);
+    // The Health sheet just answered covers energy, sleep, weight and glucose too, so the app counts Health
+    // as connected, as every Connect Apple Health button does. Before this (feedback 150) the first run asked
+    // here and only the activity level used it: Today, Charts and More kept saying "Connect Apple Health".
+    if ((result.outcome === "synced" || result.outcome === "no_data") && !isAppleHealthEnabled()) {
+      setAppleHealthEnabled(true);
+    }
     if (result.outcome === "synced" && result.activity) {
       setActivityManual(false);
       setActivityNote(
@@ -798,7 +806,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       return;
     }
     setActivityManual(true);
-    if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
+    // An empty window is not a failed read (feedback 150: it showed "couldn’t read… Try again" and read as "Health doesn’t link").
+    if (result.outcome === "no_data") setActivityNote(HEALTH_CONNECTED_NO_DATA_NOTE);
+    else if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
     else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
     else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
     else setActivityError(HEALTH_READ_ERROR);
@@ -842,7 +852,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setSpokenActivity(next ? option : null);
     if (next) setSpeechKey((k) => k + 1);
     trackEvent("onboarding_activity_inspected", {
-      activity_level: option,
       selected: Boolean(next),
       surface: "onboarding",
     });
@@ -888,7 +897,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const advanceFromExclusions = (clearExclusions = false) => {
     if (advancing) return;
     setAdvancing(true);
-    const nextExclusions = clearExclusions ? [] : state.preferences.exclusions;
     dispatch({
       type: "setPreferences",
       preferences: clearExclusions
@@ -898,8 +906,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     trackEvent("onboarding_step_completed", {
       step: "exclusions",
       skipped: clearExclusions,
-      diet: state.preferences.diet,
-      exclusion_count: nextExclusions.length,
     });
     setAdvancing(false);
     // The whole setup hands off to the walkthrough's next screen, so the
@@ -970,17 +976,24 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       data-tv3={firstRun ? "true" : undefined}
       data-tv3-fam={firstRun && stepNum > 0 ? TARGETS_STEP_FAMILIES[Math.min(stepNum, TARGETS_STEP_FAMILIES.length) - 1] : undefined}
     >
-      <div className="ns-top">
-        <button
-          ref={backButton}
-          type="button"
-          className="fm-back"
-          data-testid="ns-back"
-          disabled={activitySyncing}
-          onClick={handleBack}
-        >
-          Back
-        </button>
+      <div className="ns-top" data-onb-header>
+        {firstRun ? (
+          <>
+            <OnboardingBackButton innerRef={backButton} testId="ns-back" disabled={activitySyncing} onClick={handleBack} />
+            <OnboardingBuddyChip />
+          </>
+        ) : (
+          <button
+            ref={backButton}
+            type="button"
+            className="fm-back"
+            data-testid="ns-back"
+            disabled={activitySyncing}
+            onClick={handleBack}
+          >
+            Back
+          </button>
+        )}
         {firstRun ? (
           <TargetsProgress step={Math.max(1, stepNum)} total={totalSteps} />
         ) : (
@@ -989,19 +1002,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       </div>
 
       {stepNum !== 0 && !firstRun ? (
-        <div
+        <OnboardingProgress
+          chapter={3}
+          fill={progressRatio}
           className="ns-progress"
-          role="progressbar"
-          aria-label="Setup progress"
-          aria-valuemin={1}
-          aria-valuemax={totalSteps}
-          aria-valuenow={stepNum}
-        >
-          <span
-            className="ns-progress-fill"
-            style={{ transform: `scaleX(${progressRatio})` }}
-          />
-        </div>
+          fillClassName="ns-progress-fill"
+          ariaLabel="Setup progress"
+          ariaNow={stepNum}
+          ariaMax={totalSteps}
+        />
       ) : null}
 
       <div
@@ -1028,7 +1037,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <GenderSwitch value={sex} onChange={setSex} />
 
             <div className="ns-actions tv3-actions">
-              <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue">
+              <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue" data-onb-cta>
                 Continue
               </button>
             </div>
@@ -1116,7 +1125,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             ) : null}
 
             <div className="ns-actions tv3-actions">
-              <button type="submit" className="mike-button mike-button-full" data-testid="ns-height-continue">
+              <button type="submit" className="mike-button mike-button-full" data-testid="ns-height-continue" data-onb-cta>
                 Continue
               </button>
             </div>
@@ -1138,6 +1147,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 type="button"
                 className="mike-button mike-button-full"
                 data-testid="ns-goal-continue"
+                data-onb-cta
                 onClick={() => persistAndGoActivity(true)}
               >
                 Continue
@@ -1166,7 +1176,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   setActivitySource("manual");
                   setActivity(level);
                   trackEvent("onboarding_activity_inspected", {
-                    activity_level: level,
                     selected: true,
                     surface: "onboarding",
                   });
@@ -1174,6 +1183,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               />
             )}
 
+            {activityManual && activityNote && !activitySyncing && !healthReading ? (
+              <p className="ns-note" role="status" data-testid="ns-activity-health-note">
+                {activityNote}
+              </p>
+            ) : null}
             {activityError ? (
               <p className="ns-error" role="alert">
                 {activityError}
@@ -1190,6 +1204,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 type="button"
                 className="mike-button mike-button-full"
                 data-testid="ns-activity-continue"
+                data-onb-cta
                 disabled={activitySyncing || healthReading}
                 onClick={() => persistAndGoExclusions(true)}
               >
@@ -1205,7 +1220,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 <p className="ns-body"><strong className="ns-body-strong">Your age and gender</strong> set your daily vitamin and mineral targets.</p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
-                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+                <OnboardingBuddyFace size={62} />
               </div>
             </div>
 
@@ -1683,7 +1698,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 </p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
-                <MikeMascot size={62} variant="stage" pose="smile" attentive />
+                <OnboardingBuddyFace size={62} />
               </div>
             </div>
 

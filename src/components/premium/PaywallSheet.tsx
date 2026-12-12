@@ -260,7 +260,7 @@ export function PaywallSheet({
   return (
     <div
       ref={sheetRef}
-      className={`pw-sheet${className ? ` ${className}` : ""}`}
+      className={`pw-sheet${showCloseButton ? "" : " pw-sheet-bare"}${className ? ` ${className}` : ""}`}
       data-variant={variant}
       role="dialog"
       aria-modal="true"

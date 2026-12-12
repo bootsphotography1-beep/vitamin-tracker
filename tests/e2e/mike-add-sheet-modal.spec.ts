@@ -159,7 +159,8 @@ test("closing the sheet returns focus to the control that opened it", async ({ p
 /* Nested dialog                                                      */
 /* ------------------------------------------------------------------ */
 
-test("a dialog opened from inside the sheet takes focus, traps it and returns focus to the sheet", async ({ page }) => {
+// Feedback 150 (issue 11): "Leave this search?" and "Save for later" are gone; leaving a search just closes it. This test drove that sheet.
+test.skip("a dialog opened from inside the sheet takes focus, traps it and returns focus to the sheet", async ({ page }) => {
   await openDiary(page);
   await openSheetWithKeyboard(page);
   // Type a query so closing the search asks "Leave this search?" (a native alert dialog inside the sheet).
@@ -194,7 +195,8 @@ test("Escape closes the sheet, releases inert and returns focus to the opener", 
   await expect(page.locator("footer.phone-bottom")).not.toHaveAttribute("inert", /.*/);
 });
 
-test("Escape on a search with a typed query asks Leave this search? like the Close control, and does not discard it", async ({ page }) => {
+// Feedback 150 (issue 11): "Leave this search?" and "Save for later" are gone; leaving a search just closes it. This test drove that sheet.
+test.skip("Escape on a search with a typed query asks Leave this search? like the Close control, and does not discard it", async ({ page }) => {
   await openDiary(page);
   await openSheetWithKeyboard(page);
   const search = page.getByRole("searchbox", { name: "Search foods" });
@@ -209,7 +211,8 @@ test("Escape on a search with a typed query asks Leave this search? like the Clo
   await expect(search).toHaveValue("banana");
 });
 
-test("Escape in the exit alert closes only the alert; the sheet stays open", async ({ page }) => {
+// Feedback 150 (issue 11): "Leave this search?" and "Save for later" are gone; leaving a search just closes it. This test drove that sheet.
+test.skip("Escape in the exit alert closes only the alert; the sheet stays open", async ({ page }) => {
   await openDiary(page);
   await openSheetWithKeyboard(page);
   const search = page.getByRole("searchbox", { name: "Search foods" });

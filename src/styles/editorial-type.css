@@ -1,10 +1,10 @@
 /* Editorial type, app-wide (owner, 2026-12-08: "all pages matching the new
- * style"). Screen titles speak in the Newsreader serif, as the first run
+ * style"). Screen titles speak in the Satoshi serif, as the first run
  * does; body copy, controls and tile numbers stay in the system sans.
  * `:root` lifts each rule over the single-class rules in lazily loaded
  * sheets (paywall, charts, first run), so load order doesn't matter. */
 :root {
-  --mike-serif: var(--font-display, "Newsreader", Georgia, serif);
+  --mike-serif: var(--font-display);
 }
 
 :root :is(
@@ -45,8 +45,8 @@
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* First run: no Mike tile beside the targets questions (owner: "remove the

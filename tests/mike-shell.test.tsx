@@ -126,6 +126,10 @@ function pointer(host: HTMLElement, selector: string, type: string, clientX: num
 /* the dock's one selection pill                                        */
 /* ------------------------------------------------------------------ */
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("the dock's selection pill", () => {
   it("falls back to 66 px when content width is unmeasured and fits dynamically when measured", () => {
     expect(DOCK_PILL_WIDTH_PX).toBe(66);

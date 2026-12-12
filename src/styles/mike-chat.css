@@ -141,7 +141,7 @@
 html.kb-open .phone-shell[data-route="recommendations"] .phone-bottom { display: none; }
 
 .mc-page {
-  --mc-display: var(--font-display, "Newsreader", Georgia, serif);
+  --mc-display: var(--font-display);
   --mc-ease: cubic-bezier(.22, 1, .36, 1);
   color: var(--mike-text);
   min-width: 0;

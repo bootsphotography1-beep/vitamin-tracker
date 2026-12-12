@@ -4,12 +4,13 @@ import { familyColor, familyOf, familySoft, MEAL_FAMILY } from "../../lib/nutrie
 import { loadProfile } from "../../lib/nutrientReference";
 import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
-import { MikeMascot } from "../motion/MikeMascot";
+import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { RING_NUTRIENT_ORDER } from "../micronutrientRingGeometry";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, undoRemovalAnnouncement } from "./firstMealFormat";
 import { LIT_PERCENT, mealCoverage } from "./mealCoverage";
 import { MealNutrientRing, useCountUp } from "./MealNutrientRing";
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 
 export interface FirstMealResultProps {
   api: FirstMealApi;
@@ -24,13 +25,14 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
   const [error, setError] = useState<string | null>(null);
   const [profile] = useState(() => loadProfile().profile);
   const energy = result?.totals.energy.sum ?? null;
-  const energyShown = useCountUp(energy == null ? null : Math.round(energy));
+  const energyShown = useCountUp(energy == null ? null : Math.round(energy), 520);
   const receipt = api.firstMeal?.receipt;
   const celebrates = state.logReward?.kind === "first-meal" && rewardMatches(state.logReward, receipt?.entryIds ?? []);
 
   if (!result) {
     return (
       <div className="fm-inner" data-testid="fm-result">
+        <OnboardingProgress chapter={2} fill={1} />
         <h1 className="fm-result-title">{receipt?.undone ? "Meal removed" : "Finish setup"}</h1>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
         <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
@@ -76,6 +78,9 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       data-testid="fm-result"
       style={{ "--fm-result-tint": familyColor(MEAL_FAMILY[result.meal]) } as CSSProperties}
     >
+      <div className="fm-top onb-progress-header" data-onb-header>
+        <OnboardingProgress chapter={2} fill={1} />
+      </div>
       <p className="ms-sr-only">{`${fromThisMealLabel(result.meal)}: ${energy == null ? "energy unknown" : `${Math.round(energy)} kcal`}.`}</p>
       <MealNutrientRing
         percents={coverage.percents}
@@ -85,8 +90,9 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
         label={`Lit ${coverage.lit} of 28 vitamins and minerals`}
         className="fm-result-ring"
         testId="fm-meal-ring"
+        shared
       >
-        <MikeMascot size={86} variant="stage" pose={celebrates ? "thumbs-up" : "smile"} />
+        <OnboardingBuddyFace size={72} />
         <span className="fm-result-kcal" aria-hidden="true">
           {energyShown == null ? "—" : Math.round(energyShown)}
           <span> kcal</span>
@@ -116,7 +122,7 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       {error ? <p className="fm-error" role="alert">{error}</p> : null}
 
       <div className="fm-actions fm-result-account-actions">
-        <button type="button" className="mike-button mike-button-full" data-testid="fm-set-targets" onClick={onSetTargets}>
+        <button type="button" className="mike-button mike-button-full" data-testid="fm-set-targets" data-onb-cta onClick={onSetTargets}>
           Set my targets
         </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet fm-skip-account" data-testid="fm-skip-account" onClick={onSkipTargets}>

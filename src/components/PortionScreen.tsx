@@ -15,6 +15,15 @@ import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MikeSelect, type MikeSelectOption } from "./ui/MikeSelect";
+import "../styles/v7/v7.css";
+import "../styles/v7/portion-v7.css";
+import { AmountCard, type UnitGroup } from "./v7/AmountCard";
+import { MicroList } from "./v7/MicroList";
+import { FoodTile } from "./v7/FoodTile";
+import { HeadPills } from "./v7/HeadPills";
+import { WhenControl } from "./v7/WhenControl";
+import { whenTimestamp } from "../lib/logWhen";
+import { microShares } from "../lib/v7Micros";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
 import type { Food } from "../data/foodTypes";
@@ -26,6 +35,7 @@ import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { haptic } from "../lib/haptics";
 import { foodPhotoFor } from "../lib/foodPhotos";
 import {
+  CUSTOM_FOOD_UNITS,
   GRAMS_UNIT_VALUE,
   findUniversalUnit,
   formatConvertedAmount,
@@ -250,7 +260,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const [grams, setGrams] = useState(() => (Number.isFinite(initialGrams) ? initialGrams : NaN));
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
   const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
-  const date = existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate);
+  // The day a NEW log goes to starts as the Log food day (or the selected day) and can be changed in the When control.
+  const [logDate, setLogDate] = useState(() => existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
+  const date = existing?.date ?? logDate;
   const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : "";
   const [timeInput, setTimeInput] = useState(initialTimeInput);
   const discardDialog = useRef<HTMLDialogElement>(null);
@@ -358,6 +370,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     servingLabel: string;
     grams: number;
     meal: MealSlot;
+    date?: string;
   }) => {
     if (!isNewPortion) return { ok: true, error: null };
     const serving = resolveServingUnit(next.servingLabel, servings);
@@ -373,7 +386,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       servingLabel: next.servingLabel,
       servingGrams: next.mode === "servings" ? (serving?.grams ?? 0) : 0,
       meal: next.meal,
-      date: source?.date ?? date,
+      date: next.date ?? source?.date ?? date,
       quickLog: source?.quickLog ?? state.quickLog.open,
       updatedAt: Date.now(),
     };
@@ -506,7 +519,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ? (timeInput && timeInput !== initialTimeInput
           ? applyTimeInputToDate(existing.addedAt, date, timeInput)
           : existing.addedAt)
-        : Date.now(),
+        : whenTimestamp(date, timeInput),
     };
     dispatch({
       type: "saveEntry",
@@ -573,11 +586,15 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   const split = macroSplit(scaled.protein ?? null, scaled.carbohydrates ?? null, scaled.totalFat ?? null);
   const energyText = error || scaled.energy == null ? "—" : String(Math.round(scaled.energy));
+  /** Phone Add food and Edit entry use the v7 layout; onboarding drafts and desktop keep theirs. */
+  const v7Phone = !draft && !desktop;
   const logLabel = draft?.portion
     ? "Update portion"
     : existing
       ? "Save changes"
-      : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
+      : v7Phone
+        ? "Log Foods"
+        : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
 
   const commitHost = draftFooterHost ?? footerTarget;
   const commitLane = (
@@ -609,6 +626,25 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     })),
   ];
 
+  const v7Groups: UnitGroup[] = (() => {
+    const clean = (detail?: string) => (detail ?? "").replace(/^~/, "").replace(/\s*est\.$/, "");
+    const toOpt = (o: MikeSelectOption, label?: string) => ({ id: o.value, label: label ?? String(o.label), grams: clean(o.detail) });
+    const universal = unitOptions.filter((o) => o.value.startsWith("__unit:"));
+    const byId = (id: string) => universal.find((o) => o.value === `__unit:${id}__`);
+    const short = (id: string, fallback: string) => CUSTOM_FOOD_UNITS.find((u) => u.id === id)?.shortLabel ?? fallback;
+    const serving = unitOptions.filter((o) => o.value !== GRAMS_UNIT_VALUE && !o.value.startsWith("__unit:")).map((o) => toOpt(o));
+    const weight = [
+      { id: GRAMS_UNIT_VALUE, label: "g", grams: "1 g", name: "grams" },
+      ...(["oz", "lb"] as const).flatMap((id) => { const o = byId(id); return o ? [toOpt(o, short(id, id))] : []; }),
+    ];
+    const volume = (["ml", "fl_oz", "tsp", "tbsp", "cup"] as const).flatMap((id) => { const o = byId(id); return o ? [toOpt(o, short(id, id))] : []; });
+    return [
+      ...(serving.length ? [{ label: "Serving", options: serving }] : []),
+      { label: "Weight", options: weight },
+      ...(volume.length ? [{ label: "Volume", options: volume }] : []),
+    ];
+  })();
+
   const mealSelectOptions: MikeSelectOption[] = MEAL_OPTIONS.map((m) => ({
     value: m.id,
     label: m.label,
@@ -617,6 +653,46 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   return (
     <div className={`food-detail food-v3-portion${draft ? " food-v3-portion-draft" : ""}${desktop ? " desktop-portion" : ""}`}>
+      {v7Phone ? (
+        <div className="v7 v7-portion-head">
+          <HeadPills
+            date={date}
+            getFood={getFood}
+            when={(
+              <WhenControl
+                testId="portion-when"
+                dateLocked={Boolean(existing)}
+                value={{ meal, date, time: timeInput }}
+                onChange={(next) => {
+                  if (next.meal) {
+                    setMeal(next.meal);
+                    checkpointPortion({ amount, mode, servingLabel, grams, meal: next.meal });
+                  }
+                  if (next.date) {
+                    setLogDate(next.date);
+                    checkpointPortion({ amount, mode, servingLabel, grams, meal, date: next.date });
+                  }
+                  if (next.time !== undefined) setTimeInput(next.time);
+                }}
+              />
+            )}
+            onClose={() => {
+              if (existing && (grams !== existing.grams || meal !== existing.meal || timeInput !== initialTimeInput)) {
+                discardDialog.current?.showModal();
+                return;
+              }
+              requestClose();
+            }}
+          />
+          <div className="v7-portion-id">
+            <FoodTile name={food.name} id={food.id} size={56} radius={18} />
+            <div className="v7-portion-text">
+              <h1 className="v7-portion-name" tabIndex={-1} data-testid="portion">{food.name}</h1>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* 1 · Photo, or the neutral glyph when no photo is on record. */}
       <div className="food-detail-photo">
         {photo ? (
@@ -650,6 +726,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         <p className="food-detail-brand">{food.brand ? food.brand : sourceLineFor(food)}</p>
       </div>
 
+      </>
+      )}
+
       <div className="portion-meta-strip">
         {(() => {
           const labels = matchingExclusionLabels(food, state.preferences.exclusions);
@@ -676,6 +755,27 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
       {/* 3 · Grams, alternate units and (for a new log) meal. */}
       <div className="portion-form-rows" data-mike-amount-editor>
+        {v7Phone ? (
+          <div className="v7">
+            <AmountCard
+              value={amount}
+              onValueChange={onAmount}
+              unitId={unitValue}
+              groups={v7Groups}
+              onUnitChange={onUnitChange}
+              perLabel={`Per ${portionBasisSummary}`}
+              summary={{
+                grams: error ? null : String(Math.round(grams * 10) / 10),
+                kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
+              }}
+              conversion={mode === "servings" && !error && portionBasisSummary !== portionGrams ? portionBasisSummary : null}
+              amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
+              error={error}
+              unitTestId="portion-unit-select"
+            />
+          </div>
+        ) : (
+        <>
         <div className="portion-form-row">
           {mode === "grams" ? (
             <GramsAmountInput label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_TYPED_GRAMS} />
@@ -742,7 +842,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           </div>
         </div>
 
-        {draft ? null : (<>
+        </>
+        )}
+
+        {draft || v7Phone ? null : (<>
           <div className="portion-form-row">
             <div className="field">
               <label className="field-label" htmlFor="portion-meal" id="portion-meal-label">
@@ -786,6 +889,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
       ) : null}
 
+      {v7Phone ? (
+        <div className="v7 v7-portion-micros">
+          <MicroList rows={error ? [] : microShares(food, grams).slice(0, 6)} />
+        </div>
+      ) : (
+      <>
       {/* 4 · Calories, the calorie split and macros: the hero of the screen. */}
       <section className="portion-nutrition food-hero" aria-label="Calories and macronutrients" ref={heroRef}>
         <p className="portion-basis-caption">Per {portionBasisSummary}</p>
@@ -888,6 +997,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           </div>
         ) : null}
       </section>
+
+      </>
+      )}
 
       {commitHost ? createPortal(commitLane, commitHost) : commitLane}
 

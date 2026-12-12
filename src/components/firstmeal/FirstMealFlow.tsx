@@ -1,3 +1,4 @@
+import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
@@ -80,6 +81,7 @@ const STEP_DESCRIPTION: Record<string, string> = {
 export interface FirstMealFlowProps {
   initialWelcomeAction?: "get-started" | "sign-in" | null;
   welcomeHandoff?: WelcomeHandoffState;
+  cameFromIntro?: boolean;
 }
 
 /** Every screen the walkthrough can be on.
@@ -148,7 +150,7 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
   }
 }
 
-export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
+export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIntro }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
@@ -197,8 +199,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const exitLabel = deferLabel(!!api.draft);
   const saved = api.result();
   const hasTargetsProfile = profileSaved || hasSavedProfileFields();
-  const signupHeading = saved ? `Keep your ${mealNoun(saved.meal)}` : "Create your account";
-  const signupSubtitle = saved ? "A free account keeps today's log and your targets." : undefined;
+  const signupHeading = "Create your account";
+  const signupSubtitle = saved ? `Keep your ${mealNoun(saved.meal)} and your targets, and use Mike on any device.` : undefined;
   const stepDescription = screen === "nutrition"
     ? "Nutrition setup"
     : screen === "account"
@@ -230,7 +232,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     return () => {
       mountedFlows -= 1;
       window.setTimeout(() => {
-        if (mountedFlows === 0) cancelOnboardingTransition();
+        if (mountedFlows === 0 && !document.documentElement.hasAttribute("data-onb-today")) cancelOnboardingTransition();
       }, 0);
     };
   }, []);
@@ -291,10 +293,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       NutritionSetup.preload();
       SigninScreen.preload();
       FirstMealChooseMeal.preload();
+      FirstMealAddFood.preload();
     } else if (step === "choose-meal") {
       FirstMealAddFood.preload();
     } else if (step === "add-food") {
       FirstMealReview.preload();
+      FirstMealResult.preload();
     } else if (step === "review") {
       FirstMealResult.preload();
     }
@@ -481,7 +485,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("journey"));
       return null;
     }
-    completeFirstRun();
+    transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true });
     return null;
   };
 
@@ -519,7 +523,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => setScreen("connect-agent"));
       return;
     }
-    completeFirstRun();
+    transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true });
     // Once per finished account step, with this render's auth and Premium state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishAfterAccount]);
@@ -560,17 +564,19 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       transitionOnboarding("forward", () => { api.setStep("review"); });
       return;
     }
-    const outcome = api.commit();
-    if (outcome.ok) {
-      setExitError(null);
-      trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
-      return;
-    }
-    if (/previous day/i.test(outcome.error ?? "")) {
-      setScreen("stale");
-      return;
-    }
-    setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+    transitionOnboarding("forward", () => {
+      const outcome = api.commit();
+      if (outcome.ok) {
+        setExitError(null);
+        trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
+        return;
+      }
+      if (/previous day/i.test(outcome.error ?? "")) {
+        setScreen("stale");
+        return;
+      }
+      setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+    });
   };
 
   return (
@@ -599,17 +605,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       {progress > 0 && fromApp ? (
         <div className="fm-progress-group">
           <p className="fm-progress-step" aria-hidden="true">Meal step {progress} of {mealSteps}</p>
-          <div
+          <OnboardingProgress
+            chapter={2}
+            fill={progress / mealSteps}
             className="fm-progress"
-            role="progressbar"
-            aria-label="First meal progress"
-            aria-valuemin={0}
-            aria-valuemax={mealSteps}
-            aria-valuenow={progress}
-            aria-valuetext={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
-          >
-            <span style={{ transform: `scaleX(${progress / mealSteps})` }} />
-          </div>
+            ariaLabel="First meal progress"
+            ariaNow={progress}
+            ariaMax={mealSteps}
+            ariaText={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
+          />
         </div>
       ) : null}
       <div ref={content} className="fm-journey-viewport">
@@ -726,10 +730,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealTargetsReveal
             result={api.result()}
             continueLabel="Continue"
-            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true))}
+            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true), "journey", { toToday: true })}
           />
         ) : screen === "connect-agent" ? (
-          <FirstMealConnectAgent baseUrl={agentMcpBaseUrl() ?? ""} onContinue={completeFirstRun} />
+          <FirstMealConnectAgent
+            baseUrl={agentMcpBaseUrl() ?? ""}
+            onContinue={() => transitionOnboarding("forward", completeFirstRun, "journey", { toToday: true })}
+          />
         ) : screen === "account" ? (
           <SigninScreen
             initialMode={accountMode}
@@ -788,6 +795,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             fromYou={fromApp}
             profileSaved={profileSaved}
             handoff={welcomeHandoff}
+            fromIntro={cameFromIntro}
           />
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
@@ -815,7 +823,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 setScreen("nutrition");
               })}
               onSkipTargets={() => {
-                if (auth.status === "authenticated") finishAfterTargets(hasTargetsProfile);
+                if (auth.status === "authenticated") transitionOnboarding("forward", () => finishAfterTargets(hasTargetsProfile), "journey", { toToday: true });
                 else openAccount("signup");
               }}
             />

@@ -1,0 +1,32 @@
+/* Log food (v7 frame 05) and the sheet it lives in. */
+.mike-add-sheet.v7 { background: var(--v7-bg); color: var(--v7-ink); }
+.mike-add-sheet.v7::before { display: none; }
+.mike-add-sheet.v7 .mike-add-sheet-grab-pill { width: 36px; height: 5px; background: color-mix(in srgb, var(--v7-ink) 25%, transparent); }
+.mike-add-sheet.v7 .mike-add-sheet-body { padding: 6px 20px calc(112px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
+/* The bottom bar floats over the list, 24 pt above the screen edge (10 pt above the home indicator). */
+.mike-add-sheet.v7 .mike-add-sheet-footer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
+  padding: 8px 20px max(16px, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) - 10px));
+  background: transparent; display: flex; flex-direction: column; gap: 8px;
+}
+.mike-add-sheet.v7 .mike-add-sheet-footer::before { height: 36px; background: linear-gradient(to bottom, transparent, var(--v7-bg)); }
+.mike-add-sheet.v7 .mike-add-sheet-footer::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--v7-bg); top: 8px; }
+
+.v7-log { display: flex; flex-direction: column; gap: 12px; position: relative; }
+.v7-log-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.v7-log-when { position: relative; }
+.v7-log-section { display: flex; flex-direction: column; gap: 12px; }
+.v7-empty { margin: 8px 0 0; font-size: 13px; color: var(--v7-ink-3); }
+
+/* meal and day popover, in v7 colours */
+.v7-log .qla-popover { top: 46px; background: var(--v7-panel); border: 1px solid var(--v7-rule); box-shadow: var(--v7-shadow-pop); color: var(--v7-ink); border-radius: 22px; }
+.v7-log .qla-pop-label { color: var(--v7-ink-3); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.v7-log .qla-opt, .v7-log .qla-day-arrow, .v7-log .qla-done { color: var(--v7-ink); }
+.v7-log .qla-done { background: var(--v7-primary); color: var(--v7-on-primary); }
+.v7-log .qla-opt[aria-checked="true"] { background: var(--v7-primary); color: var(--v7-on-primary); }
+
+/* Gutters (feedback 150 · Create a food): the standard 20 pt screen gutter lives INSIDE the panel that clips sideways
+ * (`.tab-panel` is overflow-x: clip), not outside it. Before, a field sat flush with the clip edge, so its 2 pt focus
+ * ring (3 pt with the offset) and a pill's edge were cut off. Now the ring has the whole gutter to draw in. */
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body { padding-left: 0; padding-right: 0; }
+html .mike-add-sheet[data-sheet-route] .mike-add-sheet-body > .tab-panel { padding-left: 20px; padding-right: 20px; }

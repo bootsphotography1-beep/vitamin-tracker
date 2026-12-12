@@ -69,6 +69,10 @@ describe("Onboarding progress bar monotonicity and reduced-motion rules", () => 
   });
 
   it("disables progress bar transitions under data-motion=\"still\" and prefers-reduced-motion", () => {
+    const progressCss = readFileSync(resolve("src/styles/onboarding-progress.css"), "utf8");
+    expect(progressCss).toMatch(/transition:\s*transform calc\(420ms/);
+    expect(progressCss).toMatch(/\[data-motion="still"\][^{]+\{\s*transition: none/);
+    expect(progressCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]+transition: none/);
     const motionCss = readFileSync(resolve("src/styles/onboarding-motion.css"), "utf8");
     expect(motionCss).toMatch(
       /\.fm-overlay\.fm-journey\[data-motion="still"\]\s*:is\([^)]*\.fm-progress > span[^)]*\.ns-progress-fill[^)]*\)\s*\{\s*transition:\s*none;\s*\}/,

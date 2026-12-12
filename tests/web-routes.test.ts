@@ -51,6 +51,10 @@ function sliceOf(state: AppState): RouteStateSlice {
   };
 }
 
+// Meal ideas are off by default. These tests cover the feature itself, so it is switched on here.
+import { setMealIdeasEnabled as __setMealIdeas } from "../src/lib/mikeFeatures";
+__setMealIdeas(true);
+
 describe("parseWebPath", () => {
   it("parses every route in the plan", () => {
     expect(parseWebPath("/", today)).toEqual({ route: { kind: "today" }, valid: true });
@@ -312,6 +316,7 @@ describe("AppStateProvider routing", () => {
     window.history.replaceState(null, "", url);
     vi.resetModules();
     const mod = await import("../src/state/AppStateContext");
+    (await import("../src/lib/mikeFeatures")).setMealIdeasEnabled(true);
     function Probe(): ReactNode {
       latest = mod.useAppState();
       return null;

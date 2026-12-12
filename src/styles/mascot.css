@@ -1,0 +1,161 @@
+/* The buddy is a face anchored in Today's scroll content: nothing here positions or moves it.
+   Only transform and opacity animate, and only while a reaction plays. */
+:root { --z-mascot: 10; /* the fixed message lane: above Today's scroll content, below the tab pill and + button (.phone-bottom is 11) and every sheet */ }
+
+/* The fixed, see-through layer holds only short messages (bubble, toast, actions). It never holds the buddy. */
+.mk-layer { position: fixed; inset: 0; z-index: var(--z-mascot); pointer-events: none; overflow: clip; }
+.mk-lane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 112px; /* clears the tab pill and the + button */
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+/* Today's header slot. The face lives inside it, so it scrolls with the page by itself. Same 40 x 40 box as the
+   empty perch, so the greeting never shifts. With the buddy off or hidden it stays an empty soft perch. */
+.mk-home-perch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mike-ink, #1a1a1a) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mike-ink, #1a1a1a) 8%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mk-home-perch { background: var(--mike-sunken, rgba(128, 128, 128, 0.14)); }
+}
+
+/* The face host. Colour roles for the rig (rigSvg css mode); light and dark share the v7 nutrient tokens. */
+.mk-buddy {
+  position: relative;
+  --mk-vit: var(--v7-vitamin-fill, #FFB020);
+  --mk-min: var(--v7-mineral, #4DA3FF);
+  --mk-ele: var(--v7-electrolyte, #34D399);
+}
+.mk-face { position: absolute; inset: 0; }
+.mk-stage { position: relative; width: 100%; height: 100%; transform-origin: 50% 50%; pointer-events: none; }
+.mk-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mk-stage :is(#eyes, #sprout-l, #sprout-r, #halo, #props path, [data-slot]) { transform-box: fill-box; transform-origin: center; }
+.mk-stage [data-pupil] { transform: var(--mk-look, none); transition: transform 250ms ease-out; }
+.mk-stage[data-blink] #eyes { animation: mk-blink var(--mk-blink-interval, 5s) ease-in-out infinite; }
+.mk-stage[data-pose="sleep"] #props path { animation: mk-zzz 7.2s ease-out infinite both; }
+.mk-stage[data-pose="sleep"] #props path:nth-child(2) { animation-delay: 2.4s; }
+.mk-stage[data-pose="sleep"] #props path:nth-child(3) { animation-delay: 4.8s; }
+.mk-stage[data-paused] * { animation-play-state: paused !important; transition: none !important; }
+.mk-stage[data-quiet] * { animation: none !important; transition: none !important; }
+.mk-buddy[data-reduced] .mk-stage :not(#eyes) { animation: none; transition: none; }
+.mk-buddy[data-reduced] .mk-stage #eyes { animation-name: mk-blink-opacity; }
+
+/* The ring around the face: a group colour for tier 2, gold for tier 3, a faint gold ring once settled. */
+.mk-face-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--mk-ring, var(--mk-vit));
+  opacity: 0;
+  pointer-events: none;
+}
+.mk-buddy[data-ring="full"] .mk-face-ring { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--mk-vit) 55%, transparent); border-width: 3px; }
+.mk-buddy[data-ring] .mk-face-ring { opacity: .9; }
+.mk-buddy[data-settled]:not([data-ring]) .mk-face-ring { opacity: .35; --mk-ring: var(--mk-vit); }
+
+@keyframes mk-blink { 0%, 96.8%, 100% { transform: scaleY(1); } 98.4% { transform: scaleY(.1); } }
+@keyframes mk-blink-opacity { 0%, 96.8%, 100% { opacity: 1; } 98.4% { opacity: .18; } }
+@keyframes mk-zzz {
+  0% { opacity: 0; transform: translateY(0); }
+  8% { opacity: .66; }
+  33.33%, 100% { opacity: 0; transform: translateY(-14px); }
+}
+
+/* Hit area: 44 x 44 on the face. It is inside the scroll content, so a drag that starts on it scrolls the page natively. */
+.mk-hit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: none;
+  touch-action: auto;
+}
+.mk-buddy[aria-hidden="false"] .mk-hit { pointer-events: auto; }
+.mk-hit:focus-visible, .mk-bring-back:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.mk-bring-back { position: absolute; inset: -2px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+
+.mk-message {
+  position: relative;
+  pointer-events: none;
+  color: var(--mike-ink, CanvasText);
+  background: color-mix(in srgb, var(--mike-surface, Canvas) 92%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  border: 1px solid var(--v7-glass-edge, transparent);
+  border-radius: 18px;
+  box-shadow: 0 4px 20px #0002;
+  font: 13px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mk-message { background: var(--mike-surface, Canvas); }
+}
+.mk-message > [role="status"] { min-width: 0; }
+.mk-bubble { width: min(222px, 100%); padding: 8px 12px; text-align: center; animation: mk-fade-in 200ms ease-out both; }
+.mk-bubble > [role="status"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mk-goodbye { animation: mk-fade-in 200ms both, mk-fade-out 200ms ease-in 3.1s forwards; }
+.mk-toast {
+  width: min(330px, 100%);
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  animation: mk-toast-in 240ms var(--mk-toast-spring, ease-out) both, mk-fade-out 200ms ease-in 4s forwards;
+}
+.mk-toast strong, .mk-toast span { display: block; }
+.mk-toast span { margin-top: 2px; }
+.mk-toast-icon { flex: none; width: 32px; height: 32px; }
+.mk-message-link { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; pointer-events: auto; border-radius: inherit; }
+
+.mk-layer[data-reduced] .mk-toast { animation-name: mk-fade-in, mk-fade-out; }
+@keyframes mk-toast-in { from { opacity: 0; transform: translateY(5px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes mk-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mk-fade-out { to { opacity: 0; } }
+
+.mk-action-shortcuts:not(:focus-within) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.mk-action-shortcuts:focus-within, .mk-actions {
+  display: grid; gap: 4px; padding: 6px; width: min(222px, 100%);
+}
+.mk-action-shortcuts:focus-within { background: var(--v7-glass-fill, Canvas); border-radius: 14px; }
+:is(.mk-actions, .mk-action-shortcuts:focus-within) button { pointer-events: auto; min-height: 44px; padding: 0 10px; }
+
+.mk-items { padding: 12px 16px 28px; font-variant-numeric: tabular-nums; }
+.mk-items-head { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.mk-items-head h1 { margin: 0; font-size: 30px; }
+.mk-items-preview.mk-buddy { position: relative; width: 64px; height: 64px; margin-left: auto; opacity: 1; }
+.mk-items-count { margin: 0 0 24px; color: var(--mike-ink-muted, currentColor); font-size: 13px; }
+.mk-items section + section { margin-top: 22px; }
+.mk-items h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 10px; font: 600 17px/1.2 system-ui; }
+.mk-items small { font: 11px/1.3 system-ui; color: var(--mike-ink-muted, currentColor); }
+.mk-item-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mk-item-grid li { position: relative; display: grid; place-items: center; align-content: center; text-align: center; gap: 4px; min-height: 84px; padding: 6px; border-radius: 16px; background: var(--v7-glass-fill, Canvas); font: 13px/1.24 system-ui; }
+.mk-item-grid li:has(> button) { padding: 0; }
+.mk-item-grid button { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 84px; width: 100%; padding: 6px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; }
+.mk-item-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--v7-glass-edge, #8886); }
+.mk-item-art.is-locked { opacity: .35; }
+.mk-item-art.is-locked svg * { fill: #888; stroke: #888; }
+.mk-sticker-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.mk-sticker-grid li { min-height: 46px; }
+.mk-unseen { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #888; }
+.mk-item-grid .mk-unseen { position: absolute; top: 7px; right: 7px; }

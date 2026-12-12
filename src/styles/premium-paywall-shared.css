@@ -215,8 +215,8 @@
 .pw-mini-pass-tag {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--pw-accent);
 }
 

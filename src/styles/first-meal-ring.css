@@ -215,14 +215,14 @@ p.mike-get-started-item { margin: 0; }
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--mike-text-2);
 }
 
 .fm-food-title {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(1.75rem, 7.5vw, 2rem);
   font-weight: 400;
   line-height: 1.2;
@@ -240,8 +240,8 @@ p.mike-get-started-item { margin: 0; }
 
 .fm-glyph-picks-label {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
-  font-style: italic;
+  font-family: var(--font-display);
+  font-style: normal;
   font-size: 16px;
   line-height: 20px;
   color: var(--mike-text-2);
@@ -304,7 +304,7 @@ p.mike-get-started-item { margin: 0; }
 
 .fm-result-kcal {
   margin-top: 2px;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 30px;
   line-height: 32px;
   color: var(--mike-text);
@@ -322,7 +322,7 @@ p.mike-get-started-item { margin: 0; }
 .fm-result-title,
 .fm-targets-title {
   margin: 6px 0 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(2rem, 9vw, 2.4rem);
   font-weight: 400;
   line-height: 1.1;
@@ -349,8 +349,8 @@ p.mike-get-started-item { margin: 0; }
 .fm-result-next {
   max-width: 19rem;
   margin: 18px auto 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
-  font-style: italic;
+  font-family: var(--font-display);
+  font-style: normal;
   font-size: 17px;
   line-height: 24px;
   color: var(--mike-accent-text);
@@ -365,7 +365,7 @@ p.mike-get-started-item { margin: 0; }
 
 .fm-targets-kcal {
   margin: 0;
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 84px;
   line-height: 88px;
   font-weight: 400;
@@ -513,7 +513,7 @@ p.mike-get-started-item { margin: 0; }
 }
 
 .fm-review-totals-plain .strong {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: 20px;
   font-weight: 400;
 }
@@ -631,7 +631,7 @@ p.mike-get-started-item { margin: 0; }
    its own titles. */
 .fm-overlay .ns-title,
 .signin-onboarding .screen-head .fm-title {
-  font-family: var(--font-display, "Newsreader", Georgia, serif);
+  font-family: var(--font-display);
   font-size: clamp(2rem, 9vw, 2.4rem);
   font-weight: 400;
   line-height: 1.1;
