@@ -1,0 +1,24 @@
+/* Motion tokens (v9.1): Undo toast and the shared sheet.
+ *
+ * Mirrors src/components/motion/motionTokens.ts (a test keeps them equal).
+ * Loaded by UndoToast.tsx and MotionSheet.tsx. app.css points
+ * --mike-ease-sheet at --mike-motion-ease-out, so the Add Food sheet's rise
+ * uses the same curve as everything here.
+ */
+
+:root {
+  --mike-motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mike-motion-ease-exit: cubic-bezier(0.5, 0, 0.75, 0);
+
+  --mike-motion-toast-enter: 420ms;
+  --mike-motion-toast-exit: 180ms;
+  --mike-motion-toast-swap-gap: 90ms;
+  --mike-motion-toast-fade: 200ms;
+
+  --mike-motion-sheet-open: 480ms;
+  --mike-motion-sheet-close: 320ms;
+  --mike-motion-scrim-open: 320ms;
+  --mike-motion-scrim-close: 240ms;
+  --mike-motion-sheet-fade: 200ms;
+  --mike-motion-sheet-stagger: 50ms;
+}
