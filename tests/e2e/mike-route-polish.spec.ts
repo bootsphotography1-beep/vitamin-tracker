@@ -254,17 +254,21 @@ test("R47: Breakfast expands/collapses, no header streak, Profile bubble stays c
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
 });
 
-test("R47: Trends shows the 7-day vitamin check progress before Day 7 and unlocks supplement ideas at Day 7", async ({ page }) => {
+test("R47: Trends unlocks the 7-day vitamin check once 4 of the last 7 days are logged", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     if (localStorage.getItem("bloom:v1")) return;
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
+    // A logged day is food in 2 meal slots; the check reads the 7 full days before today.
     const diary = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (i + 1));
       const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      return { id: `e-${i}`, date, foodId: "usda-173944", grams: 118, meal: "lunch", name: "Banana", addedAt: i + 1 };
-    });
+      return [
+        { id: `e-${i}-l`, date, foodId: "usda-173944", grams: 118, meal: "lunch", name: "Banana", addedAt: i * 2 + 1 },
+        { id: `e-${i}-d`, date, foodId: "usda-173944", grams: 118, meal: "dinner", name: "Banana", addedAt: i * 2 + 2 },
+      ];
+    }).flat();
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1,
       diary,

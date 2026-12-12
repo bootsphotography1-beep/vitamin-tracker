@@ -98,11 +98,15 @@ describe("screen tracking", () => {
     expect(named("$pageview").at(-1)!.properties.screen).toBe("today");
   });
 
-  it("never sends typed text or food names", () => {
+  it("never sends typed text, food names, or nutrient ids", () => {
+    setBaseScreen("today");
+    setBaseScreen("nutrient_detail");
+    vi.advanceTimersByTime(1_000);
     setBaseScreen("today");
     for (const e of events) {
       expect(Object.keys(e.properties)).not.toContain("text");
       expect(Object.keys(e.properties)).not.toContain("food");
+      expect(Object.keys(e.properties)).not.toContain("nutrient");
     }
   });
 });

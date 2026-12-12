@@ -325,8 +325,8 @@ describe("repeating a real meal is one atomic batch", () => {
   });
 });
 
-describe("adding and undoing through the reducer", () => {
-  it("a single add is one durable save with a real Undo row", () => {
+describe("logging and recovery through the reducer", () => {
+  it("a single add is one durable save with no success toast", () => {
     const state = initialAppState();
     state.quickLog = { open: true, tab: "recent", date: "2026-11-16", meal: "breakfast", mealExplicit: false, selection: [{ kind: "recent", foodId: OATS, grams: 40 }] };
     state.diary = [entry({ id: "old-same-food", grams: 40 })];
@@ -338,16 +338,12 @@ describe("adding and undoing through the reducer", () => {
     expect(saved.diary).toHaveLength(2);
     expect(saved.quickLog.open).toBe(false);
     expect(saved.portion).toBeNull();
-    expect(saved.lastLog?.ids).toEqual([result.entries[0].id]);
+    expect(saved.logReward?.entryIds).toEqual([result.entries[0].id]);
     expect(saved.toast).toBeNull();
 
-    const undone = reducer(saved, { type: "undoLastLog" });
-    // Undo removes the new row only; the historical row with the same food
-    // and portion is still there.
-    expect(undone.diary.map((e) => e.id)).toEqual(["old-same-food"]);
   });
 
-  it("a whole batch repeats, then undoes as one unit", () => {
+  it("a whole batch logs with one reward and no success toast", () => {
     const state = initialAppState();
     const source = [
       entry({ id: "s1", date: "2026-11-15", addedAt: 1 }),
@@ -363,34 +359,28 @@ describe("adding and undoing through the reducer", () => {
 
     const saved = reducer(state, { type: "saveEntries", entries: result.entries });
     expect(saved.diary).toHaveLength(4);
-    expect(saved.lastLog?.ids).toHaveLength(2);
-    expect(saved.lastLog?.label).toBe("Added to Snacks");
+    expect(saved.logReward?.entryIds).toHaveLength(2);
+    expect(saved.toast).toBeNull();  });
 
-    const undone = reducer(saved, { type: "undoLastLog" });
-    expect(undone.diary.map((e) => e.id)).toEqual(["s1", "s2"]);
-    expect(undone.lastLog).toBeNull();
-  });
-
-  it("undo of one add never removes an identical pre-existing row (undoToast regression)", () => {
+  it("chat receipt Undo leaves an identical pre-existing row", () => {
     const state = initialAppState();
     state.diary = [entry({ id: "existing", grams: 40 })];
     const added = entry({ id: "fresh", grams: 40 });
     const saved = reducer(state, { type: "saveEntry", entry: added });
-    // The toast path is still the documented undo contract for an add.
-    const withToast = { ...saved, toast: { kind: "success" as const, message: "Added to Breakfast", undoIds: ["fresh"] } };
+    const withToast = { ...saved, toast: { kind: "info" as const, message: "", undoIds: ["fresh"] } };
     const undone = reducer(withToast, { type: "undoToast" });
     expect(undone.diary.map((e) => e.id)).toEqual(["existing"]);
     expect(undone.toast).toBeNull();
   });
 
-  it("undoToast removes exactly the batch ids it reported", () => {
+  it("chat receipt Undo removes exactly its batch ids", () => {
     const state = initialAppState();
     state.diary = [
       entry({ id: "keep", addedAt: 1 }),
       entry({ id: "new-1", addedAt: 2 }),
       entry({ id: "new-2", addedAt: 3 }),
     ];
-    const withToast = { ...state, toast: { kind: "success" as const, message: "Added to Lunch", undoIds: ["new-1", "new-2"] } };
+    const withToast = { ...state, toast: { kind: "info" as const, message: "", undoIds: ["new-1", "new-2"] } };
     const undone = reducer(withToast, { type: "undoToast" });
     expect(undone.diary.map((e) => e.id)).toEqual(["keep"]);
   });
@@ -422,7 +412,7 @@ describe("a failed save is a failure, not a success", () => {
       expect(after.diary).toEqual([]);
       expect(after.quickLog.open).toBe(true);
       expect(after.quickLog.selection).toEqual([{ kind: "recent", foodId: OATS, grams: 40 }]);
-      expect(after.lastLog).toBeNull();
+      expect(after.logReward).toBeNull();
       expect(after.toast).toMatchObject({ kind: "error", sticky: true });
       // No navigational lie and no lost draft.
       expect(after.selectedDate).toBe(state.selectedDate);
@@ -504,9 +494,9 @@ describe("totals and reminder plans follow the diary", () => {
     const afterAdd = computeVersions({ ...base, diary: added.diary }).diaryRevision;
     expect(afterAdd).not.toBe(empty);
 
-    const undone = reducer(added, { type: "undoLastLog" });
-    const afterUndo = computeVersions({ ...base, diary: undone.diary }).diaryRevision;
-    expect(afterUndo).toBe(empty);
+    const removed = reducer(added, { type: "removeEntry", entryId: "plan-add" });
+    const afterRemove = computeVersions({ ...base, diary: removed.diary }).diaryRevision;
+    expect(afterRemove).toBe(empty);
   });
 });
 

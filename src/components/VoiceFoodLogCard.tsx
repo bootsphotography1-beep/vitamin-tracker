@@ -169,8 +169,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       meal: targetMeal,
       addedAt: loggedAt + idx,
     }));
-    // The card itself turns into "Logged to …" with Undo, and Today shows the
-    // standard "Added to …" card, so no extra toast.
+    // Keep the Undo action on the chat receipt.
     dispatch({
       type: "saveEntries",
       entries,

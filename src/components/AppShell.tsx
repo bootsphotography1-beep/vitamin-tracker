@@ -11,7 +11,6 @@ import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navIte
 import { haptic } from "../lib/haptics";
 import { useBuddyPrefs } from "../state/buddyStore";
 import { buddyById } from "./v7/buddies";
-import { DiaryActions } from "./StickyActions";
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
@@ -598,23 +597,6 @@ function NavTab({
         <span className="nav-label">{label}</span>
       </span>
     </button>
-  );
-}
-
-/** The sticky action layer above the dock. It is mounted once for the whole
- * phone shell, so there is never a duplicate action bar when a screen
- * re-renders or the keyboard opens. Each action keeps its own component
- * instance (and therefore its own duplicate-commit gate).
- * Quick Log is not here: its single commit lives in the Add food sheet's
- * footer (AddFoodSheet.tsx), so the phone shows exactly one commit control. */
-export function BottomActionLayer() {
-  const { state } = useAppState();
-  if (state.search.open || state.portion != null || state.customOpen || state.quickLog.open) return null;
-  if (state.view !== "diary") return null;
-  return (
-    <div className="sticky-actions">
-      <DiaryActions />
-    </div>
   );
 }
 

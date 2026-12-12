@@ -237,7 +237,6 @@ export function CustomMealSheet({
       meal: when.meal,
       addedAt: now + idx,
     }));
-    // Today's "Added to …" card (with Undo) confirms this; no second toast.
     dispatch({
       type: "saveEntries",
       entries,

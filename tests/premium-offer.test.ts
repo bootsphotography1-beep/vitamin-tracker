@@ -489,9 +489,9 @@ describe("premiumOffer", () => {
       expect(events[4].properties.was_guest).toBe(true);
 
       // Event-specific properties override super properties if needed
-      registerSuperProperties({ custom_flag: "a" });
-      trackEvent("premium_banner_tapped", { custom_flag: "b" });
-      expect(events[6].properties.custom_flag).toBe("b");
+      registerSuperProperties({ paywall_variant: "claim" });
+      trackEvent("premium_banner_tapped", { paywall_variant: "override" });
+      expect(events[6].properties.paywall_variant).toBe("override");
 
       unsub();
       resetAnalyticsForTests();

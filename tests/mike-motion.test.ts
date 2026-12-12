@@ -127,22 +127,6 @@ describe("the save signal", () => {
     }
   });
 
-  it("Undo withdraws the reward and the rows it named", () => {
-    const saved = reducer(initialAppState(), { type: "saveEntry", entry: entry("e-1") });
-    const undone = reducer(saved, { type: "undoLastLog" });
-    expect(undone.logReward).toBeNull();
-    expect(undone.diary).toHaveLength(0);
-  });
-
-  it("an Undo tied to an older save cannot undo a newer one", () => {
-    const initial = initialAppState();
-    const first = reducer(initial, { type: "saveEntry", entry: entry("e-1", { date: initial.selectedDate }) });
-    const second = reducer(first, { type: "saveEntry", entry: entry("e-2", { date: initial.selectedDate }) });
-    expect(reducer(second, { type: "undoLastLog", eventId: first.logReward!.id })).toBe(second);
-    const undone = reducer(second, { type: "undoLastLog", eventId: second.logReward!.id });
-    expect(undone.diary.map((row) => row.id)).toEqual(["e-1"]);
-  });
-
   it("undoing the onboarding batch withdraws the reward", () => {
     const saved = reducer(initialAppState(), {
       type: "firstMealSync",

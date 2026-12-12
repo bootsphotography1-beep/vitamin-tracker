@@ -7,11 +7,12 @@ import { AppStateProvider, rewardMatches, useAppState, type View } from "./state
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
+import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
+import { NudgeHost } from "./components/nudges/NudgeHost";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
   AppHeader,
-  BottomActionLayer,
   BottomNav,
   RouteFooterContext,
   TabPanel,
@@ -39,9 +40,9 @@ import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
 import { installSfxUnlock } from "./lib/sfx";
 import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
 import type { SigninScreenProps } from "./components/SigninScreen";
-import { SavedMealUndo, UndoRow } from "./components/StickyActions";
+import { SavedMealUndo } from "./components/StickyActions";
+import { TrackingStreaks } from "./components/TrackingStreaks";
 import { NUTRIENTS } from "./data/nutrients";
-import { BottomStackPortal } from "./components/BottomStack";
 import { DesktopAddFood } from "./components/desktop/DesktopAddFood";
 import { DesktopTodaySummary } from "./components/desktop/DesktopTodaySummary";
 import { DesktopTodayScoreCard } from "./components/desktop/DesktopTodayScore";
@@ -211,11 +212,13 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
           <MikeCustomizationProvider>
             <WeeklyMealPlanProvider>
               <ReminderProvider>
-                <FirstMealHost
-                  desktop={desktop}
-                  initialWelcomeAction={initialWelcomeAction}
-                  welcomeHandoff={welcomeHandoff}
-                />
+                <NutrientNudgeProvider>
+                  <FirstMealHost
+                    desktop={desktop}
+                    initialWelcomeAction={initialWelcomeAction}
+                    welcomeHandoff={welcomeHandoff}
+                  />
+                </NutrientNudgeProvider>
               </ReminderProvider>
             </WeeklyMealPlanProvider>
           </MikeCustomizationProvider>
@@ -241,6 +244,13 @@ function AppPremiumProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** What SceneDelegate sends with `mike:deep-link`: `{ meal }` for mike://log, `{ route: "gaps", note }` for mike://gaps. */
+interface DeepLinkDetail {
+  meal?: unknown;
+  route?: unknown;
+  note?: unknown;
+}
+
 /** The first-run walkthrough host (design: the first-meal flow).
  *
  *  Launch restores unfinished steps. The confirmation belongs to the save
@@ -256,13 +266,22 @@ function FirstMealHost({
 }) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
-  const pendingDeepLink = useRef<{ meal?: unknown } | null>(null);
-  const handleDeepLink = useCallback((meal: unknown) => {
-    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+  const pendingDeepLink = useRef<DeepLinkDetail | null>(null);
+  const nudges = useNutrientNudgesOptional();
+  const openGaps = nudges?.openGaps;
+  const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
+    // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
+    if (detail.route === "gaps") {
+      const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;
+      openGaps?.(note);
+      return;
+    }
+    const meal = detail.meal;
+    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
     dispatch({ type: "openSearch", meal: slot });
-  }, [dispatch]);
+  }, [dispatch, openGaps]);
   const firstLaunch = useRef(api.shouldShow);
   const kind = api.view.kind;
   const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
@@ -285,16 +304,16 @@ function FirstMealHost({
 
   useEffect(() => {
     if (!showsFlow && pendingDeepLink.current) {
-      handleDeepLink(pendingDeepLink.current.meal);
+      handleDeepLink(pendingDeepLink.current);
       pendingDeepLink.current = null;
     }
     const listener = (event: Event) => {
-      const detail = (event as CustomEvent<{ meal?: unknown }>).detail;
+      const detail = (event as CustomEvent<DeepLinkDetail>).detail;
       if (!detail) return;
       if (showsFlow) {
         pendingDeepLink.current = detail;
       } else {
-        handleDeepLink(detail.meal);
+        handleDeepLink(detail);
       }
     };
     window.addEventListener("mike:deep-link", listener);
@@ -324,6 +343,7 @@ function FirstMealHost({
           cameFromIntro={cameFromIntro.current}
         />
       ) : null}
+      {showsFlow || showsIntro ? null : <NudgeHost />}
       {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );
@@ -1017,12 +1037,12 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
-        <BottomActionLayer />
         {footerRemovalToast ? <Toast /> : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
+      <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} />
     </div>
     </RouteFooterContext.Provider>
   );
@@ -1422,16 +1442,8 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
 function DesktopDiary() {
   // The micronutrient score card (the phone's ring, same animations) leads Today's
   // main column at every web width; the context panel keeps the day's numbers.
-  // The save confirmation ("Added to …" + Undo) floats at the bottom centre of the window. In the
-  // flow it pushed the score card and the table down by its height (131 px) for the length of the
-  // log-to-ring motion. SavedMealUndo is a lasting link, not a notice, so it stays in the flow.
   return (
     <>
-      <BottomStackPortal>
-        <div className="desktop-save-toast">
-          <UndoRow />
-        </div>
-      </BottomStackPortal>
       <SavedMealUndo />
       <DesktopTodayTable lead={<DesktopTodayScoreCard />} />
     </>

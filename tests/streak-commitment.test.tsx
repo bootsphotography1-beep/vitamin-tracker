@@ -49,28 +49,55 @@ afterEach(() => {
 });
 
 describe("streak commitment", () => {
-  it("opens on new streak growth once per local day and stays closed after Undo and reload", () => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      ...defaultState(), diary: [entry("yesterday", addDays(todayKey(), -1))],
-    }));
+  it("opens on the first log that starts a streak (0 to 1) once per local day and stays closed after a removal and reload", () => {
     const { dispatch } = mount();
     act(() => dispatch({ type: "saveEntry", entry: entry("today") }));
-    expect(modal()?.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("2");
+    expect(modal()?.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("1");
     expect(window.localStorage.getItem("mike:streak-committed-date:v1")).toBe(todayKey());
     close();
-    act(() => dispatch({ type: "saveEntry", entry: entry("backfill", addDays(todayKey(), -2)) }));
+    act(() => dispatch({ type: "saveEntry", entry: entry("later") }));
     expect(modal()).toBeNull();
-    act(() => dispatch({ type: "undoLastLog" }));
+    act(() => dispatch({ type: "removeEntry", entryId: "later" }));
     expect(modal()).toBeNull();
     cleanup?.();
     mount();
     expect(modal()).toBeNull();
   });
 
-  it("does not auto-open for samples or from a swipe preview", () => {
-    const { dispatch } = mount(true);
-    act(() => dispatch({ type: "saveEntry", entry: entry("demo-preview") }));
+  it("opens again for a new streak after an earlier one broke", () => {
+    // An earlier day's commitment (the module also keeps an in-memory copy between tests).
+    window.localStorage.setItem("mike:streak-committed-date:v1", "2000-01-01");
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      ...defaultState(), diary: [entry("old-1", addDays(todayKey(), -5)), entry("old-2", addDays(todayKey(), -4))],
+    }));
+    const { dispatch } = mount();
+    act(() => dispatch({ type: "saveEntry", entry: entry("today") }));
+    expect(modal()?.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("1");
+  });
+
+  it("does not open on later days that extend the streak (1 to 2, 2 to 3)", () => {
+    window.localStorage.setItem("mike:streak-committed-date:v1", "2000-01-01");
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      ...defaultState(), diary: [entry("yesterday", addDays(todayKey(), -1))],
+    }));
+    const { dispatch } = mount();
+    act(() => dispatch({ type: "saveEntry", entry: entry("today") }));
     expect(modal()).toBeNull();
+    cleanup?.();
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      ...defaultState(), diary: [entry("d2", addDays(todayKey(), -2)), entry("d1", addDays(todayKey(), -1))],
+    }));
+    const next = mount();
+    act(() => next.dispatch({ type: "saveEntry", entry: entry("today2") }));
+    expect(modal()).toBeNull();
+  });
+
+  it("does not auto-open for samples or from a swipe preview", () => {
+    const { dispatch: dispatchSample } = mount();
+    act(() => dispatchSample({ type: "saveEntry", entry: entry("demo-sample") }));
+    expect(modal()).toBeNull();
+    cleanup?.();
+    const { dispatch } = mount(true);
     act(() => dispatch({ type: "saveEntry", entry: entry("real-preview") }));
     expect(modal()).toBeNull();
     expect(window.localStorage.getItem("mike:streak-committed-date:v1")).toBeNull();

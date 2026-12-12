@@ -67,6 +67,7 @@ import { SCORE_NUTRIENT_IDS, type MicronutrientScore } from "../src/components/d
 import { NUTRIENT_MAP, type NutrientId } from "../src/data/nutrients";
 import type { Food } from "../src/data/foodTypes";
 import { getFoodResolver } from "../src/lib/foods";
+import { addDays, todayKey } from "../src/lib/dates";
 import { segmentTargetPoint } from "../src/components/ScoreRing3D";
 import { STORAGE_KEY, defaultState, type DiaryEntry, type PersistedState } from "../src/lib/storage";
 
@@ -74,10 +75,6 @@ import { STORAGE_KEY, defaultState, type DiaryEntry, type PersistedState } from 
 
 const DAY = "2026-12-03";
 
-function todayKey(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 const PROFILE = {} as Parameters<typeof buildLogMotionPlan>[3];
 const getFood = getFoodResolver([]);
 const OATS = "usda-173904";
@@ -852,7 +849,6 @@ describe("pendingLogMotion in the reducer", () => {
 
   const cleared: Array<[string, (state: AppState) => AppState]> = [
     ["setDate", (s) => reducer(s, { type: "setDate", date: "2026-12-02" })],
-    ["undoLastLog", (s) => reducer(s, { type: "undoLastLog" })],
     ["removeEntry", (s) => reducer(s, { type: "removeEntry", entryId: "e-1" })],
     ["loadDemo", (s) => reducer(s, { type: "loadDemo", entries: [entry("demo-1", OATS, 40)] })],
     ["clearDemo", (s) => reducer(s, { type: "clearDemo" })],
@@ -1156,12 +1152,12 @@ describe("App: a new log lands on the top of Today", () => {
     }
   }
 
-  it("scrolls Today to the top, holds the save confirmation back, shows the card, then lets go", async () => {
+  it("returns to Today, plays the ring motion, and opens the streak sheet without an add notice", async () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         ...defaultState(),
-        diary: [entry("seed-1", SPINACH, 100, { date: todayKey(), name: "Spinach, raw" })],
+        diary: [entry("seed-1", SPINACH, 100, { date: addDays(todayKey(), -5), name: "Spinach, raw" })],
         firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
       }),
     );
@@ -1193,6 +1189,12 @@ describe("App: a new log lands on the top of Today", () => {
     expect(shell.getAttribute("data-sheet-open")).toBeNull();
     expect(document.querySelector('[data-testid="log-motion-card"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="today-screen"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="streak-commit-count"]')?.textContent).toBe("1");
+    expect(document.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
+    expect(document.querySelector('[data-testid="undo-confirmation"]')).toBeNull();
+    expect(document.querySelector(".toast")).toBeNull();
+    click(document.querySelector('[data-testid="streak-commit-btn"]')!);
+    expect(document.querySelector('[data-testid="streak-commitment-modal"]')).toBeNull();
     // No congratulation: the header mascot does not give a thumbs-up for a normal log.
     expect(header.getAttribute("data-mascot-pose")).not.toBe("thumbs-up");
 
@@ -1235,7 +1237,7 @@ describe("log-ring-motion.css", () => {
     expect(css).toMatch(/@keyframes log-row-landed[\s\S]*0 0 0 2px[\s\S]*0 0 0 5px/);
   });
 
-  it("holds the save confirmation back while the card is on screen", () => {
-    expect(css).toMatch(/\.phone-shell\[data-log-motion="true"\] \.phone-bottom \.sticky-actions\s*{[^}]*opacity:\s*0/);
+  it("has no save confirmation notice to hold back: the row highlight is the confirmation", () => {
+    expect(css).not.toMatch(/sticky-actions/);
   });
 });

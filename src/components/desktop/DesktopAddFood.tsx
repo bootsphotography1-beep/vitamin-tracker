@@ -276,12 +276,12 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     nestedModeArmed.current = activeMode === "Barcode";
   }, [activeMode]);
 
-  const lastLogRef = useRef(state.lastLog);
+  const logRewardRef = useRef(state.logReward);
   useEffect(() => {
-    const completedAdd = Boolean(state.lastLog && state.lastLog !== lastLogRef.current && !state.portion);
-    lastLogRef.current = state.lastLog;
+    const completedAdd = state.logReward?.kind === "regular" && state.logReward !== logRewardRef.current && !state.portion;
+    logRewardRef.current = state.logReward;
     if (completedAdd && open) close();
-  }, [state.lastLog, state.portion, open]);
+  }, [state.logReward, state.portion, open]);
 
   const close = () => {
     if (state.search.open) dispatch({ type: "closeSearch" });

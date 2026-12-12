@@ -374,7 +374,10 @@ describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
     // The header streak counter was removed on owner feedback: absent whatever the setting says.
     expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
     // The Settings toggles still drive the child pop-up setting.
-    expect(host.querySelector('[data-testid="streak-popups-toggle"]')).not.toBeNull();
+    const popupSwitch = host.querySelector('[data-testid="streak-popups-toggle"]')!;
+    expect(popupSwitch.getAttribute("aria-checked")).toBe("true");
+    click(popupSwitch);
+    expect(isStreakPopupsEnabled()).toBe(false);
 
     click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
     expect(isStreaksVisible()).toBe(false);
@@ -384,7 +387,7 @@ describe("Phase 1 WS 4 & 5: Streak opt-outs and photo removal", () => {
     click(host.querySelector('[data-testid="streaks-visible-toggle"]'));
     expect(isStreaksVisible()).toBe(true);
     expect(host.querySelector('[data-testid="tracking-streaks"]')).toBeNull();
-    expect(host.querySelector('[data-testid="streak-popups-toggle"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="streak-popups-toggle"]')?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("does not auto-open the commitment modal when streak pop-ups are disabled", () => {

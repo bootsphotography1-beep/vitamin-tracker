@@ -1,4 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
@@ -60,7 +61,7 @@ import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
-import { LastAdditionRecovery, SavedMealUndo } from "./StickyActions";
+import { SavedMealUndo } from "./StickyActions";
 import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
@@ -177,6 +178,13 @@ function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
  *  tiles, and meal rows with food photos. Unknown is always the em dash. */
 export function DiaryScreen() {
   const { state, dispatch } = useAppState();
+  // Opening Today may offer the nutrient nudge explainer (4 logged days, at most twice, 14 days apart).
+  const offerNudgeExplainer = useNutrientNudgesOptional()?.offerExplainer;
+  useEffect(() => {
+    offerNudgeExplainer?.();
+    // Once per visit to Today.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets: profileTargets } = useNutritionProfile();
   const date = state.selectedDate;
@@ -650,7 +658,6 @@ export function DiaryScreen() {
                 ))}
               </DiaryMealDrag>
             </section>
-            <LastAdditionRecovery />
           </TodayLead>
         ),
         summary: () => <DayCompletion key="summary" entries={summaryEntries} energy={totals.totals.energy} />,
@@ -859,7 +866,6 @@ export function MealGroup({
       type: "saveEntries",
       entries: copied,
       land: true,
-      // The standard "Added to …" card (with Undo) confirms this; no second toast.
     });
     setMenuOpen(false);
   };

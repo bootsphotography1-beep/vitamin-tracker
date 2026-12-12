@@ -461,6 +461,11 @@ describe("AppStateProvider routing", () => {
     const push = vi.spyOn(window.history, "pushState");
     await send({ type: "closeSearch" });
     expect(back).toHaveBeenCalledTimes(1);
+
+    // Complete the mocked traversal so its fallback cannot rewrite a later test's URL.
+    window.history.replaceState(null, "", "/");
+    await pop();
+    expect(window.location.pathname).toBe("/");
     expect(push).not.toHaveBeenCalled();
   });
 

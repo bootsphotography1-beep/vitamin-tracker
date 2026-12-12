@@ -1,6 +1,7 @@
 import { Icon } from "./ui/Icon";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { StreakFlame } from "./StreakFlame";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
 
 interface StreakCommitmentModalProps {
@@ -107,12 +108,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           <Icon name="close" size={20} />
         </button>
         <div className="mike-streak-commit-hero">
-          <svg className="mike-streak-commit-flame" width="88" height="96" viewBox="0 0 88 96" fill="none" aria-hidden="true">
-            <ellipse cx="44" cy="86" rx="22" ry="6" fill="var(--mike-amber)" opacity="0.25" />
-            <path d="M44 8 C58 26 72 40 72 62 C72 80 60 90 44 90 C28 90 16 80 16 62 C16 46 26 34 34 22 C36 34 32 42 38 46 C36 30 40 18 44 8 Z" fill="var(--mike-amber)" />
-            <path d="M44 34 C52 46 58 54 58 66 C58 76 52 82 44 82 C36 82 30 76 30 66 C30 56 36 48 40 40 C42 46 40 52 44 54 C42 44 42 38 44 34 Z" fill="#FDE047" />
-            <circle cx="62" cy="24" r="3" fill="var(--mike-amber)" opacity="0.8" />
-          </svg>
+          <StreakFlame />
           <div className="mike-streak-commit-count" data-testid="streak-commit-count">{days}</div>
           <div className="mike-streak-commit-subtitle">day streak</div>
         </div>

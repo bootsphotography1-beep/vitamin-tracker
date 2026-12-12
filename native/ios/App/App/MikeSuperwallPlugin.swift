@@ -18,6 +18,11 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "restorePurchases", returnType: CAPPluginReturnPromise),
     ]
 
+    private static let allowedPlacementParamKeys: Set<String> = [
+        "feature",
+        "daily_limit",
+    ]
+
     private static let allowedUserAttributeKeys: Set<String> = [
         "foundingMember",
         "signedIn",
@@ -286,7 +291,7 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let raw, !raw.isEmpty else { return nil }
         var cleaned: [String: Any] = [:]
         for (key, value) in raw {
-            guard !key.hasPrefix("$"), let primitive = primitiveValue(value) else { continue }
+            guard allowedPlacementParamKeys.contains(key), let primitive = primitiveValue(value) else { continue }
             cleaned[key] = primitive
         }
         return cleaned.isEmpty ? nil : cleaned

@@ -54,6 +54,8 @@ import { useBuddyPrefs, useGlp1Profile } from "../state/buddyStore";
 import { GLP1_SETTINGS_COPY, glp1SettingsDetail } from "../lib/glp1Copy";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
+import { NotificationSettings } from "./nudges/NotificationSettings";
+import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -87,6 +89,8 @@ export function PreferencesScreen() {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showBuddy, setShowBuddy] = useState(false);
   const [showGlp1, setShowGlp1] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const nudges = useNutrientNudgesOptional();
   const buddyName = buddyById(useBuddyPrefs().buddy)?.name ?? "Choose a buddy";
   const glp1Profile = useGlp1Profile();
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
@@ -124,9 +128,9 @@ export function PreferencesScreen() {
   useEffect(() => {
     if (consumedSubpageRef.current) return;
     consumedSubpageRef.current = true;
-    if (consumePendingPreferencesSubpage() === "profile") {
-      setShowProfile(true);
-    }
+    const pending = consumePendingPreferencesSubpage();
+    if (pending === "profile") setShowProfile(true);
+    if (pending === "notifications") setShowNotifications(true);
   }, []);
   const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
   const [mealWriteEnabled, setMealWriteEnabled] = useState(() => isAppleHealthMealWriteEnabled());
@@ -192,6 +196,8 @@ export function PreferencesScreen() {
             ? "buddy"
             : showGlp1
               ? "glp1"
+            : showNotifications
+              ? "notifications"
             : showAgents
               ? "agents"
             : showPrivacy
@@ -207,6 +213,7 @@ export function PreferencesScreen() {
     setShowPrivacy(false);
     setShowBuddy(false);
     setShowGlp1(false);
+    setShowNotifications(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
   // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
@@ -237,6 +244,8 @@ export function PreferencesScreen() {
         <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />
       ) : showGlp1 ? (
         <Glp1Settings onBack={() => setShowGlp1(false)} />
+      ) : showNotifications && nudges ? (
+        <NotificationSettings onBack={() => setShowNotifications(false)} />
       ) : showBuddy ? (
         <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
       ) : showAgents ? (
@@ -250,6 +259,16 @@ export function PreferencesScreen() {
           <section className="mike-more-list-card" aria-label="Goals and health">
             <SettingsRow title="Buddy" detail={buddyName} icon="spark" testId="open-buddy-picker" actionLabel="Choose your buddy" onClick={() => setShowBuddy(true)} />
             <SettingsRow title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} icon="reminders" testId="open-glp1-settings" actionLabel={GLP1_SETTINGS_COPY.rowAction} onClick={() => setShowGlp1(true)} />
+            {nudges ? (
+              <SettingsRow
+                title="Notifications"
+                detail={nudges.effectiveEnabled ? "Nutrient nudges on" : nudges.access === "denied" ? "Off in iOS Settings" : "Nutrient nudges off"}
+                icon="reminders"
+                testId="open-notification-settings"
+                actionLabel="Open notification settings"
+                onClick={() => setShowNotifications(true)}
+              />
+            ) : null}
             <SettingsRow title="My Goals" detail={profileSummary(profile)} icon="target" testId="open-nutrition-profile" actionLabel="Edit goals" onClick={() => setShowProfile(true)} />
             <SettingsRow
               title="Apple Health"

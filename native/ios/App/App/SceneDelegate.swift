@@ -108,7 +108,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var webFirstPaintReady = false
     private var launchVeilDismissed = false
     private var launchRevealAnnounced = false
-    /// Set when a cold start arrived from `mike://log` or a meal notification, so the web splash plays its compressed 0.75x opening.
+    /// Set when a cold start arrived from `mike://log`, `mike://gaps` or a Mike notification, so the web splash plays its compressed 0.75x opening.
     var launchedFromDeepLink = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
@@ -718,9 +718,16 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     }
 }
 
+/// A deep link waiting for (or handed to) the web view.
+private enum MikeDeepLink {
+    case log(meal: String?)
+    case gaps(note: String?)
+}
+
 private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtocol {
     weak var sceneDelegate: SceneDelegate?
 
+    /// Meal check-ins show while Mike is open. A nutrient nudge does not: the person is already in the app.
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
         notification.request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier
             ? [.banner, .list, .sound]
@@ -737,7 +744,7 @@ private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtoc
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private let mealDeepLinkHandler = MikeMealDeepLinkHandler()
-    private var pendingMealDeepLinks: [String?] = []
+    private var pendingMealDeepLinks: [MikeDeepLink] = []
     private var handledNotificationIDs = Set<String>()
     private var isAppReady = false
 
@@ -804,39 +811,64 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
+    /// Accepted links: `mike://log`, `mike://log?meal=<slot>`, `mike://gaps` and
+    /// `mike://gaps?note=<opaque id>` (a nutrient nudge; the id never names a nutrient).
     private func handleURL(_ url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme == "mike", components.host == "log",
+              components.scheme == "mike",
               components.path.isEmpty, components.user == nil, components.port == nil else { return }
         let query = components.queryItems ?? []
-        if query.isEmpty {
-            queueOrDispatch(meal: nil)
-        } else if query.count == 1, query[0].name == "meal", let meal = query[0].value,
-                  ["breakfast", "lunch", "dinner", "snacks"].contains(meal) {
-            queueOrDispatch(meal: meal)
+        switch components.host {
+        case "log":
+            if query.isEmpty {
+                queueOrDispatch(.log(meal: nil))
+            } else if query.count == 1, query[0].name == "meal", let meal = query[0].value,
+                      ["breakfast", "lunch", "dinner", "snacks"].contains(meal) {
+                queueOrDispatch(.log(meal: meal))
+            }
+        case "gaps":
+            if query.isEmpty {
+                queueOrDispatch(.gaps(note: nil))
+            } else if query.count == 1, query[0].name == "note", let note = query[0].value,
+                      MikeNotificationsPlugin.isOpaqueNoteID(note) {
+                queueOrDispatch(.gaps(note: note))
+            }
+        default:
+            return
         }
     }
 
     fileprivate func handleNotificationResponse(_ response: UNNotificationResponse) {
         let request = response.notification.request
         let action = response.actionIdentifier
-        guard request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier,
+        let category = request.content.categoryIdentifier
+        if category == MikeNotificationsPlugin.nutrientCategoryIdentifier {
+            guard action == UNNotificationDefaultActionIdentifier,
+                  handledNotificationIDs.insert(request.identifier).inserted else { return }
+            if let link = request.content.userInfo["deepLink"] as? String, let url = URL(string: link) {
+                handleURL(url)
+            } else {
+                queueOrDispatch(.gaps(note: nil))
+            }
+            return
+        }
+        guard category == MikeNotificationsPlugin.categoryIdentifier,
               action == UNNotificationDefaultActionIdentifier || action == MikeNotificationsPlugin.logMealActionIdentifier,
               handledNotificationIDs.insert(request.identifier).inserted else { return }
         if let link = request.content.userInfo["deepLink"] as? String, let url = URL(string: link) {
             handleURL(url)
         } else {
-            queueOrDispatch(meal: nil)
+            queueOrDispatch(.log(meal: nil))
         }
     }
 
-    private func queueOrDispatch(meal: String?) {
+    private func queueOrDispatch(_ link: MikeDeepLink) {
         if isAppReady, let controller = window?.rootViewController as? MikeBridgeViewController,
            let webView = controller.webView {
-            dispatchDeepLink(meal: meal, webView: webView)
+            dispatchDeepLink(link, webView: webView)
         } else {
             (window?.rootViewController as? MikeBridgeViewController)?.launchedFromDeepLink = true
-            pendingMealDeepLinks.append(meal)
+            pendingMealDeepLinks.append(link)
         }
     }
 
@@ -844,17 +876,26 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let controller = window?.rootViewController as? MikeBridgeViewController,
               let webView = controller.webView else { return }
         isAppReady = true
-        for meal in pendingMealDeepLinks {
-            dispatchDeepLink(meal: meal, webView: webView)
+        for link in pendingMealDeepLinks {
+            dispatchDeepLink(link, webView: webView)
         }
         pendingMealDeepLinks.removeAll()
     }
 
-    private func dispatchDeepLink(meal: String?, webView: WKWebView) {
-        webView.callAsyncJavaScript(
-            "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { meal } }));",
-            arguments: ["meal": (meal as Any?) ?? NSNull()],
-            in: nil, in: .page, completionHandler: nil
-        )
+    private func dispatchDeepLink(_ link: MikeDeepLink, webView: WKWebView) {
+        switch link {
+        case .log(let meal):
+            webView.callAsyncJavaScript(
+                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { meal } }));",
+                arguments: ["meal": (meal as Any?) ?? NSNull()],
+                in: nil, in: .page, completionHandler: nil
+            )
+        case .gaps(let note):
+            webView.callAsyncJavaScript(
+                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { route: 'gaps', note } }));",
+                arguments: ["note": (note as Any?) ?? NSNull()],
+                in: nil, in: .page, completionHandler: nil
+            )
+        }
     }
 }

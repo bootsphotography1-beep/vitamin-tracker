@@ -42,6 +42,20 @@ export interface SendTestMealNotificationOptions {
   mealSlot?: MealCheckInSlot;
 }
 
+/** One nutrient nudge for the native queue: the copy, the fire time and an opaque note id.
+ *  Never a nutrient id, a percentage or anything from the diary. */
+export interface NativeNutrientNudge {
+  id: string;
+  fireAt: string;
+  title: string;
+  body: string;
+}
+
+export interface SyncNutrientNudgesResult {
+  scheduled: number;
+  skipped: boolean;
+}
+
 interface MikeNotificationsPlugin {
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;
   requestNotificationAccess(): Promise<MikeNotificationAccessResult>;
@@ -51,6 +65,9 @@ interface MikeNotificationsPlugin {
   clearMealReminders(): Promise<void>;
   sendTestMealNotification(options: SendTestMealNotificationOptions): Promise<{ success: boolean }>;
   syncWidgetSnapshot(options: { snapshot: MealCheckInWidgetSnapshot }): Promise<void>;
+  syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
+  clearNutrientNudges?(): Promise<void>;
+  openNotificationSettings?(): Promise<{ opened: boolean }>;
 }
 
 interface CapacitorGlobal {
@@ -146,5 +163,46 @@ export async function syncWidgetSnapshot(snapshot: MealCheckInWidgetSnapshot): P
     await plugin.syncWidgetSnapshot({ snapshot });
   } catch {
     // No-op on failure.
+  }
+}
+
+/** Only these keys ever cross the bridge for a nudge. */
+const NUDGE_WIRE_KEYS = ["id", "fireAt", "title", "body"] as const;
+
+/** Replace the single pending nutrient nudge (an empty list clears it).
+ *  Web and dev: a safe no-op. An older native build without the method: skipped. */
+export async function syncNutrientNudges(items: readonly NativeNutrientNudge[]): Promise<SyncNutrientNudgesResult> {
+  const plugin = nativePlugin();
+  if (!plugin?.syncNutrientNudges) return { scheduled: 0, skipped: true };
+  const wire = items.slice(0, 1).map((item) => {
+    const out: Record<string, string> = {};
+    for (const key of NUDGE_WIRE_KEYS) out[key] = String(item[key]);
+    return out as unknown as NativeNutrientNudge;
+  });
+  try {
+    return await plugin.syncNutrientNudges({ items: wire });
+  } catch {
+    return { scheduled: 0, skipped: true };
+  }
+}
+
+export async function clearNutrientNudges(): Promise<void> {
+  const plugin = nativePlugin();
+  if (!plugin?.clearNutrientNudges) return;
+  try {
+    await plugin.clearNutrientNudges();
+  } catch {
+    // No-op on failure; native state is authoritative.
+  }
+}
+
+/** Open Mike's notification settings in iOS Settings (the denied-state recovery). */
+export async function openNotificationSettings(): Promise<boolean> {
+  const plugin = nativePlugin();
+  if (!plugin?.openNotificationSettings) return false;
+  try {
+    return (await plugin.openNotificationSettings()).opened === true;
+  } catch {
+    return false;
   }
 }

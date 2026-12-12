@@ -2,6 +2,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
+import { Toast } from "../src/components/Toast";
 import { addDays } from "../src/lib/dates";
 import { loadState, saveState } from "../src/lib/storage";
 import { getWeekStartKey, loadWeeklyMealPlanState } from "../src/lib/weeklyMealPlan";
@@ -38,7 +39,10 @@ function mount(content: ReactNode) {
     <AuthProvider>
       <AppStateProvider>
         <MikeCustomizationProvider>
-          <WeeklyMealPlanProvider>{content}</WeeklyMealPlanProvider>
+          <WeeklyMealPlanProvider>
+            {content}
+            <div data-testid="diary-feedback"><Toast /></div>
+          </WeeklyMealPlanProvider>
         </MikeCustomizationProvider>
       </AppStateProvider>
     </AuthProvider>,
@@ -135,6 +139,7 @@ describe("Weekly Meal Plan", () => {
     click(`suggestion-log-${replacementId}`, chat);
     expect(loadState().state.diary.length).toBeGreaterThan(0);
     expect(loadState().state.diary.every((entry) => entry.date === date && entry.meal === "dinner")).toBe(true);
+    expect(host.querySelector('[data-testid="diary-feedback"] [role="status"]')).toBeNull();
     const undo = [...chat.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Undo")!;
     act(() => undo.click());
     expect(loadState().state.diary).toHaveLength(0);

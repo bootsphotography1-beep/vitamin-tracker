@@ -5,11 +5,11 @@ import { useFirstMeal } from "../state/useFirstMeal";
 
 /** Feedback toast (design: feedback states). Success/info auto-dismiss;
  *  storage-failure toasts stay sticky with a Try again action. */
-export function Toast({ inline = false }: { inline?: boolean } = {}) {
+export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean; inMikeChat?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const diaryRecovery = useDiaryRecovery();
   const firstMeal = useFirstMeal();
-  const toast = state.toast;
+  const toast = state.toast?.chatOnly && !inMikeChat ? null : state.toast;
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
   // A recoverable removal stays available until used, dismissed or

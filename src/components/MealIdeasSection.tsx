@@ -1174,7 +1174,6 @@ function AskMikeRecipesPanel({
               used_apple_intelligence: Boolean(reply.usedAppleIntelligence),
               searched_online: reply.searchedOnline,
               suggestion_count: reply.suggestions.length,
-              diet,
             });
           })
           .catch((err: unknown) => {
@@ -1793,7 +1792,7 @@ function AskMikeRecipesPanel({
                 {chatStream}
 
                 <div className="mike-chat-compose-band">
-                  {chatOpen ? <Toast /> : null}
+                  {chatOpen ? <Toast inMikeChat /> : null}
                   {speechError ? (
                     <p className="mike-voice-error" role="status" data-testid="mike-voice-error">
                       {speechError}
@@ -1883,7 +1882,7 @@ export function MealIdeasSection({
         exclusions={state.preferences.exclusions}
         profile={profile}
         getChatContext={getChatContext}
-        onLogRecipe={(item) => logRecipe(item, plan?.day.dateKey)}
+        onLogRecipe={(item) => logRecipe(item, plan?.day.dateKey, { inMikeChat: true })}
         plan={plan}
       />
     </div>
@@ -1893,7 +1892,7 @@ export function MealIdeasSection({
 export function useLogRecipe() {
   const { state, dispatch } = useAppState();
   const { diet, exclusions } = state.preferences;
-  return useCallback((item: EvaluatedMealRecipe, dateKey = state.selectedDate) => {
+  return useCallback((item: EvaluatedMealRecipe, dateKey = state.selectedDate, options?: { inMikeChat: boolean }) => {
     if (!matchesRecipePreferences(item.recipe, diet, exclusions)) return [];
     const now = Date.now();
     const entries: DiaryEntry[] = [];
@@ -1915,12 +1914,10 @@ export function useLogRecipe() {
     dispatch({
       type: "saveEntries",
       entries,
-      successMessage: `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}`,
+      chatConfirmation: options?.inMikeChat ? `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}` : undefined,
     });
     trackEvent("recipe_meal_logged", {
-      recipe_id: item.recipe.id,
       meal_slot: item.recipe.meal,
-      diet,
       ingredient_count: entries.length,
     });
     return entries.map(({ id }) => id);

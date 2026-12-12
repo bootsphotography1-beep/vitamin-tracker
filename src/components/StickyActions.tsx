@@ -1,11 +1,11 @@
 import { Icon } from "./ui/Icon";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { formatShort, relativeLabel } from "../lib/dates";
-import { canUndoReceipt, resolveSaveEvent, type SaveEvent } from "./saveConfirmationModel";
+import { canUndoReceipt } from "../lib/firstMeal";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
 import { whenTimestamp } from "../lib/logWhen";
@@ -25,40 +25,6 @@ function dayLabel(date: string): string {
 
 function newEntryId(index: number): string {
   return `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}-${index}`;
-}
-
-/** How long the save confirmation stays on screen before it hides itself. */
-const CONFIRMATION_MS = 6000;
-
-/** The undo affordance that follows a successful add.
- *
- *  The row is the compact save confirmation: it appears for every new
- *  durable save, says what was added, offers Undo for exactly the rows
- *  that save created, and can be dismissed on its own — dismissing hides
- *  the notice and keeps the food.
- *
- *  It hides itself after about six seconds, and the timer pauses while the
- *  row is hovered or focused, so a keyboard user is never rushed. Every
- *  save is a new event: the row replays for the next one.
- *
- *  The walkthrough has its own saved screen. Its durable undo lives with
- *  the logged meal link in the diary. */
-export function UndoRow() {
-  const { state, dispatch } = useAppState();
-  const getFood = useFoodResolver(state.customFoods);
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
-  const entry = event && state.diary.find((candidate) =>
-    candidate.date === state.selectedDate && event.ids.includes(candidate.id),
-  );
-  if (!event || !entry || state.dismissedConfirmationId === event.id) return null;
-  return (
-    <SaveConfirmation
-      key={event.id}
-      event={event}
-      savedAt={entry.addedAt}
-      onUndo={() => dispatch({ type: "undoLastLog", eventId: event.id })}
-    />
-  );
 }
 
 /** The exact saved entries from the first-meal walkthrough. */
@@ -110,90 +76,6 @@ export function SavedMealUndo() {
       />
     </div>
   );
-}
-
-function SaveConfirmation({ event, savedAt, onUndo }: { event: SaveEvent; savedAt: number; onUndo: () => void }) {
-  const { dispatch } = useAppState();
-  const [enter] = useState(() => Date.now() - savedAt < 500);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
-  const remaining = useRef(Math.max(0, Math.min(CONFIRMATION_MS, savedAt + CONFIRMATION_MS - Date.now())));
-  const dismiss = useCallback(() => dispatch({ type: "dismissSaveConfirmation", id: event.id }), [dispatch, event.id]);
-
-  useEffect(() => {
-    if (paused) return;
-    const startedAt = performance.now();
-    const timer = window.setTimeout(dismiss, remaining.current);
-    return () => {
-      window.clearTimeout(timer);
-      remaining.current = Math.max(0, remaining.current - (performance.now() - startedAt));
-    };
-  }, [dismiss, paused]);
-
-  if (remaining.current === 0) return null;
-  return (
-    <div
-      className={enter ? "undo-row mike-confirm mike-enter" : "undo-row mike-confirm"}
-      role="status"
-      aria-live="polite"
-      data-testid="undo-confirmation"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-      }}
-    >
-      <div className="mike-confirm-copy">
-        <p className="undo-text">{event.label}</p>
-        {event.detail ? <p className="mike-confirm-detail">{event.detail}</p> : null}
-        <button type="button" className="undo-action" onClick={onUndo}>
-          {event.undoLabel}
-        </button>
-      </div>
-      <button type="button" className="undo-dismiss" aria-label="Dismiss confirmation" onClick={dismiss}>
-        <Icon name="close" size={16} />
-      </button>
-    </div>
-  );
-}
-
-/** The late, inline arm of the SAME save event. Once the brief notice has
- *  timed out or been dismissed, the exact-row Undo moves into the Diary
- *  scroller for the selected day and session. It is the only recovery
- *  affordance on screen at that point, and it is never recreated on a
- *  reload, an edit or a newer log (all of which clear the transient event). */
-export function LastAdditionRecovery() {
-  const { state, dispatch } = useAppState();
-  const getFood = useFoodResolver(state.customFoods);
-  const event = resolveSaveEvent(state.logReward, state.lastLog, null, state.diary, getFood);
-  if (!event || event.kind !== "regular") return null;
-  // While the brief notice is on screen it owns the affordance.
-  if (state.dismissedConfirmationId !== event.id) return null;
-  const entry = state.diary.find((candidate) =>
-    candidate.date === state.selectedDate && event.ids.includes(candidate.id),
-  );
-  if (!entry) return null;
-  return (
-    <div className="mike-inline-recovery" role="status" aria-live="polite" data-testid="inline-last-addition">
-      <p className="mike-inline-recovery-title">{event.inlineLabel}</p>
-      {event.detail ? <p className="mike-inline-recovery-detail">{event.detail}</p> : null}
-      <button
-        type="button"
-        className="mike-inline-recovery-action"
-        onClick={() => dispatch({ type: "undoLastLog", eventId: event.id })}
-      >
-        {event.undoLabel}
-      </button>
-    </div>
-  );
-}
-
-/** The save feedback still lives in the footer; the Log food action itself
- *  is inline directly after the date on every text size. */
-export function DiaryActions() {
-  return <UndoRow />;
 }
 
 /** The diary's dominant action, inline in the content after DateNav. The

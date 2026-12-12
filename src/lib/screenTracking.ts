@@ -24,11 +24,10 @@ const LAUNCH_KEY = "mike:analytics-launches:v1";
 const MIN_COUNTED_MS = 300;
 
 let baseScreen: string | null = null;
-/** The only extra screen properties: how the app is laid out and which
- *  nutrient a detail page shows. Kept explicit so nothing else can ride along. */
+/** The only extra screen property: how the app is laid out. Kept explicit so
+ *  nothing health-related (such as which nutrient a detail page shows) can ride along. */
 export interface ScreenProps {
   layout?: "phone" | "desktop";
-  nutrient?: string;
 }
 
 let baseProps: ScreenProps = {};
@@ -75,7 +74,6 @@ function exitCurrent(next: string): void {
     trackEvent("screen_exited", {
       screen: current,
       layout: currentProps.layout,
-      nutrient: currentProps.nutrient,
       seconds: seconds(spent),
       next_screen: next,
     });
@@ -94,7 +92,6 @@ function enter(screen: string, props: ScreenProps, previous: string | null): voi
     title: screen,
     screen,
     layout: props.layout,
-    nutrient: props.nutrient,
     previous_screen: previous,
   });
 }

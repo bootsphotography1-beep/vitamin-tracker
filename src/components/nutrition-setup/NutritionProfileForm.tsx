@@ -594,7 +594,6 @@ export function NutritionProfileForm({
                         setSpokenActivity(next ? o.id : null);
                         if (next) setSpeechKey((k) => k + 1);
                         trackEvent("onboarding_activity_inspected", {
-                          activity_level: o.id,
                           selected: Boolean(next),
                           surface: "profile",
                         });

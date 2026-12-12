@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { rewardMatches, useAppState, type LogReward } from "../state/AppStateContext";
+import { useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
 import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
 import {
@@ -81,9 +81,12 @@ function zoneSignature(): string {
  *  diary day is being browsed. */
 export function TrackingStreaks({
   compact = false,
+  popupOnly = false,
   suppressAutomaticPopup = false,
 }: {
   compact?: boolean;
+  /** Today on mobile has no visible streak counter. */
+  popupOnly?: boolean;
   /** Desktop Add food is modal; keep its focus return uninterrupted after a log. */
   suppressAutomaticPopup?: boolean;
 } = {}) {
@@ -125,7 +128,7 @@ export function TrackingStreaks({
     if (!reward) return null;
     const savedAt = entries.find((entry) => entry.id === reward.entryIds[0])?.addedAt;
     const isFresh = reward.kind === "regular" && savedAt !== undefined
-      && Date.now() - savedAt < 1000 && rewardMatches(reward, state.lastLog?.ids ?? []);
+      && Date.now() - savedAt < 1000;
     return isFresh ? null : reward;
   });
   const restoreFocusRef = useRef(false);
@@ -213,10 +216,13 @@ export function TrackingStreaks({
       // place as the counter pulse, so a reopened diary or an old log can
       // never raise it.
       setRewardPill({ id: reward.id, ...changed });
-      // Auto-open the Streak Commitment sheet at most once per local day,
-      // only when a fresh real save grew the day streak and we are not in a
-      // route preview.
-      if (changed.days && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
+      // Auto-open the Streak Commitment sheet at most once per local day, only on the
+      // fresh real save that STARTS a streak (day streak 0 to 1, including a new streak
+      // after a break), never on later days that extend it, and not in a route preview.
+      const idSet = new Set(ids);
+      const startsStreak = changed.days
+        && getTrackingStreaks(entries.filter((entry) => !idSet.has(entry.id)), current).days === 0;
+      if (startsStreak && !preview && !suppressAutomaticPopup && streaksVisible && popupsEnabled) {
         const today = todayKey();
         if (readCommittedDate() !== today) {
           writeCommittedDate(today);
@@ -310,10 +316,10 @@ export function TrackingStreaks({
     return null;
   }
 
-  if (compact) {
+  if (compact || popupOnly) {
     return (
       <>
-        <button
+        {!popupOnly ? <button
           type="button"
           className={`mike-header-stat-btn mike-header-streak${activeFlame ? " is-active" : ""}`}
           data-testid="tracking-streaks"
@@ -328,7 +334,7 @@ export function TrackingStreaks({
           >
             {streaks.days}
           </span>
-        </button>
+        </button> : null}
         <StreakCommitmentModal
           open={commitOpen}
           days={streaks.days}

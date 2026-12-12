@@ -181,6 +181,21 @@ function isRegisterOutcome(value: unknown): value is SuperwallRegisterOutcome {
   return typeof value === "string" && (VALID_REGISTER_OUTCOMES as readonly string[]).includes(value);
 }
 
+const SUPERWALL_PLACEMENT_PARAM_ALLOWLIST: readonly string[] = ["feature", "daily_limit"];
+
+function sanitizePlacementParams(params: unknown): Record<string, string | number | boolean> | undefined {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return undefined;
+  const source = params as Record<string, unknown>;
+  const safe: Record<string, string | number | boolean> = {};
+  for (const key of SUPERWALL_PLACEMENT_PARAM_ALLOWLIST) {
+    const value = source[key];
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      safe[key] = value;
+    }
+  }
+  return Object.keys(safe).length > 0 ? safe : undefined;
+}
+
 /** Register a Superwall placement (may present a paywall). On web there is no
  *  paywall surface: `{ result: "skipped", reason: "web_unavailable" }`. */
 export async function registerSuperwallPlacement(
@@ -190,7 +205,8 @@ export async function registerSuperwallPlacement(
   const plugin = getNativeSuperwallPlugin();
   if (!plugin) return { result: "skipped", reason: "web_unavailable" };
   try {
-    const raw = await plugin.register(params ? { placement, params } : { placement });
+    const safeParams = sanitizePlacementParams(params);
+    const raw = await plugin.register(safeParams ? { placement, params: safeParams } : { placement });
     if (!raw || typeof raw !== "object" || !isRegisterOutcome(raw.result)) {
       return { result: "error", message: "Unexpected MikeSuperwall register result." };
     }

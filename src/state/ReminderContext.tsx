@@ -89,8 +89,16 @@ export interface ReminderContextValue {
   widgetSnapshot: MealCheckInWidgetSnapshot;
   /** Native notification access state. */
   nativeNotificationAccess: MikeNotificationAccessResult;
-  /** Explicit user action to enable native notifications. */
-  enableNativeNotifications(): Promise<void>;
+  /** Explicit user action to enable native notifications. Resolves with the access afterwards
+   *  (null when not on iOS or a request is already running). */
+  enableNativeNotifications(): Promise<MikeNotificationAccessResult | null>;
+  /** Re-read the access state (after the person returns from iOS Settings). */
+  refreshNativeNotificationAccess(): Promise<void>;
+  /** Shared quiet hours for every Mike notification. */
+  quietHours: { quietFrom: string; quietUntil: string };
+  setQuietHours(quiet: { quietFrom: string; quietUntil: string }): void;
+  /** Meal and weekly check-ins about to be scheduled (fire time and kind only). */
+  pendingCheckIns: readonly { fireAt: number; kind: "meal" | "weekly" }[];
   /** Send a test notification using current sanitized preview copy. */
   sendNativeTestNotification(): Promise<boolean>;
   saveSchedule(schedule: ReminderSchedule): { ok: boolean; issues: ScheduleIssue[] };
@@ -114,6 +122,7 @@ type Action =
   | { type: "setPreferences"; preferences: ReminderPreferences }
   | { type: "setLedger"; ledger: Ledger }
   | { type: "setPaused"; pausedDates: string[] }
+  | { type: "setQuietHours"; quietHours: { quietFrom: string; quietUntil: string } }
   | { type: "bumpRevision" };
 
 function reducer(state: PersistedReminders, action: Action): PersistedReminders {
@@ -130,6 +139,13 @@ function reducer(state: PersistedReminders, action: Action): PersistedReminders 
       return { ...state, ledger: action.ledger };
     case "setPaused":
       return { ...state, pausedDates: action.pausedDates, planRevision: state.planRevision + 1 };
+    case "setQuietHours":
+      return {
+        ...state,
+        quietHours: action.quietHours,
+        schedule: state.schedule ? { ...state.schedule, ...action.quietHours } : state.schedule,
+        planRevision: state.planRevision + 1,
+      };
     case "bumpRevision":
       return { ...state, planRevision: state.planRevision + 1 };
     default:
@@ -174,14 +190,16 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const refreshNativeNotificationAccess = useCallback(async () => {
+    if (!nativeAvailable || askingForAccess.current) return;
+    const query = ++accessQuery.current;
+    const status = await getNotificationAccessStatus();
+    if (accessQuery.current === query) setNativeAccess(status);
+  }, [nativeAvailable]);
+
   useEffect(() => {
     if (!nativeAvailable) return;
-    const refresh = async () => {
-      if (askingForAccess.current) return;
-      const query = ++accessQuery.current;
-      const status = await getNotificationAccessStatus();
-      if (accessQuery.current === query) setNativeAccess(status);
-    };
+    const refresh = refreshNativeNotificationAccess;
     void refresh();
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -194,7 +212,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       accessQuery.current++;
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [nativeAvailable]);
+  }, [nativeAvailable, refreshNativeNotificationAccess]);
 
   const timeZone = stored.schedule?.timeZone ?? deviceTimeZone() ?? "UTC";
   const localDate = localDateInZone(now.getTime(), timeZone);
@@ -276,6 +294,19 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   );
 
   const reminderItems = missedItems;
+  const pendingCheckIns = useMemo(
+    () => reminderItems.map((item) => ({ fireAt: Date.parse(item.fireAt), kind: item.kind === "weekly" ? "weekly" as const : "meal" as const })),
+    [reminderItems],
+  );
+  const quietHours = useMemo(
+    () => stored.schedule
+      ? { quietFrom: stored.schedule.quietFrom, quietUntil: stored.schedule.quietUntil }
+      : stored.quietHours ?? { quietFrom: "21:30", quietUntil: "07:00" },
+    [stored.schedule, stored.quietHours],
+  );
+  const setQuietHours = useCallback((quiet: { quietFrom: string; quietUntil: string }) => {
+    dispatch({ type: "setQuietHours", quietHours: quiet });
+  }, []);
 
   // The planner reports the occurrences it offered; the ledger keeps them
   // so a later revision cannot hand out a second idea for the same meal.
@@ -456,12 +487,13 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   );
 
   const enableNativeNotifications = useCallback(async () => {
-    if (!nativeAvailable || askingForAccess.current) return;
+    if (!nativeAvailable || askingForAccess.current) return null;
     askingForAccess.current = true;
     const query = ++accessQuery.current;
     const access = await requestNotificationAccess();
     askingForAccess.current = false;
     if (accessQuery.current === query) setNativeAccess(access);
+    return access;
   }, [nativeAvailable]);
 
   const sendNativeTestNotification = useCallback(() => {
@@ -520,7 +552,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       widgetSnapshot,
       nativeNotificationAccess: nativeAccess,
       enableNativeNotifications,
+      refreshNativeNotificationAccess,
       sendNativeTestNotification,
+      quietHours,
+      setQuietHours,
+      pendingCheckIns,
     }),
     [
       stored,
@@ -544,7 +580,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       widgetSnapshot,
       nativeAccess,
       enableNativeNotifications,
+      refreshNativeNotificationAccess,
       sendNativeTestNotification,
+      quietHours,
+      setQuietHours,
+      pendingCheckIns,
     ],
   );
 

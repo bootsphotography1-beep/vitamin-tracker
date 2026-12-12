@@ -8,8 +8,10 @@
  *  - Uses `persistence: "localStorage"` so distinct IDs survive reliably inside
  *    Capacitor iOS `capacitor://localhost` WebViews where cookies don't work.
  *  - No session replay, no autocapture, no raw emails / food names / medical
- *    values — only structured funnel, screen, session and interaction
+ *    values — only strictly allowlisted funnel, screen, session and interaction
  *    properties (screen names, time on screen, coarse local hour/weekday).
+ *  - Every event, super-property and identify trait passes through an explicit
+ *    per-event key allowlist before listeners or PostHog see it.
  *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
  *    still a placeholder.
  */
@@ -41,25 +43,36 @@ export const SUPERWALL_EVENT_PARAM_ALLOWLIST: readonly string[] = [
   "variant_id", "close_reason", "is_free_trial", "restore_status",
 ];
 
-// Keep the existing event names and admit only their established product
-// metadata. Health measurements (including numeric weight goals) stay local.
-const SUPER_PROPERTY_KEYS = ["paywall_variant"];
+// One allowlist for every event: established product metadata only. Health,
+// nutrient, diary, food and goal values (including numeric weight goals) stay local.
+export const SUPER_PROPERTY_ALLOWLIST = ["paywall_variant"] as const;
+export const IDENTIFY_TRAIT_ALLOWLIST = ["auth_provider"] as const;
 
-const EVENT_PROPERTIES = {
+export const EVENT_PROPERTY_ALLOWLIST = {
   onboarding_started: ["launch_type", "from_you", "initial_action"],
-  onboarding_step_viewed: ["step", "step_index", "unit_system", "from_you", "account_mode"],
+  onboarding_step_viewed: ["step", "from_you", "account_mode", "step_index", "unit_system"],
   onboarding_welcome_action: ["action", "from_you", "fast_shell"],
   onboarding_unit_system_selected: ["unit_system", "step"],
-  onboarding_activity_inspected: ["activity_level", "selected", "surface"],
+  onboarding_activity_inspected: ["selected", "surface"],
   onboarding_step_completed: [
-    "step", "skipped", "has_name", "food_count", "meal_slot", "copied", "opened_steps",
-    "unit_system", "has_height", "has_weight", "did_save_profile", "goal", "calorie_mode",
-    "activity_level", "has_age", "has_gender", "diet", "exclusion_count",
+    "step",
+    "skipped",
+    "has_age",
+    "has_gender",
+    "unit_system",
+    "has_height",
+    "has_weight",
+    "did_save_profile",
+    "food_count",
+    "meal_slot",
+    "has_name",
+    "copied",
+    "opened_steps",
   ],
   onboarding_first_meal_logged: ["meal_slot", "food_count"],
   onboarding_quick_pick_added: [],
   onboarding_add_method_tapped: ["method", "meal_slot"],
-  onboarding_photo_logged: ["meal_slot"],
+  onboarding_photo_logged: [],
   get_started_viewed: ["done"],
   get_started_tapped: ["item"],
   get_started_dismissed: ["done"],
@@ -70,11 +83,19 @@ const EVENT_PROPERTIES = {
   food_photo_captured: ["source", "segmentation_method", "has_cutout", "matched_count"],
   help_faq_opened: ["surface"],
   food_scale_link_clicked: ["scale_id", "surface"],
-  recipe_meal_logged: ["recipe_id", "meal_slot", "diet", "ingredient_count"],
-  recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count", "diet"],
+  recipe_meal_logged: ["meal_slot", "ingredient_count"],
+  recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count"],
   auth_oauth_started: ["provider", "platform"],
   auth_oauth_succeeded: ["provider", "platform"],
-  auth_oauth_failed: ["provider", "platform", "reason"],
+  auth_oauth_failed: [
+    "provider",
+    "platform",
+    "reason",
+    "error_code",
+    "underlying_domain",
+    "underlying_code",
+    "attempt",
+  ],
   auth_oauth_canceled: ["provider", "platform"],
   premium_paywall_viewed: ["variant", "trigger"],
   premium_paywall_cta_tapped: ["variant", "trigger"],
@@ -82,7 +103,6 @@ const EVENT_PROPERTIES = {
   premium_signin_started: ["variant"],
   premium_claimed: ["variant", "was_guest"],
   premium_banner_tapped: ["variant"],
-  // Mascot events; mascotAnalytics.ts further narrows each value to its catalog.
   mascot_hidden: ["via"],
   mascot_shown: ["via"],
   mascot_item_equipped: ["slot", "item_id"],
@@ -96,8 +116,8 @@ const EVENT_PROPERTIES = {
   superwall_subscription_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   superwall_free_trial_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   superwall_restore_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "nutrient", "previous_screen"],
-  screen_exited: ["screen", "layout", "nutrient", "seconds", "next_screen"],
+  $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "previous_screen"],
+  screen_exited: ["screen", "layout", "seconds", "next_screen"],
   app_opened: ["cold_start", "open_count", "days_since_first_open", "away_minutes"],
   app_backgrounded: ["last_screen", "layout", "foreground_seconds", "screens_viewed"],
   food_logged: ["items", "first_meal", "from_screen", "layout"],
@@ -107,22 +127,7 @@ const EVENT_PROPERTIES = {
   today_layout_changed: ["section", "action"],
 } satisfies Record<string, readonly string[]>;
 
-export type AnalyticsEventName = keyof typeof EVENT_PROPERTIES;
-
-function allowedProperties(
-  properties: Record<string, unknown>,
-  keys: readonly string[],
-): Record<string, unknown> {
-  const allowed: Record<string, unknown> = {};
-  for (const key of keys) {
-    if (!Object.hasOwn(properties, key)) continue;
-    const value = properties[key];
-    if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      allowed[key] = value;
-    }
-  }
-  return allowed;
-}
+export type AnalyticsEventName = keyof typeof EVENT_PROPERTY_ALLOWLIST;
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;
@@ -426,21 +431,55 @@ export function localTimeProperties(at: Date = new Date()): Record<string, unkno
   };
 }
 
+function isAllowedPrimitive(value: unknown): value is string | number | boolean | null {
+  return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function pickAllowlisted(
+  source: Record<string, unknown> | undefined,
+  allowedKeys: readonly string[],
+): Record<string, unknown> {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
+  const allowed = new Set(allowedKeys);
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!allowed.has(key)) continue;
+    if (isAllowedPrimitive(value)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+export function sanitizeAnalyticsProperties(
+  event: AnalyticsEventName,
+  properties: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const eventKeys = Object.prototype.hasOwnProperty.call(EVENT_PROPERTY_ALLOWLIST, event)
+    ? EVENT_PROPERTY_ALLOWLIST[event]
+    : [];
+  return pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]);
+}
+
 export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
 ): void {
-  if (!Object.hasOwn(EVENT_PROPERTIES, event)) return;
-  const context = {
+  // Unknown event names never reach listeners, the queue or PostHog.
+  if (!Object.hasOwn(EVENT_PROPERTY_ALLOWLIST, event)) return;
+  const safeProperties = sanitizeAnalyticsProperties(event, properties);
+  const enriched: Record<string, unknown> = {
     app_name: "mike",
     app_platform: detectPlatform(),
     ...localTimeProperties(),
+    ...superProperties,
+    ...safeProperties,
   };
 
   if (listeners.size > 0) {
     const record: AnalyticsRecord = {
       event,
-      properties: { ...context, ...superProperties, ...properties },
+      properties: enriched,
       timestamp: Date.now(),
     };
     for (const listener of listeners) {
@@ -454,12 +493,6 @@ export function trackEvent(
 
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
-
-  const enriched = {
-    ...context,
-    ...allowedProperties(superProperties, SUPER_PROPERTY_KEYS),
-    ...allowedProperties(properties, EVENT_PROPERTIES[event]),
-  };
 
   if (client && initialized) {
     try {
@@ -478,45 +511,46 @@ export function trackOnboardingStep(
   step: OnboardingStepName,
   properties: Record<string, unknown> = {},
 ): void {
-  trackEvent("onboarding_step_viewed", { step, ...properties });
+  trackEvent("onboarding_step_viewed", { ...properties, step });
 }
 
 export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
   if (!userId) return;
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
+  const safeTraits = traits ? pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST) : undefined;
+  const payloadTraits = safeTraits && Object.keys(safeTraits).length > 0 ? safeTraits : undefined;
 
-  const safeTraits = traits && allowedProperties(traits, ["auth_provider"]);
   if (client && initialized) {
     try {
-      client.identify(userId, safeTraits);
+      client.identify(userId, payloadTraits);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  enqueue({ kind: "identify", userId, traits: safeTraits });
+  enqueue({ kind: "identify", userId, traits: payloadTraits });
   initAnalytics();
 }
 
 export function registerSuperProperties(properties: Record<string, unknown>): void {
-  superProperties = { ...superProperties, ...properties };
-  const safeProperties = allowedProperties(properties, SUPER_PROPERTY_KEYS);
-  if (Object.keys(safeProperties).length === 0) return;
+  const safe = pickAllowlisted(properties, SUPER_PROPERTY_ALLOWLIST);
+  if (Object.keys(safe).length === 0) return;
+  superProperties = { ...superProperties, ...safe };
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
 
   if (client && initialized) {
     try {
-      client.register?.(safeProperties);
+      client.register?.(safe);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  enqueue({ kind: "register", properties: safeProperties });
+  enqueue({ kind: "register", properties: { ...safe } });
   initAnalytics();
 }
 

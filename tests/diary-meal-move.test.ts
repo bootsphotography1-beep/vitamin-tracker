@@ -27,7 +27,7 @@ describe("moving a logged meal entry", () => {
     expect(readRawState()?.diary).toEqual(next.diary);
     expect(initialAppState().diary).toEqual(next.diary);
     expect(next.pendingLogMotion).toBeNull();
-    expect(next.lastLog).toBeNull();
+    expect(next.logReward).toBeNull();
     expect(next.logReward).toBeNull();
     expect(next.toast).toBeNull();
   });

@@ -97,21 +97,6 @@
   }
 }
 
-/* ---- While the card is on screen, the save confirmation waits its turn ---- *
- * The Undo row would sit under the floating card for the first 1.6 s. It stays
- * in the accessibility tree (so the confirmation is still announced) and fades
- * in the moment the motion ends. */
-
-.phone-shell .phone-bottom .sticky-actions {
-  transition: opacity 180ms linear;
-}
-
-.phone-shell[data-log-motion="true"] .phone-bottom .sticky-actions {
-  opacity: 0;
-  pointer-events: none;
-  transition: none;
-}
-
 /* ---- The row a log landed on (Figma "06"): a 2 pt ring and a 3 pt halo in ink, in over 150 ms, held, gone by 1.85 s ---- *
  * Today scrolls to the row first, so the highlight is seen where it lands. Reduce Motion keeps the same
  * highlight (it is only colour and opacity); only the scroll jump differs. */
