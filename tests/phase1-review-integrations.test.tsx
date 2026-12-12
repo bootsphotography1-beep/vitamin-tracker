@@ -203,10 +203,10 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     // Guest can also create and save custom foods directly without an auth gate.
     mount(createElement(Providers, null, createElement(CustomFoodScreen)));
-    changeInput(document.querySelector<HTMLInputElement>('input[placeholder="My fortified oat drink"]')!, "Local Granola");
-    changeInput(document.querySelector<HTMLInputElement>('input[placeholder="240"]')!, "50");
+    changeInput(document.querySelector<HTMLInputElement>('#custom-name')!, "Local Granola");
+    changeInput(document.querySelector<HTMLInputElement>('#custom-serving')!, "50");
     changeInput(document.querySelector<HTMLInputElement>("#custom-protein")!, "6");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
 
     expect(loadState().state.customFoods.some((f) => f.name === "Local Granola")).toBe(true);
   });

@@ -11,7 +11,7 @@ import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
 import { buildProgressRow } from "./nutrientProgressModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
+import { DETAIL_NUTRIENT_IDS, NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
@@ -44,6 +44,7 @@ import {
   universalUnitsForFood,
 } from "../lib/portionUnits";
 import { ConfirmRemoveDialog } from "./FoodLogDraft";
+import { NutritionInServing } from "./NutritionInServing";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
 import { CustomFoodVerificationBlock } from "./CustomFoodVerificationBlock";
@@ -58,6 +59,9 @@ const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
 
 /** Calories and macronutrients: the first thing under the portion controls. */
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
+/** The v9.1 nutrients (fat breakdown, sugar, cholesterol, net carbs) live in the "Nutrition in this serving" card and are never
+ *  counted or listed as micronutrients. */
+const SERVING_CARD_IDS = DETAIL_NUTRIENT_IDS;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
 
 /** Height of the pinned summary bar (matches .food-pinned, without the safe area). */
@@ -463,7 +467,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   const error = portionError(grams, mode);
   const scaled = scaleFood(food, error ? NaN : grams);
-  const listedNutrientCount = NUTRIENTS.filter((n) => food.per100g[n.id] != null).length;
+  const micronutrientRegistry = NUTRIENTS.filter((n) => !SERVING_CARD_IDS.has(n.id));
+  const listedNutrientCount = micronutrientRegistry.filter((n) => food.per100g[n.id] != null).length;
 
   const savePortion = () => {
     if (error) return;
@@ -608,7 +613,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   );
 
   const shownMicros = new Set<NutrientId>([...PORTION_SUMMARY, ...PORTION_MICROS]);
-  const extraReported = NUTRIENTS
+  const extraReported = micronutrientRegistry
     .filter((n) => !shownMicros.has(n.id) && food.per100g[n.id] != null)
     .map((n) => n.id);
 
@@ -894,6 +899,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
       {v7Phone ? (
         <div className="v7 v7-portion-micros">
+          <NutritionInServing scaled={error ? {} : scaled} />
           <MicroList rows={error ? [] : microShares(food, grams).slice(0, 6)} />
         </div>
       ) : (
@@ -914,7 +920,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           carbs={scaled.carbohydrates ?? null}
           fat={scaled.totalFat ?? null}
         />
-        {nutrientRow("fiber")}
+        <NutritionInServing scaled={error ? {} : scaled} />
       </section>
 
       {isNewPortion ? (
@@ -972,7 +978,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           onClick={() => setMicrosOpen(!microsOpen)}
         >
           <span className="food-micros-title">Micronutrients</span>
-          <span className="food-micros-meta">{listedNutrientCount} of {NUTRIENTS.length} found</span>
+          <span className="food-micros-meta">{listedNutrientCount} of {micronutrientRegistry.length} found</span>
           <span className="food-micros-more">
             {microsOpen ? "Less" : "More"} <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={16} />
           </span>

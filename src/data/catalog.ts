@@ -23,10 +23,12 @@ import type { ExclusionTag, Food, FoodDataset, Serving } from "./foodTypes";
 import { NUTRIENTS, type NutrientId } from "./nutrients";
 import { SR_LEGACY_BLOB } from "./srLegacyCatalog";
 import { registerCatalog } from "./catalogAccess";
+import { netCarbsOf } from "../lib/netCarbs";
 
 export { datasetOf, sourceLineFor } from "./catalogAccess";
 
-/** Column order of the generated value rows: the 34-nutrient registry. */
+/** Column order of the generated value rows: the first 40 registry nutrients.
+ *  The 41st (netCarbs) is derived below and never stored in a blob row. */
 const NUTRIENT_ORDER: NutrientId[] = NUTRIENTS.map((n) => n.id);
 
 const EXCLUSION_TAGS: ExclusionTag[] = [
@@ -87,6 +89,8 @@ function toFood(record: CatalogRecord, dataset: FoodDataset): Food {
     const amount = Number(cell);
     if (Number.isFinite(amount)) per100g[NUTRIENT_ORDER[i]] = amount;
   }
+  const net = netCarbsOf(per100g.carbohydrates, per100g.fiber);
+  if (net !== null) per100g.netCarbs = net;
   return {
     id: `usda-${record.fdcId}`,
     fdcId: record.fdcId,

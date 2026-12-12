@@ -189,12 +189,12 @@ test("the last form control scrolls clear of the floating dock", async ({ page }
   // The custom-food form lives in the Add-food sheet, which has its own
   // `.scroll-viewport` (the app shell's is the first match on the page), so
   // scroll the sheet's scroller that actually contains the Save button.
-  await page.getByRole("button", { name: "Save custom food" }).evaluate((btn) => {
+  await page.getByRole("button", { name: "Save food" }).evaluate((btn) => {
     const vp = btn.closest<HTMLElement>(".scroll-viewport");
     if (vp) vp.scrollTop = vp.scrollHeight;
   });
 
-  const save = await page.getByRole("button", { name: "Save custom food" }).boundingBox();
+  const save = await page.getByRole("button", { name: "Save food" }).boundingBox();
   const dock = await page.locator(".bottom-nav").boundingBox();
   expect(save).not.toBeNull();
   expect(dock).not.toBeNull();

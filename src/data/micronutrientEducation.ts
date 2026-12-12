@@ -52,7 +52,11 @@ const HC_VITAMINS =
 /** USDA FoodData Central — the catalogue this app's food values come from. */
 const USDA_FDC = "https://fdc.nal.usda.gov/";
 
-type MicronutrientId = Exclude<NutrientId, "energy" | "protein" | "totalFat" | "carbohydrates" | "fiber">;
+type MicronutrientId = Exclude<
+  NutrientId,
+  | "energy" | "protein" | "totalFat" | "carbohydrates" | "fiber"
+  | "saturatedFat" | "monounsaturatedFat" | "polyunsaturatedFat" | "transFat" | "sugar" | "cholesterol" | "netCarbs"
+>;
 
 interface NutrientEducation {
   role: string;

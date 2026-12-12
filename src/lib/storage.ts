@@ -51,6 +51,34 @@ export interface CustomFood {
     vitaminD?: number | null;
     vitaminB12?: number | null;
     folateDfe?: number | null;
+    /** v9.1: every other tracked nutrient. Keys are `NutrientId`s; amounts per serving in the nutrient's own unit. */
+    saturatedFat?: number | null;
+    monounsaturatedFat?: number | null;
+    polyunsaturatedFat?: number | null;
+    transFat?: number | null;
+    sugar?: number | null;
+    /** Carbohydrates minus fiber, stored at save time when carbohydrates is known. */
+    netCarbs?: number | null;
+    cholesterol?: number | null;
+    vitaminE?: number | null;
+    vitaminK?: number | null;
+    thiamin?: number | null;
+    riboflavin?: number | null;
+    niacin?: number | null;
+    vitaminB6?: number | null;
+    pantothenicAcid?: number | null;
+    biotin?: number | null;
+    phosphorus?: number | null;
+    zinc?: number | null;
+    copper?: number | null;
+    manganese?: number | null;
+    selenium?: number | null;
+    iodine?: number | null;
+    fluoride?: number | null;
+    chloride?: number | null;
+    molybdenum?: number | null;
+    chromium?: number | null;
+    choline?: number | null;
   };
   createdAt: number;
 }

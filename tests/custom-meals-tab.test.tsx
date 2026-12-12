@@ -326,7 +326,6 @@ describe("no privacy wording on custom food and meal UI", () => {
   it("the create custom food screen says nothing about privacy", () => {
     seed([]);
     const host = mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(CustomFoodScreen))));
-    expect(host.textContent).toContain("Saved on this device. Sign in anytime to sync.");
     expect(host.textContent).not.toMatch(/private|not linked to you|never shared|never your diary/i);
   });
 });

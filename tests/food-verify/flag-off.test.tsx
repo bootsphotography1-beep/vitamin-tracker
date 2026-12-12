@@ -207,7 +207,7 @@ describe("flag off: no verification UI", () => {
     expect(host.querySelector('[data-testid="custom-food-share-opt-out"]')).toBeNull();
     expect(host.textContent).not.toMatch(/public database|verification/i);
     // The form itself is still there.
-    expect(host.textContent).toContain("Save custom food");
+    expect(host.textContent).toContain("Save food");
   });
 
   it("no chip on the food detail or in a row, even with a stored status", () => {

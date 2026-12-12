@@ -3,6 +3,7 @@ import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { getCatalogFood } from "../data/catalogAccess";
 import type { Food } from "../data/foodTypes";
 import { getRememberedFood } from "./barcodeLookup";
+import { netCarbsOf } from "./netCarbs";
 
 /** Turn a custom food into a Food with per-100g values derived from the
  *  per-serving label amounts. Blank label values stay unknown (null). */
@@ -13,6 +14,9 @@ export function customToFood(c: CustomFood): Food {
       per100[key as keyof Food["per100g"]] = (value / c.servingGrams) * 100;
     }
   }
+  // Net carbs is always derived from the carbs and fiber the person entered, so an old food gains it too.
+  const net = netCarbsOf(per100.carbohydrates, per100.fiber);
+  if (net !== null) per100.netCarbs = net;
   return {
     id: c.id,
     name: c.name,
