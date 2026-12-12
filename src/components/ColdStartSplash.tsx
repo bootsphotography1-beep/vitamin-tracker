@@ -57,6 +57,7 @@ import {
   WELCOME_HEAD_GLOW_PATH,
   WELCOME_RING_SEGMENT_PATHS,
 } from "./firstmeal/welcomeRingGeometry";
+import { markSplashDetail, markSplashEvent, markSplashExitReason } from "../lib/startupMarks";
 import "../styles/cold-start-splash.css";
 
 /** Cold-start splash: "Mike in the ring" -> per-buddy opening into Today.
@@ -200,6 +201,7 @@ function announceSplashPainted(): () => void {
   const post = () => {
     if (cancelled) return;
     try {
+      markSplashEvent("paint-posted");
       firstPaintBridge()?.postMessage("splash");
     } catch {
       // not inside the iOS shell
@@ -271,6 +273,23 @@ export function isColdStartSplashHeld(): boolean {
 }
 
 /** The live Welcome ring: the measurable target of the first-launch hand-off. */
+/** Perf marks only: what the handoff looks for, as a short string. */
+function welcomeRingDiag(): string {
+  const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
+  const rect = ring?.getBoundingClientRect();
+  const step = document.querySelector("[data-step]")?.getAttribute("data-step") ?? "none";
+  return `ring=${ring ? 1 : 0} w=${Math.round(rect?.width ?? -1)} h=${Math.round(rect?.height ?? -1)} welcome=${document.querySelector(".lf-welcome") ? 1 : 0} overlay=${document.querySelector('[data-testid="fm-overlay"]') ? 1 : 0} step=${step}`;
+}
+
+/**
+ * True once the hydrated app is showing the first-run intro (the buddy step) instead of the Welcome. On a true first run the intro
+ * comes first (`showsIntro` in App.tsx), and the fast shell's Welcome is gone by then, so the Welcome ring the splash glides
+ * onto does not exist yet and will not until the intro is done. Waiting for it can only run out HANDOFF_TARGET_WAIT_MS.
+ */
+function introReplacedWelcome(): boolean {
+  return document.querySelector(".v7-intro") !== null;
+}
+
 function welcomeRingTarget(): DOMRect | null {
   const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
   const rect = ring?.getBoundingClientRect();
@@ -483,6 +502,13 @@ export function ColdStartSplash({
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
   const finishedRef = useRef(false);
+  // Perf marks only: which path ended the splash.
+  const exitPathRef = useRef<string>("unknown");
+  const finishVia = useCallback((path: string) => () => {
+    if (!finishedRef.current) exitPathRef.current = path;
+    finishRef.current();
+  }, []);
+  const finishRef = useRef<() => void>(() => {});
   const handedOffRef = useRef(false);
   const openingStartedRef = useRef(false);
   // t = 0 is stamped in a layout effect, in the commit that removes `is-awaiting-reveal` (that commit starts the
@@ -540,6 +566,8 @@ export function ColdStartSplash({
   const finish = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    markSplashEvent("finish");
+    markSplashExitReason(exitPathRef.current);
     clearSequenceTimers();
     markColdStartDone();
     document.documentElement.removeAttribute("data-splash-fade");
@@ -548,6 +576,7 @@ export function ColdStartSplash({
     onLandedRef.current?.();
     onDoneRef.current?.();
   }, [clearSequenceTimers]);
+  finishRef.current = finish;
 
   // Claim exclusive ownership of the buddy layer on Today while the splash owns
   // the visible buddy; release synchronously in the commit that removes the splash.
@@ -600,7 +629,9 @@ export function ColdStartSplash({
   // Native launch veil handshake (unchanged: mikeFirstPaint "splash" -> mike:launch-reveal).
   useEffect(() => {
     if (!active || revealed) return;
+    markSplashEvent("mounted");
     const reveal = () => {
+      markSplashEvent("reveal-event");
       if (isDeepLinkColdStart()) setDeepLink(true);
       setRevealed(true);
       setPhase((prev) => (prev === "veiled" ? "hold" : prev));
@@ -617,7 +648,10 @@ export function ColdStartSplash({
   }, [active, revealed]);
 
   useLayoutEffect(() => {
-    if (active && revealed && revealedAtRef.current === null) revealedAtRef.current = Date.now();
+    if (active && revealed && revealedAtRef.current === null) {
+      revealedAtRef.current = Date.now();
+      markSplashEvent("reveal-start");
+    }
   }, [active, revealed]);
 
   // Stamp the exact elapsed ms from t = 0 when `ready` first becomes true (0 when it was ready before t = 0).
@@ -645,10 +679,10 @@ export function ColdStartSplash({
       setExitReason(reason);
       setActiveFadeMs(durationMs);
       setPhase("fading");
-      const id = window.setTimeout(finish, durationMs);
+      const id = window.setTimeout(finishVia("crossfade:" + reason), durationMs);
       seqTimersRef.current.push(id);
     },
-    [clearSequenceTimers, finish, performMascotHandoffOnce],
+    [clearSequenceTimers, finish, finishVia, performMascotHandoffOnce],
   );
 
   // Trigger the SVG <mask> <circle> WAAPI fallback when @property is unavailable.
@@ -859,14 +893,14 @@ export function ColdStartSplash({
         seqTimersRef.current.push(landId);
 
         const endId = window.setTimeout(
-          finish,
+          finishVia("opening-land"),
           sinceIris(Math.max(schedule.landOffsetMs + schedule.landMs, schedule.irisOffsetMs + schedule.irisMs)),
         );
         seqTimersRef.current.push(endId);
       } else {
         // Returning user with buddy turned off in Settings (`figure === "mark"`):
         // iris opens, M fades out cleanly, no perch flight.
-        const endId = window.setTimeout(finish, sinceIris(schedule.openSequenceMs));
+        const endId = window.setTimeout(finishVia("opening-mark"), sinceIris(schedule.openSequenceMs));
         seqTimersRef.current.push(endId);
       }
     };
@@ -949,15 +983,20 @@ export function ColdStartSplash({
   useEffect(() => {
     if (!active || !revealed || !handoff) return;
     if (handoffHoldMs <= 0) {
+      markSplashEvent("reveal-end");
       setMinElapsed(true);
       return;
     }
-    const id = window.setTimeout(() => setMinElapsed(true), handoffHoldMs);
+    const id = window.setTimeout(() => {
+      markSplashEvent("reveal-end");
+      setMinElapsed(true);
+    }, handoffHoldMs);
     return () => window.clearTimeout(id);
   }, [active, revealed, handoff, handoffHoldMs]);
 
   useEffect(() => {
     if (!active || !handoff || !minElapsed || !ready || held) return;
+    markSplashEvent("armed");
     setArmed(true);
   }, [active, handoff, minElapsed, ready, held]);
 
@@ -966,6 +1005,7 @@ export function ColdStartSplash({
     let timer = 0;
     const startedAt = Date.now();
     const look = () => {
+      markSplashDetail("first-look", welcomeRingDiag);
       const target = welcomeRingTarget();
       const ring = ringRef.current;
       if (target && ring && reduced) {
@@ -974,6 +1014,7 @@ export function ColdStartSplash({
         return;
       }
       if (target && ring) {
+        markSplashEvent("target-found");
         const from = ring.getBoundingClientRect();
         const style = ring.style;
         style.setProperty("--cold-start-dx", `${target.left + target.width / 2 - (from.left + from.width / 2)}px`);
@@ -982,7 +1023,12 @@ export function ColdStartSplash({
         setPhase("handoff");
         return;
       }
-      if (Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
+      // No Welcome ring to land on: the intro has taken its place, or the wait ran out. Either way the existing fallback
+      // crossfade runs now; waiting longer cannot make a ring appear.
+      const introUp = introReplacedWelcome();
+      if (introUp || Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
+        markSplashEvent(introUp ? "intro-up" : "target-wait-timeout");
+        markSplashDetail("at-timeout", welcomeRingDiag);
         setArmed(false);
         startCrossfade("handoff-fallback", fadeMs);
         return;
@@ -995,9 +1041,10 @@ export function ColdStartSplash({
 
   useEffect(() => {
     if (phase !== "handoff") return;
-    const id = window.setTimeout(finish, HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
+    markSplashEvent("handoff-start");
+    const id = window.setTimeout(finishVia("handoff-timer"), HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
     return () => window.clearTimeout(id);
-  }, [phase, finish]);
+  }, [phase, finishVia]);
 
   // Tap to skip: swallow the tap on the splash canvas and jump to a 160 ms crossfade. A tap that arrives
   // before the swap has painted is remembered and skips the moment it does; pointer-down, pointer-up and
@@ -1286,7 +1333,7 @@ export function ColdStartSplash({
             viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
             focusable="false"
             onTransitionEnd={(event) => {
-              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finish();
+              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finishVia("handoff-transitionend")();
             }}
           >
             <g className="cold-start-splash__track">

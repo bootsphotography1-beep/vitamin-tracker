@@ -112,8 +112,47 @@ Stats over the five accepted samples (median / min / max, ms):
 
 Splash exit: the splash exits about 3.5 s after `readyMs`, and about 4.0 s after navigation start. Across samples, `readyMs` moved by 321 ms and `splashExitMs` moved by 321 ms, so the gap is nearly constant (±20 ms).
 
-Held by readiness or by a timer? The fresh-install splash is mounted with `ready` as a literal `true` (`src/main.tsx`, `FreshLaunchShell`), so the `ready` prop cannot hold it. The exit is also not a fixed time from navigation start, because it moves with `readyMs`. What the code does on the fresh path, as read: the splash waits for a minimum of 240 ms after reveal, then for `svg[data-wnr-ring]` to exist, then glides for 350 ms and waits 120 ms, or falls back to a 200 ms crossfade after a 3000 ms wait for the target (`src/components/ColdStartSplash.tsx`, `HANDOFF_*` constants). Those constants add up to about 0.7 s after reveal, or about 3.4 s on the 3000 ms fallback path. None of that explains a dependence on `readyMs`. The data says: the exit is a fixed ~3.5 s after readiness, with the same spread as readiness. The mechanism is not identified. The reveal time (`mike:launch-reveal`) is not marked, and the handoff exit reason is not logged, so the next step is to mark those two, not to conclude further from this run.
+Held by readiness or by a timer? Both, in a way: the OO-12 marks below show a fixed 3000 ms wait that starts when the app (not the splash) is ready enough to replace the shell. The cause is in the next section.
 
 Breakdown context: `/Users/fin/.t3/audits/mike-startup-breakdown.md` (OO-8, read-only, static) described the returning splash as bound by its hold timer (hold end = nominal hold + 60 ms after reveal, not by readiness), and noted that the fresh-install path had no clean quiet measurement. This run supplies that measurement. Its exit is 3.5 s after `readyMs`, which does not fit a short handoff timer after reveal, so the audit's fresh-install reasoning needs a reveal mark to check.
 
 Raw samples: `fresh_samples.jsonl` and `fresh-driver.log` in the scratch harness directory. Those files are not committed.
+
+## Fresh-install splash exit: cause and fix (OO-12)
+
+Root cause: on a true first run the hydrated app shows the first-run intro (the buddy step) before the Welcome (`src/App.tsx:279`, `showsIntro`; the Welcome handoff is dropped when the intro came first, `src/App.tsx:323`). The first-launch splash glides its ring onto the Welcome's ring (`svg[data-wnr-ring]`), which was in the fast shell only until the app mounted at about `readyMs`. After that there is no Welcome ring until the intro is done. The splash armed about 240 ms after reveal, found no ring, and ran out `HANDOFF_TARGET_WAIT_MS` (3000 ms, `src/components/ColdStartSplash.tsx:105`), then the existing 200 ms fallback crossfade ran. Exit was therefore about reveal end + 3000 + 200 ms, and reveal follows the splash's own first paint, which lands at about `readyMs`. That is why the gap was a constant ~3.5 s. The design note (`qa/splash-v1/motion-handoff.md`: "up to 3 s wait") describes a bound on waiting for the ring, not a designed hold, so this is an unintended delay.
+
+Dev-only marks (same `VITE_MIKE_PERF_MARKS` gate, no effect on production): `splashEvents` (mounted, paint-posted, reveal-event, reveal-start, reveal-end, armed, target-found, target-wait-timeout, intro-up, handoff-start, finish), `splashExitReason`, and `splashDetail` (what the ring look-up saw: ring present, size, whether the Welcome or overlay existed, the current `data-step`). A diagnostic launch showed `ring=0 welcome=0 overlay=0 step=buddy` at both the first look and the timeout.
+
+Fix (`src/components/ColdStartSplash.tsx`, `introReplacedWelcome` and the check at line 1028): while looking for the Welcome ring, if the first-run intro is in the DOM, take the existing fallback crossfade at once instead of waiting out the 3000 ms. No hold lengths, reveal or animation timings, constants or visuals changed. A late-appearing ring is still waited for, as before (existing test kept). Test added: `tests/cold-start-splash.test.tsx` ("crossfades at once, without the 3 s wait, when the first-run intro has taken the Welcome's place"); it fails without the fix.
+
+Design follow-up (not done here, for Ui Designer or Fin): on a first run the splash now crossfades onto the buddy intro after the veil dissolve. If the ring should glide onto something on the intro screen instead of crossfading, that is a design call.
+
+Measurement: scenario A, fresh install per sample, same harness, interleaved before/after on one `mike-perf-oo12` iPhone 17 (iOS 27.0) in one quiet window. Gate: 1-minute load ≤10 for 5 minutes (passed 13:26:14 CST), load read before and after each launch, samples over 10 dropped (one dropped: after sample 8, load 6.1 to 11.5, readyMs 4848). Before = this branch with marks only (the cause present). After = marks plus the fix. Five accepted each.
+
+| Metric (ms) | Before median / min / max | After median / min / max |
+|---|---|---|
+| readyMs | 669 / 434 / 1230 | 473 / 422 / 562 |
+| splashExitMs | 4200 / 3969 / 4749 | 977 / 908 / 1119 |
+| splashExitMs − readyMs | 3530 / 3489 / 3535 | 486 / 480 / 634 |
+
+The readyMs spread between before and after is run-to-run noise (the fix does not touch readiness); the exit time is what moved, from about 4.2 s to about 1.0 s, and the gap from about 3.5 s to about 0.5 s.
+
+Per sample (1-minute load before / after the launch; marks in ms from navigation start):
+
+| Variant | Sample | Load | readyMs | reveal-start | reveal-end | exit path | splashExitMs |
+|---|---|---|---|---|---|---|---|
+| Before | 1 | 2.92 / 5.10 | 1111 | 1152 | 1392 | target-wait-timeout, crossfade:handoff-fallback | 4600 |
+| Before | 3 | 4.93 / 5.25 | 486 | 528 | 770 | target-wait-timeout, crossfade:handoff-fallback | 4016 |
+| Before | 5 | 5.36 / 5.01 | 434 | 483 | 747 | target-wait-timeout, crossfade:handoff-fallback | 3969 |
+| Before | 7 | 5.41 / 6.07 | 669 | 737 | 979 | target-wait-timeout, crossfade:handoff-fallback | 4200 |
+| Before | 9 | 8.94 / 8.24 | 1230 | 1298 | 1540 | target-wait-timeout, crossfade:handoff-fallback | 4749 |
+| After | 2 | 5.10 / 4.93 | 485 | 675 | 918 | intro-up, crossfade:handoff-fallback | 1119 |
+| After | 4 | 5.25 / 5.36 | 562 | 597 | 839 | intro-up, crossfade:handoff-fallback | 1042 |
+| After | 6 | 5.01 / 5.41 | 473 | 510 | 771 | intro-up, crossfade:handoff-fallback | 977 |
+| After | 10 | 8.24 / 8.38 | 422 | 464 | 706 | intro-up, crossfade:handoff-fallback | 908 |
+| After | 11 | 8.38 / 8.88 | 447 | 480 | 722 | intro-up, crossfade:handoff-fallback | 930 |
+
+After the fix, exit is reveal end plus the 200 ms crossfade, plus the time to the next frame and the fade, as the returning-user splash is (hold + 60 ms after reveal).
+
+Tests: full vitest suite green after the change (268 files, 5691 passed, 5 skipped). One earlier full run had two failures: a comment of mine that mentioned GLP-1 tripped `tests/glp1-privacy.test.tsx` (fixed by rewording), and `tests/onboarding-connect-agent.test.tsx` (clipboard haptic) failed once and passed in isolation and in two later full runs. It was not compared on base.

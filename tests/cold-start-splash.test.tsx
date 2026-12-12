@@ -419,6 +419,24 @@ describe("cold-start splash first-launch hand-off", () => {
     expect(onLanded).toHaveBeenCalledTimes(1);
   });
 
+  it("crossfades at once, without the 3 s wait, when the first-run intro has taken the Welcome's place", () => {
+    welcomeRing.remove();
+    const intro = document.createElement("div");
+    intro.className = "v7 v7-intro";
+    document.body.appendChild(intro);
+    try {
+      const onLanded = vi.fn();
+      render(true, undefined, { handoff: true, onLanded });
+      advance(60);
+      expect(splash()?.getAttribute("data-phase")).toBe("fading");
+      advance(COLD_START_FADE_MS);
+      expect(splash()).toBeNull();
+      expect(onLanded).toHaveBeenCalledTimes(1);
+    } finally {
+      intro.remove();
+    }
+  });
+
   it("finds a Welcome ring that appears a moment late (shell swapped for the app)", () => {
     welcomeRing.remove();
     render(true, undefined, { handoff: true });
