@@ -2,9 +2,9 @@
  * Mike — PostHog product analytics (privacy-first, Capacitor iOS + Web safe).
  *
  * Design rules:
- *  - Zero impact on cold-start bundle size: `posthog-js` is loaded dynamically
- *    in the background once configured, while early onboarding events queue in
- *    memory and flush in order as soon as the SDK finishes initializing.
+ *  - Defers the separate `posthog-js` chunk until after first paint, while
+ *    early events queue in memory (bounded) and flush in order as soon as the
+ *    SDK finishes initializing.
  *  - Uses `persistence: "localStorage"` so distinct IDs survive reliably inside
  *    Capacitor iOS `capacitor://localhost` WebViews where cookies don't work.
  *  - No session replay, no autocapture, no raw emails / food names / medical
@@ -36,58 +36,87 @@ export type OnboardingStepName =
   | "account"
   | "connect_agent";
 
-export type AnalyticsEventName =
-  | "onboarding_started"
-  | "onboarding_step_viewed"
-  | "onboarding_welcome_action"
-  | "onboarding_unit_system_selected"
-  | "onboarding_activity_inspected"
-  | "onboarding_step_completed"
-  | "onboarding_first_meal_logged"
-  | "onboarding_quick_pick_added"
-  | "onboarding_add_method_tapped"
-  | "onboarding_photo_logged"
-  | "get_started_viewed"
-  | "get_started_tapped"
-  | "get_started_dismissed"
-  | "onboarding_account_submitted"
-  | "onboarding_completed"
-  | "onboarding_deferred"
-  | "onboarding_discarded"
-  | "food_photo_captured"
-  | "help_faq_opened"
-  | "food_scale_link_clicked"
-  | "recipe_meal_logged"
-  | "recipe_assistant_asked"
-  | "auth_oauth_started"
-  | "auth_oauth_succeeded"
-  | "auth_oauth_failed"
-  | "auth_oauth_canceled"
-  | "premium_paywall_viewed"
-  | "premium_paywall_cta_tapped"
-  | "premium_paywall_dismissed"
-  | "premium_signin_started"
-  | "premium_claimed"
-  | "premium_banner_tapped"
-  | "superwall_paywall_open"
-  | "superwall_paywall_close"
-  | "superwall_transaction_start"
-  | "superwall_transaction_complete"
-  | "superwall_transaction_abandon"
-  | "superwall_subscription_start"
-  | "superwall_free_trial_start"
-  | "superwall_restore_complete"
-  // Screens, sessions and engagement (see screenTracking.ts).
-  | "$pageview"
-  | "screen_exited"
-  | "app_opened"
-  | "app_backgrounded"
-  | "food_logged"
-  | "mike_message_sent"
-  | "charts_range_changed"
-  | "chart_detail_opened"
-  // The configurable Today page (which section, which action; no values).
-  | "today_layout_changed";
+export const SUPERWALL_EVENT_PARAM_ALLOWLIST: readonly string[] = [
+  "placement", "paywall_name", "paywall_id", "product_id", "experiment_id",
+  "variant_id", "close_reason", "is_free_trial", "restore_status",
+];
+
+// Keep the existing event names and admit only their established product
+// metadata. Health measurements (including numeric weight goals) stay local.
+const SUPER_PROPERTY_KEYS = ["paywall_variant"];
+
+const EVENT_PROPERTIES = {
+  onboarding_started: ["launch_type", "from_you", "initial_action"],
+  onboarding_step_viewed: ["step", "step_index", "unit_system", "from_you", "account_mode"],
+  onboarding_welcome_action: ["action", "from_you", "fast_shell"],
+  onboarding_unit_system_selected: ["unit_system", "step"],
+  onboarding_activity_inspected: ["activity_level", "selected", "surface"],
+  onboarding_step_completed: [
+    "step", "skipped", "has_name", "food_count", "meal_slot", "copied", "opened_steps",
+    "unit_system", "has_height", "has_weight", "did_save_profile", "goal", "calorie_mode",
+    "activity_level", "has_age", "has_gender", "diet", "exclusion_count",
+  ],
+  onboarding_first_meal_logged: ["meal_slot", "food_count"],
+  onboarding_quick_pick_added: [],
+  onboarding_add_method_tapped: ["method", "meal_slot"],
+  onboarding_photo_logged: ["meal_slot"],
+  get_started_viewed: ["done"],
+  get_started_tapped: ["item"],
+  get_started_dismissed: ["done"],
+  onboarding_account_submitted: ["mode", "status"],
+  onboarding_completed: ["had_first_meal", "did_save_profile", "auth_mode", "from_you"],
+  onboarding_deferred: ["step", "had_draft", "from_you"],
+  onboarding_discarded: ["step", "from_you"],
+  food_photo_captured: ["source", "segmentation_method", "has_cutout", "matched_count"],
+  help_faq_opened: ["surface"],
+  food_scale_link_clicked: ["scale_id", "surface"],
+  recipe_meal_logged: ["recipe_id", "meal_slot", "diet", "ingredient_count"],
+  recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count", "diet"],
+  auth_oauth_started: ["provider", "platform"],
+  auth_oauth_succeeded: ["provider", "platform"],
+  auth_oauth_failed: ["provider", "platform", "reason"],
+  auth_oauth_canceled: ["provider", "platform"],
+  premium_paywall_viewed: ["variant", "trigger"],
+  premium_paywall_cta_tapped: ["variant", "trigger"],
+  premium_paywall_dismissed: ["variant", "method"],
+  premium_signin_started: ["variant"],
+  premium_claimed: ["variant", "was_guest"],
+  premium_banner_tapped: ["variant"],
+  superwall_paywall_open: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_paywall_close: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_transaction_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_transaction_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_transaction_abandon: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_subscription_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_free_trial_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  superwall_restore_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "nutrient", "previous_screen"],
+  screen_exited: ["screen", "layout", "nutrient", "seconds", "next_screen"],
+  app_opened: ["cold_start", "open_count", "days_since_first_open", "away_minutes"],
+  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "screens_viewed"],
+  food_logged: ["items", "first_meal", "from_screen", "layout"],
+  mike_message_sent: ["route", "characters_bucket", "layout"],
+  charts_range_changed: ["range"],
+  chart_detail_opened: ["chart"],
+  today_layout_changed: ["section", "action"],
+} satisfies Record<string, readonly string[]>;
+
+export type AnalyticsEventName = keyof typeof EVENT_PROPERTIES;
+
+function allowedProperties(
+  properties: Record<string, unknown>,
+  keys: readonly string[],
+): Record<string, unknown> {
+  const allowed: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (!Object.hasOwn(properties, key)) continue;
+    const value = properties[key];
+    if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      allowed[key] = value;
+    }
+  }
+  return allowed;
+}
 
 export interface AnalyticsRecord {
   event: AnalyticsEventName;
@@ -122,6 +151,42 @@ function readEnv(name: "VITE_POSTHOG_KEY" | "VITE_POSTHOG_HOST"): string {
  *  analytics, so test traffic cannot pollute the real PostHog project. */
 function isAutomatedBrowser(): boolean {
   return typeof navigator !== "undefined" && navigator.webdriver === true;
+}
+
+/** Read the SDK's existing consent marker without loading its code. */
+function isOptedOut(apiKey: string): boolean {
+  if (typeof window === "undefined") return false;
+  const browserNavigator = window.navigator as Navigator & { msDoNotTrack?: string; globalPrivacyControl?: boolean };
+  const browserWindow = window as Window & { doNotTrack?: string };
+  if ([browserNavigator.doNotTrack, browserNavigator.msDoNotTrack, browserWindow.doNotTrack,
+    browserNavigator.globalPrivacyControl].some((value) => value === true || value === "1" || value === "yes" || value === "true")) {
+    return true;
+  }
+
+  const key = `__ph_opt_in_out_${apiKey}`;
+  let consent: string | null = null;
+  try {
+    consent = window.localStorage.getItem(key);
+  } catch {
+    // WKWebView and restricted browser contexts can disable local storage.
+  }
+  if (!consent) {
+    const prefix = `${key}=`;
+    try {
+      const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
+      if (cookie) consent = decodeURIComponent(cookie.slice(prefix.length));
+    } catch {
+      // Cookies can be unavailable too.
+    }
+  }
+  return consent === "0" || consent === "false" || consent === "no";
+}
+
+function canSendAnalytics(config: PostHogConfig): boolean {
+  if (!config.configured || isAutomatedBrowser()) return false;
+  if (!isOptedOut(config.apiKey)) return true;
+  queue.length = 0;
+  return false;
 }
 
 function validHost(raw: string): boolean {
@@ -178,10 +243,19 @@ type PendingOp =
 
 let client: PostHogClientLike | null = null;
 let loading: Promise<void> | null = null;
+let cancelScheduledLoad: (() => void) | undefined;
 let initialized = false;
 let superProperties: Record<string, unknown> = {};
 const queue: PendingOp[] = [];
 const listeners = new Set<(record: AnalyticsRecord) => void>();
+
+/** Maximum pending operations. The oldest drop first. */
+export const MAX_PENDING_ANALYTICS_OPS = 100;
+
+function enqueue(op: PendingOp): void {
+  queue.push(op);
+  if (queue.length > MAX_PENDING_ANALYTICS_OPS) queue.shift();
+}
 
 function flushQueue() {
   if (!client || !initialized) return;
@@ -203,16 +277,97 @@ function flushQueue() {
   }
 }
 
-/** Start PostHog asynchronously if configured via `VITE_POSTHOG_KEY`. Safe to
- *  call multiple times; idempotent and completely silent when unconfigured. */
-export function initAnalytics(): void {
-  if (initialized || loading) return;
-  if (isAutomatedBrowser()) return;
-  const cfg = readPostHogConfig();
-  if (!cfg.configured) return;
+/** Upper bound on waiting for first paint. Armed in every case so a view that
+ *  never emits first-contentful-paint (e.g. a dropped FCP entry in WKWebView)
+ *  still loads PostHog and flushes the queue. */
+const FIRST_PAINT_CEILING_MS = 10_000;
 
+/** Wait for content paint when observable, then give the browser two frames
+ *  and an idle slot. The 5 s timer covers older WKWebViews and hidden pages;
+ *  the 10 s ceiling covers views that never report a paint. */
+function afterFirstPaint(run: () => void): () => void {
+  let done = false;
+  let waitingForPaint = false;
+  let observer: PerformanceObserver | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let ceiling: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    done = true;
+    clearTimeout(deadline);
+    clearTimeout(ceiling);
+    observer?.disconnect();
+    globalThis.document?.removeEventListener("visibilitychange", onVisibilityChange);
+  };
+  const once = () => {
+    if (done) return;
+    stop();
+    run();
+  };
+  ceiling = setTimeout(once, FIRST_PAINT_CEILING_MS);
+  const scheduleFallback = () => {
+    deadline ??= setTimeout(() => {
+      deadline = undefined;
+      if (!waitingForPaint || document.visibilityState === "hidden") once();
+    }, 5000);
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") scheduleFallback();
+  };
+  const scheduleAfterFrames = () => {
+    if (done) return;
+    waitingForPaint = false;
+    scheduleFallback();
+    const idle = () => {
+      if (done) return;
+      if (typeof requestIdleCallback === "function") requestIdleCallback(once, { timeout: 2000 });
+      else setTimeout(once, 1);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(idle));
+    } else {
+      setTimeout(idle, 0);
+    }
+  };
+
+  try {
+    if (typeof document !== "undefined" && typeof PerformanceObserver !== "undefined" &&
+      PerformanceObserver.supportedEntryTypes?.includes("paint")) {
+      observer = new PerformanceObserver((list) => {
+        if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+        observer?.disconnect();
+        scheduleAfterFrames();
+      });
+      observer.observe({ type: "paint", buffered: true });
+      waitingForPaint = true;
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      onVisibilityChange();
+      return stop;
+    }
+  } catch {
+    observer?.disconnect();
+  }
+  scheduleAfterFrames();
+  return stop;
+}
+
+/** Schedule PostHog to load after first paint if configured via
+ *  `VITE_POSTHOG_KEY`. Safe to call multiple times; idempotent and completely
+ *  silent when unconfigured, opted out, or running in browser automation. */
+export function initAnalytics(): void {
+  if (initialized || loading || cancelScheduledLoad) return;
+  const cfg = readPostHogConfig();
+  if (!canSendAnalytics(cfg)) return;
+  cancelScheduledLoad = afterFirstPaint(() => {
+    cancelScheduledLoad = undefined;
+    if (canSendAnalytics(cfg)) loadPostHog(cfg);
+  });
+}
+
+function loadPostHog(cfg: PostHogConfig): void {
+  if (initialized || loading) return;
   loading = import("posthog-js")
     .then((mod) => {
+      if (!canSendAnalytics(cfg)) return;
       const ph = (mod.default ?? mod) as unknown as PostHogClientLike;
       if (!ph || typeof ph.init !== "function") return;
       ph.init(cfg.apiKey, {
@@ -236,6 +391,9 @@ export function initAnalytics(): void {
       flushQueue();
     })
     .catch(() => {
+      // Analytics must never interrupt startup.
+    })
+    .finally(() => {
       loading = null;
     });
 }
@@ -266,29 +424,36 @@ export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
 ): void {
-  const enriched: Record<string, unknown> = {
+  if (!Object.hasOwn(EVENT_PROPERTIES, event)) return;
+  const context = {
     app_name: "mike",
     app_platform: detectPlatform(),
     ...localTimeProperties(),
-    ...superProperties,
-    ...properties,
-  };
-  const record: AnalyticsRecord = {
-    event,
-    properties: enriched,
-    timestamp: Date.now(),
   };
 
-  for (const listener of listeners) {
-    try {
-      listener(record);
-    } catch {
-      // Never break app flow from an analytics listener.
+  if (listeners.size > 0) {
+    const record: AnalyticsRecord = {
+      event,
+      properties: { ...context, ...superProperties, ...properties },
+      timestamp: Date.now(),
+    };
+    for (const listener of listeners) {
+      try {
+        listener(record);
+      } catch {
+        // Never break app flow from an analytics listener.
+      }
     }
   }
 
   const cfg = readPostHogConfig();
-  if (!cfg.configured) return;
+  if (!canSendAnalytics(cfg)) return;
+
+  const enriched = {
+    ...context,
+    ...allowedProperties(superProperties, SUPER_PROPERTY_KEYS),
+    ...allowedProperties(properties, EVENT_PROPERTIES[event]),
+  };
 
   if (client && initialized) {
     try {
@@ -299,8 +464,7 @@ export function trackEvent(
     return;
   }
 
-  queue.push({ kind: "capture", event, properties: enriched });
-  if (queue.length > 100) queue.shift();
+  enqueue({ kind: "capture", event, properties: enriched });
   initAnalytics();
 }
 
@@ -314,37 +478,39 @@ export function trackOnboardingStep(
 export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
   if (!userId) return;
   const cfg = readPostHogConfig();
-  if (!cfg.configured) return;
+  if (!canSendAnalytics(cfg)) return;
 
+  const safeTraits = traits && allowedProperties(traits, ["auth_provider"]);
   if (client && initialized) {
     try {
-      client.identify(userId, traits);
+      client.identify(userId, safeTraits);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  queue.push({ kind: "identify", userId, traits });
+  enqueue({ kind: "identify", userId, traits: safeTraits });
   initAnalytics();
 }
 
 export function registerSuperProperties(properties: Record<string, unknown>): void {
   superProperties = { ...superProperties, ...properties };
+  const safeProperties = allowedProperties(properties, SUPER_PROPERTY_KEYS);
+  if (Object.keys(safeProperties).length === 0) return;
   const cfg = readPostHogConfig();
-  if (!cfg.configured) return;
+  if (!canSendAnalytics(cfg)) return;
 
   if (client && initialized) {
     try {
-      client.register?.(properties);
+      client.register?.(safeProperties);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  queue.push({ kind: "register", properties: { ...properties } });
-  if (queue.length > 100) queue.shift();
+  enqueue({ kind: "register", properties: safeProperties });
   initAnalytics();
 }
 
@@ -354,7 +520,7 @@ export function getSuperPropertiesForTests(): Record<string, unknown> {
 
 export function resetAnalytics(): void {
   const cfg = readPostHogConfig();
-  if (!cfg.configured) return;
+  if (!canSendAnalytics(cfg)) return;
 
   if (client && initialized) {
     try {
@@ -364,7 +530,7 @@ export function resetAnalytics(): void {
     }
     return;
   }
-  queue.push({ kind: "reset" });
+  enqueue({ kind: "reset" });
 }
 
 /** Subscribe to emitted analytics events (primarily for deterministic testing). */
@@ -377,6 +543,8 @@ export function onAnalyticsEvent(listener: (record: AnalyticsRecord) => void): (
 export function resetAnalyticsForTests(): void {
   client = null;
   loading = null;
+  cancelScheduledLoad?.();
+  cancelScheduledLoad = undefined;
   initialized = false;
   superProperties = {};
   queue.length = 0;

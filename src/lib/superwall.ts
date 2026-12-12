@@ -14,7 +14,7 @@
  *    allowlist before they reach PostHog.
  */
 
-import { trackEvent, type AnalyticsEventName } from "./analytics";
+import { SUPERWALL_EVENT_PARAM_ALLOWLIST, trackEvent, type AnalyticsEventName } from "./analytics";
 import { isNativeIOS } from "./nativeAuth";
 import { isUuid } from "./sync/types";
 
@@ -338,18 +338,6 @@ export function subscribeSuperwallSubscriptionStatus(
   }
   return () => cleanup.dispose();
 }
-
-const SUPERWALL_EVENT_PARAM_ALLOWLIST: readonly string[] = [
-  "placement",
-  "paywall_name",
-  "paywall_id",
-  "product_id",
-  "experiment_id",
-  "variant_id",
-  "close_reason",
-  "is_free_trial",
-  "restore_status",
-];
 
 function isSuperwallAnalyticsEventName(name: string): name is SuperwallAnalyticsEventName {
   return (SUPERWALL_ANALYTICS_EVENTS as readonly string[]).includes(name);
