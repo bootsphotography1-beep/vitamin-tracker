@@ -467,9 +467,15 @@ export interface BodyTilesProps {
   /** Not read by the card any more (the week-end weight summary line was removed).
    *  Kept so the existing caller still compiles. */
   weightSeries?: readonly MergedWeightPoint[];
+  /** False hides the Weight tile (Today, owner Dec 12: weight moves to Trends). Default true. */
+  showWeight?: boolean;
+  /** False drops the "Connect Apple Health" prompt; the Sleep tile then shows its quiet
+   *  empty state instead. Default true. */
+  showConnect?: boolean;
 }
 
-/** Sleep and weight tiles on Today. When HealthKit is disconnected and no manual
+/* Weight tile and Connect Apple Health prompt: not rendered on Today (owner, Dec 12); they move to Trends. */
+/** Sleep and weight tiles. When HealthKit is disconnected and no manual
  *  weight is logged yet, offers one quiet Connect Health row; once connected (or
  *  with live data), shows formatted Sleep & Weight values or honest "—" dashes. */
 export function BodyTiles({
@@ -482,10 +488,12 @@ export function BodyTiles({
   onOpenWeightLog,
   onOpenSleep,
   date,
+  showWeight = true,
+  showConnect = true,
 }: BodyTilesProps) {
   const units = unitSystem ?? loadUnitSystem();
 
-  if (!appleHealthConnected && latestWeightKg == null) {
+  if (showConnect && !appleHealthConnected && latestWeightKg == null) {
     return (
       <section className="mike-bento-tiles" aria-label="Sleep and weight" data-testid="body-tiles-disconnected">
         <div className="mike-bento-card mike-bento-tile mike-bento-sleep" data-tile="sleep">
@@ -520,7 +528,7 @@ export function BodyTiles({
   const weightCaption =
     weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
   return (
-    <section className={`mike-today-tiles mike-bento-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label="Sleep and weight">
+    <section className={`mike-today-tiles mike-bento-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label={showWeight ? "Sleep and weight" : "Sleep"}>
       <div
         className="mike-today-tile mike-bento-card mike-bento-tile mike-bento-sleep"
         data-tile="sleep"
@@ -544,7 +552,7 @@ export function BodyTiles({
         {date ? <TodaySleepStages date={date} connected={appleHealthConnected} compact /> : null}
         <span className="mike-tile-caption">{sleepCaption}</span>
       </div>
-      <div className="mike-weight-group mike-bento-card mike-bento-weight">
+      {showWeight ? <div className="mike-weight-group mike-bento-card mike-bento-weight">
         {onOpenWeightLog ? (
           <button
             type="button"
@@ -567,7 +575,7 @@ export function BodyTiles({
             <span className="mike-tile-caption">{weightCaption}</span>
           </div>
         )}
-      </div>
+      </div> : null}
     </section>
   );
 }

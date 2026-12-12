@@ -11,7 +11,6 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
-import { WeightLogScreen } from "./WeightLogScreen";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { PushedPage } from "./ui/PushedPage";
 import { createSleepNightLoader } from "../lib/sleepAnalysis";
@@ -72,20 +71,11 @@ import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
-  BODY_METRICS_EVENT,
-  computeWeightTrend,
-  loadManualWeightLog,
-  mergeWeightSeries,
-  type HealthWeightSample,
-  type ManualWeightEntry,
-} from "../lib/bodyMetrics";
-import {
   ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
   readAppleHealthSleep,
   readAppleHealthSleepHeartRate,
   readAppleHealthSleepStages,
-  readAppleHealthWeightHistory,
   requestAppleHealthAccess,
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
@@ -392,10 +382,7 @@ export function DiaryScreen() {
   }, [titleLabel, titleScrolled]);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
-  const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
-  const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
-  const [weightSheetOpen, setWeightSheetOpen] = useState(false);
   /** The night (wake-up day, local "YYYY-MM-DD") the Sleep page shows; null = closed. */
   const [sleepNight, setSleepNight] = useState<string | null>(null);
   const openSleep = useCallback(() => setSleepNight(date), [date]);
@@ -415,45 +402,19 @@ export function DiaryScreen() {
     };
   }, []);
 
-  const refreshLocalBodyMetrics = useCallback(() => {
-    setManualWeights(loadManualWeightLog());
-  }, []);
-
-  useEffect(() => {
-    refreshLocalBodyMetrics();
-    const onMetricsChange = () => refreshLocalBodyMetrics();
-    window.addEventListener(BODY_METRICS_EVENT, onMetricsChange);
-    return () => window.removeEventListener(BODY_METRICS_EVENT, onMetricsChange);
-  }, [refreshLocalBodyMetrics]);
-
   useEffect(() => {
     if (!healthOn) {
-      setHealthWeights([]);
       setSleepMinutes(null);
       return;
     }
     let active = true;
-    void Promise.all([
-      readAppleHealthWeightHistory(30),
-      readAppleHealthSleep(date),
-    ]).then(([weights, mins]) => {
-      if (!active) return;
-      setHealthWeights(weights);
-      setSleepMinutes(mins);
+    void readAppleHealthSleep(date).then((mins) => {
+      if (active) setSleepMinutes(mins);
     });
     return () => {
       active = false;
     };
   }, [healthOn, date]);
-
-  const mergedWeights = useMemo(
-    () => mergeWeightSeries(healthWeights, manualWeights),
-    [healthWeights, manualWeights],
-  );
-  const weightTrend = useMemo(
-    () => computeWeightTrend(mergedWeights, date),
-    [mergedWeights, date],
-  );
 
   const connectHealth = () => {
     haptic("light");
@@ -563,12 +524,10 @@ export function DiaryScreen() {
                     appleHealthConnected={healthOn}
                     onConnect={connectHealth}
                     sleepMinutes={sleepMinutes}
-                    latestWeightKg={weightTrend?.latestKg ?? null}
-                    weightAvg7dKg={weightTrend?.avg7dKg ?? null}
-                    onOpenWeightLog={() => setWeightSheetOpen(true)}
                     onOpenSleep={openSleep}
                     date={date}
-                    weightSeries={mergedWeights}
+                    showWeight={false}
+                    showConnect={false}
                   />
                 ),
               },
@@ -645,21 +604,10 @@ export function DiaryScreen() {
         </button>
       )}
 
-      {/* Log weight and Sleep are shared PushedPages: they keep the page mounted
+      {/* Sleep is a shared PushedPage: they keep the page mounted
           for the pop, render on <body> (the Today pager uses CSS containment,
           which would otherwise pin a fixed layer to the page), and animate the
           shell's parallax and scrim underneath. */}
-      <PushedPage open={weightSheetOpen} onClose={() => setWeightSheetOpen(false)}>
-        {weightSheetOpen ? (
-          <WeightLogScreen
-            date={date}
-            series={mergedWeights}
-            onClose={() => setWeightSheetOpen(false)}
-            onSaved={refreshLocalBodyMetrics}
-          />
-        ) : null}
-      </PushedPage>
-
       <PushedPage open={sleepNight !== null} onClose={closeSleep}>
         {sleepNight ? (
           <SleepAnalysisPage
