@@ -8,7 +8,7 @@ Baseline source was `4e98e605` on `t3/search-intent-ranking`. Instrumentation wa
 - Minified Vite production assets (`npm run build -- --base=./ --outDir native/web`), copied with Capacitor 8 `cap sync ios`. Native build used Xcode **Release**, the iOS Simulator SDK, and a scratch DerivedData directory. `VITE_MIKE_PERF_MARKS=1` enabled marks for this build.
 - Instrumentation records navigation start to the same two-animation-frame `onReady` callback for both the welcome shell and the returning shell. The entry and bootstrap marks use the same navigation-relative clock. The preload interval covers `preloadCatalogFor` including its dynamic import, evaluation and catalog construction. It also captures the no-catalog path's promise overhead.
 - A scratch-only WKWebView harness captured the `MIKE_PERF` line to a file in the isolated app container. The benchmark used synthetic local state, with analytics and backend credentials absent from the measurement build.
-- Scenario A (fresh install) was used only in the earlier loaded run. The quiet rerun measured B and C only. Because B and C share one bundle ID, each sample reinstalled the app and seeded it in localStorage under `bloom:v1` through the scratch harness, then ran one seed launch before the measured launch. The seed launch was not measured. Measured returning launches had no seed script writing data. B used 50 diary entries referencing 50 synthetic custom food IDs. C used 50 diary entries referencing 50 real expanded SR Legacy IDs, excluding starter foods. No account was signed in.
+- Scenario A (fresh install) was in the loaded run and, with the splash-exit mark, in the quiet fresh-install run below. The quiet B/C rerun did not measure A. Because B and C share one bundle ID, each sample reinstalled the app and seeded it in localStorage under `bloom:v1` through the scratch harness, then ran one seed launch before the measured launch. The seed launch was not measured. Measured returning launches had no seed script writing data. B used 50 diary entries referencing 50 synthetic custom food IDs. C used 50 diary entries referencing 50 real expanded SR Legacy IDs, excluding starter foods. No account was signed in.
 - Each measured run relaunched the app process on the same booted simulator. Returning launches retained WebKit's persistent data and caches. The earlier results in this file (the loaded run and the provisional A samples) were **not** gated on load: they were taken while the 1-minute load was between roughly 8 and 600, and only the two scenario-A samples happened to fall at 8.8–10.0. The quiet rerun below was gated: it started only after the 1-minute load had been 10 or below for 5 minutes, checked `uptime` before and after every measured launch, and dropped any sample where either reading exceeded 10.
 
 ## Decision threshold
@@ -85,3 +85,35 @@ The C−B readyMs delta per round was +97, +44, +6, +34, +39 (median +39). Every
 Two points for interpretation. First, readyMs medians are within 40 ms of each other, and every sample is under the 600 ms benchmark threshold (max 510 ms). Second, the catalog cost is a steady 30–50 ms here, which is a small but consistent part of the C−B gap. Five rounds are enough to show that sign and rough size, not a precise effect size.
 
 Raw samples: `quiet_samples.jsonl` and `driver.log` in the scratch harness directory. Those files are not committed.
+
+## Fresh install (A) and splash exit, quiet host
+
+Build: this worktree with `VITE_MIKE_PERF_MARKS=1` plus a dev-only splash-exit mark (`markSplashExit()` in `src/lib/startupMarks.ts`, called from both splash `onDone` handlers in `src/main.tsx`). The mark records `performance.now()` on the navigation clock, which is the same clock as `readyMs`. Under the perf flag it is re-emitted as a `MIKE_PERF` line carrying `splashExitMs`. The harness keeps the last `MIKE_PERF` line, so each sample is one result.
+
+Method: `fresh_driver.py` on a new `mike-perf` iPhone 17 (iOS 27.0), one reinstall per sample with no seed, then one measured launch. Gate: 1-minute load ≤10 for 5 consecutive minutes, then load read before and after each launch, with any sample over 10 dropped. The 1-minute load was 2.4–9.0 across all samples. Five accepted samples, none dropped. The simulator was shut down and deleted afterwards.
+
+| Sample | entryMs | bootstrapMs | readyMs | splashExitMs | splashExitMs − readyMs | Load before / after |
+|---|---|---|---|---|---|---|
+| 1 | 216 | 417 | 707 | 4237 | 3530 | 2.42 / 4.82 |
+| 2 | 46 | 232 | 461 | 3997 | 3536 | 4.82 / 8.08 |
+| 3 | 33 | 178 | 471 | 4012 | 3541 | 8.08 / 8.95 |
+| 4 | 34 | 177 | 386 | 3916 | 3530 | 8.95 / 7.88 |
+| 5 | 32 | 180 | 433 | 3937 | 3504 | 7.88 / 7.28 |
+
+Stats over the five accepted samples (median / min / max, ms):
+
+| Metric | Median | Min | Max |
+|---|---|---|---|
+| entryMs | 34 | 32 | 216 |
+| bootstrapMs | 180 | 177 | 417 |
+| readyMs | 461 | 386 | 707 |
+| splashExitMs | 3997 | 3916 | 4237 |
+| splashExitMs − readyMs | 3530 | 3504 | 3541 |
+
+Splash exit: the splash exits about 3.5 s after `readyMs`, and about 4.0 s after navigation start. Across samples, `readyMs` moved by 321 ms and `splashExitMs` moved by 321 ms, so the gap is nearly constant (±20 ms).
+
+Held by readiness or by a timer? The fresh-install splash is mounted with `ready` as a literal `true` (`src/main.tsx`, `FreshLaunchShell`), so the `ready` prop cannot hold it. The exit is also not a fixed time from navigation start, because it moves with `readyMs`. What the code does on the fresh path, as read: the splash waits for a minimum of 240 ms after reveal, then for `svg[data-wnr-ring]` to exist, then glides for 350 ms and waits 120 ms, or falls back to a 200 ms crossfade after a 3000 ms wait for the target (`src/components/ColdStartSplash.tsx`, `HANDOFF_*` constants). Those constants add up to about 0.7 s after reveal, or about 3.4 s on the 3000 ms fallback path. None of that explains a dependence on `readyMs`. The data says: the exit is a fixed ~3.5 s after readiness, with the same spread as readiness. The mechanism is not identified. The reveal time (`mike:launch-reveal`) is not marked, and the handoff exit reason is not logged, so the next step is to mark those two, not to conclude further from this run.
+
+Breakdown context: `/Users/fin/.t3/audits/mike-startup-breakdown.md` (OO-8, read-only, static) described the returning splash as bound by its hold timer (hold end = nominal hold + 60 ms after reveal, not by readiness), and noted that the fresh-install path had no clean quiet measurement. This run supplies that measurement. Its exit is 3.5 s after `readyMs`, which does not fit a short handoff timer after reveal, so the audit's fresh-install reasoning needs a reveal mark to check.
+
+Raw samples: `fresh_samples.jsonl` and `fresh-driver.log` in the scratch harness directory. Those files are not committed.

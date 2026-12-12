@@ -37,7 +37,7 @@ import {
   shouldShowColdStartSplash,
 } from "./components/ColdStartSplash";
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
-import { markBootstrapResolved, markStartupEntry, markStartupReady, reportFreshStartupReady } from "./lib/startupMarks";
+import { markBootstrapResolved, markSplashExit, markStartupEntry, markStartupReady, reportFreshStartupReady } from "./lib/startupMarks";
 
 markStartupEntry();
 applyStoredMikeTheme();
@@ -131,7 +131,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
   }, []);
 
   const splash = splashUp ? (
-    <ColdStartSplash ready handoff onLanded={releaseSplash} onDone={() => setSplashUp(false)} />
+    <ColdStartSplash ready handoff onLanded={releaseSplash} onDone={() => { markSplashExit(); setSplashUp(false); }} />
   ) : null;
 
   if (AppMod) {
@@ -228,7 +228,7 @@ function ColdStartRoot() {
         markStartupReady();
         setAppReady(true);
       }} /> : null}
-      {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => setSplashDone(true)} />}
+      {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => { markSplashExit(); setSplashDone(true); }} />}
     </>
   );
 }

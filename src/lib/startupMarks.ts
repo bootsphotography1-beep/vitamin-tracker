@@ -5,6 +5,8 @@ interface StartupSample {
   catalogPreloadMs: number;
   uniqueSavedFoodIds: number;
   usdaSavedFoodIds: number;
+  /** ms from navigation start to the splash being dismissed (null until it is). Perf builds only. */
+  splashExitMs?: number | null;
 }
 
 declare global {
@@ -31,6 +33,7 @@ let bootstrapMs = 0;
 let catalogPreloadMs = 0;
 let uniqueSavedFoodIds = 0;
 let usdaSavedFoodIds = 0;
+let splashExitMs: number | null = null;
 
 export function markStartupEntry() {
   if (recording) entryMs = performance.mark("mike:startup:entry").startTime;
@@ -63,7 +66,20 @@ export function markStartupReady() {
     start: 0,
     end: "mike:startup:ready",
   }).duration;
-  const sample = { entryMs, bootstrapMs, readyMs, catalogPreloadMs, uniqueSavedFoodIds, usdaSavedFoodIds };
+  const sample = { entryMs, bootstrapMs, readyMs, catalogPreloadMs, uniqueSavedFoodIds, usdaSavedFoodIds, splashExitMs };
   window.__mikePerf = sample;
   console.info("MIKE_PERF " + JSON.stringify(sample));
+}
+
+/**
+ * The splash has been dismissed. Recorded on the navigation clock, the same clock as readyMs. If the sample is already
+ * out, it is re-emitted with splashExitMs so the last MIKE_PERF line carries both.
+ */
+export function markSplashExit() {
+  if (!recording || splashExitMs !== null) return;
+  splashExitMs = performance.mark("mike:startup:splash-exit").startTime;
+  if (window.__mikePerf) {
+    window.__mikePerf = { ...window.__mikePerf, splashExitMs };
+    console.info("MIKE_PERF " + JSON.stringify(window.__mikePerf));
+  }
 }
