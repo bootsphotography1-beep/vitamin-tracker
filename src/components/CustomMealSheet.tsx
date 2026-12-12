@@ -243,7 +243,7 @@ export function CustomMealSheet({
       return;
     }
     haptic("light");
-    const label = quickName.trim() || `Quick ${labelMeal(meal).toLowerCase()}`;
+    const label = quickName.trim() || `Custom ${labelMeal(meal).toLowerCase()}`;
     const perServing: CustomFood["perServing"] = {
       energy: parsedCal,
       protein: parsedP,
@@ -330,12 +330,12 @@ export function CustomMealSheet({
           ) : null}
           <h2 className="mike-sheet-title">
             {editingQuick
-              ? "Edit quick macros"
+              ? "Edit custom meal"
               : step === "choose"
                 ? `Add custom meal to ${mealLabel}`
                 : step === "ingredients"
                   ? "Build meal from ingredients"
-                  : `Quick ${mealLabel.toLowerCase()}`}
+                  : "Custom meal"}
           </h2>
           <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
             <Icon name="close" size={20} />
@@ -369,7 +369,7 @@ export function CustomMealSheet({
               </span>
               <span className="mike-choice-copy">
                 <strong>Just enter protein, carbs &amp; fat</strong>
-                <span>Quick log when you already know the numbers.</span>
+                <span>Enter the numbers when you already know them.</span>
               </span>
             </button>
           </div>
@@ -544,7 +544,7 @@ export function CustomMealSheet({
             <div className="mike-add-sheet-scroll mike-custom-scroll">
               <InputField
                 label="Meal name (optional)"
-                placeholder={`Quick ${mealLabel.toLowerCase()}`}
+                placeholder={`Custom ${mealLabel.toLowerCase()}`}
                 data-testid="quick-macro-name"
                 value={quickName}
                 onChange={(e) => setQuickName(e.target.value)}

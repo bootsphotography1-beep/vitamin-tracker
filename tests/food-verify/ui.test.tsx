@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../../src/state/AppStateContext";
 import { CustomFoodScreen } from "../../src/components/CustomFoodScreen";
+import { CustomMealSheet } from "../../src/components/CustomMealSheet";
 import { CustomFoodVerificationBlock } from "../../src/components/CustomFoodVerificationBlock";
 import { PrivacyPanel } from "../../src/components/PrivacyPanel";
 import { VerificationChip, VerificationExplainerSheet } from "../../src/components/VerificationChip";
@@ -50,6 +51,15 @@ function click(el: Element | null) {
   expect(el).not.toBeNull();
   act(() => {
     el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function changeInput(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
 
@@ -315,6 +325,53 @@ describe("Privacy page", () => {
     const providers = readVerificationProvidersCopy("usda");
     expect(privacyLines(providers)[1]).toBe("Mike compares the food with USDA FoodData Central.");
     expect(privacyLines(providers)).toHaveLength(5);
+  });
+});
+
+describe("custom meal sheet copy", () => {
+  const today = "2026-12-11";
+
+  it("the quick-macro step is titled Custom meal and defaults the name to Custom <meal>", () => {
+    const host = mount(
+      createElement(
+        Providers,
+        null,
+        createElement(CustomMealSheet, { open: true, meal: "snacks", date: today, initialStep: "quick", onClose: () => {} }),
+      ),
+    );
+    expect(host.querySelector(".mike-sheet-title")?.textContent).toBe("Custom meal");
+    expect(host.querySelector('[data-testid="quick-macro-name"]')?.getAttribute("placeholder")).toBe("Custom snacks");
+    expect(host.textContent).not.toMatch(/Quick (log|macros|meal|snacks)|Edit quick/);
+  });
+
+  it("the choice card reads Enter the numbers, not Quick log", () => {
+    const host = mount(
+      createElement(
+        Providers,
+        null,
+        createElement(CustomMealSheet, { open: true, meal: "dinner", date: today, onClose: () => {} }),
+      ),
+    );
+    const card = host.querySelector('[data-testid="custom-meal-choose-quick"]');
+    expect(card?.textContent).toContain("Enter the numbers when you already know them.");
+    expect(host.textContent).not.toMatch(/Quick log/);
+  });
+
+  it("the default name of a new custom meal is Custom <meal>, saved as a quick-macro entry", () => {
+    const host = mount(
+      createElement(
+        Providers,
+        null,
+        createElement(CustomMealSheet, { open: true, meal: "dinner", date: today, initialStep: "quick", onClose: () => {} }),
+      ),
+    );
+    const protein = host.querySelector<HTMLInputElement>('[data-testid="quick-macro-protein"]')!;
+    changeInput(protein, "30");
+    click(host.querySelector('[data-testid="quick-macro-submit"]'));
+    const saved = loadState().state;
+    const entry = saved.diary.find((e) => e.meal === "dinner");
+    expect(entry?.name).toBe("Custom dinner");
+    expect(saved.customFoods.find((f) => f.id === entry?.foodId)?.quickMacro).toBe(true);
   });
 });
 
