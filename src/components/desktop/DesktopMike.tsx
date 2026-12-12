@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { trackEvent } from "../../lib/analytics";
 import { NUTRIENT_MAP } from "../../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../../lib/appleIntelligence";
@@ -140,17 +141,14 @@ function useTodayRecommendations() {
 function GapCard({
   addition,
   total,
-  open,
-  onToggle,
   onPrefill,
 }: {
   addition: FoodAddition;
   total: NutrientTotal | undefined;
-  open: boolean;
-  onToggle: () => void;
   onPrefill: (addition: FoodAddition) => void;
 }) {
   const id = addition.focusNutrient;
+  const [open, setOpen] = useDisclosureState<boolean>(`desktop-food-suggestion-why:${id}`, false);
   const nutrient = NUTRIENT_MAP[id];
   const pct = total ? percentOfDailyValue(total) : null;
   const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
@@ -188,7 +186,7 @@ function GapCard({
         className="dmk-why-toggle"
         aria-expanded={open}
         aria-controls={whyId}
-        onClick={onToggle}
+        onClick={() => setOpen(!open)}
       >
         <span>Why this?</span>
         <Icon name="chevronDown" size={16} className={open ? "dmk-chevron is-open" : "dmk-chevron"} />
@@ -211,17 +209,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
   const { dispatch } = useAppState();
   const reminders = useRemindersOptional();
   const { entries, recs, totals } = useTodayRecommendations();
-  const [openWhy, setOpenWhy] = useState<ReadonlySet<string>>(() => new Set());
-
-  const toggleWhy = (id: string) => {
-    setOpenWhy((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   const prefill = useCallback((addition: FoodAddition) => {
     const target: PortionTarget = { foodId: addition.food.id, meal: mealForNow(), presetGrams: addition.grams };
     if (onPrefillAdd) onPrefillAdd(target);
@@ -259,8 +246,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
                 key={addition.focusNutrient}
                 addition={addition}
                 total={totals[addition.focusNutrient]}
-                open={openWhy.has(addition.focusNutrient)}
-                onToggle={() => toggleWhy(addition.focusNutrient)}
                 onPrefill={prefill}
               />
             ))}

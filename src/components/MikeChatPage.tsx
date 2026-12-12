@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
@@ -343,6 +344,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   pending: boolean;
   error: string | null;
 }) {
+  const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("recipe-detail-steps", false);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -417,7 +419,9 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
               Open recipe on {recipe.source.name} <Icon name="external" size={16} />
             </a>
           ) : recipe.steps.length > 0 ? (
-            <details><summary>How to make it</summary>
+            <details open={stepsOpen} onToggle={(event) => {
+              if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
+            }}><summary>How to make it</summary>
               <ol>{recipe.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
             </details>
           ) : null}

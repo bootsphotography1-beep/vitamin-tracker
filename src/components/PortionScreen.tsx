@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
 import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
 import { GramsAmountInput } from "./GramsAmountInput";
@@ -271,8 +272,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [microsOpen, setMicrosOpen] = useState(true);
-  const [showAllMicros, setShowAllMicros] = useState(false);
+  const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>("portion-micros", true);
+  const [showAllMicros, setShowAllMicros] = useDisclosureState<boolean>("portion-micros-all", false);
   const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   /* The calorie block is the hero. Once it scrolls out of view, a solid
@@ -968,7 +969,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           type="button"
           className="food-micros-head"
           aria-expanded={microsOpen}
-          onClick={() => setMicrosOpen((v) => !v)}
+          onClick={() => setMicrosOpen(!microsOpen)}
         >
           <span className="food-micros-title">Micronutrients</span>
           <span className="food-micros-meta">{listedNutrientCount} of {NUTRIENTS.length} found</span>
@@ -987,7 +988,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                   className="text-link portion-micros-toggle"
                   aria-expanded={showAllMicros}
                   data-testid="portion-micros-toggle"
-                  onClick={() => setShowAllMicros((v) => !v)}
+                  onClick={() => setShowAllMicros(!showAllMicros)}
                 >
                   {showAllMicros
                     ? "Show fewer micronutrients"

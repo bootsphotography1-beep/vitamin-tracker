@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import type { DietPattern, ExclusionTag, Food } from "../data/foodTypes";
@@ -111,7 +112,7 @@ export function FoodPhotoEstimator({
   const [visionResult, setVisionResult] = useState<NativeFoodVisionAnalyzedResult | null>(null);
   const [visionMatches, setVisionMatches] = useState<VisionMatchCandidate[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [refineOpen, setRefineOpen] = useState(false);
+  const [refineOpen, setRefineOpen] = useDisclosureState<boolean>("food-photo-preparation", false);
   const [onlineFoods, setOnlineFoods] = useState<Food[]>([]);
 
   // Null outside a PremiumProvider (standalone tests): the free fallback below
@@ -191,7 +192,6 @@ export function FoodPhotoEstimator({
       setVisionResult(null);
       setVisionMatches([]);
       setPickerOpen(false);
-      setRefineOpen(false);
     }
     return () => { active.current = false; };
   }, [open]);
@@ -662,7 +662,7 @@ export function FoodPhotoEstimator({
               className="calai-refine-toggle"
               style={{ minHeight: 44 }}
               aria-expanded={refineOpen}
-              onClick={() => setRefineOpen((prev) => !prev)}
+              onClick={() => setRefineOpen(!refineOpen)}
             >
               <span>{refineOpen ? "Hide portion details" : "Change preparation"}</span>
               <Icon name={refineOpen ? "chevronUp" : "chevronDown"} size={16} />

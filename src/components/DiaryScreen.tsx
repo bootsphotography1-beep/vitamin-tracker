@@ -3,6 +3,7 @@ import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
 import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
@@ -791,32 +792,27 @@ export function MealGroup({
   const isOrigin = preview?.entry.meal === meal;
   const isTarget = preview?.target === meal;
   const isCandidate = Boolean(preview && !isOrigin);
-  const arrivingHere = drag?.arriving?.meal === meal && entries.some((entry) => entry.id === drag.arriving?.id);
+  const arrival = drag?.arriving;
+  const arrivingHere = arrival?.meal === meal && entries.some((entry) => entry.id === arrival.id) ? arrival : null;
   const restoredRows = useContext(RestoredRowsContext);
-  // An explicit restore is putting a row back in this meal right now.
-  const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
-  const [collapsed, setCollapsed] = useState(isEmpty);
+  const restoringHere = restoredRows.some((id) => entries.some((entry) => entry.id === id)) ? restoredRows : null;
+  const [folded, setFolded] = useDisclosureState<boolean>(`diary-meal:${meal}`, false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
   const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
-  // Adjusted while rendering, not in an effect, so the group is open on the
-  // very render that mounts the first row (an effect would paint one clipped
-  // frame and then start a second, stacked animation).
-  const [prevEmpty, setPrevEmpty] = useState(isEmpty);
-  if (prevEmpty !== isEmpty) {
-    setPrevEmpty(isEmpty);
-    setCollapsed(isEmpty);
+
+  // Reveal an explicitly moved or restored row on this date without changing the saved fold.
+  const [reveal, setReveal] = useState<{
+    date: string | null;
+    arrival: typeof arrivingHere;
+    restored: typeof restoringHere;
+  }>({ date: null, arrival: null, restored: null });
+  if ((arrivingHere && reveal.arrival !== arrivingHere) || (restoringHere && reveal.restored !== restoringHere)) {
+    setReveal({ date: activeDate, arrival: arrivingHere, restored: restoringHere });
   }
-  if (collapsed && arrivingHere) setCollapsed(false);
+  const collapsed = isEmpty || (folded && reveal.date !== activeDate);
   const listCollapsed = collapsed && !isTarget;
-  // An explicit restore also reveals a meal the person had folded away, once
-  // per restore.
-  const revealedRestore = useRef<readonly string[] | null>(null);
-  useEffect(() => {
-    if (restoringHere) revealedRestore.current = restoredRows;
-  }, [restoringHere, restoredRows]);
-  if (collapsed && restoringHere && revealedRestore.current !== restoredRows) setCollapsed(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -890,7 +886,10 @@ export function MealGroup({
             if (isEmpty) {
               haptic("light");
               dispatch({ type: "openSearch", meal });
-            } else setCollapsed((v) => !v);
+            } else {
+              setFolded(!listCollapsed);
+              setReveal({ ...reveal, date: null });
+            }
           }}
         >
           <span className="mike-meal-name">
