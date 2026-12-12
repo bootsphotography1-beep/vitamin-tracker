@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 
-export type TodaySectionId = "week" | "score" | "body" | "glucose" | "meals" | "summary";
+export type TodaySectionId = "week" | "score" | "glucose" | "meals" | "summary";
 
 export interface TodaySectionDef {
   readonly id: TodaySectionId;
@@ -26,7 +26,6 @@ export const TODAY_SECTIONS: readonly TodaySectionDef[] = [
   { id: "score", label: "Summary", detail: "Micronutrient score, calories, protein, carbs and fat", defaultOn: true },
   // Food logging comes first (owner 2026-12-10): Meals sit right under the summary, then the rest.
   { id: "meals", label: "Meals", detail: "Your meals, in your order", defaultOn: true, required: true },
-  { id: "body", label: "Sleep & weight", detail: "Last night and your latest weigh-in", defaultOn: true },
   { id: "glucose", label: "Glucose", detail: "Today's readings from Apple Health", defaultOn: false },
   { id: "summary", label: "Day summary", detail: "How complete today's log is", defaultOn: true },
 ];

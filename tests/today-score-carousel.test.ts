@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (p: string) => readFileSync(resolve(__dirname, "..", p), "utf8");
 
-describe("Today bento: score card left, Sleep and Weight stacked right (owner 2026-12-05)", () => {
+describe("Today bento: the score card, full width (Sleep and weight came off Today, owner Dec 12)", () => {
   it("replaces the swipe carousel and its dots; Mike's tip no longer renders on Today", () => {
     const preview = read("src/components/DiaryNutrientPreview.tsx");
     // The phone hero is the bento, with no carousel, page dots or Mike card.
@@ -12,11 +12,12 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
     expect(preview).not.toContain("mike-hero-dots");
     expect(preview).not.toContain("score-carousel");
     expect(preview).not.toContain("aria-roledescription=\"carousel\"");
-    // A "mike" page handed in by the screen is dropped; only Sleep & Weight reach the right column.
+    // A "mike" page handed in by the screen is dropped.
     expect(preview).toMatch(/pages\.filter\(\(page\) => page\.id !== "mike"\)/);
-    // Sleep & Weight are still the one BodyTiles, handed in once.
+    // Today no longer renders BodyTiles (kept in the code for Trends).
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary.split("<BodyTiles").length - 1).toBe(1);
+    expect(diary).not.toContain("<BodyTiles");
+    expect(preview).toContain("export function BodyTiles");
   });
 
   it("keeps the ring's tap-to-expand and the swipe guard on the score card", () => {

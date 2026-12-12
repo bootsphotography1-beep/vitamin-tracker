@@ -11,14 +11,12 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
-import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { PushedPage } from "./ui/PushedPage";
-import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { DiaryNutrientPreview, BodyTiles } from "./DiaryNutrientPreview";
+import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import {
@@ -71,11 +69,7 @@ import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
-  ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
-  readAppleHealthSleep,
-  readAppleHealthSleepHeartRate,
-  readAppleHealthSleepStages,
   requestAppleHealthAccess,
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
@@ -382,40 +376,6 @@ export function DiaryScreen() {
   }, [titleLabel, titleScrolled]);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
-  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
-  /** The night (wake-up day, local "YYYY-MM-DD") the Sleep page shows; null = closed. */
-  const [sleepNight, setSleepNight] = useState<string | null>(null);
-  const openSleep = useCallback(() => setSleepNight(date), [date]);
-  const closeSleep = useCallback(() => setSleepNight(null), []);
-  // Existing connections predate the heart-rate permission: the first read of a
-  // night waits for the one-time re-ask (a shared, flag-guarded promise), so the
-  // sheet cannot race the reads or reopen on a quick close and reopen.
-  const loadSleepNight = useMemo(() => {
-    const load = createSleepNightLoader({
-      connected: isAppleHealthEnabled,
-      readStages: readAppleHealthSleepStages,
-      readHeartRate: readAppleHealthSleepHeartRate,
-    });
-    return async (night: string) => {
-      await ensureSleepHeartRateAccess();
-      return load(night);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!healthOn) {
-      setSleepMinutes(null);
-      return;
-    }
-    let active = true;
-    void readAppleHealthSleep(date).then((mins) => {
-      if (active) setSleepMinutes(mins);
-    });
-    return () => {
-      active = false;
-    };
-  }, [healthOn, date]);
-
   const connectHealth = () => {
     haptic("light");
     requestAppleHealthAccess()
@@ -493,9 +453,9 @@ export function DiaryScreen() {
             {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
           </TodayLead>
         ),
-        hero: (withScore: boolean, withBody: boolean) => (
+        hero: () => (
           <DiaryNutrientPreview
-            key={withScore ? "hero" : "body"}
+            key="hero"
             score={score}
             deltaText={deltaText}
             calories={calories}
@@ -512,26 +472,8 @@ export function DiaryScreen() {
               clearTabScroll("nutrients");
               dispatch({ type: "openNutrient", nutrientId, fromMap: true });
             }}
-            showScore={withScore}
             showCalories
             showBanner={false}
-            pages={withBody ? [
-              {
-                id: "body",
-                label: "Sleep and weight",
-                node: (
-                  <BodyTiles
-                    appleHealthConnected={healthOn}
-                    onConnect={connectHealth}
-                    sleepMinutes={sleepMinutes}
-                    onOpenSleep={openSleep}
-                    date={date}
-                    showWeight={false}
-                    showConnect={false}
-                  />
-                ),
-              },
-            ] : []}
           />
         ),
         glucose: () => (
@@ -588,8 +530,7 @@ export function DiaryScreen() {
           onDone={stopEditing}
           render={(id) => {
             switch (id) {
-              case "score": return renderers.hero(true, false);
-              case "body": return renderers.hero(false, true);
+              case "score": return renderers.hero();
               default: return renderers[id]();
             }
           }}
@@ -603,23 +544,6 @@ export function DiaryScreen() {
           Edit Today
         </button>
       )}
-
-      {/* Sleep is a shared PushedPage: they keep the page mounted
-          for the pop, render on <body> (the Today pager uses CSS containment,
-          which would otherwise pin a fixed layer to the page), and animate the
-          shell's parallax and scrim underneath. */}
-      <PushedPage open={sleepNight !== null} onClose={closeSleep}>
-        {sleepNight ? (
-          <SleepAnalysisPage
-            date={sleepNight}
-            onBack={closeSleep}
-            onChangeNight={setSleepNight}
-            onConnectHealth={connectHealth}
-            loadNight={loadSleepNight}
-            reloadKey={healthOn ? "connected" : "disconnected"}
-          />
-        ) : null}
-      </PushedPage>
 
       <PushedPage open={glucoseOpen} onClose={() => setGlucoseOpen(false)}>
         {glucoseOpen ? (
@@ -1199,15 +1123,13 @@ interface TodaySectionRenderers {
   week: () => React.ReactNode;
   /** Resume cards and the premium banner: they sit just above the first card. */
   lead: () => React.ReactNode;
-  hero: (withScore: boolean, withBody: boolean) => React.ReactNode;
+  hero: () => React.ReactNode;
   glucose: () => React.ReactNode;
   meals: () => React.ReactNode;
   summary: () => React.ReactNode;
 }
 
-/** Today's sections in the person's order. The score and Sleep & weight share
- *  one bento row when they are next to each other; apart, each fills its own
- *  row. The resume cards and banner sit above the first section after the
+/** Today's sections in the person's order. The resume cards and banner sit above the first section after the
  *  week strip. */
 export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySectionRenderers): React.ReactNode[] {
   const out: React.ReactNode[] = [];
@@ -1218,16 +1140,9 @@ export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySect
       out.push(r.lead());
       leadDone = true;
     }
-    const next = ids[i + 1];
-    if ((id === "score" && next === "body") || (id === "body" && next === "score")) {
-      out.push(r.hero(true, true));
-      i += 1;
-      continue;
-    }
     switch (id) {
       case "week": out.push(r.week()); break;
-      case "score": out.push(r.hero(true, false)); break;
-      case "body": out.push(r.hero(false, true)); break;
+      case "score": out.push(r.hero()); break;
       case "glucose": out.push(r.glucose()); break;
       case "meals": out.push(r.meals()); break;
       case "summary": out.push(r.summary()); break;
