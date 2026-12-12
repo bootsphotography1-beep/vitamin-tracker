@@ -461,3 +461,19 @@
   outline-offset: -2px;
   border-radius: 12px;
 }
+
+/* ---- Trends: the Connect Apple Health card at the end of the page ---- */
+
+.phone-shell .chart-bento-card.chart-bento-connect {
+  flex-direction: row;
+  align-items: center;
+  min-height: 56px;
+  padding: 14px 16px;
+}
+
+.phone-shell .chart-bento-connect-text {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mike-ink);
+}

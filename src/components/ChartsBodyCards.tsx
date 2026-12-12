@@ -202,3 +202,19 @@ export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: bo
     </button>
   );
 }
+
+/** The last card on Trends while Apple Health is not connected: one quiet,
+ *  full-width row. It runs the same Health permission request Today used. */
+export function ConnectHealthCard({ onConnect }: { onConnect: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chart-bento-card chart-bento-card--wide chart-bento-connect"
+      data-testid="charts-connect-health"
+      onClick={onConnect}
+    >
+      <span className="chart-bento-connect-text">Connect Apple Health</span>
+      <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+    </button>
+  );
+}

@@ -31,7 +31,7 @@ import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { MacrosRingCard, MicrosRingCard } from "./ChartsRingCards";
-import { SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
+import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
 import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
 
@@ -215,6 +215,7 @@ export function NutrientsScreen() {
             />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
             <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
+            {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} />}
           </>
         )}
         onNavigateNutrients={() => setOpenPage("micros")}
