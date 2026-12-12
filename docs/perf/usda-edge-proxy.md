@@ -126,9 +126,11 @@ Response shapes (the function's own contract, for checking the smoke output):
 
 Status 503 is never cached, and neither is a 429. The next scan of the same code asks USDA again.
 
-## Food-name search: the `usda-search` function (pending, needs Fin's OK)
+## Food-name search: the `usda-search` function (deployed 2026-12-12)
 
-Status: written, tested and committed locally. **Not deployed.** Deploying it is a remote step that Fin has not approved yet, so do not run it without his OK. Until it is deployed, the app's USDA name search fails quietly (the call gets a 404) and food search shows Open Food Facts results only, which is the behaviour of the previous release.
+Status: **deployed** on 2026-12-12 with Fin's OK (`usda-search` ACTIVE, version 1, `verify_jwt` false). No migration and no new secret were involved; it reuses `USDA_FDC_API_KEY`. `usda-barcode` was not redeployed for this: `usda-search` only imports `../usda-barcode/logic.ts` (unchanged) and `../_shared/edge.ts`, and the function bundles its own copy.
+
+Smoke test on the hosted function: "cheerios" 1436 ms cold and 81 ms repeat, "greek yogurt" 1057 ms cold and 79 ms repeat, a nonsense query 271 ms with an empty list, a request with no `apikey` gets 401, and OPTIONS gets 204. The repeat calls are the 10-minute in-memory cache.
 
 Why a sibling function and not a `mode` on `usda-barcode`: `usda-barcode` is already deployed and approved, so a separate function leaves it untouched. It needs no database and no service role key (a name search stores nothing), so it holds less power than the barcode function. It can be deployed, rolled back and rate-limited on its own. Shared code lives in `supabase/functions/_shared/edge.ts`.
 
@@ -136,7 +138,7 @@ What it does: `POST { "query": "beef bacon" }` (2 to 100 characters) calls USDA 
 
 Privacy: no user id is sent or read. The search text is not logged and not saved in any table. The only copy is a 10-minute in-memory cache inside the function instance, for clean answers only, which is lost when the instance restarts. No new migration is needed.
 
-Deploy (pending, needs Fin's OK):
+Deploy (done; use it again to redeploy):
 
 ```
 supabase functions deploy usda-search --project-ref lunogrxfxqgvblyarchc
@@ -192,7 +194,7 @@ There is no simple switch back to the old app behaviour. The old app called USDA
 
 ## Known limits
 
-- The app's USDA name search goes through the separate `usda-search` function (see the pending section above). Until that function is deployed, name search shows Open Food Facts results only.
+- The app's USDA name search goes through the separate `usda-search` function (see its section above). If that function is deleted or down, name search shows Open Food Facts results only.
 - The rate limit is in memory and per isolate. Each isolate counts on its own, so the limit only blunts a burst from one address. The cache is the real protection for the quota.
 - `DEMO_KEY` is not used anywhere in the app or the function.
 
