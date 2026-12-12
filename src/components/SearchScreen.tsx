@@ -1,4 +1,4 @@
-import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
@@ -14,6 +14,7 @@ import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
+import { SearchFilterMenu } from "./SearchFilterMenu";
 import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
@@ -95,7 +96,6 @@ function useKeyboardOpen(): boolean {
 /** Add-food search over the offline catalogue and My foods. */
 export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
   const { state, dispatch } = useAppState();
-  const filterName = useId();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine" | "meals">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
@@ -500,32 +500,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
       {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a custom food</button> : null}
 
-      {!draft && !desktop ? (
-        <div className="chip-row search-secondary" role="radiogroup" aria-label="Food catalogue">
-          {([
-            { value: "all", label: "All foods" },
-            { value: "my", label: "My foods" },
-            { value: "meals", label: "Custom meals" },
-          ] as const).map(({ value, label }) => (
-            <label key={value} className={`chip search-filter${tab === value ? " chip-selected" : ""}`}>
-              <input
-                type="radio"
-                name={filterName}
-                value={value}
-                checked={tab === value}
-                onChange={() => {
-                  dispatch({ type: "setSearchTab", tab: value });
-                }}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      ) : null}
-
       {desktop ? (
         <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
-          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Custom meals"] ] as const).map(([value, label]) => (
+          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Meals"] ] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
           ))}
         </div>
@@ -550,7 +527,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         </div>
       ) : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
-        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Custom meals" : "Food results"}</p>
+        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Meals" : "Food results"}</p>
+        {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="food-search-results">
         {shown.map((f, index) => {
@@ -577,7 +555,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 ) : null}
                 {f.custom ? (
                   <>
-                    <span className="mike-vrow-label">{f.customMeal ? "Custom meal" : "Custom food"}</span>
+                    <span className="mike-vrow-label">{f.customMeal ? "Meal" : "Custom food"}</span>
                     {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
                     <span className="food-sub">
                       <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
@@ -673,7 +651,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         </section>
       ) : results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
-          <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
+          <p className="strong">{mealFoods.length === 0 ? "No meals yet" : "No meals match this search."}</p>
           {!draft ? (
             <button
               type="button"
@@ -681,7 +659,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               data-testid="custom-meals-create"
               onClick={() => setMealSheetOpen(true)}
             >
-              Create a custom meal
+              Create a meal
             </button>
           ) : null}
         </section>
@@ -710,7 +688,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               {...(tab === "meals" ? { "data-testid": "custom-meals-create" } : {})}
               onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
             >
-              {tab === "meals" ? "Create a custom meal" : "Create a custom food"}
+              {tab === "meals" ? "Create a meal" : "Create a custom food"}
             </button>
           ) : null}
         </>

@@ -723,7 +723,8 @@ test.skip("R8 addendum: a typed search carries its id, query, filter and destina
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
   await page.getByLabel("Search foods").fill("berry");
   const row = page.locator(".food-search-results .food-row").first();
   await row.click();
@@ -792,7 +793,8 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
@@ -809,7 +811,8 @@ test.skip("R8: a real query keeps the chosen filter in its checkpoint", async ({
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
   await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
   await expect(dialog).toBeVisible();

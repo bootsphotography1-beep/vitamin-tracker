@@ -8352,44 +8352,69 @@ html[data-mike-large-text] .mike-diary-streak-row {
   flex-direction: column;
 }
 
-.search-filter {
-  position: relative;
+/* Log food catalogue filter: one quiet text + chevron trigger, right-aligned on
+ * the Food results row, opening an iOS pull-down style menu. */
+.search-filter-menu { position: relative; margin-left: auto; }
+.search-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 44px;
-}
-
-.search-filter input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.search-filter:has(input:focus-visible) {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-}
-
-/* Food catalogue filter: text tabs, a 2px underline on the selected one (no filled capsule). */
-.chip-row .chip.search-filter {
-  min-height: 44px;
-  padding: 0 2px;
-  border-radius: 0;
-  background: none;
-  color: var(--mike-text-2);
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 transparent;
-}
-.chip-row .chip.search-filter.chip-selected {
+  padding: 0 0 0 12px;
+  border: 0;
   background: none;
   color: var(--mike-text);
-  box-shadow: inset 0 -2px 0 var(--mike-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  z-index: 61;
 }
-.chip-row:has(> .search-filter) { gap: 20px; flex-wrap: nowrap; }
+.search-filter-trigger svg { width: 12px; height: 12px; }
+.search-filter-trigger:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; border-radius: 8px; }
+.search-filter-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--mike-ink) 28%, transparent);
+  animation: search-filter-fade var(--mike-motion-scrim-open) var(--mike-motion-ease-out) both;
+}
+.search-filter-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 62;
+  width: 216px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--mike-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mike-ink) 18%, transparent);
+  transform-origin: top right;
+  animation: search-filter-pop var(--mike-motion-sheet-fade) var(--mike-motion-ease-out) both;
+}
+.search-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.search-filter-check { display: inline-flex; width: 16px; flex: none; }
+.search-filter-item + .search-filter-item { box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--mike-ink) 10%, transparent); }
+.search-filter-item:focus-visible { outline: none; background: color-mix(in srgb, var(--mike-ink) 6%, transparent); }
+@keyframes search-filter-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes search-filter-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .search-filter-scrim, .search-filter-popover { animation: none; } }
 
 .search-results-head {
   display: flex;

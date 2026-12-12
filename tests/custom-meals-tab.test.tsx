@@ -87,12 +87,10 @@ function renderSearch() {
   );
 }
 
-function tabs(host: HTMLElement) {
-  return [...host.querySelectorAll<HTMLLabelElement>('[aria-label="Food catalogue"] label')];
-}
 function pickTab(host: HTMLElement, label: string) {
-  const input = tabs(host).find((t) => t.textContent === label)?.querySelector("input");
-  click(input ?? null);
+  click(host.querySelector('[data-testid="search-filter-trigger"]'));
+  const item = [...host.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent === label);
+  click(item ?? null);
 }
 function rowNames(host: HTMLElement) {
   return [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
@@ -115,7 +113,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Custom meals tab: filtering", () => {
+describe("Meals filter: filtering", () => {
   const meal = { id: "m", name: "Chicken rice bowl", source: "label" as const, per100g: {}, servings: [], custom: true, customMeal: true };
   const food = { id: "f", name: "Overnight oats", source: "label" as const, per100g: {}, servings: [], custom: true };
   const usda = { id: "u", name: "Banana", source: "usda" as const, per100g: {}, servings: [] };
@@ -133,22 +131,22 @@ describe("Custom meals tab: filtering", () => {
   });
 });
 
-describe("Custom meals tab: the search screen", () => {
-  it("adds Custom meals as a third tab beside All foods and My foods", () => {
+describe("Meals filter: the search screen", () => {
+  it("offers Meals as the third filter beside All foods and My foods", () => {
     seed([FOOD, MEAL_A]);
     const host = renderSearch();
-    expect(tabs(host).map((t) => t.textContent)).toEqual(["All foods", "My foods", "Custom meals"]);
-    expect(tabs(host).every((t) => t.classList.contains("chip") && t.classList.contains("search-filter"))).toBe(true);
+    click(host.querySelector('[data-testid="search-filter-trigger"]'));
+    expect([...host.querySelectorAll('[role="menuitemradio"]')].map((t) => t.textContent)).toEqual(["All foods", "My foods", "Meals"]);
   });
 
-  it("lists custom meals with the plain Custom meal label, no chip and no privacy wording", () => {
+  it("lists custom meals with the plain Meal label, no chip and no privacy wording", () => {
     seed([FOOD, MEAL_A, MEAL_B]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "Meals");
     expect(rowNames(host)).toEqual(expect.arrayContaining(["Chicken rice bowl", "Turkey wrap"]));
     expect(rowNames(host)).not.toContain("Overnight oats");
     const labels = [...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent);
-    expect(labels).toEqual(["Custom meal", "Custom meal"]);
+    expect(labels).toEqual(["Meal", "Meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
     expect(host.textContent).not.toMatch(/Quick entry|private|public database|verif|shared/i);
     // Per serving, with the macros of the saved meal.
@@ -169,27 +167,27 @@ describe("Custom meals tab: the search screen", () => {
   it("search filters within the tab", () => {
     seed([FOOD, MEAL_A, MEAL_B]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "Meals");
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "turkey");
     expect(rowNames(host)).toEqual(["Turkey wrap"]);
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzzz");
-    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals match this search.");
+    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No meals match this search.");
   });
 
   it("tapping a row opens the meal the way a My foods row does", () => {
     seed([MEAL_A]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "Meals");
     click(host.querySelector('[data-result-row="quick-bowl"]'));
     expect(latest?.portion?.foodId).toBe("quick-bowl");
   });
 
-  it("empty state: No custom meals yet, with the create entry point that opens the sheet", () => {
+  it("empty state: No meals yet, with the create entry point that opens the sheet", () => {
     seed([FOOD]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "Meals");
     const empty = host.querySelector('[data-testid="custom-meals-empty"]');
-    expect(empty?.textContent).toContain("No custom meals yet");
+    expect(empty?.textContent).toContain("No meals yet");
     expect(host.textContent).not.toMatch(/private|public database|verif/i);
     expect(host.querySelector(".mike-vrow-label")).toBeNull();
     click(host.querySelector('[data-testid="custom-meals-create"]'));
@@ -224,23 +222,23 @@ function desktopTab(host: HTMLElement, label: string) {
   click([...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label) ?? null);
 }
 
-describe("Custom meals tab: desktop Add food panel", () => {
-  it("adds Custom meals to the desktop tab list", () => {
+describe("Meals filter: desktop Add food panel", () => {
+  it("adds Meals to the desktop tab list", () => {
     seed([FOOD, MEAL_A]);
     const host = renderDesktop();
     expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
-      "Results", "Recent", "Saved portions", "Mine", "Custom meals",
+      "Results", "Recent", "Saved portions", "Mine", "Meals",
     ]);
   });
 
-  it("lists custom meals with the Custom meal label, no chip, no privacy wording", () => {
+  it("lists custom meals with the Meal label, no chip, no privacy wording", () => {
     seed([FOOD, MEAL_A, MEAL_B]);
     const host = renderDesktop();
-    desktopTab(host, "Custom meals");
-    expect(host.querySelector(".search-section-label")?.textContent).toBe("Custom meals");
+    desktopTab(host, "Meals");
+    expect(host.querySelector(".search-section-label")?.textContent).toBe("Meals");
     expect(rowNames(host)).toEqual(expect.arrayContaining(["Chicken rice bowl", "Turkey wrap"]));
     expect(rowNames(host)).not.toContain("Overnight oats");
-    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal", "Custom meal"]);
+    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Meal", "Meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
     expect(host.textContent).not.toMatch(/Quick entry|private|public database|verif|shared/i);
     desktopTab(host, "Mine");
@@ -251,18 +249,18 @@ describe("Custom meals tab: desktop Add food panel", () => {
   it("searches within the tab and opens a row like Mine does", () => {
     seed([FOOD, MEAL_A, MEAL_B]);
     const host = renderDesktop();
-    desktopTab(host, "Custom meals");
+    desktopTab(host, "Meals");
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "wrap");
     expect(rowNames(host)).toEqual(["Turkey wrap"]);
     click(host.querySelector('[data-result-row="quick-wrap"]'));
     expect(latest?.portion?.foodId).toBe("quick-wrap");
   });
 
-  it("empty state: No custom meals yet, with Create a custom meal opening the sheet", () => {
+  it("empty state: No meals yet, with Create a custom meal opening the sheet", () => {
     seed([FOOD]);
     const host = renderDesktop();
-    desktopTab(host, "Custom meals");
-    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals yet");
+    desktopTab(host, "Meals");
+    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No meals yet");
     click(host.querySelector('[data-testid="custom-meals-create"]'));
     expect(document.body.querySelector('[data-testid="custom-meal-sheet"]')).not.toBeNull();
   });
@@ -272,7 +270,7 @@ describe("Custom meal rows use the bolt", () => {
   it("mobile rows: the bolt for custom meals, the v7 food tile for custom foods", () => {
     seed([FOOD, MEAL_A]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "Meals");
     expect(host.querySelector(".search-result .search-result-icon")?.getAttribute("data-food-icon")).toBe("customMeal");
     pickTab(host, "My foods");
     expect(host.querySelector(".search-result .search-result-icon")?.getAttribute("data-food-icon")).not.toBe("customMeal");
@@ -281,7 +279,7 @@ describe("Custom meal rows use the bolt", () => {
   it("desktop rows use the bolt too", () => {
     seed([MEAL_A]);
     const host = renderDesktop();
-    desktopTab(host, "Custom meals");
+    desktopTab(host, "Meals");
     expect(host.querySelector(".search-result .search-result-icon")?.getAttribute("data-food-icon")).toBe("customMeal");
   });
 

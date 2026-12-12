@@ -1,0 +1,92 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import type { FoodSearchTab } from "../lib/search";
+import { Icon } from "./ui/Icon";
+import "../styles/motion-tokens.css";
+
+const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
+  { value: "all", label: "All foods" },
+  { value: "my", label: "My foods" },
+  { value: "meals", label: "Meals" },
+];
+
+/**
+ * The Log food catalogue filter: one quiet text + chevron trigger that opens an
+ * iOS pull-down style menu (All foods, My foods, Meals). The app has no native
+ * menu bridge, so this is an in-app popover; a true UIMenu would need a native
+ * Capacitor plugin. The trigger sits above a dimming scrim while open.
+ */
+export function SearchFilterMenu({ value, onChange, className = "" }: { value: FoodSearchTab; onChange: (value: FoodSearchTab) => void; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const current = OPTIONS.find((o) => o.value === value) ?? OPTIONS[0]!;
+
+  useEffect(() => {
+    if (!open) return;
+    const idx = Math.max(0, OPTIONS.findIndex((o) => o.value === value));
+    itemRefs.current[idx]?.focus();
+  }, [open, value]);
+
+  function close(returnFocus: boolean) {
+    setOpen(false);
+    if (returnFocus) triggerRef.current?.focus();
+  }
+
+  function onMenuKey(e: KeyboardEvent<HTMLDivElement>) {
+    const items = itemRefs.current.filter((el): el is HTMLButtonElement => el !== null);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (i: number) => { e.preventDefault(); items[(i + items.length) % items.length]?.focus(); };
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === "ArrowDown") go(at + 1);
+    else if (e.key === "ArrowUp") go(at - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Tab") close(false);
+  }
+
+  return (
+    <div className={`search-filter-menu ${className}`.trim()} data-open={open ? "true" : "false"}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="search-filter-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={`Food catalogue: ${current.label}`}
+        data-testid="search-filter-trigger"
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); }
+        }}
+      >
+        <span>{current.label}</span>
+        <Icon name="chevronDown" size={16} />
+      </button>
+      {open ? (
+        <>
+          <div className="search-filter-scrim" data-testid="search-filter-scrim" aria-hidden="true" onClick={() => close(true)} />
+          <div id={menuId} className="search-filter-popover" role="menu" aria-label="Food catalogue" onKeyDown={onMenuKey}>
+            {OPTIONS.map((o, i) => (
+              <button
+                key={o.value}
+                ref={(el) => { itemRefs.current[i] = el; }}
+                type="button"
+                role="menuitemradio"
+                aria-checked={o.value === value}
+                tabIndex={o.value === value ? 0 : -1}
+                className="search-filter-item"
+                data-value={o.value}
+                onClick={() => { onChange(o.value); close(true); }}
+              >
+                <span className="search-filter-check" aria-hidden="true">{o.value === value ? <Icon name="check" size={16} /> : null}</span>
+                <span>{o.label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
