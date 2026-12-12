@@ -1,4 +1,5 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
+import { MAX_KCAL_PER_100G_ONLINE, energyProblem } from "./nutritionPlausibility";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { loadedCatalogFoods } from "../data/catalogAccess";
@@ -398,6 +399,10 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
     return null;
   }
 
+  // An impossible energy value (over 1,000 kcal per 100 g: kJ read as kcal, a per-serving figure stored as
+  // per-100 g) is blocked rather than shown and logged.
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: false })) return null;
+
   const servings: Serving[] = [];
   if (
     typeof raw.servingSize === "number" &&
@@ -492,6 +497,7 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   if (per100g.energy === undefined && per100g.protein === undefined && per100g.carbohydrates === undefined) {
     return null;
   }
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: false })) return null;
 
   const brand = typeof raw.brands === "string" && raw.brands.trim()
     ? cleanBrandText(raw.brands.split(",")[0])
