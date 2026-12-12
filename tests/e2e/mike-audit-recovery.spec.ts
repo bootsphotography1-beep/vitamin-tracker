@@ -429,7 +429,7 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
     await expect(paywall).toHaveCount(0);
   }
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Charts", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trends", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
   // Round 14: the Vitamins tab became the Micros card's detail page.
   await page.getByTestId("charts-card-micros").click();

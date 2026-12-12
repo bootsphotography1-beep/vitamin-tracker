@@ -13,7 +13,7 @@ import { MICRONUTRIENT_RING_SEGMENTS } from "../src/components/diaryNutrientPrev
  *  and make it all into one page that is just labeled Charts").
  *
  *  Pinned here:
- *   - no tab bar anywhere, and a visible "Charts" heading above the DateNav;
+ *   - no tab bar anywhere, and a visible "Trends" heading above the DateNav;
  *   - the Macros and Micros ring cards (with honest empty captions);
  *   - the Calories, Weight and Sleep trend cards;
  *   - every card pushes its detail page over the screen (PushedPage), and Back
@@ -98,7 +98,7 @@ function endPop() {
 }
 
 describe("the unified Charts page", () => {
-  it("has no tab bar and one visible Charts heading over the DateNav", () => {
+  it("has no tab bar and one visible Trends heading over the DateNav", () => {
     const host = mountCharts();
     expect(byTestId("stats-mode-tabs", host)).toBeNull();
     expect(host.querySelector('[role="tablist"]')).toBeNull();
@@ -107,7 +107,7 @@ describe("the unified Charts page", () => {
 
     const heading = host.querySelector("h1[data-testid='charts-title']")!;
     expect(heading).not.toBeNull();
-    expect(text(heading)).toBe("Charts");
+    expect(text(heading)).toBe("Trends");
     expect(heading.classList.contains("mike-page-title")).toBe(true);
     expect(heading.classList.contains("mike-nutrients-title")).toBe(true);
     expect(heading.classList.contains("mike-charts-title")).toBe(true);
