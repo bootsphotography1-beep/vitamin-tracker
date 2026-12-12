@@ -188,7 +188,7 @@ export function NutrientsScreen() {
   }
 
   return (
-    <div className="mike-stats-stack charts-unified-page">
+    <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
         Trends
       </h1>
