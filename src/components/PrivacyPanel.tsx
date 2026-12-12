@@ -12,7 +12,7 @@ import { haptic } from "../lib/haptics";
 import { AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
 import { Icon } from "./ui/Icon";
 import { PRIVACY_HEADING, privacyLines } from "../lib/foodVerification/status";
-import { readVerificationProvidersCopy } from "../lib/foodVerification/config";
+import { readFoodVerifyEnabled, readVerificationProvidersCopy } from "../lib/foodVerification/config";
 import "../styles/ai-consent.css";
 import "../styles/connected-agents.css";
 
@@ -110,12 +110,14 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
         </p>
       </div>
 
-      <div className="mike-privacy-section" data-testid="privacy-custom-foods">
-        <h2>{PRIVACY_HEADING}</h2>
-        <ul>
-          {privacyLines(readVerificationProvidersCopy()).map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      </div>
+      {readFoodVerifyEnabled() ? (
+        <div className="mike-privacy-section" data-testid="privacy-custom-foods">
+          <h2>{PRIVACY_HEADING}</h2>
+          <ul>
+            {privacyLines(readVerificationProvidersCopy()).map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="mike-privacy-section">
         <h2>Other services Mike uses</h2>

@@ -5,6 +5,7 @@ import {
   FOOD_VERIFY_CHANGED_EVENT,
   FOOD_VERIFY_STORAGE_KEY,
   readBarcodeFoodsRequireConsent,
+  readFoodVerifyEnabled,
 } from "./config";
 
 export type VerificationStatus =
@@ -132,6 +133,8 @@ export function enqueueCustomFoodVerification(
   food: CustomFood,
   options?: EnqueueOptions,
 ): VerificationStatus {
+  // Verification off: nothing is queued, so nothing can ever be sent.
+  if (!readFoodVerifyEnabled()) return "not_eligible";
   const storage = options?.storage !== undefined ? options.storage : defaultStorage();
   const now = (options?.now ?? Date.now)();
   const barcodeFoodsRequireConsent = readBarcodeFoodsRequireConsent(options?.barcodeFoodsRequireConsent);
@@ -183,6 +186,9 @@ function computeBackoffMs(attempts: number): number {
 let inFlightFlush: Promise<void> | null = null;
 
 export function flushVerificationOutbox(options?: FlushOptions): Promise<void> {
+  // Verification off: never call verify-custom-food, even for items queued by
+  // an earlier build.
+  if (!readFoodVerifyEnabled()) return Promise.resolve();
   if (inFlightFlush) return inFlightFlush;
   inFlightFlush = runFlushVerificationOutbox(options).finally(() => {
     inFlightFlush = null;
@@ -282,7 +288,7 @@ export function getVerificationStatus(
 }
 
 export function attachForegroundFlush(options?: FlushOptions): () => void {
-  if (typeof window === "undefined" || typeof document === "undefined") {
+  if (!readFoodVerifyEnabled() || typeof window === "undefined" || typeof document === "undefined") {
     return () => {};
   }
   const trigger = () => {

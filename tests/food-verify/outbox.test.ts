@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOOD_VERIFY_STORAGE_KEY } from "../../src/lib/foodVerification/config";
 import {
   buildVerificationPayload,
@@ -11,6 +11,12 @@ import {
 } from "../../src/lib/foodVerification/outbox";
 import type { CustomFood } from "../../src/lib/storage";
 import type { AuthSession, SupabaseConfig } from "../../src/lib/supabaseAuth";
+import { setFoodVerifyEnabledForTests } from "../../src/lib/foodVerification/config";
+
+// These suites cover the verification-ON path (the mike-151 release build).
+// The flag-off path is covered in flag-off.test.tsx.
+beforeEach(() => setFoodVerifyEnabledForTests(true));
+afterEach(() => setFoodVerifyEnabledForTests(null));
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();

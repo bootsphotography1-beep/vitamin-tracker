@@ -27,6 +27,12 @@ import {
 } from "../../src/lib/foodVerification/status";
 import { loadState, type CustomFood } from "../../src/lib/storage";
 import { consumePendingPreferencesSubpage } from "../../src/lib/gettingStartedModel";
+import { setFoodVerifyEnabledForTests } from "../../src/lib/foodVerification/config";
+
+// These suites cover the verification-ON path (the mike-151 release build).
+// The flag-off path is covered in flag-off.test.tsx.
+beforeEach(() => setFoodVerifyEnabledForTests(true));
+afterEach(() => setFoodVerifyEnabledForTests(null));
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
 

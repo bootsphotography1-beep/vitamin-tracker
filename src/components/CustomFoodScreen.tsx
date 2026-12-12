@@ -10,6 +10,7 @@ import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
 import { DiscardConfirmDialog } from "./FoodLogDraft";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
+import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
 import "../styles/verification-chip.css";
 
 /** Nutrients offered on the label-entry form, in a stable order. */
@@ -224,7 +225,7 @@ export function CustomFoodScreen({
         Energy uses kcal. Protein, carbs, fat, and fiber use grams. Folate uses mcg DFE.
       </p>
 
-      {!draft.gtinUpc ? (
+      {readFoodVerifyEnabled() && !draft.gtinUpc ? (
         <>
           <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{CREATE_NOTE}</p>
           <button

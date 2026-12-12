@@ -38,3 +38,31 @@ export function readBarcodeFoodsRequireConsent(override?: string | boolean): boo
   ).trim().toLowerCase();
   return raw === "true";
 }
+
+let foodVerifyEnabledOverride: boolean | null = null;
+
+/**
+ * Master switch for custom food verification: `VITE_FOOD_VERIFY_ENABLED`.
+ * Default false. When off, the app never calls `verify-custom-food`, queues
+ * nothing, and hides the create-food note, the "Don't add to public database"
+ * toggle, the status chips and the Privacy page section. Custom foods and
+ * custom meals still save locally either way.
+ * The mike-151 release build sets it to true (backend live on the project).
+ */
+export function readFoodVerifyEnabled(override?: string | boolean): boolean {
+  if (typeof override === "boolean") return override;
+  if (override === undefined && foodVerifyEnabledOverride !== null) return foodVerifyEnabledOverride;
+  const raw = (
+    override ??
+    (typeof import.meta !== "undefined"
+      ? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_FOOD_VERIFY_ENABLED
+      : undefined) ??
+    "false"
+  ).trim().toLowerCase();
+  return raw === "true";
+}
+
+/** Tests and previews only. `null` goes back to the build setting. */
+export function setFoodVerifyEnabledForTests(enabled: boolean | null): void {
+  foodVerifyEnabledOverride = enabled;
+}

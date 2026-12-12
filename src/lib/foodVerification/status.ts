@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CustomFood } from "../storage";
-import { FOOD_VERIFY_CHANGED_EVENT, FOOD_VERIFY_STORAGE_KEY } from "./config";
+import { FOOD_VERIFY_CHANGED_EVENT, FOOD_VERIFY_STORAGE_KEY, readFoodVerifyEnabled } from "./config";
 import { getVerificationStatus, type VerificationStatusRecord } from "./outbox";
 
 /** The three states a person can see. Everything else shows no chip. */
@@ -121,7 +121,8 @@ export function useVerificationChip(food: Pick<CustomFood, "id" | "quickMacro"> 
       window.removeEventListener("storage", onStorage);
     };
   }, [id]);
-  if (!id) return null;
+  // Verification off: no chips anywhere (rows, food detail).
+  if (!id || !readFoodVerifyEnabled()) return null;
   // Read on every render so the chip is right on first paint; the effect only
   // triggers the re-render when something changes.
   return chipStateFor({ quickMacro: quick }, getVerificationStatus(id));
