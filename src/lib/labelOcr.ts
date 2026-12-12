@@ -46,22 +46,24 @@ export function parseLabelOcrToCustomDraft(
 
   const rawUnit = typeof payload.servingUnit === "string" ? payload.servingUnit.trim().toLowerCase() : "";
   const unitId = mapServingUnitId(rawUnit);
+  // The draft holds ONE number and ONE unit, and the food's serving weight is number x unit. They must be
+  // chosen together: an amount in cups with the unit reset to grams turned "1 cup (240 mL)" into a 1 g serving
+  // (and 165 kcal per serving into 16,500 kcal per 100 g). An explicit printed gram/ml weight wins, because it
+  // is exact; otherwise the printed amount keeps its own unit.
   let servingGramsText = "";
-  if (typeof payload.servingGrams === "number" && Number.isFinite(payload.servingGrams) && payload.servingGrams > 0) {
-    if (unitId === "g" || unitId === "ml") {
-      servingGramsText = String(payload.servingGrams);
-    } else if (typeof payload.servingAmount === "number" && Number.isFinite(payload.servingAmount) && payload.servingAmount > 0) {
-      servingGramsText = String(payload.servingAmount);
-    } else {
-      servingGramsText = String(payload.servingGrams);
-    }
-  } else if (
-    (rawUnit === "g" || rawUnit === "ml") &&
-    typeof payload.servingAmount === "number" &&
-    Number.isFinite(payload.servingAmount) &&
-    payload.servingAmount > 0
-  ) {
-    servingGramsText = String(payload.servingAmount);
+  let servingUnitId = "g";
+  const printedWeight = typeof payload.servingGrams === "number" && Number.isFinite(payload.servingGrams) && payload.servingGrams > 0
+    ? payload.servingGrams
+    : null;
+  const printedAmount = typeof payload.servingAmount === "number" && Number.isFinite(payload.servingAmount) && payload.servingAmount > 0
+    ? payload.servingAmount
+    : null;
+  if (printedWeight !== null) {
+    servingGramsText = String(printedWeight);
+    servingUnitId = unitId === "ml" ? "ml" : "g";
+  } else if (printedAmount !== null && (rawUnit === "g" || rawUnit === "ml")) {
+    servingGramsText = String(printedAmount);
+    servingUnitId = unitId;
   } else {
     warnings.unshift("Serving weight wasn’t printed. Check it before saving.");
   }
@@ -83,7 +85,7 @@ export function parseLabelOcrToCustomDraft(
     sourceLabelPhotoScanned: true,
     submitToDb: submitDefault,
     servingGrams: servingGramsText,
-    servingUnitId: unitId === "ml" || (unitId !== "g" && typeof payload.servingGrams !== "number") ? unitId : "g",
+    servingUnitId,
     values,
   };
 }
