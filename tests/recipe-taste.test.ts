@@ -6,6 +6,7 @@ import {
   readTaste,
   recordRecipeFeedback,
   recordShownRecipes,
+  setTasteRng,
   tasteChips,
   tasteForSearch,
   tasteWords,
@@ -56,6 +57,41 @@ describe("recipe taste", () => {
     expect(learnFromStatement("what's for dinner?")).toBe(false);
     expect(learnFromStatement("I hate olives")).toBe(true);
     expect(tasteForSearch().dislikes).toContain("olive");
+  });
+});
+
+/** Small seeded generator (mulberry32) so tie rotation is reproducible in tests. */
+function seededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("tie rotation", () => {
+  const tied = [salmon, tofu, mushroom];
+  const orderFor = (seed: number) => applyTaste(tied, readTaste(), Date.now(), seededRng(seed)).map((r) => r.id);
+
+  it("gives the same order for the same seed", () => {
+    expect(orderFor(7)).toEqual(orderFor(7));
+  });
+
+  it("can rotate equally good recipes differently for a different seed", () => {
+    const orders = new Set(Array.from({ length: 20 }, (_, seed) => orderFor(seed + 1).join(",")));
+    expect(orders.size).toBeGreaterThan(1);
+  });
+
+  it("uses an injected default rotation source when no rng is passed", () => {
+    setTasteRng(seededRng(7));
+    try {
+      expect(applyTaste(tied).map((r) => r.id)).toEqual(orderFor(7));
+    } finally {
+      setTasteRng(null);
+    }
   });
 });
 

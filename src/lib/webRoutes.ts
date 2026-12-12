@@ -419,6 +419,17 @@ export function useWebRouteSync({ slice, paused, apply }: WebRouteSyncOptions): 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, target]);
 
+  // The Back safety-net timer must not outlive the hook: drop it on unmount.
+  // It is deliberately kept across `active` changes, since it is what
+  // reconciles the URL if routing switches back on mid-Back.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cancelBackPending = () => {
+    if (backPending.current == null) return;
+    window.clearTimeout(backPending.current);
+    backPending.current = null;
+  };
+  useEffect(() => cancelBackPending, []);
+
   useEffect(() => {
     if (!active) return;
     const onPop = () => {
