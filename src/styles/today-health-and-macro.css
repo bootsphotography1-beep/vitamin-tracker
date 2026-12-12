@@ -161,11 +161,3 @@
 .tab-panel:has(> .mike-diary-stack.mike-today) {
   overflow-x: visible;
 }
-
-/* Approved pinned spec: the bar content sits on a 16 px gutter from each screen edge, so the
- * ring is fully inside the band and the last macro pill ends 16 px from the edge. DESIGN.md has
- * no 16 px spacing token, so the value is literal here. */
-.mike-today .mike-today-pin-bar {
-  padding-inline: 16px;
-  box-sizing: border-box;
-}

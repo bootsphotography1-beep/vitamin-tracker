@@ -1,0 +1,153 @@
+/* Today v9.1: calories and macros live inside the summary card (owner item
+ * "Today v9.1 with macros, option A"). One card: gauge and legend on top, the
+ * kcal block at the right of the legend, one hairline, then three equal macro
+ * columns. Nothing here pins or follows the scroll.
+ *
+ * The hairline is a local ink tint (never the banned rule token). Macro colours
+ * are the food-detail ones, the same in light and dark. */
+
+.mike-bento-score {
+  --ts-hairline: color-mix(in srgb, var(--mike-ink) 10%, transparent);
+  --ts-grey: var(--v7-ink-3, var(--mike-ink-2));
+  --ts-track: #DDE0E2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-bento-score { --ts-track: #364040; }
+}
+
+:root[data-theme="dark"] .mike-bento-score { --ts-track: #364040; }
+
+/* Legend and kcal share one row; on a narrow card the kcal block wraps below. */
+.mike-bento-score .today-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.mike-bento-score .today-summary-row > .mike-bento-groups {
+  flex: 1 1 128px;
+  min-width: 0;
+}
+
+/* ---- Calories block ---- */
+
+.today-kcal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-kcal-num {
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-kcal-unit,
+.today-kcal-sub {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ts-grey);
+}
+
+.today-kcal-left { color: var(--ts-grey); }
+
+/* Over: the number and its line keep the existing validation colour, nothing else changes. */
+.today-kcal[data-over="true"] .today-kcal-left,
+.today-kcal[data-over="true"] .mike-kcal-left { color: var(--mike-validation, var(--ts-grey)); }
+
+/* ---- Macros ---- */
+
+.today-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--ts-hairline);
+}
+
+.today-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.today-macro-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ts-grey);
+}
+
+.today-macro-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.today-macro-value {
+  display: block;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--ts-grey);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-macro-num {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--mike-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-macro-track {
+  display: block;
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: var(--ts-track);
+  overflow: hidden;
+}
+
+.today-macro-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today-macro-fill { transition: none; }
+}
+
+/* ---- Legend inside the summary row: one line each, never wrapping, so "0 of 2" stays whole beside the kcal block. ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups > li {
+  white-space: nowrap;
+  gap: 5px;
+  font-size: 13px;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups .mike-group-label { font-size: 13px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups strong {
+  font-size: 12px;
+  white-space: nowrap;
+  padding-left: 6px;
+}

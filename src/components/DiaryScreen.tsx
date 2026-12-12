@@ -17,7 +17,7 @@ import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { DiaryNutrientPreview, PinnedSummary, BodyTiles, TodayCaloriesCard } from "./DiaryNutrientPreview";
+import { DiaryNutrientPreview, BodyTiles } from "./DiaryNutrientPreview";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import {
@@ -267,7 +267,7 @@ export function DiaryScreen() {
     [totals, profile, hasEntries],
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
-  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, profileTargets != null);
   // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
   useEffect(() => {
     const energy = totals.totals.energy.sum;
@@ -311,12 +311,9 @@ export function DiaryScreen() {
     : null;
 
   const heroRef = useRef<HTMLElement | null>(null);
-  const caloriesRef = useRef<HTMLElement | null>(null);
-  const [pinned, setPinned] = useState(false);
   /* The configurable Today (src/lib/todayLayout.ts): which sections show, in what order. */
   const todayLayout = useTodayLayout();
   const sections = visibleTodaySections(todayLayout);
-  const sectionsKey = sections.join(",");
   /** Edit mode: Today's sections wiggle in place, iPhone home-screen style. */
   const [editing, setEditing] = useState(() => consumeTodayEditRequest());
   useEffect(() => {
@@ -337,57 +334,6 @@ export function DiaryScreen() {
   }, []);
   const [glucoseOpen, setGlucoseOpen] = useState(false);
   const paywall = usePremiumPaywallOptional();
-  useEffect(() => {
-    // Pin only once the Calories card has scrolled ABOVE the scroller top
-    // (boundingClientRect.top < rootBounds.top), never while it is merely below
-    // the fold. A bottom margin of -100% shrinks the observer root to the line at
-    // the scroller's top edge, so the callback fires exactly when the card's top
-    // edge crosses it, in both scroll directions. The state is read from the
-    // card's position, not from isIntersecting, which is also false below the
-    // fold. A jump that clears the card between two frames never intersects the
-    // line at all, so a passive scroll listener re-reads the same position.
-    // Today swaps its normal stack for the edit-mode frames and back, which
-    // remounts the card without changing the section list. Always measure the
-    // card that is mounted right now: a detached one reports a 0 rect, reads as
-    // "above the top edge" and latched the bar on at the top of the page.
-    const observed = () => caloriesRef.current ?? heroRef.current;
-    const node = observed();
-    if (!node || typeof IntersectionObserver === "undefined") {
-      setPinned(false);
-      return;
-    }
-    const scroller = node.closest<HTMLElement>(".scroll-viewport");
-    const measure = (rootTop: number) => {
-      const live = observed();
-      setPinned(live ? live.getBoundingClientRect().top < rootTop : false);
-    };
-    const observer = new IntersectionObserver((changes) => {
-      const change = changes[changes.length - 1];
-      if (!change) return;
-      measure(change.rootBounds?.top ?? scroller?.getBoundingClientRect().top ?? 0);
-    }, {
-      root: scroller,
-      threshold: 0,
-      rootMargin: "0px 0px -100% 0px",
-    });
-    observer.observe(node);
-    let frame = 0;
-    const reconcile = () => {
-      frame = 0;
-      measure(scroller?.getBoundingClientRect().top ?? 0);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(reconcile);
-    };
-    scroller?.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      scroller?.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-    // Re-attach when the layout adds, removes or moves the card it watches, and
-    // when Today switches into or out of edit mode (that remounts the card).
-  }, [sectionsKey, editing]);
 
   // The large title scrolls under the top edge and is replaced by the compact
   // title in the minimal header. "Scrolled" means its top has reached the
@@ -549,7 +495,6 @@ export function DiaryScreen() {
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
     <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
       {logMotionNode}
-      <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
@@ -587,7 +532,6 @@ export function DiaryScreen() {
             macros={macros}
             hasEntries={hasEntries}
             heroRef={heroRef}
-            caloriesRef={caloriesRef}
             displayScoreOverride={ring?.displayScoreOverride}
             segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
             segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
@@ -599,7 +543,7 @@ export function DiaryScreen() {
               dispatch({ type: "openNutrient", nutrientId, fromMap: true });
             }}
             showScore={withScore}
-            showCalories={false}
+            showCalories
             showBanner={false}
             pages={withBody ? [
               {
@@ -622,7 +566,6 @@ export function DiaryScreen() {
             ] : []}
           />
         ),
-        calories: () => <TodayCaloriesCard key="calories" calories={calories} macros={macros} caloriesRef={caloriesRef} />,
         glucose: () => (
           <TodayGlucoseCard
             key="glucose"
@@ -1271,7 +1214,6 @@ interface TodaySectionRenderers {
   /** Resume cards and the premium banner: they sit just above the first card. */
   lead: () => React.ReactNode;
   hero: (withScore: boolean, withBody: boolean) => React.ReactNode;
-  calories: () => React.ReactNode;
   glucose: () => React.ReactNode;
   meals: () => React.ReactNode;
   summary: () => React.ReactNode;
@@ -1300,7 +1242,6 @@ export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySect
       case "week": out.push(r.week()); break;
       case "score": out.push(r.hero(true, false)); break;
       case "body": out.push(r.hero(false, true)); break;
-      case "calories": out.push(r.calories()); break;
       case "glucose": out.push(r.glucose()); break;
       case "meals": out.push(r.meals()); break;
       case "summary": out.push(r.summary()); break;

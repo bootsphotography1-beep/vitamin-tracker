@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboardInsights } from "../src/lib/dashboardInsights";
 import { computeTotals, type NutrientTotal } from "../src/lib/nutrition";
-import { BodyTiles, DiaryNutrientPreview, mikeTipText, PinnedSummary } from "../src/components/DiaryNutrientPreview";
+import { BodyTiles, DiaryNutrientPreview, mikeTipText } from "../src/components/DiaryNutrientPreview";
 import {
   buildCaloriesLeft,
   buildMacroColumns,
@@ -34,7 +34,7 @@ function mount(node: ReactNode) {
 }
 
 /** The Today hero for a day's entries, built the way DiaryScreen builds it. */
-function hero(entries: DiaryEntry[], food: Food, previousWeekScore: number | null = null, onSeeAll = vi.fn()) {
+function hero(entries: DiaryEntry[], food: Food, previousWeekScore: number | null = null, onSeeAll = vi.fn(), personalized = true) {
   const { totals } = computeTotals(entries, () => food);
   const profile = {};
   const hasEntries = entries.length > 0;
@@ -45,7 +45,7 @@ function hero(entries: DiaryEntry[], food: Food, previousWeekScore: number | nul
       score={score}
       deltaText={scoreDeltaText(score.score, previousWeekScore)}
       calories={buildCaloriesLeft(totals, targets.energy, hasEntries)}
-      macros={buildMacroColumns(totals, targets, hasEntries)}
+      macros={buildMacroColumns(totals, targets, hasEntries, false, personalized)}
       hasEntries={hasEntries}
       onSeeAll={onSeeAll}
     />
@@ -69,30 +69,75 @@ afterEach(() => {
 });
 
 describe("Today hero and calories block", () => {
-  it("shows calories left and the three macro columns from real totals", () => {
+  it("shows calories left and the three macro columns inside the summary card, in whole grams", () => {
     const host = mount(hero([entry], reported));
-    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("1,344");
-    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("42.5 / 50 g");
-    expect(host.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 275 g");
-    expect(host.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 78 g");
+    const card = host.querySelector('[data-testid="score-page-ring"]')!;
+    expect(card.querySelector('[data-testid="kcal-eaten"]')?.textContent).toBe("656");
+    expect(card.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("1,344");
+    expect(card.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 eaten");
+    const macros = card.querySelector('[data-testid="today-macros"]')!;
+    expect(macros.querySelectorAll("[data-macro]")).toHaveLength(3);
+    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 / 50 g");
+    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 275 g");
+    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 78 g");
+    // One VoiceOver-friendly list item per macro; the bars are presentation only.
+    expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 of 50 grams");
+    for (const track of macros.querySelectorAll(".today-macro-track")) expect(track.getAttribute("role")).toBe("presentation");
+    expect(macros.querySelectorAll(".today-macro-track")).toHaveLength(3);
+    // The old separate calories card and scroll strip are gone.
+    expect(host.querySelector(".mike-kcal-hero")).toBeNull();
+    expect(host.querySelector('[data-testid="calories-macros"]')).toBeNull();
+    expect(host.querySelector('[data-testid="pinned-summary"]')).toBeNull();
+  });
+
+  it("sizes each bar to the share of the target, and caps an over-target macro at full width in the same colour", () => {
+    const host = mount(hero([entry], reported));
+    const fill = (id: string) => host.querySelector<HTMLElement>(`[data-testid="today-macro-fill-${id}"]`)!;
+    expect(fill("protein").style.width).toBe("85%");
+    expect(fill("carbohydrates").style.width).toBe("31%");
+    cleanup?.();
+    const big = { ...reported, per100g: { ...reported.per100g, protein: 400 } } as Food;
+    const over = mount(hero([entry], big));
+    const bar = over.querySelector<HTMLElement>('[data-testid="today-macro-fill-protein"]')!;
+    expect(bar.style.width).toBe("100%");
+    expect(bar.className).not.toMatch(/over/);
+    expect(over.querySelector('[data-macro="protein"]')?.className).not.toMatch(/over/);
+    expect(over.querySelector('[data-macro="protein"]')?.textContent).toContain(" / 50 g");
+  });
+
+  it("with no personalised target shows grams only: no target, no bar, no track, no prompt", () => {
+    const host = mount(hero([entry], reported, null, vi.fn(), false));
+    const macros = host.querySelector('[data-testid="today-macros"]')!;
+    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toBe("Protein43 g");
+    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toBe("Carbs85 g");
+    expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 grams");
+    expect(macros.textContent).not.toContain("/");
+    expect(macros.querySelector(".today-macro-track")).toBeNull();
+    expect(macros.querySelector(".today-macro-fill")).toBeNull();
+    expect(host.querySelector('[data-testid="today-macros"] button, [data-testid="today-macros"] a')).toBeNull();
+    expect(host.textContent).not.toMatch(/set (your )?targets|add your details|personali[sz]e/i);
+    // The kcal block still reads against the general reference.
+    expect(host.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 eaten");
   });
 
   it("says over when the day passes the calorie target", () => {
     const host = mount(hero([entry], { ...reported, per100g: { ...reported.per100g, energy: 2140 } }));
     expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("140");
-    expect(host.querySelector(".mike-today-kicker")?.textContent).toBe("Calories over");
+    expect(host.querySelector(".today-kcal-left")?.textContent).toBe("140 over");
+    expect(host.querySelector(".today-kcal")?.getAttribute("data-over")).toBe("true");
   });
 
   it("keeps unreported energy and macros as an em dash", () => {
     const host = mount(hero([entry], unknownFood));
-    expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("—");
-    expect(host.querySelector('[data-macro="protein"] .mike-macro-value')?.textContent).toBe("— / 50 g");
+    expect(host.querySelector('[data-testid="kcal-eaten"]')?.textContent).toBe("—");
+    expect(host.querySelector('[data-macro="protein"] .today-macro-num')?.textContent).toBe("—");
+    expect(host.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein, no amount yet");
   });
 
   it("starts an empty day at the full calorie target with no score", () => {
     const host = mount(hero([], unknownFood));
     expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("2,000");
-    expect(host.querySelector('[data-macro="protein"] .mike-macro-value')?.textContent).toBe("0 / 50 g");
+    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("0 / 50 g");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
     expect(host.querySelector('[data-testid="score-delta"]')).toBeNull();
     expect(host.querySelector('[data-testid="score-low"]')).toBeNull();
@@ -118,17 +163,6 @@ describe("Today hero and calories block", () => {
     expect(host.querySelector(".mike-score-caption")?.textContent).toMatch(/^\d+ of 28 covered$/);
   });
 
-  it("folds protein, carbs and fat into the calories card as three thin bars, with no macro rings", () => {
-    const host = mount(hero([entry], reported));
-    const card = host.querySelector(".mike-kcal-hero")!;
-    expect(card.querySelectorAll(".mike-macro-bar")).toHaveLength(3);
-    expect(card.querySelectorAll("[data-macro]")).toHaveLength(3);
-    expect(host.querySelectorAll(".mike-macro-ring")).toHaveLength(0);
-    // Value plus spaced unit: "60 / 150 g".
-    const text = [...card.querySelectorAll(".mike-macro-goal")].map((g) => g.textContent);
-    for (const t of text) expect(t).toMatch(/^ \/ \d[\d.,]* g$/);
-  });
-
   it("makes each gauge arc show its group's covered count out of its total, the legend's own numbers", () => {
     // A food that covers vitamin C, potassium and a few more, so the arcs are not all empty.
     const rich = { ...reported, per100g: { ...reported.per100g, vitaminC: 5000, potassium: 20000, chloride: 20000, calcium: 20000, vitaminD: 5000 } } as Food;
@@ -147,13 +181,6 @@ describe("Today hero and calories block", () => {
       if (covered > 0) anyCovered = true;
     }
     expect(anyCovered).toBe(true);
-  });
-
-  it("keeps the calories ring a plain gauge: the left figure is in the text, not inside the ring", () => {
-    const host = mount(hero([entry], reported));
-    expect(host.querySelector(".mike-kcal-gauge .mike-kcal-number")).toBeNull();
-    expect(host.querySelector(".mike-kcal-gauge-center")).toBeNull();
-    expect(host.querySelector(".mike-kcal-hero-sub")?.textContent).toMatch(/of 2,000 eaten · 1,344 left/);
   });
 
   it("never reports an empty day's arcs as covered", () => {
@@ -202,21 +229,7 @@ describe("micronutrient score", () => {
   });
 });
 
-describe("pinned summary and Mike tip", () => {
-  it("renders a solid pinned bar that becomes visible on scroll", () => {
-    const { totals } = computeTotals([entry], () => reported);
-    const targets = selectDiaryTargets({});
-    const score = buildMicronutrientScore(totals, {}, true);
-    const calories = buildCaloriesLeft(totals, targets.energy, true);
-    const macros = buildMacroColumns(totals, targets, true);
-    const hidden = mount(<PinnedSummary visible={false} score={score} calories={calories} macros={macros} />);
-    expect(hidden.querySelector('[data-testid="pinned-summary"]')?.className).not.toContain("is-visible");
-    cleanup?.();
-    const shown = mount(<PinnedSummary visible score={score} calories={calories} macros={macros} />);
-    expect(shown.querySelector('[data-testid="pinned-summary"]')?.className).toContain("is-visible");
-    expect(shown.querySelector(".mike-pin-kcal")?.textContent).toBe("1,344 kcal left");
-  });
-
+describe("Mike tip", () => {
   it("writes Mike's tip from measured lows only", () => {
     const empty = buildMicronutrientScore(totalsFor({}), {}, false);
     expect(mikeTipText(empty, false)).toMatch(/Log a meal/);

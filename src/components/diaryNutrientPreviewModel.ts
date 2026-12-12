@@ -396,6 +396,15 @@ export interface MacroColumnModel {
   targetText: string;
   fill: number;
   trackOnly?: boolean;
+  /** True only when `targetText` and `fill` measure against the person's own
+   *  target (estimateNutritionTargets non-null, goal not track-only). False
+   *  means the card shows grams eaten and nothing to compare them to; the
+   *  FDA general-reference numbers are never presented as the person's own. */
+  personalized: boolean;
+  /** Whole grams eaten (rounded), or null when unknown. */
+  grams: number | null;
+  /** Whole-gram target, or null when there is no personalised target. */
+  targetGrams: number | null;
 }
 
 const MACRO_COLUMN_LABELS: Array<[MacroColumnModel["id"], string]> = [
@@ -409,7 +418,12 @@ export function buildMacroColumns(
   targets: NutritionTargets,
   hasEntries: boolean,
   trackOnly = false,
+  /** Whether `targets` is the person's own (see selectDiaryTargets). Callers
+   *  pass `estimateNutritionTargets(profile) != null`; the default is the
+   *  safe one, "not personalised". */
+  personalizedTargets = false,
 ): MacroColumnModel[] {
+  const personalized = personalizedTargets && !trackOnly;
   return MACRO_COLUMN_LABELS.map(([id, label]) => {
     const amount = hasEntries ? totals[id]?.sum : 0;
     const known = amount != null && Number.isFinite(amount);
@@ -421,6 +435,9 @@ export function buildMacroColumns(
       targetText: trackOnly ? "" : `${formatAmountWithUnit(goal, "g")}`,
       fill: !trackOnly && known && goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : 0,
       trackOnly,
+      personalized,
+      grams: known ? Math.round(amount) : null,
+      targetGrams: personalized && goal > 0 ? Math.round(goal) : null,
     };
   });
 }

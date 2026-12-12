@@ -56,11 +56,6 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
     expect(css).toMatch(/@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{[^@]*background-color:\s*var\(--mike-surface\)/);
   });
 
-  it("the pinned summary leaves fast so it never sits over the page", () => {
-    const css = read("src/styles/app.css");
-    expect(css).toMatch(/\.mike-today-pin-bar:not\(\.is-visible\)\s*\{\s*transition-duration:\s*70ms/);
-  });
-
   it("Today's page has no doubled dock padding under Snacks", () => {
     const css = read("src/styles/removal-toast-motion.css");
     expect(css).not.toMatch(/calc\(96px \+ var\(--safe-bottom\)\)/);
@@ -68,14 +63,12 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
   });
 });
 
-describe("Today scroll: pinned summary (G4) and compact title (G5)", () => {
-  it("the pinned summary watches the Calories card, inside the scroller, clear of the bar", () => {
+describe("Today scroll: compact title (G5), no pinned strip", () => {
+  it("has no pinned summary: Today's scrolled state is the compact title only", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toMatch(/const observed = \(\) => caloriesRef\.current \?\? heroRef\.current;/);
-    expect(diary).toMatch(/closest<HTMLElement>\(".scroll-viewport"\)/);
-    expect(diary).toMatch(/root: scroller,/);
-    expect(diary).toMatch(/setPinned\(live \? live\.getBoundingClientRect\(\)\.top < rootTop : false\)/);
-    expect(read("src/components/DiaryNutrientPreview.tsx")).toMatch(/aria-label="Calories and macros" ref=\{caloriesRef\}/);
+    expect(diary).not.toMatch(/PinnedSummary|setPinned|caloriesRef/);
+    expect(read("src/components/DiaryNutrientPreview.tsx")).not.toMatch(/PinnedSummary|mike-today-pin/);
+    expect(read("src/styles/app.css")).not.toMatch(/mike-today-pin|mike-pin-/);
   });
 
   it("the large title hands over to the compact one at the scroller's top edge, sliced never", () => {

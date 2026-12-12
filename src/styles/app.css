@@ -6961,8 +6961,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 /* Bars: 6px track, one fill colour per meaning */
 .mike-score-sub-track,
 .mike-kcal-track,
-.mike-macro-track,
-.mike-pin-macro-track {
+.mike-macro-track {
   display: block;
   height: 6px;
   overflow: hidden;
@@ -6972,8 +6971,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 
 .mike-score-sub-fill,
 .mike-kcal-fill,
-.mike-macro-fill,
-.mike-pin-macro-fill {
+.mike-macro-fill {
   display: block;
   width: 100%;
   height: 100%;
@@ -7044,85 +7042,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   font-weight: 600;
   color: var(--mike-ink);
   font-variant-numeric: tabular-nums;
-}
-
-/* Pinned summary: solid surface, no glass. Zero height in the flow. */
-.mike-today-pin {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  height: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.mike-today-pin-bar {
-  position: absolute;
-  top: 0;
-  left: -18px;
-  right: -18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--mike-surface);
-  border-bottom: 0;
-  opacity: 0;
-  transform: translateY(-12px);
-  transition: opacity 600ms var(--mike-ease-standard), transform 600ms var(--mike-ease-standard);
-}
-
-.mike-today-pin-bar.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-.mike-pin-ring {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  transform: rotate(-90deg);
-}
-
-.mike-pin-ring-track {
-  fill: none;
-  stroke: var(--mike-track);
-  stroke-width: 4px;
-}
-
-.mike-pin-ring-fill {
-  fill: none;
-  stroke: var(--mike-accent);
-  stroke-width: 4px;
-  stroke-linecap: round;
-}
-
-.mike-pin-micros {
-  margin-left: -6px;
-  font-size: 17px;
-  font-weight: 650;
-  color: var(--mike-ink);
-  white-space: nowrap;
-}
-
-.mike-pin-kcal {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--mike-ink-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.mike-pin-macros {
-  display: flex;
-  gap: 6px;
-  width: 78px;
-  flex: none;
-}
-
-.mike-pin-macro {
-  flex: 1;
-  min-width: 0;
 }
 
 /* Mike tip */
@@ -7459,11 +7378,9 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
 
 @media (prefers-reduced-motion: reduce) {
   .mike-score-seg,
-  .mike-today-pin-bar,
   .mike-score-sub-fill,
   .mike-kcal-fill,
-  .mike-macro-fill,
-  .mike-pin-macro-fill {
+  .mike-macro-fill {
     animation: none;
     transition: none;
   }
@@ -17608,11 +17525,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-hero-dots { display: flex; justify-content: center; gap: 6px; padding-top: 12px; }
 .mike-hero-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--mike-ink-3); opacity: 0.35; transition: opacity 200ms linear, transform 200ms var(--mike-ease-standard); }
 .mike-hero-dot.is-on { opacity: 1; transform: scale(1.25); }
-
-/* The pinned summary appeared and left over 600 ms, so it sat over the page
- * while the ring scrolled back in. Quick in, quicker out. */
-.mike-today-pin-bar { transition: opacity 120ms linear, transform 140ms var(--mike-ease-standard); }
-.mike-today-pin-bar:not(.is-visible) { transition-duration: 70ms, 70ms; }
 
 /* The score card's side pages fill the card: Mike's tip stands big and centred;
  * sleep & weight tiles stack large. */
