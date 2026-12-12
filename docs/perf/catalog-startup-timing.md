@@ -52,10 +52,10 @@ Lowest-load rounds (3 and 4, load roughly 95–230): A 958–1512, B 733–866, 
 
 ## Conclusion (provisional)
 
-- **Catalog work is real but small.** `catalogPreloadMs`, measured inside the app and the least load-sensitive figure, is 48–134 ms (median 78) when 50 usda- ids are saved, against about 1 ms with none. Even under load of 100–570 it never exceeded 134 ms.
-- **The delta in time-to-ready is not attributable to the catalog.** C minus B per round was −985, +173, −65, +959, +867 ms. The sign flips, and C3 (801) beat B3 (866) at the quietest load. Load noise (entry and bootstrap marks alone vary 60 ms to 1.7 s) swamps a 50–130 ms catalog cost.
-- **600 ms is exceeded in every scenario, including fresh install with no catalog work**, in the loaded samples and in the two quiet fresh-install samples (878, 646). The overrun is therefore not catalog-driven, and a catalog fix would not bring time-to-ready under 600 ms.
-- **Decision: the fix (resolved-food cache and per-id materialisation) was not built.** The evidence that the catalog is the cause is not clear, and the possible saving is at most about 50–130 ms on the returning-with-USDA path. A clean re-run on a quiet host (load of 10 or less) would settle it. The harness is scratch-only and not committed.
+- **At quiet load (1-minute load 3–6), readyMs medians are B 386 ms and C 421 ms.** Every sample is under 600 ms (max 510 ms), so the 600 ms threshold is met in the quiet rerun.
+- **The catalog adds about 30–50 ms.** `catalogPreloadMs` is 32–48 ms with 50 usda- ids saved and 0 ms without. C minus B readyMs per round was +97, +44, +6, +34, +39 (median +39).
+- **The earlier results above 600 ms came from machine load, not the app.** The loaded run (1-minute load 90–600) reached 4798 ms and had a sign-flipping C−B delta. The two scenario-A samples at 646 and 878 ms were taken at load 8.8–10.0, the only pre-rerun samples near quiet. They are not part of the rerun.
+- **Decision: the fix (resolved-food cache and per-id materialisation) was not built.** At quiet load the catalog cost is 30–50 ms of a 386–421 ms ready time, so the fix would save at most about 50 ms on the returning-with-USDA path. The harness is scratch-only and not committed.
 
 ## Quiet-host rerun (B and C, load gated)
 
@@ -82,6 +82,6 @@ Stats over the five accepted samples per scenario (median / min / max, ms):
 
 The C−B readyMs delta per round was +97, +44, +6, +34, +39 (median +39). Every round was positive, unlike the loaded run, where the sign flipped. `catalogPreloadMs` was 32–48 ms when the 50 usda- ids were saved and 0 ms without them.
 
-Two points for interpretation. First, readyMs medians are within 40 ms of each other, and the 600 ms benchmark threshold is exceeded in every sample, so the time-to-ready overrun is not caused by the catalog. Second, the catalog cost is a steady 30–50 ms here, which is a small but consistent part of the C−B gap. Five rounds are enough to show that sign and rough size, not a precise effect size.
+Two points for interpretation. First, readyMs medians are within 40 ms of each other, and every sample is under the 600 ms benchmark threshold (max 510 ms). Second, the catalog cost is a steady 30–50 ms here, which is a small but consistent part of the C−B gap. Five rounds are enough to show that sign and rough size, not a precise effect size.
 
 Raw samples: `quiet_samples.jsonl` and `driver.log` in the scratch harness directory. Those files are not committed.
