@@ -97,7 +97,7 @@ describe("resolveBarcode (core)", () => {
     const h = coreDeps(async () => {
       throw new Error("USDA must not be called");
     });
-    h.store.set(GTIN_14, cacheRowFor(GTIN_14, [{ fdcId: 1, description: "Cola", foodNutrients: [], foodMeasures: [] }], NOW));
+    h.store.set(GTIN_14, cacheRowFor(GTIN_14, [{ fdcId: 1, description: "Cola", foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }], foodMeasures: [] }], NOW));
 
     const result = await resolveBarcode(h.deps, UPC_A);
     expect(result).toMatchObject({ status: "match", source: "cache", gtin: GTIN_14 });
@@ -316,7 +316,7 @@ describe("handleRequest: happy paths", () => {
     });
     w.rows.set(GTIN_14, {
       gtin: GTIN_14,
-      foods: [{ fdcId: 9, description: "Cached cola", foodNutrients: [], foodMeasures: [] }],
+      foods: [{ fdcId: 9, description: "Cached cola", foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }], foodMeasures: [] }],
       not_found: false,
       fetched_at: new Date(NOW).toISOString(),
       expires_at: new Date(NOW + FOUND_TTL_MS).toISOString(),

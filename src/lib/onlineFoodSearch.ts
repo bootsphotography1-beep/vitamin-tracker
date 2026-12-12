@@ -213,6 +213,20 @@ interface FdcSearchFood {
   householdServingFullText?: string;
   foodNutrients?: FdcSearchNutrient[];
   foodMeasures?: FdcFoodMeasure[];
+  /** Compact nutrient map written by the bulk import ("shape B"): USDA nutrient number to value, already in the
+   *  app's units (kcal, vitamin D in mcg). Used only when `foodNutrients` is absent. */
+  n?: Record<string, number>;
+}
+
+/** The nutrient list of a USDA item, whichever shape it arrived in (API/legacy array, or compact map). */
+function fdcNutrientsOf(raw: FdcSearchFood): FdcSearchNutrient[] {
+  if (Array.isArray(raw.foodNutrients)) return raw.foodNutrients;
+  if (!raw.n || typeof raw.n !== "object") return [];
+  const out: FdcSearchNutrient[] = [];
+  for (const [number, value] of Object.entries(raw.n)) {
+    out.push({ nutrientNumber: number, value, ...(number === "208" ? { unitName: "KCAL" } : {}) });
+  }
+  return out;
 }
 
 interface OffProduct {
@@ -395,7 +409,7 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
   }
 
   const per100g: NutrientRecord = {};
-  for (const n of raw.foodNutrients ?? []) {
+  for (const n of fdcNutrientsOf(raw)) {
     if (typeof n.value !== "number" || !Number.isFinite(n.value) || n.value < 0) continue;
     const key = n.nutrientNumber ? FDC_NUTRIENT_NUMBER_MAP[String(n.nutrientNumber)] : undefined;
     if (!key) continue;
@@ -987,14 +1001,20 @@ async function lookupBarcodeInUsdaFdc(
 
   const found: Food[] = [];
   const seen = new Set<string>();
+  let mappable = 0;
   for (const item of payload.foods) {
     const mapped = mapFdcSearchItem(item);
-    if (!mapped || seen.has(mapped.id)) continue;
+    if (!mapped) continue;
+    mappable += 1;
+    if (seen.has(mapped.id)) continue;
     // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
     if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
     seen.add(mapped.id);
     found.push(mapped);
   }
+  // The function said "match" but nothing in it carries nutrition the app can show. That is a bad answer,
+  // not a clean "no such product": report the source as unavailable instead of a false not-found.
+  if (payload.foods.length > 0 && mappable === 0) throw new Error("USDA proxy match without usable nutrition");
   return { ok: true, foods: found };
 }
 

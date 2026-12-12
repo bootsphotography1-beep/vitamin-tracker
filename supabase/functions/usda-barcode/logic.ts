@@ -156,6 +156,46 @@ export function slimFdcItem(raw: unknown): SlimFdcItem | null {
   return item;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Cached row shapes                                                           */
+/* -------------------------------------------------------------------------- */
+
+/** USDA nutrient numbers that make a record usable in the app: energy (208, Atwater 957 and 958), protein,
+ *  fat and carbohydrate. The app's mapper drops a record with none of them, so a cached item without one
+ *  would be a "hit" that shows nothing. */
+const MACRO_NUMBERS: ReadonlySet<string> = new Set(["208", "957", "958", "203", "204", "205"]);
+
+/** Does this item carry at least one macronutrient value the app can show? */
+export function hasUsableNutrients(item: SlimFdcItem): boolean {
+  return item.foodNutrients.some((n) => MACRO_NUMBERS.has(n.nutrientNumber) && Number.isFinite(n.value));
+}
+
+/** The kcal key: its unit is always kcal in the bulk data; the bulk import never writes a kJ row. */
+const ENERGY_NUMBERS: ReadonlySet<string> = new Set(["208", "957", "958"]);
+
+/**
+ * Read one item of a cached `foods` array. Two shapes exist:
+ *  - legacy ("shape A"): `foodNutrients: [{ nutrientNumber, value, unitName? }]`, written by this function;
+ *  - compact ("shape B"): `n: { "<USDA number>": value }`, written by the bulk import. Values are already in
+ *    the app's units (kcal, vitamin D in mcg), so no unit travels with them.
+ * Either way the result is a `SlimFdcItem`, or null when it is unreadable or has no nutrient the app can
+ * show. A row that is not readable is a cache miss (USDA is asked again), never a hit with empty nutrition.
+ */
+export function readCachedItem(raw: unknown): SlimFdcItem | null {
+  if (!isRecord(raw)) return null;
+  let source: unknown = raw;
+  if (isRecord(raw.n) && !Array.isArray(raw.foodNutrients)) {
+    const foodNutrients: SlimNutrient[] = [];
+    for (const [number, value] of Object.entries(raw.n)) {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
+      foodNutrients.push({ nutrientNumber: number, value, ...(ENERGY_NUMBERS.has(number) ? { unitName: "KCAL" } : {}) });
+    }
+    source = { ...raw, foodNutrients, foodMeasures: [] };
+  }
+  const item = slimFdcItem(source);
+  return item && hasUsableNutrients(item) ? item : null;
+}
+
 /** From a raw FDC search payload keep only exact-GTIN branded records, slimmed, one per fdcId. */
 export function exactMatches(gtin14: string, payload: unknown): SlimFdcItem[] {
   if (!isRecord(payload) || !Array.isArray(payload.foods)) return [];
@@ -165,6 +205,8 @@ export function exactMatches(gtin14: string, payload: unknown): SlimFdcItem[] {
     const item = slimFdcItem(raw);
     // Defence in depth: a keyword hit that merely mentions the digits is never a barcode match.
     if (!item || seen.has(item.fdcId) || !sameGtin(gtin14, item.gtinUpc)) continue;
+    // An item with no nutrient the app can show is no use to anyone, and must never be cached as a hit.
+    if (!hasUsableNutrients(item)) continue;
     seen.add(item.fdcId);
     out.push(item);
   }
@@ -204,7 +246,7 @@ export function decideCache(row: CacheRow | null | undefined, nowMs: number): Ca
   if (expiresMs <= nowMs) return { kind: "miss", reason: "expired" };
   if (row.not_found === true) return { kind: "negative-hit" };
   if (!Array.isArray(row.foods) || row.foods.length === 0) return { kind: "miss", reason: "unreadable" };
-  const foods = row.foods.map(slimFdcItem).filter((f): f is SlimFdcItem => f !== null);
+  const foods = row.foods.map(readCachedItem).filter((f): f is SlimFdcItem => f !== null);
   if (foods.length === 0) return { kind: "miss", reason: "unreadable" };
   return { kind: "hit", foods };
 }

@@ -260,6 +260,35 @@ describe("USDA is asked once; the function tries the other spellings", () => {
     expect((await lookupBarcode(CODE)).status).toBe("unavailable");
   });
 
+  it("maps a compact (bulk import) USDA row to a food with its nutrients", async () => {
+    stubFetch((call) => (isOff(call) ? offMissing() : json({
+      status: "match",
+      source: "cache",
+      gtin: CODE.padStart(14, "0"),
+      foods: [{
+        fdcId: 888002, description: "RICE CAKES", brandName: "LUNDBERG", dataType: "Branded", gtinUpc: CODE,
+        servingSize: 17, servingSizeUnit: "g", n: { "203": 7.5, "204": 2.9, "205": 82, "208": 382 },
+      }],
+    })));
+    const result = await lookupBarcode(CODE);
+    expect(result.status).toBe("match");
+    if (result.status === "match") {
+      expect(result.foods[0].id).toBe("usda-888002");
+      expect(result.foods[0].per100g.energy).toBe(382);
+      expect(result.foods[0].per100g.protein).toBe(7.5);
+    }
+  });
+
+  it("never shows a USDA match that has no nutrition: it is unavailable, not a food and not a false not-found", async () => {
+    stubFetch((call) => (isOff(call) ? offMissing() : json({
+      status: "match",
+      source: "cache",
+      gtin: CODE.padStart(14, "0"),
+      foods: [{ fdcId: 888003, description: "HOLLOW", dataType: "Branded", gtinUpc: CODE, n: {} }],
+    })));
+    expect((await lookupBarcode(CODE)).status).toBe("unavailable");
+  });
+
   it("reports unavailable when Supabase is not configured, and makes no USDA request", async () => {
     vi.stubEnv("VITE_USDA_BARCODE_URL", "");
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");

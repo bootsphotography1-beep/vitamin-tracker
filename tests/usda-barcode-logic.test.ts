@@ -182,8 +182,8 @@ describe("exactMatches", () => {
   it("drops keyword hits whose GTIN is a different code", () => {
     const payload = {
       foods: [
-        { fdcId: 1, description: "Exact", gtinUpc: UPC_A },
-        { fdcId: 2, description: "Keyword hit", gtinUpc: UPC_A_2 },
+        { fdcId: 1, description: "Exact", gtinUpc: UPC_A, foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }] },
+        { fdcId: 2, description: "Keyword hit", gtinUpc: UPC_A_2, foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }] },
       ],
     };
     expect(exactMatches(GTIN_14_FORM, payload).map((f) => f.fdcId)).toEqual([1]);
@@ -192,8 +192,8 @@ describe("exactMatches", () => {
   it("dedupes by fdcId", () => {
     const payload = {
       foods: [
-        { fdcId: 5, description: "First", gtinUpc: UPC_A },
-        { fdcId: 5, description: "Second copy", gtinUpc: EAN_13_FORM },
+        { fdcId: 5, description: "First", gtinUpc: UPC_A, foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }] },
+        { fdcId: 5, description: "Second copy", gtinUpc: EAN_13_FORM, foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }] },
       ],
     };
     const hits = exactMatches(GTIN_14_FORM, payload);
@@ -210,7 +210,7 @@ describe("exactMatches", () => {
 describe("decideCache", () => {
   const found: CacheRow = {
     gtin: GTIN_14_FORM,
-    foods: [{ fdcId: 1, description: "Cola", foodNutrients: [], foodMeasures: [] }],
+    foods: [{ fdcId: 1, description: "Cola", foodNutrients: [{ nutrientNumber: "208", value: 140, unitName: "KCAL" }], foodMeasures: [] }],
     not_found: false,
     fetched_at: new Date(NOW).toISOString(),
     expires_at: new Date(NOW + FOUND_TTL_MS).toISOString(),
