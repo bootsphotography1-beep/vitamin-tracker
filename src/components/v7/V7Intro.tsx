@@ -19,7 +19,10 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
   const reduced = useReducedMotion();
   const [step, setStep] = useState<"buddy" | "glp1">("buddy");
   const [dir, setDir] = useState<"forward" | "back">("forward");
-  const [pick, setPick] = useState<BuddyId | null>(prefs.buddy);
+  const [tapped, setPick] = useState<BuddyId | null>(prefs.buddy);
+  // A buddy picked for them before any tap (the first-run splash lands on Sprig and preselects him) counts as their pick,
+  // in the same render the store reports it.
+  const pick = tapped ?? prefs.buddy;
   const buddy = buddyById(pick);
 
   const back = () => transitionOnboarding("back", () => {
@@ -134,6 +137,7 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
                 <BuddyCard
                   key={b.id}
                   buddy={b}
+                  coreLayer={b.id === "sprig"}
                   selected={pick === b.id}
                   onSelect={() => {
                     setPick(b.id);

@@ -61,6 +61,17 @@ export function setBuddyPrefs(patch: Partial<BuddyPrefs>): void {
   emit();
 }
 
+/**
+ * Picks `id` for someone who has not picked a buddy yet, exactly as tapping its card would (the intro's Continue then
+ * behaves as if it had been tapped). Never replaces a real choice. Used by the first-run splash, which lands on Sprig.
+ * Returns true when it picked.
+ */
+export function preselectBuddy(id: BuddyId): boolean {
+  if (snapshot.buddy !== null) return false;
+  setBuddyPrefs({ buddy: id });
+  return true;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
