@@ -71,17 +71,22 @@ interface BodyCardProps {
   onOpen: (card: HTMLButtonElement) => void;
 }
 
-export function WeightCard({ series, onOpen }: BodyCardProps & { series: readonly MergedWeightPoint[] }) {
+export function WeightCard({ series, onOpen, onLogWeight }: BodyCardProps & {
+  series: readonly MergedWeightPoint[];
+  /** Opens the Weight log. Offered as a quiet line only while there are no weigh-ins. */
+  onLogWeight?: () => void;
+}) {
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
   const latest = series[0];
   const points = weightTrendPoints(series, units);
   const value = latest ? weightValueInUnit(latest.kg, units) : null;
+  const offerLog = !latest && onLogWeight != null;
 
-  return (
+  const card = (
     <button
       type="button"
-      className="chart-bento-card"
+      className={offerLog ? "chart-bento-card chart-bento-card--log-line" : "chart-bento-card"}
       data-testid="charts-card-weight"
       aria-haspopup="dialog"
       onClick={(event) => onOpen(event.currentTarget)}
@@ -115,6 +120,18 @@ export function WeightCard({ series, onOpen }: BodyCardProps & { series: readonl
           : "No weigh-ins yet. Opens your weight trend."}
       </span>
     </button>
+  );
+
+  if (!offerLog) return card;
+  // The line is a sibling of the card button (a button cannot nest in a button)
+  // laid over the card's reserved bottom padding.
+  return (
+    <div className="chart-bento-weight-wrap">
+      {card}
+      <button type="button" className="chart-bento-quiet-link" data-testid="charts-weight-log-line" onClick={onLogWeight}>
+        Log weight +
+      </button>
+    </div>
   );
 }
 

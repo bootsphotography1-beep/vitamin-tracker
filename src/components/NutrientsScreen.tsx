@@ -27,6 +27,7 @@ import {
 } from "../lib/appleHealth";
 import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import { haptic } from "../lib/haptics";
+import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { MacrosRingCard, MicrosRingCard } from "./ChartsRingCards";
@@ -53,6 +54,7 @@ export function NutrientsScreen() {
   const [openPage, setOpenPage] = useState<ChartsPageId | null>(null);
   const [showReference, setShowReference] = useState(false);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
+  const [weightLogOpen, setWeightLogOpen] = useState(false);
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
@@ -206,7 +208,11 @@ export function NutrientsScreen() {
         )}
         bottomCards={(
           <>
-            <WeightCard series={weightSeries} onOpen={(card) => openDetail("weight", card)} />
+            <WeightCard
+              series={weightSeries}
+              onOpen={(card) => openDetail("weight", card)}
+              onLogWeight={() => setWeightLogOpen(true)}
+            />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
             <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
           </>
@@ -248,6 +254,16 @@ export function NutrientsScreen() {
       <PushedPage open={openPage === "weight"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "weight" ? (
           <WeightDetailPage series={weightSeries} onClose={() => setOpenPage(null)} />
+        ) : null}
+      </PushedPage>
+
+      <PushedPage open={weightLogOpen} onClose={() => setWeightLogOpen(false)}>
+        {weightLogOpen ? (
+          <WeightLogScreen
+            series={weightSeries}
+            onClose={() => setWeightLogOpen(false)}
+            onSaved={() => undefined}
+          />
         ) : null}
       </PushedPage>
 
