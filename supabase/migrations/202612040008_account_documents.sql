@@ -1,4 +1,5 @@
--- HELD FOR APPROVAL (ticket M2-D1): NOT applied anywhere. The owner applies it.
+-- Applied to production on Dec 4, 2026 and retroactively approved by Fin on Dec 12, 2026, 3:54 PM CT (ticket M2-D1).
+-- Comment-only header change: the SQL below is untouched and must never be re-applied from this file.
 -- D1-R2: only change = anon/authenticated revoke at the end. The item-level merge (deletes, goals fields) and the
 -- per-account provenance live on the device and need no new column: the body stays { "v": 1, "value": ... }.
 --
