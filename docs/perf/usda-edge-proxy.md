@@ -126,6 +126,30 @@ Response shapes (the function's own contract, for checking the smoke output):
 
 Status 503 is never cached, and neither is a 429. The next scan of the same code asks USDA again.
 
+## Food-name search: the `usda-search` function (pending, needs Fin's OK)
+
+Status: written, tested and committed locally. **Not deployed.** Deploying it is a remote step that Fin has not approved yet, so do not run it without his OK. Until it is deployed, the app's USDA name search fails quietly (the call gets a 404) and food search shows Open Food Facts results only, which is the behaviour of the previous release.
+
+Why a sibling function and not a `mode` on `usda-barcode`: `usda-barcode` is already deployed and approved, so a separate function leaves it untouched. It needs no database and no service role key (a name search stores nothing), so it holds less power than the barcode function. It can be deployed, rolled back and rate-limited on its own. Shared code lives in `supabase/functions/_shared/edge.ts`.
+
+What it does: `POST { "query": "beef bacon" }` (2 to 100 characters) calls USDA `foods/search` with the server-side key and fixed settings (Foundation, Survey (FNDDS), SR Legacy and Branded, 25 results, all words required when the text has a space). It returns `200 { status: "ok", foods: [...] }`, or `503 { status: "unavailable", reason }` for a USDA 429, 5xx or timeout. It uses the same `apikey` check as `usda-barcode` and allows 30 searches per address per minute.
+
+Privacy: no user id is sent or read. The search text is not logged and not saved in any table. The only copy is a 10-minute in-memory cache inside the function instance, for clean answers only, which is lost when the instance restarts. No new migration is needed.
+
+Deploy (pending, needs Fin's OK):
+
+```
+supabase functions deploy usda-search --project-ref lunogrxfxqgvblyarchc
+```
+
+`verify_jwt = false` comes from `[functions.usda-search]` in `supabase/config.toml`. No new secret is required: it reads `USDA_FDC_API_KEY`. Optional: set `USDA_FDC_SEARCH_API_KEY` to give name searches their own USDA hourly quota (`supabase secrets set USDA_FDC_SEARCH_API_KEY=<value from your password manager> --project-ref lunogrxfxqgvblyarchc`).
+
+Quota warning: USDA allows 1,000 requests per hour per key, and by default searches share the key with barcode lookups. Barcode answers are cached for everyone; name searches are only cached briefly in memory, so a busy hour of searching can use up the quota and make barcode lookups return "unavailable". If search volume matters, set `USDA_FDC_SEARCH_API_KEY` (a second USDA key) before shipping the app build that uses it.
+
+Check after deploying: `node scripts/smoke-usda-edge.mjs` still covers the barcode function. For search, POST `{ "query": "banana" }` to `<SUPABASE_URL>/functions/v1/usda-search` with the `apikey` header and expect `status: "ok"` with a non-empty `foods` list.
+
+Rollback: `supabase functions delete usda-search --project-ref lunogrxfxqgvblyarchc`. The app then falls back to Open Food Facts only for name search.
+
 ## Operating notes
 
 - **Purge old rows.** Expired rows are ignored on read, but they stay in the table. Purge rows that expired more than a week ago:
@@ -168,7 +192,7 @@ There is no simple switch back to the old app behaviour. The old app called USDA
 
 ## Known limits
 
-- The app's USDA name search leg was removed from the client, because it needed the key. Only barcode lookups use USDA now. Name search still uses Open Food Facts.
+- The app's USDA name search goes through the separate `usda-search` function (see the pending section above). Until that function is deployed, name search shows Open Food Facts results only.
 - The rate limit is in memory and per isolate. Each isolate counts on its own, so the limit only blunts a burst from one address. The cache is the real protection for the quota.
 - `DEMO_KEY` is not used anywhere in the app or the function.
 

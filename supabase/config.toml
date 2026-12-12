@@ -95,3 +95,8 @@ verify_jwt = true
 # `apikey` header against the project's public keys itself (as mike-chat does), rate limits cache misses per
 # address, and only ever serves public product data.
 verify_jwt = false
+
+[functions.usda-search]
+# usda-search is the food-name search sibling of usda-barcode (same USDA key, same publishable-key check inside
+# the function, nothing stored). verify_jwt is OFF for the same reason: the app's publishable key is not a JWT.
+verify_jwt = false

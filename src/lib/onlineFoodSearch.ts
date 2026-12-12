@@ -17,6 +17,7 @@ import { scanMark } from "./scanPerf";
  */
 
 const USDA_EDGE_FUNCTION = "usda-barcode";
+const USDA_SEARCH_EDGE_FUNCTION = "usda-search";
 const OFF_SAL_SEARCH_URL = "https://search.openfoodfacts.org/search";
 const OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
 const OFF_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
@@ -243,19 +244,24 @@ function readPublicEnv(key: string): string | undefined {
 }
 
 /**
- * Where USDA FoodData Central barcode answers come from: the project's `usda-barcode` Edge Function.
- * The USDA API key lives only there (function secret `USDA_FDC_API_KEY`); the app sends the project's
- * public (publishable) key, exactly as it does for the verified-foods table. `null` when Supabase is
- * not configured, in which case the USDA source reports "unavailable" instead of guessing.
+ * Where USDA FoodData Central answers come from: the project's `usda-barcode` (barcode lookups) and
+ * `usda-search` (food-name search) Edge Functions. The USDA API key lives only there (function secret
+ * `USDA_FDC_API_KEY`); the app sends the project's public (publishable) key, exactly as it does for the
+ * verified-foods table. `null` when Supabase is not configured, in which case the USDA source reports
+ * "unavailable" instead of guessing.
  */
-function usdaEdgeConfig(): { url: string; headers: Record<string, string> } | null {
+function usdaEdgeConfig(fn: string = USDA_EDGE_FUNCTION): { url: string; headers: Record<string, string> } | null {
   const base = readPublicEnv("VITE_SUPABASE_URL");
-  // Optional explicit URL (for `supabase functions serve` or a staging project).
+  // Optional explicit URL of the barcode function (for `supabase functions serve` or a staging project);
+  // the search function is its sibling at the same place.
   const explicit = readPublicEnv("VITE_USDA_BARCODE_URL");
   const key = readPublicEnv("VITE_SUPABASE_ANON_KEY") ?? readPublicEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
   if ((!base && !explicit) || !key) return null;
+  const url = explicit
+    ? explicit.replace(new RegExp(`/${USDA_EDGE_FUNCTION}/?$`), `/${fn}`)
+    : `${base!.replace(/\/+$/, "")}/functions/v1/${fn}`;
   return {
-    url: explicit ?? `${base!.replace(/\/+$/, "")}/functions/v1/${USDA_EDGE_FUNCTION}`,
+    url,
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
@@ -552,6 +558,31 @@ interface OffSalHit {
   nutriments?: Record<string, unknown>;
 }
 
+/** USDA FoodData Central name search (Foundation, Survey/FNDDS, SR Legacy and Branded) through the
+ *  `usda-search` Edge Function. The function fixes the data types, page size and word matching; the app
+ *  sends only the text. Anything but a clean answer (429, 5xx, timeout) rejects, like any failed source. */
+async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
+  const edge = usdaEdgeConfig(USDA_SEARCH_EDGE_FUNCTION);
+  if (!edge) throw new Error("USDA search is not configured");
+  const payload = await requestJson<{ status?: string; foods?: FdcSearchFood[] }>(edge.url, {
+    method: "POST",
+    headers: edge.headers,
+    body: { query },
+    signal,
+    timeoutMs: 5000,
+  });
+  if (payload?.status !== "ok" || !Array.isArray(payload.foods)) throw new Error("Unexpected USDA search payload");
+  const mapped: Food[] = [];
+  const seen = new Set<string>();
+  for (const item of payload.foods) {
+    const food = mapFdcSearchItem(item);
+    if (!food || seen.has(food.id)) continue;
+    seen.add(food.id);
+    mapped.push(food);
+  }
+  return mapped;
+}
+
 function normalizeSalBrand(brands?: string | string[]): string | undefined {
   if (typeof brands === "string") return brands;
   if (!Array.isArray(brands) || brands.length === 0) return undefined;
@@ -733,13 +764,21 @@ export async function searchOnlineFoods(
   const sources: Array<"usda" | "openfoodfacts"> = [];
   let anySucceeded = false;
 
-  // The USDA name search is no longer made from the app: its API key moved server side
-  // (Edge Function `usda-barcode`, barcode lookups only), and the app must not hold a key or use the
-  // shared DEMO_KEY. Open Food Facts answers the name search on its own.
-  const [offResult] = await Promise.allSettled([queryOpenFoodFacts(key, options?.signal)]);
+  const [usdaResult, offResult] = await Promise.allSettled([
+    queryUsdaFdc(key, options?.signal),
+    queryOpenFoodFacts(key, options?.signal),
+  ]);
 
   if (options?.signal?.aborted) {
     throw new DOMException("Aborted", "AbortError");
+  }
+
+  if (usdaResult.status === "fulfilled") {
+    anySucceeded = true;
+    if (usdaResult.value.length > 0) {
+      sources.push("usda");
+      foods.push(...usdaResult.value);
+    }
   }
 
   if (offResult.status === "fulfilled") {
