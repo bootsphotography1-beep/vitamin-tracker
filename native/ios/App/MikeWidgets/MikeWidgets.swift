@@ -7,6 +7,7 @@ private struct MealCheckInSnapshot: Decodable {
     }
 
     let headline: String
+    let ideaHeadline: String?
     let timeRange: String?
     let mealSlot: String?
     let mealsLogged: Int?
@@ -72,7 +73,7 @@ private struct MikeMealCheckInView: View {
 
     private var headline: String {
         if let progress { return progress.headline }
-        return entry.snapshot == nil ? "Open Mike for a check-in" : "Your meal idea is ready."
+        return entry.snapshot?.ideaHeadline ?? "Open Mike for a check-in"
     }
 
     private var mealCount: String? {

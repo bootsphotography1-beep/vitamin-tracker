@@ -15,6 +15,7 @@ import {
   type WeeklyPlanSchedule,
   type WeekdayIndex,
 } from "../lib/weeklyMealPlan";
+import { mikeMealPlanEnabled } from "../lib/mikeFeatures";
 import { useAppState } from "./AppStateContext";
 
 interface AddOptions {
@@ -87,8 +88,9 @@ export function WeeklyMealPlanProvider({ children }: { children: ReactNode }) {
   }, [diet, exclusions, filter, profile, targets, write]);
 
   useEffect(() => {
+    if (!mikeMealPlanEnabled()) return;
     const run = () => {
-      if (document.hidden) return;
+      if (document.hidden || !mikeMealPlanEnabled()) return;
       const now = new Date();
       if (shouldAutoGenerateWeek(latest.current, now)) generate(getWeekStartKey(1, now), undefined, true);
     };

@@ -14,6 +14,7 @@ import type { MealSlot } from "./nutrition";
 import { scaleFood } from "./nutrition";
 import { RING_NUTRIENT_ORDER } from "../components/micronutrientRingGeometry";
 import { filterFoods } from "./search";
+import { mealIdeasEnabled } from "./mikeFeatures";
 import { fetchJson, type CloudRoute, type DiscoveredOnlineRecipe } from "./mikeRecipeAssistant";
 
 export interface VerifiedRecipePayload {
@@ -171,6 +172,7 @@ export async function searchWebRecipes(
   request: WebRecipeQuery,
   signal?: AbortSignal,
 ): Promise<DiscoveredOnlineRecipe[]> {
+  if (!mealIdeasEnabled()) return [];
   // Grounded search plus page reads can take a while; one bounded attempt
   // through the app's fetch helper (native HTTP on iOS, clean AbortErrors).
   const payload = await fetchJson<{ recipes?: VerifiedRecipePayload[] }>(route.url, {

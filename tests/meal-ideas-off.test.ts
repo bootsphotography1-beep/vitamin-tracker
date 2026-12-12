@@ -1,13 +1,24 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { FOODS } from "../src/data/foods";
 import { CONSENT_VERSION } from "../src/data/planVersions";
-import { applyWebRoute, initialAppState, reducer } from "../src/state/AppStateContext";
+import { AppStateProvider, applyWebRoute, initialAppState, reducer } from "../src/state/AppStateContext";
+import { AuthProvider } from "../src/state/AuthContext";
+import { WeeklyMealPlanProvider } from "../src/state/WeeklyMealPlanContext";
+import { DesktopMikePage } from "../src/components/desktop/DesktopMike";
 import { parseWebPath } from "../src/lib/webRoutes";
 import { buildPrivatePayload } from "../src/lib/notificationPayload";
+import { buildMealCheckInWidgetSnapshot } from "../src/lib/mealCheckInNotifications";
+import { askMike } from "../src/lib/mikeChat";
+import { askMikeForRecipes } from "../src/lib/mikeRecipeAssistant";
+import { searchWebRecipes } from "../src/lib/webRecipes";
+import { WEEKLY_MEAL_PLAN_STORAGE_KEY } from "../src/lib/weeklyMealPlan";
+import { computeTotals } from "../src/lib/nutrition";
 import { planMealOpportunities, type PlanInput } from "../src/lib/mealPlan";
-import { MEAL_IDEAS_ENABLED, mealIdeasEnabled, setMealIdeasEnabled } from "../src/lib/mikeFeatures";
+import { MEAL_IDEAS_ENABLED, mealIdeasEnabled, setMealIdeasEnabled, setMikeAnswersEnabled } from "../src/lib/mikeFeatures";
 import type { ReminderSchedule } from "../src/lib/reminderSchedule";
 import type { DiaryEntry } from "../src/lib/storage";
 
@@ -95,6 +106,16 @@ describe("meal ideas are off", () => {
     expect(result.plan.opportunities).toEqual([]);
     expect(result.ledger).toBe(ledger);
   });
+
+  it("omits the idea headline from private widget snapshots", () => {
+    const snapshot = () => buildMealCheckInWidgetSnapshot({
+      diary: [], schedule: SCHEDULE, energyLogged: null, energyTarget: 2000,
+      streakDays: 0, privacyMode: "private", now: NOW,
+    });
+    expect(snapshot().ideaHeadline).toBeUndefined();
+    setMealIdeasEnabled(true);
+    expect(snapshot().ideaHeadline).toBe("Your meal idea is ready.");
+  });
 });
 
 describe("positive control: with the flag on, the same paths do reach the surface", () => {
@@ -155,5 +176,63 @@ describe("the Ask Mike engine cannot produce ideas while its switches are off", 
     const { mikeAnswersEnabled, mikeRecipesEnabled } = await import("../src/lib/mikeFeatures");
     expect(mikeAnswersEnabled()).toBe(false);
     expect(mikeRecipesEnabled()).toBe(false);
+  });
+
+  it("stops a meal idea request before search or model calls even with AI answers enabled", async () => {
+    const fetch = vi.fn(() => Promise.reject(new Error("Unexpected network request")));
+    vi.stubGlobal("fetch", fetch);
+    setMikeAnswersEnabled(true);
+    try {
+      const reply = await askMike({
+        prompt: "Suggest a high-protein dinner recipe", diet: "none", exclusions: [], conversation: true,
+        context: { foodNames: [], totals: computeTotals([], () => undefined).totals, targets: null, lowNutrients: [] },
+      });
+      expect(reply.reply).toMatch(/^Meal ideas are paused/);
+      expect(reply.suggestions).toEqual([]);
+      expect(reply.searchedOnline || reply.usedCloudAi || reply.usedAppleIntelligence).toBeFalsy();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      setMikeAnswersEnabled(false);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stops direct recipe backend callers and weekly plan auto-generation when disabled", async () => {
+    const fetch = vi.fn(() => Promise.reject(new Error("Unexpected network request")));
+    vi.stubGlobal("fetch", fetch);
+    window.localStorage.clear();
+    try {
+      const recipeReply = await askMikeForRecipes({
+        prompt: "High protein breakfast ideas", diet: "none", exclusions: [],
+      });
+      expect(recipeReply.suggestions).toEqual([]);
+      expect(recipeReply.searchedOnline || recipeReply.usedCloudAi || recipeReply.usedAppleIntelligence).toBeFalsy();
+      expect(recipeReply.reply).toMatch(/^Meal ideas are paused/);
+
+      const webResults = await searchWebRecipes(
+        { url: "https://example.invalid/mike-chat" },
+        { query: "chicken bowl", diet: "none", exclusions: [] },
+      );
+      expect(webResults).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => {
+        root.render(createElement(AuthProvider, null,
+          createElement(AppStateProvider, null,
+            createElement(WeeklyMealPlanProvider, null,
+              createElement(DesktopMikePage, { online: false })))));
+      });
+      expect(host.textContent).not.toContain("Meal ideas");
+      expect(host.textContent).not.toContain("Open idea");
+      expect(window.localStorage.getItem(WEEKLY_MEAL_PLAN_STORAGE_KEY)).toBeNull();
+      act(() => root.unmount());
+      host.remove();
+    } finally {
+      vi.unstubAllGlobals();
+      window.localStorage.clear();
+    }
   });
 });

@@ -224,7 +224,6 @@ describe("search normalization", () => {
     // query names and not by a record that merely mentions it.
     const cases: [string, string][] = [
       ["chicken", "usda-171477"], // Chicken breast, roasted
-      ["beef", SIGNATURE_FARMS],
       ["oats", "usda-173904"], // Rolled oats, dry
       ["rolled oats", "usda-173904"],
       ["cooked rice", "usda-169704"], // Brown rice, cooked
@@ -239,6 +238,16 @@ describe("search normalization", () => {
       const hits = filterFoods(CATALOG_FOODS, query, "all");
       expect(hits[0]?.id, query).toBe(id);
     }
+  });
+
+  it("leads beef with plain ground beef, a USDA record before a brand nobody named", () => {
+    // Without a brand in the query the USDA reference record comes first;
+    // the verified 96% lean labels still lead their ratio and brand queries.
+    const top = filterFoods(CATALOG_FOODS, "beef", "all")[0];
+    expect(top?.name).toMatch(/^Beef, ground, \d+% lean meat \/ \d+% fat, raw$/);
+    expect(top?.brand).toBeUndefined();
+    const signature = filterFoods(CATALOG_FOODS, "signature farms beef", "all")[0];
+    expect(signature?.id).toBe(SIGNATURE_FARMS);
   });
 
   it("answers egg and eggs with the egg record", () => {

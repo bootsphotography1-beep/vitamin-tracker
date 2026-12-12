@@ -1,5 +1,6 @@
 import type { Food } from "../data/foodTypes";
 import { FOODS } from "../data/foods";
+import { COMPLETE_FOOD_WORDS, FLAVOR_WORDS, FOOD_FAMILY_SIZE } from "./searchLexicon";
 
 export type FoodSearchTab = "all" | "my";
 
@@ -13,6 +14,9 @@ export interface SearchRankingOptions {
   /** "Your usual" for this query: foodId -> recency-weighted picks (see
    *  usualFoods.ts). The strongest one that matches ranks first. */
   usual?: ReadonlyMap<string, number>;
+  /** Foods the person starred. A starred food that matches rises among
+   *  equally good matches, within the same cap as the diary frequency. */
+  favourites?: ReadonlySet<string>;
 }
 
 /** Curated everyday staple foods (30 whole-food baselines) that represent the
@@ -224,10 +228,16 @@ const COST_EXTRA_WORDS_MAX = 75;
 const COST_EXTRA_HEAD_WORD = 32;
 /** Extra cost when the primary food noun itself is something else ("Bread, oatmeal" for "oatmeal"). */
 const COST_DIFFERENT_SUBJECT = 55;
-/** A word that only matched the start of a longer one (e.g. "bread" -> "breadfruit"). */
-const COST_LOOSE_WORD = 48;
+/** The word being typed (the last one) is usually unfinished: "yog" for
+ *  yogurt is the expected state, not a weak match. */
+const COST_PREFIX_LAST_WORD = 8;
+/** An earlier word that is still only the start of a food word ("gre yogurt"). */
+const COST_PREFIX_WORD = 20;
+/** A complete food word that only starts a longer one ("bread" in
+ *  "breadfruit", "egg" in "eggplant"). The typed word is a food already. */
+const COST_COMPOUND_WORD = 48;
 /** A word that only matched as a small typo ("cocunut" for "coconut"). Costs
- *  on top of the loose cost, so a typo ranks below any clean prefix match. */
+ *  on top of the compound cost, so a typo ranks below any clean prefix match. */
 const COST_TYPO_WORD = 40;
 /** A longer name is a less canonical answer than a short one. */
 const COST_LONG_WORD = 2;
@@ -248,6 +258,103 @@ const SCORE_DIRECT_HIT = 65;
 const SCORE_PARTIAL_HIT = 20;
 
 /**
+ * The query reads as the start of the name, the way a person says it:
+ * "greek yog" is how "Yogurt, Greek, plain" begins once read as "Greek
+ * yogurt, plain". Ordered: the query words, in order, are the first words of
+ * a reading. Covered: every query word is in the first few words of a
+ * reading. First: the query's first word starts a reading.
+ */
+const SCORE_LEAD_ORDERED = 55;
+const SCORE_LEAD_COVERED = 35;
+const SCORE_LEAD_FIRST = 12;
+
+/** A flavour the query did not ask for ("Greek Yogurt, Blueberry" for "greek
+ *  yog"). Charged on top of the word's extra-word cost. */
+const COST_UNASKED_FLAVOR = 24;
+const COST_UNASKED_FLAVOR_MAX = 48;
+/** A record that says it is plain, for a query that names no flavour. */
+const SCORE_PLAIN = 6;
+/** Commonness of the food family: up to 16 points, log-scaled by how many
+ *  catalogue records share the food's family noun. */
+const FAMILY_PRIOR_SCALE = 2.5;
+const FAMILY_PRIOR_MAX = 16;
+
+/** Where the record comes from, when the query names no brand. Reference
+ *  records (USDA Foundation, SR Legacy, Survey) are the canonical answer;
+ *  a branded label is one product; Open Food Facts is crowd-sourced. */
+const DATASET_PRIOR: Record<string, number> = {
+  foundation: 22,
+  "sr-legacy": 20,
+  fndds: 18,
+  branded: 0,
+  openfoodfacts: -8,
+};
+/** A reference record with a full nutrient profile. */
+const SCORE_NUTRIENT_PROFILE = 10;
+/** A custom food the user entered, when no brand is asked. */
+const SCORE_CUSTOM_PRIOR = 18;
+/** Brands, when the query names none. */
+const SCORE_POPULAR_BRAND = 4;
+const COST_OTHER_BRAND = 8;
+const COST_REGIONAL_BRAND = 24;
+/** The query names the record's brand. */
+const SCORE_ASKED_BRAND = 35;
+
+/** The person's own history: diary log counts and starred foods. Strong
+ *  enough to decide between equally good matches, capped so it never lifts a
+ *  weak match over a strong one. */
+const HISTORY_FREQUENCY_MAX = 70;
+const SCORE_FAVOURITE = 40;
+const HISTORY_MAX = 80;
+
+/** Shorthand a person types for a food. */
+const ABBREVIATIONS: Record<string, readonly string[]> = {
+  pb: ["peanut", "butter"],
+  oj: ["orange", "juice"],
+  evoo: ["extra", "virgin", "olive", "oil"],
+  bbq: ["barbecue"],
+};
+
+/** Words a USDA category heading may carry after the category itself:
+ *  "Cereals ready-to-eat, granola" is filed under cereals like "Fish, salmon". */
+const CATEGORY_HEAD_TAILS = new Set(["ready", "eat", "rte"]);
+
+/** Is this name head a USDA category ("Fish", "Beverages", "Cereals ready-to-eat")? */
+function isCategoryHead(head: readonly string[]): boolean {
+  return (
+    head.length >= 1 &&
+    USDA_CATEGORY_HEADS.has(head[0]) &&
+    head.slice(1).every((word) => CATEGORY_HEAD_TAILS.has(word))
+  );
+}
+
+/** Category headings whose records are all one animal: "Beef, ground" and
+ *  "Pork, cured, bacon" belong to the beef and pork families. */
+const MEAT_CATEGORY_HEADS = new Set(["beef", "pork", "chicken", "turkey", "lamb", "veal"]);
+
+/**
+ * USDA fortification boilerplate ("Milk, whole, 3.25% milkfat, with added
+ * vitamin D"). It says how the record was fortified and measured, not what
+ * the food is, so it never counts as an unasked word.
+ */
+const USDA_BOILERPLATE_WORDS = new Set(["added", "vitamin", "fortified", "milkfat", "fluid"]);
+
+/** An unfinished word that could complete to a word naming the food or to a
+ *  generic attribute ("egg wh": white or whole) most likely means the word
+ *  naming the food. People type what tells foods apart. Larger than the
+ *  most a canonical preparation can add (18), so "cooked, poached" never
+ *  outweighs it. */
+const COST_GENERIC_COMPLETION = 20;
+
+/** Trailing words that describe a branded or Open Food Facts name rather
+ *  than name the food ("Biokul Greek Yog plain" is a yog), beyond the
+ *  generic USDA attributes. */
+const TRAILING_DESCRIPTORS = new Set([
+  "plain", "original", "classic", "regular", "natural", "creamy", "smooth",
+  "crunchy", "unsweetened", "sweetened", "organic",
+]);
+
+/**
  * The head of a USDA name is the food, and what follows it describes it:
  * "Brown rice, cooked" is rice, "Rice crackers" are crackers, "Potato salad
  * with egg" is a salad.
@@ -262,8 +369,10 @@ function nameSegments(name: string): {
   detail: Set<string>;
   taxonomySubjects: Set<string>;
 } {
-  const segments = name.split(/\s*(?:,|·|\bwith\b|\bwithout\b)\s*/i);
-  const head = tokenize(segments[0].replace(NAME_NOTE, " "));
+  // A note can hold a comma of its own ("Chickpeas (garbanzo beans, bengal
+  // gram), mature seeds"), so it is lifted out before the name is split.
+  const segments = name.replace(NAME_NOTE, " ").split(/\s*(?:,|·|\bwith\b|\bwithout\b)\s*/i);
+  const head = tokenize(segments[0]);
   const detail = new Set(tokenize(segments.slice(1).join(" ")));
   const foodWord = head[head.length - 1];
   if (foodWord && PREPARED_FORMS.has(foodWord)) detail.add(foodWord);
@@ -272,11 +381,11 @@ function nameSegments(name: string): {
   }
 
   const taxonomySubjects = new Set<string>();
-  if (head.length === 1 && USDA_CATEGORY_HEADS.has(head[0])) {
+  if (isCategoryHead(head)) {
     // Capture the food noun from segment 1 (and segment 2 when segment 1 is
     // a cut/cure qualifier like "Pork, cured, bacon" or "Beef, top sirloin, steak").
-    const seg1 = segments[1] ? tokenize(segments[1].replace(NAME_NOTE, " ")) : [];
-    const seg2 = segments[2] ? tokenize(segments[2].replace(NAME_NOTE, " ")) : [];
+    const seg1 = segments[1] ? tokenize(segments[1]) : [];
+    const seg2 = segments[2] ? tokenize(segments[2]) : [];
     if (seg1.length > 0) {
       taxonomySubjects.add(seg1[seg1.length - 1]);
       for (const w of seg1) taxonomySubjects.add(w);
@@ -286,6 +395,55 @@ function nameSegments(name: string): {
     }
   }
   return { head, detail, taxonomySubjects };
+}
+
+/**
+ * The food family a name belongs to, for the commonness prior: "chicken" for
+ * "Chicken breast, roasted" and "Chicken, broilers or fryers, breast",
+ * "salmon" for "Fish, salmon, Atlantic", "beef" for "Beef, ground". Generic
+ * words ("breast", "ground", "cured") never name the family.
+ */
+export function identityNounOf(name: string): string | undefined {
+  const raw = name.replace(NAME_NOTE, " ").split(/\s*(?:,|·|\bwith\b|\bwithout\b)\s*/i);
+  const segments = raw.map((segment) => tokenize(segment));
+  // A segment written in capitals is a brand or product line ("Cereals,
+  // QUAKER, Instant Oatmeal"), never the family.
+  const isBrandSegment = (text: string) => {
+    const letters = text.replace(/[^A-Za-z]/g, "");
+    return letters.length >= 3 && letters.replace(/[^A-Z]/g, "").length / letters.length >= 0.75 && /[a-z]/.test(name);
+  };
+  const head = segments[0] ?? [];
+  if (head.length === 0) return undefined;
+  if (isCategoryHead(head)) {
+    if (MEAT_CATEGORY_HEADS.has(head[0])) return head[0];
+    for (let i = 1; i < Math.min(segments.length, 4); i += 1) {
+      if (isBrandSegment(raw[i])) continue;
+      const word = lastNamingWord(segments[i]);
+      if (word) return word;
+    }
+    return head[0];
+  }
+  return lastNamingWord(head) ?? head[head.length - 1];
+}
+
+/** The last word of a name part that names something: not a number, not
+ *  packaging ("4.47 Ounce Plastic Bag") and not a generic attribute
+ *  ("plain", "lightly salted", "breast"). */
+function lastNamingWord(words: readonly string[]): string | undefined {
+  for (let i = words.length - 1; i >= 0; i -= 1) {
+    const word = words[i];
+    if (GENERIC_WORDS.has(word) || TRAILING_DESCRIPTORS.has(word) || PACKAGING_WORDS.has(word)) continue;
+    if (/^\d+$/.test(word)) continue;
+    return word;
+  }
+  return undefined;
+}
+
+/** How common a food family is, read from how many catalogue records the
+ *  USDA keeps for it: chicken has hundreds, chickpeas a dozen, carp two. */
+function familyPrior(noun: string | undefined): number {
+  const size = noun ? FOOD_FAMILY_SIZE.get(noun) ?? 1 : 1;
+  return Math.min(FAMILY_PRIOR_MAX, Math.round(FAMILY_PRIOR_SCALE * Math.log2(1 + size)));
 }
 
 /**
@@ -418,6 +576,9 @@ export interface ParsedQuery {
   tokens: string[];
   /** The lean/fat ratio the query asks for, if any. */
   ratio: RatioHint;
+  /** The last token is the word being typed, so it may be unfinished
+   *  ("greek yog"). False when it was shorthand ("pb"). */
+  partialLast: boolean;
 }
 
 export function parseQuery(query: string): ParsedQuery {
@@ -431,8 +592,13 @@ export function parseQuery(query: string): ParsedQuery {
   // "Kirkland Organic Coconut Water" is what "kirkland signature coconut
   // water" means. It only drops out when other words remain to search by.
   const withoutLabels = counted.filter((token) => !OPTIONAL_RANGE_LABELS.has(token));
-  const tokens = withoutLabels.length > 0 ? withoutLabels : counted;
-  return { normalized: normalize(trimmed), tokens, ratio };
+  const typed = withoutLabels.length > 0 ? withoutLabels : counted;
+  // Shorthand ("pb") stands for the words it abbreviates, and those words
+  // are complete.
+  const tokens = typed.flatMap((token) => ABBREVIATIONS[token] ?? [token]);
+  const lastTyped = typed[typed.length - 1];
+  const partialLast = lastTyped !== undefined && ABBREVIATIONS[lastTyped] === undefined;
+  return { normalized: normalize(trimmed), tokens, ratio, partialLast };
 }
 
 /**
@@ -464,6 +630,8 @@ function matchesBrandList(haystack: string, list: readonly string[]): boolean {
 interface FoodIndex {
   /** Every word the food can be found by: name, qualifier and brand. */
   tokens: Set<string>;
+  /** The same words as a list, for a fast scan. */
+  tokenList: string[];
   /** The name's words in order, notes kept. */
   nameWords: string[];
   /** Name words excluding packaging noise ("4.47 ounce plastic bag"). */
@@ -472,7 +640,7 @@ interface FoodIndex {
   labelWords: string[];
   /** The words that follow the name's head, and so narrow the record down. */
   detailWords: Set<string>;
-  /** The brand's words. */
+  /** The brand's words, and a known brand written in capitals in a USDA name. */
   brandWords: Set<string>;
   /** The words of the name's head, the food's own name. */
   headWords: Set<string>;
@@ -482,6 +650,19 @@ interface FoodIndex {
   hasTaxonomyCategoryHead: boolean;
   /** The word that IS the food, e.g. "rice" in "Brown rice, cooked". */
   foodWord?: string;
+  /** The food family, for the commonness prior (see identityNounOf). */
+  identityNoun?: string;
+  /** The orders a person would say the name in, brand words left out:
+   *  written order, the first two segments swapped ("Yogurt, Greek" is
+   *  Greek yogurt), and for a USDA category the third segment first. */
+  readings: string[][];
+  /** Name and qualifier words that are flavours ("blueberry"). */
+  flavorWords: string[];
+  /** The record says it is plain or unflavoured. */
+  isPlain: boolean;
+  /** The record is one brand's product: a brand field, a branded or Open
+   *  Food Facts label, or a brand written in capitals in a USDA name. */
+  hasBrand: boolean;
   ratio: RatioHint;
   normalizedName: string;
   normalizedBrand: string;
@@ -500,6 +681,44 @@ interface FoodIndex {
  */
 const INDEX_CACHE = new WeakMap<Food, FoodIndex>();
 
+const SEGMENT_SPLIT = /\s*(?:,|·|\bwith\b|\bwithout\b)\s*/i;
+
+/**
+ * Words written in capitals inside a USDA name ("Yogurt, Greek, nonfat,
+ * plain, CHOBANI", "Cereals, QUAKER, Instant Oatmeal"). Such a word names a
+ * brand or a product line. Only mixed-case USDA reference names are read
+ * this way; a label written all in capitals says nothing by its case.
+ */
+function capitalisedWords(food: Food): string[] {
+  if (food.custom || food.dataset === "branded" || food.dataset === "openfoodfacts") return [];
+  if (!/[a-z]/.test(food.name)) return [];
+  const out: string[] = [];
+  for (const raw of food.name.replace(NAME_NOTE, " ").split(/[\s,]+/)) {
+    const letters = raw.replace(/[^A-Za-z]/g, "");
+    if (letters.length < 3) continue;
+    const upper = letters.replace(/[^A-Z]/g, "").length;
+    if (upper / letters.length >= 0.75) out.push(...tokenize(raw));
+  }
+  return out;
+}
+
+function readingsOf(name: string, brandWords: ReadonlySet<string>): string[][] {
+  const segments = name
+    .replace(NAME_NOTE, " ")
+    .split(SEGMENT_SPLIT)
+    .map((segment) => tokenize(segment))
+    .filter((segment) => segment.length > 0);
+  const keep = (words: string[]) => words.filter((word) => !brandWords.has(word)).slice(0, 8);
+  const readings = [keep(segments.flat())];
+  if (segments.length >= 2) {
+    readings.push(keep([...segments[1], ...segments[0], ...segments.slice(2).flat()]));
+  }
+  if (segments.length >= 3 && isCategoryHead(segments[0])) {
+    readings.push(keep([...segments[2], ...segments[1], ...segments[0], ...segments.slice(3).flat()]));
+  }
+  return readings.filter((reading) => reading.length > 0);
+}
+
 function indexOf(food: Food): FoodIndex {
   const cached = INDEX_CACHE.get(food);
   if (cached) return cached;
@@ -510,26 +729,43 @@ function indexOf(food: Food): FoodIndex {
   // A brand alias ("Costco" for a "Kirkland Signature" record) is searchable
   // as a brand word of its own.
   const aliasWords = [...ownBrandWords, ...nameWords].flatMap((word) => BRAND_ALIASES[word] ?? []);
-  const brandWords = [...ownBrandWords, ...aliasWords];
+  const capitals = capitalisedWords(food);
+  // A capitalised word is a brand the search knows ("CHOBANI", "QUAKER")
+  // only when it is one; "YOGURT MELTS" stays a food word.
+  const knownCapitalBrands = capitals.filter((word) => SINGLE_WORD_BRANDS.has(word));
+  const brandWords = new Set([...ownBrandWords, ...aliasWords, ...knownCapitalBrands]);
   const { head, detail, taxonomySubjects } = nameSegments(food.name);
   const normalizedName = normalize(food.name);
   const normalizedBrand = normalize(food.brand ?? "");
   const normalizedFull = normalize(text);
-  const brandHaystack = normalizedBrand || normalizedName;
+  const brandHaystack = normalizedBrand || (capitals.length > 0 ? capitals.join(" ") : "");
   const meaningfulNameWordsCount = nameWords.filter(
     (w) => !PACKAGING_WORDS.has(w) && !/^\d+$/.test(w),
   ).length;
+  // The food is the last word of its head that names something: "Quaker
+  // Rice Cakes Lightly Salted 4.47 Ounce Plastic Bag" is rice cakes, and
+  // "Biokul Greek Yog plain" is a yog.
+  const foodWord = lastNamingWord(head) ?? head[head.length - 1];
+  const labelWords = [...nameWords, ...qualifierWords];
+  const tokens = new Set([...tokenize(text), ...aliasWords]);
   const index: FoodIndex = {
-    tokens: new Set([...tokenize(text), ...aliasWords]),
+    tokens,
+    tokenList: [...tokens],
     nameWords,
     meaningfulNameWordsCount,
-    labelWords: [...nameWords, ...qualifierWords],
+    labelWords,
     detailWords: detail,
-    brandWords: new Set(brandWords),
+    brandWords,
     headWords: new Set(head),
     taxonomySubjects,
-    hasTaxonomyCategoryHead: head.length === 1 && USDA_CATEGORY_HEADS.has(head[0]),
-    foodWord: head[head.length - 1],
+    hasTaxonomyCategoryHead: isCategoryHead(head),
+    identityNoun: identityNounOf(food.name),
+    foodWord,
+    readings: readingsOf(food.name, brandWords),
+    flavorWords: labelWords.filter((word) => FLAVOR_WORDS.has(word)),
+    isPlain: labelWords.includes("plain") || labelWords.includes("unflavored"),
+    hasBrand:
+      Boolean(food.brand) || food.dataset === "branded" || capitals.length > 0,
     ratio: foodRatio(text),
     normalizedName,
     normalizedBrand,
@@ -541,36 +777,135 @@ function indexOf(food: Food): FoodIndex {
     hasNichePhrase: matchesBrandList(normalizedFull, NICHE_PHRASES),
   };
   INDEX_CACHE.set(food, index);
+  addToVocabulary(index.tokenList);
   return index;
 }
 
+// ---- the vocabulary index ---------------------------------------------------
+
 /**
- * Does a food carry this word? An exact match always counts. A longer word
- * that starts with the searched word also counts, so "oat" finds "oatmeal"
- * and "tomato" finds "tomatoes".
+ * How a typed word reaches a food word. Ranked best first: the same word, a
+ * longer word it is the start of, a longer word that a complete food word
+ * only starts ("bread" -> "breadfruit"), a small typo.
  */
-function hasToken(tokens: Set<string>, token: string): boolean {
-  if (tokens.has(token)) return true;
-  if (token.length < 3) return false;
-  for (const candidate of tokens) {
-    if (candidate.length > token.length && candidate.startsWith(token)) return true;
+type MatchKind = "exact" | "prefix" | "compound" | "typo";
+const KIND_RANK: Record<MatchKind, number> = { exact: 0, prefix: 1, compound: 2, typo: 3 };
+
+/** For one query word: every known food word it reaches, and how. */
+type Resolution = ReadonlyMap<string, MatchKind>;
+
+/**
+ * Every word of every food indexed so far. A query word is resolved against
+ * it once per keystroke (exact lookup, prefix range by binary search, typos
+ * only against words of a similar length), so checking a food is a few set
+ * lookups. Whether a food matches depends only on its own words; the
+ * vocabulary only says which words exist.
+ */
+const VOCABULARY = new Set<string>();
+let vocabularyVersion = 0;
+let viewsVersion = -1;
+let sortedVocabulary: string[] = [];
+let vocabularyByLength = new Map<number, string[]>();
+const RESOLUTIONS = new Map<string, Resolution>();
+
+function addToVocabulary(words: readonly string[]): void {
+  for (const word of words) {
+    if (VOCABULARY.has(word)) continue;
+    VOCABULARY.add(word);
+    vocabularyVersion += 1;
   }
-  return typoMatchIn(tokens, token) !== null;
+}
+
+function refreshVocabularyViews(): void {
+  if (viewsVersion === vocabularyVersion) return;
+  sortedVocabulary = [...VOCABULARY].sort();
+  vocabularyByLength = new Map();
+  for (const word of sortedVocabulary) {
+    const bucket = vocabularyByLength.get(word.length);
+    if (bucket) bucket.push(word);
+    else vocabularyByLength.set(word.length, [word]);
+  }
+  RESOLUTIONS.clear();
+  viewsVersion = vocabularyVersion;
+}
+
+/** Is `longer` only an inflection of `word` ("tomato" -> "tomatoe(s)")? */
+function isInflection(word: string, longer: string): boolean {
+  return longer === `${word}s` || longer === `${word}es` || longer === `${word}e`;
 }
 
 /**
- * The food word a query word is a small typo of ("cocunut" -> "coconut"), or
- * null when none is. Only a word long enough to carry a typo budget is
- * checked, and the food word must itself be a real word, not a fragment.
+ * Every food word a typed word reaches. A word of three letters or more
+ * reaches the longer words it starts; the word still being typed (the last
+ * one) does so from two letters ("almond mi"). A typo is tried against every
+ * word within the typed word's budget.
  */
-function typoMatchIn(words: Iterable<string>, token: string): string | null {
-  const budget = typoBudget(token);
-  if (budget === 0) return null;
-  for (const word of words) {
-    if (word.length < 4 || word === token) continue;
-    if (withinEditDistance(token, word, budget)) return word;
+function resolveWord(token: string, shortPrefix: boolean): Resolution {
+  refreshVocabularyViews();
+  const key = `${shortPrefix ? "1" : "0"}:${token}`;
+  const cached = RESOLUTIONS.get(key);
+  if (cached) return cached;
+  const kinds = new Map<string, MatchKind>();
+  if (VOCABULARY.has(token)) kinds.set(token, "exact");
+  if (token.length >= 3 || (shortPrefix && token.length >= 2)) {
+    let lo = 0;
+    let hi = sortedVocabulary.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (sortedVocabulary[mid] < token) lo = mid + 1;
+      else hi = mid;
+    }
+    const complete = COMPLETE_FOOD_WORDS.has(token);
+    for (let i = lo; i < sortedVocabulary.length && sortedVocabulary[i].startsWith(token); i += 1) {
+      const word = sortedVocabulary[i];
+      if (word === token) continue;
+      kinds.set(word, complete && !isInflection(token, word) ? "compound" : "prefix");
+    }
   }
-  return null;
+  const budget = typoBudget(token);
+  if (budget > 0) {
+    for (let length = token.length - budget; length <= token.length + budget; length += 1) {
+      for (const word of vocabularyByLength.get(length) ?? []) {
+        if (word.length < 4 || word === token || kinds.has(word)) continue;
+        if (withinEditDistance(token, word, budget)) kinds.set(word, "typo");
+      }
+    }
+  }
+  RESOLUTIONS.set(key, kinds);
+  return kinds;
+}
+
+/** The query's words resolved against the vocabulary, kept per parsed query. */
+const QUERY_RESOLUTIONS = new WeakMap<ParsedQuery, { version: number; words: Resolution[] }>();
+
+function resolveQuery(query: ParsedQuery): Resolution[] {
+  const cached = QUERY_RESOLUTIONS.get(query);
+  if (cached && cached.version === vocabularyVersion) return cached.words;
+  const last = query.tokens.length - 1;
+  const words = query.tokens.map((token, i) => resolveWord(token, i === last && query.partialLast));
+  QUERY_RESOLUTIONS.set(query, { version: vocabularyVersion, words });
+  return words;
+}
+
+/** The best place a query word lands in a list of words: the best kind,
+ *  then the earliest position. */
+function bestHit(
+  words: readonly string[],
+  resolution: Resolution,
+): { index: number; kind: MatchKind; word: string } | null {
+  let best: { index: number; kind: MatchKind; word: string } | null = null;
+  for (let index = 0; index < words.length; index += 1) {
+    const kind = resolution.get(words[index]);
+    if (!kind) continue;
+    if (!best || KIND_RANK[kind] < KIND_RANK[best.kind]) best = { index, kind, word: words[index] };
+    if (kind === "exact") break;
+  }
+  return best;
+}
+
+function reachesAny(words: Iterable<string>, resolution: Resolution): boolean {
+  for (const word of words) if (resolution.has(word)) return true;
+  return false;
 }
 
 /** Check whether a query asked for a given word (exact or prefix match). */
@@ -580,28 +915,6 @@ function queryAsksFor(asked: Set<string>, word: string): boolean {
     if (q.length >= 3 && (word.startsWith(q) || q.startsWith(word))) return true;
   }
   return false;
-}
-
-/**
- * Where a word sits in a list of words. An exact word wins; a longer word
- * that starts with it counts as a looser match.
- */
-function findWord(
-  words: string[],
-  token: string,
-): { index: number; exact: boolean; fuzzy: boolean; word: string } | null {
-  let loose = -1;
-  for (let index = 0; index < words.length; index += 1) {
-    const word = words[index];
-    if (word === token) return { index, exact: true, fuzzy: false, word };
-    if (loose === -1 && token.length >= 3 && word.length > token.length && word.startsWith(token)) {
-      loose = index;
-    }
-  }
-  if (loose !== -1) return { index: loose, exact: false, fuzzy: false, word: words[loose] };
-  const typo = typoMatchIn(words, token);
-  if (typo === null) return null;
-  return { index: words.indexOf(typo), exact: false, fuzzy: true, word: typo };
 }
 
 /** Do the matched words sit next to each other, in either word order? */
@@ -623,12 +936,10 @@ interface NameMatch {
   complete: boolean;
   /** The name repeats the query as one phrase, in either word order. */
   phrase: boolean;
-  /** The name is exactly the query. */
+  /** The name is exactly the query, read as the words it completes to. */
   exact: boolean;
-  /** Query words that only matched the start of a longer word. */
-  loose: number;
-  /** Query words that only matched as a small typo of a name word. */
-  fuzzy: number;
+  /** What the unfinished, compound and typo words cost together. */
+  wordCost: number;
   /** Query words that were found in the name itself, not the qualifier. */
   inName: number;
   /** The query named the word that IS the food (or its USDA taxonomy subject). */
@@ -637,51 +948,87 @@ interface NameMatch {
   namesHead: boolean;
   /** True when the user explicitly queried one of the food's brand words. */
   matchesBrand: boolean;
+  /** The food words the query landed on. */
+  matched: Set<string>;
+  /** Query word positions that landed on the name rather than a brand word,
+   *  for reading the name in order. */
+  nameTokens: number[];
+  /** The last query word is unfinished and completes to a word of this name. */
+  lastIsUnfinished: boolean;
+  /** The food word the last query word was read as ("yog" -> "yogurt"). */
+  lastWord?: string;
 }
 
 /**
  * Read the query against the food's name. The name is what the food IS, so
  * a word that lands there counts far more than a word that only appears in
- * the brand.
+ * the brand. A word that is still being typed reads as the word it
+ * completes to: "yog" names "yogurt", so "greek yog" names a Greek yogurt.
  */
-function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
+function matchName(index: FoodIndex, query: ParsedQuery, resolutions: Resolution[]): NameMatch | null {
   const positions: number[] = [];
-  let loose = 0;
-  let fuzzy = 0;
+  const resolved: string[] = [];
+  const matched = new Set<string>();
+  const nameTokens: number[] = [];
+  let wordCost = 0;
   let inName = 0;
   let namesFood = false;
   let namesHead = false;
   let matchesBrand = false;
+  let lastIsUnfinished = false;
+  let lastWord: string | undefined;
+  const last = query.tokens.length - 1;
 
-  for (const token of tokens) {
-    if (index.brandWords.size > 0 && hasToken(index.brandWords, token)) {
+  for (let t = 0; t < query.tokens.length; t += 1) {
+    const token = query.tokens[t];
+    const resolution = resolutions[t];
+    if (index.brandWords.size > 0 && reachesAny(index.brandWords, resolution)) {
       matchesBrand = true;
     }
-    const found = findWord(index.labelWords, token);
+    const found = bestHit(index.labelWords, resolution);
     if (!found) {
       // Only the brand carries it. That is still a match, but a weak one.
-      if (hasToken(index.brandWords, token)) {
+      if (reachesAny(index.brandWords, resolution)) {
         return {
           complete: false,
           phrase: false,
           exact: false,
-          loose,
-          fuzzy,
+          wordCost,
           inName,
           namesFood: false,
           namesHead: false,
           matchesBrand: true,
+          matched,
+          nameTokens: [],
+          lastIsUnfinished: false,
         };
       }
       return null;
     }
     positions.push(found.index);
+    matched.add(found.word);
+    if (!index.brandWords.has(found.word)) nameTokens.push(t);
     if (found.index < index.nameWords.length) inName += 1;
-    if (!found.exact) loose += 1;
-    if (found.fuzzy) fuzzy += 1;
-    // A typo is read as the food word it stands for ("cocunut" is "coconut"),
-    // so it can still name the food itself.
-    const named = found.fuzzy ? found.word : token;
+    if (found.kind === "prefix") {
+      if (t === last && query.partialLast) {
+        lastIsUnfinished = true;
+        wordCost += COST_PREFIX_LAST_WORD;
+        if (GENERIC_WORDS.has(found.word)) wordCost += COST_GENERIC_COMPLETION;
+      } else {
+        wordCost += COST_PREFIX_WORD;
+      }
+    } else if (found.kind === "compound") {
+      wordCost += COST_COMPOUND_WORD;
+    } else if (found.kind === "typo") {
+      wordCost += COST_COMPOUND_WORD + COST_TYPO_WORD;
+    }
+    // An unfinished word or a typo is read as the food word it stands for
+    // ("yog" is "yogurt", "cocunut" is "coconut"), so it can name the food
+    // itself. A complete food word that only starts a longer one ("bread"
+    // in "breadfruit") names its own food, not the longer one.
+    const named = found.kind === "prefix" || found.kind === "typo" ? found.word : token;
+    resolved.push(named);
+    if (t === last) lastWord = named;
     // The query reached the food's own name. It reached the food itself
     // when it names the word the food is: "rice" finds "Brown rice, cooked"
     // directly, and "coffee" finds "Beverages, coffee, brewed" directly,
@@ -711,14 +1058,63 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
   return {
     complete: true,
     phrase: isPhrase(positions),
-    exact: sameWords(index.nameWords, tokens),
-    loose,
-    fuzzy,
+    exact: sameWords(index.nameWords, resolved),
+    wordCost,
     inName,
     namesFood,
     namesHead,
     matchesBrand,
+    matched,
+    nameTokens,
+    lastIsUnfinished,
+    lastWord,
   };
+}
+
+/**
+ * How well the query reads as the start of the name. Each reading is a way a
+ * person says the name ("Yogurt, Greek, plain" reads "greek yogurt plain").
+ */
+function leadAlignment(
+  index: FoodIndex,
+  resolutions: Resolution[],
+  nameTokens: number[],
+): { score: number; inverted: boolean } {
+  if (nameTokens.length === 0) return { score: 0, inverted: false };
+  const reaches = (word: string | undefined, t: number) => {
+    if (word === undefined) return false;
+    const kind = resolutions[t].get(word);
+    return kind !== undefined && kind !== "compound";
+  };
+  const k = nameTokens.length;
+  let best = 0;
+  for (let r = 0; r < index.readings.length; r += 1) {
+    const reading = index.readings[r];
+    if (reading.length >= k && nameTokens.every((t, i) => reaches(reading[i], t))) {
+      // A reading after the first is a USDA name turned the way people say
+      // it ("Yogurt, Greek" read as "greek yogurt").
+      return { score: SCORE_LEAD_ORDERED, inverted: r > 0 };
+    }
+    // One whole word that is the food noun after one modifier ("cheese" in
+    // "Cheddar cheese", "tuna" in "Light tuna") leads it just as well: a
+    // single word cannot say which modifier comes first. An unfinished word
+    // ("potat") is still typing the first word, so it never skips one.
+    if (k === 1 && reading[1] === index.foodWord && resolutions[nameTokens[0]].get(reading[1]) === "exact") {
+      return { score: SCORE_LEAD_ORDERED, inverted: false };
+    }
+    const window = reading.slice(0, k + 1);
+    if (nameTokens.every((t) => window.some((word) => reaches(word, t)))) {
+      best = Math.max(best, SCORE_LEAD_COVERED);
+    } else if (reaches(reading[0], nameTokens[0])) {
+      best = Math.max(best, SCORE_LEAD_FIRST);
+    }
+  }
+  return { score: best, inverted: false };
+}
+
+/** A cost as a negative score part, never -0. */
+function cost(amount: number): number {
+  return amount === 0 ? 0 : -amount;
 }
 
 /**
@@ -726,11 +1122,11 @@ function matchName(index: FoodIndex, tokens: string[]): NameMatch | null {
  * flavour, the brand, the part of the food. Ignores generic prep words and
  * branded packaging noise ("4.47 ounce plastic bag").
  */
-function extraDetailWords(index: FoodIndex, asked: Set<string>): number {
+function extraDetailWords(index: FoodIndex, asked: Set<string>, matched: Set<string>): number {
   let extra = 0;
   for (const word of index.detailWords) {
-    if (queryAsksFor(asked, word)) continue;
-    if (GENERIC_WORDS.has(word)) continue;
+    if (matched.has(word) || queryAsksFor(asked, word)) continue;
+    if (GENERIC_WORDS.has(word) || USDA_BOILERPLATE_WORDS.has(word)) continue;
     if (PACKAGING_WORDS.has(word)) continue;
     if (/^\d+$/.test(word)) continue;
     if (index.brandWords.has(word)) continue;
@@ -744,18 +1140,35 @@ function extraDetailWords(index: FoodIndex, asked: Set<string>): number {
  * "Tofu yogurt", "rose" in "Rose-apples", "wild" in "Wild rice", "sweetened"
  * + "condensed" in "Sweetened condensed milk", "powder" in "Tomato powder").
  */
-function extraHeadWords(index: FoodIndex, asked: Set<string>): number {
+function extraHeadWords(index: FoodIndex, asked: Set<string>, matched: Set<string>): number {
   let extra = 0;
   for (const word of index.headWords) {
-    if (queryAsksFor(asked, word)) continue;
-    if (GENERIC_WORDS.has(word)) continue;
+    if (matched.has(word) || queryAsksFor(asked, word)) continue;
+    if (GENERIC_WORDS.has(word) || USDA_BOILERPLATE_WORDS.has(word)) continue;
     if (PACKAGING_WORDS.has(word)) continue;
     if (/^\d+$/.test(word)) continue;
     if (index.brandWords.has(word)) continue;
-    if (index.hasTaxonomyCategoryHead && USDA_CATEGORY_HEADS.has(word)) continue;
+    if (index.hasTaxonomyCategoryHead && (USDA_CATEGORY_HEADS.has(word) || CATEGORY_HEAD_TAILS.has(word))) continue;
     extra += 1;
   }
   return extra;
+}
+
+/** Does the query name a flavour (or start one: "blueb")? */
+const QUERY_FLAVOR = new WeakMap<ParsedQuery, boolean>();
+function queryNamesFlavor(query: ParsedQuery): boolean {
+  const cached = QUERY_FLAVOR.get(query);
+  if (cached !== undefined) return cached;
+  let found = false;
+  for (const token of query.tokens) {
+    if (FLAVOR_WORDS.has(token)) found = true;
+    else if (token.length >= 3) {
+      for (const flavor of FLAVOR_WORDS) if (flavor.startsWith(token)) found = true;
+    }
+    if (found) break;
+  }
+  QUERY_FLAVOR.set(query, found);
+  return found;
 }
 
 /**
@@ -770,17 +1183,10 @@ function intentCommonalityScore(
   match: NameMatch,
   asked: Set<string>,
   headExtra: number,
-  options?: SearchRankingOptions,
 ): number {
   let delta = 0;
 
-  // 1. User's own diary history: foods this person actually logs rise first.
-  const logCount = options?.frequency?.get(food.id) ?? 0;
-  if (logCount > 0) {
-    delta += Math.min(70, Math.round(Math.log2(logCount + 1) * 24));
-  }
-
-  // 2. Curated everyday staples (oats, oatmeal, eggs, banana, apple, bread,
+  // 1. Curated everyday staples (oats, oatmeal, eggs, banana, apple, bread,
   //    milk, yogurt, chicken breast, peanut butter, potato, avocado, etc.)
   //    are the canonical answers when the query names them directly (without
   //    an unasked distinguishing modifier like "peanut" in "Peanut butter"
@@ -798,26 +1204,32 @@ function intentCommonalityScore(
     delta += 16;
   }
 
-  // 3. Whole-food reference baseline vs branded packaged records:
-  //    when the user didn't name a brand, prefer generic USDA/unbranded foods
-  //    with complete nutrient profiles over unrequested branded labels, while
-  //    keeping mainstream household brands ahead of obscure regional store brands.
-  const isBranded = Boolean(food.brand) || food.dataset === "branded";
+  // 2. Where the record comes from. When the user didn't name a brand, a
+  //    USDA reference record (Foundation, SR Legacy, Survey) is the canonical
+  //    answer; one brand's product comes after it, a household national brand
+  //    ahead of an obscure regional store brand, and crowd-sourced Open Food
+  //    Facts labels after the official records.
   if (!match.matchesBrand) {
-    if (!isBranded) {
-      delta += 18;
-      if (index.nutrientCount >= 18) delta += 10;
-    } else if (index.isPopularBrand) {
-      delta += 34;
-    } else if (index.isRegionalStoreBrand) {
-      delta -= 24;
+    if (food.custom) {
+      delta += SCORE_CUSTOM_PRIOR;
+    } else if (!index.hasBrand) {
+      delta += DATASET_PRIOR[food.dataset ?? "sr-legacy"] ?? 0;
+      if (food.dataset !== "openfoodfacts" && index.nutrientCount >= 18) delta += SCORE_NUTRIENT_PROFILE;
+    } else {
+      if (food.dataset === "openfoodfacts") delta += DATASET_PRIOR.openfoodfacts;
+      if (index.isPopularBrand) delta += SCORE_POPULAR_BRAND;
+      else if (index.isRegionalStoreBrand) delta -= COST_REGIONAL_BRAND;
+      else delta -= COST_OTHER_BRAND;
     }
   } else {
     // Explicit brand search: reward exact brand match!
-    delta += 35;
+    delta += SCORE_ASKED_BRAND;
   }
 
-  // 4. Strongly demote unasked byproducts, industrial/dried forms, processed
+  // How common the food family is (chicken over chickpeas for "chick").
+  delta += familyPrior(index.identityNoun);
+
+  // 3. Strongly demote unasked byproducts, industrial/dried forms, processed
   //    meats/snacks, babyfood, and chain restaurants when searching plain foods.
   let byproductHits = 0;
   let derivedHits = 0;
@@ -830,8 +1242,8 @@ function intentCommonalityScore(
     byproductHits += 2;
   }
 
-  for (const word of index.tokens) {
-    if (queryAsksFor(asked, word)) continue;
+  for (const word of index.tokenList) {
+    if (match.matched.has(word) || queryAsksFor(asked, word)) continue;
     if (BYPRODUCT_WORDS.has(word)) byproductHits += 1;
     if (DERIVED_FORM_WORDS.has(word)) derivedHits += 1;
     if (NICHE_WORDS.has(word)) nicheHits += 1;
@@ -849,13 +1261,13 @@ function intentCommonalityScore(
     }
   }
 
-  // 5. Mild boost for canonical everyday preparations (brewed coffee, cooked/
+  // 4. Mild boost for canonical everyday preparations (brewed coffee, cooked/
   //    roasted/grilled meats, Atlantic salmon, ripe raw produce, plain yogurt).
   if (match.namesFood && canonicalHits > 0) {
     delta += Math.min(18, canonicalHits * 8);
   }
 
-  // 6. Penalize noisy duplicate-word titles (e.g. "Clearly Organic Organic ...").
+  // 5. Penalize noisy duplicate-word titles (e.g. "Clearly Organic Organic ...").
   for (let i = 1; i < index.nameWords.length; i += 1) {
     if (index.nameWords[i] === index.nameWords[i - 1]) {
       delta -= 14;
@@ -867,110 +1279,223 @@ function intentCommonalityScore(
 }
 
 /**
- * Score one food against a parsed query, or return null when it does not
- * match. Higher is better.
- *
- * Optimizes for user intent — sorting from most common / everyday canonical
- * answers to least common niche/derived products:
- *  - Foods the user has logged before and curated everyday staples rise naturally.
- *  - Records that ARE the food the user named beat foods that merely contain it
- *    as an ingredient or flavor ("Oatmeal, cooked with water" beats "Bread,
- *    oatmeal"; "Beef, top sirloin, steak" beats "CRACKER BARREL, steak fries";
- *    "Beverages, coffee, brewed" beats "SILK Coffee, soymilk").
- *  - Unasked byproducts, dried/powdered forms, processed meats, babyfood, and
- *    obscure regional store brands sink below everyday whole foods and
- *    mainstream household brands (e.g. Quaker for "Rice cake lightly salted").
- *  - Explicit lean/fat ratios and explicit brand queries always win when asked.
+ * The person's own history for one food: how often it is in the diary and
+ * whether it is starred. Capped, so it decides between equally good matches
+ * without lifting a weak match over a strong one.
  */
-export function scoreFood(
+function historyScore(food: Food, options?: SearchRankingOptions): number {
+  let score = 0;
+  const logCount = options?.frequency?.get(food.id) ?? 0;
+  if (logCount > 0) score += Math.min(HISTORY_FREQUENCY_MAX, Math.round(Math.log2(logCount + 1) * 24));
+  if (options?.favourites?.has(food.id)) score += SCORE_FAVOURITE;
+  return Math.min(HISTORY_MAX, score);
+}
+
+/** Each part of one food's score, for tests and for tracing a ranking. */
+export interface ScoreBreakdown {
+  total: number;
+  match: "exact" | "phrase" | "scattered" | "elsewhere" | "ratio";
+  matchPoints: number;
+  wordCost: number;
+  identity: number;
+  lead: number;
+  extraWords: number;
+  flavor: number;
+  plain: number;
+  length: number;
+  intent: number;
+  history: number;
+  ratio: number;
+  own: number;
+  oil: number;
+}
+
+/**
+ * Score one food against a parsed query and say where each point came from,
+ * or return null when the food does not match. Higher is better.
+ */
+export function explainScore(
   food: Food,
   query: ParsedQuery,
   options?: SearchRankingOptions,
-): number | null {
+): ScoreBreakdown | null {
   const index = indexOf(food);
+  const parts: ScoreBreakdown = {
+    total: 0,
+    match: "ratio",
+    matchPoints: 0,
+    wordCost: 0,
+    identity: 0,
+    lead: 0,
+    extraWords: 0,
+    flavor: 0,
+    plain: 0,
+    length: 0,
+    intent: 0,
+    history: 0,
+    ratio: 0,
+    own: 0,
+    oil: 0,
+  };
 
+  let resolutions: Resolution[] = [];
   if (query.tokens.length === 0) {
     // Nothing but a ratio: only an exact ratio match counts.
     if (query.ratio.lean === undefined) return null;
     if (index.ratio.lean !== query.ratio.lean) return null;
   } else {
-    for (const token of query.tokens) {
-      if (!hasToken(index.tokens, token)) return null;
+    resolutions = resolveQuery(query);
+    for (const resolution of resolutions) {
+      if (!reachesAny(index.tokenList, resolution)) return null;
     }
   }
 
   let score = 100;
 
   if (query.tokens.length > 0) {
-    const match = matchName(index, query.tokens);
+    const match = matchName(index, query, resolutions);
     if (!match) return null;
     const asked = new Set(query.tokens);
 
-    score += match.exact
+    parts.match = match.exact ? "exact" : match.phrase ? "phrase" : match.complete ? "scattered" : "elsewhere";
+    parts.matchPoints = match.exact
       ? SCORE_EXACT_NAME
       : match.phrase
         ? SCORE_PHRASE
         : match.complete
           ? SCORE_SCATTERED
           : SCORE_ELSEWHERE;
-    score -= match.loose * COST_LOOSE_WORD;
-    score -= match.fuzzy * COST_TYPO_WORD;
+    parts.wordCost = cost(match.wordCost);
 
-    const detailExtra = extraDetailWords(index, asked);
-    const headExtra = extraHeadWords(index, asked);
+    const lead = match.complete ? leadAlignment(index, resolutions, match.nameTokens) : { score: 0, inverted: false };
+    parts.lead = lead.score;
+    // The query so far reads as the start of the name, and the rest of the
+    // name's head simply has not been typed yet. Either the last word is a
+    // modifier that is not a food on its own ("greek" for "Yogurt, Greek",
+    // read "Greek yogurt"; "cheddar" for "Cheddar cheese"), or it is still
+    // being typed in the name's own word order ("cott" for "Cottage cheese",
+    // "chick" for "Chicken breast"). The rest of the head is then not an
+    // unasked word, and the query is on its way to naming the food. A word
+    // that is a food in its own right ("oatmeal", "cucumber") keeps meaning
+    // that food, so "Bread, oatmeal" and "Pickles, cucumber" do not take it.
+    const lastIsFood = match.lastWord !== undefined && FOOD_FAMILY_SIZE.has(match.lastWord);
+    const typingTheName =
+      lead.score === SCORE_LEAD_ORDERED &&
+      (!lastIsFood || (match.lastIsUnfinished && !lead.inverted && match.namesHead));
+    const namesFood = match.namesFood || typingTheName;
+    const detailExtra = extraDetailWords(index, asked, match.matched);
+    const headExtra = typingTheName ? 0 : extraHeadWords(index, asked, match.matched);
 
     // A record that IS the food the query named is the answer; a record
     // that adds unasked head modifiers ("Tofu yogurt", "Wild rice",
     // "Rose-apples") or has a completely different primary subject ("Bread,
     // oatmeal" for "oatmeal") is not the canonical answer.
-    if (match.namesFood && detailExtra === 0 && headExtra === 0) {
-      score += SCORE_DIRECT_HIT;
-    } else if (match.namesFood && headExtra === 0) {
-      score += Math.round(SCORE_DIRECT_HIT * 0.65);
+    if (namesFood && detailExtra === 0 && headExtra === 0) {
+      parts.identity = SCORE_DIRECT_HIT;
+    } else if (namesFood && headExtra === 0) {
+      parts.identity = Math.round(SCORE_DIRECT_HIT * 0.65);
     } else if (match.namesHead) {
-      score += SCORE_PARTIAL_HIT;
+      parts.identity = SCORE_PARTIAL_HIT;
     } else if (match.complete && !index.hasTaxonomyCategoryHead) {
       // Query matched only in detail words while the head names another food
       // (e.g. "Bread, oatmeal", "Pepper, banana", "Frankfurter, turkey").
-      score -= COST_DIFFERENT_SUBJECT;
+      parts.identity = -COST_DIFFERENT_SUBJECT;
     }
 
-    score -= Math.min(COST_EXTRA_WORDS_MAX, detailExtra * COST_EXTRA_WORD);
-    score -= Math.min(72, headExtra * COST_EXTRA_HEAD_WORD);
+    parts.extraWords = cost(
+      Math.min(COST_EXTRA_WORDS_MAX, detailExtra * COST_EXTRA_WORD) + Math.min(72, headExtra * COST_EXTRA_HEAD_WORD),
+    );
+
+    // A flavour the query did not ask for makes a different food from the
+    // plain one the query names ("Greek Yogurt, Blueberry" for "greek yog").
+    let unaskedFlavors = 0;
+    for (const word of index.flavorWords) {
+      if (!match.matched.has(word) && !queryAsksFor(asked, word)) unaskedFlavors += 1;
+    }
+    parts.flavor = cost(Math.min(COST_UNASKED_FLAVOR_MAX, unaskedFlavors * COST_UNASKED_FLAVOR));
+    if (index.isPlain && !queryNamesFlavor(query)) parts.plain = SCORE_PLAIN;
 
     // Shorter canonical names stay gently preferred without punishing USDA
     // branded packaging tails like "4.47 Ounce Plastic Bag".
     const longWords = Math.max(0, index.meaningfulNameWordsCount - match.inName);
-    score -= Math.min(COST_LONG_WORDS_MAX, longWords * COST_LONG_WORD);
+    parts.length = cost(Math.min(COST_LONG_WORDS_MAX, longWords * COST_LONG_WORD));
 
-    score += intentCommonalityScore(food, index, query, match, asked, headExtra, options);
+    parts.intent = intentCommonalityScore(food, index, query, { ...match, namesFood }, asked, headExtra);
+    parts.history = historyScore(food, options);
+
+    score +=
+      parts.matchPoints +
+      parts.wordCost +
+      parts.identity +
+      parts.extraWords +
+      parts.lead +
+      parts.flavor +
+      parts.plain +
+      parts.length +
+      parts.intent +
+      parts.history;
   }
 
   if (query.ratio.lean !== undefined) {
     const own = index.ratio;
+    let ratio = 0;
     if (own.lean === undefined) {
-      score -= 40;
+      ratio -= 40;
     } else if (own.lean === query.ratio.lean) {
-      score += 1000;
+      ratio += 1000;
     } else {
-      score += Math.max(0, 500 - Math.abs(own.lean - query.ratio.lean) * 20);
+      ratio += Math.max(0, 500 - Math.abs(own.lean - query.ratio.lean) * 20);
     }
     if (query.ratio.fat !== undefined) {
-      if (own.fat === query.ratio.fat) score += 200;
-      else if (own.fat !== undefined) score -= 50;
+      if (own.fat === query.ratio.fat) ratio += 200;
+      else if (own.fat !== undefined) ratio -= 50;
     }
+    parts.ratio = ratio;
+    score += ratio;
   }
 
   // The user's own custom foods always lead the catalogue records they match.
-  if (food.custom) score += SCORE_OWN_FOOD;
+  if (food.custom) {
+    parts.own = SCORE_OWN_FOOD;
+    score += SCORE_OWN_FOOD;
+  }
 
   // Guard rail: whole-food matches ("Salmon") always lead derived oils
   // ("Fish oil, salmon") when the query didn't ask for oil.
   if (!query.normalized.includes("oil") && index.tokens.has("oil")) {
+    parts.oil = -60;
     score -= 60;
   }
 
-  return score;
+  parts.total = score;
+  return parts;
+}
+
+/**
+ * Score one food against a parsed query, or return null when it does not
+ * match. Higher is better.
+ *
+ * Optimizes for user intent — sorting from most common / everyday canonical
+ * answers to least common niche/derived products:
+ *  - The query is read the way it is typed: the last word may be unfinished
+ *    ("greek yog" names Greek yogurt), and a query that reads as the start
+ *    of the name ("Yogurt, Greek" read as "Greek yogurt") ranks first.
+ *  - Records that ARE the food the user named beat foods that merely contain it
+ *    as an ingredient or flavor ("Oatmeal, cooked with water" beats "Bread,
+ *    oatmeal"; "Beef, top sirloin, steak" beats "CRACKER BARREL, steak fries";
+ *    "Beverages, coffee, brewed" beats "SILK Coffee, soymilk").
+ *  - A flavour the query did not ask for, a brand the query did not name and
+ *    unasked byproducts, dried/powdered forms, processed meats, babyfood, and
+ *    obscure regional store brands sink below plain everyday reference foods.
+ *  - Foods the user logs or starred rise among equally good matches, within
+ *    a cap; explicit lean/fat ratios and explicit brand queries win when asked.
+ */
+export function scoreFood(
+  food: Food,
+  query: ParsedQuery,
+  options?: SearchRankingOptions,
+): number | null {
+  return explainScore(food, query, options)?.total ?? null;
 }
 
 /**
@@ -999,13 +1524,17 @@ export function filterFoods(
   }
   const parsed = parseQuery(trimmed);
 
-  // A query too short to carry a word (one or two letters, or only filler
-  // words) falls back to a plain reading of the name.
-  if (parsed.normalized.length < 3 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
+  // A query too short to carry a word (one letter, or only filler words)
+  // falls back to a plain reading of the name.
+  if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
     const needle = parsed.normalized;
     if (!needle) return inTab;
     return inTab.filter((food) => indexOf(food).normalizedName.includes(needle));
   }
+
+  // Index every food first, so the query's words are resolved against a
+  // vocabulary that already holds every word of this list.
+  for (const food of inTab) indexOf(food);
 
   const scored: { food: Food; score: number }[] = [];
   for (const food of inTab) {
@@ -1055,6 +1584,15 @@ const KNOWN_BRAND_WORDS: ReadonlySet<string> = new Set([
   ...Object.keys(BRAND_ALIASES),
   ...Object.values(BRAND_ALIASES).flat(),
 ]);
+
+/** Brands of one word ("Chobani", "Quaker", "Silk"). A USDA name that
+ *  writes one in capitals is that brand's record. */
+const SINGLE_WORD_BRANDS: ReadonlySet<string> = new Set(
+  [...POPULAR_BRANDS, ...REGIONAL_STORE_BRANDS]
+    .map((brand) => tokenize(brand))
+    .filter((words) => words.length === 1)
+    .map(([word]) => word),
+);
 
 const FOOD_WORDS_CACHE = new WeakMap<readonly Food[], Set<string>>();
 

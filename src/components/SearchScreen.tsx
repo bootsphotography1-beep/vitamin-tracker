@@ -5,6 +5,7 @@ import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { rememberBarcodeFood, rememberedBarcodeFoods } from "../lib/barcodeLookup";
+import { useFavouriteFoods } from "../lib/foodFavourites";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
@@ -254,6 +255,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     }
     return counts;
   }, [state.diary]);
+  /* Starred foods rise among equally good matches, within the same bounded
+   * history boost as the diary frequency (see search.ts). */
+  const favouriteFoods = useFavouriteFoods();
+  const favouriteIds = useMemo(() => new Set(favouriteFoods.map((fav) => fav.foodId)), [favouriteFoods]);
   const matchingExclusions = (food: Food): string[] =>
     matchingExclusionLabels(food, state.preferences.exclusions);
   /* "Your usual": the foods this exact query was resolved to before. */
@@ -269,6 +274,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     const ranked = filterFoods(hasQuery ? all : curated, query, tab, {
       frequency: diaryFrequency,
       usual: usualWeights,
+      favourites: favouriteIds,
     });
     // A usual food the live search did not return (an online food saved on
     // this device) still ranks for the query it was picked for.
@@ -282,7 +288,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
     const combined = restored.length > 0 ? promoteUsual([...restored, ...ranked], usualWeights) : ranked;
     if (!hideExcluded || state.preferences.exclusions.length === 0) return combined;
     return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, hasQuery, query, tab, diaryFrequency, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
+  }, [all, curated, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const desktopRecents = useMemo(() => {
     const seen = new Set<string>();

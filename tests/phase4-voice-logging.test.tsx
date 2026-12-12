@@ -347,7 +347,8 @@ describe("Phase 4 WS 9: Native speech bridge + Talk to Mike VoiceFoodLogCard UI"
 
     const card = dialog.querySelector('[data-testid="voice-log-card"]')!;
     expect(card).not.toBeNull();
-    expect(card.querySelector('[data-testid="voice-meal-pill-breakfast"]')?.className).toContain("is-selected");
+    expect(card.querySelector('[data-testid="ql-context-pill"]')?.textContent).toContain("Breakfast");
+    expect(card.querySelector('[data-testid="ql-time"]')?.textContent).toMatch(/\d:\d\d [AP]M$/);
     expect(card.textContent).toContain("Log 2 items to Breakfast");
 
     // Stepper increments quantity

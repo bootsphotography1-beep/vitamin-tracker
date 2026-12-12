@@ -8,8 +8,9 @@ import { getDayContextTags } from "../lib/bodyMetrics";
 import { getDayCutoffHour, todayKey } from "../lib/dates";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
+import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { askMike, mikeLogOnlyReply, type MikeChatContext } from "../lib/mikeChat";
-import { mikeAnswersEnabled } from "../lib/mikeFeatures";
+import { mealIdeasEnabled, mikeAnswersEnabled } from "../lib/mikeFeatures";
 import { rehydrateSuggestions, serializeSuggestions, suggestionPassesPreferences } from "../lib/mikeChatHistory";
 import { isGeneralThread } from "../lib/mikeConversation";
 import {
@@ -52,6 +53,7 @@ import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
+import { inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -64,6 +66,7 @@ import { useReducedMotion } from "./motion/useReducedMotion";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { Icon } from "./ui/Icon";
+import { WhenControl } from "./v7/WhenControl";
 import "../styles/mike-chat.css";
 
 /** The composer prompt: while Mike only logs food it asks for food. */
@@ -447,6 +450,8 @@ export function MikeChatPage() {
   // when the boundary timer fires so the thread split follows the clock.
   const [now, setNow] = useState(() => Date.now());
   const [draft, setDraft] = useState("");
+  const [logWhen, setLogWhen] = useState<Partial<LogWhen>>({});
+  const [voiceDraft, setVoiceDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [thought, setThought] = useState<string | null>(null);
   const [, setTasteRevision] = useState(0);
@@ -467,6 +472,13 @@ export function MikeChatPage() {
   stateRef.current = state;
 
   const today = todayKey(getDayCutoffHour());
+  const quickLog = state.quickLog.open ? state.quickLog : null;
+  const when: LogWhen = {
+    meal: logWhen.meal ?? (quickLog?.mealExplicit ? quickLog.meal : inferMealSlotFromText(splitTrailingQuestion(draft).food, mikeNow())),
+    date: logWhen.date ?? quickLog?.date ?? today,
+    time: logWhen.time ?? quickLog?.time ?? "",
+  };
+  const showWhen = listening || (Boolean(draft.trim()) && (voiceDraft || isLikelyFoodLogUtterance(draft)));
   const day = getDayNote(store, today);
   const diaryIds = useMemo(() => new Set(state.diary.map((entry) => entry.id)), [state.diary]);
   const { diet, exclusions } = state.preferences;
@@ -476,7 +488,7 @@ export function MikeChatPage() {
   const latestReply = [...latestOutput].reverse().find((entry) => entry.kind === "mike");
   const receipt = latestOutput.find((entry): entry is NoteLogEntry =>
     entry.kind === "log" && !entry.log.undone && entry.log.items.some((item) => diaryIds.has(item.entryId)));
-  const savedRecipes = day.latestRecipes;
+  const savedRecipes = mealIdeasEnabled() ? day.latestRecipes : undefined;
   const suggestions = useMemo(() => rehydrateSuggestions(savedRecipes?.cards, profile, diet, exclusions),
     [diet, exclusions, profile, savedRecipes]);
   const cards = useMemo(() => savedRecipes?.replyId === latestReply?.id
@@ -547,6 +559,8 @@ export function MikeChatPage() {
       speechRef.current = null;
       storeRef.current = { version: 1, migratedChatHistory: true, days: {} };
       setDraft("");
+      setLogWhen({});
+      setVoiceDraft(false);
       setListening(false);
       setSpeechError(null);
       setRevision((value) => value + 1);
@@ -598,7 +612,7 @@ export function MikeChatPage() {
     commit();
   }, [commit, store]);
 
-  const submitLine = useCallback(async (raw: string) => {
+  const submitLine = useCallback(async (raw: string, destination?: LogWhen) => {
     const text = raw.trim();
     if (!text || busyRef.current) return;
     const date = todayKey(getDayCutoffHour());
@@ -616,6 +630,8 @@ export function MikeChatPage() {
     haptic("light");
     const line = appendUserLine(store, date, text);
     setDraft("");
+    setLogWhen({});
+    setVoiceDraft(false);
     commit();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -678,8 +694,8 @@ export function MikeChatPage() {
       // Count only after askMike succeeded (no exception, not aborted).
       if (premium) premium.recordFeatureUse("ask_mike");
       else recordSuccessfulFeatureUse("ask_mike");
-      const cards = reply.suggestions.filter((suggestion) =>
-        suggestionPassesPreferences(suggestion, current.preferences.diet, current.preferences.exclusions));
+      const cards = mealIdeasEnabled() ? reply.suggestions.filter((suggestion) =>
+        suggestionPassesPreferences(suggestion, current.preferences.diet, current.preferences.exclusions)) : [];
       addMikeReply(date, reply.reply, line.id, cards);
     };
     try {
@@ -712,16 +728,17 @@ export function MikeChatPage() {
         });
         if (!live()) return;
         if (resolved.kind === "logged") {
-          // Deliberately not `now`: that name is the render-time clock above.
-          const loggedAt = Date.now();
+          const logDate = destination?.date ?? date;
+          const meal = destination?.meal ?? resolved.mealSlot;
+          const loggedAt = destination ? whenTimestamp(logDate, destination.time, sentAt) : Date.now();
           const entries: DiaryEntry[] = resolved.items.map((item, index) => ({
             id: newEntryId(index),
-            date,
+            date: logDate,
             foodId: item.food!.id,
             grams: item.grams,
             name: item.food!.name,
             qualifier: item.food!.qualifier,
-            meal: resolved.mealSlot,
+            meal,
             addedAt: loggedAt + index,
           }));
           dispatch({ type: "saveEntries", entries });
@@ -735,7 +752,7 @@ export function MikeChatPage() {
             kcal: item.calories == null ? null : Math.round(item.calories),
           }));
           attachLogToLine(store, date, line.id, {
-            meal: resolved.mealSlot,
+            meal,
             totalKcal: sumKcal(items.map((item) => item.kcal)),
             entryIds: entries.map((entry) => entry.id),
             items,
@@ -790,6 +807,8 @@ export function MikeChatPage() {
     resetChatThread();
     if (clearDayNote(store, today)) commit();
     setDraft("");
+    setLogWhen({});
+    setVoiceDraft(false);
     inputRef.current?.focus();
   }, [commit, resetChatThread, store, today]);
 
@@ -857,7 +876,11 @@ export function MikeChatPage() {
     setListening(true);
     try {
       const session = await startSpeechCapture({
-        onPartial: (transcript) => { if (aliveRef.current) setDraft(transcript); },
+        onPartial: (transcript) => {
+          if (!aliveRef.current) return;
+          setVoiceDraft(true);
+          setDraft(transcript);
+        },
         onError: (message) => {
           if (!aliveRef.current) return;
           setSpeechError(message);
@@ -886,7 +909,10 @@ export function MikeChatPage() {
     if (active) {
       try {
         const finalText = await active.stop();
-        if (aliveRef.current && finalText.trim()) setDraft(finalText.trim());
+        if (aliveRef.current && finalText.trim()) {
+          setVoiceDraft(true);
+          setDraft(finalText.trim());
+        }
       } catch {
         // keep the partial transcript
       }
@@ -897,7 +923,7 @@ export function MikeChatPage() {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (draft.trim() && !listening) void submitLine(draft);
+      if (draft.trim() && !listening) void submitLine(draft, showWhen ? when : undefined);
     }
   };
 
@@ -927,7 +953,7 @@ export function MikeChatPage() {
 
       <div className="mc-notes" data-testid="mc-thread" aria-live="polite" onClick={focusLine}>
         {active.length === 0 && !busy ? (
-          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
+          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() && mealIdeasEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
         ) : null}
         {/* The open thread: after 30 idle minutes the page starts fresh (the day's notes stay saved). */}
         {active.map((entry) => {
@@ -961,6 +987,7 @@ export function MikeChatPage() {
             <span>{thought ?? "Thinking…"}</span>
           </div>
         ) : null}
+        {showWhen ? <WhenControl testId="mc-when" value={when} onChange={(next) => setLogWhen((current) => ({ ...current, ...next }))} /> : null}
         <div className="mc-grow mc-line-input" data-value={`${draft || placeholder()} `}>
           <textarea
             ref={inputRef}
@@ -975,6 +1002,10 @@ export function MikeChatPage() {
             data-testid="mc-input"
             onChange={(event) => {
               setDraft(event.target.value);
+              if (!event.target.value.trim()) {
+                setLogWhen({});
+                setVoiceDraft(false);
+              }
               if (speechError) setSpeechError(null);
             }}
             onKeyDown={onKeyDown}

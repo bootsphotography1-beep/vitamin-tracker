@@ -329,7 +329,7 @@ export type Action =
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "updateCustomFood"; food: CustomFood; entryId?: string; entryName?: string }
-  | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; successMessage?: string; land?: boolean }
+  | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
   | { type: "clearMealEntries"; date: string; meal: MealSlot }
@@ -1040,7 +1040,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           : {}),
         selectedDate: state.quickLog.open || (action.land && created.length > 0) ? action.entries[0].date : state.selectedDate,
         portion: null,
-        search: { ...state.search, open: false },
+        search: { ...state.search, open: false, meal: undefined },
         customOpen: false,
         // A saved batch leaves nothing selected behind.
         quickLog: { ...state.quickLog, open: false, selection: NO_SELECTION },
@@ -1221,7 +1221,8 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "saveQuickMacroEntry": {
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
       const diary = sortedDiary([...state.diary.filter((e) => e.id !== action.entry.id), action.entry]);
-      stampCreated(createdEntryIds(state, [action.entry]), newCustomFoodIds(state, [action.food]));
+      const created = createdEntryIds(state, [action.entry]);
+      stampCreated(created, newCustomFoodIds(state, [action.food]));
       const next = withSave(state, {
         customFoods,
         diary,
@@ -1235,11 +1236,9 @@ function reduceCore(state: AppState, action: Action): AppState {
         search: { ...state.search, open: false },
         quickLog: { ...state.quickLog, open: false },
         lastLog: { ids: [action.entry.id], label: `Added to ${labelMeal(action.entry.meal)}` },
-        toast: {
-          kind: "success",
-          message: action.successMessage ?? `Logged to ${labelMeal(action.entry.meal)}`,
-          undoIds: [action.entry.id],
-        },
+        logReward: created.length > 0 ? { id: logRewardId(created), kind: "regular", entryIds: created } : state.logReward,
+        dismissedConfirmationId: created.length > 0 ? null : state.dismissedConfirmationId,
+        toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1358,7 +1357,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       return {
         ...state,
         portion: null,
-        search: { ...state.search, open: false },
+        search: { ...state.search, open: false, meal: undefined },
         customOpen: false,
         mikeChatOpen: false,
         quickLog: {

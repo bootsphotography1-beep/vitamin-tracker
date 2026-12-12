@@ -22,6 +22,7 @@ import type { MealSlot } from "./nutrition";
 import { mealMoment, remainingKcal } from "./mikeMealMoment";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
 import { getAiConsent, requestAiConsent } from "./aiConsent";
+import { mealIdeasEnabled } from "./mikeFeatures";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
 import { applyTaste, learnFromStatement, readTaste, recordShownRecipes, tasteForSearch, tasteScore } from "./recipeTaste";
@@ -2233,6 +2234,17 @@ export async function askMikeCloudCoach(
  *  like mushrooms") is remembered first, and the web recipes Mike shows are
  *  noted so the next answer reaches for different ones. */
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
+  if (!mealIdeasEnabled()) {
+    return {
+      reply: "Meal ideas are paused. You can still tell me what you ate to add it to your diary.",
+      suggestions: [],
+      searchedOnline: false,
+      usedAppleIntelligence: false,
+      usedCloudAi: false,
+      thoughts: [],
+      thinkingMs: 0,
+    };
+  }
   learnFromStatement(params.prompt);
   const reply = await askMikeForRecipesInner(params);
   recordShownRecipes(reply.suggestions.flatMap((suggestion) =>

@@ -483,7 +483,9 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
 
       <div className="dmk-thread" role="log" aria-live="polite" aria-label="Ask Mike conversation" data-testid="dmk-thread">
         {messages.length === 0 ? (
-          <p className="dmk-body dmk-muted">Ask about today’s log, a nutrient, what to eat next, or anything else on your mind.</p>
+          <p className="dmk-body dmk-muted">{mealIdeasEnabled()
+            ? "Ask about today’s log, a nutrient, what to eat next, or anything else on your mind."
+            : "Ask about today’s log, a nutrient, or anything else on your mind."}</p>
         ) : null}
         {messages.map((message) => (
           <div key={message.id} className={`dmk-bubble dmk-bubble--${message.role}`} data-role={message.role}>
