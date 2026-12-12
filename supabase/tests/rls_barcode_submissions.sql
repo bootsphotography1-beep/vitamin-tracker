@@ -6,7 +6,20 @@
 begin;
 select no_plan();
 
-set local role service_role;
+-- Fixture users go in as the test session role (postgres): service_role has no
+-- INSERT/DELETE on auth.users in current Supabase Postgres images.
+reset role;
+-- Rows the current role can see. A table the role has no SELECT grant on
+-- (permission denied) counts as 0 visible rows: the stronger form of "sees none".
+create or replace function pg_temp.visible_rows(rel text, filter text default 'true') returns int
+language plpgsql as $f$
+declare n int;
+begin
+  execute format('select count(*)::int from %s where %s', rel, filter) into n;
+  return n;
+exception when insufficient_privilege then
+  return 0;
+end $f$;
 
 do $$
 declare
@@ -52,7 +65,7 @@ set local role anon;
 set local request.jwt.claims to '{}';
 
 select is(
-  (select count(*)::int from public.barcode_label_submissions where gtin_upc = '012345678905'),
+  pg_temp.visible_rows('public.barcode_label_submissions', $$gtin_upc = '012345678905'$$),
   0,
   'Anon cannot read unverified pending submissions'
 );

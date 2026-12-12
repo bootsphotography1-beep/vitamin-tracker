@@ -20,7 +20,7 @@ on conflict (version) do nothing;
 
 -- Rolled oats, dry
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173904', 173904, 'Rolled oats, dry', 'dry', 'usda', ''::text[], to_tsvector('simple', 'Rolled oats, dry'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173904', 173904, 'Rolled oats, dry', 'dry', 'usda', '{}'::text[], to_tsvector('simple', 'Rolled oats, dry'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173904'), 'energy', 379),
@@ -43,7 +43,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Oatmeal, cooked with water
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173905', 173905, 'Oatmeal, cooked with water', 'cooked', 'usda', ''::text[], to_tsvector('simple', 'Oatmeal, cooked with water'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173905', 173905, 'Oatmeal, cooked with water', 'cooked', 'usda', '{}'::text[], to_tsvector('simple', 'Oatmeal, cooked with water'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173905'), 'energy', 71),
@@ -66,7 +66,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Oat bran, raw
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168872', 168872, 'Oat bran, raw', 'raw', 'usda', ''::text[], to_tsvector('simple', 'Oat bran, raw'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168872', 168872, 'Oat bran, raw', 'raw', 'usda', '{}'::text[], to_tsvector('simple', 'Oat bran, raw'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-168872'), 'energy', 246),
@@ -89,7 +89,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Brown rice, cooked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169704', 169704, 'Brown rice, cooked', 'cooked', 'usda', ''::text[], to_tsvector('simple', 'Brown rice, cooked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169704', 169704, 'Brown rice, cooked', 'cooked', 'usda', '{}'::text[], to_tsvector('simple', 'Brown rice, cooked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-169704'), 'energy', 123),
@@ -112,7 +112,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Lentils, cooked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172421', 172421, 'Lentils, cooked', 'boiled', 'usda', ''::text[], to_tsvector('simple', 'Lentils, cooked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172421', 172421, 'Lentils, cooked', 'boiled', 'usda', '{}'::text[], to_tsvector('simple', 'Lentils, cooked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-172421'), 'energy', 116),
@@ -135,7 +135,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Black beans, cooked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173735', 173735, 'Black beans, cooked', 'boiled', 'usda', ''::text[], to_tsvector('simple', 'Black beans, cooked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173735', 173735, 'Black beans, cooked', 'boiled', 'usda', '{}'::text[], to_tsvector('simple', 'Black beans, cooked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173735'), 'energy', 132),
@@ -158,7 +158,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Chickpeas, cooked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173757', 173757, 'Chickpeas, cooked', 'boiled', 'usda', ''::text[], to_tsvector('simple', 'Chickpeas, cooked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173757', 173757, 'Chickpeas, cooked', 'boiled', 'usda', '{}'::text[], to_tsvector('simple', 'Chickpeas, cooked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173757'), 'energy', 164),
@@ -181,7 +181,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Plain yogurt
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170886', 170886, 'Plain yogurt', 'plain, low-fat', 'usda', 'dairy'::text[], to_tsvector('simple', 'Plain yogurt'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170886', 170886, 'Plain yogurt', 'plain, low-fat', 'usda', '{dairy}'::text[], to_tsvector('simple', 'Plain yogurt'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170886'), 'energy', 63),
@@ -204,7 +204,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Milk, low-fat 1%
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170872', 170872, 'Milk, low-fat 1%', 'fluid', 'usda', 'dairy'::text[], to_tsvector('simple', 'Milk, low-fat 1%'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170872', 170872, 'Milk, low-fat 1%', 'fluid', 'usda', '{dairy}'::text[], to_tsvector('simple', 'Milk, low-fat 1%'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170872'), 'energy', 42),
@@ -227,7 +227,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Cheddar cheese
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173414', 173414, 'Cheddar cheese', null, 'usda', 'dairy'::text[], to_tsvector('simple', 'Cheddar cheese'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173414', 173414, 'Cheddar cheese', null, 'usda', '{dairy}'::text[], to_tsvector('simple', 'Cheddar cheese'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173414'), 'energy', 403),
@@ -250,7 +250,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Egg, hard-boiled
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173424', 173424, 'Egg, hard-boiled', null, 'usda', 'eggs'::text[], to_tsvector('simple', 'Egg, hard-boiled'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173424', 173424, 'Egg, hard-boiled', null, 'usda', '{eggs}'::text[], to_tsvector('simple', 'Egg, hard-boiled'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173424'), 'energy', 155),
@@ -273,7 +273,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Chicken breast, roasted
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171477', 171477, 'Chicken breast, roasted', null, 'usda', 'meat'::text[], to_tsvector('simple', 'Chicken breast, roasted'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171477', 171477, 'Chicken breast, roasted', null, 'usda', '{meat}'::text[], to_tsvector('simple', 'Chicken breast, roasted'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-171477'), 'energy', 165),
@@ -296,7 +296,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Light tuna, canned in water
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171986', 171986, 'Light tuna, canned in water', 'drained', 'usda', 'fish'::text[], to_tsvector('simple', 'Light tuna, canned in water'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171986', 171986, 'Light tuna, canned in water', 'drained', 'usda', '{fish}'::text[], to_tsvector('simple', 'Light tuna, canned in water'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-171986'), 'energy', 116),
@@ -319,7 +319,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Banana
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173944', 173944, 'Banana', 'raw', 'usda', ''::text[], to_tsvector('simple', 'Banana'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-173944', 173944, 'Banana', 'raw', 'usda', '{}'::text[], to_tsvector('simple', 'Banana'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-173944'), 'energy', 89),
@@ -342,7 +342,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Apple, with skin
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171688', 171688, 'Apple, with skin', 'raw', 'usda', ''::text[], to_tsvector('simple', 'Apple, with skin'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171688', 171688, 'Apple, with skin', 'raw', 'usda', '{}'::text[], to_tsvector('simple', 'Apple, with skin'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-171688'), 'energy', 52),
@@ -365,7 +365,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Orange
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169097', 169097, 'Orange', 'raw', 'usda', ''::text[], to_tsvector('simple', 'Orange'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169097', 169097, 'Orange', 'raw', 'usda', '{}'::text[], to_tsvector('simple', 'Orange'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-169097'), 'energy', 47),
@@ -388,7 +388,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Strawberries, raw
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-167762', 167762, 'Strawberries, raw', null, 'usda', ''::text[], to_tsvector('simple', 'Strawberries, raw'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-167762', 167762, 'Strawberries, raw', null, 'usda', '{}'::text[], to_tsvector('simple', 'Strawberries, raw'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-167762'), 'energy', 32),
@@ -411,7 +411,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Broccoli, cooked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169967', 169967, 'Broccoli, cooked', 'boiled', 'usda', ''::text[], to_tsvector('simple', 'Broccoli, cooked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-169967', 169967, 'Broccoli, cooked', 'boiled', 'usda', '{}'::text[], to_tsvector('simple', 'Broccoli, cooked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-169967'), 'energy', 35),
@@ -434,7 +434,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Spinach, raw
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168462', 168462, 'Spinach, raw', null, 'usda', ''::text[], to_tsvector('simple', 'Spinach, raw'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168462', 168462, 'Spinach, raw', null, 'usda', '{}'::text[], to_tsvector('simple', 'Spinach, raw'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-168462'), 'energy', 23),
@@ -457,7 +457,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Carrots, raw
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170393', 170393, 'Carrots, raw', null, 'usda', ''::text[], to_tsvector('simple', 'Carrots, raw'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170393', 170393, 'Carrots, raw', null, 'usda', '{}'::text[], to_tsvector('simple', 'Carrots, raw'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170393'), 'energy', 41),
@@ -480,7 +480,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Sweet potato, baked
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168483', 168483, 'Sweet potato, baked', 'in skin', 'usda', ''::text[], to_tsvector('simple', 'Sweet potato, baked'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-168483', 168483, 'Sweet potato, baked', 'in skin', 'usda', '{}'::text[], to_tsvector('simple', 'Sweet potato, baked'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-168483'), 'energy', 90),
@@ -503,7 +503,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Potato, baked with skin
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170093', 170093, 'Potato, baked with skin', null, 'usda', ''::text[], to_tsvector('simple', 'Potato, baked with skin'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170093', 170093, 'Potato, baked with skin', null, 'usda', '{}'::text[], to_tsvector('simple', 'Potato, baked with skin'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170093'), 'energy', 93),
@@ -526,7 +526,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Almonds
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170567', 170567, 'Almonds', 'raw', 'usda', 'treeNuts'::text[], to_tsvector('simple', 'Almonds'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170567', 170567, 'Almonds', 'raw', 'usda', '{treeNuts}'::text[], to_tsvector('simple', 'Almonds'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170567'), 'energy', 579),
@@ -549,7 +549,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Peanut butter, smooth
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172470', 172470, 'Peanut butter, smooth', 'without salt', 'usda', 'peanuts'::text[], to_tsvector('simple', 'Peanut butter, smooth'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172470', 172470, 'Peanut butter, smooth', 'without salt', 'usda', '{peanuts}'::text[], to_tsvector('simple', 'Peanut butter, smooth'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-172470'), 'energy', 598),
@@ -572,7 +572,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Whole-wheat bread
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172688', 172688, 'Whole-wheat bread', 'commercially prepared', 'usda', 'gluten'::text[], to_tsvector('simple', 'Whole-wheat bread'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172688', 172688, 'Whole-wheat bread', 'commercially prepared', 'usda', '{gluten}'::text[], to_tsvector('simple', 'Whole-wheat bread'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-172688'), 'energy', 252),
@@ -595,7 +595,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Tofu, firm
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172475', 172475, 'Tofu, firm', 'calcium sulfate', 'usda', ''::text[], to_tsvector('simple', 'Tofu, firm'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-172475', 172475, 'Tofu, firm', 'calcium sulfate', 'usda', '{}'::text[], to_tsvector('simple', 'Tofu, firm'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-172475'), 'energy', 144),
@@ -618,7 +618,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Sunflower seed kernels
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170562', 170562, 'Sunflower seed kernels', 'dried', 'usda', ''::text[], to_tsvector('simple', 'Sunflower seed kernels'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-170562', 170562, 'Sunflower seed kernels', 'dried', 'usda', '{}'::text[], to_tsvector('simple', 'Sunflower seed kernels'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-170562'), 'energy', 584),
@@ -641,7 +641,7 @@ and not exists (select 1 from public.food_servings fs where fs.food_id = foods.i
 
 -- Avocado, raw
 insert into public.foods (catalogue_version_id, external_id, fdc_id, name, qualifier, source, tags, search_tsv)
-values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171705', 171705, 'Avocado, raw', null, 'usda', ''::text[], to_tsvector('simple', 'Avocado, raw'))
+values ((select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1'), 'usda-171705', 171705, 'Avocado, raw', null, 'usda', '{}'::text[], to_tsvector('simple', 'Avocado, raw'))
 on conflict (catalogue_version_id, external_id) do nothing;
 insert into public.food_nutrients (food_id, nutrient_id, amount_per_100g) values
   ((select id from public.foods where catalogue_version_id = (select id from public.food_catalogue_versions where version = 'usda-sr-legacy-2018-04-v1') and external_id = 'usda-171705'), 'energy', 160),

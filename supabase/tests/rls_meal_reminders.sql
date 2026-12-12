@@ -28,7 +28,20 @@ select no_plan();
 -- ---------------------------------------------------------------------------
 -- Setup (service_role bypasses RLS)
 -- ---------------------------------------------------------------------------
-set local role service_role;
+-- Fixture users go in as the test session role (postgres): service_role has no
+-- INSERT/DELETE on auth.users in current Supabase Postgres images.
+reset role;
+-- Rows the current role can see. A table the role has no SELECT grant on
+-- (permission denied) counts as 0 visible rows: the stronger form of "sees none".
+create or replace function pg_temp.visible_rows(rel text, filter text default 'true') returns int
+language plpgsql as $f$
+declare n int;
+begin
+  execute format('select count(*)::int from %s where %s', rel, filter) into n;
+  return n;
+exception when insufficient_privilege then
+  return 0;
+end $f$;
 
 do $$
 declare
@@ -79,14 +92,14 @@ end $$;
 -- ---------------------------------------------------------------------------
 set local role anon;
 
-select is((select count(*)::int from public.reminder_schedules), 0, 'anon sees 0 reminder_schedules');
-select is((select count(*)::int from public.reminder_meals), 0, 'anon sees 0 reminder_meals');
-select is((select count(*)::int from public.reminder_preferences), 0, 'anon sees 0 reminder_preferences');
-select is((select count(*)::int from public.reminder_plans), 0, 'anon sees 0 reminder_plans');
-select is((select count(*)::int from public.reminder_occurrences), 0, 'anon sees 0 reminder_occurrences');
-select is((select count(*)::int from public.reminder_outbox), 0, 'anon sees 0 reminder_outbox');
-select is((select count(*)::int from public.reminder_occurrence_actions), 0, 'anon sees 0 reminder_occurrence_actions');
-select is((select count(*)::int from public.reminder_outbox_attempts), 0, 'anon sees 0 reminder_outbox_attempts');
+select is(pg_temp.visible_rows('public.reminder_schedules'), 0, 'anon sees 0 reminder_schedules');
+select is(pg_temp.visible_rows('public.reminder_meals'), 0, 'anon sees 0 reminder_meals');
+select is(pg_temp.visible_rows('public.reminder_preferences'), 0, 'anon sees 0 reminder_preferences');
+select is(pg_temp.visible_rows('public.reminder_plans'), 0, 'anon sees 0 reminder_plans');
+select is(pg_temp.visible_rows('public.reminder_occurrences'), 0, 'anon sees 0 reminder_occurrences');
+select is(pg_temp.visible_rows('public.reminder_outbox'), 0, 'anon sees 0 reminder_outbox');
+select is(pg_temp.visible_rows('public.reminder_occurrence_actions'), 0, 'anon sees 0 reminder_occurrence_actions');
+select is(pg_temp.visible_rows('public.reminder_outbox_attempts'), 0, 'anon sees 0 reminder_outbox_attempts');
 
 -- ---------------------------------------------------------------------------
 -- User A: isolation from user B
@@ -328,7 +341,9 @@ select is((select count(*)::int from public.reminder_meals where schedule_id = '
 -- behaviour (dependent rows, internal triggers) rather than on the reminder
 -- schema alone. The reminder cascade itself is already covered by the
 -- schedule -> meals case above.
+reset role; -- auth.users delete runs as postgres (see setup note)
 delete from auth.users where id = 'a1000000-0000-4000-8000-000000000001';
+set local role service_role;
 
 select is((select count(*)::int from public.reminder_schedules where owner_id = 'a1000000-0000-4000-8000-000000000001'), 0,
   'account deletion cascades reminder_schedules');

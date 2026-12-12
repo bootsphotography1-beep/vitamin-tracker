@@ -8,7 +8,9 @@ select no_plan();
 -- ---------------------------------------------------------------------------
 -- Setup (service_role, bypasses RLS)
 -- ---------------------------------------------------------------------------
-set local role service_role;
+-- Fixture users go in as the test session role (postgres): service_role has no
+-- INSERT/DELETE on auth.users in current Supabase Postgres images.
+reset role;
 
 do $$
 declare

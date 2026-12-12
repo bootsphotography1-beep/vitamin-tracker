@@ -1,7 +1,9 @@
 begin;
 select plan(13);
 
-set local role service_role;
+-- Fixture users go in as the test session role (postgres): service_role has no
+-- INSERT/DELETE on auth.users in current Supabase Postgres images.
+reset role;
 insert into auth.users (id, email) values
   ('c1000000-0000-4000-8000-000000000001', 'verify-a@example.test'),
   ('c2000000-0000-4000-8000-000000000002', 'verify-b@example.test')
