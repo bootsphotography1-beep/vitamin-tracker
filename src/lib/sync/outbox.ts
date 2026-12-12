@@ -174,6 +174,13 @@ export interface EnqueueResult {
   durable: boolean;
 }
 
+/** Result of a batch enqueue: one op per input (in input order; a repeated key shows the op as it stood after that step)
+ *  and ONE durability flag, because the batch is a single write: all of it reached storage, or all of it is in the memory shadow. */
+export interface EnqueueManyResult {
+  ops: OutboxOp[];
+  durable: boolean;
+}
+
 export interface OutboxOptions {
   ownerId: string;
   store: KeyValueStore;
@@ -185,11 +192,18 @@ export interface OutboxOptions {
 
 export interface Outbox {
   enqueue(input: OutboxInput): EnqueueResult;
+  /** Enqueue many ops with ONE load and ONE persist. Per-op semantics are exactly those of calling `enqueue` for each input in order
+   *  (coalescing by key, `rev` bumps, consecutive `seq`, migration stamps; a repeated key inside the batch coalesces in order).
+   *  All-or-nothing: when the write is refused the whole batch goes to the memory shadow (`durable: false`). An empty batch touches nothing. */
+  enqueueMany(inputs: readonly OutboxInput[]): EnqueueManyResult;
   list(): OutboxOp[];
   /** Ops ready to try: pending and past their backoff (or all pending when `force`). */
   due(force?: boolean): OutboxOp[];
   /** Remove after a confirmed push. No-op when the op was replaced meanwhile (`rev`). */
   complete(key: string, rev: number): boolean;
+  /** `complete` for many ops with ONE load, ONE confirmed-ledger write and ONE persist. Returns, per item, whether it was removed
+   *  (false = replaced meanwhile, or not queued). Same guarantee: only ops the caller says the server confirmed leave the queue. */
+  completeMany(items: readonly { key: string; rev: number }[]): boolean[];
   /** Record a retryable failure: attempts++ and schedule the next try. */
   recordFailure(key: string, rev: number, error: SyncError, maxAttempts?: number): "retry" | "blocked";
   /** Park an op after a permanent rejection. Never deletes it. */
@@ -461,11 +475,16 @@ export function createOutbox(options: OutboxOptions): Outbox {
     }
   }
 
-  function recordConfirmed(op: OutboxOp): void {
+  /** Add one confirmed op to the in-memory ledger (not yet written). */
+  function noteConfirmed(op: OutboxOp): void {
     const identity = opIdentity(op);
     ledger = ledger.filter((entry) => !(entry[0] === op.key && entry[1] === identity));
     ledger.push([op.key, identity, op.rev]);
     if (ledger.length > LEDGER_LIMIT) ledger = ledger.slice(-LEDGER_LIMIT);
+  }
+
+  function recordConfirmed(op: OutboxOp): void {
+    noteConfirmed(op);
     writeLedger();
   }
 
@@ -657,50 +676,83 @@ export function createOutbox(options: OutboxOptions): Outbox {
     return result;
   }
 
-  function nextSeq(ops: OutboxOp[]): number {
-    return ops.reduce((max, op) => Math.max(max, op.seq), 0) + 1;
+  /** Lookup state for one enqueue batch: position of each key in the loaded queue and the highest `seq` so far, so a
+   *  batch of N ops costs O(N) instead of a scan of the queue per op. */
+  interface EnqueueIndex {
+    at: Map<string, number>;
+    maxSeq: number;
+  }
+
+  function indexOps(ops: OutboxOp[]): EnqueueIndex {
+    const at = new Map<string, number>();
+    let maxSeq = 0;
+    ops.forEach((op, i) => {
+      at.set(op.key, i);
+      if (op.seq > maxSeq) maxSeq = op.seq;
+    });
+    return { at, maxSeq };
+  }
+
+  /** Apply one enqueue to the loaded queue (in place) and return the op. Pure queue logic: no load, no persist. */
+  function enqueueInto(ops: OutboxOp[], index: EnqueueIndex, input: OutboxInput): OutboxOp {
+    const k = opKey(input);
+    const at = index.at.get(k);
+    const existing = at === undefined ? undefined : ops[at];
+    const base: OpBase = {
+      key: k,
+      ownerId,
+      seq: existing?.seq ?? index.maxSeq + 1,
+      rev: (existing?.rev ?? 0) + 1,
+      enqueuedAt: existing?.enqueuedAt ?? now(),
+      // A fresh edit gets a fresh chance: reset backoff and un-block.
+      attempts: 0,
+      nextAttemptAt: 0,
+      status: "pending",
+      lastError: null,
+      lastErrorKind: null,
+      wireUpdatedAt: null,
+      migration: input.migration ?? existing?.migration ?? null,
+      ...(existing ? (existing.uid ? { uid: existing.uid } : {}) : { uid: newUid(now()) }),
+    };
+    let op: OutboxOp;
+    if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
+      // Never let an older edit replace a newer queued one (out-of-order callers).
+      const keepExisting = compareLocalEdits(existing.payload, input.payload as typeof existing.payload) > 0;
+      op = keepExisting ? { ...existing, rev: base.rev } : ({ ...base, kind: input.kind, payload: input.payload } as OutboxOp);
+    } else {
+      op = { ...base, kind: input.kind, payload: input.payload } as OutboxOp;
+    }
+    if (at !== undefined) ops[at] = op;
+    else {
+      index.at.set(k, ops.length);
+      index.maxSeq = op.seq;
+      ops.push(op);
+    }
+    return op;
+  }
+
+  function enqueueBatch(inputs: readonly OutboxInput[]): EnqueueManyResult {
+    // Nothing to write: no load, no persist (the flag stays what the last write left it).
+    if (!inputs.length) return { ops: [], durable };
+    const applied = mutate((ops) => {
+      const index = indexOps(ops);
+      return inputs.map((input) => enqueueInto(ops, index, input));
+    });
+    // A fresh edit of a row whose earlier change was set aside is a new change with its own life: the record goes.
+    if (aside.length && applied.some((op) => aside.some((item) => item.key === op.key))) {
+      const keys = new Set(applied.map((op) => op.key));
+      aside = aside.filter((item) => !keys.has(item.key));
+      writeAside(aside);
+    }
+    return { ops: applied, durable };
   }
 
   return {
     enqueue(input) {
-      const op = mutate((ops) => {
-        const k = opKey(input);
-        const existing = ops.find((op) => op.key === k);
-        const base: OpBase = {
-          key: k,
-          ownerId,
-          seq: existing?.seq ?? nextSeq(ops),
-          rev: (existing?.rev ?? 0) + 1,
-          enqueuedAt: existing?.enqueuedAt ?? now(),
-          // A fresh edit gets a fresh chance: reset backoff and un-block.
-          attempts: 0,
-          nextAttemptAt: 0,
-          status: "pending",
-          lastError: null,
-          lastErrorKind: null,
-          wireUpdatedAt: null,
-          migration: input.migration ?? existing?.migration ?? null,
-          ...(existing ? (existing.uid ? { uid: existing.uid } : {}) : { uid: newUid(now()) }),
-        };
-        let op: OutboxOp;
-        if (existing && existing.kind === input.kind && existing.kind !== "day" && input.kind !== "day") {
-          // Never let an older edit replace a newer queued one (out-of-order callers).
-          const keepExisting = compareLocalEdits(existing.payload, input.payload as typeof existing.payload) > 0;
-          op = keepExisting ? { ...existing, rev: base.rev } : ({ ...base, kind: input.kind, payload: input.payload } as OutboxOp);
-        } else {
-          op = { ...base, kind: input.kind, payload: input.payload } as OutboxOp;
-        }
-        if (existing) ops[ops.indexOf(existing)] = op;
-        else ops.push(op);
-        return op;
-      });
-      // A fresh edit of a row whose earlier change was set aside is a new change with its own life: the record goes.
-      if (aside.some((item) => item.key === op.key)) {
-        aside = aside.filter((item) => item.key !== op.key);
-        writeAside(aside);
-      }
-      return { op, durable };
+      const { ops, durable: isDurable } = enqueueBatch([input]);
+      return { op: ops[0], durable: isDurable };
     },
+    enqueueMany: enqueueBatch,
     list: () => load(),
     due(force = false) {
       const t = now();
@@ -722,6 +774,29 @@ export function createOutbox(options: OutboxOptions): Outbox {
         recordConfirmed(ops[index]);
         ops.splice(index, 1);
         return true;
+      });
+    },
+    completeMany(items) {
+      if (!items.length) return [];
+      return mutate((ops) => {
+        const index = new Map<string, number>();
+        ops.forEach((op, i) => index.set(op.key, i));
+        const removed = new Set<number>();
+        const results = items.map((item) => {
+          const i = index.get(item.key);
+          if (i === undefined || removed.has(i) || ops[i].rev !== item.rev) return false;
+          noteConfirmed(ops[i]);
+          removed.add(i);
+          return true;
+        });
+        if (removed.size) {
+          // The ledger line is written BEFORE the queue forgets the ops (same order as `complete`), once for the whole batch.
+          writeLedger();
+          const kept = ops.filter((_op, i) => !removed.has(i));
+          ops.length = 0;
+          for (const op of kept) ops.push(op);
+        }
+        return results;
       });
     },
     recordFailure(opKeyValue, rev, error, maxAttempts = 8) {

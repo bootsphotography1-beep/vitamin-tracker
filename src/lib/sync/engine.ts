@@ -61,6 +61,7 @@ import {
   type GuestMarker,
   type KeyValueStore,
   type Outbox,
+  type OutboxInput,
   type OutboxKind,
   type OutboxOp,
   type SyncStateStore,
@@ -223,10 +224,19 @@ export interface SyncEngineConfig {
   credentialsTimeoutMs?: number;
 }
 
+export interface EnqueueBatch {
+  customFoods?: readonly SyncCustomFood[];
+  days?: readonly SyncDay[];
+  entries?: readonly SyncEntry[];
+}
+
 export interface SyncEngine {
   enqueueEntry(entry: SyncEntry): { durable: boolean };
   enqueueCustomFood(food: SyncCustomFood): { durable: boolean };
   enqueueDay(day: SyncDay): { durable: boolean };
+  /** Enqueue many rows in ONE outbox write and announce it ONCE (custom foods, then days, then entries; `canPush` filters apply
+   *  as for the single calls). All-or-nothing durability: `durable` is false when the whole batch only reached memory. */
+  enqueueBatch(rows: EnqueueBatch): { durable: boolean; count: number };
   syncNow(reason?: SyncReason, options?: { force?: boolean }): Promise<SyncRunResult>;
   /** Pull everything (no cursor). The repair for clock-skew misses. */
   fullPull(): Promise<SyncRunResult>;
@@ -418,19 +428,20 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 
   const permitted = (kind: "entry" | "custom_food", id: string): boolean => (config.canPush ? config.canPush(kind, id) : true);
 
-  function baseOf(kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood): number {
+  /** `queued`: the queue read ONCE for a whole batch (key → op); without it each call reads the queue itself. */
+  function baseOf(kind: "entry" | "custom_food", payload: SyncEntry | SyncCustomFood, queued?: Map<string, OutboxOp>): number {
     if (typeof payload.baseVersion === "number") return payload.baseVersion;
     const key = kind === "entry" ? `entry:${(payload as SyncEntry).clientEntryId}` : `custom_food:${(payload as SyncCustomFood).clientId}`;
-    const existing = outbox.list().find((op) => op.key === key && op.kind === kind);
-    if (existing && existing.kind !== "day") {
+    const existing = queued ? queued.get(key) : outbox.list().find((op) => op.key === key && op.kind === kind);
+    if (existing && existing.kind !== "day" && existing.kind === kind) {
       return typeof existing.payload.baseVersion === "number" ? existing.payload.baseVersion : existing.payload.editVersion - 1;
     }
     return payload.editVersion - 1;
   }
 
   /** Stored only when it differs from the default (`editVersion - 1`), so an ordinary payload is unchanged. */
-  function withBase<T extends SyncEntry | SyncCustomFood>(kind: "entry" | "custom_food", payload: T): T {
-    const base = baseOf(kind, payload);
+  function withBase<T extends SyncEntry | SyncCustomFood>(kind: "entry" | "custom_food", payload: T, queued?: Map<string, OutboxOp>): T {
+    const base = baseOf(kind, payload, queued);
     if (base === payload.editVersion - 1) {
       if (payload.baseVersion === undefined) return payload;
       const { baseVersion: _drop, ...rest } = payload;
@@ -621,48 +632,73 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     error: SyncError;
   }
 
+  /** Confirmed ops are removed from the queue in chunks of this many (one load + one persist + one ledger write per chunk,
+   *  instead of per op). An op still leaves the queue only AFTER the server confirmed it: the ack is merely written a few
+   *  ops later. A crash inside a chunk leaves up to this many confirmed ops queued; pushing them again is safe because every
+   *  push is idempotent (insert-if-absent, then a compare-and-set, then "the server already holds this version" = done, with
+   *  the wire `updated_at` stamped once and persisted so a retry is byte-identical). */
+  const ACK_CHUNK = 50;
+
   /** Pushes `due` in order. After `SYSTEMIC_SERVER_FAILURES` back-to-back 5xx it stops pushing
    *  (the rest are returned as `untried`) but does NOT throw: the caller still pulls, which
    *  tells an outage from a bad row, and pushes the untried ops if the pull worked. */
   async function push(due: OutboxOp[], result: SyncRunResult): Promise<{ suspects: Suspect[]; untried: string[] }> {
     const suspects: Suspect[] = [];
     let consecutiveServer = 0;
-    for (let index = 0; index < due.length; index += 1) {
-      const op = due[index];
-      try {
-        const outcome = await pushOp(op);
-        if (!outbox.complete(op.key, op.rev) && outcome === "done") rebaseReplaced(op);
-        consecutiveServer = 0;
-        if (outcome === "done") result.pushed += 1;
-        else result.superseded += 1;
-      } catch (raw) {
-        const error = toSyncError(raw);
-        result.error = error;
-        if (error.kind === "signed-out" || error.kind === "owner-mismatch" || error.kind === "auth") throw error;
-        if (error.kind === "server") {
-          outbox.recordFailure(op.key, op.rev, error, maxAttempts); // exponential, jittered, persisted backoff; never parked here
-          result.failed += 1;
-          consecutiveServer += 1;
-          suspects.push({ key: op.key, rev: op.rev, error });
-          if (consecutiveServer >= SYSTEMIC_SERVER_FAILURES) return { suspects, untried: due.slice(index + 1).map((item) => item.key) };
-          continue;
+    let confirmed: { op: OutboxOp; outcome: PushOutcome }[] = [];
+    /** Remove the confirmed ops in one write. An op replaced since its push (`rev` moved) stays queued and, when its push
+     *  succeeded, is rebased onto what the server now holds, exactly as an immediate ack would have done. */
+    const flushAcks = (): void => {
+      if (!confirmed.length) return;
+      const batch = confirmed;
+      confirmed = [];
+      const removed = outbox.completeMany(batch.map(({ op }) => ({ key: op.key, rev: op.rev })));
+      batch.forEach(({ op, outcome }, i) => {
+        if (!removed[i] && outcome === "done") rebaseReplaced(op);
+      });
+    };
+    try {
+      for (let index = 0; index < due.length; index += 1) {
+        const op = due[index];
+        try {
+          const outcome = await pushOp(op);
+          confirmed.push({ op, outcome });
+          if (confirmed.length >= ACK_CHUNK) flushAcks();
+          consecutiveServer = 0;
+          if (outcome === "done") result.pushed += 1;
+          else result.superseded += 1;
+        } catch (raw) {
+          const error = toSyncError(raw);
+          result.error = error;
+          if (error.kind === "signed-out" || error.kind === "owner-mismatch" || error.kind === "auth") throw error;
+          if (error.kind === "server") {
+            outbox.recordFailure(op.key, op.rev, error, maxAttempts); // exponential, jittered, persisted backoff; never parked here
+            result.failed += 1;
+            consecutiveServer += 1;
+            suspects.push({ key: op.key, rev: op.rev, error });
+            if (consecutiveServer >= SYSTEMIC_SERVER_FAILURES) return { suspects, untried: due.slice(index + 1).map((item) => item.key) };
+            continue;
+          }
+          if (error.stopsRun) {
+            outbox.recordFailure(op.key, op.rev, error, maxAttempts);
+            result.failed += 1;
+            throw error;
+          }
+          if (!error.retryable) {
+            outbox.block(op.key, op.rev, error);
+            result.blocked += 1;
+            continue;
+          }
+          const next = outbox.recordFailure(op.key, op.rev, error, maxAttempts);
+          if (next === "blocked") result.blocked += 1;
+          else result.failed += 1;
         }
-        if (error.stopsRun) {
-          outbox.recordFailure(op.key, op.rev, error, maxAttempts);
-          result.failed += 1;
-          throw error;
-        }
-        if (!error.retryable) {
-          outbox.block(op.key, op.rev, error);
-          result.blocked += 1;
-          continue;
-        }
-        const next = outbox.recordFailure(op.key, op.rev, error, maxAttempts);
-        if (next === "blocked") result.blocked += 1;
-        else result.failed += 1;
       }
+      return { suspects, untried: [] };
+    } finally {
+      // Whatever ended the pass (done, systemic failure, auth error, a stopping error): every confirmed op is acked now.
+      flushAcks();
     }
-    return { suspects, untried: [] };
   }
 
   function dueOps(force: boolean): OutboxOp[] {
@@ -970,9 +1006,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (!writeGuestMarker(config.guestStore, { ...marker, claimedBy: ownerId, status: "pending", importedCounts: counts })) {
       return { status: "pending", union: null, run: null, clientMigrationId: id };
     }
-    for (const food of input.localCustomFoods) if (permitted("custom_food", food.clientId)) outbox.enqueue({ kind: "custom_food", payload: withBase("custom_food", food), migration: id });
-    for (const day of input.localDays ?? []) outbox.enqueue({ kind: "day", payload: day, migration: id });
-    for (const entry of input.localEntries) if (permitted("entry", entry.clientEntryId)) outbox.enqueue({ kind: "entry", payload: withBase("entry", entry), migration: id });
+    // One outbox write for the whole guest diary (was one load + one persist per row), announced once.
+    outbox.enqueueMany(batchInputs({ customFoods: input.localCustomFoods, days: input.localDays ?? [], entries: input.localEntries }, id));
     emit();
 
     // The migration run is a FULL pull so nothing the account already holds is missed.
@@ -1005,11 +1040,43 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     return { durable: result.durable };
   }
 
+  /** Outbox inputs for a batch, in order: custom foods, days, entries; `canPush` filters applied; the queue is read once
+   *  (not once per row) for the base versions. */
+  function batchInputs(rows: EnqueueBatch, migration?: string): OutboxInput[] {
+    const foods = (rows.customFoods ?? []).filter((food) => permitted("custom_food", food.clientId));
+    const entries = (rows.entries ?? []).filter((entry) => permitted("entry", entry.clientEntryId));
+    const days = rows.days ?? [];
+    if (!foods.length && !days.length && !entries.length) return [];
+    const queued = new Map<string, OutboxOp>();
+    if (foods.length || entries.length) for (const op of outbox.list()) queued.set(op.key, op);
+    const inputs: OutboxInput[] = [];
+    const tag = migration === undefined ? {} : { migration };
+    for (const food of foods) {
+      const payload = withBase("custom_food", food, queued);
+      inputs.push({ kind: "custom_food", payload, ...tag });
+      queued.set(`custom_food:${food.clientId}`, { kind: "custom_food", payload } as OutboxOp); // a repeated key later in the batch sees this one
+    }
+    for (const day of days) inputs.push({ kind: "day", payload: day, ...tag });
+    for (const entry of entries) {
+      const payload = withBase("entry", entry, queued);
+      inputs.push({ kind: "entry", payload, ...tag });
+      queued.set(`entry:${entry.clientEntryId}`, { kind: "entry", payload } as OutboxOp);
+    }
+    return inputs;
+  }
+
   return {
     enqueueEntry: (entry) => (permitted("entry", entry.clientEntryId) ? afterEnqueue(outbox.enqueue({ kind: "entry", payload: withBase("entry", entry) })) : { durable: true }),
     enqueueCustomFood: (food) =>
       permitted("custom_food", food.clientId) ? afterEnqueue(outbox.enqueue({ kind: "custom_food", payload: withBase("custom_food", food) })) : { durable: true },
     enqueueDay: (day) => afterEnqueue(outbox.enqueue({ kind: "day", payload: day })),
+    enqueueBatch(rows) {
+      const inputs = batchInputs(rows);
+      if (!inputs.length) return { durable: true, count: 0 };
+      const result = outbox.enqueueMany(inputs);
+      emit();
+      return { durable: result.durable, count: inputs.length };
+    },
     syncNow,
     fullPull,
     firstSignIn,
