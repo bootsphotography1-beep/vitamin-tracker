@@ -377,7 +377,10 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     click(customHost.querySelector('[data-testid="open-draft"]'));
     expect(customHost.querySelector('[data-testid="custom-food-ocr-warnings"]')).toBeNull();
     expect(customHost.querySelector('[data-testid="custom-food-gtin"]')?.textContent).toBe("012345678905");
-    expect(customHost.querySelector('[data-testid="custom-food-submit-db"]')?.getAttribute("aria-checked")).toBe("true");
+    // Final design (Fin, Dec 11 4:58 PM): the barcode create screen has no toggle and no note.
+    expect(customHost.querySelector('[data-testid="custom-food-submit-db"]')).toBeNull();
+    expect(customHost.querySelector('[data-testid="custom-food-share-opt-out"]')).toBeNull();
+    expect(customHost.querySelector('[data-testid="custom-food-verify-note"]')).toBeNull();
 
     changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="My fortified oat drink"]')!, "Typed Almond Bar");
     changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="240"]')!, "45");

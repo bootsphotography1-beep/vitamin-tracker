@@ -20,7 +20,8 @@ export type FoodIconCategory =
   | "drink"
   | "sweet"
   | "oil"
-  | "meal";
+  | "meal"
+  | "customMeal";
 
 const GLYPHS: Record<FoodIconCategory, string> = {
   fruit:
@@ -40,6 +41,9 @@ const GLYPHS: Record<FoodIconCategory, string> = {
   sweet:
     "M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4z M8.7 9.4h.01 M12.6 13.8h.01 M8.4 14.6h.01 M15.6 16.8h.01",
   oil: "M12 3.5c3.1 3.9 5.6 6.8 5.6 10.1a5.6 5.6 0 0 1-11.2 0C6.4 10.3 8.9 7.4 12 3.5z M9.3 14a2.9 2.9 0 0 0 2.2 2.7",
+  /* The bolt from the approved final design (Figma 06d, node 152:309), its
+     22-unit path scaled to this 24 grid. Custom meals only; never name-matched. */
+  customMeal: "M13.2 3 5.4 13.2h5.52L9.96 21 18 10.8h-5.52z",
   meal: "M3.5 11.5h17a8.5 8.5 0 0 1-17 0z M9 8c0-1.3 1.1-1.8 1.1-3.1 M14.2 8c0-1.3 1.1-1.8 1.1-3.1 M8.5 20.5h7",
 };
 
@@ -73,20 +77,22 @@ export interface FoodRowIconProps {
   id?: string;
   /** Tile size in px. Defaults to 40. */
   size?: number;
+  /** A custom meal (quick-macro entry): the bolt, never a photo or a name-matched glyph. */
+  customMeal?: boolean;
   className?: string;
 }
 
 /** The leading icon of a food row: a bundled photo when the food has one,
  *  otherwise the glyph for its food group. Decorative; the row's own text
  *  names the food. */
-export function FoodRowIcon({ name, id, size = 40, className }: FoodRowIconProps) {
+export function FoodRowIcon({ name, id, size = 40, className, customMeal = false }: FoodRowIconProps) {
   const style = { "--food-row-icon-size": `${size}px` } as CSSProperties;
-  const photo = foodPhotoFor({ id, name });
+  const photo = customMeal ? null : foodPhotoFor({ id, name });
   const extra = className ? ` ${className}` : "";
   if (photo) {
     return <img className={`food-row-icon has-photo${extra}`} style={style} src={photo} alt="" loading="lazy" data-food-icon="photo" />;
   }
-  const category = foodIconCategory(name);
+  const category: FoodIconCategory = customMeal ? "customMeal" : foodIconCategory(name);
   return (
     <span className={`food-row-icon is-glyph${extra}`} style={style} aria-hidden="true" data-food-icon={category}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">

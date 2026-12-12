@@ -1214,22 +1214,21 @@ function FoodList({
                   }
                 }}
               >
-                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={40} radius={12} />
+                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={40} radius={12} customMeal={isQuick} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
                     <span className="mike-food-name">{e.name}</span>
-                    {isQuick ? <span className="mike-quick-tag">Quick</span> : null}
                     {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
                   </span>
                   {/* What was logged: the grams the person entered, then the calories for them. */}
                   <span className="mike-food-amount-line" data-testid={`diary-amount-${e.id}`}>
-                    <span className="mike-food-grams">{isQuick ? "Quick macros" : portionText(e)}</span>
+                    <span className="mike-food-grams">{isQuick ? "Custom meal" : portionText(e)}</span>
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <span className="ms-sr-only">, </span>
                     <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   </span>
                   <span className="mike-food-portion-sub">
-                    <span>{isQuick ? "Quick macros" : portionText(e)}</span>
+                    <span>{isQuick ? "Custom meal" : portionText(e)}</span>
                     {agent ? (
                       <>
                         <span className="mike-sub-dot" aria-hidden="true">·</span>

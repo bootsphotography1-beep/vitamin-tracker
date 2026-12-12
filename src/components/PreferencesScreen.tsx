@@ -130,7 +130,8 @@ export function PreferencesScreen() {
     consumedSubpageRef.current = true;
     const pending = consumePendingPreferencesSubpage();
     if (pending === "profile") setShowProfile(true);
-    if (pending === "notifications") setShowNotifications(true);
+    else if (pending === "notifications") setShowNotifications(true);
+    else if (pending === "privacy") setShowPrivacy(true);
   }, []);
   const [healthEnabled, setHealthEnabled] = useState(() => isAppleHealthEnabled());
   const [mealWriteEnabled, setMealWriteEnabled] = useState(() => isAppleHealthMealWriteEnabled());

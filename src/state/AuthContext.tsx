@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushVerificationOutbox } from "../lib/foodVerification/outbox";
 import {
   clearStoredSession,
   consumeAuthCallbackFromUrl,
@@ -199,6 +200,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", rearm);
     return () => document.removeEventListener("visibilitychange", rearm);
   }, []);
+  useEffect(() => {
+    if (configured && session?.accessToken) {
+      queueMicrotask(() => {
+        void flushVerificationOutbox().catch(() => {});
+      });
+    }
+  }, [configured, session?.accessToken]);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
   // hash) exactly once on boot in a configured build.

@@ -241,7 +241,7 @@ export function buildGettingStartedState(input: {
   };
 }
 
-export type PendingPreferencesSubpage = "profile" | "notifications";
+export type PendingPreferencesSubpage = "profile" | "notifications" | "privacy";
 
 const PENDING_PREFERENCES_SUBPAGE_KEY = "mike:pending-preferences-subpage";
 let pendingPreferencesSubpageMemory: PendingPreferencesSubpage | null = null;
@@ -249,7 +249,8 @@ let pendingPreferencesSubpageMemory: PendingPreferencesSubpage | null = null;
 export function setPendingPreferencesSubpage(
   subpage: PendingPreferencesSubpage,
 ): void {
-  const validSubpage = subpage === "profile" || subpage === "notifications" ? subpage : null;
+  const validSubpage =
+    subpage === "profile" || subpage === "notifications" || subpage === "privacy" ? subpage : null;
   pendingPreferencesSubpageMemory = validSubpage;
   const storage = safeSessionStorage();
   if (!storage || !validSubpage) return;
@@ -276,5 +277,5 @@ export function consumePendingPreferencesSubpage(): PendingPreferencesSubpage | 
   }
 
   if (inMemory) return inMemory;
-  return stored === "profile" || stored === "notifications" ? stored : null;
+  return stored === "profile" || stored === "notifications" || stored === "privacy" ? stored : null;
 }

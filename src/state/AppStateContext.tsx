@@ -28,6 +28,8 @@ import { readRefreshableSession } from "../lib/supabaseAuth";
 import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
 import { mealIdeasEnabled } from "../lib/mikeFeatures";
+import type { FoodSearchTab } from "../lib/search";
+import { attachForegroundFlush, dropDeletedCustomFood, enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
 
 export type View =
   | "diary"
@@ -150,7 +152,7 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: "all" | "my"; meal?: MealSlot; autoScan?: boolean };
+  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealSlot; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customDraft: {
@@ -160,6 +162,8 @@ export interface AppState {
     ocrWarnings?: string[];
     sourceLabelPhotoScanned?: boolean;
     submitToDb?: boolean;
+    /** Typed foods only: "Don’t add to public database" is on. Absent = off. */
+    shareOptOut?: boolean;
     servingGrams: string;
     servingUnitId?: string;
     values: Record<string, string>;
@@ -299,7 +303,7 @@ export type Action =
   | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
-  | { type: "setSearchTab"; tab: "all" | "my" }
+  | { type: "setSearchTab"; tab: FoodSearchTab }
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry; /** The unfinished log this add completes (only the ordinary new-portion path passes it). */ draftId?: string }
@@ -1525,6 +1529,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     documentRouteConsumed = true;
   }, []);
+  useEffect(() => attachForegroundFlush(), []);
+  const prevCustomFoodsRef = useRef<CustomFood[]>(state.customFoods);
+  useEffect(() => {
+    const prev = prevCustomFoodsRef.current;
+    prevCustomFoodsRef.current = state.customFoods;
+    if (prev === state.customFoods) return;
+    const prevById = new Map(prev.map((food) => [food.id, food]));
+    const nextIds = new Set(state.customFoods.map((food) => food.id));
+    for (const food of state.customFoods) {
+      if (prevById.get(food.id) !== food) {
+        enqueueCustomFoodVerification(food);
+      }
+    }
+    for (const food of prev) {
+      if (!nextIds.has(food.id)) {
+        dropDeletedCustomFood(food.id);
+      }
+    }
+  }, [state.customFoods]);
   useWebRouteSync({
     slice: {
       view: state.view,

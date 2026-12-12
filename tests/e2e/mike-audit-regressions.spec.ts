@@ -548,7 +548,7 @@ test("R8: walkthrough focused search shows the Banana first result at AXL", asyn
   await expect(page.locator(".fm-chip")).toBeVisible();
   await expect(page.locator(".fm-chip")).toContainText(/Snacks · /);
   await expect(page.locator(".barcode-open")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Create a private food" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create a custom food" })).toHaveCount(0);
 
   const first = page.locator("[data-mike-focus-result]");
   await expect(first).toContainText("Banana");

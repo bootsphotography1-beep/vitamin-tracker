@@ -169,7 +169,7 @@ describe("Custom Food local access", () => {
     expect(text(mounted!.host, ".screen-head h1")).toBe("Create a food");
     expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
     expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
-    expect(mounted!.host.textContent).toContain("Saved privately on this device. Sign in anytime to sync.");
+    expect(mounted!.host.textContent).toContain("Saved on this device. Sign in anytime to sync.");
   });
 
   it("renders the full label-entry form when authenticated", () => {

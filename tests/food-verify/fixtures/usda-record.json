@@ -1,0 +1,12 @@
+{
+  "source": "usda",
+  "sourceId": "fdc-123456",
+  "gtinUpc": "012345678905",
+  "name": "Plain Greek Yogurt",
+  "brand": "North Farm",
+  "servingGrams": 170,
+  "servingLabel": "3/4 cup",
+  "per100g": { "energy": 118, "protein": 10.6, "carbohydrates": 3.6, "totalFat": 6.5, "calcium": 110 },
+  "servings": [{ "label": "3/4 cup", "grams": 170 }, { "label": "100 g", "grams": 100 }],
+  "sourceLicense": "public-domain"
+}

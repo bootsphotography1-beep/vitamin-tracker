@@ -94,3 +94,8 @@ verify_jwt = true
 # project's public key; the gateway JWT check is off (publishable keys are not
 # JWTs), as for mike-chat.
 verify_jwt = false
+
+[functions.verify-custom-food]
+# Custom food verification against USDA / Open Food Facts. Requires a signed-in
+# user JWT; the function re-reads the user from /auth/v1/user.
+verify_jwt = true

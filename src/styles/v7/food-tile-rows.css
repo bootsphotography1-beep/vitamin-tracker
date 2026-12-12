@@ -19,3 +19,6 @@
   height: 68%;
   object-fit: contain;
 }
+
+/* Custom meals (quick-macro entries) show the bolt in the same tile. */
+.v7-tile.is-custom-meal { color: var(--v7-ink, currentColor); }

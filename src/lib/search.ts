@@ -2,7 +2,7 @@ import type { Food } from "../data/foodTypes";
 import { FOODS } from "../data/foods";
 import { COMPLETE_FOOD_WORDS, FLAVOR_WORDS, FOOD_FAMILY_SIZE } from "./searchLexicon";
 
-export type FoodSearchTab = "all" | "my";
+export type FoodSearchTab = "all" | "my" | "meals";
 
 /** The search screen never renders more rows than this. */
 export const MAX_SEARCH_RESULTS = 50;
@@ -1513,7 +1513,11 @@ export function filterFoods(
   options?: SearchRankingOptions,
 ): Food[] {
   const trimmed = query.trim();
-  const inTab = tab === "my" ? foods.filter((f) => f.custom) : foods;
+  const inTab = tab === "meals"
+    ? foods.filter((f) => f.customMeal)
+    : tab === "my"
+      ? foods.filter((f) => f.custom && !f.customMeal)
+      : foods;
   if (!trimmed) {
     if (!options?.frequency || options.frequency.size === 0) return inTab;
     return [...inTab].sort((a, b) => {
