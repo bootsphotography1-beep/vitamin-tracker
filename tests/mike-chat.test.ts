@@ -4,6 +4,7 @@ import { NUTRIENT_MAP } from "../src/data/nutrients";
 import { askMike, type MikeChatContext } from "../src/lib/mikeChat";
 import { computeTotals, type DiaryEntryLike } from "../src/lib/nutrition";
 import { matchesPreferences } from "../src/lib/recommendations";
+import { setTasteRng } from "../src/lib/recipeTaste";
 import { formatNumber } from "../src/lib/format";
 import { installLegacyRecipeBridge, removeLegacyRecipeBridge } from "./legacyRecipeBridge";
 
@@ -33,6 +34,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  setTasteRng(null);
 });
 
 describe("Mike conversation", () => {
@@ -222,11 +224,11 @@ describe("Mike conversation", () => {
   });
 
   it("reports exact displayed recipe counts and returns fresh quicker options without echoing prompt soup", async () => {
-    // applyTaste adds Math.random() jitter so equal-fit recipes rotate. That
-    // reorders the three equally good online meals, and which two survive
-    // the cut changed the count. Pin the jitter so this exact-count check is
-    // deterministic (same pattern as the pinned Mike clock in tests/setup.ts).
-    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    // applyTaste adds rotation jitter so equal-fit recipes rotate. Inject a
+    // constant rng for this exact-count check: it keeps the scored order and
+    // leaves the rest of the pipeline untouched. Whether one of three equally
+    // good online meals is shown is a separate product question.
+    setTasteRng(() => 0.5);
     const meals = [
       { idMeal: "9001", strMeal: "Lemon Lentil Bowl", strCategory: "Vegan", strMealThumb: "https://example.com/lentil.jpg", strInstructions: "Simmer lentils until tender.", strIngredient1: "Lentils", strMeasure1: "1 cup" },
       { idMeal: "9002", strMeal: "Spiced Chickpea Stew", strCategory: "Vegan", strMealThumb: "https://example.com/chickpea.jpg", strInstructions: "Simmer chickpeas with spices.", strIngredient1: "Chickpeas", strMeasure1: "1 can" },
