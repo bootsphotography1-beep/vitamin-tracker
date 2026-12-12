@@ -1,6 +1,6 @@
 # USDA Branded Foods bulk import into usda_barcode_cache (plan only)
 
-Status: plan only. Nothing in this document has been run. No import, no remote call, no secret handled.
+Status: **superseded by what was done on 2026-12-12.** The first hosted import ran with the compact row shape ("shape B") under Fin's approval: 420,575 rows, database 418.3 MB, details in `docs/perf/usda-cache-refresh-plan.md` and `docs/perf/usda-edge-proxy.md`. The text below is the original plan and its estimates, kept for the record.
 Data involved: public USDA FoodData Central product data. No health or user data is involved.
 
 ## Summary

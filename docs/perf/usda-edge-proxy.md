@@ -152,6 +152,18 @@ Check after deploying: `node scripts/smoke-usda-edge.mjs` still covers the barco
 
 Rollback: `supabase functions delete usda-search --project-ref lunogrxfxqgvblyarchc`. The app then falls back to Open Food Facts only for name search.
 
+## Bulk import of the Branded Foods dataset (done 2026-12-12)
+
+Why: the Free plan has 500 MB, and the function's own row shape (about 1.5 KB per product) would not fit 420,000 products. The import uses a compact row ("shape B") that is about 960 bytes per product and still carries ingredients and household serving text.
+
+- **Row shape.** `foods` is an array of items with `n`, a map from USDA nutrient number to value, instead of `foodNutrients`. Values are already in the app's units (kcal, vitamin D in mcg), which is what the dataset carries. The function expands `n` into `foodNutrients` before answering, so the app sees one shape. Legacy array rows (written by the function for live lookups) keep working.
+- **No empty hits.** An item with no energy, protein, fat or carbohydrate is unreadable: a cached row made only of such items is a miss and USDA is asked again. The function no longer writes such an item either.
+- **Data.** `FoodData_Central_branded_food_json_2026-10-29`: 434,001 records. 11,919 were left out because the code is not a valid 8, 12, 13 or 14 digit GTIN (this includes the all-zero placeholder code), and 1,503 had no usable nutrient. Result: 420,579 GTINs, one row each, newest record first.
+- **Loader.** `scripts/usda-bulk-import/usda_bulk_import.py` (`build`, then `load`). It sends batches of 1,000 rows as `insert ... on conflict (gtin) do update` through `supabase db query --linked`, so no database password is needed. It keeps a checkpoint file, retries a transport error, and stops if the database passes 450 MB (or is projected past 470 MB).
+- **Which rows win.** Imported rows have `source = 'usda-bulk'` and `fetched_at` set to the dataset release date (2026-10-29). An existing row is replaced only when it is a "not found" or older than that. A live row fetched from the USDA API after the release date is newer, so it is kept (4 of the 5 live rows were kept).
+- **Expiry.** `expires_at` is 60 to 90 days after the load, spread evenly by a stable function of the GTIN, so rows never expire together and a refetch storm cannot happen. An expired row is a normal cache miss: the function asks USDA for that one code.
+- **Result.** 420,575 rows inserted, 0 updated, 4 kept as fresher live rows; table now 420,580 rows. Database 14.4 MB to 418.3 MB (table 403.8 MB, indexes 25.4 MB). Monthly refresh plan: `docs/perf/usda-cache-refresh-plan.md`.
+
 ## Operating notes
 
 - **Purge old rows.** Expired rows are ignored on read, but they stay in the table. Purge rows that expired more than a week ago:
