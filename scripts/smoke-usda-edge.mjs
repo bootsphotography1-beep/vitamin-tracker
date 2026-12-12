@@ -212,7 +212,13 @@ if (appMode) {
   const run = spawnSync(npx, ["vitest", "run", "tests/usda-edge-live.test.ts"], {
     cwd: REPO_ROOT,
     stdio: "inherit",
-    env: { ...process.env, SMOKE_LIVE: "1" },
+    // vitest.config blanks the VITE_ names, so hand the resolved values over under the plain names.
+    env: {
+      ...process.env,
+      SMOKE_LIVE: "1",
+      ...(supabaseUrl ? { SUPABASE_URL: supabaseUrl } : {}),
+      SUPABASE_ANON_KEY: anonKey,
+    },
   });
   if (run.error) console.log(`Could not start vitest (${run.error.code ?? "error"}).`);
   appStatus = run.status ?? 1;
