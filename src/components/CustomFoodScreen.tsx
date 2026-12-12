@@ -268,7 +268,7 @@ export function CustomFoodScreen({
             </div>
           </div>
           <div className="cf-row-wrap">
-            <div className="cf-row">
+            <div className="cf-row" data-serving="true">
               <span className="cf-label"><label htmlFor="custom-serving">Serving size</label></span>
               <input
                 id="custom-serving"
@@ -291,7 +291,8 @@ export function CustomFoodScreen({
                   ariaLabel="Serving unit"
                   compact
                   value={servingUnitId}
-                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.label }))}
+                  // The trigger shows the short unit ("oz", "fl oz", "lb") with a chevron; the menu also names it ("ounces").
+                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel, detail: u.label.replace(/^.*\((.*)\)$/, "$1") }))}
                   onChange={(next) => update({ servingUnitId: next })}
                 />
               </span>

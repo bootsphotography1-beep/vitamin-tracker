@@ -117,6 +117,21 @@
 .cf-unit { font-size: 15px; color: var(--mike-ink-2); white-space: nowrap; }
 .cf-unit-select { display: block; margin-left: -8px; }
 
+/* Serving size: the unit is a real dropdown (g, oz, lb, ml, fl oz, tsp, tbsp, cup). Its column is wide enough to hold the
+   trigger, so it never spills past the card edge or crowds the amount field's focus outline. */
+.cf-row[data-serving="true"] { grid-template-columns: minmax(0, 1fr) minmax(72px, 36%) 92px; column-gap: 10px; }
+.cf-row[data-serving="true"] .cf-unit-select { margin-left: 0; width: 100%; min-width: 0; }
+.cf-unit-select .mike-dropdown { width: 100%; min-width: 0; }
+.cf-unit-select .mike-dropdown-trigger {
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  gap: 4px;
+  justify-content: space-between;
+}
+.cf-unit-select .mike-dropdown-trigger .mike-dropdown-detail { display: none; }
+
 .cf-error { margin: 0; padding: 0 0 8px; font-size: 13px; color: var(--mike-validation); }
 
 .cf-group { padding: 0 16px; }
