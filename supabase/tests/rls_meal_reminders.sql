@@ -158,11 +158,18 @@ select throws_ok(
     values ('b1000000-0000-4000-8000-000000000002','a1000000-0000-4000-8000-000000000001','cross-owner','08:00')$$,
   '23503', null, 'A cannot reference B schedule even with A owner_id');
 
--- A's owner_id with B's meal: the composite FK must reject it.
+-- A's owner_id with B's meal. Occurrences are server-written, so a client is
+-- refused outright; for the server writer the composite FK must reject it.
 select throws_ok(
   $$insert into public.reminder_occurrences (owner_id, occurrence_key, meal_id, local_date, local_time, planned_for_utc, reminder_for_utc)
     values ('a1000000-0000-4000-8000-000000000001','occ_cross','c1000000-0000-4000-8000-000000000002','2026-11-16','08:00','2026-11-16T07:00:00Z','2026-11-16T06:00:00Z')$$,
-  '23503', null, 'A cannot reference B meal even with A owner_id');
+  '42501', null, 'auth cannot insert reminder_occurrences (server-only), even for its own owner_id');
+set local role service_role;
+select throws_ok(
+  $$insert into public.reminder_occurrences (owner_id, occurrence_key, meal_id, local_date, local_time, planned_for_utc, reminder_for_utc)
+    values ('a1000000-0000-4000-8000-000000000001','occ_cross','c1000000-0000-4000-8000-000000000002','2026-11-16','08:00','2026-11-16T07:00:00Z','2026-11-16T06:00:00Z')$$,
+  '23503', null, 'A cannot reference B meal even with A owner_id (composite FK, server writer)');
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Server-only tables: clients cannot write plans, outbox or attempts
@@ -195,23 +202,33 @@ select throws_ok(
   '42501', null, 'auth cannot read the delivery attempt log');
 
 -- ---------------------------------------------------------------------------
--- Stable keys
+-- Stable keys. Occurrences and the outbox are written by the server only
+-- (clients have no INSERT grant, asserted above), so the unique keys are
+-- checked as the server writer.
 -- ---------------------------------------------------------------------------
+set local role service_role;
 select throws_ok(
   $$insert into public.reminder_occurrences (owner_id, occurrence_key, meal_id, local_date, local_time, planned_for_utc, reminder_for_utc)
      values ('a1000000-0000-4000-8000-000000000001','occ_abc','c1000000-0000-4000-8000-000000000001','2026-11-16','08:00','2026-11-16T07:00:00Z','2026-11-16T06:00:00Z')$$,
   '23505', null, 'duplicate occurrence key raises unique violation');
 
+-- Same owner, meal and local date as occ_abc (2026-11-16) under a new key.
 select throws_ok(
   $$insert into public.reminder_occurrences (owner_id, occurrence_key, meal_id, local_date, local_time, planned_for_utc, reminder_for_utc)
-     values ('a1000000-0000-4000-8000-000000000001','occ_other','c1000000-0000-4000-8000-000000000001','2026-11-17','08:00','2026-11-17T07:00:00Z','2026-11-17T06:00:00Z')$$,
+     values ('a1000000-0000-4000-8000-000000000001','occ_other','c1000000-0000-4000-8000-000000000001','2026-11-16','08:30','2026-11-16T07:30:00Z','2026-11-16T06:30:00Z')$$,
   '23505', null, 'one occurrence per (owner, meal, local date) raises unique violation');
+-- Control: the next day under a new key is a new occurrence.
+select lives_ok(
+  $$insert into public.reminder_occurrences (owner_id, occurrence_key, meal_id, local_date, local_time, planned_for_utc, reminder_for_utc)
+     values ('a1000000-0000-4000-8000-000000000001','occ_next_day','c1000000-0000-4000-8000-000000000001','2026-11-17','08:00','2026-11-17T07:00:00Z','2026-11-17T06:00:00Z')$$,
+  'the same meal on the next local date is a separate occurrence');
 
 select throws_ok(
   $$insert into public.reminder_outbox (owner_id, plan_id, occurrence_id, opportunity_key, scheduled_for_utc)
      values ('a1000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001',
              'e1000000-0000-4000-8000-000000000001','dlv_abc','2026-11-16T06:00:00Z')$$,
   '23505', null, 'duplicate delivery key raises unique violation');
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Local actions: append only, at most one snooze per occurrence
@@ -221,9 +238,14 @@ select lives_ok(
      values ('a1000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','skip','act-skip-1')$$,
   'A can record a skip action on its own occurrence');
 
-select throws_ok(
+select lives_ok(
   $$insert into public.reminder_occurrence_actions (owner_id, occurrence_id, action, action_key)
      values ('a1000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','snooze','act-snooze-1')$$,
+  'A can snooze its own occurrence once');
+
+select throws_ok(
+  $$insert into public.reminder_occurrence_actions (owner_id, occurrence_id, action, action_key)
+     values ('a1000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','snooze','act-snooze-2')$$,
   '23505', null, 'a second snooze for one occurrence raises unique violation');
 
 select throws_ok(
@@ -234,7 +256,16 @@ select throws_ok(
 select throws_ok(
   $$insert into public.reminder_occurrence_actions (owner_id, occurrence_id, action, action_key)
      values ('a1000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000001','skip','act-cross')$$,
-  '23503', null, 'A cannot attach an action to another owner occurrence');
+  '42501', null, 'A cannot write an action in another owner''s name (RLS WITH CHECK)');
+
+-- The composite FK (owner_id, occurrence_id) independently stops an action
+-- from pointing at another owner's occurrence, even for the server writer.
+set local role service_role;
+select throws_ok(
+  $$insert into public.reminder_occurrence_actions (owner_id, occurrence_id, action, action_key)
+     values ('a1000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000001','skip','act-cross')$$,
+  '23503', null, 'A cannot attach an action to another owner occurrence (composite FK)');
+set local role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Consent: version enforcement
@@ -259,10 +290,17 @@ select throws_ok(
      values ('a1000000-0000-4000-8000-000000000001','meal_reminders','bloom-meal-reminders-2026-11-16-v1')$$,
   '23505', null, 'a duplicate consent row raises unique violation');
 
-select throws_ok(
-  $$update public.consents set revoked_at = now()
-     where user_id = 'a1000000-0000-4000-8000-000000000001' and consent_type = 'meal_reminders'$$,
-  '42501', null, 'consent is append-only for clients: no UPDATE');
+-- No UPDATE policy exists on consents, so RLS filters every row out of a
+-- client UPDATE: it changes nothing rather than raising.
+with changed as (
+  update public.consents set revoked_at = now()
+   where user_id = 'a1000000-0000-4000-8000-000000000001' and consent_type = 'meal_reminders'
+  returning 1)
+select is((select count(*)::int from changed), 0, 'consent is append-only for clients: an UPDATE changes 0 rows');
+select is(
+  (select count(*)::int from public.consents
+    where user_id = 'a1000000-0000-4000-8000-000000000001' and consent_type = 'meal_reminders' and revoked_at is not null),
+  0, 'the consent row is still unrevoked after the client UPDATE');
 
 -- ---------------------------------------------------------------------------
 -- Plans are immutable snapshots

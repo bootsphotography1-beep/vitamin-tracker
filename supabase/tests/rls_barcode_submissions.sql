@@ -1,6 +1,6 @@
 -- pgTAP RLS & promotion-security tests for barcode_label_submissions and verified_barcode_foods.
 --
--- STATUS: NOT EXECUTED in this environment (no Docker/Postgres running locally).
+-- Run with supabase test db (first executed for the mike-151 release, 2026-12-11).
 -- Run with: supabase start && supabase db reset && supabase test db
 
 begin;
@@ -86,6 +86,61 @@ select throws_ok(
   null,
   'Authenticated user cannot invoke promote_barcode_submission'
 );
+
+-- 202612110003: the submitter cannot promote their own submission, and the
+-- catalogue stays untouched.
+set local request.jwt.claims to '{"sub":"b1000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok(
+  $$select public.promote_barcode_submission(
+      (select id from public.barcode_label_submissions where gtin_upc = '012345678905' limit 1), 'self-promote')$$,
+  '42501',
+  null,
+  'Signed-in submitter cannot promote their own submission'
+);
+
+reset role;
+select is(
+  (select count(*)::int from public.verified_barcode_foods where gtin_upc = '012345678905'),
+  0,
+  'A refused promotion writes nothing to verified_barcode_foods'
+);
+select ok(
+  not has_function_privilege('anon', 'public.promote_barcode_submission(uuid, text, text)', 'EXECUTE'),
+  'anon has no EXECUTE on promote_barcode_submission'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.promote_barcode_submission(uuid, text, text)', 'EXECUTE'),
+  'authenticated has no EXECUTE on promote_barcode_submission'
+);
+select ok(
+  has_function_privilege('service_role', 'public.promote_barcode_submission(uuid, text, text)', 'EXECUTE'),
+  'service_role keeps EXECUTE on promote_barcode_submission'
+);
+
+set local role anon;
+set local request.jwt.claims to '{}';
+select throws_ok(
+  $$select public.promote_barcode_submission('00000000-0000-4000-8000-000000000000'::uuid, 'anon')$$,
+  '42501',
+  null,
+  'anon cannot invoke promote_barcode_submission'
+);
+
+-- Defence in depth: even if EXECUTE were granted again by mistake, the guard
+-- (which reads the caller's role, not current_user) still refuses.
+reset role;
+grant execute on function public.promote_barcode_submission(uuid, text, text) to authenticated;
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"b1000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok(
+  $$select public.promote_barcode_submission(
+      (select id from public.barcode_label_submissions where gtin_upc = '012345678905' limit 1), 'self-promote')$$,
+  '42501',
+  'permission denied for promote_barcode_submission',
+  'With EXECUTE re-granted, the in-function guard still refuses a signed-in user'
+);
+reset role;
+revoke execute on function public.promote_barcode_submission(uuid, text, text) from authenticated;
 
 -- 3. Service role promotes submission -> converts perServing to per_100g and exposes read to anon/authenticated
 set local role service_role;
