@@ -9,7 +9,10 @@
 -- app reads the 10 columns first and the jsonb for everything else.
 --
 -- A client that sends per_serving to a database without this column gets PostgREST PGRST204 and falls back to the 10 columns,
--- so this migration is safe to apply after the new build is out. NOT APPLIED to any remote project: awaiting Fin's approval.
+-- so this migration is safe to apply after the new build is out.
+--
+-- APPROVAL: approved by Fin on Dec 12, 2026, 4:39 PM CT FOR SHIP TIME ONLY. Do NOT apply it now (not to the remote project and
+-- not to any shared local stack). Grokius Aralius must be told before it runs. It has not been applied anywhere.
 --
 -- Additive and re-runnable. Owner-only RLS (202611150003, 202612110002) already covers every column of the row.
 
