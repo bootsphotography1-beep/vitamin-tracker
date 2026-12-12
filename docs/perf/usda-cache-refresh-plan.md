@@ -30,10 +30,9 @@ Data involved: public USDA FoodData Central product data keyed by barcode. No us
      where c.not_found
         or (c.foods is distinct from excluded.foods and c.fetched_at < excluded.fetched_at)
    ```
-``
 
    - `c.foods is distinct from excluded.foods` is a plain jsonb comparison. It is the "content hash": an unchanged product is skipped, so it writes nothing and leaves no dead row. No new column or migration is needed. (A stored hash column would save CPU but needs a migration, so it is not proposed.)
-   - `c.fetched_at < excluded.fetched_at` keeps a live row that was fetched from the USDA API after the release date (it is at least as fresh). Live rows are replaced only when they are expired (the last clause).
+   - `c.fetched_at < excluded.fetched_at` keeps a live row that was fetched from the USDA API after the release date (it is at least as fresh). A row is rewritten only when it is a not-found row, or when its content differs and it is older than the release date. A live row fetched after the release date is never replaced by the refresh, even if it differs or has expired; it refreshes itself when a scan finds it expired.
    - A not-found row is always replaced by a real product.
    - There is deliberately no clause that rewrites a row only because its `expires_at` is near. An unchanged row that expires is a plain cache miss and is refetched live for that one code.
    - Rows that are new in the release are inserted; products that left the release stay until they expire. They are not deleted by the refresh.
