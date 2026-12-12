@@ -1,5 +1,5 @@
 import { Icon } from "../ui/Icon";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
@@ -11,7 +11,7 @@ import { formatShort } from "../../lib/dates";
 import type { Food } from "../../data/foodTypes";
 import { computeDraftNutrientTotals, type DraftRow, type DraftRowSnapshot, type ServingBasis } from "../../lib/firstMeal";
 import { findUniversalUnit } from "../../lib/portionUnits";
-import { deferLabel, draftFoodEnergy, mealChipLabel, mealNoun, mealTitle, portionLabel } from "./firstMealFormat";
+import { deferLabel, draftFoodEnergy, mealChipLabel, mealNoun, portionLabel } from "./firstMealFormat";
 import { transitionOnboarding } from "./transitionOnboarding";
 import { MealStepProgress } from "./MealStepProgress";
 import { MealNutrientRing } from "./MealNutrientRing";
@@ -28,7 +28,7 @@ export interface FirstMealAddFoodProps {
   onExit: () => void;
   /** Open the change-meal chooser. */
   onChangeMeal: () => void;
-  /** Open the discard confirmation. */
+  /** Discard the draft at once. */
   onDiscard: () => void;
   /** Move to the review step. */
   onReview: () => void;
@@ -62,18 +62,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   /** Grams a portion screen opens at. */
   const [presetGrams, setPresetGrams] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Round 9: removing one unsaved row is confirmed in place. The dialog and
-  // its error are ephemeral component state — only the confirmed action calls
-  // the existing durable api.removeRow, and a failed write leaves both the
-  // row and the dialog intact so the same action can be retried.
-  const [removingRowId, setRemovingRowId] = useState<string | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const removeDialogRef = useRef<HTMLDialogElement>(null);
-  const removeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const addFoodRef = useRef<HTMLButtonElement>(null);
-  const focusAfterRemoveRef = useRef<"trigger" | "add-food" | null>(null);
-  const removeTitleId = useId();
-  const removeDescId = useId();
   const draft = api.draft;
   const panel = useRef<HTMLDivElement>(null);
   const screen = signinOpen ? "signin" : mode === "search" && state.customOpen ? "custom" : mode;
@@ -98,47 +87,15 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     }, "food");
   };
 
-  // Open the native modal; Keep food is first in focus order (autoFocus).
-  useEffect(() => {
-    const dialog = removeDialogRef.current;
-    if (dialog && removingRowId && !dialog.open) dialog.showModal();
-  }, [removingRowId]);
-
-  // Focus returns to the tapped Remove row after Keep food / Escape, and to
-  // the Add food action after a successful removal (which unmounts the row's
-  // trigger button).
-  useEffect(() => {
-    if (removingRowId !== null) return;
-    const target = focusAfterRemoveRef.current;
-    focusAfterRemoveRef.current = null;
-    if (!target) return;
-    const el = target === "add-food" ? addFoodRef.current : removeTriggerRef.current;
-    el?.focus({ preventScroll: true });
-  }, [removingRowId]);
-
-  const openRemove = (rowId: string, trigger: HTMLButtonElement) => {
-    removeTriggerRef.current = trigger;
-    focusAfterRemoveRef.current = "trigger";
-    setRemoveError(null);
-    setRemovingRowId(rowId);
-  };
-
-  const keepFood = () => {
-    setRemovingRowId(null);
-    setRemoveError(null);
-  };
-
-  const confirmRemove = () => {
-    if (!removingRowId) return;
-    const outcome = api.removeRow(removingRowId);
+  /* Removing a food row acts at once, with no question. A failed write keeps the row and says so. */
+  const removeRowNow = (rowId: string) => {
+    const outcome = api.removeRow(rowId);
     if (!outcome.ok) {
-      // Row and dialog stay put; the SAME Remove food action can retry.
-      setRemoveError("Couldn't remove the food. Try again.");
+      setError("Couldn't remove the food. Try again.");
       return;
     }
-    focusAfterRemoveRef.current = "add-food";
-    setRemoveError(null);
-    setRemovingRowId(null);
+    setError(null);
+    window.requestAnimationFrame(() => addFoodRef.current?.focus({ preventScroll: true }));
   };
 
   if (!draft) {
@@ -270,7 +227,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const rows = draft.rows;
   const empty = rows.length === 0;
   const coverage = !empty && onSave ? mealCoverage(computeDraftNutrientTotals(draft).totals) : null;
-  const removingRow = rows.find((row) => row.rowId === removingRowId) ?? null;
 
   return (
     <>
@@ -378,7 +334,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                   className="mike-row-action"
                   aria-label={`Remove ${row.food.name}`}
                   data-testid="fm-remove-row"
-                  onClick={(event) => openRemove(row.rowId, event.currentTarget)}
+                  onClick={() => removeRowNow(row.rowId)}
                 >
                   Remove
                 </button>
@@ -447,52 +403,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     </div>
 
 
-    {removingRow ? (
-      <dialog
-        ref={removeDialogRef}
-        className="mike-confirm-dialog mike-remove-food-dialog"
-        role="alertdialog"
-        aria-labelledby={removeTitleId}
-        aria-describedby={removeDescId}
-        data-testid="fm-remove-dialog"
-        onCancel={(event) => {
-          // Escape is the safe path: keep the draft as it was.
-          event.preventDefault();
-          keepFood();
-        }}
-      >
-        <h2 id={removeTitleId}>Remove this food?</h2>
-        <div id={removeDescId}>
-          <p className="fm-remove-detail" data-testid="fm-remove-detail">
-            {`${removingRow.food.name} · ${portionLabel(removingRow.amount, removingRow.basis)} · ${mealTitle(meal)}`}
-          </p>
-          <p className="fm-remove-scope">This removes one food from your unsaved meal.</p>
-        </div>
-        {removeError ? (
-          <p className="fm-remove-error" role="alert" data-testid="fm-remove-error">{removeError}</p>
-        ) : null}
-        <form
-          method="dialog"
-          className="mike-confirm-dialog-actions"
-          onSubmit={(event) => {
-            event.preventDefault();
-            keepFood();
-          }}
-        >
-          <button type="submit" className="mike-button" autoFocus data-testid="fm-remove-keep">
-            Keep food
-          </button>
-          <button
-            type="button"
-            className="mike-button mike-button-quiet mike-button-danger"
-            data-testid="fm-remove-confirm"
-            onClick={confirmRemove}
-          >
-            Remove food
-          </button>
-        </form>
-      </dialog>
-    ) : null}
     </>
   );
 }

@@ -9,7 +9,6 @@ import { FoodRowIcon } from "../src/components/ui/FoodRowIcon";
 import type { Food } from "../src/data/foodTypes";
 import { FOOD_VERIFY_STORAGE_KEY } from "../src/lib/foodVerification/config";
 import { enqueueCustomFoodVerification } from "../src/lib/foodVerification/outbox";
-import { sanitizeFoodLogDraft } from "../src/lib/foodLogDraft";
 import { filterFoods } from "../src/lib/search";
 import { defaultState, STORAGE_KEY, type CustomFood, type PersistedState } from "../src/lib/storage";
 
@@ -131,15 +130,6 @@ describe("Custom meals tab: filtering", () => {
   it("a query filters within the meals tab", () => {
     expect(filterFoods(all, "chicken", "meals").map((f) => f.id)).toEqual(["m"]);
     expect(filterFoods(all, "oats", "meals")).toEqual([]);
-  });
-
-  it("an unfinished search on the Custom meals tab restores", () => {
-    const draft = {
-      id: "d1", step: "search", query: "chick", tab: "meals", food: null, amount: "", mode: "grams",
-      servingLabel: "", servingGrams: 0, meal: "lunch", date: "2026-12-11", quickLog: false,
-    };
-    expect(sanitizeFoodLogDraft(draft)?.tab).toBe("meals");
-    expect(sanitizeFoodLogDraft({ ...draft, tab: "nope" })).toBeNull();
   });
 });
 

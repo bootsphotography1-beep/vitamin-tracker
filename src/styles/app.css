@@ -1805,22 +1805,6 @@ a:focus-visible {
   cursor: pointer;
 }
 
-/* The undo ("Entry removed") toast steps aside while a sheet or modal is
-   open, on the Weight log page, and while the keyboard is up, so it never
-   sits over another surface or rides up with the keyboard. It stays mounted
-   with its undo state and returns in place once the overlay closes. Only
-   removal toasts are affected; other toasts keep their behaviour. The Keep
-   your lunch recovery overlay (.fm-overlay) is the exception: its own inline
-   undo toast is part of that flow, so it stays visible there. */
-body:has(dialog[open]) .toast.toast-removal,
-body:has([aria-modal="true"]:not(.fm-overlay)) .toast.toast-removal,
-body:has(.weight-log-screen) .toast.toast-removal,
-.phone-shell[data-sheet-open="true"] .toast.toast-removal,
-html.kb-open .toast.toast-removal {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .storage-banner {
   margin: var(--space-3) var(--space-5) 0;
   background: var(--color-accentSoft);
@@ -2938,9 +2922,10 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #0369a1;
   --meal-fill: rgba(56, 189, 248, 0.24);
 }
+/* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
-  color: #0f8b58;
-  --meal-fill: rgba(52, 211, 153, 0.28);
+  color: #6a58d6;
+  --meal-fill: #e7e3f8;
 }
 @media (prefers-color-scheme: dark) {
   .meal-icon[data-slot="breakfast"] {
@@ -2956,8 +2941,8 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
     --meal-fill: rgba(56, 189, 248, 0.28);
   }
   .meal-icon[data-slot="snacks"] {
-    color: #34d399;
-    --meal-fill: rgba(52, 211, 153, 0.28);
+    color: #9a8cf2;
+    --meal-fill: #2b2744;
   }
 }
 .fm-option-selected > .meal-icon {
@@ -3274,46 +3259,8 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 /* Tab/page transitions are handled by the single page.current.animate() pass
    in App.tsx — no view-transition snapshot layer. */
 
-/* ------------------------------------------------------------------ */
-/* Round 7 · ordinary food-log recovery + removal restore               */
-/* ------------------------------------------------------------------ */
-
-/* Unfinished-log row sits directly under the inline Diary action. */
-.foodlog-resume { margin: 6px 0; padding: 12px 0; }
-.foodlog-resume-title { margin: 0; font: 700 20px/1.2 var(--mike-display); letter-spacing: -0.02em; }
-.foodlog-resume-description { margin: 6px 0 12px; color: var(--mike-text-2); }
-.foodlog-resume-error { margin: 0 0 12px; color: var(--mike-validation); font-size: 13px; }
-.foodlog-error { margin: 6px 0; color: var(--mike-validation); font-size: 13px; }
-.foodlog-resume-discard { display: block; margin: 12px auto 0; }
-
-/* Safe-exit dialog: Keep editing is the lime primary; Discard is quiet red. */
-.foodlog-exit-error { margin: -6px 0 12px; color: var(--mike-validation); font-size: 13px; }
 .mike-button-danger { color: var(--mike-accent); }
 
-/* Draft row removal (Figma 127:463 · board 165:446): one exact unsaved row,
-   safe Keep food default, and a retryable inline write error. Reuses the
-   shared .mike-confirm-dialog surface and theme tokens so dark mode and
-   Dynamic Type keep working. */
-.mike-remove-food-dialog p { margin: 0; }
-.mike-remove-food-dialog .fm-remove-detail {
-  color: var(--mike-text);
-  font-size: 15px;
-  line-height: 21px;
-  font-weight: 600;
-}
-.mike-remove-food-dialog .fm-remove-scope {
-  margin: 6px 0 18px;
-  color: var(--mike-text-2);
-  font-size: 14px;
-  line-height: 20px;
-}
-.mike-remove-food-dialog .fm-remove-error {
-  margin: 0 0 12px;
-  color: var(--mike-validation);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-}
 
 /* A recoverable removal uses the forest toast. Restore / Dismiss stay usable
    at accessibility text sizes: the title and scope detail wrap in full and
@@ -4647,11 +4594,6 @@ html[data-mike-large-text] .mike-target-bar-head {
   color: var(--mike-accent);
   box-shadow: none;
 }
-
-/* "Discard this food?" (Figma 11): Discard reads in red, Keep editing is the filled pill. */
-.foodlog-exit-dialog .mike-button.mike-button-danger { color: #c8372b; font-weight: 600; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; } }
-:root[data-theme="dark"] .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; }
 
 /* Section heading restraint so 2-word headings stay clean on 1 line */
 
@@ -8421,6 +8363,25 @@ html[data-mike-large-text] .mike-diary-streak-row {
   outline-offset: 2px;
 }
 
+/* Food catalogue filter: text tabs, a 2px underline on the selected one (no filled capsule). */
+.chip-row .chip.search-filter {
+  min-height: 44px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: none;
+  color: var(--mike-text-2);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 transparent;
+}
+.chip-row .chip.search-filter.chip-selected {
+  background: none;
+  color: var(--mike-text);
+  box-shadow: inset 0 -2px 0 var(--mike-text);
+}
+.chip-row:has(> .search-filter) { gap: 20px; flex-wrap: nowrap; }
+
 .search-results-head {
   display: flex;
   flex-wrap: wrap;
@@ -10266,30 +10227,13 @@ html.kb-open .mike-add-sheet-footer {
   transform: scale(0.96);
 }
 
-/* Entrance for the bottom Undo removal toast. */
-.toast.toast-removal {
-  animation: mike-toast-spring-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes mike-toast-spring-up {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 /* =========================================================================
    7. Reduced Motion Overrides
    ========================================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   .mike-add-sheet.is-entering,
-  .mike-add-sheet.is-exiting,
-  .toast.toast-removal {
+  .mike-add-sheet.is-exiting {
     animation: none !important;
   }
 
@@ -16006,10 +15950,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   .food-search-results > :nth-child(5) { animation-delay: 160ms; }
   .photo-review-list > :nth-child(n + 6),
   .food-search-results > :nth-child(n + 6) { animation-delay: 200ms; }
-
-  .foodlog-resume {
-    animation: mike-rise-in 420ms var(--mike-ease) both;
-  }
 
   /* ---------- chat: each new message rises in ---------- */
   .mike-ask-msg {

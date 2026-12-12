@@ -53,7 +53,6 @@ import {
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { clearTabScroll, setCompactHeaderTitle } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
-import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
@@ -517,7 +516,6 @@ export function DiaryScreen() {
         week: () => <WeekStrip key="week" />,
         lead: () => (
           <TodayLead key="lead">
-            <FoodLogResumeCard />
             <ResumeCard />
             <GetStartedCard />
             {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}

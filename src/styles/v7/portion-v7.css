@@ -3,6 +3,10 @@
 .v7-portion-id { display: flex; align-items: center; gap: 12px; }
 .v7-portion-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .v7 .v7-portion-name { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; font-family: var(--v7-sans); text-wrap: balance; overflow-wrap: anywhere; }
+/* The quiet source line: small green check and plain text, no capsule, no fill. */
+.v7-source-line { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--v7-ink-3); text-align: left; }
+.v7-source-line .v7-source-check { flex: none; color: var(--v7-green); }
+.v7-source-line-button { cursor: pointer; min-height: 44px; margin-block: -12px; }
 .v7-portion-sub { margin: 0; font-size: 12px; color: var(--v7-ink-4); }
 .v7-error { margin: 12px 2px 0; font-size: 14px; font-weight: 500; color: var(--v7-red-text); scroll-margin-bottom: 16px; }
 /* The live "250 g · 130 kcal" line: grams quiet, calories in ink. Under a hairline inside the amount card. */

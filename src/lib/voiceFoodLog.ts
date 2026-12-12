@@ -4,6 +4,7 @@ import type { Food } from "../data/foodTypes";
 import { rememberBarcodeFood } from "./barcodeLookup";
 import { customToFood } from "./foods";
 import { isFoodScaleQuestion } from "./mikeChat";
+import { mealMoment } from "./mikeMealMoment";
 import { consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
@@ -67,11 +68,8 @@ export function inferMealSlotFromText(text: string, now: Date = new Date()): Mea
   if (/\b(?:lunch|midday)\b/.test(lower)) return "lunch";
   if (/\b(?:dinner|supper|tonight)\b/.test(lower)) return "dinner";
   if (/\bsnacks?\b/.test(lower)) return "snacks";
-  const hour = now.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 21) return "dinner";
-  return "snacks";
+  // One shared source for "which meal is it by the clock": the Log sheet, the tab + and voice logging all read mealMoment().
+  return mealMoment(now).slot;
 }
 
 /** Fast client-side router: returns true when the utterance looks like food

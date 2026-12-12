@@ -243,34 +243,20 @@ describe("portion conversion is what gets persisted", () => {
     }
   });
 
-  it("an invalid amount is checkpointed verbatim but never becomes a diary entry", () => {
-    const app = mountPortion(target);
-    try {
-      app.setAmount("0");
-      expect(app.container.textContent).toContain("Enter an amount greater than 0.");
-      app.addToBreakfast();
-      // The raw invalid input is a recoverable draft; the diary stays empty.
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      expect(raw, "invalid input is still durably checkpointed").toBeTruthy();
-      const state = JSON.parse(raw as string) as PersistedState;
-      expect(state.diary).toHaveLength(0);
-      expect(state.foodLogDrafts?.[0].amount).toBe("0");
-      expect(state.foodLogDraft?.amount).toBe("0");
-    } finally {
-      app.unmount();
-    }
-  });
-
-  it("blank and implausible amounts are kept raw and cannot be added", () => {
-    for (const invalid of ["", "20000", "abc"]) {
+  it("an invalid amount never becomes a diary entry and leaves no draft behind", () => {
+    for (const invalid of ["0", "", "20000", "abc"]) {
       window.localStorage.clear();
       const app = mountPortion(target);
       try {
         app.setAmount(invalid);
         app.addToBreakfast();
-        const state = JSON.parse(window.localStorage.getItem(STORAGE_KEY) as string) as PersistedState;
-        expect(state.diary).toHaveLength(0);
-        expect(state.foodLogDrafts?.[0].amount).toBe(invalid);
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const state = JSON.parse(raw) as PersistedState;
+          expect(state.diary).toHaveLength(0);
+          expect(state.foodLogDrafts).toBeUndefined();
+          expect(state.foodLogDraft).toBeUndefined();
+        }
       } finally {
         app.unmount();
       }
@@ -412,15 +398,11 @@ describe("food detail % of daily target", () => {
  * restored invalid value and an error typed after focus both keep that
  * association, so the shell can bring the whole group above the accessory bar. */
 describe("portion keyboard focus group", () => {
-  it("a restored invalid amount shows the full message beside its accessible name", () => {
+  it("an invalid amount shows the full message beside its accessible name", () => {
     window.localStorage.clear();
-    const restored: PortionTarget = {
-      foodId: "usda-173904",
-      meal: "breakfast",
-      restored: { amount: "0", mode: "servings", servingLabel: "40 g", servingGrams: 40 },
-    };
-    const app = mountPortion(restored);
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
+      app.setAmount("0");
       const input = app.input();
       expect(input.value).toBe("0");
       expect(input.getAttribute("aria-invalid")).toBe("true");
@@ -429,7 +411,7 @@ describe("portion keyboard focus group", () => {
       const error = document.getElementById(errorId!);
       expect(error?.textContent).toBe("Enter an amount greater than 0.");
       // v7: the field is named by aria-label (no visible <label>), and the error is a role="alert" paragraph.
-      expect(input.getAttribute("aria-label")).toBe("Number of servings");
+      expect(input.getAttribute("aria-label")).toBe("Amount (g)");
       expect(error?.getAttribute("role")).toBe("alert");
       expect(app.container.querySelector("[data-mike-amount-editor]")).toBeTruthy();
     } finally {

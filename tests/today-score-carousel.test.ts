@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -57,8 +57,8 @@ describe("Today bento: score card left, Sleep and Weight stacked right (owner 20
   });
 
   it("Today's page has no doubled dock padding under Snacks", () => {
-    const css = read("src/styles/removal-toast-motion.css");
-    expect(css).not.toMatch(/calc\(96px \+ var\(--safe-bottom\)\)/);
+    // The Undo toast floats above the tab bar and Today reserves no extra clearance for it.
+    expect(existsSync(resolve(process.cwd(), "src/styles/removal-toast-motion.css"))).toBe(false);
     expect(read("src/styles/app.css")).toMatch(/\.mike-diary-stack\.mike-today\s*\{\s*padding-bottom:\s*16px/);
   });
 });

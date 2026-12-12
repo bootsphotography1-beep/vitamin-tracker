@@ -1,4 +1,6 @@
 import { act, createElement, type ReactNode } from "react";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { RemovalUndoBridge } from "../src/components/RemovalUndoBridge";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
@@ -132,7 +134,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
       ),
     );
 
-    const host = mount(createElement(Providers, null, createElement("div", null, createElement(DiaryScreen), createElement(Toast))));
+    const host = mount(createElement(Providers, null, createElement("div", null, createElement(DiaryScreen), createElement(Toast), createElement(UndoToastProvider, null, createElement(RemovalUndoBridge)))));
     click(document.body.querySelector('[data-testid="meal-more-breakfast"]'));
     const repeatBtn = document.body.querySelector('[data-testid="meal-menu-repeat-breakfast"]');
     expect(repeatBtn?.textContent).toContain("Repeat yesterday");
@@ -146,7 +148,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     click(document.body.querySelector('[data-testid="meal-menu-clear-breakfast"]'));
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(0);
 
-    click(document.body.querySelector('[data-testid="toast-restore"]'));
+    click(document.body.querySelector('[data-testid="undo-toast-action"]'));
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(1);
   });
 

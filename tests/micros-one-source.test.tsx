@@ -80,6 +80,20 @@ describe("one micronutrient count", () => {
     act(() => root.render(createElement(HeadPills, { date: DATE, getFood, onClose: () => undefined, meal: "lunch" })));
     expect(host.querySelector('[data-testid="ql-micros"]')!.getAttribute("aria-label")).toBe("0 of 28 micronutrients at their daily value");
   });
+
+  it("the micros count is a plain line (a dot and '0 of 28 micros'), not a capsule", () => {
+    diary.entries = [];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mounted = { root, host };
+    act(() => root.render(createElement(HeadPills, { date: DATE, getFood, onClose: () => undefined, meal: "lunch" })));
+    const line = host.querySelector('[data-testid="ql-micros"]')!;
+    expect(line.textContent?.replace(/\s+/g, " ").trim()).toBe("0 of 28 micros");
+    expect(line.classList.contains("v7-pill")).toBe(false);
+    expect(line.querySelector(".v7-micros-dot")).not.toBeNull();
+    expect(line.querySelector("svg")).toBeNull();
+  });
 });
 
 describe("the agent-logged row's serving label", () => {

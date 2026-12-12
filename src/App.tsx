@@ -52,6 +52,8 @@ import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/Deskto
 import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
 import { SyncStatusLine } from "./components/SyncStatus";
 import { StorageBanner, Toast } from "./components/Toast";
+import { UndoToastProvider } from "./components/motion/UndoToast";
+import { RemovalUndoBridge } from "./components/RemovalUndoBridge";
 import { todayKey } from "./lib/dates";
 import {
   computeKeyboardGeometry,
@@ -74,7 +76,6 @@ import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcom
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
 import { AiConsentHost } from "./components/AiConsentSheet";
-import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
 
@@ -207,6 +208,8 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
+      <UndoToastProvider>
+      <RemovalUndoBridge />
       <AppPremiumProvider>
         <SyncProvider>
           <MikeCustomizationProvider>
@@ -225,6 +228,7 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
         </SyncProvider>
       </AppPremiumProvider>
       <AiConsentHost />
+      </UndoToastProvider>
     </AppStateProvider>
   );
 }
@@ -298,7 +302,6 @@ function FirstMealHost({
   const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
   const cameFromIntro = useRef(false);
   if (showsIntro) cameFromIntro.current = true;
-  const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
@@ -334,7 +337,7 @@ function FirstMealHost({
       onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
       showsOnboardingFlow={showsFlow}
     >
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
       {showsIntro ? <V7Intro /> : null}
       {showsFlow && !showsIntro ? (
         <FirstMealFlow
@@ -344,7 +347,7 @@ function FirstMealHost({
         />
       ) : null}
       {showsFlow || showsIntro ? null : <NudgeHost />}
-      {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
+      {showsFlow || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );
 }
@@ -384,7 +387,7 @@ export function useWipeMikeChatOnLeave(view: View): void {
   }, [view]);
 }
 
-function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
+function MobileApp({ suspended }: { suspended: boolean }) {
   const { state, dispatch } = useAppState();
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
@@ -427,30 +430,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     : state.customOpen ? "custom"
     : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
-  /* The removal toast is mounted in the footer only on Today and only while no
-   * add sheet covers it. It is an overlay anchored above the footer (see
-   * removal-toast-motion.css), so its mount never changes the footer height. */
-  const footerRemovalToast = removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen;
-
   const page = useRef<HTMLDivElement>(null);
-  const phoneFooter = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const content = page.current;
-    const toast = phoneFooter.current?.querySelector<HTMLElement>(".toast-removal");
-    if (!footerRemovalToast || !content || !toast) return;
-
-    // Keep the last rows reachable beneath the overlay without resizing the viewport.
-    const updateClearance = () => {
-      content.style.setProperty("--mike-removal-toast-clearance", `${toast.offsetHeight + 6}px`);
-    };
-    updateClearance();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateClearance);
-    observer?.observe(toast);
-    return () => {
-      observer?.disconnect();
-      content.style.removeProperty("--mike-removal-toast-clearance");
-    };
-  }, [footerRemovalToast, suspended]);
   const stageRef = useRef<HTMLDivElement>(null);
   const neighborRef = useRef<HTMLDivElement | null>(null);
   const blend = useRef<RouteBlend>(null);
@@ -1032,12 +1012,11 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         open={isAddFoodSheetOpen}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"} {...behindSheetInert}>
+      <footer className="phone-bottom" {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
-        {footerRemovalToast ? <Toast /> : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>

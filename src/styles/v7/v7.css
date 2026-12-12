@@ -29,8 +29,8 @@
   --v7-red: #e5483b;
   --v7-red-text: #c8372b; /* #E5483B is 3.65:1 on #F6F6F6; the outline keeps it, the text uses this */
   --v7-green: #12a672;
-  --v7-vitamin: #946000; /* gold text: darkened from #E09400 (2.3:1) so % text reaches 4.5:1 on #F6F6F6; dots and bars keep #E09400 */
-  --v7-vitamin-fill: #e09400;
+  --v7-vitamin: #b34e0a; /* orange text, darkened from #FF8A3D so % text reaches 4.5:1 on #F6F6F6; dots, arcs and bars use the fill below */
+  --v7-vitamin-fill: #ff8a3d; /* vitamins are orange; gold #E09400 is for outlines only */
   --v7-mineral: #1e7fe8;
   --v7-mineral-text: #1668c4;
   --v7-electrolyte: #12a672;
@@ -63,8 +63,8 @@
     --v7-red: #ff6b5e;
     --v7-red-text: #ff6b5e;
     --v7-green: #34d399;
-    --v7-vitamin: #ffb020;
-    --v7-vitamin-fill: #ffb020;
+    --v7-vitamin: #ff8a3d;
+    --v7-vitamin-fill: #ff8a3d;
     --v7-mineral: #4da3ff;
     --v7-mineral-text: #4da3ff;
     --v7-electrolyte: #34d399;
@@ -92,8 +92,8 @@
   --v7-red: #ff6b5e;
   --v7-red-text: #ff6b5e;
   --v7-green: #34d399;
-  --v7-vitamin: #ffb020;
-  --v7-vitamin-fill: #ffb020;
+  --v7-vitamin: #ff8a3d;
+  --v7-vitamin-fill: #ff8a3d;
   --v7-mineral: #4da3ff;
   --v7-mineral-text: #4da3ff;
   --v7-electrolyte: #34d399;
@@ -247,8 +247,6 @@
   cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
 }
 .v7-pill-icon { width: 40px; padding: 0; justify-content: center; border-radius: 20px; }
-.v7-pill-micros { padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; }
-.v7-pill-micros small { font-size: 12px; font-weight: 500; color: var(--v7-ink-3); }
 
 /* ---------- food tile + row ---------- */
 .v7-tile {
@@ -466,3 +464,24 @@
 .v7-agent-dismiss svg { width: 14px; height: 14px; }
 
 .v7-connect-how { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--v7-rule); font-size: 12px; line-height: 1.4; color: var(--v7-ink-3); }
+
+/* The "13 of 28 micros" line in the Log and food detail headers: plain text with a dot, no capsule, no ring. */
+.v7-micros-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px/16px var(--v7-num, system-ui);
+  color: var(--v7-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.v7-micros-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: #1f9254;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .v7-micros-dot { background: #aff36a; }
+}
+:root[data-theme="dark"] .v7-micros-dot { background: #aff36a; }

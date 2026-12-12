@@ -3,7 +3,7 @@
  * 9 no dot under the days · 10 gutters · 11 leaving a search / a custom food. */
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FoodRow } from "../src/components/v7/FoodRow";
@@ -330,9 +330,8 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const search = readFileSync(resolve(process.cwd(), "src/components/SearchScreen.tsx"), "utf8");
     expect(search).not.toContain("Leave this search");
     expect(search).not.toContain("DirtyExitDialog");
-    const dialog = readFileSync(resolve(process.cwd(), "src/components/FoodLogDraft.tsx"), "utf8");
-    expect(dialog).not.toContain(">\n          Save for later");
-    expect(dialog).not.toContain("foodlog-save-later");
+    // The whole draft/dialog module is gone (v9.1: no discard prompts, no drafts).
+    expect(existsSync(resolve(process.cwd(), "src/components/FoodLogDraft.tsx"))).toBe(false);
   });
 
   it("closing Create a food just goes back, with no confirm prompt, even with typed fields", () => {

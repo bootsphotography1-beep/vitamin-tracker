@@ -1,6 +1,6 @@
 import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
+import { useAppState } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
@@ -27,7 +27,6 @@ import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
-import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
 import {
   initialRowTapState,
   releaseClickSuppression,
@@ -177,46 +176,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
    * when no Quick Log is open. The first-meal draft keeps its own flow. */
   const targetDate = state.quickLog.open ? state.quickLog.date : state.selectedDate;
 
-  /* Round 7 · the ordinary search checkpoint. The first-meal walkthrough
-   * (`draft` prop) keeps its own storage and is deliberately untouched. */
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const recovery = useFoodLogRecovery();
-  const ordinary = !draft;
   const destinationMeal = state.search.meal ?? state.quickLog.meal ?? "breakfast";
-  const activeDraft = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
 
-  const checkpointSearch = (nextQuery: string, nextTab: FoodSearchTab) => {
-    if (!ordinary) return { ok: true, error: null };
-    if (!searchIsDirty(nextQuery)) {
-      // An emptied search is no longer an unfinished log. Discard only the
-      // ACTIVE search session — a separate deferred draft is never touched.
-      // A filter toggle on a blank search never reaches here (see below), so
-      // browsing writes nothing and leaves every existing draft intact.
-      return activeDraft?.step === "search" ? recovery.discard(activeDraft.id) : { ok: true, error: null };
-    }
-    const next: FoodLogDraft = {
-      id: state.activeFoodLogDraftId ?? newFoodLogDraftId(),
-      step: "search",
-      query: nextQuery,
-      tab: nextTab,
-      food: null,
-      amount: "",
-      mode: "grams",
-      servingLabel: "",
-      servingGrams: 0,
-      meal: destinationMeal,
-      date: targetDate,
-      quickLog: state.quickLog.open,
-      updatedAt: Date.now(),
-    };
-    return recovery.checkpoint(next);
-  };
-
-  /* Leaving a search just leaves it: there is nothing to confirm. A typed query is dropped along with
-   * its checkpoint, so an abandoned search never turns into a resume card later. */
+  /* Leaving a search just leaves it: nothing is asked and nothing is kept. */
   const requestClose = () => {
-    if (ordinary && activeDraft?.step === "search") recovery.discard(activeDraft.id);
     dispatch({ type: "closeSearch" });
   };
 
@@ -324,40 +289,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
       draft.onSelect(food);
       return;
     }
-    /* A selection from a blank, untouched search is BROWSING: it does not
-     * start an unfinished log on its own. Only a real query or an existing
-     * durable session makes the choice part of a checkpointed log. */
-    const source = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
-    const hasSession = searchIsDirty(query) || source !== null;
-    if (hasSession) {
-      // Choosing a food continues the SAME session, carrying its id, query,
-      // filter and destination into the portion step. A cold relaunch then
-      // reopens the exact step, even for a past day or Quick Log source.
-      const chosenServing = food.servings[0];
-      const checkpoint: FoodLogDraft = {
-        id: source?.id ?? newFoodLogDraftId(),
-        step: "portion",
-        query: source?.query ?? query,
-        tab: source?.tab ?? tab,
-        food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-        amount: String(presetGrams ?? chosenServing?.grams ?? 100),
-        mode: "grams",
-        servingLabel: "",
-        servingGrams: 0,
-        meal: source?.meal ?? destinationMeal,
-        date: source?.date ?? targetDate,
-        quickLog: source?.quickLog ?? state.quickLog.open,
-        updatedAt: Date.now(),
-      };
-      recovery.checkpoint(checkpoint);
-    }
     // The editor receives the SAME effective meal the search just named, so
     // a global Add food / Quick Log / resumed past-day destination cannot
     // silently change between the two surfaces. The meal stays editable there.
     dispatch({
       type: "openPortion",
       target: { foodId: food.id, meal: destinationMeal, ...(presetGrams ? { presetGrams } : {}) },
-      continueDraft: hasSession,
     });
   };
 
@@ -510,7 +447,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               if (draft) draft.onQueryChange(e.target.value);
               else {
                 dispatch({ type: "setSearchQuery", query: e.target.value });
-                checkpointSearch(e.target.value, tab);
               }
             }}
             autoComplete="off"
@@ -525,7 +461,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 if (draft) draft.onQueryChange("");
                 else {
                   dispatch({ type: "setSearchQuery", query: "" });
-                  checkpointSearch("", tab);
                 }
               }}
             >
@@ -563,10 +498,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
       {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a custom food</button> : null}
 
-      {state.foodLogDraftError ? (
-        <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
-      ) : null}
-
       {!draft && !desktop ? (
         <div className="chip-row search-secondary" role="radiogroup" aria-label="Food catalogue">
           {([
@@ -582,11 +513,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 checked={tab === value}
                 onChange={() => {
                   dispatch({ type: "setSearchTab", tab: value });
-                  // A filter change on an empty search is browsing only: keep
-                  // the in-memory selection but write no checkpoint and open
-                  // no safe-exit dialog. With real query text the filter is
-                  // carried in the checkpoint and the normal flow applies.
-                  if (searchIsDirty(query)) checkpointSearch(query, value);
                 }}
               />
               {label}

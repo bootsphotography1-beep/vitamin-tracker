@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { RemovalUndoBridge } from "../src/components/RemovalUndoBridge";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
@@ -93,6 +95,7 @@ function DiaryWithToast() {
     { "data-diary-len": String(state.diary.length) },
     createElement(DiaryScreen),
     createElement(Toast),
+    createElement(UndoToastProvider, null, createElement(RemovalUndoBridge)),
   );
 }
 
@@ -150,12 +153,12 @@ describe("R54 · Swipe-left to delete logged foods with immediate Undo toast", (
       });
 
       expect(mounted.host.querySelector('[data-testid="diary-swipe-row-entry-oats-1"]')).toBeNull();
-      const undoToast = mounted.host.querySelector('[data-testid="toast-entry-removal"]');
+      const undoToast = document.querySelector('[data-testid="undo-toast"]');
       expect(undoToast).not.toBeNull();
-      expect(undoToast?.textContent).toContain("Entry removed");
+      expect(undoToast?.textContent).toContain("Entry deleted");
 
-      // Tap Restore entry -> brings back the exact row
-      const restoreBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="toast-restore"]')!;
+      // Tap Undo -> brings back the exact row
+      const restoreBtn = document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!;
       act(() => {
         restoreBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -171,7 +174,7 @@ describe("R54 · Swipe-left to delete logged foods with immediate Undo toast", (
         vi.advanceTimersByTime(240);
       });
       expect(mounted.host.querySelector('[data-testid="diary-swipe-row-entry-oats-1"]')).toBeNull();
-      expect(mounted.host.querySelector('[data-testid="toast-entry-removal"]')).not.toBeNull();
+      expect(document.querySelector('[data-testid="undo-toast"]')).not.toBeNull();
     } finally {
       mounted.unmount();
     }
@@ -280,9 +283,6 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     expect(styles).toMatch(/\.mike-add-sheet\.is-entering\s*\{\s*animation:\s*mike-sheet-rise-spring 580ms/);
     expect(styles).toMatch(/\.mike-add-sheet\.is-exiting\s*\{[^}]*animation:\s*mike-sheet-drop 430ms/);
     expect(styles).toMatch(/\.mike-add-sheet-backdrop\s*\{[^}]*transition:\s*opacity 340ms ease;/);
-
-    // The undo toast takes its time to arrive.
-    expect(styles).toMatch(/\.toast\.toast-removal\s*\{\s*animation:\s*mike-toast-spring-up 520ms/);
 
     // The dock glides down for the sheet AND for the full-screen Mike chat.
     expect(styles).toMatch(
@@ -506,19 +506,5 @@ describe("R6 · No text selection app-wide; the undo toast steps aside", () => {
     expect(appCss()).toMatch(
       /body :is\(\s*input,\s*textarea,\s*\[contenteditable\]:not\(\[contenteditable="false"\]\),\s*\.mike-ask-bubble,\s*\.mike-ask-bubble \*\s*\)\s*\{\s*-webkit-user-select: text;\s*user-select: text;\s*-webkit-touch-callout: default;\s*\}/,
     );
-  });
-
-  it("hides only the removal toast under sheets, modals, the Weight page and the keyboard", () => {
-    expect(appCss()).toMatch(
-      /body:has\(dialog\[open\]\) \.toast\.toast-removal,\s*body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal,\s*body:has\(\.weight-log-screen\) \.toast\.toast-removal,\s*\.phone-shell\[data-sheet-open="true"\] \.toast\.toast-removal,\s*html\.kb-open \.toast\.toast-removal\s*\{\s*visibility: hidden;\s*pointer-events: none;\s*\}/,
-    );
-    // Keep your lunch (.fm-overlay) is the one modal that keeps its own removal toast visible.
-    // The broad aria-modal form would hide that toast too, so it must not come back.
-    expect(appCss()).not.toMatch(/body:has\(\[aria-modal="true"\]\) \.toast\.toast-removal/);
-    expect(appCss()).toMatch(/body:has\(\[aria-modal="true"\]:not\(\.fm-overlay\)\) \.toast\.toast-removal/);
-    // The regular Mike surface never hides the removal toast by its own marker.
-    expect(appCss()).not.toMatch(/data-mike-chat-open="true"\] \.toast\.toast-removal/);
-    // No generic toast rule may hide every toast.
-    expect(appCss()).not.toMatch(/(^|\n)(html\.kb-open|body:has\([^)]*\)) \.toast \{/);
   });
 });

@@ -27,7 +27,6 @@ import {
 import type { CustomFood, DiaryEntry } from "../../lib/storage";
 import type { NutrientId } from "../../data/nutrients";
 import { WeekStrip } from "../DateNav";
-import { FoodLogResumeCard } from "../FoodLogDraft";
 import { ResumeCard } from "../firstmeal/ResumeCard";
 import { DayCompletion } from "../DayCompletion";
 import { CopyMealSheet } from "../CopyMealSheet";
@@ -132,8 +131,8 @@ const RETURN_WINDOW_MS = 120_000;
 /** While the portion editor (a different screen, mounted by the shell) is open
  *  from a row, the table is gone and cannot own the keyboard. This small
  *  session moves focus onto the editor's heading when it appears and lets
- *  Escape close it through its own Close button (so unsaved changes still ask
- *  first). It ends when the table is back, or when the editor goes away. */
+ *  Escape close it through its own Close button (which closes at once, with no
+ *  question). It ends when the table is back, or when the editor goes away. */
 let editorSession: { stop: () => void } | null = null;
 const PLAIN_INPUT_TYPES: ReadonlySet<string> = new Set(["text", "number", "time", "tel", "search"]);
 
@@ -170,13 +169,13 @@ function beginEditorSession() {
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
     if (Date.now() > expires || !heading()) return;
-    // A native dialog (discard changes, measuring guide) owns its own Escape.
+    // A native dialog (the measuring guide) owns its own Escape.
     if (document.querySelector("dialog[open]")) return;
     const target = event.target;
     if (target instanceof HTMLElement) {
       // So do a select, a menu, a listbox and a combobox (open, or editable with a popup). A plain
       // text or number field (the Amount box) has no Escape of its own: it closes the editor,
-      // asking first about unsaved changes, exactly like Escape from the heading.
+      // exactly like Escape from the heading.
       if (target.closest("select, textarea, [role='menu'], [role='listbox'], [role='combobox'][aria-expanded='true']")) return;
       if (target instanceof HTMLInputElement && (target.getAttribute("role") === "combobox" || target.hasAttribute("aria-autocomplete") || !PLAIN_INPUT_TYPES.has(target.type))) return;
     }
@@ -461,7 +460,6 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
       <WeekStrip />
       {lead}
 
-      <FoodLogResumeCard />
       <ResumeCard />
 
       <section className="dtt-card" aria-labelledby={titleId}>
