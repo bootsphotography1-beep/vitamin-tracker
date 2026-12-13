@@ -40,10 +40,12 @@ export interface DailyTargetsScreenProps {
 
 type View = "summary" | "presets" | "custom";
 
+/** The approved macro colours (Figma 225:2, the same as the food detail and Today macro tier), the same in light and dark. The
+ *  app's --mike-macro-* tokens read blue, ochre and coral outside the Today surface, so they are not used here. */
 const MACRO_COLOR: Record<MacroKey, string> = {
-  protein: "var(--mike-macro-protein)",
-  carbohydrates: "var(--mike-macro-carbohydrates)",
-  totalFat: "var(--mike-macro-totalfat)",
+  protein: "#5DBB3F",
+  carbohydrates: "#4C7DF0",
+  totalFat: "#F0604D",
 };
 
 export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenProps) {
