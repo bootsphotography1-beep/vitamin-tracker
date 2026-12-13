@@ -622,6 +622,106 @@
   opacity: 0;
 }
 
+/* ---- First run with the buddy intro showing: the ring becomes Sprig (docs/motion/splash-sprig-morph.md) ----
+ * From the end of the hold (240 ms): the M fades and shrinks to 0.9 and the wordmark fades (200 ms), the sweep head goes at
+ * once, and the ground fades with the ring's 350 ms glide. The ring itself, its light track going solid, and Sprig's body,
+ * face and leaf are Web Animations sampled from one timeline (src/lib/splashSprigMorph.ts). Taps are swallowed until the
+ * card art takes over (1080 ms), so nothing on the intro is picked under a moving ring. */
+.cold-start-splash.is-morph .cold-start-splash__mascot {
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 200ms var(--cold-start-ease), transform 200ms var(--cold-start-ease);
+}
+
+.cold-start-splash.is-morph .cold-start-splash__wordmark {
+  opacity: 0;
+  transition: opacity 200ms var(--cold-start-ease);
+}
+
+.cold-start-splash.is-morph .cold-start-splash__head {
+  opacity: 0;
+  transition: none;
+}
+
+/* The ground: one solid canvas (the veil panels' colour, the iris hole closed) fading on the glide's own curve. */
+.cold-start-splash.is-morph .cold-start-splash__backdrop {
+  background: var(--mike-canvas, #FFFFFF);
+  opacity: 0;
+  transition: opacity 350ms var(--cold-start-ease);
+}
+
+.cold-start-splash.is-morph .cold-start-splash__backdrop > * {
+  visibility: hidden;
+}
+
+/* The light track's 12% moves from each segment to the track group, which goes solid #1F9254 on the glide's progress
+ * (dark: already solid white, nothing changes). */
+.cold-start-splash.is-morph .cold-start-splash__seg {
+  opacity: 1;
+}
+
+.cold-start-splash.is-morph .cold-start-splash__track {
+  opacity: var(--cold-start-track-opacity);
+}
+
+.cold-start-splash__sprig {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cold-start-splash__sprig-pop,
+.cold-start-splash__sprig-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.cold-start-splash__sprig-pop,
+.cold-start-splash__sprig-leaf {
+  will-change: transform;
+}
+
+.cold-start-splash__sprig-body,
+.cold-start-splash__sprig-face {
+  will-change: opacity;
+}
+
+.cold-start-splash__sprig svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Before the first sampled frame applies: nothing of Sprig shows until the tighten. */
+.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-body,
+.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-face {
+  opacity: 0;
+}
+
+.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-leaf {
+  transform: scale(0);
+}
+
+/* Without Web Animations: a straight glide, then Sprig fades in whole over the ring as it fades out. */
+.cold-start-splash.is-morph:not(.is-morph-waapi) .cold-start-splash__ring {
+  transform: translate3d(var(--cold-start-dx, 0px), var(--cold-start-dy, 0px), 0) scale(var(--cold-start-scale, 1));
+  transition: transform 350ms var(--cold-start-ease), opacity 120ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.cold-start-splash.is-morph:not(.is-morph-waapi) .cold-start-splash__sprig {
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.cold-start-splash.is-morph-landed:not(.is-morph-waapi) .cold-start-splash__ring {
+  opacity: 0;
+}
+
+.cold-start-splash.is-morph-landed:not(.is-morph-waapi) .cold-start-splash__sprig {
+  opacity: 1;
+}
+
 /* ---- Reduce Motion: static hold, then one 200 ms opacity crossfade ---- */
 
 @media (prefers-reduced-motion: reduce) {

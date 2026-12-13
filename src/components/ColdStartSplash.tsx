@@ -57,6 +57,20 @@ import {
   WELCOME_HEAD_GLOW_PATH,
   WELCOME_RING_SEGMENT_PATHS,
 } from "./firstmeal/welcomeRingGeometry";
+import { markSplashDetail, markSplashEvent, markSplashExitReason } from "../lib/startupMarks";
+import {
+  SPRIG_MORPH_GLIDE_MS,
+  SPRIG_MORPH_LIMBS_MS,
+  SPRIG_MORPH_TIGHTEN_MS,
+  SPRIG_MORPH_TOTAL_MS,
+  buildSprigMorphTracks,
+  sprigBodyOnArt,
+  type MorphTrack,
+  type SprigMorphGeometry,
+} from "../lib/splashSprigMorph";
+import { SPRIG_BODY, SPRIG_GRID, SPRIG_STEM_BASE, type SprigArtLayers } from "../lib/sprigArtLayers";
+import { sprigArtLayers } from "./v7/sprigCoreArt";
+import { preselectBuddy } from "../state/buddyStore";
 import "../styles/cold-start-splash.css";
 
 /** Cold-start splash: "Mike in the ring" -> per-buddy opening into Today.
@@ -78,7 +92,11 @@ import "../styles/cold-start-splash.css";
  *
  *  First native launch (`handoff`): the M stays; the ring glides onto the
  *  Welcome's live `svg[data-wnr-ring]` (350 ms, up to 3 s wait), no iris, no
- *  perch flight. Warm launches never mount this component. */
+ *  perch flight. Warm launches never mount this component.
+ *
+ *  True first run, when the buddy intro has replaced the Welcome (phase `morph`): the ring glides on Sprig's 40 pt arc
+ *  onto Sprig's card art, tightens into his body and pops once on his landing spring as his face and leaf appear; the card
+ *  art then takes over, his limbs fade in and he is preselected (docs/motion/splash-sprig-morph.md). */
 
 export {
   BUDDY_SPLASH_SPECS,
@@ -200,6 +218,7 @@ function announceSplashPainted(): () => void {
   const post = () => {
     if (cancelled) return;
     try {
+      markSplashEvent("paint-posted");
       firstPaintBridge()?.postMessage("splash");
     } catch {
       // not inside the iOS shell
@@ -271,10 +290,92 @@ export function isColdStartSplashHeld(): boolean {
 }
 
 /** The live Welcome ring: the measurable target of the first-launch hand-off. */
+/** Perf marks only: what the handoff looks for, as a short string. */
+function welcomeRingDiag(): string {
+  const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
+  const rect = ring?.getBoundingClientRect();
+  const step = document.querySelector("[data-step]")?.getAttribute("data-step") ?? "none";
+  return `ring=${ring ? 1 : 0} w=${Math.round(rect?.width ?? -1)} h=${Math.round(rect?.height ?? -1)} welcome=${document.querySelector(".lf-welcome") ? 1 : 0} overlay=${document.querySelector('[data-testid="fm-overlay"]') ? 1 : 0} step=${step}`;
+}
+
+/**
+ * True once the hydrated app is showing the first-run intro (the buddy step) instead of the Welcome. On a true first run the intro
+ * comes first (`showsIntro` in App.tsx), and the fast shell's Welcome is gone by then, so the Welcome ring the splash glides
+ * onto does not exist yet and will not until the intro is done. Waiting for it can only run out HANDOFF_TARGET_WAIT_MS.
+ */
+function introReplacedWelcome(): boolean {
+  return document.querySelector(".v7-intro") !== null;
+}
+
 function welcomeRingTarget(): DOMRect | null {
   const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
   const rect = ring?.getBoundingClientRect();
   return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+}
+
+/** The selected buddy card's art is drawn at this scale (intro.css, `.v7-buddy-card[aria-checked="true"] .v7-art`). */
+export const SELECTED_ART_SCALE = 1.04;
+
+/** Set on <html> while the splash owns Sprig's card art ("owned": hidden) and while his limbs fade in after it ("limbs"). */
+export const SPRIG_MORPH_ATTR = "data-sprig-morph";
+
+interface SprigMorphPlan {
+  geometry: SprigMorphGeometry;
+  /** Where Sprig's card art image lands (its selected size), in px. */
+  box: { left: number; top: number; width: number; height: number };
+  layers: SprigArtLayers;
+}
+
+/**
+ * Sprig's card art in the first-run intro, measured at rest. The intro mounts under the opaque splash and its own entrance
+ * (cards rising in) may still be running; it is finished first, so the intro sits still under the fading canvas and the
+ * measured rect is where the card art stays.
+ */
+function sprigCardTarget(): { art: DOMRect; img: DOMRect; theme: "light" | "dark"; still: boolean } | null {
+  const intro = document.querySelector<HTMLElement>(".v7-intro");
+  const art = intro?.querySelector<HTMLElement>('.v7-buddy-card[data-buddy="sprig"] .v7-art');
+  if (!intro || !art) return null;
+  try {
+    for (const animation of intro.getAnimations?.({ subtree: true }) ?? []) {
+      const end = animation.effect?.getComputedTiming().endTime;
+      if (typeof end === "number" && Number.isFinite(end) && animation.playState !== "finished") animation.finish();
+    }
+  } catch {
+    // an engine without getAnimations measures as it is
+  }
+  for (const img of Array.from(art.querySelectorAll<HTMLImageElement>("img.v7-art-full"))) {
+    const rect = img.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return {
+        art: art.getBoundingClientRect(),
+        img: rect,
+        theme: img.classList.contains("v7-art-dark") ? "dark" : "light",
+        still: intro.getAttribute("data-motion") === "still",
+      };
+    }
+  }
+  return null;
+}
+
+function setSprigMorphAttr(value: "owned" | "limbs"): void {
+  document.documentElement.setAttribute(SPRIG_MORPH_ATTR, value);
+}
+
+/** Gives Sprig's card art back to the intro, unless his limbs are fading in (that clears itself). */
+function releaseSprigCardArt(): void {
+  const html = document.documentElement;
+  if (html.getAttribute(SPRIG_MORPH_ATTR) === "owned") html.removeAttribute(SPRIG_MORPH_ATTR);
+}
+
+let limbsTimer = 0;
+/** After the morph lands: the card art shows his body at once and fades his limbs in, then goes back to normal. */
+function fadeInSprigLimbs(): void {
+  setSprigMorphAttr("limbs");
+  window.clearTimeout(limbsTimer);
+  limbsTimer = window.setTimeout(() => {
+    const html = document.documentElement;
+    if (html.getAttribute(SPRIG_MORPH_ATTR) === "limbs") html.removeAttribute(SPRIG_MORPH_ATTR);
+  }, SPRIG_MORPH_LIMBS_MS + 60);
 }
 
 const WORDMARK_LETTERS = ["M", "i", "k", "e"];
@@ -287,7 +388,8 @@ export type SplashPhase =
   | "flight"
   | "land"
   | "fading"
-  | "handoff";
+  | "handoff"
+  | "morph";
 
 export type SplashExitReason = "none" | "skip" | "reduced" | "hard-cap" | "handoff-fallback";
 
@@ -464,6 +566,19 @@ export function ColdStartSplash({
   const [flightStarted, setFlightStarted] = useState(false);
   const [landStarted, setLandStarted] = useState(false);
 
+  // First run with the buddy intro showing: the ring-to-Sprig morph (Web Animations; a plain CSS landing without them).
+  const [morph, setMorph] = useState<SprigMorphPlan | null>(null);
+  const [morphLanded, setMorphLanded] = useState(false);
+  const [useWaapiMorph] = useState(
+    () => typeof document !== "undefined" && typeof document.createElement("div").animate === "function",
+  );
+  const morphActiveRef = useRef(false);
+  const trackRef = useRef<SVGGElement>(null);
+  const sprigPopRef = useRef<HTMLDivElement>(null);
+  const sprigBodyRef = useRef<HTMLDivElement>(null);
+  const sprigFaceRef = useRef<HTMLDivElement>(null);
+  const sprigLeafRef = useRef<HTMLDivElement>(null);
+
   // First-launch Welcome handoff states
   const [minElapsed, setMinElapsed] = useState(false);
   const [armed, setArmed] = useState(false);
@@ -483,6 +598,13 @@ export function ColdStartSplash({
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
   const finishedRef = useRef(false);
+  // Perf marks only: which path ended the splash.
+  const exitPathRef = useRef<string>("unknown");
+  const finishVia = useCallback((path: string) => () => {
+    if (!finishedRef.current) exitPathRef.current = path;
+    finishRef.current();
+  }, []);
+  const finishRef = useRef<() => void>(() => {});
   const handedOffRef = useRef(false);
   const openingStartedRef = useRef(false);
   // t = 0 is stamped in a layout effect, in the commit that removes `is-awaiting-reveal` (that commit starts the
@@ -540,14 +662,18 @@ export function ColdStartSplash({
   const finish = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    markSplashEvent("finish");
+    markSplashExitReason(exitPathRef.current);
     clearSequenceTimers();
     markColdStartDone();
     document.documentElement.removeAttribute("data-splash-fade");
     document.documentElement.style.removeProperty("--splash-fade-ms");
+    releaseSprigCardArt();
     setGone(true);
     onLandedRef.current?.();
     onDoneRef.current?.();
   }, [clearSequenceTimers]);
+  finishRef.current = finish;
 
   // Claim exclusive ownership of the buddy layer on Today while the splash owns
   // the visible buddy; release synchronously in the commit that removes the splash.
@@ -566,6 +692,7 @@ export function ColdStartSplash({
       clearSequenceTimers();
       document.documentElement.removeAttribute("data-splash-fade");
       document.documentElement.style.removeProperty("--splash-fade-ms");
+      releaseSprigCardArt();
       if (finishedRef.current) {
         performMascotHandoffOnce();
       } else {
@@ -600,7 +727,9 @@ export function ColdStartSplash({
   // Native launch veil handshake (unchanged: mikeFirstPaint "splash" -> mike:launch-reveal).
   useEffect(() => {
     if (!active || revealed) return;
+    markSplashEvent("mounted");
     const reveal = () => {
+      markSplashEvent("reveal-event");
       if (isDeepLinkColdStart()) setDeepLink(true);
       setRevealed(true);
       setPhase((prev) => (prev === "veiled" ? "hold" : prev));
@@ -617,7 +746,10 @@ export function ColdStartSplash({
   }, [active, revealed]);
 
   useLayoutEffect(() => {
-    if (active && revealed && revealedAtRef.current === null) revealedAtRef.current = Date.now();
+    if (active && revealed && revealedAtRef.current === null) {
+      revealedAtRef.current = Date.now();
+      markSplashEvent("reveal-start");
+    }
   }, [active, revealed]);
 
   // Stamp the exact elapsed ms from t = 0 when `ready` first becomes true (0 when it was ready before t = 0).
@@ -637,6 +769,12 @@ export function ColdStartSplash({
       openingStartedRef.current = true;
       // Release Today's P0 buddy immediately so it is seated in its slot as Today fades in.
       performMascotHandoffOnce();
+      // A morph cut short (Reduce Motion turned on mid-way): the intro's own Sprig shows again, preselected, as it fades in.
+      if (morphActiveRef.current) {
+        morphActiveRef.current = false;
+        releaseSprigCardArt();
+        preselectBuddy("sprig");
+      }
       // Today's buddy fades in over the same window the splash (and its flying buddy) fades out, so the
       // skip and Reduce Motion exits are a crossfade and the buddy does not pop into its slot.
       const html = document.documentElement;
@@ -645,10 +783,10 @@ export function ColdStartSplash({
       setExitReason(reason);
       setActiveFadeMs(durationMs);
       setPhase("fading");
-      const id = window.setTimeout(finish, durationMs);
+      const id = window.setTimeout(finishVia("crossfade:" + reason), durationMs);
       seqTimersRef.current.push(id);
     },
-    [clearSequenceTimers, finish, performMascotHandoffOnce],
+    [clearSequenceTimers, finish, finishVia, performMascotHandoffOnce],
   );
 
   // Trigger the SVG <mask> <circle> WAAPI fallback when @property is unavailable.
@@ -859,14 +997,14 @@ export function ColdStartSplash({
         seqTimersRef.current.push(landId);
 
         const endId = window.setTimeout(
-          finish,
+          finishVia("opening-land"),
           sinceIris(Math.max(schedule.landOffsetMs + schedule.landMs, schedule.irisOffsetMs + schedule.irisMs)),
         );
         seqTimersRef.current.push(endId);
       } else {
         // Returning user with buddy turned off in Settings (`figure === "mark"`):
         // iris opens, M fades out cleanly, no perch flight.
-        const endId = window.setTimeout(finish, sinceIris(schedule.openSequenceMs));
+        const endId = window.setTimeout(finishVia("opening-mark"), sinceIris(schedule.openSequenceMs));
         seqTimersRef.current.push(endId);
       }
     };
@@ -937,7 +1075,7 @@ export function ColdStartSplash({
   // Reduce Motion turned on live mid-flight (or mid-handoff): finish with a 200 ms crossfade.
   useEffect(() => {
     if (!reduced || finishedRef.current) return;
-    if (phase === "squash" || phase === "iris" || phase === "flight" || phase === "land" || phase === "handoff") {
+    if (phase === "squash" || phase === "iris" || phase === "flight" || phase === "land" || phase === "handoff" || phase === "morph") {
       startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
     }
   }, [reduced, phase, startCrossfade]);
@@ -949,31 +1087,89 @@ export function ColdStartSplash({
   useEffect(() => {
     if (!active || !revealed || !handoff) return;
     if (handoffHoldMs <= 0) {
+      markSplashEvent("reveal-end");
       setMinElapsed(true);
       return;
     }
-    const id = window.setTimeout(() => setMinElapsed(true), handoffHoldMs);
+    const id = window.setTimeout(() => {
+      markSplashEvent("reveal-end");
+      setMinElapsed(true);
+    }, handoffHoldMs);
     return () => window.clearTimeout(id);
   }, [active, revealed, handoff, handoffHoldMs]);
 
   useEffect(() => {
     if (!active || !handoff || !minElapsed || !ready || held) return;
+    markSplashEvent("armed");
     setArmed(true);
   }, [active, handoff, minElapsed, ready, held]);
 
   useLayoutEffect(() => {
-    if (!handoff || !armed || phase === "handoff" || phase === "fading") return;
+    if (!handoff || !armed || phase === "handoff" || phase === "fading" || phase === "morph") return;
     let timer = 0;
     const startedAt = Date.now();
     const look = () => {
-      const target = welcomeRingTarget();
+      markSplashDetail("first-look", welcomeRingDiag);
       const ring = ringRef.current;
+      // True first run: the buddy intro has replaced the Welcome. The ring becomes Sprig on his card.
+      const sprig = ring && introReplacedWelcome() ? sprigCardTarget() : null;
+      if (sprig && ring) {
+        const layers = sprigArtLayers()[sprig.theme];
+        if (reduced || !layers) {
+          // Reduce Motion (or art this build cannot split): the plain crossfade, onto Sprig already picked.
+          markSplashEvent("intro-up");
+          setArmed(false);
+          preselectBuddy("sprig");
+          startCrossfade(reduced ? "reduced" : "handoff-fallback", reduced ? COLD_START_REDUCED_FADE_MS : fadeMs);
+          return;
+        }
+        markSplashEvent("sprig-found");
+        const from = ring.getBoundingClientRect();
+        // He lands at his selected size: the preselect that follows must not pop his art a second time.
+        const s = sprig.still ? 1 : SELECTED_ART_SCALE;
+        const cx = sprig.art.left + sprig.art.width / 2;
+        const cy = sprig.art.top + sprig.art.height / 2;
+        const box = {
+          left: cx + (sprig.img.left - cx) * s,
+          top: cy + (sprig.img.top - cy) * s,
+          width: sprig.img.width * s,
+          height: sprig.img.height * s,
+        };
+        const body = sprigBodyOnArt(box);
+        const ringX = from.left + from.width / 2;
+        const ringY = from.top + from.height / 2;
+        const trackOpacity = Number.parseFloat(getComputedStyle(ring).getPropertyValue("--cold-start-track-opacity"));
+        // Straight-line landing for engines without Web Animations (the arc needs them).
+        const style = ring.style;
+        style.setProperty("--cold-start-dx", `${body.x - ringX}px`);
+        style.setProperty("--cold-start-dy", `${body.y - ringY}px`);
+        style.setProperty("--cold-start-scale", "0.3");
+        morphActiveRef.current = true;
+        setArmed(false);
+        setMorph({
+          geometry: {
+            ringX,
+            ringY,
+            ringBox: from.width,
+            bodyX: body.x,
+            bodyY: body.y,
+            bodyW: body.w,
+            trackOpacity: Number.isFinite(trackOpacity) ? Math.min(1, Math.max(0, trackOpacity)) : 1,
+          },
+          box,
+          layers,
+        });
+        setPhase("morph");
+        return;
+      }
+      const target = welcomeRingTarget();
       if (target && ring && reduced) {
         setArmed(false);
         startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
         return;
       }
       if (target && ring) {
+        markSplashEvent("target-found");
         const from = ring.getBoundingClientRect();
         const style = ring.style;
         style.setProperty("--cold-start-dx", `${target.left + target.width / 2 - (from.left + from.width / 2)}px`);
@@ -982,7 +1178,12 @@ export function ColdStartSplash({
         setPhase("handoff");
         return;
       }
-      if (Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
+      // No Welcome ring to land on: the intro has taken its place, or the wait ran out. Either way the existing fallback
+      // crossfade runs now; waiting longer cannot make a ring appear.
+      const introUp = introReplacedWelcome();
+      if (introUp || Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
+        markSplashEvent(introUp ? "intro-up" : "target-wait-timeout");
+        markSplashDetail("at-timeout", welcomeRingDiag);
         setArmed(false);
         startCrossfade("handoff-fallback", fadeMs);
         return;
@@ -995,9 +1196,48 @@ export function ColdStartSplash({
 
   useEffect(() => {
     if (phase !== "handoff") return;
-    const id = window.setTimeout(finish, HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
+    markSplashEvent("handoff-start");
+    const id = window.setTimeout(finishVia("handoff-timer"), HANDOFF_RING_MS + HANDOFF_LAND_SLACK_MS);
     return () => window.clearTimeout(id);
-  }, [phase, finish]);
+  }, [phase, finishVia]);
+
+  // The morph: every layer runs on one clock from this commit (t = 240 ms after reveal), so nothing drifts apart. At the
+  // end (1080 ms) the card art takes over in the commit that removes the splash, Sprig is preselected, and his limbs fade in.
+  useLayoutEffect(() => {
+    if (phase !== "morph" || !morph) return;
+    markSplashEvent("morph-start");
+    setSprigMorphAttr("owned");
+    const land = () => {
+      if (finishedRef.current || !morphActiveRef.current) return;
+      morphActiveRef.current = false;
+      fadeInSprigLimbs();
+      preselectBuddy("sprig");
+      finishVia("morph-land")();
+    };
+    if (useWaapiMorph) {
+      const tracks = buildSprigMorphTracks({ ...morph.geometry });
+      const run = (el: Element | null, track: MorphTrack | null): Animation | null => {
+        if (!el || !track) return null;
+        try {
+          return el.animate(track.keyframes, { duration: track.duration, delay: track.delay, fill: "both", easing: "linear" });
+        } catch {
+          return null;
+        }
+      };
+      run(ringRef.current, tracks.ring);
+      run(trackRef.current, tracks.track);
+      run(sprigBodyRef.current, tracks.body);
+      run(sprigFaceRef.current, tracks.face);
+      run(sprigLeafRef.current, tracks.leaf);
+      run(sprigPopRef.current, tracks.sprig)?.finished.then(land, () => {});
+    } else {
+      const id = window.setTimeout(() => setMorphLanded(true), SPRIG_MORPH_GLIDE_MS);
+      seqTimersRef.current.push(id);
+    }
+    // The landing's own clock is the pop's end; this is the backstop (and the clock without Web Animations).
+    const endId = window.setTimeout(land, SPRIG_MORPH_TOTAL_MS + (useWaapiMorph ? SPRIG_MORPH_TIGHTEN_MS : 0));
+    seqTimersRef.current.push(endId);
+  }, [phase, morph, useWaapiMorph, finishVia]);
 
   // Tap to skip: swallow the tap on the splash canvas and jump to a 160 ms crossfade. A tap that arrives
   // before the swap has painted is remembered and skips the moment it does; pointer-down, pointer-up and
@@ -1124,7 +1364,7 @@ export function ColdStartSplash({
       cleanups.push(() => probe.remove());
     }
     const colours: Record<string, string> = {
-      veiled: "#ffffff", hold: "#ff0000", squash: "#00ff00", iris: "#0000ff", flight: "#ff00ff", land: "#ffff00", fading: "#00ffff", handoff: "#ff8000",
+      veiled: "#ffffff", hold: "#ff0000", squash: "#00ff00", iris: "#0000ff", flight: "#ff00ff", land: "#ffff00", fading: "#00ffff", handoff: "#ff8000", morph: "#8000ff",
     };
     const beacon = document.createElement("div");
     beacon.setAttribute("data-testid", "splash-qa-beacon");
@@ -1183,6 +1423,7 @@ export function ColdStartSplash({
   const isFading = phase === "fading";
   const isSkipping = isFading && exitReason === "skip";
   const isHanding = phase === "handoff";
+  const isMorph = phase === "morph" && morph !== null;
   const hasBuddy = buddy !== null && !handoff;
   const isMarkExit = !hasBuddy && !handoff && irisStarted;
 
@@ -1192,6 +1433,9 @@ export function ColdStartSplash({
     isFading ? "is-fading" : "",
     isSkipping ? "is-skipping" : "",
     isHanding ? "is-handoff" : "",
+    isMorph ? "is-morph" : "",
+    isMorph && useWaapiMorph ? "is-morph-waapi" : "",
+    isMorph && morphLanded ? "is-morph-landed" : "",
     reduced ? "is-still" : "",
     revealed ? "" : "is-awaiting-reveal",
     deepLink ? "is-deep-link" : "",
@@ -1286,10 +1530,10 @@ export function ColdStartSplash({
             viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
             focusable="false"
             onTransitionEnd={(event) => {
-              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finish();
+              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finishVia("handoff-transitionend")();
             }}
           >
-            <g className="cold-start-splash__track">
+            <g ref={trackRef} className="cold-start-splash__track">
               {WELCOME_RING_SEGMENT_PATHS.map((d, index) => (
                 <path key={index} className="cold-start-splash__seg" d={d} />
               ))}
@@ -1334,6 +1578,33 @@ export function ColdStartSplash({
         </p>
       </div>
 
+      {/* First run: the Sprig the ring becomes, drawn over his card art from the same paths (body, leaf, face; no limbs) */}
+      {morph ? (
+        <div
+          className="cold-start-splash__sprig"
+          data-testid="cold-start-sprig"
+          aria-hidden="true"
+          style={{ left: morph.box.left, top: morph.box.top, width: morph.box.width, height: morph.box.height }}
+        >
+          <div ref={sprigPopRef} className="cold-start-splash__sprig-pop" style={{ transformOrigin: gridOrigin(SPRIG_BODY.cx, SPRIG_BODY.cy) }}>
+            <div ref={sprigBodyRef} className="cold-start-splash__sprig-layer cold-start-splash__sprig-body" data-sprig-layer="body">
+              <SprigLayerSvg markup={morph.layers.parts.body} />
+            </div>
+            <div
+              ref={sprigLeafRef}
+              className="cold-start-splash__sprig-layer cold-start-splash__sprig-leaf"
+              data-sprig-layer="leaf"
+              style={{ transformOrigin: gridOrigin(SPRIG_STEM_BASE.x, SPRIG_STEM_BASE.y) }}
+            >
+              <SprigLayerSvg markup={morph.layers.parts.leaf} />
+            </div>
+            <div ref={sprigFaceRef} className="cold-start-splash__sprig-layer cold-start-splash__sprig-face" data-sprig-layer="face">
+              <SprigLayerSvg markup={morph.layers.parts.face} />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Layer 2 (above iris mask, ignores taps): fixed buddy overlay for swap, squash, flight & land */}
       {hasBuddy && buddy && buddyArt ? (
         <div className="cold-start-splash__buddy-overlay" data-testid="cold-start-buddy-overlay" aria-hidden="true">
@@ -1376,5 +1647,25 @@ export function ColdStartSplash({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** A point on Sprig's 107.1 grid as a CSS transform-origin of a box drawn at the grid's size. */
+function gridOrigin(x: number, y: number): string {
+  return `${((x / SPRIG_GRID) * 100).toFixed(3)}% ${((y / SPRIG_GRID) * 100).toFixed(3)}%`;
+}
+
+/** One layer of Sprig's card art (trusted, bundled markup) on the card art's own grid. */
+function SprigLayerSvg({ markup }: { markup: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${SPRIG_GRID} ${SPRIG_GRID}`}
+      width="100%"
+      height="100%"
+      fill="none"
+      focusable="false"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: markup }}
+    />
   );
 }

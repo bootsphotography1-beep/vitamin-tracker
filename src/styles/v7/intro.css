@@ -66,3 +66,19 @@
     .v7-buddy-card:nth-child(3) { --onb-delay: 160ms; }
   }
 }
+
+/* First-run splash -> Sprig morph (docs/motion/splash-sprig-morph.md). While the splash's Sprig lands on his card
+   (html[data-sprig-morph="owned"]) the card's own art is hidden. When the card art takes over ("limbs"), his body, face and
+   leaf (the core layer) show at once and the full art fades in over them, so only his arms, feet and sparkles fade in:
+   140 ms ease-out, opacity only, like the header's host fade. The selected art's 1.04 scale applies without its pop
+   transition: the splash already landed him at that size, so there is one overshoot, not two. */
+html[data-sprig-morph] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art { transition: none; }
+/* The selected card's padding drops 1 px as its border grows 1 px; with the border width on the spring the art would slide
+   1 px and back right as he lands. During the hand-off only the outline colour rides the selection spring. */
+html[data-sprig-morph] .v7-intro .v7-buddy-card[data-buddy="sprig"] { transition-property: border-color, transform; }
+html[data-sprig-morph="owned"] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art img { visibility: hidden; }
+html[data-sprig-morph="limbs"] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art img { visibility: visible; }
+html[data-sprig-morph="limbs"] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art .v7-art-full {
+  animation: v7-sprig-limbs-in 140ms cubic-bezier(0, 0, 0.58, 1) both;
+}
+@keyframes v7-sprig-limbs-in { from { opacity: 0; } }

@@ -4,17 +4,21 @@ import { App, type WelcomeAction } from "./App";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { preloadCatalogFor } from "./data/catalogAccess";
 import { loadState, readFoodLogDrafts } from "./lib/storage";
+import { markCatalogPreloadEnd, markCatalogPreloadStart } from "./lib/startupMarks";
 
 const { state: stored } = loadState();
-await preloadCatalogFor([
+const savedFoodIds = [
   ...stored.diary.map((entry) => entry.foodId),
   ...stored.savedPortions.map((portion) => portion.foodId),
   ...readFoodLogDrafts(stored).map((draft) => draft.food?.foodId ?? ""),
   ...(stored.firstMeal?.draft?.rows.map((row) => row.food.foodId) ?? []),
-]).catch(() => {
+];
+markCatalogPreloadStart();
+await preloadCatalogFor(savedFoodIds).catch(() => {
   // Curated and cached foods still resolve. The search route can retry loading
   // the bundled catalogue if the first request was interrupted.
 });
+markCatalogPreloadEnd(savedFoodIds);
 
 export interface AppBootstrapProps {
   initialWelcomeAction?: WelcomeAction | null;
