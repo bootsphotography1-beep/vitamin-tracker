@@ -151,6 +151,7 @@ const LOG_DEFECT_NON_FOOD_HAD = [
   "I had a tire-shaped pretzel",
   "I had a baby carrot",
   "I had holiday cookies",
+  // Pre-existing defect on this release: typo-tolerant search reads "flu shot" as "Fish, spot" (the sandwich half now asks).
   "I had a flu shot and then a sandwich",
   "I had rest day pasta",
   "I had a cold turkey sandwich",
@@ -187,13 +188,26 @@ describe("final (a) legit food logs still log", () => {
     const out = await route(line);
     expect(out.writes, detail(out)).toBeGreaterThan(0);
   });
-  // These name no resolvable food ("dinner", "donut" alone), so nothing can be logged: resolver quality, not routing.
-  it.fails.each(["I had a holiday dinner", "I had a wedding dinner", "I had a break-room donut", "I had a day snack", "we had a rest day brunch"])(
-    "KNOWN-DEFECT (resolver: no concrete food): %s",
-    async (line) => {
-      expect((await route(line)).writes).toBeGreaterThan(0);
-    },
-  );
+  // FIXED: a meal named only by its occasion has no food to log. Mike asks what it was instead of
+  // searching for the occasion word (it found "Holiday fruitcake", "Wedding candy", "Good Day" cookies).
+  it.each([
+    ["I had a holiday dinner", "What did you have for dinner?"],
+    ["I had a wedding dinner", "What did you have for dinner?"],
+    ["I had a day snack", "What did you have for a snack?"],
+    ["we had a rest day brunch", "What did you have for breakfast?"],
+    ["I had a big lunch with my team", "What did you have for lunch?"],
+  ])("FIXED (occasion meal asks, never logs the occasion): %s", async (line, question) => {
+    const out = await route(line);
+    expect(out.writes, detail(out)).toBe(0);
+    expect(out.route, detail(out)).toBe("dead-end");
+    expect(out.reply).toBe(question);
+  });
+  it("FIXED: 'I had a break-room donut' logs a doughnut (USDA spelling)", async () => {
+    expect((await route("I had a break-room donut")).writes).toBe(1);
+  });
+  it("a meal that names a food still logs it: 'I had a chicken dinner'", async () => {
+    expect((await route("I had a chicken dinner")).writes).toBe(1);
+  });
   it("'track my lunch' / 'log my lunch' with no food is a follow-up question (design), not a log or chat", async () => {
     const out = await route("track my lunch");
     expect(out.route).toBe("dead-end");
@@ -260,7 +274,7 @@ describe("final (b) tasks with food words stay chat", () => {
     expect(out.writes, detail(out)).toBe(0);
     expect(out.route, detail(out)).toBe("converse");
   });
-  it.fails("KNOWN-DEFECT (rare): 'I had a $5 budget, how should I split it' is classified food (NON_FOOD_MONEY skipped by the 'I had' lead)", async () => {
+  it("FIXED (rare): 'I had a $5 budget, how should I split it' is chat, not food", async () => {
     const out = await route("I had a $5 budget, how should I split it");
     expect(out.writes, detail(out)).toBe(0);
     expect(out.route, detail(out)).toBe("converse");
@@ -269,12 +283,23 @@ describe("final (b) tasks with food words stay chat", () => {
   const DICTATION_DEFECTS: Array<[string, string]> = [
     ["write down 2 eggs", "isGeneralTask WRITING_VERB (mikeConversation.ts:274) beats WRITE_TO_DIARY; classifyNoteLine mikeNotes.ts:853 then returns question"],
     ["write in my diary: 2 eggs", "same"],
-    ["write this down: I had a sandwich", "leadsWithTaskVerb('write this down') is true; WRITE_TO_DIARY (mikeConversation.ts:240) only knows 'write down|in|into'"],
+    ["write this down: I had a turkey sandwich", "leadsWithTaskVerb('write this down') is true; WRITE_TO_DIARY (mikeConversation.ts:240) only knows 'write down|in|into'"],
   ];
   it.each(DICTATION_DEFECTS)("FIXED diary dictation: %s should log (was: %s)", async (line) => {
     const out = await route(line);
     expect(out.writes, detail(out)).toBeGreaterThan(0);
   });
+  // A bare "sandwich" is no longer guessed (it logged raw beef sandwich steaks): these stay
+  // on the diary route and Mike asks which sandwich, never answering as chat.
+  it.each(["write this down: I had a sandwich"])(
+    "diary route, bare sandwich asked about: %s",
+    async (line) => {
+      const out = await route(line);
+      expect(out.route, detail(out)).toBe("dead-end");
+      expect(out.reply).toBe("What kind of sandwich was it?");
+      expect(out.converseCalls).toBe(0);
+    },
+  );
   it("a pasted 4001-char text is chat and a 3999-char meal report is not crashed", async () => {
     const out = await route("write about eggs. " + "x".repeat(4000));
     expect(out.writes).toBe(0);
@@ -369,5 +394,67 @@ describe("final (d) diet guard on conversation replies", () => {
       const out = await route(line, { over: NONE });
       expect(out.reply, detail(out)).not.toMatch(/target is|calories left/i);
     }
+  });
+});
+
+describe("food matching: the food named is the food logged", () => {
+  const logged = async (line: string) => {
+    vi.unstubAllEnvs(); // offline: the catalog decides, never a web search
+    const kind = classifyNoteLine(line, { customFoods: [], generalThread: false, previousMike: null });
+    const res = kind.kind === "food" ? await resolveNoteFoodLine(kind.foodText ?? line, { customFoods: [] }) : null;
+    return {
+      kind,
+      res,
+      names: res?.kind === "logged" ? res.items.map((item) => item.food!.name) : [],
+      grams: res?.kind === "logged" ? res.items.map((item) => item.grams) : [],
+    };
+  };
+
+  it("'a sandwich' is never raw beef sandwich steaks or sandwich crackers: Mike asks what kind", async () => {
+    for (const line of ["a sandwich", "I had a sandwich", "add a sandwich"]) {
+      const out = await logged(line);
+      expect(out.names, line).toEqual([]);
+      expect(out.res, line).toMatchObject({ kind: "unclear", followUp: "What kind of sandwich was it?" });
+    }
+    expect((await logged("sandwich")).kind).toMatchObject({ kind: "unclear", followUp: "What kind of sandwich was it?" });
+  });
+
+  it("a filled sandwich logs a sandwich with that filling", async () => {
+    for (const [line, filling] of [["I had a ham sandwich", /ham/i], ["I had a turkey sandwich", /turkey/i]] as const) {
+      const [name] = (await logged(line)).names;
+      expect(name, line).toMatch(/sandwich/i);
+      expect(name, line).toMatch(filling);
+      expect(name, line).not.toMatch(/steaks|crackers|HOT POCKETS/);
+    }
+  });
+
+  it("'add milk to my coffee' logs the splash of milk, not another coffee", async () => {
+    for (const line of ["add milk to my coffee", "add milk to coffee", "I added oat milk to my tea"]) {
+      const out = await logged(line);
+      expect(out.names, line).toHaveLength(1);
+      expect(out.names[0], line).toMatch(/milk/i);
+      expect(out.names[0], line).not.toMatch(/coffee|tea/i);
+      expect(out.grams[0], line).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("a topping added to a food is a spoonful, and meals and lists are still not foods", async () => {
+    const honey = await logged("add honey to my oatmeal");
+    expect(honey.names).toEqual(["Honey"]);
+    expect(honey.grams[0]).toBeLessThanOrEqual(25);
+    expect((await logged("add a banana to my breakfast")).names).toEqual(["Banana"]);
+    expect((await logged("add milk to my shopping list")).kind.kind).toBe("question");
+  });
+
+  it("'coffee with milk' still logs both", async () => {
+    const out = await logged("coffee with milk");
+    expect(out.names).toHaveLength(2);
+  });
+
+  it("'donut' finds the USDA doughnut, and an occasion beside a real food is dropped", async () => {
+    expect((await logged("I had a donut")).names[0]).toMatch(/^Doughnuts/);
+    const out = await logged("I had a holiday dinner and a coffee");
+    expect(out.names).toHaveLength(1);
+    expect(out.names[0]).toMatch(/coffee/i);
   });
 });

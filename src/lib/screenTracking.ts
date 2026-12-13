@@ -17,6 +17,7 @@
  *                       `foreground_seconds` and `screens_viewed` this visit.
  */
 import { trackEvent } from "./analytics";
+import { recordAppOpenHour } from "./dailyReminder";
 
 const LAUNCH_KEY = "mike:analytics-launches:v1";
 
@@ -146,6 +147,7 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
   } catch {
     // Storage can be unavailable; the event still goes out.
   }
+  recordAppOpenHour(new Date(now()));
   foregroundAt = now();
   screensThisVisit = 0;
   trackEvent("app_opened", {

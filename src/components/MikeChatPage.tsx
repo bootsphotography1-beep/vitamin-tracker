@@ -53,7 +53,7 @@ import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
-import { inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
+import { genericDishFollowUp, inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -758,6 +758,11 @@ export function MikeChatPage() {
             items,
           });
           commit();
+          // "a sandwich and a coffee": the coffee is logged; the sandwich is asked about, never dropped silently.
+          const missing = resolved.unmatched?.[0];
+          if (missing && live()) {
+            addMikeReply(date, genericDishFollowUp(missing.query) ?? `I couldn’t find “${missing.spoken}”, so I left it out. What was it?`, line.id, [], true);
+          }
           // A question riding on a logged line only gets an answer while Mike answers.
           if (kind.question && live() && mikeAnswersEnabled()) await answer(kind.question);
         } else if (resolved.kind === "not_food") {

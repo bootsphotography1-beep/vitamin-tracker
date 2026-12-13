@@ -10,11 +10,15 @@ export interface PhotoMealReviewProps {
   onLog: (lines: PhotoMealLine[]) => void;
   /** Leave the review and pick foods by hand. */
   onPickManually: () => void;
+  /** Optional line under the title, e.g. "You're offline". */
+  note?: string;
+  /** Subtitle override (default: "Photo estimate · check the grams"). */
+  subtitle?: string;
 }
 
 /** "Here's what I see": one row per food Gemini found on the plate. Every row
  *  is a USDA food with editable grams; nothing logs until the person taps Log. */
-export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, onPickManually }: PhotoMealReviewProps) {
+export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, onPickManually, note, subtitle }: PhotoMealReviewProps) {
   const idPrefix = useId();
   const included = lines.filter((line) => line.include && line.food);
   const total = included.reduce((sum, line) => sum + (lineCalories(line) ?? 0), 0);
@@ -29,7 +33,8 @@ export function PhotoMealReview({ lines, mealLabel, photoUrl, onChange, onLog, o
         {photoUrl ? <img className="photo-review-thumb" src={photoUrl} alt="" /> : null}
         <div>
           <h3 id={`${idPrefix}-title`} className="photo-review-title">Here’s what I see</h3>
-          <p className="photo-review-sub">Photo estimate · grams are approximate</p>
+          <p className="photo-review-sub">{subtitle ?? "Photo estimate · grams are approximate"}</p>
+          {note ? <p className="photo-review-sub" role="status">{note}</p> : null}
         </div>
       </header>
 

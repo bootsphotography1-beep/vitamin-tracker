@@ -56,6 +56,8 @@ import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
 import { NotificationSettings } from "./nudges/NotificationSettings";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
+import { useRemindersOptional } from "../state/ReminderContext";
+import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
 
 type DietOption = { id: DietPattern; label: string };
 
@@ -336,6 +338,7 @@ export function PreferencesScreen() {
             />
             <SettingsRow id="first-meal-walkthrough" title="Intro Tour" detail={firstMealDetail} icon="spark" testId="open-first-meal-walkthrough" actionLabel="Open intro tour" onClick={() => firstMeal.replay()} />
             <SoundEffectsRow />
+            <DailyReminderRows />
             <StreaksSettingsRows />
             <SettingsRow
               title="Privacy"
@@ -482,6 +485,119 @@ function SoundEffectsRow() {
       </span>
       <span className="settings-row-state" data-on={on ? "true" : undefined} aria-hidden="true">{on ? "On" : "Off"}</span>
     </button>
+  );
+}
+
+function formatReminderClock(hour: number, minute: number): string {
+  const period = hour >= 12 ? "PM" : "AM";
+  const h12 = hour % 12 || 12;
+  const mm = String(minute).padStart(2, "0");
+  return `${h12}:${mm} ${period}`;
+}
+
+/** Opt-in daily reminder switch and time picker. */
+function DailyReminderRows() {
+  const reminders = useRemindersOptional();
+  const { dispatch } = useAppState();
+  const detailId = useId();
+  const timeDetailId = useId();
+
+  // Only offered where a reminder can be delivered (native iOS).
+  if (!reminders || !reminders.dailyReminderAvailable) return null;
+
+  const { dailyReminder, enableDailyReminder, disableDailyReminder, setDailyReminderTime, now } = reminders;
+  const effective = effectiveReminderTime(dailyReminder, loadOpenHours(), now);
+  const enabled = dailyReminder.enabled;
+
+  const toggle = async () => {
+    if (enabled) {
+      disableDailyReminder();
+      haptic("selection");
+      return;
+    }
+    const result = await enableDailyReminder({
+      hour: dailyReminder.hour,
+      minute: dailyReminder.minute,
+      source: dailyReminder.source,
+    });
+    if (result.ok) {
+      haptic("selection");
+    } else if (result.permission === "denied") {
+      dispatch({
+        type: "toast",
+        toast: { kind: "info", message: "Turn on notifications in iOS Settings to get your daily reminder." },
+      });
+    }
+  };
+
+  const timeOptions = Array.from({ length: 24 }, (_, h) => ({
+    value: `${h}:0`,
+    label: formatReminderClock(h, 0),
+  }));
+  const currentValue = `${effective.hour}:${effective.minute}`;
+  if (effective.minute !== 0) {
+    timeOptions.push({
+      value: currentValue,
+      label: formatReminderClock(effective.hour, effective.minute),
+    });
+    timeOptions.sort((a, b) => {
+      const [ah, am] = a.value.split(":").map(Number);
+      const [bh, bm] = b.value.split(":").map(Number);
+      return ah * 60 + am - (bh * 60 + bm);
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        className="settings-row"
+        data-testid="daily-reminder-toggle"
+        aria-describedby={detailId}
+        onClick={() => void toggle()}
+      >
+        <span className="settings-row-icon" data-icon="reminders"><Icon name="reminders" size={20} /></span>
+        <span className="settings-row-copy">
+          <strong>Daily reminder</strong>
+          <span id={detailId}>
+            {enabled ? `On · ${formatReminderClock(effective.hour, effective.minute)}` : "Off · one gentle nudge a day"}
+          </span>
+        </span>
+        <span className="settings-row-state" data-on={enabled ? "true" : undefined} aria-hidden="true">
+          {enabled ? "On" : "Off"}
+        </span>
+      </button>
+      {enabled ? (
+        <div className="settings-row settings-row--child">
+          <span className="settings-row-icon" data-icon="timing"><Icon name="timing" size={20} /></span>
+          <span className="settings-row-copy">
+            <strong>
+              <label htmlFor="pref-daily-reminder-time" id="pref-daily-reminder-time-label">
+                Reminder time
+              </label>
+            </strong>
+            <span id={timeDetailId}>
+              {effective.source === "usual-open" ? "Adjusted to when you usually open Mike" : "Daily check-in time"}
+            </span>
+          </span>
+          <MikeSelect
+            id="pref-daily-reminder-time"
+            testId="daily-reminder-time-select"
+            ariaLabelledBy="pref-daily-reminder-time-label"
+            compact
+            value={currentValue}
+            options={timeOptions}
+            onChange={(next) => {
+              const [h, m] = next.split(":").map(Number);
+              setDailyReminderTime({ hour: h, minute: m });
+              haptic("selection");
+            }}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 

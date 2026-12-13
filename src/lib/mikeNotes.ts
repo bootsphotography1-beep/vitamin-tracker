@@ -15,7 +15,10 @@ import { isPersistedSuggestion, loadSessions, type PersistedSuggestion } from ".
 import type { MealSlot } from "./nutrition";
 import type { CustomFood } from "./storage";
 import {
+  genericDishFollowUp,
   isLikelyFoodLogUtterance,
+  MEAL_COMPANY_WORDS,
+  MEAL_OCCASION_WORDS,
   splitTrailingQuestion,
   parseAndResolveVoiceLog,
   parseFoodLogLocally,
@@ -628,7 +631,8 @@ function contentWords(text: string): string[] {
 }
 
 function stem(word: string): string {
-  return word.replace(/(?:ies)$/, "y").replace(/(?:es|s)$/, "");
+  // "donut" is the USDA "doughnut".
+  return word.replace(/(?:ies)$/, "y").replace(/(?:es|s)$/, "").replace(/^donut$/, "doughnut");
 }
 
 /** Whether a typed line and a food name share a real word: a whole word, a
@@ -818,6 +822,24 @@ function LIST_THEN_QUESTION(text: string): boolean {
 const NON_LOG_HAD_EXEMPT = /^(?:(?:please|pls)\s+)?(?:log|record|add|track)\b/i;
 const TIME_OR_WORK_LEFT =
   /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|several)\s+(?:days?|weeks?|hours?|minutes?|months?|years?|meetings?|deadlines?|tasks?|exams?)\s+(?:left|to\s+go|remaining|to\s+(?:finish|submit|prepare|study))\b/i;
+/** "I had a $5 budget, how should I split it": money with a budget word is not a meal. */
+const NON_FOOD_BUDGET =
+  /(?:[$€£]\s*\d[\d,.]*|\b\d[\d,.]*\s*(?:dollars?|bucks|euros?|usd))\s+(?:budget|allowance|limit|bill|tab|fine|fee|gift\s+card|voucher)\b|\b(?:budget|allowance|limit)\s+of\s+(?:[$€£]\s*\d|\d[\d,.]*\s*(?:dollars?|bucks|euros?|usd))/i;
+/** A meal reported with no food in it: "I had a holiday dinner", "had a big
+ *  lunch with my team". Returns the meal word, or null when a food is named. */
+const OCCASION_MEAL_LINE =
+  /^(?:(?:i|we)\s+(?:just\s+|also\s+)?|just\s+)?(?:had|ate)\s+(?:(?:a|an|the|my|our|some)\s+)?((?:[a-z'’]+[\s-]+){0,4}?)(breakfast|brunch|lunch|dinner|supper|snacks?|meal)((?:\s+(?:today|tonight|yesterday|earlier|last\s+night|with\s+(?:my|our|the)\s+[a-z'’ -]{2,30}|at\s+(?:work|home|school|church|the\s+office|a\s+(?:restaurant|party|wedding|friend'?s(?:\s+place)?))))*)\s*[.!]*$/i;
+function occasionMealWord(line: string): string | null {
+  const match = OCCASION_MEAL_LINE.exec(line.trim());
+  if (!match) return null;
+  // "with my family" is company; "with rice" would be food.
+  const company = /\bwith\s+(?:my|our|the)\s+([a-z'’ -]+)/i.exec(match[3] ?? "")?.[1];
+  if (company && company.toLowerCase().split(/[\s-]+/).some((word) => word && !MEAL_COMPANY_WORDS.has(word))) return null;
+  const modifiers = (match[1] ?? "").toLowerCase().split(/[\s-]+/).filter(Boolean);
+  if (!modifiers.every((word) => MEAL_OCCASION_WORDS.has(word.replace(/['’]s$/, "")))) return null;
+  return match[2].toLowerCase().replace(/s$/, "");
+}
+
 const GENERIC_UNCLEAR_FOLLOW_UP = "What would you like to log or ask?";
 const EAT_OR_ASK_FOLLOW_UP = "Did you eat that, or are you asking a question?";
 
@@ -839,6 +861,15 @@ function classifyNoteLineCore(
   if (bareMeal) {
     return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
   }
+  // "I had a holiday dinner", "we had a rest day brunch": a meal with no food
+  // named. Ask what it was instead of searching for "holiday" (fruitcake).
+  const occasionMeal = occasionMealWord(clean);
+  if (occasionMeal) {
+    const followUp = occasionMeal === "meal" ? "What did you eat?"
+      : occasionMeal === "snack" ? "What did you have for a snack?"
+        : `What did you have for ${mealLabel(occasionMeal)}?`;
+    return { kind: "unclear", followUp };
+  }
   if (VAGUE_LINE.test(clean)) return generic;
   if (/^(?:not\s+a\s+clue|no\s+clue)[.!?]*$/i.test(clean)) return { kind: "question" };
 
@@ -855,7 +886,7 @@ function classifyNoteLineCore(
   // "I ate too much, I feel guilty".
   if (NON_LOG_TALK.test(clean) || COOK_ME.test(clean) || MEAL_THEN_ADVICE.test(clean) || ARITHMETIC_ADD_LINE.test(clean)) return { kind: "question" };
   if (!NON_LOG_HAD_EXEMPT.test(clean)) {
-    if (NON_FOOD_HAD.test(clean) || WORTH_OF.test(clean) || SWAP_LINE.test(clean) || LIST_THEN_QUESTION(clean) ||
+    if (NON_FOOD_HAD.test(clean) || NON_FOOD_BUDGET.test(clean) || WORTH_OF.test(clean) || SWAP_LINE.test(clean) || LIST_THEN_QUESTION(clean) ||
         (!foodPath && COUNT_TOTAL_QUESTION.test(clean))) {
       return { kind: "question" };
     }
@@ -962,7 +993,7 @@ function classifyNoteLineCore(
   // quietly inventing one. Anything else ("idk", "hmm") gets the generic ask.
   if (parsed.items.length === 1 && tokens === 1 && !quantity && !lead && !compound) {
     const query = parsed.items[0].query.trim();
-    if (query) return { kind: "unclear", followUp: howManyQuestion(query) };
+    if (query) return { kind: "unclear", followUp: genericDishFollowUp(query) ?? howManyQuestion(query) };
   }
   // Several words, no food, no log verb: a remark or a random question for
   // Mike. Lone gibberish tokens ("xyzzy") stay unclear.
@@ -1010,7 +1041,8 @@ export async function resolveNoteFoodLine(
       : false;
     return {
       kind: "unclear",
-      followUp: isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?",
+      followUp: parsed.items.map((item) => genericDishFollowUp(item.query)).find(Boolean) ??
+        (isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?"),
     };
   }
   // A match must share a real word with what was typed. A loose search can

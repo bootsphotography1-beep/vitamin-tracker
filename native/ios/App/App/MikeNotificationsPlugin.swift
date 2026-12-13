@@ -100,11 +100,13 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             var desired: [String: UNNotificationRequest] = [:]
             for item in items {
                 // A meal reminder needs a valid meal slot. The weekly check-in ("weekly")
-                // has none and opens the app's default view. Anything else (such as the
-                // retired daily check-in) is skipped here, and any copy still pending from
-                // an older build is removed as stale below.
+                // has none and opens the app's default view. The opt-in daily reminder
+                // (kind "daily") may carry a slot for its deep link, or none (a snack-time
+                // reminder). Anything else (such as the retired daily check-in) is skipped
+                // here, and any copy still pending from an older build is removed as stale below.
                 let slot = Self.mealSlot(item["mealSlot"] as? String)
-                guard slot != nil || item["kind"] as? String == "weekly",
+                let daily = item["kind"] as? String == "daily"
+                guard slot != nil || item["kind"] as? String == "weekly" || daily,
                       let id = item["id"] as? String, !id.isEmpty,
                       let fireAt = item["fireAt"] as? String,
                       let date = Self.parseISO(fireAt), date > now else { continue }
@@ -121,7 +123,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                     body: item["body"] as? String,
                     showsProgress: item["privacyMode"] as? String == "progress",
                     slot: slot,
-                    weekly: item["kind"] as? String == "weekly"
+                    weekly: item["kind"] as? String == "weekly",
+                    daily: daily
                 )
                 let identifier = Self.reminderPrefix + id
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -368,20 +371,24 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Private (lock-screen) copy. Must match PRIVATE_PAYLOAD_* in src/lib/notificationPayload.ts
     /// and WEEKLY_PRIVATE_COPY in src/lib/glp1Copy.ts.
     private static func content(
-        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool
+        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool, daily: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = showsProgress ? title ?? "Mike" : "Mike"
-        let privateSubtitle = weekly ? "Your weekly check-in is ready." : "Time to log a meal."
+        // Private mode never shows the streak or the meal on the lock screen.
+        let privateSubtitle = daily ? "" : (weekly ? "Your weekly check-in is ready." : "Time to log a meal.")
         content.subtitle = showsProgress ? subtitle ?? "" : privateSubtitle
-        content.body = showsProgress ? body ?? "" : "Open Mike when you're ready."
+        content.body = showsProgress ? body ?? "" : (daily ? "Time for today’s check-in." : "Open Mike when you're ready.")
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         var userInfo: [String: Any] = ["privacyMode": showsProgress ? "progress" : "private"]
         if let slot {
             userInfo["meal"] = slot
             userInfo["deepLink"] = "mike://log?meal=\(slot)"
+        } else if daily {
+            userInfo["deepLink"] = "mike://log"
         }
+        if daily { userInfo["kind"] = "daily" }
         content.userInfo = userInfo
         return content
     }
