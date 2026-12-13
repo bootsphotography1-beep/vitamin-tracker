@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { Food } from "../src/data/foodTypes";
 import { BarcodeScan } from "../src/components/BarcodeScan";
-import { lookupBarcode } from "../src/lib/barcodeLookup";
+import { clearBarcodeLookupCache, lookupBarcode } from "../src/lib/barcodeLookup";
 import { mapOpenFoodFactsItem } from "../src/lib/onlineFoodSearch";
 
 /* Pass-through seams: every override is null unless a component test sets it,
@@ -35,10 +35,12 @@ vi.mock("../src/lib/barcodeCapture", async (importOriginal) => {
 const swift = readFileSync("native/ios/App/App/MikeBarcodePlugin.swift", "utf8");
 
 beforeEach(() => {
+  clearBarcodeLookupCache();
   vi.stubEnv("VITE_BARCODE_LOOKUP_URL", "");
   vi.stubEnv("VITE_BARCODE_VERIFIED_URL", "");
   vi.stubEnv("VITE_SUPABASE_URL", "");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_test_public_key");
+  vi.stubEnv("VITE_USDA_BARCODE_URL", "https://usda-proxy.test/functions/v1/usda-barcode");
 });
 afterEach(() => {
   vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
@@ -75,22 +77,49 @@ describe("barcode scanner resolution flow", () => {
     expect(result.status).toBe("match");
   });
 
-  it("tries OFF leading-zero variants after a primary 404", async () => {
+  it("asks OFF once for a UPC/EAN code because OFF folds the leading-zero spellings itself", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
       const url = String(input);
       calls.push(url);
       if (url.includes("openfoodfacts.org")) {
-        if (url.includes("/099887766550.json")) return new Response("missing", { status: 404 });
-        if (url.includes("/00099887766550.json")) return new Response(JSON.stringify({ status: 1, code: "00099887766550", product: { code: "00099887766550", product_name: "Fallback item", nutriments: { "energy-kcal_100g": 100 } } }), { status: 200, headers: { "content-type": "application/json" } });
+        // OFF answers the scanned spelling with its stored 13-digit record, as the live API does.
+        if (url.includes("/099887766550.json")) return new Response(JSON.stringify({ status: 1, code: "0099887766550", product: { code: "0099887766550", product_name: "Folded item", nutriments: { "energy-kcal_100g": 100 } } }), { status: 200, headers: { "content-type": "application/json" } });
         return new Response("missing", { status: 404 });
       }
       return new Response("offline", { status: 503 });
     }));
     const result = await lookupBarcode("099887766550");
     expect(result.status).toBe("match");
-    expect(calls.some((url) => url.includes("openfoodfacts.org") && url.includes("/099887766550.json"))).toBe(true);
-    expect(calls.some((url) => url.includes("openfoodfacts.org") && url.includes("/00099887766550.json"))).toBe(true);
+    const offCalls = calls.filter((url) => url.includes("openfoodfacts.org"));
+    expect(offCalls).toHaveLength(1);
+    expect(offCalls[0]).toContain("/099887766550.json");
+  });
+
+  it("does not turn an OFF 404 into unavailable by asking again with another spelling", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("openfoodfacts.org")) return new Response("missing", { status: 404 });
+      return new Response(JSON.stringify({ status: "not-found", source: "usda" }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const result = await lookupBarcode("099887766550");
+    expect(result.status).toBe("not-found");
+    expect(calls.filter((url) => url.includes("openfoodfacts.org"))).toHaveLength(1);
+  });
+
+  it("still tries the padded spellings on OFF for an explicit EAN-8", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("openfoodfacts.org")) return new Response("missing", { status: 404 });
+      return new Response(JSON.stringify({ status: "not-found", source: "usda" }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const result = await lookupBarcode("12345670", "ean8");
+    expect(result.status).toBe("not-found");
+    expect(calls.filter((url) => url.includes("openfoodfacts.org")).length).toBeGreaterThan(1);
   });
 
   it("preserves scanner installation, close, permission and reliability contracts", () => {

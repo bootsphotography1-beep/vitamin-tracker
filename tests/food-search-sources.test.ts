@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Food } from "../src/data/foodTypes";
 import { registerCatalog } from "../src/data/catalogAccess";
 import {
@@ -118,7 +118,17 @@ describe("typo correction before the remote calls", () => {
   });
 });
 
+/** The USDA name search is the project's usda-search Edge Function (the key lives there). */
+const USDA_SEARCH_URL = "/functions/v1/usda-search";
+function useSupabaseProject() {
+  beforeEach(() => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_abc123");
+  });
+}
+
 describe("remote requests use the corrected query", () => {
+  useSupabaseProject();
   it("sends the corrected query to USDA and Open Food Facts, with loose branded matching", async () => {
     registerCatalog(
       [branded("c1", "Coconut water", "Generic"), branded("o1", "Orange juice")],
@@ -126,12 +136,12 @@ describe("remote requests use the corrected query", () => {
     );
     const fetchMock = vi.fn(async (input: string, init?: { body?: string }) => {
       const url = String(input);
-      if (url.includes("api.nal.usda.gov")) {
+      if (url.includes(USDA_SEARCH_URL)) {
         return {
           ok: true,
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
-          json: async () => ({ foods: [FDC_KIRKLAND] }),
+          json: async () => ({ status: "ok", foods: [FDC_KIRKLAND] }),
         };
       }
       return {
@@ -145,11 +155,11 @@ describe("remote requests use the corrected query", () => {
 
     const outcome = await searchOnlineFoods("kirkand cocnut water");
 
-    const usdaCall = fetchMock.mock.calls.find(([url]) => String(url).includes("api.nal.usda.gov"));
+    const usdaCall = fetchMock.mock.calls.find(([url]) => String(url).includes(USDA_SEARCH_URL));
     const usdaBody = JSON.parse(String(usdaCall![1]!.body));
     expect(usdaBody.query).toBe("kirkland coconut water");
-    expect(usdaBody.dataType).toContain("Branded");
-    expect(usdaBody.requireAllWords).toBe(false);
+    // The usda-search function fixes the data types, page size and word matching; the app sends only the text.
+    expect(Object.keys(usdaBody)).toEqual(["query"]);
 
     const salCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("search.openfoodfacts.org"));
     expect(salCalls.length).toBeGreaterThan(0);
@@ -188,7 +198,7 @@ describe("merge and dedupe across sources", () => {
       "fetch",
       vi.fn(async (input: string) => {
         const url = String(input);
-        const body = url.includes("api.nal.usda.gov")
+        const body = url.includes(USDA_SEARCH_URL)
           ? { foods: [FDC_KIRKLAND] }
           : {
               hits: [
@@ -223,6 +233,7 @@ describe("merge and dedupe across sources", () => {
 });
 
 describe("USDA brand-word fallback", () => {
+  useSupabaseProject();
   const FDC_ORGANIC = {
     fdcId: 2266149,
     description: "ORGANIC COCONUT WATER",
@@ -240,15 +251,15 @@ describe("USDA brand-word fallback", () => {
 
   function usdaBodies(fetchMock: ReturnType<typeof vi.fn>) {
     return fetchMock.mock.calls
-      .filter(([url]) => String(url).includes("api.nal.usda.gov"))
+      .filter(([url]) => String(url).includes(USDA_SEARCH_URL))
       .map(([, init]) => JSON.parse(String((init as { body?: string }).body)));
   }
 
   it("asks USDA for the brand word alone when the phrase finds too little", async () => {
     const fetchMock = vi.fn(async (input: string, init?: { body?: string }) => {
       const url = String(input);
-      const body = url.includes("api.nal.usda.gov")
-        ? { foods: JSON.parse(String(init?.body)).query === "kirkland" ? [FDC_ORGANIC] : [] }
+      const body = url.includes(USDA_SEARCH_URL)
+        ? { status: "ok", foods: JSON.parse(String(init?.body)).query === "kirkland" ? [FDC_ORGANIC] : [] }
         : { hits: [] };
       return {
         ok: true,
@@ -263,8 +274,7 @@ describe("USDA brand-word fallback", () => {
     const bodies = usdaBodies(fetchMock);
     const brandCall = bodies.find((b) => b.query === "kirkland");
     expect(brandCall).toBeDefined();
-    expect(brandCall.pageSize).toBe(200);
-    expect(brandCall.dataType).toEqual(["Branded"]);
+    expect(Object.keys(brandCall)).toEqual(["query"]);
     expect(outcome.foods.map((f) => f.fdcId)).toContain(2266149);
   });
 
@@ -276,7 +286,7 @@ describe("USDA brand-word fallback", () => {
     }));
     const fetchMock = vi.fn(async (input: string) => {
       const url = String(input);
-      const body = url.includes("api.nal.usda.gov") ? { foods: many } : { hits: [] };
+      const body = url.includes(USDA_SEARCH_URL) ? { status: "ok", foods: many } : { hits: [] };
       return {
         ok: true,
         status: 200,

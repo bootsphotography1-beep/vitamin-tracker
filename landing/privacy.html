@@ -103,13 +103,13 @@
           <p><strong>Who can use cloud AI:</strong> anyone who allows it, signed in or not. Without it, food search and logging still work on your phone, and if the cloud is not reachable Mike falls back to matching foods on the device. Reading a nutrition label needs cloud AI; without it you type the label in.</p>
 
           <h2 id="food-data">5. Food databases and barcodes</h2>
-          <p>Mike includes a built-in food catalogue. When you search for a food or look up a barcode, Mike can also ask these services, directly from your phone:</p>
+          <p>Mike includes a built-in food catalogue. When you search for a food or look up a barcode, Mike can also ask these services:</p>
           <ul>
-            <li><strong>USDA FoodData Central</strong> (api.nal.usda.gov): the words you searched for.</li>
-            <li><strong>Open Food Facts</strong> (openfoodfacts.org): the words you searched for, or the barcode number.</li>
+            <li><strong>USDA FoodData Central,</strong> through Mike’s server: the words you searched for, or the barcode number. Our server passes them to USDA with Mike’s own access key. It does not attach your name, email address or account identifier, and USDA sees our server’s address, not your phone’s. The server does not save the words you searched for. It does keep a shared copy of USDA’s answer for each barcode number, with nothing that links it to you, so the next scan is faster.</li>
+            <li><strong>Open Food Facts</strong> (openfoodfacts.org), directly from your phone: the words you searched for, or the barcode number.</li>
             <li><strong>Mike’s shared barcode list,</strong> kept in our Supabase database: the barcode number, to see whether another person has already contributed that product.</li>
           </ul>
-          <p>Like any web service, these receive your IP address and the details of your request, and they apply their own privacy practices. Scanning a barcode with the camera happens on your iPhone; the camera image is not uploaded.</p>
+          <p>Open Food Facts and Supabase (which runs Mike’s server and the barcode list) receive your IP address and the details of your request, and they apply their own privacy practices, as USDA does for what our server sends it. Our server uses the address only to limit how fast one address can ask, in memory, and does not save it. Scanning a barcode with the camera happens on your iPhone; the camera image is not uploaded.</p>
           <p><strong>Contributing a barcode.</strong> When you save a food you created from a barcode, Mike offers a switch to share it with the community list. It is on by default and you can turn it off before saving. If it is on, Mike sends the barcode number, product name, brand, serving size and nutrient values you saved, and a flag saying whether they came from a label scan, along with your account identifier if you are signed in. It does not send the photo. We review submissions before anyone else sees them. An approved entry is shown to all Mike users as product information and does not include your account details.</p>
 
           <h2 id="camera-voice">6. Camera, photos and voice</h2>

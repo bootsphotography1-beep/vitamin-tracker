@@ -1,4 +1,5 @@
 import type { CapturedBarcode } from "./barcodeCapture";
+import { scanMark } from "./scanPerf";
 
 interface NativeBarcodePlugin {
   startScan(): Promise<({ status: "matched" } & CapturedBarcode) | { status: "cancelled" } | { status: "unavailable"; reason?: "permission_denied" | string }>;
@@ -22,7 +23,9 @@ export async function scanWithNativeCamera(plugin: NativeBarcodePlugin, signal: 
   signal.throwIfAborted();
   signal.addEventListener("abort", cancel, { once: true });
   try {
+    scanMark("camera:native-start");
     const result = await plugin.startScan();
+    scanMark("camera:native-result");
     signal.throwIfAborted();
     return result;
   } finally {

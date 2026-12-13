@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Food } from "../data/foodTypes";
 import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
-import { lookupBarcode, rememberBarcodeFood } from "../lib/barcodeLookup";
+import { lookupBarcode, rememberBarcodeFood, warmBarcodeLookup } from "../lib/barcodeLookup";
 import type { CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
+import { scanMark } from "../lib/scanPerf";
 import type { CustomFood } from "../lib/storage";
 import { sourceLineFor } from "../data/catalogAccess";
 import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
@@ -83,6 +84,9 @@ export function BarcodeScan({
   };
 
   useEffect(() => {
+    scanMark("ui:scanner-mounted");
+    // The camera takes a moment to start; open the lookup connections meanwhile.
+    warmBarcodeLookup();
     dialog.current?.showModal();
     return () => {
       lookup.current?.abort();
@@ -98,6 +102,7 @@ export function BarcodeScan({
   }, [onClose]);
 
   useEffect(() => {
+    scanMark(`ui:page-${page}`);
     if (page === "manual") input.current?.focus();
     else title.current?.focus({ preventScroll: true });
   }, [page]);
@@ -110,12 +115,14 @@ export function BarcodeScan({
       return false;
     }
     delivered.current = true;
+    scanMark("ui:open-food");
     close(() => onSelectRef.current(food));
     return true;
   };
 
   const search = useCallback((code: CapturedBarcode) => {
     if (delivered.current) return;
+    scanMark("ui:search-called");
     const key = `${code.digits}|${code.format ?? ""}`;
     // The same code reported again while its lookup is running (duplicate
     // camera callback, double submit) must not start a second lookup.
@@ -132,6 +139,7 @@ export function BarcodeScan({
     setPage("checking");
     void lookupBarcode(code.digits, code.format, request.signal, { customFoods }).then((result) => {
       if (!current()) return;
+      scanMark("ui:lookup-resolved");
       settle();
       if (result.status === "match") {
         // One product: go straight to its nutrition facts and portion page.

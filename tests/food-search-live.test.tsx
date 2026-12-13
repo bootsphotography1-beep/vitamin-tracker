@@ -92,59 +92,58 @@ describe("Kirkland signature coconut water, USDA rate-limited", () => {
   });
 
   it("stops asking USDA for a while after a 429 so typing stays fast", async () => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_abc123");
     const fetchMock = vi.fn(async (input: string) => {
       const url = String(input);
-      if (url.includes("api.nal.usda.gov")) return jsonResponse(429, {});
+      if (url.includes("/functions/v1/usda-search")) return jsonResponse(429, {});
       return jsonResponse(200, { hits: [] });
     });
     vi.stubGlobal("fetch", fetchMock);
     await searchOnlineFoods("coconut water");
-    const first = fetchMock.mock.calls.filter(([u]) => String(u).includes("api.nal.usda.gov")).length;
+    const first = fetchMock.mock.calls.filter(([u]) => String(u).includes("/functions/v1/usda-search")).length;
     await searchOnlineFoods("coconut watermelon");
-    const second = fetchMock.mock.calls.filter(([u]) => String(u).includes("api.nal.usda.gov")).length;
+    const second = fetchMock.mock.calls.filter(([u]) => String(u).includes("/functions/v1/usda-search")).length;
     expect(first).toBe(1);
     expect(second).toBe(1);
   });
 });
 
-describe("server-side USDA route", () => {
+describe("usda-search Edge Function", () => {
   const SUPABASE = "https://project.supabase.co";
   beforeEach(() => {
     vi.stubEnv("VITE_SUPABASE_URL", SUPABASE);
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_abc123");
   });
 
-  it("asks the food-search route first, with the public key and no USDA key in the request", async () => {
+  it("asks the usda-search function, with the public key, the text only and no USDA key in the request", async () => {
     const fetchMock = vi.fn(async (input: string) => {
       const url = String(input);
-      if (url.startsWith(`${SUPABASE}/functions/v1/food-search`)) return jsonResponse(200, { foods: [FDC_SIGNATURE] });
+      if (url.startsWith(`${SUPABASE}/functions/v1/usda-search`)) return jsonResponse(200, { status: "ok", foods: [FDC_SIGNATURE] });
       return jsonResponse(200, { hits: [] });
     });
     vi.stubGlobal("fetch", fetchMock);
     const outcome = await searchOnlineFoods("kirkland signature coconut water");
     expect(outcome.foods.some((f) => f.fdcId === 2266149)).toBe(true);
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("api.nal.usda.gov"))).toBe(false);
-    const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/functions/v1/food-search"))!;
+    const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/functions/v1/usda-search"))!;
     const init = call[1] as unknown as { headers: Record<string, string>; body: string };
     expect(init.headers.apikey).toBe("sb_publishable_abc123");
     expect(String(call[0])).not.toContain("api_key");
-    expect(JSON.parse(init.body).query).toBe("kirkland signature coconut water");
+    expect(JSON.parse(init.body)).toEqual({ query: "kirkland signature coconut water" });
   });
 
-  it("falls back to searching USDA directly while the route is not configured", async () => {
+  it("never calls USDA directly when the function is unavailable; Open Food Facts still answers", async () => {
     const fetchMock = vi.fn(async (input: string) => {
       const url = String(input);
-      if (url.includes("/functions/v1/food-search")) return jsonResponse(503, { error: "usda_not_configured" });
-      if (url.includes("api.nal.usda.gov")) return jsonResponse(200, { foods: [FDC_SIGNATURE] });
-      return jsonResponse(200, { hits: [] });
+      if (url.includes("/functions/v1/usda-search")) return jsonResponse(503, { error: "usda_not_configured" });
+      if (url.includes("search.openfoodfacts.org")) return offAnswer(url);
+      return jsonResponse(404, {});
     });
     vi.stubGlobal("fetch", fetchMock);
     const outcome = await searchOnlineFoods("kirkland signature coconut water");
-    expect(outcome.foods.some((f) => f.fdcId === 2266149)).toBe(true);
-    // The route is skipped for the next search rather than failing every keystroke.
-    await searchOnlineFoods("kirkland signature coconut");
-    const routeCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/functions/v1/food-search")).length;
-    expect(routeCalls).toBe(1);
+    expect(outcome.sources).toEqual(["openfoodfacts"]);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("api.nal.usda.gov"))).toBe(false);
   });
 });
 
