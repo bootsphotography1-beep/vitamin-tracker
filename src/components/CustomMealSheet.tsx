@@ -12,7 +12,8 @@ import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } fro
 import type { MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
-import { countMicrosInTotals } from "./diaryNutrientPreviewModel";
+import { countMicrosAtTarget } from "./diaryNutrientPreviewModel";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
@@ -152,6 +153,7 @@ export function CustomMealSheet({
     [searchableFoods, searchQuery],
   );
 
+  const { profile } = useNutritionProfile();
   // Totals for ingredients per 1 serving
   const perServingSummary = useMemo(() => {
     if (ingredients.length === 0) {
@@ -172,13 +174,13 @@ export function CustomMealSheet({
       carbohydrates: computed.totals.carbohydrates.sum,
       totalFat: computed.totals.totalFat.sum,
     };
-    const coveredMicros = countMicrosInTotals(computed.totals);
+    const coveredMicros = countMicrosAtTarget(computed.totals, profile);
     return {
       kcal: computed.totals.energy.sum,
       per100g,
       micros: coveredMicros,
     };
-  }, [ingredients, servings, date, meal, getFood]);
+  }, [ingredients, servings, date, meal, getFood, profile]);
 
   const parsedP = parseNonNeg(proteinText);
   const parsedC = parseNonNeg(carbsText);
@@ -494,9 +496,12 @@ export function CustomMealSheet({
                   <strong className="mike-ing-total-kcal">
                     {perServingSummary.kcal != null ? `${formatNumber(perServingSummary.kcal, "kcal")} kcal` : "— kcal"}
                   </strong>
-                  <span className="mike-ing-total-micros">
-                    +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
-                  </span>
+                  {/* Only nutrients this meal brings to their daily target; nothing when none do. */}
+                  {perServingSummary.micros > 0 ? (
+                    <span className="mike-ing-total-micros">
+                      +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
+                    </span>
+                  ) : null}
                 </div>
                 <CompactMacros per100g={perServingSummary.per100g} grams={100} />
               </div>

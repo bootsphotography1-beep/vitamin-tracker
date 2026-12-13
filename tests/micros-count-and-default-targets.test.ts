@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { FOODS } from "../src/data/foods";
-import { computeTotals, scaleFood } from "../src/lib/nutrition";
+import { computeTotals } from "../src/lib/nutrition";
 import { loadProfile } from "../src/lib/nutrientReference";
+import * as model from "../src/components/diaryNutrientPreviewModel";
 import {
   buildMacroColumns,
   buildMicronutrientScore,
-  countMicrosInTotals,
-  countReportedMicros,
+  countMicrosAtTarget,
   selectDiaryTargets,
-  SCORE_NUTRIENT_IDS,
 } from "../src/components/diaryNutrientPreviewModel";
 import { effectiveSplit } from "../src/components/nutrition-setup/dailyTargetsModel";
 import { gramsFor } from "../src/components/nutrition-setup/macroSplitEdit";
@@ -16,32 +15,40 @@ import { GENERAL_REFERENCE_KCAL } from "../src/lib/nutritionTargets";
 
 const BANANA = FOODS.find((food) => food.id === "usda-173944") ?? FOODS.find((food) => /banana/i.test(food.name))!;
 
-describe("one '+N micros' count (flag 5a)", () => {
-  it("counts the same 28 scored micronutrients the Today card counts, never sodium", () => {
-    expect(SCORE_NUTRIENT_IDS).toHaveLength(28);
-    expect(SCORE_NUTRIENT_IDS).not.toContain("sodium");
-    const everything = Object.fromEntries(SCORE_NUTRIENT_IDS.map((id) => [id, 1]));
-    expect(countReportedMicros({ ...everything, sodium: 500 })).toBe(28);
+describe("micros count only nutrients that reached their daily target (Fin, 2026-12-13)", () => {
+  const profile = () => ({ ...loadProfile(), macroSplit: undefined });
+  const entryOf = (grams: number, id = "e1") => ({ id, date: "2026-12-12", foodId: BANANA.id, grams, name: BANANA.name, meal: "breakfast" as const, addedAt: 1 });
+  const totalsOf = (entries: ReturnType<typeof entryOf>[]) => computeTotals(entries, (id) => FOODS.find((f) => f.id === id)).totals;
+
+  it("the old any-amount helpers are gone: nothing counts a nutrient for a small amount", () => {
+    expect(Object.keys(model)).not.toContain("countReportedMicros");
+    expect(Object.keys(model)).not.toContain("countMicrosInTotals");
   });
 
-  it("a food, and a day made of that food, give the same count (a day is not a sum of entries)", () => {
-    const entry = { id: "e1", date: "2026-12-12", foodId: BANANA.id, grams: 118, name: BANANA.name, meal: "breakfast" as const, addedAt: 1 };
-    const one = countReportedMicros(scaleFood(BANANA, 118));
-    const day = computeTotals([entry, { ...entry, id: "e2" }], (id) => FOODS.find((f) => f.id === id));
-    expect(one).toBeGreaterThan(0);
-    // Two bananas cover the same nutrients as one: the day count must not double.
-    expect(countMicrosInTotals(day.totals)).toBe(one);
+  it("countMicrosAtTarget is exactly the 'covered' count the Today ring and the header line use", () => {
+    const totals = totalsOf([entryOf(118)]);
+    expect(countMicrosAtTarget(totals, profile())).toBe(buildMicronutrientScore(totals, profile(), true).covered);
   });
 
-  it("zero and unreported amounts do not count", () => {
-    expect(countReportedMicros({ calcium: 0, iron: null, zinc: undefined, magnesium: 3 })).toBe(1);
+  it("one banana brings nothing to its daily target, so there is no '+N micros' to show (N = 0)", () => {
+    expect(countMicrosAtTarget(totalsOf([entryOf(118)]), profile())).toBe(0);
   });
 
-  it("'covered' (reached the daily value) can never exceed the '+N micros' a day reports", () => {
-    const entry = { id: "e1", date: "2026-12-12", foodId: BANANA.id, grams: 118, name: BANANA.name, meal: "breakfast" as const, addedAt: 1 };
-    const { totals } = computeTotals([entry], (id) => FOODS.find((f) => f.id === id));
-    const score = buildMicronutrientScore(totals, loadProfile(), true);
-    expect(score.covered).toBeLessThanOrEqual(countMicrosInTotals(totals));
+  it("a big enough amount of a food reaches targets, and more food never lowers the count", () => {
+    const small = countMicrosAtTarget(totalsOf([entryOf(118)]), profile());
+    const huge = countMicrosAtTarget(totalsOf([entryOf(3000)]), profile());
+    const two = countMicrosAtTarget(totalsOf([entryOf(3000), entryOf(3000, "e2")]), profile());
+    expect(huge).toBeGreaterThan(small);
+    expect(two).toBeGreaterThanOrEqual(huge);
+    expect(huge).toBeLessThanOrEqual(28);
+  });
+
+  it("a day's covered count is never lower than what any one of its foods reaches alone", () => {
+    const a = entryOf(3000, "a");
+    const b = entryOf(118, "b");
+    const day = countMicrosAtTarget(totalsOf([a, b]), profile());
+    expect(day).toBeGreaterThanOrEqual(countMicrosAtTarget(totalsOf([a]), profile()));
+    expect(day).toBeGreaterThanOrEqual(countMicrosAtTarget(totalsOf([b]), profile()));
   });
 });
 

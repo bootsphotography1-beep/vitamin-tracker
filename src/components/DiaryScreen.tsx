@@ -47,8 +47,7 @@ import {
   buildMicronutrientScore,
   scoreDeltaText,
   selectDiaryTargets,
-  countReportedMicros,
-  countMicrosInTotals,
+  countMicrosAtTarget,
   hasPersonalMacroTargets,
 } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
@@ -76,6 +75,7 @@ import {
   setAppleHealthEnabled,
 } from "../lib/appleHealth";
 import "../styles/today-meals.css";
+import "../styles/today-v91.css";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
@@ -295,7 +295,6 @@ export function DiaryScreen() {
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
   }, [weekEntries, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = useMemo(() => countMicrosInTotals(totals.totals), [totals]);
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -436,8 +435,18 @@ export function DiaryScreen() {
         )}
         <div className="mike-today-heading">
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
-          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{date === todayKey() ? greetingFor(new Date()) : titleLabel}</p>
+          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
+        {/* v9.1 (Figma 183:458): a plain dot and "13 of 28 micros" at the right of the title, the same count as the
+         *  Log food header and the ring. */}
+        <span
+          className="v7-micros-line today-micros-line"
+          data-testid="today-micros-line"
+          aria-label={`${score.covered} of ${score.total} micronutrients at their daily value`}
+        >
+          <i className="v7-micros-dot" aria-hidden="true" />
+          <span aria-hidden="true"><span className="v7-num">{score.covered}</span> of <span className="v7-num">{score.total}</span> micros</span>
+        </span>
       </header>
 
       {editing ? <TodayEditBar layout={todayLayout} onDone={stopEditing} /> : null}
@@ -502,7 +511,6 @@ export function DiaryScreen() {
                 <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
                 <span className="mike-today-meta" data-testid="today-meals-total">
                   {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
-                  {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
                 </span>
               </div>
               <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
@@ -564,12 +572,6 @@ export function DiaryScreen() {
     </LandedRowsContext.Provider>
     </JustLoggedContext.Provider>
   );
-}
-
-/** Morning, afternoon or evening. */
-function greetingFor(now: Date): string {
-  const hour = now.getHours();
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 /** "Monday, Nov 30" for the selected day. */
@@ -694,6 +696,13 @@ export function MealGroup({
   };
 
   const listId = useId();
+  /** "+2 micros" under the meal name: how many nutrients this meal alone brings to their daily target (one shared count;
+   *  nothing is shown when it is none). */
+  const { profile: mealProfile } = useNutritionProfile();
+  const mealMicros = useMemo(
+    () => (entries.length === 0 ? 0 : countMicrosAtTarget(computeTotals(entries, getFood).totals, mealProfile)),
+    [entries, getFood, mealProfile],
+  );
 
   return (
     <section
@@ -729,6 +738,9 @@ export function MealGroup({
             <span className="mike-meal-title-wrap">
               <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
               {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{tag}</span> : null}
+            </span>
+            <span className="mike-meal-sub" data-testid={`meal-sub-${meal}`}>
+              {isEmpty ? "Not logged yet" : mealMicros > 0 ? `+${mealMicros} micros` : ""}
             </span>
             <MealSubtotal
               value={subtotalText}
@@ -981,6 +993,7 @@ function FoodList({
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
+  const { profile: rowProfile } = useNutritionProfile();
   const rows = useMemo(() => entries.map((entry) => {
     const rawCustom = state.customFoods.find((food) => food.id === entry.foodId);
     const food = getFood(entry.foodId);
@@ -988,9 +1001,9 @@ function FoodList({
     return {
       entry, food, rawCustom,
       kcal: nutrients?.energy ?? null,
-      micros: nutrients ? countReportedMicros(nutrients) : 0,
+      micros: food ? countMicrosAtTarget(computeTotals([entry], getFood).totals, rowProfile) : 0,
     };
-  }), [entries, getFood, state.customFoods]);
+  }), [entries, getFood, state.customFoods, rowProfile]);
   const targetGap = gap ? (
     <div className="diary-drop-gap" style={{ height: gap.height }} aria-hidden="true" />
   ) : null;
@@ -1082,6 +1095,7 @@ function FoodList({
                 </span>
                 <span className="mike-food-measures">
                   {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
+                  <span className="mike-food-kcal-right" aria-hidden="true">{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>

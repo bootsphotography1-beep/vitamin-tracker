@@ -264,23 +264,20 @@ export function buildDiaryNutrientPreview(
  *  except sodium, which is a limit rather than a goal. */
 export const SCORE_NUTRIENT_IDS: NutrientId[] = MICRONUTRIENT_PROGRESS_IDS.filter((id) => id !== "sodium");
 
-/** "+N micros" on a food, a day or a custom meal: how many of the scored micronutrients (the same 28 as the Today ring
- *  and its "N of 28" line) the food reports above zero. This is the ONE count behind every "+N micros" label. It is not
- *  the "covered" count: covered means a nutrient reached its daily value, this means the food contributes to it. */
-export function countReportedMicros(values: Partial<Record<NutrientId, number | null | undefined>>): number {
-  return SCORE_NUTRIENT_IDS.filter((id) => {
-    const value = values[id];
-    return value != null && value > 0;
-  }).length;
-}
-
-/** The same count for summed totals (a day or a meal): a nutrient two foods both carry counts once. */
-export function countMicrosInTotals(totals: Record<NutrientId, NutrientTotal>): number {
-  return countReportedMicros(Object.fromEntries(SCORE_NUTRIENT_IDS.map((id) => [id, totals[id]?.sum])));
+/** The ONE count of micronutrients that REACHED their daily target. It is the rule behind the Today ring, the "N of 28
+ *  micros" header line, and every "+N micros" label: a food, a meal or a custom meal shows how many of the 28 scored
+ *  nutrients it brings to their daily target on its own (a nutrient counts only at 100% of its reference, never for a
+ *  small amount). Pass the totals of just that item; the result is the same `covered` number `buildMicronutrientScore`
+ *  gives the Today ring for a day. */
+export function countMicrosAtTarget(
+  totals: Record<NutrientId, NutrientTotal>,
+  profile: NutritionProfile,
+): number {
+  return buildMicronutrientScore(totals, profile, true).covered;
 }
 
 /** What the single number in the middle of the Today gauge shows: the 0 to 100 score, or the
- *  covered count ("2" of 28). Fin chose the score (2026-12-10); flip this to switch. The other
+ *  covered count ("2" of 28). Fin chose the score (2026-12-10); flip this to switch. (The v9.1 Figma ring shows the covered count, "13 of 28": still "score" here until Fin decides.) The other
  *  figure stays as the small secondary line. */
 export const SCORE_RING_CENTRE: "score" | "covered" = "score";
 
