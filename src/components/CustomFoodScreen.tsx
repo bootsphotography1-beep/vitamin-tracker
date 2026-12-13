@@ -8,6 +8,8 @@ import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
+import { customToFood } from "../lib/foods";
+import { energyProblem, energyProblemMessage } from "../lib/nutritionPlausibility";
 import { DiscardConfirmDialog } from "./FoodLogDraft";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
@@ -86,9 +88,6 @@ export function CustomFoodScreen({
     } else if (servingGrams <= 0) {
       errs.serving = "Enter an amount of at least 0.01 g.";
     }
-    setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
-
     // Blank stays unknown: only parse what the user actually typed.
     const perServing: CustomFood["perServing"] = {};
     for (const { id } of LABEL_FIELDS) {
@@ -98,6 +97,14 @@ export function CustomFoodScreen({
       if (!Number.isFinite(v) || v < 0) continue;
       perServing[id] = v;
     }
+    // Block numbers that cannot be right (for example 165 kcal in a 1 g serving), instead of saving and logging them.
+    if (servingGrams > 0 && Object.keys(errs).length === 0) {
+      const per100g = customToFood({ id: "check", name, servingGrams, servingLabel: "", perServing, createdAt: 0 }).per100g;
+      const problem = energyProblem(per100g);
+      if (problem) errs.serving = energyProblemMessage(problem, per100g.energy ?? 0);
+    }
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) return;
 
     const food: CustomFood = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
