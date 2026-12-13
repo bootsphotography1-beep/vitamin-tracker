@@ -10,6 +10,8 @@ import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/Onboardi
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
+import { PRIVACY_POLICY_URL } from "../lib/aiConsent";
+import { TERMS_URL } from "../lib/legalLinks";
 
 import "../styles/onboarding-v3-shell.css";
 
@@ -470,6 +472,15 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             </form>
           </section>
 
+
+          {onboarding ? (
+            <p className="signin-legal" data-testid="signin-legal">
+              By continuing you agree to the{" "}
+              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-terms-link">Terms</a>
+              {" "}and{" "}
+              <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-privacy-link">Privacy policy</a>.
+            </p>
+          ) : null}
 
           {onContinueAsGuest ? (
             <div className="signin-skip-wrap">

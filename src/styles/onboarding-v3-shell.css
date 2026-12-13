@@ -261,6 +261,22 @@
   padding-inline: 16px;
 }
 
+/* One quiet line under the sign-up buttons: muted, small, centred. The links are underlined text only. */
+.signin.fm-shell-account .signin-legal {
+  margin: 0;
+  padding-inline: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--mike-text-2);
+}
+
+.signin.fm-shell-account .signin-legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Neutral helper under Apple after "no Apple Account": text colour only, no accent. */
 .signin.fm-shell-account .signin-apple-hint {
   margin: 0;
