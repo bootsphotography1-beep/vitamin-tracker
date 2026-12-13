@@ -2927,10 +2927,10 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #5b6672;
   --meal-fill: #e6e9ed;
 }
-/* The shared Undo toast floats above the tab bar and the plus button (about 118 pt from the bottom edge: the dock top is ~109 pt up on an iPhone 18 Pro) instead of over them. */
+/* The shared Undo toast floats above the tab bar and the plus button (about 126 pt from the bottom edge: the dock top is ~109 pt up on an iPhone 18 Pro, plus a margin) instead of over them. */
 :root {
-  --mike-undo-toast-bottom-compact: 84px;
-  --mike-undo-toast-bottom-wide: 84px;
+  --mike-undo-toast-bottom-compact: 92px;
+  --mike-undo-toast-bottom-wide: 92px;
 }
 /* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
@@ -15913,6 +15913,12 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   to { opacity: 1; transform: none; }
 }
 
+/* mike-pop-in for the fixed, centred .toast: the translateX(-50%) that centres it stays in every keyframe. */
+@keyframes mike-toast-pop-in {
+  from { opacity: 0; transform: translate3d(-50%, 12px, 0) scale(0.92); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+
 @keyframes mike-rise-in {
   from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: none; }
@@ -15952,9 +15958,19 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   .estimator-sheet[open],
   .day-reward[open],
   .mike-confirm-dialog[open],
-  .mike-brain-popup,
-  .toast {
+  .mike-brain-popup {
     animation: mike-pop-in var(--mike-duration-pop) var(--mike-ease-pop) both;
+  }
+
+  /* The fixed toast is centred with translateX(-50%); mike-pop-in ends at `transform: none`, which (fill-mode both) replaced
+     that and left the toast starting at the screen centre and clipped on the right ("Saved to My foods"). Its own keyframes keep
+     the centring. The in-flow variants (static, transform: none) keep the plain pop-in. */
+  .toast {
+    animation: mike-toast-pop-in var(--mike-duration-pop) var(--mike-ease-pop) both;
+  }
+  .fm-journey .toast.toast-inline,
+  .mike-chat-compose-band > .toast {
+    animation-name: mike-pop-in;
   }
 
   .mike-dropdown-menu {
