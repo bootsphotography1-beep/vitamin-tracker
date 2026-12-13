@@ -122,3 +122,9 @@
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-kcal { margin-right: 20px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-source { font-size: 10.5px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub, .mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-val { font-size: 11px; }
+/* The focused-keyboard layout gave rows after the first their own padding; every row is built the same. */
+html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap:not(:first-child) > .food-row.search-result:first-child {
+  padding: 10px 10px; min-height: 60px; border-radius: 0;
+}
+/* The unit is spoken ("per 100 g") and noted under the list; the row keeps the dots and the calories. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub > span:not(.mike-food-macros-line):not(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

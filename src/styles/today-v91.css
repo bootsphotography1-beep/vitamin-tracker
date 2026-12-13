@@ -65,3 +65,7 @@
 :root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal--empty .mike-meal-subtotal { display: none; }
 :root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-more { box-shadow: none; border: 0; }
 :root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-add { box-shadow: none; border: 0; }
+
+/* Bone Mono pads the food row's foreground; the meal card already has its own inset. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-swipe-fg { min-height: 0; padding: 0; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals .mike-meal-rows { padding-top: 0; }
