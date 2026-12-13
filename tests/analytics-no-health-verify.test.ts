@@ -235,8 +235,8 @@ describe("runtime: Preferences > Apple Health panel leaks nothing", () => {
   });
 });
 
-describe("runtime: Diary with Apple Health on (weight and sleep read and shown) leaks nothing", () => {
-  it("renders Health weight and sleep and emits no Health-derived analytics", async () => {
+describe("runtime: Today and Trends with Apple Health on leak nothing", () => {
+  it("Today no longer reads or shows Health weight and sleep (they moved to Trends) and emits no Health-derived analytics", async () => {
     const plugin = installHealth();
     window.localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
     writeStoredAppleHealthWorkoutSummary(trained);
@@ -245,11 +245,28 @@ describe("runtime: Diary with Apple Health on (weight and sleep read and shown) 
     await settle();
     await settle();
 
-    // Non-vacuous: the Health values were actually read by the Diary.
+    // Owner, Dec 12: the Sleep and Weight tiles left Today, so Today does not read them any more.
+    expect(plugin.bodyWeightHistory).not.toHaveBeenCalled();
+    expect(plugin.sleepDuration).not.toHaveBeenCalled();
+
+    expectNoHealthInEvents("Today with Apple Health on");
+  });
+
+  it("Trends reads and renders Health weight and sleep and emits no Health-derived analytics", async () => {
+    const plugin = installHealth();
+    window.localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
+    writeStoredAppleHealthWorkoutSummary(trained);
+    setAppleHealthActivityOverrideEnabled(true);
+    const { NutrientsScreen } = await import("../src/components/NutrientsScreen");
+    mounted = mount(createElement(NutrientsScreen));
+    await settle();
+    await settle();
+
+    // Non-vacuous: the Health values were actually read by the Trends page.
     expect(plugin.bodyWeightHistory).toHaveBeenCalled();
     expect(plugin.sleepDuration).toHaveBeenCalled();
 
-    expectNoHealthInEvents("Diary with Apple Health on");
+    expectNoHealthInEvents("Trends with Apple Health on");
   });
 });
 

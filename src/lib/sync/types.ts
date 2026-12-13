@@ -17,7 +17,7 @@
  *   4. diary_days has NO edit_version and NO deleted_at; days merge by
  *      `updated_at` only and are never deleted by the client (RLS allows it,
  *      but a deleted day would cascade-delete its entries).
- *   5. custom_foods has 10 nutrient columns plus (migration 202612120001) a
+ *   5. custom_foods has 10 nutrient columns plus (migration 202612120003) a
  *      jsonb `per_serving` carrying the FULL per-serving map. A server that
  *      predates it still works: the client falls back to the 10 columns and
  *      the other amounts stay local (`SyncCustomFood.extra`). brand/gtin have
@@ -154,7 +154,7 @@ export interface CustomFoodRow {
   vitamin_d: number | null;
   vitamin_b12: number | null;
   folate_dfe: number | null;
-  /** jsonb, the full per-serving map (migration 202612120001). Absent on a server without the column. */
+  /** jsonb, the full per-serving map (migration 202612120003). Absent on a server without the column. */
   per_serving?: Record<string, number> | null;
   created_at: string;
   updated_at: string;
