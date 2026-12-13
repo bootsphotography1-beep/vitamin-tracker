@@ -12,6 +12,7 @@ import type {
   MissedMealScheduleItem,
   NotificationPrivacyMode,
 } from "./mealCheckInNotifications";
+import type { TodayWidgetSnapshot } from "./todayWidgetSnapshot";
 
 export type NotificationAccessStatus =
   | "not_determined"
@@ -65,6 +66,7 @@ interface MikeNotificationsPlugin {
   clearMealReminders(): Promise<void>;
   sendTestMealNotification(options: SendTestMealNotificationOptions): Promise<{ success: boolean }>;
   syncWidgetSnapshot(options: { snapshot: MealCheckInWidgetSnapshot }): Promise<void>;
+  syncTodayWidgetSnapshot?(options: { snapshot: TodayWidgetSnapshot }): Promise<void>;
   syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
   clearNutrientNudges?(): Promise<void>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
@@ -163,6 +165,14 @@ export async function syncWidgetSnapshot(snapshot: MealCheckInWidgetSnapshot): P
     await plugin.syncWidgetSnapshot({ snapshot });
   } catch {
     // No-op on failure.
+  }
+}
+
+export async function syncTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Promise<void> {
+  try {
+    await nativePlugin()?.syncTodayWidgetSnapshot?.({ snapshot });
+  } catch {
+    // Keep Today usable if the shared container is unavailable.
   }
 }
 

@@ -29,6 +29,7 @@ vi.mock("../src/lib/nativeNotifications", () => ({
   },
   sendTestMealNotification: async () => true,
   syncWidgetSnapshot: async () => undefined,
+  syncTodayWidgetSnapshot: async () => undefined,
 }));
 
 const { AuthProvider } = await import("../src/state/AuthContext");

@@ -250,7 +250,7 @@ function AppPremiumProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** What SceneDelegate sends with `mike:deep-link`: `{ meal }` for mike://log, `{ route: "gaps", note }` for mike://gaps. */
+/** What SceneDelegate sends with `mike:deep-link`. */
 interface DeepLinkDetail {
   meal?: unknown;
   route?: unknown;
@@ -278,6 +278,7 @@ function FirstMealHost({
   const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
+    if (detail.route === "today") return;
     // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
     if (detail.route === "gaps") {
       const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;

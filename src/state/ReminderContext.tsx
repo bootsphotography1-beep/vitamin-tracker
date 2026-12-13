@@ -14,6 +14,8 @@ import { CONSENT_VERSION, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES, SNOOZE_MINUTES } f
 import { computeTotals } from "../lib/nutrition";
 import { getFoodResolver } from "../lib/foods";
 import { getTrackingStreaks } from "../lib/trackingStreaks";
+import { DAY_CUTOFF_EVENT, getDayCutoffHour, localDateKey } from "../lib/dates";
+import { buildTodayWidgetSnapshot } from "../lib/todayWidgetSnapshot";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import {
   buildMealCheckInWidgetSnapshot,
@@ -33,6 +35,7 @@ import {
   requestNotificationAccess,
   sendTestMealNotification,
   syncMealCheckInReminders,
+  syncTodayWidgetSnapshot,
   syncWidgetSnapshot,
   type MikeNotificationAccessResult,
   type NotificationAccessStatus,
@@ -176,7 +179,7 @@ function reducer(state: PersistedReminders, action: Action): PersistedReminders 
 
 export function ReminderProvider({ children }: { children: ReactNode }) {
   const { state: appState } = useAppState();
-  const { targets } = useNutritionProfile();
+  const { profile, targets } = useNutritionProfile();
   const nativeAvailable = isNativeNotificationsAvailable();
   const [stored, dispatch] = useReducer(reducer, undefined, () => loadReminders().state);
   const [dailyReminder, setDailyReminder] = useState<DailyReminderSettings>(() => loadDailyReminder());
@@ -230,9 +233,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(DAY_CUTOFF_EVENT, onVisibility);
     return () => {
       accessQuery.current++;
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(DAY_CUTOFF_EVENT, onVisibility);
     };
   }, [nativeAvailable, refreshNativeNotificationAccess]);
 
@@ -242,6 +247,15 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   const foods = useMemo(() => FOODS, []);
   const getFood = useMemo(() => getFoodResolver(appState.customFoods), [appState.customFoods]);
+  const cutoffHour = getDayCutoffHour();
+  const widgetDate = localDateKey(now, cutoffHour);
+
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    void syncTodayWidgetSnapshot(buildTodayWidgetSnapshot(
+      appState.diary, getFood, profile, targets, widgetDate, cutoffHour, Date.now(),
+    ));
+  }, [appState.diary, cutoffHour, getFood, nativeAvailable, profile, targets, widgetDate]);
 
   const energyLogged = useMemo(() => {
     const realEntries = appState.diary.filter((entry) => !entry.id.startsWith("demo-") && entry.date === localDate);

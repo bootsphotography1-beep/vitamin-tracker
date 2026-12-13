@@ -21,6 +21,7 @@ vi.mock("../src/lib/nativeNotifications", () => ({
   clearMealReminders: async () => undefined,
   sendTestMealNotification: async () => true,
   syncWidgetSnapshot: async () => undefined,
+  syncTodayWidgetSnapshot: async () => undefined,
   syncNutrientNudges: async (items: unknown[]) => {
     native.synced.push(items);
     return { scheduled: items.length, skipped: false };
