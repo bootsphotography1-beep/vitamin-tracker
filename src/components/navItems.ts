@@ -18,7 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "recommendations", label: "Mike", view: "recommendations" },
 ];
 
-/** The separate floating "+" beside the pill. It opens the Log sheet and is
+/** The separate floating "+" beside the pill. It opens food search and is
  *  not a destination. */
 export const NAV_ADD_LABEL = "Add food";
 

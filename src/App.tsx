@@ -2,7 +2,7 @@ import { EarnedItems } from "./components/mascot/EarnedItems";
 import { MascotLayer } from "./components/mascot/MascotLayer";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
@@ -422,7 +422,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const tabIndex = PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
     state.search.open ||
-    state.quickLog.open ||
     state.customOpen ||
     (state.portion != null && !state.portion.entryId);
   const isEditingPortion = state.portion != null && Boolean(state.portion.entryId);
@@ -432,13 +431,13 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const route = state.search.open ? "search"
     : state.portion ? "portion"
     : state.customOpen ? "custom"
-    : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
   const page = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const neighborRef = useRef<HTMLDivElement | null>(null);
   const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
+  const dockSearchInput = useRef<HTMLInputElement>(null);
   const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
   const prevMikeChatOpen = useRef(state.mikeChatOpen);
   useEffect(() => {
@@ -456,8 +455,13 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     dispatch({ type: "navigate", view });
   }, [dispatch]);
 
-  /** The floating "+" opens the Log sheet (search is one tap inside it). */
-  const openDockAdd = () => dispatch({ type: "openQuickLog" });
+  const openDockAdd = (trigger: HTMLButtonElement) => {
+    // Safari can leave a tapped button unfocused. Record it for focus return.
+    trigger.focus({ preventScroll: true });
+    // WKWebView needs the mounted input focused during this same trusted tap.
+    flushSync(() => dispatch({ type: "openDockSearch" }));
+    dockSearchInput.current?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     if (suspended) return;
@@ -1014,6 +1018,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
+        searchInputRef={dockSearchInput}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
       <footer className="phone-bottom" {...behindSheetInert}>
@@ -1088,7 +1093,6 @@ function headerScrollTitle(route: string, view: View): string {
   if (route === "search") return "Add food";
   if (route === "portion") return "Portion";
   if (route === "custom") return "Create food";
-  if (route === "quick-log" || route === "repeat-meal") return "Add food";
   if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Stats";
   switch (view) {
     case "nutrients":

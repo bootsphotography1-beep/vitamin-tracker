@@ -50,7 +50,6 @@ export interface FirstMealWelcomeProps {
   /** True when the tour was opened from You (a replay) rather than the true
    *  first launch. Replays keep their close/meal/personalize actions. */
   fromYou: boolean;
-  profileSaved: boolean;
   /** The reveal's timeline, shared across fast-shell → full-app hydration so
    *  the sweep neither restarts nor plays twice. */
   handoff?: WelcomeHandoffState;
@@ -73,7 +72,6 @@ export function FirstMealWelcome({
   personalizeRef,
   settled,
   fromYou,
-  profileSaved,
   handoff,
   fromIntro,
 }: FirstMealWelcomeProps) {
@@ -206,8 +204,6 @@ export function FirstMealWelcome({
 
       <footer className="lf-footer">
         <h1 className="lf-headline">Mike tracks all 28 vitamins and minerals.</h1>
-
-        {profileSaved ? <p className="lf-saved-note" role="status">Nutrition profile saved.</p> : null}
 
         <div className="lf-actions">
           {fromYou ? (

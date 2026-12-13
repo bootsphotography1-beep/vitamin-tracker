@@ -131,7 +131,6 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
         {step === "buddy" ? (
           <>
             <h1 className="v7-title v7-intro-title">Choose your buddy</h1>
-            <p className="v7-subline v7-intro-sub">They keep you company along the way. You can switch anytime in settings.</p>
             <div className="v7-intro-cards" data-first role="radiogroup" aria-label="Buddy">
               {BUDDIES.map((b) => (
                 <BuddyCard
@@ -199,10 +198,8 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
           </div>
         </div>
       </div>
-      <p className="v7-hint" style={{ marginTop: 14 }}>Choosing Yes adds a short follow-up.</p>
       {def ? (
         <div className="v7-intro-buddy">
-          <span className="v7-bubble">No pressure. Skip anything you like.</span>
           <img className="v7-art-light" data-onb-buddy src={def.light} alt="" width={120} height={120} />
           <img className="v7-art-dark" data-onb-buddy src={def.dark} alt="" width={120} height={120} />
         </div>

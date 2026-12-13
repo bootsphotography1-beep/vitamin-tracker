@@ -38,7 +38,6 @@ export interface JourneyBeat {
  *  the food wheel floats in after the sunrise begins. */
 export const JOURNEY_TIMING = {
   hello: 2700,
-  line: 2100,
   highlight: 1900,
   exit: 640,
   helloSound: 560,
@@ -59,10 +58,8 @@ export function journeyBeats({
   const hello = returning
     ? name ? `Welcome back, ${name}.` : "Welcome back."
     : name ? `Hi, ${name}.` : "Hi.";
-  const line = returning ? "Mike’s missed you." : "Mike’s making this place yours.";
   return [
     { id: "hello", kind: "hello", text: hello, ms: JOURNEY_TIMING.hello },
-    { id: "line", kind: "line", text: line, ms: JOURNEY_TIMING.line },
     ...highlights
       .map((text) => text.trim())
       .filter(Boolean)
@@ -276,11 +273,9 @@ export function JourneyStartsMoment({
 
       <div ref={finalLayer} className="fm2-journey-final" aria-hidden={intro ? true : undefined}>
         <div className="fm2-journey-copy">
-          <p className="fm2-eyebrow">Take a breath</p>
           <h1 ref={title} className="fm2-journey-title" data-testid="fm-journey-title" tabIndex={-1}>
             {heading}
           </h1>
-          <p className="fm2-subtitle">One honest meal at a time. Mike’s right here with you.</p>
         </div>
 
         <div className="fm2-journey-stage">

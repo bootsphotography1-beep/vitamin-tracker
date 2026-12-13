@@ -145,13 +145,6 @@
   text-underline-position: from-font;
 }
 
-.fm-connect-agent .fm-connect-agent-note {
-  margin: -8px 0 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--mike-text-2);
-}
-
 .fm-connect-agent .fm-connect-agent-actions {
   margin-top: auto;
   padding-top: 24px;

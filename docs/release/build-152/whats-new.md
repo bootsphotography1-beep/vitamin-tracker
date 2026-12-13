@@ -21,6 +21,8 @@ User-facing list for the App Store "What's new" and the in-app notes. Sentence c
 - Foods suggested by Blood Buddy can show up in your meals, name only, with Add and Dismiss.
 - A smoother first launch: the splash ring turns into Sprig on the intro.
 - Sign in with Apple recovers quietly after a hiccup and offers a guest option only if it still fails.
+- Search opens right from the bottom bar, ready to type.
+- A lighter setup: fewer helper lines on the first-launch screens.
 - Smoother sheets and motion throughout.
 
 ---

@@ -1,7 +1,7 @@
 /**
  * Haptic feedback kinds, mapped from 05-flow-motion.png (Haptics panel):
  * - light:     primary CTA, toggles
- * - medium:    open Log sheet (+), account created
+ * - medium:    open food search (+), account created
  * - selection: option cards, mood faces, pace chips, ruler steps
  * - success:   food logged, check-in saved, Mike "Add"
  * - warning:   recoverable problem the user should notice

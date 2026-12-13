@@ -253,8 +253,8 @@ type DockLayout = {
 
 export function BottomNav({ onNavigate, onAdd }: {
   onNavigate?: (view: View, animate: boolean) => void;
-  /** Opens the Log sheet from the floating "+". */
-  onAdd?: () => void;
+  /** Opens food search from the floating "+". */
+  onAdd?: (trigger: HTMLButtonElement) => void;
 }) {
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
@@ -471,12 +471,12 @@ export function BottomNav({ onNavigate, onAdd }: {
     selectTab(item.id, true);
   };
 
-  /** The floating "+" opens the Log sheet. It is outside the pill, so a
+  /** The floating "+" opens food search. It is outside the pill, so a
    *  scrub across the tabs can never reach it. */
-  const openLog = () => {
+  const openLog = (event: ReactMouseEvent<HTMLButtonElement>) => {
     haptic("medium");
-    if (onAdd) onAdd();
-    else dispatch({ type: "openQuickLog" });
+    if (onAdd) onAdd(event.currentTarget);
+    else dispatch({ type: "openDockSearch" });
   };
 
   /** The click a drag generates lands on the dock itself, because the

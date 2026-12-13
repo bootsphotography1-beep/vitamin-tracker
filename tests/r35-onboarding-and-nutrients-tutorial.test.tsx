@@ -214,7 +214,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         personalizeRef: { current: null },
         settled: true,
         fromYou: false,
-        profileSaved: false,
       }),
     );
     const text = mounted.host.textContent ?? "";
@@ -325,7 +324,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
           personalizeRef: { current: null },
           settled: false,
           fromYou: false,
-          profileSaved: false,
         }),
       );
       const ring = mounted.host.querySelector<HTMLButtonElement>('[data-testid="wnr-ring"]')!;
@@ -378,7 +376,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       onPersonalize: () => {},
       personalizeRef: { current: null },
       fromYou: false,
-      profileSaved: false,
     };
     const ringOf = () => mounted!.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
 
@@ -434,7 +431,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         personalizeRef: { current: null },
         settled: false,
         fromYou: false,
-        profileSaved: false,
       }),
     );
     const ring = mounted.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
@@ -463,7 +459,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         personalizeRef: { current: null },
         settled: false,
         fromYou: true,
-        profileSaved: false,
       }),
     );
     expect(mounted.host.querySelector('[data-testid="fm-welcome-close"]')).not.toBeNull();

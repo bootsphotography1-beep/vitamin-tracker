@@ -8,7 +8,7 @@ import { useMikeCustomizationOptional } from "../../state/MikeCustomizationConte
 import { formatShort, todayKey } from "../../lib/dates";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./FirstMealWelcome";
 import { FirstMealChangeMeal, FirstMealStale } from "./FirstMealConfirm";
-import { mealNoun, mealTitleLower } from "./firstMealFormat";
+import { mealTitleLower } from "./firstMealFormat";
 import { DeferredScreen, deferredScreen } from "../DeferredScreen";
 import { Toast } from "../Toast";
 import type { SigninScreenProps } from "../SigninScreen";
@@ -199,7 +199,6 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   const saved = api.result();
   const hasTargetsProfile = profileSaved || hasSavedProfileFields();
   const signupHeading = "Create your account";
-  const signupSubtitle = saved ? `Keep your ${mealNoun(saved.meal)} and your targets, and use Mike on any device.` : undefined;
   const stepDescription = screen === "nutrition"
     ? "Nutrition setup"
     : screen === "account"
@@ -739,7 +738,6 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
             initialMode={accountMode}
             onModeChange={setAccountMode}
             heading={accountMode === "signup" ? signupHeading : "Sign in"}
-            subtitle={accountMode === "signup" ? signupSubtitle : undefined}
             summary={saved ? <FirstMealKeepCard result={saved} /> : undefined}
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
@@ -790,7 +788,6 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
             personalizeRef={personalizeButton}
             settled={welcomeSettled}
             fromYou={fromApp}
-            profileSaved={profileSaved}
             handoff={welcomeHandoff}
             fromIntro={cameFromIntro}
           />

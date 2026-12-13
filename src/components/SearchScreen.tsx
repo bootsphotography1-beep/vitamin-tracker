@@ -94,7 +94,7 @@ function useKeyboardOpen(): boolean {
 }
 
 /** Add-food search over the offline catalogue and My foods. */
-export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
+export function SearchScreen({ draft, desktop = false, startInBarcode = false, inputRef }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean; inputRef?: React.Ref<HTMLInputElement> } = {}) {
   const { state, dispatch } = useAppState();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine" | "meals">("results");
@@ -177,7 +177,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
   const targetDate = state.quickLog.open ? state.quickLog.date : state.selectedDate;
 
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
-  const searchInput = useRef<HTMLInputElement>(null);
   const diaryMeals = useDiaryMeals();
   // The meal comes from the person's own meals: one hidden meanwhile falls back to their first visible meal.
   const destinationMeal = resolveLogMeal(diaryMeals.config, state.search.meal ?? state.quickLog.meal);
@@ -440,7 +439,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
           </span>
           <input
             id="food-search"
-            ref={searchInput}
+            ref={inputRef}
             className="search-input"
             type="search"
             placeholder="Search foods"

@@ -216,14 +216,14 @@ describe("the rendered dock", () => {
     unmount();
   });
 
-  it("opens the Log sheet on a deliberate tap on the floating plus", () => {
+  it("opens food search on a deliberate tap on the floating plus", () => {
     const { host, state, unmount } = renderDock();
     const add = host.querySelector(`[aria-label='${NAV_ADD_LABEL}']`) as HTMLElement;
     act(() => {
       add.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
-    expect(state().quickLog.open).toBe(true);
-    expect(state().search.open).toBe(false);
+    expect(state().quickLog.open).toBe(false);
+    expect(state().search.open).toBe(true);
     unmount();
   });
 
@@ -296,7 +296,7 @@ describe("the rendered dock", () => {
     act(() => {
       add.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
-    expect(state().quickLog.open).toBe(true);
+    expect(state().search.open).toBe(true);
     unmount();
   });
 });

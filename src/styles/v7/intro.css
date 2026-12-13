@@ -12,8 +12,7 @@
 .v7 .v7-intro-sub { margin-top: 12px; max-width: 340px; }
 .v7-intro-cards { margin-top: 26px; display: flex; flex-direction: column; gap: 12px; }
 .v7-intro-foot { flex: none; padding: 12px 20px max(28px, calc(env(safe-area-inset-bottom, 0px) - 6px)); max-width: 393px; width: 100%; margin-inline: auto; }
-.v7-intro-buddy { position: relative; margin-top: 18px; min-height: 130px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-.v7-intro-buddy .v7-bubble { margin-bottom: 20px; }
+.v7-intro-buddy { position: relative; margin-top: 18px; min-height: 130px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; }
 .v7-intro-buddy img { flex: none; width: 120px; height: 120px; }
 
 .v7-intro-cards[data-first] { margin-top: 58px; }

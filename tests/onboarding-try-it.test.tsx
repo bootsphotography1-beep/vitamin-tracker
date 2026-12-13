@@ -180,7 +180,6 @@ describe("Welcome screen removes the separate try-it path", () => {
         personalizeRef: { current: null },
         settled: true,
         fromYou: false,
-        profileSaved: false,
       }),
     );
 
@@ -206,7 +205,7 @@ describe("Welcome screen removes the separate try-it path", () => {
 });
 
 describe("Onboarding meal step pre-selects Breakfast", () => {
-  it("pre-selects Breakfast with setup-integrated copy and still lets the user switch meals", () => {
+  it("pre-selects Breakfast and still lets the user switch meals", () => {
     const onChoose = vi.fn();
     const { host } = mount(
       withProviders(createElement(FirstMealChooseMeal, { onBack: () => {}, onChoose, onExit: () => {} })),
@@ -219,7 +218,7 @@ describe("Onboarding meal step pre-selects Breakfast", () => {
     expect(breakfast.getAttribute("aria-checked")).toBe("true");
     expect(breakfast.classList.contains("fm-option-selected")).toBe(true);
     expect(lunch.getAttribute("aria-checked")).toBe("false");
-    expect(host.textContent).toContain("Start with breakfast as part of setup");
+    expect(host.textContent).not.toContain("Start with breakfast as part of setup");
     // The food scale tip moved into Ask Mike.
     expect(host.querySelector('[data-testid="fm-food-scale-tip"]')).toBeNull();
     expect(confirm.disabled).toBe(false);
@@ -298,8 +297,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
 
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
       expect(host.querySelector("h1")?.textContent).toBe("Create your account");
-      // The four questions always save a profile, so the account keeps the targets too.
-      expect(host.querySelector(".screen-sub")?.textContent).toBe("Keep your dinner and your targets, and use Mike on any device.");
+      expect(host.querySelector(".screen-sub")).toBeNull();
       expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("Dinner · 1 food saved");
 
       expect(host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')?.hidden).toBe(true);
@@ -383,9 +381,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
 
     expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("your targets");
-    expect(host.querySelector(".screen-sub")?.textContent).toBe(
-      "Keep your dinner and your targets, and use Mike on any device.",
-    );
+    expect(host.querySelector(".screen-sub")).toBeNull();
   });
 
   it("does not change SigninScreen signup subtitle behavior outside onboarding mode", () => {

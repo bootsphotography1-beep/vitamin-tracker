@@ -72,8 +72,8 @@ describe("DesktopAddFood", () => {
     expect(panel.querySelector('[data-testid="v7-log-food"]')).not.toBeNull();
     expect(panel.querySelector('[data-testid="ql-context-pill"]')!.getAttribute("aria-label")).toContain("Breakfast");
     expect([...panel.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(["Barcode", "Search", "Quick Add"]);
-    // The mobile bottom bar (search door + Log Foods) belongs to AddFoodSheet; desktop keeps its inline commit bar.
-    expect(panel.querySelector('[data-testid="ql-search-door"]')).toBeNull();
+    // Desktop Quick log still keeps its inline commit bar.
+    expect(panel.querySelector(".desktop-quicklog-actions")).not.toBeNull();
     // The old Variant A pieces are gone, and nothing is committable yet.
     expect(panel.querySelector('button[aria-label="Scan barcode"]')).toBeNull();
     expect(panel.querySelector('[aria-label="Filter list"]')).toBeNull();

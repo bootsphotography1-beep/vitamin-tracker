@@ -192,9 +192,10 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
       });
     }
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    // The account title is "Create your account" (Figma "Type + onboarding", slide 12); the meal moves into the subtitle.
+    // The account title is "Create your account" (Figma "Type + onboarding", slide 12). The helper subtitle is gone; the saved-meal card stays.
     expect(host.querySelector("h1")?.textContent).toBe("Create your account");
-    expect(host.textContent).toContain("Keep your lunch");
+    expect(host.textContent).not.toContain("Keep your lunch");
+    expect(host.textContent).toContain("Lunch · 1 food saved");
     click(host.querySelector('[data-testid="signin-skip-account"]'));
     await settle();
     const saved = loadState().state;

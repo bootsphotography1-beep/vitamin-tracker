@@ -29,9 +29,8 @@ async function openSearch(page: Page) {
   await page.waitForTimeout(800);
   const hide = page.getByRole("button", { name: "Hide Get started" });
   if (await hide.count()) await hide.click({ timeout: 5000 }).catch(() => undefined);
-  await page.getByRole("button", { name: "Add food", exact: true }).click();
-  await page.waitForTimeout(600);
-  await page.getByTestId("ql-search-door").click();
+  await page.getByTestId("ms-add-button").click();
+  await expect(page.getByRole("searchbox", { name: "Search foods" })).toBeFocused();
   await expect(page.getByTestId("search-filter-trigger")).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }

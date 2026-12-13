@@ -4,7 +4,7 @@ Please try these on a real iPhone. Say what felt slow, confusing or wrong.
 
 1. **Today.** Log a few foods. Check that protein, carbs and fat show in grams against your targets inside the summary card, and that the weight tile, Apple Health prompt and Sleep tile are gone from Today.
 2. **Daily targets.** Open More, then Daily targets. Try a preset, then type your own protein, carbs and fat split, then Reset and tap Undo.
-3. **Meals.** In More, open Meals. Add a meal, rename it, reorder it, then log food into it. Check Today, the log sheet and the food detail all show your meals.
+3. **Meals.** In More, open Meals. Add a meal, rename it, reorder it, then log food into it. Check Today, food search and the food detail all show your meals.
 4. **Logging.** Add a food, edit it, delete it. There should be no confirmation prompts, and an Undo toast after a delete. Check the toast sits above the dock.
 5. **Log food filter.** Use the one filter menu (All foods, My foods, Meals) and check each list.
 6. **Create a food.** Fill in the label fields, including the fat breakdown, sugar and cholesterol, and pick a serving size from the menu. Save it and log it. Try a label photo too: the amount and unit should stay together, and a very large calorie value should be refused.
@@ -15,3 +15,5 @@ Please try these on a real iPhone. Say what felt slow, confusing or wrong.
 11. **First launch.** On a fresh install, watch the splash ring turn into Sprig on the intro.
 12. **Sign in with Apple.** Try signing in. If it fails, check the retry is quiet and the guest option only appears after a failure.
 13. **Widgets (iOS 17 or later).** Long-press the Home Screen, add the Mike Today widget in small and in medium, in light and dark. Choose micronutrients, macros, or both. Check that micronutrient progress comes first, that protein, carbs and fat show grams against your targets with no score ring, and that no food names appear. Log a food and check the widget updates, then check it again after your day rolls over.
+14. **Search from the bottom bar.** On Today, tap the plus beside the dock. A search sheet should slide up with the cursor already in the field and the keyboard up, with no extra screen where you tap Search again. Type a food, tap a result, check the meal and serving, tap Log, then tap Undo on the toast. Open it again and dismiss it by swiping down, then by tapping Close. Try it from Trends and from a past day too.
+15. **Lighter setup.** On a fresh install, go through the intro, name, buddy, goals and first meal. Check there are no helper lines under the titles, that the first meal can still be reviewed, saved and kept, and that sign-in still shows the legal links and the Skip for now button.

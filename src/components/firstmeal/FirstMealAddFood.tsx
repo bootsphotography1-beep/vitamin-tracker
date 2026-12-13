@@ -399,7 +399,6 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         ) : null}
       </div>
 
-      {rows.length > 0 ? <p className="mike-note">Nothing is logged until you save the meal.</p> : null}
     </div>
 
 

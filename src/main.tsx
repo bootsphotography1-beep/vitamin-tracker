@@ -182,7 +182,6 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
               personalizeRef={personalizeRef}
               settled={false}
               fromYou={false}
-              profileSaved={false}
               handoff={handoffRef.current}
             />
           </div>

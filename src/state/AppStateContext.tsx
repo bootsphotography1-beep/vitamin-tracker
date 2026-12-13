@@ -280,6 +280,7 @@ export type Action =
   | { type: "openPortion"; target: PortionTarget }
   | { type: "closePortion" }
   | { type: "openSearch"; meal?: MealId; autoScan?: boolean }
+  | { type: "openDockSearch" }
   | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
@@ -715,6 +716,15 @@ export function reducer(state: AppState, action: Action): AppState {
   return next;
 }
 
+/** Freeze the destination when logging opens. A manual meal pick wins while
+ * the clock is still in the meal it was made in. */
+function logMealAtOpen(quickLog: AppState["quickLog"], requestedMeal?: MealId) {
+  const clockSlot = defaultLogMeal();
+  const keepPick = quickLog.mealExplicit && quickLog.pickedDuring === clockSlot;
+  const meal = resolveLogMeal(getMealConfig(), keepPick ? quickLog.meal : (requestedMeal ?? clockSlot));
+  return { meal, keepPick };
+}
+
 function reduceCore(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "navigate": {
@@ -760,6 +770,11 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "closePortion":
       return { ...state, portion: null };
+    case "openDockSearch": {
+      const { meal } = logMealAtOpen(state.quickLog);
+      const closed = state.quickLog.open ? reduceCore(state, { type: "closeQuickLog" }) : state;
+      return reduceCore({ ...closed, customOpen: false }, { type: "openSearch", meal });
+    }
     case "openSearch":
       return {
         ...state,
@@ -1140,18 +1155,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "closeMealIdea":
       return { ...state, view: "dailyPlan", mealIdeaKey: null };
     case "openQuickLog": {
-      // The destination is FROZEN at open time. It follows Mike (owner,
-      // 2026-12-09: "the plus should follow Mike"): the clock picks the meal by
-      // the same rule Mike logs by, so + at 9:37 pm opens Snacks, not
-      // Breakfast. A hand pick wins while the clock still points at the meal
-      // it was made in. A minute tick, a foreground refresh or a schedule
-      // change never moves it while the sheet is open.
-      // The clock's meal is the person's own: a hidden default falls back to their first visible meal.
-      const clockSlot = defaultLogMeal();
-      const keepPick = state.quickLog.mealExplicit && state.quickLog.pickedDuring === clockSlot;
-      const meal = resolveLogMeal(getMealConfig(), keepPick ? state.quickLog.meal : (action.meal ?? clockSlot));
-      // The sheet opens OVER the current tab (no view change), so + from Trends
-      // keeps Trends behind it. A saved log still returns to Today on commit.
+      const { meal, keepPick } = logMealAtOpen(state.quickLog, action.meal);
       return {
         ...state,
         portion: null,

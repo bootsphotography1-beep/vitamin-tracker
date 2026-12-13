@@ -39,7 +39,6 @@ import {
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
 import { useAppState } from "../../state/AppStateContext";
-import { mealIdeasEnabled } from "../../lib/mikeFeatures";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
@@ -1312,7 +1311,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How tall are you?</h1>
-                <p className="ns-body">Choose Imperial or Metric — switch anytime.</p>
               </div>
             </div>
 
@@ -1565,7 +1563,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
-                <p className="ns-body">Mike adjusts your daily energy to match.</p>
               </div>
             </div>
 
@@ -1599,11 +1596,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               </div>
             </div>
 
-            {goal === "maintain" ? (
-              <p className="ns-note" data-testid="ns-goal-maintain-note">
-                Mike keeps your daily energy where it is.
-              </p>
-            ) : goal === "track-only" ? (
+            {goal === "maintain" ? null : goal === "track-only" ? (
               <div className="ns-track-only-note" data-testid="ns-goal-track-only-note">
                 <p>
                   Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
@@ -1876,7 +1869,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
-                <p className="ns-body">{mealIdeasEnabled() ? "Tailor food suggestions to what you eat." : "You can hide these foods in search."}</p>
               </div>
             </div>
 

@@ -1,19 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type TouchEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { RouteFooterContext } from "./AppShell";
 import { SearchScreen } from "./SearchScreen";
 import { PortionScreen } from "./PortionScreen";
 import { DeferredScreen } from "./DeferredScreen";
-import { QuickLogActions } from "./StickyActions";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/v7/v7.css";
+/* Kept in this position: log-food.css sets the sheet body padding the search and portion screens rely on, and its place in the cascade must not move. */
 import "../styles/v7/log-food.css";
 import "../styles/v7/search-v7.css";
-/* Static on purpose. Both screens are already in the boot graph (App.tsx →
- * DesktopAddFood imports them), so a dynamic import here only added a
- * React.lazy wrapper: the Log sheet's first cold open rose with an empty Suspense
- * fallback and swapped the real screen in 12–14 ms later (round 9 trace). */
-import { QuickLogScreen } from "./QuickLogScreen";
 import { CustomFoodScreen } from "./CustomFoodScreen";
 
 /** Rise animations that mean "the sheet is still entering" (the later rule wins; both are listed so neither is cut). */
@@ -35,12 +30,10 @@ function currentSheetPose(el: HTMLElement): { y: number; opacity: number } {
   }
 }
 
-type SheetSubRoute = "search" | "quick-log" | "repeat-meal" | "portion" | "custom";
+type SheetSubRoute = "search" | "portion" | "custom";
 
 const SUBROUTE_DEPTH: Record<SheetSubRoute, number> = {
   search: 0,
-  "quick-log": 0,
-  "repeat-meal": 1,
   portion: 1,
   custom: 1,
 };
@@ -62,13 +55,14 @@ function focusablesIn(scope: HTMLElement): HTMLElement[] {
 
 export interface AddFoodSheetProps {
   open: boolean;
+  searchInputRef?: Ref<HTMLInputElement>;
   /** Called right as the sheet starts closing so the bottom dock springs back up. */
   onClosing?: () => void;
 }
 
 /**
  * Full-screen iOS-style slide-up modal sheet for Add food (`+`), Search,
- * Barcode scan, Snap meal photo, Quick Log, Custom food, and new-entry Portion.
+ * Barcode scan, Custom food, and new-entry Portion.
  *
  * - Rises smoothly from the bottom over the dock with a subtle spring overshoot.
  * - A modal dialog (`role="dialog"`, `aria-modal`): focus moves into it on open,
@@ -81,7 +75,7 @@ export interface AddFoodSheetProps {
  * - Steps inside the sheet (Search → Portion, Search → Custom food) push
  *   right-to-left and pop left-to-right cleanly.
  */
-export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
+export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetProps) {
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
   const [rendered, setRendered] = useState(open);
@@ -108,11 +102,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     ? "search"
     : state.portion && !state.portion.entryId
       ? "portion"
-      : state.customOpen
-        ? "custom"
-        : state.quickLog.reviewingMeal
-          ? "repeat-meal"
-          : "quick-log";
+      : "custom";
 
   /* Open → mount the shell and its entering class in the very commit that carries
    * `open` (adjusting state while rendering is committed together, before paint).
@@ -125,8 +115,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
   }
 
-  const prevSubRoute = useRef<SheetSubRoute>(subRoute);
-  const lastContentRef = useRef<ReactNode>(null);
+  const prevSubRoute = useRef<SheetSubRoute | null>(null);
+  const lastContentRef = useRef<{ node: ReactNode; route: SheetSubRoute } | null>(null);
 
   // Pull-down gesture state (zero React state updates during drag)
   const pull = useRef<{
@@ -159,6 +149,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       const active = document.activeElement;
       if (opener?.isConnected && (!active || active === document.body || sheetRef.current?.contains(active))) {
         opener.focus({ preventScroll: true });
+      } else if (active instanceof HTMLElement && sheetRef.current?.contains(active)) {
+        active.blur();
       }
       // A new log starts the log-to-ring motion on Today: the sheet must not stay
       // on screen over the entering food card, so it goes at once. A manual close
@@ -226,8 +218,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     setPhase("open");
   }, [phase, reduced]);
 
-  // Focus moves into the dialog when it opens and when its content changes, unless
-  // something inside it already has focus (a dialog opened from inside keeps its own).
+  // The dock focuses the field directly in its tap handler. For other entries
+  // and on content changes, move focus inside if it has no active control.
   useEffect(() => {
     if (!open || !rendered) return;
     const el = sheetRef.current;
@@ -240,8 +232,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   // Directional horizontal push/pop between screens INSIDE the sheet
   useLayoutEffect(() => {
     const from = prevSubRoute.current;
-    prevSubRoute.current = subRoute;
-    if (!open || reduced || from === subRoute) return;
+    prevSubRoute.current = open ? subRoute : null;
+    if (!open || reduced || !from || from === subRoute) return;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
     const el = bodyRef.current;
@@ -272,13 +264,11 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       dispatch({ type: "closePortion" });
     } else if (state.customOpen) {
       dispatch({ type: "closeCustom" });
-    } else if (state.quickLog.open) {
-      dispatch({ type: "closeQuickLog" });
     }
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (!open || reduced || event.touches.length !== 1) return;
+    if (!open || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const target = event.target as Element | null;
     // The sheet is itself role="dialog", so only a dialog nested inside it stops the pull.
@@ -327,7 +317,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     p.lastY = t.clientY;
     p.lastTime = now;
     p.dy = Math.max(0, dy);
-    if (sheetRef.current) {
+    if (!reduced && sheetRef.current) {
       sheetRef.current.style.transform = `translate3d(0, ${p.dy.toFixed(1)}px, 0)`;
     }
   };
@@ -342,7 +332,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     if (shouldClose) {
       el.style.removeProperty("transform");
       dismissSheet();
-    } else {
+    } else if (!reduced) {
       const anim = el.animate?.(
         [
           { transform: `translate3d(0, ${p.dy}px, 0)` },
@@ -409,22 +399,20 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
 
   const activeContent = open ? (
     state.search.open ? (
-      <SearchScreen />
+      <SearchScreen inputRef={searchInputRef} />
     ) : state.portion && !state.portion.entryId ? (
       <PortionScreen />
     ) : state.customOpen ? (
       <CustomFoodScreen />
-    ) : state.quickLog.open ? (
-      <QuickLogScreen />
     ) : null
   ) : null;
 
   if (open && activeContent) {
-    lastContentRef.current = activeContent;
+    lastContentRef.current = { node: activeContent, route: subRoute };
   }
 
   const isExiting = !open || phase === "exiting" || phase === "resuming";
-  const showQuickLogSticky = open && state.quickLog.open && !state.quickLog.reviewingMeal && !state.search.open && !state.portion && !state.customOpen;
+  const visibleRoute = open ? subRoute : lastContentRef.current?.route;
 
   return (
     <RouteFooterContext.Provider value={footerEl}>
@@ -434,9 +422,9 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       />
       <div
         ref={sheetRef}
-        className={`mike-add-sheet${subRoute === "quick-log" || subRoute === "repeat-meal" || subRoute === "portion" || subRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
+        className={`mike-add-sheet${visibleRoute === "portion" || visibleRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
-        data-sheet-route={subRoute}
+        data-sheet-route={visibleRoute}
         role="dialog"
         aria-modal="true"
         aria-label="Add food"
@@ -456,7 +444,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           <div ref={bodyRef} className="mike-add-sheet-body">
             <DeferredScreen>
               <div className="tab-panel" data-enter={false}>
-                {open ? activeContent : lastContentRef.current}
+                {open ? activeContent : lastContentRef.current?.node}
               </div>
             </DeferredScreen>
           </div>
@@ -465,9 +453,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           ref={setFooterEl}
           className="mike-add-sheet-footer"
           data-testid="mike-add-sheet-footer"
-        >
-          {showQuickLogSticky ? <QuickLogActions v7 /> : null}
-        </div>
+        />
       </div>
     </RouteFooterContext.Provider>
   );

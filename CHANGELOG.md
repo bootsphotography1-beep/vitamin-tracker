@@ -27,6 +27,8 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 - Foods suggested by Blood Buddy can appear in your meals (name only).
 - First launch: the splash ring turns into Sprig on the intro.
 - Sign in with Apple recovers quietly after a hiccup.
+- Search opens right from the bottom bar, ready to type.
+- A lighter setup: fewer helper lines on the first-launch screens.
 - Smoother sheets and an Undo toast.
 
 ### Included in this build (from `da5e17fa` to the release tip)

@@ -125,7 +125,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       {rows.length === 0 ? (
         <div className="fm-card fm-card-soft">
           <p className="strong">No foods yet</p>
-          <p className="card-body">Find a food and confirm its portion.</p>
           <button type="button" className="mike-button mike-button-full" onClick={() => onEdit()}>
             Add a food
           </button>
@@ -182,7 +181,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       {api.stale ? (
         <div className="fm-card fm-card-soft" data-testid="fm-stale-hint">
           <p className="strong">This meal was started on an earlier day.</p>
-          <p className="card-body">Keep the original date or move it to today — your choice, never automatic.</p>
           <button type="button" className="mike-button mike-button-full" onClick={onStale}>
             Choose a date
           </button>
@@ -195,7 +193,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
           {duplicateCopy.map((copy) => (
             <p className="card-body" key={copy}>{copy}</p>
           ))}
-          <p className="mike-note">A repeat is often deliberate — you decide.</p>
           <div className="fm-actions">
             <button
               type="button"

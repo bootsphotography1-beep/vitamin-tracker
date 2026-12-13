@@ -487,11 +487,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               >
                 Skip for now
               </button>
-              <p className="signin-skip-note">
-                {onboarding
-                  ? "Signing up is optional."
-                  : "Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings."}
-              </p>
+              {!onboarding ? (
+                <p className="signin-skip-note">Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings.</p>
+              ) : null}
             </div>
           ) : null}
         </>

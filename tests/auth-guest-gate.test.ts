@@ -201,7 +201,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
 
     const onSkip = vi.fn();
     render(withProviders(createElement(SigninScreen, { onboarding: true, onContinueAsGuest: onSkip })));
-    expect(mounted!.host.textContent).toContain("Signing up is optional.");
+    expect(mounted!.host.textContent).not.toContain("Signing up is optional.");
     click(mounted!.host, '[data-testid="signin-skip-account"]');
     expect(mounted!.host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
     expect(onSkip).toHaveBeenCalledTimes(1);

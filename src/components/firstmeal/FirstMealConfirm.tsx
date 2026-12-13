@@ -22,7 +22,6 @@ export function FirstMealChangeMeal({ api, onBack }: FirstMealConfirmProps) {
         </button>
       </div>
       <h1 className="fm-title">Change this meal</h1>
-      <p className="fm-body">This moves all of the foods you chose to a different meal.</p>
       <div role="radiogroup" aria-label="Choose a meal">
         {MEALS.map((m) => {
           const selected = current === m.id;
@@ -69,9 +68,6 @@ export function FirstMealStale({ api, onBack }: FirstMealConfirmProps) {
         </button>
       </div>
       <h1 className="fm-title">Choose a date for this {draft ? mealTitle(draft.meal).toLowerCase() : "meal"}</h1>
-      <p className="fm-body">
-        Your food is from {draft ? formatShort(draft.date) : "an earlier day"}. Keep that day, or move it to today.
-      </p>
 
       <button
         type="button"
@@ -86,7 +82,6 @@ export function FirstMealStale({ api, onBack }: FirstMealConfirmProps) {
           <span className="fm-option-title">Keep original date</span>
           <span className="fm-option-sub">{draft ? formatShort(draft.date) : ""}</span>
         </span>
-        <span className="fm-option-state">Keep</span>
       </button>
 
       <button
@@ -102,10 +97,8 @@ export function FirstMealStale({ api, onBack }: FirstMealConfirmProps) {
           <span className="fm-option-title">Move to today</span>
           <span className="fm-option-sub">{todayLabel}</span>
         </span>
-        <span className="fm-option-state">Move</span>
       </button>
 
-      <p className="mike-note">Edit or save the meal after choosing its date.</p>
     </div>
   );
 }

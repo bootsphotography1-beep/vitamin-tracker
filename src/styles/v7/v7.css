@@ -38,8 +38,6 @@
   --v7-radio: #dadada;
   --v7-scrim: rgba(0, 0, 0, 0.1);
   --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.2);
-  --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.12);
-  --v7-bar-bg: rgba(255, 255, 255, 0.96);
 
   font-family: var(--v7-sans);
   color: var(--v7-ink);
@@ -72,8 +70,6 @@
     --v7-radio: #3a3a3a;
     --v7-scrim: rgba(0, 0, 0, 0.45);
     --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.6);
-    --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.5);
-    --v7-bar-bg: rgba(13, 13, 13, 0.96);
   }
 }
 :root[data-theme="dark"] .v7 {
@@ -101,8 +97,6 @@
   --v7-radio: #3a3a3a;
   --v7-scrim: rgba(0, 0, 0, 0.45);
   --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.6);
-  --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.5);
-  --v7-bar-bg: rgba(13, 13, 13, 0.96);
 }
 
 :where(.v7) *, :where(.v7) *::before, :where(.v7) *::after { box-sizing: border-box; }
@@ -236,12 +230,6 @@
 .v7-choice-compact .v7-choice-title { font-family: var(--v7-sans); font-size: 16px; font-weight: 500; letter-spacing: 0; }
 .v7-choice-compact[aria-checked="true"] { padding: 10.5px 14.5px 10.5px 16.5px; }
 
-.v7-hint { margin: 0; padding-inline: 2px; font-size: 12px; font-weight: 500; color: var(--v7-ink-4); }
-.v7-bubble {
-  display: inline-block; padding: 10px 14px; border-radius: 18px; background: var(--v7-pill);
-  font-size: 12px; font-weight: 500; color: var(--v7-ink-2); line-height: 1.25;
-}
-
 /* ---------- pills ---------- */
 .v7-pill {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
@@ -320,15 +308,6 @@
 }
 .v7-agent-row .v7-agent-state { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--v7-ink-3); }
 .v7-agent-dot { width: 7px; height: 7px; border-radius: 4px; background: var(--v7-green); }
-
-/* ---------- bottom bar ---------- */
-.v7-bar { display: flex; gap: 8px; align-items: center; width: 100%; }
-.v7-search-field {
-  flex: 1 1 222px; min-width: 0; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
-  border-radius: 28px; background: var(--v7-bar-bg); border: 1px solid var(--v7-rule); box-shadow: var(--v7-shadow-bar);
-  color: var(--v7-ink-3); font-size: 15px; font-weight: 500; cursor: pointer; text-align: left;
-}
-.v7-bar .v7-primary { flex: 0 0 123px; width: 123px; font-size: 15px; }
 
 /* ---------- amount card ---------- */
 .v7-card {
