@@ -30,6 +30,10 @@
 		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
+		AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000160000000000000016 /* MikeTodayWidget.swift */; };
+		AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
+		AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
+		AA0000200000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000210000000000000021 /* Assets.xcassets */; };
 		B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */; };
 		B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -85,6 +89,9 @@
 		AA0000060000000000000006 /* MikeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MikeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		AA0000140000000000000014 /* MikeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWidgets.entitlements; sourceTree = "<group>"; };
+		AA0000160000000000000016 /* MikeTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeTodayWidget.swift; sourceTree = "<group>"; };
+		AA0000180000000000000018 /* TodayWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetSnapshot.swift; sourceTree = "<group>"; };
+		AA0000210000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -160,6 +167,9 @@
 			children = (
 				AA0000030000000000000003 /* MikeWidgets.swift */,
 				AA0000040000000000000004 /* MikeWidgetsBundle.swift */,
+				AA0000160000000000000016 /* MikeTodayWidget.swift */,
+				AA0000180000000000000018 /* TodayWidgetSnapshot.swift */,
+				AA0000210000000000000021 /* Assets.xcassets */,
 				AA0000050000000000000005 /* Info.plist */,
 				B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */,
 				AA0000140000000000000014 /* MikeWidgets.entitlements */,
@@ -285,6 +295,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */,
+				AA0000200000000000000020 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -307,6 +318,7 @@
 				E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */,
 				F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */,
 				575700050000000000000005 /* MikeSuperwallPlugin.swift in Sources */,
+				AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -316,6 +328,8 @@
 			files = (
 				AA0000010000000000000001 /* MikeWidgets.swift in Sources */,
 				AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */,
+				AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */,
+				AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

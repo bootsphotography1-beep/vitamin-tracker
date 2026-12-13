@@ -15,6 +15,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clearMealReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendTestMealNotification", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncTodayWidgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
@@ -319,6 +320,29 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             WidgetCenter.shared.reloadAllTimelines()
             if privacyMode == "private" {
                 await Self.clearVisibleProgress()
+            }
+            call.resolve()
+        }
+    }
+
+    @objc public func syncTodayWidgetSnapshot(_ call: CAPPluginCall) {
+        enqueue {
+            guard #available(iOS 17.0, *),
+                  let input = call.getObject("snapshot"),
+                  let json = try? JSONSerialization.data(withJSONObject: input),
+                  let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: json),
+                  (0...5).contains(snapshot.cutoffHour),
+                  let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup) else {
+                call.resolve()
+                return
+            }
+
+            // Only the decoded snapshot fields cross into the App Group.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            if let data = try? encoder.encode(snapshot), data != shared.data(forKey: TodayWidgetSnapshot.defaultsKey) {
+                shared.set(data, forKey: TodayWidgetSnapshot.defaultsKey)
+                WidgetCenter.shared.reloadAllTimelines()
             }
             call.resolve()
         }

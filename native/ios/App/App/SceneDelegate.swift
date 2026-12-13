@@ -722,6 +722,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 private enum MikeDeepLink {
     case log(meal: String?)
     case gaps(note: String?)
+    case today
 }
 
 private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtocol {
@@ -811,7 +812,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
-    /// Accepted links: `mike://log`, `mike://log?meal=<slot>`, `mike://gaps` and
+    /// Accepted links: `mike://today`, `mike://log`, `mike://log?meal=<slot>`, `mike://gaps` and
     /// `mike://gaps?note=<opaque id>` (a nutrient nudge; the id never names a nutrient).
     private func handleURL(_ url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -819,6 +820,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
               components.path.isEmpty, components.user == nil, components.port == nil else { return }
         let query = components.queryItems ?? []
         switch components.host {
+        case "today":
+            if query.isEmpty {
+                queueOrDispatch(.today)
+            }
         case "log":
             if query.isEmpty {
                 queueOrDispatch(.log(meal: nil))
@@ -884,6 +889,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func dispatchDeepLink(_ link: MikeDeepLink, webView: WKWebView) {
         switch link {
+        case .today:
+            webView.callAsyncJavaScript(
+                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { route: 'today' } }));",
+                arguments: [:], in: nil, in: .page, completionHandler: nil
+            )
         case .log(let meal):
             webView.callAsyncJavaScript(
                 "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { meal } }));",

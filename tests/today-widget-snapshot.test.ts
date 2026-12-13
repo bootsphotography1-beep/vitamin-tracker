@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildMacroColumns,
+  buildMicronutrientScore,
+  hasPersonalMacroTargets,
+  selectDiaryTargets,
+} from "../src/components/diaryNutrientPreviewModel";
+import type { Food } from "../src/data/foodTypes";
+import { syncTodayWidgetSnapshot } from "../src/lib/nativeNotifications";
+import { computeTotals } from "../src/lib/nutrition";
+import type { DiaryEntry } from "../src/lib/storage";
+import { buildTodayWidgetSnapshot } from "../src/lib/todayWidgetSnapshot";
+
+const date = "2026-12-12";
+const updatedAt = Date.parse("2026-12-12T17:00:00Z");
+const food: Food = {
+  id: "fixture-food",
+  name: "Fixture food name",
+  source: "label",
+  servings: [{ label: "Test serving", grams: 100 }],
+  per100g: { energy: 450, protein: 62, carbohydrates: 156, totalFat: 42, vitaminD: 8, magnesium: 210, calcium: 325, potassium: 2600, folate: 260, vitaminC: 90 },
+};
+const entry: DiaryEntry = {
+  id: "fixture-entry",
+  name: food.name,
+  foodId: food.id,
+  grams: 100,
+  date,
+  meal: "54b21dd0-cddb-456d-81d2-82b24c630591",
+  addedAt: updatedAt,
+};
+const getFood = () => food;
+const personalTargets = { energy: 2000, protein: 50, carbohydrates: 200, totalFat: 60 };
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Today widget snapshot", () => {
+  it("writes Today's exact micro score and macro amounts, with the lowest measured nutrients first", async () => {
+    const snapshot = buildTodayWidgetSnapshot(
+      [entry, { ...entry, id: "yesterday", date: "2026-12-11" }],
+      getFood, {}, personalTargets, date, 3, updatedAt,
+    );
+    const { totals } = computeTotals([entry], getFood);
+    const micros = buildMicronutrientScore(totals, {}, true);
+    const macros = buildMacroColumns(
+      totals, selectDiaryTargets({}, personalTargets), true, false, hasPersonalMacroTargets({}, personalTargets),
+    );
+
+    expect(snapshot).toMatchObject({
+      date, cutoffHour: 3, updatedAt,
+      micro: { score: micros.score, covered: micros.covered, total: micros.total },
+    });
+    expect(snapshot.macros.map(({ id, grams, targetGrams, fill }) => ({ id, grams, targetGrams, fill }))).toEqual(
+      macros.map(({ id, grams, targetGrams, fill }) => ({ id, grams, targetGrams, fill })),
+    );
+    expect(snapshot.macros.map(({ label, value, grams, targetGrams }) => [label, value, grams, targetGrams])).toEqual([
+      ["Protein", "62 / 50 g", 62, 50], ["Carbs", "156 / 200 g", 156, 200], ["Fat", "42 / 60 g", 42, 60],
+    ]);
+    expect(snapshot.macros[0].fill).toBe(1);
+    expect(snapshot.lowest.map(({ label }) => label)).toEqual(micros.lowLabels.slice(0, 4));
+    expect(snapshot.lowest).toHaveLength(4);
+    expect(snapshot.lowest.map(({ fill }) => fill)).toEqual(snapshot.lowest.map(({ fill }) => fill).sort((a, b) => a - b));
+    expect(snapshot.lowest.every(({ value }) => /^<?\d+%$/.test(value))).toBe(true);
+
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios", Plugins: { MikeNotifications: { syncTodayWidgetSnapshot: write } } });
+    await syncTodayWidgetSnapshot(snapshot);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ snapshot });
+    const json = JSON.stringify(write.mock.calls[0][0]);
+    for (const privateValue of [food.name, entry.foodId, entry.id, entry.meal, "calories", "energy", '"macro":']) {
+      expect(json).not.toContain(privateValue);
+    }
+  });
+
+  it("shows only grams without personalized targets, including track-only mode", () => {
+    const defaultProfile = buildTodayWidgetSnapshot([entry], getFood, {}, null, date, 0, updatedAt);
+    const trackOnly = buildTodayWidgetSnapshot([entry], getFood, { goal: "track-only" }, personalTargets, date, 0, updatedAt);
+    for (const snapshot of [defaultProfile, trackOnly]) {
+      expect(snapshot.macros[0]).toMatchObject({ grams: 62, targetGrams: null, value: "62 g" });
+    }
+  });
+
+  it("keeps empty days neutral even with personalized targets", () => {
+    const snapshot = buildTodayWidgetSnapshot([], getFood, {}, personalTargets, date, 0, updatedAt);
+    expect(snapshot.micro.score).toBeNull();
+    expect(snapshot.lowest).toEqual([]);
+    expect(snapshot.macros).toEqual([]);
+  });
+});
