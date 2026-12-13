@@ -240,3 +240,24 @@ describe("Meals manager", () => {
     expect(JSON.stringify(renamed)).not.toContain("Midday");
   });
 });
+
+describe("Meals manager: reorder with an extra meal (phase G sim report)", () => {
+  it("Move up on a fifth (extra) meal puts it before Snacks and keeps it there", async () => {
+    await mount(withExtras(1));
+    const extraId = visibleMeals(getMealConfig())[4].id;
+    expect(rowNames()).toEqual(["Breakfast", "Lunch", "Dinner", "Snacks", "Meal 5"]);
+    await click(q(`[data-testid="meals-row-${extraId}"] button[aria-label="Move up"]`));
+    expect(rowNames()).toEqual(["Breakfast", "Lunch", "Dinner", "Meal 5", "Snacks"]);
+    expect(visibleMeals(getMealConfig()).map((m) => mealName(getMealConfig(), m.id))).toEqual(["Breakfast", "Lunch", "Dinner", "Meal 5", "Snacks"]);
+  });
+
+  it("Move up and Move down are keyboard and screen-reader controls: a pointer tap on the grip never lands on them", async () => {
+    // Touch users drag the grip. The buttons are pointer-events: none until focused, so a coordinate tap
+    // cannot hit them; assistive technology activates them directly. A sim tap on them is a no-op by design.
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/styles/meals-manager.css", "utf8");
+    const rule = css.slice(css.indexOf(".meals-move {"), css.indexOf("}", css.indexOf(".meals-move {")));
+    expect(rule).toContain("pointer-events: none");
+    expect(rule).toContain("opacity: 0");
+  });
+});

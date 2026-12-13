@@ -304,6 +304,39 @@ describe("reset with Undo", () => {
   });
 });
 
+describe("phase G regressions: what the sim pass reported", () => {
+  it("a saved custom split is still there after leaving the screen and reopening it", () => {
+    screen();
+    openCustom();
+    click(q("dt-unit-pct"));
+    type("dt-input-protein", "30");
+    type("dt-input-carbohydrates", "40");
+    type("dt-input-totalFat", "30");
+    click(q("dt-save"));
+    expect(storedSplit()).toEqual({ protein: 0.3, carbohydrates: 0.4, totalFat: 0.3 });
+    act(() => mounted!.root.unmount());
+    mounted!.host.remove();
+    mounted = undefined;
+    screen();
+    expect(q("dt-open-presets")?.textContent).toContain("Custom");
+    expect(gramsText()).toEqual(["Protein150 g30%", "Carbs200 g40%", "Fat67 g30%"]);
+  });
+
+  it("Reset then Undo restores a preset split (Higher protein), not the default", () => {
+    vi.useFakeTimers();
+    screen();
+    click(q("dt-open-presets"));
+    click(q("dt-preset-higher-protein"));
+    const higher = storedSplit();
+    expect(higher).toBeTruthy();
+    click(Array.from(document.querySelectorAll("button.mike-row-action")).find((b) => b.textContent === "Daily targets"));
+    click(q("dt-reset"));
+    expect(storedSplit()).toBeUndefined();
+    click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Undo"));
+    expect(storedSplit()).toEqual(higher);
+  });
+});
+
 describe("Today follows the one stored split", () => {
   it("changing the split on the screen changes the targets Today shows", () => {
     mount(createElement("div", null, createElement(DiaryScreen), createElement(DailyTargetsScreen, { onClose: () => undefined, onOpenGoals: () => undefined })));

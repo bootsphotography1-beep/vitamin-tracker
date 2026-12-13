@@ -60,6 +60,8 @@ Only code that became unreferenced during this release, or was left behind by pi
 
 - Search result P, C and F letters use the v9.1 macro colours.
 - The meal check-in widget says "x of n meals logged today" with the real meal count instead of a fixed 3.
+- Create account (onboarding) has one small line under the sign-up buttons: "By continuing you agree to the Terms and Privacy policy". Privacy links to the existing policy; Terms links to Apple's standard EULA (`TERMS_URL` in `src/lib/legalLinks.ts`) until Mike has its own page.
+- Phase G sim pass: the widget placeholder, a custom split that "did not save", Undo after Reset and Meals Move up were checked on a fresh simulator and are not app bugs (see the phase G report); regression tests added for each.
 
 ### Database and server (held, not applied)
 
