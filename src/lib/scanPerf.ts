@@ -2,8 +2,8 @@
 //
 // Inert in production: `import.meta.env.DEV` is replaced with `false` at build
 // time, so every call returns on its first line. Marks are named stages and a
-// millisecond clock only — never a barcode, a food, a nutrient or any health or
-// GLP-1 value — and they are kept in memory (and in the browser's Performance
+// millisecond clock only — never a barcode, a food, a nutrient or any health
+// value — and they are kept in memory (and in the browser's Performance
 // timeline). Nothing here touches the network, PostHog, Superwall or any other
 // analytics path.
 //

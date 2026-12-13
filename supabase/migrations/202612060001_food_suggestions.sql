@@ -1,12 +1,16 @@
 -- Blood Buddy shadow-food suggestions for Mike.
 --
+-- HELD FOR APPROVAL (release 152): NOT applied anywhere. This version number is older than the newest migrations on
+-- main (202612110003), so a remote apply needs `supabase db push --include-all` (or a rename to a later version).
+-- The RLS policies wrap auth.uid() in (select ...) like the 202612110002 initplan pass.
+--
 -- Blood Buddy (a separate iOS app) pushes suggested foods into this table. The Mike user sees each suggestion
 -- as a "shadow food" they can add to a diary day. Blood Buddy writes NAMES ONLY: no serving size, grams, portion,
 -- quantity, nutrient amount or blood-type / health data may be stored here, and none of those columns exist.
 --
 -- Blood Buddy upserts through PostgREST with on_conflict=owner_id,source,for_date,food_name,meal. That needs a real
 -- unique constraint, and meal is nullable, so the constraint is NULLS NOT DISTINCT (PostgreSQL >= 15;
--- supabase/config.toml pins major_version = 15). An expression index would not satisfy on_conflict.
+-- supabase/config.toml pins major_version = 17). An expression index would not satisfy on_conflict.
 --
 -- Conventions follow 202612040008_account_documents.sql (owner-only RLS, immutable owner_id) and
 -- 202611150003_rls.sql. Additive and re-runnable: every statement is `if not exists`, `or replace` or
@@ -39,19 +43,19 @@ alter table public.food_suggestions enable row level security;
 
 drop policy if exists food_suggestions_select_own on public.food_suggestions;
 create policy food_suggestions_select_own on public.food_suggestions
-  for select to authenticated using (auth.uid() = owner_id);
+  for select to authenticated using ((select auth.uid()) = owner_id);
 
 drop policy if exists food_suggestions_insert_own on public.food_suggestions;
 create policy food_suggestions_insert_own on public.food_suggestions
-  for insert to authenticated with check (auth.uid() = owner_id);
+  for insert to authenticated with check ((select auth.uid()) = owner_id);
 
 drop policy if exists food_suggestions_update_own on public.food_suggestions;
 create policy food_suggestions_update_own on public.food_suggestions
-  for update to authenticated using (auth.uid() = owner_id) with check (auth.uid() = owner_id);
+  for update to authenticated using ((select auth.uid()) = owner_id) with check ((select auth.uid()) = owner_id);
 
 drop policy if exists food_suggestions_delete_own on public.food_suggestions;
 create policy food_suggestions_delete_own on public.food_suggestions
-  for delete to authenticated using (auth.uid() = owner_id);
+  for delete to authenticated using ((select auth.uid()) = owner_id);
 
 -- ---------------------------------------------------------------- immutability + updated_at (like 004 and account_documents)
 -- owner_id can never change after insert. updated_at is stamped on every update with clock_timestamp(), not now():
