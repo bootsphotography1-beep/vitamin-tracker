@@ -160,7 +160,13 @@ import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 import { SyncStalledNotice } from "../components/SyncStalledNotice";
 import { BottomStackHost } from "../components/BottomStack";
-import { SHADOW_FOOD_REALTIME_TABLES, attachShadowFoods, createSuggestionPullGate, detachShadowFoods } from "../lib/shadowFoods";
+import {
+  SHADOW_FOOD_REALTIME_TABLES,
+  attachShadowFoods,
+  createSuggestionPullGate,
+  detachShadowFoods,
+  readBloodBuddySuggestionsEnabled,
+} from "../lib/shadowFoods";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -421,7 +427,8 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       onRunSettled: (reason) => {
         if (reason !== "interval" && reason !== "enqueue") shadowPulls.request(reason);
       },
-      extraRealtimeTables: SHADOW_FOOD_REALTIME_TABLES,
+      // Flag off (build 152): the suggestions table is not subscribed to either.
+      ...(readBloodBuddySuggestionsEnabled() ? { extraRealtimeTables: SHADOW_FOOD_REALTIME_TABLES } : {}),
       ...(p.documentsWatchMs !== undefined ? { documentsWatchMs: p.documentsWatchMs } : {}),
       baseUrl: config.url,
       anonKey: config.anonKey,

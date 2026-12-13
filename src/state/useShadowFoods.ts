@@ -13,6 +13,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { isUuid } from "../lib/sync";
 import {
   getShadowFoodService,
+  readBloodBuddySuggestionsEnabled,
   selectShadowFoodsForDay,
   shadowFoodStore,
   type ShadowFood,
@@ -44,7 +45,7 @@ export function useShadowFoods(dayKey: string): UseShadowFoodsResult {
   const userId = auth && auth.status === "authenticated" && auth.user && isUuid(auth.user.id) ? auth.user.id : null;
   const state = useSyncExternalStore(shadowFoodStore.subscribe, shadowFoodStore.getSnapshot, shadowFoodStore.getSnapshot);
   // Rows are only ever shown for the account they were pulled for: a guest, or another account, sees none.
-  const visible = userId !== null && state.ownerId === userId;
+  const visible = readBloodBuddySuggestionsEnabled() && userId !== null && state.ownerId === userId;
 
   const day = useMemo(() => selectShadowFoodsForDay(visible ? state.rows : [], dayKey), [visible, state.rows, dayKey]);
 

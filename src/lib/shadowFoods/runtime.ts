@@ -5,6 +5,7 @@
  *  Detached (guest, signed out): the store is empty and nothing can make a request. */
 
 import { createSyncClient, isUuid, type CredentialsProvider } from "../sync";
+import { readBloodBuddySuggestionsEnabled } from "./flag";
 import { createShadowFoodService, type ShadowFoodService } from "./service";
 import { createShadowFoodStore, type ShadowFoodStore } from "./store";
 
@@ -27,6 +28,8 @@ export interface AttachShadowFoodsOptions {
 /** Start serving `ownerId`'s suggestions (replacing any earlier attachment). Null, and nothing attached, for a non-uuid id. */
 export function attachShadowFoods(options: AttachShadowFoodsOptions): ShadowFoodService | null {
   detachShadowFoods();
+  // Flag off (build 152): nothing is attached, so there is no client, no request and no realtime nudge.
+  if (!readBloodBuddySuggestionsEnabled()) return null;
   if (!isUuid(options.ownerId)) return null;
   const client = createSyncClient({
     baseUrl: options.baseUrl,

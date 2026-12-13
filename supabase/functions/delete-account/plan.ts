@@ -49,6 +49,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   // 008 · account documents (held migration from ticket D1; skipped while it is not applied)
   { table: "account_documents", column: "owner_id", action: "delete", why: "synced profile, diet preferences, custom recipes and saved portions" },
   // 202612060001 · shadow-food suggestions pushed by Blood Buddy (names only; no children). Skipped while it is not applied.
+  // TODO(build 152): migration 202612060001 is HELD and NOT on production for 152. index.ts treats a missing table (PGRST205 /
+  // 42P01) as "skipped", so this step is harmless until the table ships. Keep it: it must run once 202612060001 is applied.
   { table: "food_suggestions", column: "owner_id", action: "delete", why: "shadow-food suggestions Blood Buddy pushed for the user (food names and search terms only)" },
   // 002 · diary
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },

@@ -1,15 +1,15 @@
-# Build 152: steps that need the owner (nothing here has been done)
+# Build 152: remote steps and their state
 
-Everything below is held. This release branch is local only: no push, no deploy, no remote migration, no TestFlight upload.
+Migrations 0002 and 0003 are applied. The edge deploys, the push and the TestFlight upload are recorded below as they happen; anything not marked done is still held.
 
-## Database migrations (not applied anywhere)
+## Database migrations
 
-Apply in this order, after the owner approves each one:
+State on production (project `lunogrxfxqgvblyarchc`) after the 2026-12-12 release ops:
 
-1. `202612060001_food_suggestions.sql` (Blood Buddy suggested foods). Its version is older than `202612110003`, so a remote apply needs `supabase db push --include-all` or a rename to a later version. Realtime publication stays held in `docs/sync/realtime-publication.held.sql`.
-2. `202612120001_usda_barcode_cache.sql` (cache table behind `usda-barcode`).
-3. `202612120002_diary_entries_meal_extra_meals.sql` (widens the meal check to accept extra-meal ids). Apply before this build reaches anyone, or inserts into extra meals fail.
-4. `202612120003_custom_foods_per_serving.sql` (adds `per_serving jsonb`). The file says the owner must be told before it runs.
+1. `202612060001_food_suggestions.sql` (Blood Buddy suggested foods): **HELD, not in build 152, not applied.** Its version is older than `202612110003`, so a remote apply needs `supabase db push --include-all` or a rename to a later version. Realtime publication stays held in `docs/sync/realtime-publication.held.sql`. Build 152 keeps the suggestions off with `VITE_BLOOD_BUDDY_SUGGESTIONS` (default false; do not set it in the release env) and `delete-account` skips the missing table. Before turning the flag on: apply this migration, then the realtime publication if wanted, then ship a build with the flag set.
+2. `202612120001_usda_barcode_cache.sql` (cache table behind `usda-barcode`): applied before this work.
+3. `202612120002_diary_entries_meal_extra_meals.sql` (widens the meal check to accept extra-meal ids): **applied 2026-12-12** with `supabase db push --linked` (Fin approved at ship time).
+4. `202612120003_custom_foods_per_serving.sql` (adds `per_serving jsonb`): **applied 2026-12-12** the same way (Fin approved at ship time; Grokius told).
 
 `202612040008_account_documents.sql` changed in a comment only (its header now says it was applied on 2026-12-04). Confirm that against production.
 
@@ -18,7 +18,7 @@ Apply in this order, after the owner approves each one:
 - `usda-search`: new. Per the runbook v1 is already deployed with `verify_jwt` false. This tree's code is the same function.
 - `usda-barcode`: new. The deployed version (v3) writes full cache rows; this tree writes compact rows (`de4ee96b`). Deploying changes the cache shape. Confirm first.
 - `_shared/edge.ts`: new shared helpers for both.
-- `delete-account`: plan now includes `food_suggestions` (skipped if the table is not applied).
+- `delete-account`: plan includes `food_suggestions`; a missing table (PGRST205 or 42P01) is skipped, which is the case for build 152 (migration `202612060001` is held). Test: `tests/delete-account-plan.test.ts`.
 - `food-search`: unchanged and still configured, but the app no longer calls it.
 - Secret names these functions read (values are never in the repo): `USDA_FDC_API_KEY`, `USDA_FDC_SEARCH_API_KEY` (optional), `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SERVICE_ROLE_KEY`, `USDA_BARCODE_ALLOWED_ORIGINS`, `USDA_SEARCH_ALLOWED_ORIGINS`.
 

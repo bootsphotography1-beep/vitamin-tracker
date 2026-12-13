@@ -4,3 +4,4 @@ export * from "./store";
 export * from "./service";
 export * from "./runtime";
 export * from "./pullGate";
+export * from "./flag";

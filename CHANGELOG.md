@@ -24,7 +24,6 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 - Home screen widgets show micronutrient progress first; small or medium, with protein, carbs and fat in grams against your targets (iOS 17 or later).
 - Optional daily reminder in More.
 - Collapsed sections stay collapsed after relaunch.
-- Foods suggested by Blood Buddy can appear in your meals (name only).
 - First launch: the splash ring turns into Sprig on the intro.
 - Sign in with Apple recovers quietly after a hiccup.
 - Search opens right from the bottom bar, ready to type.
@@ -40,7 +39,7 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 | `feat/splash-sprig-morph` (`a46253f9`) | merged |
 | `feat/usda-edge-proxy` (`729bf550`, includes `de4ee96b`) | merged; USDA name search and barcode go through the `usda-search` and `usda-barcode` edge functions |
 | `fix/oo13-label-ocr-serving` (`f0b48ad8`) | merged; the guard is also ported into the v9.1 custom food form. `fc270818` (no AI-consent gate) is not merged |
-| `feature/blood-buddy-sync` (`703eb9d6`) | merged without the BloodBuddy Apple client id |
+| `feature/blood-buddy-sync` (`703eb9d6`) | merged without the BloodBuddy Apple client id. The suggestions are OFF in build 152: `VITE_BLOOD_BUDDY_SUGGESTIONS` (default false, not set in the release env) keeps the app from querying or showing `food_suggestions`, because migration `202612060001` is held. Not in What's new |
 | `feature/onboarding-v2-food-matching` (`3565cd15`, `4cd12aa7`) | partly merged: daily reminder, meal photo scan code, food matching; the older first-meal onboarding flow is not taken |
 | `t3/0c2ac4f3`, `t3/28cc1ad9`, `t3/a2aabfc7` | recorded as merged; their content is already in the release |
 | `fix/sign-in-apple-guest-path`, `t3/search-intent-ranking` | already in build 151 |
