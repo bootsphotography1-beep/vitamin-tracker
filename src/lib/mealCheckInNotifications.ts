@@ -58,6 +58,8 @@ export interface MealCheckInWidgetSnapshot {
   timeRange: string | null;
   mealSlot: MealCheckInSlot | null;
   mealsLogged: number | null;
+  /** How many meals the day counts (the widget's "x of n meals"); absent in older snapshots, which counted 3. */
+  mealsTotal?: number | null;
   energyLogged: number | null;
   energyTarget: number | null;
   streakDays: number | null;
@@ -300,6 +302,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
     timeRange,
     mealSlot: window?.slot ?? null,
     mealsLogged,
+    mealsTotal: visible.size,
     energyLogged,
     energyTarget,
     streakDays,

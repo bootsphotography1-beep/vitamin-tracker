@@ -13,7 +13,6 @@ import {
   readAppleHealthWeightHistory,
 } from "../src/lib/appleHealth";
 import {
-  computeWeightTrend,
   formatSleepDuration,
   getDayContextTags,
   mergeSleepIntervals,
@@ -276,12 +275,6 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
       ],
     );
     expect(series[0]).toMatchObject({ date: "2026-12-01", kg: 75.4, source: "manual" });
-    const trend = computeWeightTrend(series, "2026-12-02");
-    expect(trend?.latestKg).toBe(75.4);
-    expect(trend?.avg7dKg).toBe(75.7);
-
-    const single = computeWeightTrend([series[0]], "2026-12-02");
-    expect(single?.avg7dKg).toBeNull();
   });
 
   it("maps late-night times before dayCutoffHour to yesterday without breaking addDays or nextStreakBoundary", () => {

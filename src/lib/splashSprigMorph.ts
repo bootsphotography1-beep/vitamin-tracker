@@ -13,8 +13,6 @@ import { SPRIG_BODY, SPRIG_GRID } from "./sprigArtLayers";
 
 /** Hold before the morph: the native veil's own dissolve (ColdStartSplash `handoffHoldMs`). */
 export const SPRIG_MORPH_START_MS = NATIVE_VEIL_DISSOLVE_MS;
-/** M (opacity, scale 1 -> 0.9) and wordmark fade, from the morph start. */
-export const SPRIG_MORPH_FADE_MS = 200;
 /** Ring glide: the Welcome hand-off's 350 ms (`HANDOFF_RING_MS`). */
 export const SPRIG_MORPH_GLIDE_MS = 350;
 /** Ring tightens into Sprig's body. */
@@ -39,10 +37,6 @@ export const SPRIG_MORPH_FACE_AT = 0.6;
 /** Light ring: the track's 12% goes solid by half the glide's travel. */
 export const SPRIG_MORPH_SOLID_AT = 0.5;
 
-export const EASE_STANDARD = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-export const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
-export const EASE_OUT_LIMBS = "cubic-bezier(0, 0, 0.58, 1)";
-
 /** The ring's outer edge in its 174-unit box: radius 76 + half the 13 stroke = 82.5, so 165 of 174. */
 export const RING_OUTER_FRACTION = 165 / 174;
 
@@ -65,7 +59,6 @@ export function cubicBezier(p1x: number, p1y: number, p2x: number, p2y: number):
 
 export const easeStandard = cubicBezier(0.2, 0.8, 0.2, 1);
 export const easeIn = cubicBezier(0.4, 0, 1, 1);
-export const easeOutLimbs = cubicBezier(0, 0, 0.58, 1);
 
 /** SwiftUI spring progress at `t` seconds (underdamped; 0 at t = 0, settles at 1). */
 export function springProgress(t: number, response = SPRIG_MORPH_SPRING.response, dampingFraction = SPRIG_MORPH_SPRING.dampingFraction): number {

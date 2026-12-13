@@ -10,6 +10,7 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 
 - Today shows protein, carbs and fat in grams against your targets inside the summary card.
 - Daily targets has a macro split: presets or your own numbers, with Reset and Undo.
+- Protein, carbs and fat use the same green, blue and coral on Today, Daily targets, Trends and in search results.
 - Meals: add, rename and reorder your own meals in More; every meal screen follows them.
 - Logging is quicker: no confirmation prompts, an Undo toast after deletes, a calmer food detail.
 - Log food has one filter menu: All foods, My foods and Meals.
@@ -20,6 +21,7 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 - Trends: new name, green and lime look, a Log weight link, an Apple Health card at the end.
 - Sleep, weight and the Apple Health prompt moved from Today to Trends.
 - Macro percentages beside the donut on the Macros card.
+- Home screen widgets show micronutrient progress first; small or medium, with protein, carbs and fat in grams against your targets (iOS 17 or later).
 - Optional daily reminder in More.
 - Collapsed sections stay collapsed after relaunch.
 - Foods suggested by Blood Buddy can appear in your meals (name only).
@@ -31,14 +33,31 @@ Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local
 
 | Source | Result |
 |---|---|
-| `feat/mike-v9-1-build` (to `866adbe2`) | merged |
+| `feat/mike-v9-1-build` (to `fabfaef8`) | merged |
+| `feat/mike-widgets-v8` (`f1932546`) | merged, no conflicts; the Today widget (small and medium) |
 | `feat/splash-sprig-morph` (`a46253f9`) | merged |
 | `feat/usda-edge-proxy` (`729bf550`, includes `de4ee96b`) | merged; USDA name search and barcode go through the `usda-search` and `usda-barcode` edge functions |
-| `fix/oo13-label-ocr-serving` (`f0b48ad8`) | merged; the guard is also ported into the v9.1 custom food form |
+| `fix/oo13-label-ocr-serving` (`f0b48ad8`) | merged; the guard is also ported into the v9.1 custom food form. `fc270818` (no AI-consent gate) is not merged |
 | `feature/blood-buddy-sync` (`703eb9d6`) | merged without the BloodBuddy Apple client id |
-| `feature/onboarding-v2-food-matching` (`3565cd15`, `4cd12aa7`) | partly merged: daily reminder, meal photo scan code, food matching; the older onboarding flow is not taken |
-| `t3/0c2ac4f3`, `t3/28cc1ad9`, `t3/a2aabfc7` | recorded as merged; their content is already in the release (see the table in the release report) |
-| `fix/sign-in-apple-guest-path`, `t3/fix-food-search-remove-photo`, `t3/search-intent-ranking` | already in build 151; the photo-entry removal in the search branch is not taken |
+| `feature/onboarding-v2-food-matching` (`3565cd15`, `4cd12aa7`) | partly merged: daily reminder, meal photo scan code, food matching; the older first-meal onboarding flow is not taken |
+| `t3/0c2ac4f3`, `t3/28cc1ad9`, `t3/a2aabfc7` | recorded as merged; their content is already in the release |
+| `fix/sign-in-apple-guest-path`, `t3/search-intent-ranking` | already in build 151 |
+| `t3/fix-food-search-remove-photo` | typo tolerance already in build 151. Its one remaining hunk removes a search-screen photo entry that build 151 already no longer has (removed in `cea0a238`), so nothing is dropped |
+
+### Expired code removed in this build
+
+Only code that became unreferenced during this release, or was left behind by pieces that were dropped, was removed. About 363 lines went (including orphaned tests), 38 were added (the two micro fixes and their tests).
+
+- Unused functions and constants: `suggestionsMeetMoment` (left by the dropped Mike chat lead-ins), `sameMealConfig`, `computeWeightTrend` and its `WeightTrend` type (the Today weight tile moved to Trends), `undoRemovalDescription` (the removal confirmation prompt is gone), five unused splash motion constants.
+- 31 stylesheet classes that nothing renders any more: the old Today calorie gauge and macro bars, the old removal toast, and the old custom food form rows.
+- The Blood Buddy doc no longer tells the owner to add the Blood Buddy Apple client id to Mike's Supabase auth.
+- Kept on purpose: the meal photo scan code behind `mealPhotoScanReady()`; `FoodTile`; `iconForFood`; migrations; edge functions.
+- Pre-existing and left alone (already unused at build 151): the `FoodPhotoEstimator` component, referenced only by tests.
+
+### Small fixes in this build
+
+- Search result P, C and F letters use the v9.1 macro colours.
+- The meal check-in widget says "x of n meals logged today" with the real meal count instead of a fixed 3.
 
 ### Database and server (held, not applied)
 

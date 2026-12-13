@@ -343,10 +343,6 @@ export function mergeMealConfigs(local: MealConfig, remote: MealConfig): MealCon
   return normalizeMealConfig({ v: 1, meals: [...byId.values()] });
 }
 
-export function sameMealConfig(a: MealConfig, b: MealConfig): boolean {
-  return JSON.stringify(normalizeMealConfig(a)) === JSON.stringify(normalizeMealConfig(b));
-}
-
 /** The meal a log goes into by the clock (the tab +, the Log sheet, quick log): mealMoment()'s slot, or the first visible
  *  meal when that default meal is hidden. */
 export function defaultLogMeal(now: Date = mikeNow(), config: MealConfig = getMealConfig()): MealId {

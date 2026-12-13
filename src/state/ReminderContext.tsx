@@ -623,7 +623,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     // the lock-screen card, so a test notification reads the same as the
     // real thing. The private body stays generic.
     const progressFooter = widgetSnapshot.privacyMode === "progress"
-      ? `${widgetSnapshot.mealsLogged ?? "—"} of 3 meals logged today · ${
+      ? `${widgetSnapshot.mealsLogged ?? "—"} of ${widgetSnapshot.mealsTotal ?? 3} meals logged today · ${
           widgetSnapshot.energyLogged == null ? "—" : Math.round(widgetSnapshot.energyLogged).toLocaleString("en-US")
         } / ${widgetSnapshot.energyTarget == null ? "—" : Math.round(widgetSnapshot.energyTarget).toLocaleString("en-US")} kcal`
       : widgetSnapshot.footer;

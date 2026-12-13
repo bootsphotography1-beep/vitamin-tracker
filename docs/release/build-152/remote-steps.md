@@ -24,7 +24,8 @@ Apply in this order, after the owner approves each one:
 
 ## Apple developer portal and App Store Connect
 
-- Nothing new is required by the merged scope. The widget extension already in the project uses App ID `com.bootsphotography.Mike.widgets` and the App Group `group.com.bootsphotography.Mike`, which must be on both the app and widget provisioning profiles (team `DB7Z964WPV`).
-- The BloodBuddy Apple client id was deliberately not added to `supabase/config.toml` (cross-app auth change; owner sign-off needed).
-- Home screen widgets v8 (`feat/mike-widgets-v8`) were not merged because that branch had no commits yet. If it adds a new App Group, entitlement or App ID, list the steps here before shipping.
+- Check that both the app and the widget provisioning profiles still include the App Group `group.com.bootsphotography.Mike`. The widget extension (`com.bootsphotography.Mike.widgets`, team `DB7Z964WPV`) has been in build 151 since Nov 28.
+- The Today widget (v8) adds no new App Group, entitlement or App ID. It adds Swift files (`MikeTodayWidget.swift`, `TodayWidgetSnapshot.swift`), a widget asset catalog with the Sprig image, three `project.pbxproj` entries and a `syncTodayWidgetSnapshot` method on the notifications plugin. The widget reads one snapshot key (`mike.widget.today.v1`) from the existing App Group; the snapshot holds micronutrient labels and percentages and macro grams, never food names, and is not sent to analytics.
+- The Today widget needs iOS 17 or later (the extension's deployment target is iOS 16, and the widget itself is gated on iOS 17).
+- The BloodBuddy Apple client id was deliberately not added to `supabase/config.toml` or to any doc step (cross-app auth change; owner sign-off needed).
 - The release build sets `VITE_FOOD_VERIFY_ENABLED=true` (the default in code stays false).

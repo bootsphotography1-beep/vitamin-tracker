@@ -1519,26 +1519,6 @@ function suggestionCalories(suggestion: MikeRecipeSuggestion): number | undefine
 }
 
 /**
- * Which of the clock's defaults the cards Mike is about to show really meet,
- * so a lead-in never claims more than the cards do. The search may drop the
- * time-of-day ceiling and then the clock's meal slot when nothing fits, and a
- * card that reports no calories can't be shown to be under a ceiling.
- */
-export function suggestionsMeetMoment(
-  suggestions: readonly MikeRecipeSuggestion[],
-  moment: { mealSlot?: MealSlot; maxCalories?: number },
-): { mealSlot: boolean; maxCalories: boolean } {
-  const slotKey = moment.mealSlot === "snacks" ? "snack" : moment.mealSlot;
-  return {
-    mealSlot: slotKey == null || suggestions.every((suggestion) => recipeMatchesLookingFor(suggestion, slotKey)),
-    maxCalories: moment.maxCalories == null || suggestions.every((suggestion) => {
-      const calories = suggestionCalories(suggestion);
-      return calories != null && calories <= moment.maxCalories!;
-    }),
-  };
-}
-
-/**
  * Grams of protein — curated meals and sources that publish their own grams.
  *
  * A web recipe's protein is NEVER inferred from its ingredient list: a

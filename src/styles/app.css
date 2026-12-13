@@ -997,9 +997,6 @@ button {
   letter-spacing: 0.02em;
 }
 
-.kicker-tight {
-  margin-bottom: var(--space-2);
-}
 
 .micro-note,
 .muted-note {
@@ -1431,11 +1428,6 @@ a.text-link:focus-visible {
   color: var(--color-text);
 }
 
-.chip-row {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
 
 .chip {
   display: inline-flex;
@@ -1533,12 +1525,7 @@ a.text-link:focus-visible {
   color: var(--color-muted);
 }
 
-.amount-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  width: 100%;
-}
+
 
 /* ---------- buttons ---------- */
 
@@ -1625,44 +1612,11 @@ a:focus-visible {
 
 /* ---------- custom food screen ---------- */
 
-.custom-values-card {
-  gap: var(--space-3);
-}
 
-.custom-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
 
-.custom-label {
-  flex: 1;
-  margin: 0;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 500;
-  color: var(--color-text);
-}
 
-.custom-value {
-  width: 104px;
-  height: 40px;
-  border: 0;
-  border-radius: var(--radius-8);
-  background: var(--color-soft);
-  padding: 0 var(--space-2);
-  font-family: inherit;
-  /* F1: numeric label entry is a form control, so 16px. */
-  font-size: 16px;
-  line-height: 22px;
-  color: var(--color-text);
-  text-align: right;
-}
 
-.custom-value:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
+
 
 /* ---------- nutrients screen ---------- */
 
@@ -3281,25 +3235,8 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
    the actions never shrink or cover them. */
 .toast { flex-wrap: wrap; align-items: center; }
 .toast-copy { flex: 1 1 160px; min-width: 0; }
-.toast-removal { background: var(--mike-forest); color: var(--mike-forest-ink); }
-.toast-removal .toast-action { min-height: 44px; padding: 6px 12px; }
-.phone-bottom .toast-removal {
-  position: static;
-  transform: none;
-  width: auto;
-  max-height: 40dvh;
-  overflow-y: auto;
-  margin-inline: var(--space-5);
-  background: var(--mike-surface);
-  color: var(--mike-text);
-  box-shadow: none;
-}
-.phone-bottom .toast-removal .toast-error-text { color: var(--mike-validation); }
-.toast-detail { margin: 6px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.toast-error-text { margin: 6px 0 0; font-size: 12px; line-height: 17px; color: var(--mike-forest-ink); }
 html[data-mike-large-text] .toast { flex-wrap: wrap; }
-html[data-mike-large-text] .toast-message,
-html[data-mike-large-text] .toast-detail { overflow-wrap: anywhere; }
+html[data-mike-large-text] .toast-message { overflow-wrap: anywhere; }
 html[data-mike-large-text] .toast-actions { flex-wrap: wrap; width: 100%; }
 
 /* ------------------------------------------------------------------ */
@@ -3326,7 +3263,6 @@ html[data-mike-large-text]:not(.mike-search-focused) .search-row .barcode-open {
 /* Portion: stack Amount, Serving, Meal in reading order. The selected
  * serving keeps its value and unit, wraps instead of clipping, and keeps a
  * full-width picker affordance. The inline error uses the whole line. */
-html[data-mike-large-text] .amount-grid { grid-template-columns: minmax(0, 1fr); }
 html[data-mike-large-text] .field-error,
 html[data-mike-large-text] .portion-value { white-space: normal; overflow-wrap: anywhere; }
 
@@ -3614,20 +3550,7 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
 
 /* Round 11 (Tester 4 visual polish): give removal toast actions comfortable
    wrapping room so Restore entry & Dismiss never cramp two-line details. */
-.phone-bottom .toast-removal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-.phone-bottom .toast-removal .toast-actions {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
+
 
 /* Auth gate & Quick Log Search button visual polish */
 
@@ -6974,12 +6897,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   background: var(--mike-cta);
 }
 
-.mike-macro-columns {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-  margin-top: 18px;
-}
 
 .mike-macro {
   display: flex;
@@ -16137,6 +16054,11 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-macro-key.is-carbohydrates { color: var(--mike-carbs); }
 .mike-macro-key.is-total-fat { color: var(--mike-fat); }
 
+/* Search results: the P, C and F letters use the v9.1 macro colours (green, blue, coral; src/lib/macroColors.ts). */
+.search-result .mike-macro-key.is-protein { color: #5DBB3F; }
+.search-result .mike-macro-key.is-carbohydrates { color: #4C7DF0; }
+.search-result .mike-macro-key.is-total-fat { color: #F0604D; }
+
 .mike-macro-val {
   font-size: 12px;
   font-weight: 500;
@@ -17607,8 +17529,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 
 /* 3 · Today reads as groups: the score, the calories & macros and each meal are cards of
  * one family (surface, 1 px rule, 16 px radius) with the same 12 px between them. */
-.mike-today .mike-today-hero,
-.mike-today .mike-today-calories {
+.mike-today .mike-today-hero {
   margin: 6px 0;
   background: var(--mike-surface);
   border: 0;
@@ -17618,6 +17539,5 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-today .mike-today-hero .mike-hero-carousel { margin: 0; }
 .mike-today .mike-today-hero .mike-hero-page { padding: 0 16px; }
 .mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
-.mike-today .mike-today-calories { padding: 16px; }
 .mike-today .mike-today-meals { padding-top: 9px; }
 

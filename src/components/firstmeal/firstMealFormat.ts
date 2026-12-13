@@ -48,17 +48,6 @@ export function gramsLabel(grams: number): string {
   return `${round(grams)} g`;
 }
 
-/** The single shared undo-confirmation prompt. One saved row is named with
- *  its REAL portion — the stored diary grams in the Diary, the committed
- *  result grams on the saved screen — so the two surfaces say the same thing.
- *  A batch keeps its honest count. */
-export function undoRemovalDescription(entries: readonly { name: string; grams: number }[]): string {
-  if (entries.length === 1) {
-    return `${entries[0].name} · ${gramsLabel(entries[0].grams)} will be removed from today’s log.`;
-  }
-  return `${entries.length} foods from this save will be removed from today’s log.`;
-}
-
 /** The receipt's scoped REMOVAL action. The walkthrough result keeps
  *  its own "Undo meal" wording; this copy is only used from Today,
  *  where the action removes the original first meal. A batch whose

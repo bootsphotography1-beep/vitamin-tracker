@@ -64,18 +64,8 @@ img.food-row-icon {
 
 /* Quick Log: four equal tabs (Recent, Saved, Meals, Favourites) on one line,
    down to a 320px phone. */
-.chip-row.ql-tabs {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-}
 
-.chip-row.ql-tabs .chip {
-  min-width: 0;
-  padding-inline: 2px;
-  font-size: 13px;
-  white-space: nowrap;
-}
+
 
 /* Quick Log rows: icon, text, kcal, star and + share one line, so the row body
    gives back some of its padding to keep the macros readable. */

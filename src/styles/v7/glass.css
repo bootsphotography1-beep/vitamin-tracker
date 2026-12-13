@@ -29,7 +29,7 @@
 }
 
 /* Today cards: score, calories, each logged food, empty meals, the Get started card. */
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.mike-bento-card, .mike-kcal-hero, .mike-food-swipe-fg, .mike-meal--empty, .mike-get-started) {
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.mike-bento-card, .mike-food-swipe-fg, .mike-meal--empty, .mike-get-started) {
   background: var(--v7-glass-fill);
   border: 1px solid var(--v7-glass-edge);
   box-shadow: var(--v7-glass-shadow);

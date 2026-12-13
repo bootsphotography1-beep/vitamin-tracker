@@ -36,6 +36,7 @@ describe("meal check-in widget snapshot", () => {
       timeRange: "12:30 PM – 3:00 PM",
       mealSlot: "lunch",
       mealsLogged: 1,
+      mealsTotal: 3,
       energyLogged: 656,
       energyTarget: 2_000,
       streakDays: 3,

@@ -152,8 +152,8 @@ untouched until the owner merges `feature/blood-buddy-sync`.
 4. **Realtime (only if turned on, owner approval):** add `food_suggestions` to the list in
    `docs/sync/realtime-publication.held.sql` and apply that script. The script is held and is not applied by a migration.
    Its current list is `diary_entries`, `diary_days`, `custom_foods`, `account_documents` (verified). Realtime is off by default in the app.
-5. **Sign in with Apple provider:** enable it in Mike's Supabase project (owner), with Blood Buddy's bundle ID among the
-   client IDs. The local `supabase/config.toml` settings were **unverified** in this pass.
+5. **Sign in with Apple provider:** Blood Buddy's Apple client ID is **not** added to Mike's Supabase auth settings or
+   `supabase/config.toml`. That is a cross-app auth change and an owner decision; it is deliberately left out of Mike.
 6. **Blood Buddy side (not in this repository):** create `BloodBuddy/Config/MikeSync.xcconfig` with the project URL and the
    **anon key** only. The file is gitignored; never commit it and never paste the real values into the example file.
 7. **Verify with two accounts that RLS isolates rows** on a staging database. Account A sees only A's rows; B's

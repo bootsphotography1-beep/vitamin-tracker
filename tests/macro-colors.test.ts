@@ -23,6 +23,13 @@ describe("v9.1 macro colours", () => {
     expect(css).toMatch(/\.charts-ring-arc\.is-protein \{ stroke: var\(--mike-protein\)/);
   });
 
+  it("the search result P, C and F letters carry the same three values", () => {
+    const css = read("src/styles/app.css");
+    expect(css).toContain(`.search-result .mike-macro-key.is-protein { color: ${MACRO_COLORS.protein}; }`);
+    expect(css).toContain(`.search-result .mike-macro-key.is-carbohydrates { color: ${MACRO_COLORS.carbohydrates}; }`);
+    expect(css).toContain(`.search-result .mike-macro-key.is-total-fat { color: ${MACRO_COLORS.totalFat}; }`);
+  });
+
   it("Today's summary card and Daily targets read the shared constants, not their own", () => {
     expect(read("src/components/DiaryNutrientPreview.tsx")).toMatch(/MACRO_COLOR[^=]*= MACRO_COLORS;/);
     expect(read("src/components/nutrition-setup/DailyTargetsScreen.tsx")).toMatch(/MACRO_COLOR[^=]*= MACRO_COLORS;/);

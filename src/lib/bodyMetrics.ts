@@ -47,14 +47,6 @@ export interface MergedWeightPoint {
   source: "health" | "manual";
 }
 
-export interface WeightTrend {
-  latestKg: number;
-  latestDate: string;
-  avg7dKg: number | null;
-  deltaVsPrior7dKg: number | null;
-  sampleCount: number;
-}
-
 export interface SleepInterval {
   startMs: number;
   endMs: number;
@@ -243,45 +235,6 @@ export function mergeWeightSeries(
   }
 
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
-}
-
-/** Computes a calm 7-day rolling average ending at `targetDate` (never fabricates
- *  an average from fewer than 2 samples). */
-export function computeWeightTrend(
-  series: readonly MergedWeightPoint[],
-  targetDate: string,
-): WeightTrend | null {
-  const upToTarget = series
-    .filter((pt) => pt.date <= targetDate)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  if (upToTarget.length === 0) return null;
-
-  const latest = upToTarget[0];
-  const weekStart = addDays(targetDate, -6);
-  const priorEnd = addDays(weekStart, -1);
-  const priorStart = addDays(priorEnd, -6);
-
-  const currentWindow = upToTarget.filter((pt) => pt.date >= weekStart && pt.date <= targetDate);
-  const priorWindow = upToTarget.filter((pt) => pt.date >= priorStart && pt.date <= priorEnd);
-
-  const avg = (list: readonly MergedWeightPoint[]): number | null => {
-    if (list.length < 2) return null;
-    const sum = list.reduce((acc, pt) => acc + pt.kg, 0);
-    return Math.round((sum / list.length) * 100) / 100;
-  };
-
-  const avg7dKg = avg(currentWindow);
-  const priorAvgKg = avg(priorWindow);
-  const deltaVsPrior7dKg =
-    avg7dKg != null && priorAvgKg != null ? Math.round((avg7dKg - priorAvgKg) * 100) / 100 : null;
-
-  return {
-    latestKg: latest.kg,
-    latestDate: latest.date,
-    avg7dKg,
-    deltaVsPrior7dKg,
-    sampleCount: upToTarget.length,
-  };
 }
 
 /** Interval union for overlapping HealthKit sleep samples (e.g. Apple Watch + iPhone)

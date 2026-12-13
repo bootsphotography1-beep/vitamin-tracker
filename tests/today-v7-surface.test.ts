@@ -122,7 +122,6 @@ describe("Today v7 surface tokens", () => {
     expect(meals).not.toMatch(/serif/);
     expect(rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .mike-today-title')).toMatch(/--v7-serif/);
     expect(css).toMatch(/\.mike-macro-unit \{ margin-left: 0\.2em/);
-    expect(css).toMatch(/\.mike-macro-goal \{[^}]*margin-left: 0\.3em/);
   });
 
   it("keeps the chosen buddy’s perch in the header, never an emoji", () => {

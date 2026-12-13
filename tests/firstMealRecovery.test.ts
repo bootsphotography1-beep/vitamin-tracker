@@ -27,7 +27,6 @@ import {
   portionLabel,
   reviewNutrientLabel,
   undoRemovalAnnouncement,
-  undoRemovalDescription,
 } from "../src/components/firstmeal/firstMealFormat";
 
 /* Recovery + review regressions from the M1 four-test audit. Pure engine
@@ -195,20 +194,6 @@ describe("first-meal copy corrections", () => {
   it("uses the plural for snacks in the result heading", () => {
     expect(fromThisMealLabel("snacks")).toBe("From these snacks");
     expect(fromThisMealLabel("lunch")).toBe("From this lunch");
-  });
-
-  it("names the real portion in the shared undo prompt and keeps a batch count", () => {
-    expect(undoRemovalDescription([{ name: "Banana", grams: 60 }])).toBe(
-      "Banana · 60 g will be removed from today’s log.",
-    );
-    expect(undoRemovalDescription([{ name: "Banana", grams: 118.4 }])).toBe(
-      "Banana · 118.4 g will be removed from today’s log.",
-    );
-    expect(undoRemovalDescription([
-      { name: "Banana", grams: 60 },
-      { name: "Oats", grams: 40 },
-      { name: "Milk", grams: 200 },
-    ])).toBe("3 foods from this save will be removed from today’s log.");
   });
 
   it("announces the completed scoped removal without claiming an unsaved one", () => {
