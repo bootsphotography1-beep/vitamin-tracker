@@ -2,6 +2,27 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 153 (marketing version 1.0), 2026-12-13
+
+Branch `fix/mike-v9-1-ui-restore`, built on build 152 (`62cae1cc`). The commits from `62cae1cc` to the release tip restore the v9.1 look from the Figma file. No database, edge function or flag changes: the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset.
+
+### What's new for people using Mike
+
+- Food detail is calmer: one macro card, plain Serving and Meal rows, a "Micros in this serving" list.
+- Edit entry follows the same layout and ends at a quiet Delete entry row.
+- Barcode: results for one product merge into one match; different foods show a short "N matches" list.
+- Today and Search have a new look: a "Today" title with "N of 28 micros", one card per meal, and one grouped results list with macro dots, calories and the database on the right.
+- "+N micros" counts only nutrients that reached their daily target.
+- Fixed an empty saved-meal card on Today.
+- Fixed the default macro targets so Today matches Daily targets.
+
+Everything from build 152 carries over. Full list: `docs/release/build-153/whats-new.md`.
+
+### Internal
+
+- Build number 152 to 153 (`CURRENT_PROJECT_VERSION` in `native/ios/App/App.xcodeproj/project.pbxproj`, four places: app and widget, Debug and Release). Marketing version stays 1.0.
+- `FoodTile` and `iconForFood` untouched.
+
 ## Build 152 (marketing version 1.0), 2026-12-12
 
 Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local only: nothing here has been pushed, deployed or applied to a remote database.
