@@ -6,7 +6,9 @@ import type { CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
 import { scanMark } from "../lib/scanPerf";
 import type { CustomFood } from "../lib/storage";
-import { sourceLineFor } from "../data/catalogAccess";
+import { scaleFood } from "../lib/nutrition";
+import { databaseName } from "./FoodSourceLine";
+import { FoodTile } from "./v7/FoodTile";
 import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
@@ -20,10 +22,18 @@ const TITLES: Record<ScanPage, string> = {
   manual: "Enter barcode",
   "no-camera": "Use the barcode number",
   checking: "Checking barcode…",
-  match: "Confirm the food",
+  match: "Scan a barcode",
   "not-found": "We don’t have this barcode yet",
   unavailable: "Barcode lookup unavailable",
 };
+
+/** "0 73141 00241 2": the printed grouping of a 12-digit code; any other length is shown as typed. */
+function formatBarcodeDigits(digits: string): string {
+  const clean = digits.replace(/\D/g, "");
+  if (clean.length === 12) return `${clean[0]} ${clean.slice(1, 6)} ${clean.slice(6, 11)} ${clean[11]}`;
+  if (clean.length === 13) return `${clean[0]} ${clean.slice(1, 7)} ${clean.slice(7)}`;
+  return digits;
+}
 
 export function BarcodeScan({
   onClose,
@@ -217,7 +227,7 @@ export function BarcodeScan({
     <dialog
       ref={dialog}
       aria-labelledby="barcode-title"
-      className="barcode-dialog"
+      className={`barcode-dialog${page === "match" ? " barcode-dialog-matches" : ""}`}
       onCancel={(event) => { event.preventDefault(); close(); }}
     >
       <div className="barcode-flow">
@@ -297,28 +307,41 @@ export function BarcodeScan({
             </div>
           </>
         ) : page === "match" ? (
-          <>
-            <p className="barcode-digits">{digits}</p>
-            <p className="fm-body">Check the name and package before choosing a portion.</p>
-            {foods.map((food) => {
-              const sourceLine = sourceLineFor(food);
-              const showBrandSeparately = Boolean(
-                food.brand && !sourceLine.toLowerCase().includes(food.brand.toLowerCase()),
-              );
-              return (
-                <div className="barcode-card" key={food.id}>
-                  <h2>{food.name}</h2>
-                  {showBrandSeparately ? <p>{food.brand}</p> : null}
-                  <p>{sourceLine}</p>
-                  <button type="button" className="mike-button mike-button-full" onClick={() => select(food)}>
-                    Choose portion{foods.length > 1 ? ` · ${food.brand || food.name}` : ""}
+          <section className="v7 barcode-matches" data-testid="barcode-matches" aria-label={`${foods.length} matches for ${digits}`}>
+            <span className="barcode-matches-grab" aria-hidden="true" />
+            <div className="barcode-matches-head">
+              <h2>{foods.length} matches</h2>
+              <span className="barcode-matches-code">{formatBarcodeDigits(digits)}</span>
+            </div>
+            <div className="v7-card barcode-matches-list">
+              {foods.map((food) => {
+                const grams = food.servings?.[0]?.grams ?? 100;
+                const nutrients: Partial<Record<string, number | null>> = food.per100g ? scaleFood(food, grams) : {};
+                const gramsText = (value: number | null | undefined) => (value == null ? "—" : `${Math.round(value * 10) / 10} g`);
+                return (
+                  <button type="button" className="barcode-match-row" key={food.id} data-testid="barcode-match-row" onClick={() => select(food)}>
+                    <FoodTile name={food.name} id={food.id} size={40} radius={12} />
+                    <span className="barcode-match-main">
+                      <span className="barcode-match-name">{food.name}</span>
+                      <span className="barcode-match-macros">
+                        <span><i className="is-protein" aria-hidden="true" />{gramsText(nutrients.protein)}</span>
+                        <span><i className="is-carbs" aria-hidden="true" />{gramsText(nutrients.carbohydrates)}</span>
+                        <span><i className="is-fat" aria-hidden="true" />{gramsText(nutrients.totalFat)}</span>
+                        <span className="barcode-match-grams">· {Math.round(grams * 10) / 10} g</span>
+                      </span>
+                    </span>
+                    <span className="barcode-match-end">
+                      <strong>{nutrients.energy == null ? "—" : Math.round(nutrients.energy)} kcal</strong>
+                      <small>{databaseName(food).label}</small>
+                    </span>
+                    <Icon name="chevronRight" size={16} />
                   </button>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
             {error ? <p className="fm-error" role="alert">{error}</p> : null}
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { setDigits(""); show("camera"); }}>Scan another barcode</button>
-          </>
+            <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>None of these · create food</button>
+          </section>
         ) : page === "no-camera" ? (
           <>
             <p className="fm-body">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>

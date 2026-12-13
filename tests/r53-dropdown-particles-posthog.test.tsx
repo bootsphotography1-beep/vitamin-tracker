@@ -103,8 +103,8 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
 
       click(sheet!.querySelector<HTMLButtonElement>('[role="radio"][data-meal="dinner"]')!);
       expect(mealPill.textContent).toContain("Dinner");
-      // Editing an entry: the commit button stays "Save changes".
-      expect(mounted.host.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save changes");
+      // Editing an entry: the commit button reads "Save" (Figma v9.1 Edit entry).
+      expect(mounted.host.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save");
     } finally {
       mounted.unmount();
     }

@@ -56,7 +56,7 @@ function mountPortion(target: PortionTarget, opts: { desktop?: boolean } = {}): 
     if (!found) throw new Error(`button not found: ${label}`);
     return found;
   };
-  /* The phone commit button reads "Log Foods"; the desktop one "Add to <meal> · N kcal". */
+  /* The phone commit button reads "Log food"; the desktop one "Add to <meal> · N kcal". */
   const addButton = (): HTMLButtonElement => {
     const found = container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant');
     if (!found) throw new Error("commit button not found");
@@ -212,7 +212,7 @@ describe("portion conversion is what gets persisted", () => {
       // The v7 phone screen has no energy ring / daily-total section; it lists the entry's micronutrients instead.
       expect(app.container.querySelector('[data-testid="portion-energy-summary"]')).toBeNull();
       expect(app.container.querySelector('[data-testid="portion-daily-total"]')).toBeNull();
-      expect(app.container.querySelector(".v7-micro-list")).not.toBeNull();
+      expect(app.container.querySelector(".v7-portion-micro-list")).not.toBeNull();
 
       app.addToBreakfast();
 
@@ -320,25 +320,24 @@ describe("v7 phone micronutrients card", () => {
     try {
       app.setAmount("100");
       const card = app.container.querySelector(".v7-portion-micros");
-      expect(card?.textContent).toContain("Micronutrients in this entry");
-      expect(card?.textContent).toContain("% daily value");
-      const rows = Array.from(card!.querySelectorAll(".v7-micro-row"));
+      expect(card?.textContent).toContain("Micros in this serving");
+      const rows = Array.from(card!.querySelectorAll(".v7-portion-micro-row"));
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.length).toBeLessThanOrEqual(6);
-      for (const r of rows) expect(r.querySelector(".v7-micro-name")?.textContent).toBeTruthy();
-      for (const r of rows) expect(r.querySelector(".v7-micro-pct")?.textContent).toMatch(/^\d+%$/);
+      for (const r of rows) expect(r.querySelector(".v7-portion-micro-name")?.textContent).toBeTruthy();
+      for (const r of rows) expect(r.querySelector(".v7-portion-micro-amt")?.textContent).toMatch(/\d/);
       app.setAmount("0");
-      expect(app.container.querySelector(".v7-micro-row")).toBeNull();
+      expect(app.container.querySelector(".v7-portion-micro-row")).toBeNull();
     } finally {
       app.unmount();
     }
   });
 
-  it("the commit button reads Log Foods and stays disabled while the amount is invalid", () => {
+  it("the commit button reads Log food and stays disabled while the amount is invalid", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
-      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.textContent?.trim()).toBe("Log Foods");
+      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.textContent?.trim()).toBe("Log food");
       app.setAmount("0");
       expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.disabled).toBe(true);
     } finally {
@@ -436,6 +435,28 @@ describe("portion keyboard focus group", () => {
       const errorId = input.getAttribute("aria-describedby");
       expect(errorId).toBeTruthy();
       expect(document.getElementById(errorId!)?.textContent).toBe("Enter an amount greater than 0.");
+    } finally {
+      app.unmount();
+    }
+  });
+});
+
+describe("v9.1 food detail (Figma Logging flow E): fewer pills, plain grouped rows", () => {
+  it("a new log shows a source line, a calm macro card, Serving / Meal / Time rows and Log food: no pills, no micros count", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      expect(app.container.querySelector('[data-testid="portion-source-line"]')?.textContent).toMatch(/^Verified · USDA/);
+      expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^Per /);
+      const card = app.container.querySelector('[data-testid="portion-summary-card"]');
+      expect(card?.textContent).toMatch(/kcal/);
+      expect(card?.textContent).toMatch(/Protein.*Carbs.*Fat/);
+      const rows = app.container.querySelector('[data-testid="portion-rows"]');
+      expect(rows?.textContent).toMatch(/Serving.*Meal.*Breakfast.*Time/);
+      expect(app.container.querySelector(".v7-when-pill")).toBeNull();
+      expect(app.container.querySelector('[data-testid="ql-micros"]')).toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-title"]')).toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-remove-entry"]')).toBeNull();
     } finally {
       app.unmount();
     }

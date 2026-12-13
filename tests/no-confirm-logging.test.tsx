@@ -71,11 +71,17 @@ describe("logging asks no questions", () => {
     }
   });
 
-  it("a database food shows a quiet source line, not a capsule or a paragraph", () => {
+  it("Edit entry (Figma v9.1 I) is calm: a title, one 'Logged to' line, plain Amount / Meal / Time rows, no pills or capsules", () => {
     const app = mount();
     try {
-      const line = app.container.querySelector('[data-testid="portion-source-line"]');
-      expect(line?.textContent).toMatch(/^Verified · USDA/);
+      expect(app.container.querySelector('[data-testid="portion-title"]')?.textContent).toBe("Edit entry");
+      expect(app.container.querySelector('[data-testid="portion-logged-line"]')?.textContent).toMatch(/^Logged to Breakfast · /);
+      expect(app.container.querySelector('[data-testid="portion-rows"]')?.textContent).toMatch(/Amount.*Meal.*Breakfast.*Time/);
+      expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^This entry · /);
+      expect(app.container.querySelector('[data-testid="ql-micros"]')).toBeNull();
+      expect(app.container.querySelector(".v7-when-pill")).toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-delete-note"]')?.textContent).toBe("Deletes right away. Undo shows on Today for a few seconds.");
+      expect(app.container.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save");
       expect(app.container.querySelector('[data-testid="verification-chip"], .mike-vchip, .mike-vstatus')).toBeNull();
     } finally {
       app.unmount();

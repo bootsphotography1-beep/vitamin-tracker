@@ -24,12 +24,16 @@ export function WhenControl({
   onChange,
   dateLocked = false,
   testId = "when",
+  variant = "pills",
 }: {
   value: LogWhen;
   onChange: (next: Partial<LogWhen>) => void;
   /** Hide the day stepper (an already-logged entry stays on its day). */
   dateLocked?: boolean;
   testId?: string;
+  /** "pills" is the two capsules under the close button; "rows" is two plain Meal and Time rows (the v9.1 food detail and
+   *  Edit entry), which open the same sheet. */
+  variant?: "pills" | "rows";
 }) {
   const [open, setOpen] = useState(false);
   const mealPill = useRef<HTMLButtonElement>(null);
@@ -89,8 +93,37 @@ export function WhenControl({
   const timeValue = value.time || timeInputOf(Date.now());
   const host = typeof document === "undefined" ? null : (rowRef.current?.closest<HTMLElement>(".mike-add-sheet, dialog") ?? document.body);
 
+  const rows = variant === "rows";
   return (
     <div className="v7 v7-when" ref={rowRef} data-testid={testId}>
+      {rows ? <div className="v7-when-lines">
+      <button
+        ref={mealPill}
+        type="button"
+        className="v7-when-line"
+        data-testid="ql-context-pill"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Meal: ${mealLabel}. Change meal and time`}
+        onClick={() => show(mealPill.current)}
+      >
+        <span>Meal</span>
+        <span className="v7-when-line-value"><span>{mealLabel}</span><Icon name="chevronRight" size={16} /></span>
+      </button>
+      <button
+        ref={timePill}
+        type="button"
+        className="v7-when-line"
+        data-testid="ql-time"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Time: ${whenLabel(value.date, value.time)}. Change meal and time`}
+        onClick={() => show(timePill.current)}
+      >
+        <span>Time</span>
+        <span className="v7-when-line-value"><Num>{whenLabel(value.date, value.time)}</Num><Icon name="chevronRight" size={16} /></span>
+      </button>
+      </div> : <>
       <button
         ref={mealPill}
         type="button"
@@ -119,6 +152,7 @@ export function WhenControl({
         <Num>{whenLabel(value.date, value.time)}</Num>
         <Icon name="chevronDown" size={16} className="v7-when-chev" />
       </button>
+      </>}
       {open && host
         ? createPortal(
             <div className="v7 v7-when-layer" data-testid={`${testId}-sheet`}>

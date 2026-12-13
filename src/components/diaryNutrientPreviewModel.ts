@@ -1,7 +1,7 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
-import { customMacroSplit, estimateNutritionTargets, GENERAL_REFERENCE_KCAL, type NutritionTargets } from "../lib/nutritionTargets";
+import { customMacroSplit, estimateNutritionTargets, GENERAL_REFERENCE_KCAL, MACRO_SPLITS, type MacroSplit, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import {
   buildProgressRow,
@@ -155,16 +155,19 @@ function buildTargetBar(
   };
 }
 
-function ownSplitOnReference(profile: NutritionProfile): NutritionTargets | null {
-  if (profile.goal === "track-only") return null;
-  const split = customMacroSplit(profile.macroSplit);
-  if (!split) return null;
+function targetsFromSplit(split: MacroSplit): NutritionTargets {
   return {
     energy: GENERAL_REFERENCE_KCAL,
     protein: (GENERAL_REFERENCE_KCAL * split.protein) / 4,
     carbohydrates: (GENERAL_REFERENCE_KCAL * split.carbohydrates) / 4,
     totalFat: (GENERAL_REFERENCE_KCAL * split.totalFat) / 9,
   };
+}
+
+function ownSplitOnReference(profile: NutritionProfile): NutritionTargets | null {
+  if (profile.goal === "track-only") return null;
+  const split = customMacroSplit(profile.macroSplit);
+  return split ? targetsFromSplit(split) : null;
 }
 
 /** Whether the macro targets are the person's own: a calculated goal, or a split they chose. This is the
@@ -182,6 +185,10 @@ export function selectDiaryTargets(
   // reference energy this fallback already uses. It is the same single split, profile.macroSplit.
   const own = ownSplitOnReference(profile);
   if (own) return own;
+  // Nothing chosen yet: the goal's own split on the same reference energy. This is exactly what Daily targets shows
+  // before a preset is picked (Balanced: 100 / 250 / 67 g), so Today and Daily targets never disagree. Track-only has
+  // no split to show, so it keeps the general nutrient references.
+  if (profile.goal !== "track-only") return targetsFromSplit(MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain);
   return {
     energy: GENERAL_REFERENCE_KCAL,
     protein: resolveReference("protein", profile).value ?? 50,
@@ -256,6 +263,21 @@ export function buildDiaryNutrientPreview(
 /** The micronutrients on the Today score ring: every tracked micronutrient
  *  except sodium, which is a limit rather than a goal. */
 export const SCORE_NUTRIENT_IDS: NutrientId[] = MICRONUTRIENT_PROGRESS_IDS.filter((id) => id !== "sodium");
+
+/** "+N micros" on a food, a day or a custom meal: how many of the scored micronutrients (the same 28 as the Today ring
+ *  and its "N of 28" line) the food reports above zero. This is the ONE count behind every "+N micros" label. It is not
+ *  the "covered" count: covered means a nutrient reached its daily value, this means the food contributes to it. */
+export function countReportedMicros(values: Partial<Record<NutrientId, number | null | undefined>>): number {
+  return SCORE_NUTRIENT_IDS.filter((id) => {
+    const value = values[id];
+    return value != null && value > 0;
+  }).length;
+}
+
+/** The same count for summed totals (a day or a meal): a nutrient two foods both carry counts once. */
+export function countMicrosInTotals(totals: Record<NutrientId, NutrientTotal>): number {
+  return countReportedMicros(Object.fromEntries(SCORE_NUTRIENT_IDS.map((id) => [id, totals[id]?.sum])));
+}
 
 /** What the single number in the middle of the Today gauge shows: the 0 to 100 score, or the
  *  covered count ("2" of 28). Fin chose the score (2026-12-10); flip this to switch. The other

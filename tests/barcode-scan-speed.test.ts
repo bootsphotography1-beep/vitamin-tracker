@@ -204,7 +204,7 @@ describe("the first good provider answer is not held back by a slow one", () => 
     expect(calls.filter(isOff).every((c) => c.signal?.aborted)).toBe(true);
   });
 
-  it("still returns both records (the two-match picker) when the second arrives inside the grace window", async () => {
+  it("merges both records into one product (USDA branded first, Open Food Facts as the fallback) when the second arrives inside the grace window", async () => {
     vi.useFakeTimers();
     stubFetch((call) => {
       if (isUsda(call)) return usdaHit();
@@ -214,7 +214,10 @@ describe("the first good provider answer is not held back by a slow one", () => 
     await vi.advanceTimersByTimeAsync(SECOND_SOURCE_GRACE_MS);
     const result = await pending;
     expect(result.status).toBe("match");
-    if (result.status === "match") expect(result.foods.map((f) => f.id).sort()).toEqual([`off-${CODE}`, "usda-888001"]);
+    if (result.status === "match") {
+      expect(result.foods.map((f) => f.id)).toEqual(["usda-888001"]);
+      expect(result.fallbacks?.map((f) => f.id)).toEqual([`off-${CODE}`]);
+    }
   });
 
   it("returns at once when one source hits and the other fails", async () => {

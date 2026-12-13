@@ -36,6 +36,7 @@ export function AmountCard({
   error,
   unitTestId,
   defaultOpen = false,
+  rowLabel,
 }: {
   value: string;
   onValueChange?: (next: string) => void;
@@ -54,6 +55,9 @@ export function AmountCard({
   error?: string | null;
   unitTestId?: string;
   defaultOpen?: boolean;
+  /** Draw the card as one plain row inside a grouped card ("Serving" or "Amount" on the left, the number and the unit on
+   *  the right), the v9.1 food detail and Edit entry. Everything else about it stays the same. */
+  rowLabel?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const reduced = useReducedMotion();
@@ -94,8 +98,9 @@ export function AmountCard({
 
   return (
     <>
-    <div ref={cardRef} className="v7-card v7-amount" style={DD_STYLE}>
+    <div ref={cardRef} className={rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
       <div className="v7-amount-row">
+        {rowLabel ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
         <input
           className="v7-amount-value"
           inputMode="decimal"

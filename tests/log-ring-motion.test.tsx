@@ -942,7 +942,7 @@ describe("PortionScreen save", () => {
         createElement(PortionHarness, { target: { foodId: OATS, meal: "breakfast", entryId: "seed-1", presetGrams: 40 }, probe }),
       ),
     );
-    const save = Array.from(host.querySelectorAll("button")).find((b) => /^Save changes/.test(b.textContent?.trim() ?? ""))!;
+    const save = Array.from(host.querySelectorAll("button")).find((b) => /^Save$/.test(b.textContent?.trim() ?? ""))!;
     act(() => {
       save.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

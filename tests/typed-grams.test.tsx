@@ -43,7 +43,7 @@ function render(node: ReactNode): HTMLDivElement {
   return container;
 }
 
-/* The phone screen is the v7 AmountCard (portion-amount-input, "Log Foods" commit).
+/* The phone screen is the v7 AmountCard (portion-amount-input, "Log food" commit).
  * The desktop screen keeps the old GramsAmountInput (grams-amount-input, kcal CTA,
  * blur/focus behaviour), so the tests that target those old-only features render `desktop`. */
 function mountPortion(target: PortionTarget = { foodId: oats.id, meal: "breakfast" }, opts: { desktop?: boolean } = {}) {
@@ -104,7 +104,7 @@ describe("typed grams on the portion screen", () => {
     expect(app.container.querySelector(".grams-amount-unit")?.textContent).toBe("g");
   });
 
-  it("updates the calories live as the person types the grams (desktop CTA; the phone CTA is just Log Foods)", () => {
+  it("updates the calories live as the person types the grams (desktop CTA; the phone CTA is just Log food)", () => {
     const app = mountPortion(undefined, { desktop: true });
     app.setAmount("186");
     const expected = Math.round(scaleFood(oats, 186).energy!);

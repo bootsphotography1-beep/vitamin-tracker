@@ -191,7 +191,7 @@ describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) 
       expect(mounted.host.querySelector(".v7-amount-per")?.textContent).toContain("4 oz (113.4 g)");
 
       const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
-      expect(addBtn.textContent?.trim()).toBe("Log Foods");
+      expect(addBtn.textContent?.trim()).toBe("Log food");
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });

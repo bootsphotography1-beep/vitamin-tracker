@@ -305,7 +305,7 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     const timeInput = document.querySelector<HTMLInputElement>('[data-testid="portion-when-time-input"]');
     expect(timeInput?.value).toBe("08:14");
     changeInput(timeInput!, "10:30");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes")) ?? null);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save") ?? null);
     const savedEntry = loadState().state.diary.find((e) => e.id === "yogurt-1")!;
     expect(new Date(savedEntry.addedAt).getHours()).toBe(10);
     expect(new Date(savedEntry.addedAt).getMinutes()).toBe(30);

@@ -77,11 +77,11 @@ describe("Today hero and calories block", () => {
     expect(card.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 eaten");
     const macros = card.querySelector('[data-testid="today-macros"]')!;
     expect(macros.querySelectorAll("[data-macro]")).toHaveLength(3);
-    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 / 50 g");
-    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 275 g");
-    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 78 g");
+    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 / 100 g");
+    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 250 g");
+    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 67 g");
     // One VoiceOver-friendly list item per macro; the bars are presentation only.
-    expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 of 50 grams");
+    expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 of 100 grams");
     for (const track of macros.querySelectorAll(".today-macro-track")) expect(track.getAttribute("role")).toBe("presentation");
     expect(macros.querySelectorAll(".today-macro-track")).toHaveLength(3);
     // The old separate calories card and scroll strip are gone.
@@ -93,8 +93,8 @@ describe("Today hero and calories block", () => {
   it("sizes each bar to the share of the target, and caps an over-target macro at full width in the same colour", () => {
     const host = mount(hero([entry], reported));
     const fill = (id: string) => host.querySelector<HTMLElement>(`[data-testid="today-macro-fill-${id}"]`)!;
-    expect(fill("protein").style.width).toBe("85%");
-    expect(fill("carbohydrates").style.width).toBe("31%");
+    expect(fill("protein").style.width).toBe("43%");
+    expect(fill("carbohydrates").style.width).toBe("34%");
     cleanup?.();
     const big = { ...reported, per100g: { ...reported.per100g, protein: 400 } } as Food;
     const over = mount(hero([entry], big));
@@ -102,7 +102,7 @@ describe("Today hero and calories block", () => {
     expect(bar.style.width).toBe("100%");
     expect(bar.className).not.toMatch(/over/);
     expect(over.querySelector('[data-macro="protein"]')?.className).not.toMatch(/over/);
-    expect(over.querySelector('[data-macro="protein"]')?.textContent).toContain(" / 50 g");
+    expect(over.querySelector('[data-macro="protein"]')?.textContent).toContain(" / 100 g");
   });
 
   it("with no personalised target shows grams only: no target, no bar, no track, no prompt", () => {
@@ -137,7 +137,7 @@ describe("Today hero and calories block", () => {
   it("starts an empty day at the full calorie target with no score", () => {
     const host = mount(hero([], unknownFood));
     expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("2,000");
-    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("0 / 50 g");
+    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("0 / 100 g");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
     expect(host.querySelector('[data-testid="score-delta"]')).toBeNull();
     expect(host.querySelector('[data-testid="score-low"]')).toBeNull();

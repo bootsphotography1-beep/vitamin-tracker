@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
-import { NUTRIENTS, type NutrientId } from "../data/nutrients";
+import type { NutrientId } from "../data/nutrients";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
@@ -12,6 +12,7 @@ import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } fro
 import type { MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
+import { countMicrosInTotals } from "./diaryNutrientPreviewModel";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
@@ -171,9 +172,7 @@ export function CustomMealSheet({
       carbohydrates: computed.totals.carbohydrates.sum,
       totalFat: computed.totals.totalFat.sum,
     };
-    const coveredMicros = NUTRIENTS.filter(
-      (n) => !["energy", "protein", "carbohydrates", "totalFat"].includes(n.id) && computed.totals[n.id]?.sum != null,
-    ).length;
+    const coveredMicros = countMicrosInTotals(computed.totals);
     return {
       kcal: computed.totals.energy.sum,
       per100g,

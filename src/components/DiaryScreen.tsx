@@ -12,7 +12,6 @@ import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { PushedPage } from "./ui/PushedPage";
-import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
@@ -48,6 +47,8 @@ import {
   buildMicronutrientScore,
   scoreDeltaText,
   selectDiaryTargets,
+  countReportedMicros,
+  countMicrosInTotals,
   hasPersonalMacroTargets,
 } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
@@ -67,7 +68,6 @@ import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
 import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
-import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
@@ -295,10 +295,7 @@ export function DiaryScreen() {
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
   }, [weekEntries, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = useMemo(
-    () => summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0),
-    [summaryEntries, getFood],
-  );
+  const dayMicros = useMemo(() => countMicrosInTotals(totals.totals), [totals]);
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
@@ -583,21 +580,6 @@ function formatDayLabel(dateKey: string): string {
     month: "short",
     day: "numeric",
   });
-}
-
-/** How many micronutrients one logged entry reports above zero. Unreported
- *  amounts are not counted. */
-function entryMicros(entry: DiaryEntry, getFood: ReturnType<typeof useFoodResolver>): number {
-  const food = getFood(entry.foodId);
-  if (!food) return 0;
-  return countReportedMicros(scaleFood(food, entry.grams));
-}
-
-function countReportedMicros(values: Record<NutrientId, number | null>): number {
-  return MICRONUTRIENT_PROGRESS_IDS.filter((id) => {
-    const value = values[id];
-    return value != null && value > 0;
-  }).length;
 }
 
 export function EmptyState() {

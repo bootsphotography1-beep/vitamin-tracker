@@ -30,3 +30,60 @@
 /* The Log Foods bar floats over the bottom of the scroll area, so anything scrolled into view (an error, a field)
  * stops above it, with room for the safe area. */
 .mike-add-sheet.v7 .mike-add-sheet-scroll.scroll-viewport { scroll-padding-bottom: calc(96px + var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
+
+/* ---------- v9.1 food detail and Edit entry (Figma Logging flow E and I): calm cards and plain rows, no pills ---------- */
+.v7-portion-title { flex: 1; min-width: 0; margin: 0; padding-right: 40px; text-align: center; font-size: 17px; font-weight: 600; line-height: 24px; color: var(--v7-ink); }
+.v7-portion-card { margin: 0 0 12px; padding: 16px 18px 18px; border-radius: 24px; display: flex; flex-direction: column; gap: 6px; }
+.v7-portion-caption { margin: 0; font-size: 13px; line-height: 18px; color: var(--v7-ink-3); }
+.v7-portion-kcal { margin: 0; display: flex; align-items: baseline; gap: 0; color: var(--v7-ink); }
+.v7-portion-kcal .v7-portion-kcal-num { font-size: 34px; font-weight: 600; line-height: 40px; letter-spacing: -0.01em; }
+.v7-portion-kcal-unit { font-size: 15px; font-weight: 400; color: var(--v7-ink-3); margin-left: 4px; }
+.v7-portion-bar { display: flex; gap: 3px; height: 5px; margin: 8px 0 6px; }
+.v7-portion-bar-seg { flex-basis: 0; min-width: 0; border-radius: 3px; }
+.v7-portion-macros { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.v7-portion-macro { min-width: 0; }
+.v7-portion-macro dt { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; color: var(--v7-ink-3); }
+.v7-portion-macro dt i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.v7-portion-macro dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; line-height: 22px; color: var(--v7-ink); }
+
+/* The grouped rows card: Amount (or Serving), Meal, Time. Label left, value right, a chevron. */
+.v7-rows { margin: 0 0 12px; padding: 0 18px; border-radius: 24px; display: flex; flex-direction: column; }
+.v7-rows .v7-when-lines, .v7-rows .v7-when-lines > * + * { border-top: 1px solid var(--v7-rule); }
+.v7-rows .v7-when { display: contents; }
+.v7-rows .v7-when-lines { display: flex; flex-direction: column; }
+.v7-when-line {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0;
+  border: 0; background: none; font: inherit; font-size: 17px; color: var(--v7-ink); text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.v7-when-line-value { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--v7-ink); }
+.v7-when-line-value svg { color: var(--v7-ink-3); }
+.v7-amount-as-row { padding: 0; gap: 0; background: none; border: 0; border-radius: 0; }
+.v7-amount-as-row .v7-amount-row { min-height: 52px; gap: 12px; }
+.v7-amount-row-label { flex: 1; font-size: 17px; color: var(--v7-ink); }
+.v7 .v7-amount-as-row .v7-amount-value { flex: 0 1 120px; width: 120px; min-width: 0; font-size: 17px; font-weight: 500; line-height: 24px; text-align: right; }
+.v7-amount-as-row .v7-unit-pill { min-height: 36px; padding: 0 10px; font-size: 15px; }
+.v7-amount-as-row .v7-amount-sum { display: none; }
+.v7-amount-as-row .v7-amount-per { padding-bottom: 10px; text-align: right; }
+
+/* Micros in this serving: plain grouped list. */
+.v7-portion-micros-block { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+.v7-portion-micros-title { margin: 0 0 0 2px; font-size: 13px; line-height: 18px; color: var(--v7-ink-3); }
+.v7-portion-micro-list { padding: 0 18px; border-radius: 22px; display: flex; flex-direction: column; }
+.v7-portion-micro-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--v7-ink); }
+.v7-portion-micro-row + .v7-portion-micro-row { border-top: 1px solid var(--v7-rule); }
+.v7-portion-micro-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.v7-portion-micro-amt { color: var(--v7-ink-2, var(--v7-ink)); white-space: nowrap; }
+.v7-portion-micro-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.v7-portion-micro-dot[data-tone="vitamin"] { border: 1.5px solid #FF8A3D; background: transparent; }
+.v7-portion-micro-dot[data-tone="mineral"] { background: var(--v7-mineral); }
+.v7-portion-micro-dot[data-tone="electrolyte"] { background: var(--v7-electrolyte); }
+
+/* Edit entry: Delete entry is one quiet outlined row with red text (no fill, no icon), and its one-line note. */
+.v7-delete-entry {
+  display: flex; align-items: center; width: 100%; min-height: 52px; margin: 0; padding: 0 18px; border-radius: 22px;
+  border: 1px solid var(--v7-rule); background: none; font: inherit; font-size: 17px; font-weight: 500; text-align: left;
+  color: var(--v7-red-text); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.v7-delete-note { margin: 8px 2px 0; font-size: 13px; line-height: 18px; color: var(--v7-ink-3); }
+.v7-rows > .v7-error { margin: 0; padding: 10px 0 12px; border-top: 1px solid var(--v7-rule); }

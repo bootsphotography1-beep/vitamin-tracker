@@ -31,3 +31,45 @@
   box-shadow: 0 0 0 100vmax var(--barcode-scrim);
   pointer-events: none;
 }
+
+/* ---------- Matches (Figma v9.1 "Barcode two matches"): a calm bottom sheet over the dark scanner ---------- */
+.barcode-dialog.barcode-dialog-matches {
+  background: #141a1c;
+  color: #fff;
+  padding-inline: 0;
+  display: flex;
+  flex-direction: column;
+}
+.barcode-dialog-matches::backdrop { background: #141a1c; }
+.barcode-dialog-matches .barcode-flow { width: 100%; max-width: none; flex: 1; display: flex; flex-direction: column; gap: 0; }
+.barcode-dialog-matches .barcode-head { padding: 0 20px 16px; }
+.barcode-dialog-matches .barcode-head .fm-title { color: #fff; font-size: 17px; font-weight: 600; text-align: center; padding-right: 44px; }
+.barcode-dialog-matches .mike-close-btn { background: rgba(255, 255, 255, 0.14); color: #fff; order: -1; }
+.barcode-matches {
+  --v7-card: var(--mike-surface, #f6f6f6);
+  margin-top: auto; padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border-radius: 28px 28px 0 0; background: var(--mike-canvas, #fff); color: var(--mike-text, #111);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.barcode-matches-grab { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--mike-sunken, #ddd); }
+.barcode-matches-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.barcode-matches-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.barcode-matches-code { font-size: 14px; color: var(--mike-text-2, #666); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.barcode-matches-list { padding: 0 12px; border-radius: 22px; display: flex; flex-direction: column; background: var(--v7-card); }
+.barcode-match-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.barcode-match-row + .barcode-match-row { border-top: 1px solid var(--mike-border, rgba(0, 0, 0, 0.08)); }
+.barcode-match-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.barcode-match-name { font-size: 16px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barcode-match-macros { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mike-text-2, #666); white-space: nowrap; overflow: hidden; }
+.barcode-match-macros > span { display: inline-flex; align-items: center; gap: 4px; }
+.barcode-match-macros i { width: 6px; height: 6px; border-radius: 50%; }
+.barcode-match-macros .is-protein { background: #5DBB3F; }
+.barcode-match-macros .is-carbs { background: #4C7DF0; }
+.barcode-match-macros .is-fat { background: #F0604D; }
+.barcode-match-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.barcode-match-end strong { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.barcode-match-end small { font-size: 11px; color: var(--mike-text-2, #777); }
+.barcode-matches-none { margin: 4px 0 0; padding: 12px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--mike-text-2, #666); cursor: pointer; text-align: center; }

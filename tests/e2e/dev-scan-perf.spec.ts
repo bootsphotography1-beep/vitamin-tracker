@@ -96,7 +96,7 @@ async function recordResultVisible(page: Page, scenario: Scenario) {
       Array.from(document.querySelectorAll("button")).filter((b) => re.test((b.textContent ?? "").trim()) && visible(b));
     const onScreen = () => {
       if (name === "single") return buttonsMatching(/^Add to breakfast/).length > 0;
-      if (name === "two") return buttonsMatching(/^Choose portion/).length >= 2;
+      if (name === "two") return document.querySelectorAll('[data-testid="barcode-match-row"]').length >= 2;
       if (name === "notfound") return Array.from(document.querySelectorAll('[data-testid="barcode-not-found"]')).some(visible);
       return false;
     };

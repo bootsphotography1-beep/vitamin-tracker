@@ -21,11 +21,12 @@ import { MikeSelect, type MikeSelectOption } from "./ui/MikeSelect";
 import "../styles/v7/v7.css";
 import "../styles/v7/portion-v7.css";
 import { AmountCard, type UnitGroup } from "./v7/AmountCard";
-import { MicroList } from "./v7/MicroList";
+import { PortionMicros } from "./v7/PortionMicros";
+import { PortionSummaryCard } from "./v7/PortionSummaryCard";
 import { FoodTile } from "./v7/FoodTile";
 import { HeadPills } from "./v7/HeadPills";
 import { WhenControl } from "./v7/WhenControl";
-import { whenTimestamp } from "../lib/logWhen";
+import { whenLabel, whenTimestamp } from "../lib/logWhen";
 import { microShares } from "../lib/v7Micros";
 import type { DiaryEntry, SavedPortion } from "../lib/storage";
 import { rowGrams, type DraftRowSnapshot, type ServingBasis } from "../lib/firstMeal";
@@ -531,9 +532,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const logLabel = draft?.portion
     ? "Update portion"
     : existing
-      ? "Save changes"
+      ? (v7Phone ? "Save" : "Save changes")
       : v7Phone
-        ? "Log Foods"
+        ? "Log food"
         : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
 
   const commitHost = draftFooterHost ?? footerTarget;
@@ -612,29 +613,19 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <HeadPills
             date={date}
             getFood={getFood}
-            when={(
-              <WhenControl
-                testId="portion-when"
-                dateLocked={Boolean(existing)}
-                value={{ meal, date, time: timeInput }}
-                onChange={(next) => {
-                  if (next.meal) {
-                    setMeal(next.meal);
-                  }
-                  if (next.date) {
-                    setLogDate(next.date);
-                  }
-                  if (next.time !== undefined) setTimeInput(next.time);
-                }}
-              />
-            )}
+            hideMicros
+            title={existing ? "Edit entry" : undefined}
             onClose={requestClose}
           />
           <div className="v7-portion-id">
             <FoodTile name={food.name} id={food.id} size={56} radius={18} />
             <div className="v7-portion-text">
               <h1 className="v7-portion-name" tabIndex={-1} data-testid="portion">{food.name}</h1>
-              <FoodSourceLine food={food} />
+              {existing ? (
+                <p className="v7-source-line" data-testid="portion-logged-line">
+                  Logged to {diaryMeals.nameOf(meal)} · {whenLabel(date, timeInput)}
+                </p>
+              ) : <FoodSourceLine food={food} />}
             </div>
           </div>
         </div>
@@ -677,7 +668,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           if (labels.length === 0) return null;
           return <p className="portion-allergen-pill">Contains {labels.join(", ")}</p>;
         })()}
-        {!draft ? (
+        {!draft && !v7Phone ? (
           <div className="portion-edit-actions">
             {existing ? <p className="mike-note">Editing {formatShort(date)}</p> : null}
             {existing ? (
@@ -702,22 +693,56 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       <div className="portion-form-rows" data-mike-amount-editor>
         {v7Phone ? (
           <div className="v7">
-            <AmountCard
-              value={amount}
-              onValueChange={onAmount}
-              unitId={unitValue}
-              groups={v7Groups}
-              onUnitChange={onUnitChange}
-              perLabel={`Per ${portionBasisSummary}`}
-              summary={{
-                grams: error ? null : String(Math.round(grams * 10) / 10),
-                kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
-              }}
-              conversion={mode === "servings" && !error && portionBasisSummary !== portionGrams ? portionBasisSummary : null}
-              amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
-              error={error}
-              unitTestId="portion-unit-select"
+            <PortionSummaryCard
+              caption={existing ? `This entry · ${portionGrams}` : `Per ${portionBasisSummary}`}
+              kcal={error || scaled.energy == null ? null : Math.round(scaled.energy)}
+              protein={error ? null : scaled.protein ?? null}
+              carbs={error ? null : scaled.carbohydrates ?? null}
+              fat={error ? null : scaled.totalFat ?? null}
             />
+            <div className="v7-card v7-rows" data-testid="portion-rows">
+              <AmountCard
+                rowLabel={existing ? "Amount" : "Serving"}
+                value={amount}
+                onValueChange={onAmount}
+                unitId={unitValue}
+                groups={v7Groups}
+                onUnitChange={onUnitChange}
+                perLabel={`Per ${portionBasisSummary}`}
+                summary={{
+                  grams: error ? null : String(Math.round(grams * 10) / 10),
+                  kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
+                }}
+                conversion={mode === "servings" && !error && portionBasisSummary !== portionGrams ? portionBasisSummary : null}
+                amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
+                error={error}
+                unitTestId="portion-unit-select"
+              />
+              <WhenControl
+                variant="rows"
+                testId="portion-when"
+                dateLocked={Boolean(existing)}
+                value={{ meal, date, time: timeInput }}
+                onChange={(next) => {
+                  if (next.meal) setMeal(next.meal);
+                  if (next.date) setLogDate(next.date);
+                  if (next.time !== undefined) setTimeInput(next.time);
+                }}
+              />
+            </div>
+            {existing ? (
+              <div className="v7-portion-delete">
+                <button
+                  type="button"
+                  className="v7-delete-entry"
+                  data-testid="portion-remove-entry"
+                  onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
+                >
+                  Delete entry
+                </button>
+                <p className="v7-delete-note" data-testid="portion-delete-note">Deletes right away. Undo shows on Today for a few seconds.</p>
+              </div>
+            ) : null}
           </div>
         ) : (
         <>
@@ -831,8 +856,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
       {v7Phone ? (
         <div className="v7 v7-portion-micros">
+          <PortionMicros rows={error ? [] : microShares(food, grams).slice(0, 6)} />
           <NutritionInServing scaled={error ? {} : scaled} />
-          <MicroList rows={error ? [] : microShares(food, grams).slice(0, 6)} />
         </div>
       ) : (
       <>

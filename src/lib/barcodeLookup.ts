@@ -30,6 +30,7 @@ import {
   type ProductBarcode,
 } from "../../backend/food-data/gtin";
 import { customToFood } from "./foods";
+import { mergeBarcodeFoods } from "./barcodeMerge";
 import { lookupBarcodeOnline, warmOnlineFoodSources } from "./onlineFoodSearch";
 import { scanMark } from "./scanPerf";
 import type { CustomFood } from "./storage";
@@ -37,7 +38,7 @@ import type { CustomFood } from "./storage";
 export type { BarcodeFormat };
 
 export type BarcodeResult =
-  | { status: "match"; foods: Food[] }
+  | { status: "match"; foods: Food[]; /** Other hits for the same barcode, kept as fallbacks. */ fallbacks?: Food[] }
   | { status: "invalid"; reason: string; message: string }
   | { status: "not-found"; message: string }
   | { status: "unavailable"; message: string };
@@ -360,6 +361,19 @@ function distinctFoods(foods: Food[]): Food[] {
  * 4. Configured barcode proxy URL or online USDA FDC + Open Food Facts.
  */
 export async function lookupBarcode(
+  raw: string,
+  format?: BarcodeFormat,
+  signal?: AbortSignal,
+  options?: { customFoods?: CustomFood[] },
+): Promise<BarcodeResult> {
+  const result = await lookupBarcodeSources(raw, format, signal, options);
+  if (result.status !== "match" || result.foods.length < 2) return result;
+  // Hits for one barcode are one product: show it once, from the best source, with the others as fallbacks.
+  const merged = mergeBarcodeFoods(result.foods);
+  return { status: "match", foods: merged.foods, ...(merged.fallbacks.length > 0 ? { fallbacks: merged.fallbacks } : {}) };
+}
+
+async function lookupBarcodeSources(
   raw: string,
   format?: BarcodeFormat,
   signal?: AbortSignal,

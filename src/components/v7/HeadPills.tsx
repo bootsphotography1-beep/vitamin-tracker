@@ -15,12 +15,18 @@ export function HeadPills({
   getFood,
   onClose,
   when,
+  hideMicros = false,
+  title,
 }: {
   date: string;
   getFood: (id: string) => Food | undefined;
   onClose: () => void;
   /** The When control. Every log screen passes one, so the meal and the time can be changed before Log Foods. */
   when?: ReactNode;
+  /** The v9.1 food detail and Edit entry carry no micronutrient count in the header. */
+  hideMicros?: boolean;
+  /** A centred title beside the close button ("Edit entry"). */
+  title?: string;
 }) {
   const { state } = useAppState();
   const { profile } = useNutritionProfile();
@@ -38,11 +44,13 @@ export function HeadPills({
         <button type="button" className="v7-pill v7-pill-icon" aria-label="Close" onClick={onClose}>
           <Icon name="close" size={20} />
         </button>
-        {/* A quiet line, not a capsule (owner, Dec 12): a dot and "13 of 28 micros", live from the same score as Today. */}
-        <span className="v7-micros-line" data-testid="ql-micros" aria-label={`${reached} of ${of} micronutrients at their daily value`}>
-          <i className="v7-micros-dot" aria-hidden="true" />
-          <span aria-hidden="true"><Num>{reached}</Num> of <Num>{of}</Num> micros</span>
-        </span>
+        {title ? <h2 className="v7-portion-title" data-testid="portion-title">{title}</h2> : null}
+        {hideMicros ? null : (
+          <span className="v7-micros-line" data-testid="ql-micros" aria-label={`${reached} of ${of} micronutrients at their daily value`}>
+            <i className="v7-micros-dot" aria-hidden="true" />
+            <span aria-hidden="true"><Num>{reached}</Num> of <Num>{of}</Num> micros</span>
+          </span>
+        )}
       </div>
       {when ? <div className="v7-log-when">{when}</div> : null}
     </>

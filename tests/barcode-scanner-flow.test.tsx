@@ -334,8 +334,12 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
     await mount();
     expect(onSelect).not.toHaveBeenCalled();
-    expect(buttons("Choose portion")).toHaveLength(2);
-    await click("Choose portion");
+    // v9.1 (Figma "Barcode two matches"): one calm sheet, "2 matches", a row per different food, no wide buttons.
+    expect(host.querySelector('[data-testid="barcode-matches"]')?.textContent).toContain("2 matches");
+    expect(buttons("Choose portion")).toHaveLength(0);
+    const rows = host.querySelectorAll<HTMLButtonElement>('[data-testid="barcode-match-row"]');
+    expect(rows).toHaveLength(2);
+    await act(async () => { rows[0].click(); });
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0][0].id).toBe("a");
   });

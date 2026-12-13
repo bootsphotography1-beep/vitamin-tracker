@@ -89,7 +89,7 @@ test("Quick Log does not preselect a food from another meal logged that day", as
   await openDiaryWithLunch(page);
   await page.getByRole("button", { name: /^Banana, logged at/ }).tap();
   await page.getByLabel("Amount (g)").fill("236");
-  await page.getByRole("button", { name: "Save changes" }).tap();
+  await page.getByRole("button", { name: "Save", exact: true }).tap();
   await openQuickLog(page, "Dinner");
   await expect(page.getByRole("button", { name: /^Add Banana/ }).first()).toHaveAttribute("aria-pressed", "false");
   await expect(quickCommit(page)).toHaveCount(0);
@@ -340,7 +340,7 @@ test("R8 addendum: dark mode keeps the action lane fully visible above the dock"
   await assertLaneAboveDock(page, /^Add to breakfast/);
 });
 
-test("R8 addendum: storing a row uses the same lane with Save changes", async ({ page }) => {
+test("R8 addendum: storing a row uses the same lane with Save", async ({ page }) => {
   await openDiaryWithLunch(page);
   const entry = entryRow(page, 118);
   await entry.scrollIntoViewIfNeeded();
@@ -348,9 +348,9 @@ test("R8 addendum: storing a row uses the same lane with Save changes", async ({
   await expect(page.getByTestId("portion")).toBeVisible();
   await page.waitForTimeout(350);
 
-  const { x, y } = await assertLaneAboveDock(page, /^Save changes$/);
+  const { x, y } = await assertLaneAboveDock(page, /^Save$/);
   await page.getByLabel("Amount (g)").fill("60");
-  const box = (await page.getByRole("button", { name: "Save changes" }).boundingBox())!;
+  const box = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expectFoodsLogged(page, 1);
   await expect(entryRow(page, 60)).toBeVisible();
@@ -437,7 +437,7 @@ test("one 60 g banana reads the same macro text in Portion and Diary", async ({ 
   // Other rows keep their existing per-nutrient rule and precision.
   await expect(hero.locator(".portion-row", { hasText: "Fiber" }).locator(".portion-value")).toHaveText("1.6 g");
 
-  await page.getByRole("button", { name: "Save changes" }).tap();
+  await page.getByRole("button", { name: "Save", exact: true }).tap();
   // The Diary's Calories and macros card reads the same numbers as Portion.
   const card = page.getByRole("region", { name: "Calories and macros" });
   await expect(card).toContainText(/53\s*eaten/);
@@ -708,7 +708,7 @@ test("R8 long title: stored entry keeps date and Remove entry above the footer",
   expect(removeBox.y + removeBox.height).toBeLessThanOrEqual(footerTop + 1);
 
   await assertScrollerEndsAtFooter(page, 390);
-  await assertLaneAboveDock(page, /^Save changes$/);
+  await assertLaneAboveDock(page, /^Save$/);
 });
 
 test("R8 long title: 320px AXL keeps Close, title and commit inside the screen", async ({ page }) => {
@@ -853,7 +853,7 @@ test("R9: a long stored title still wraps and scrolls above the footer", async (
   const amount = page.getByLabel("Amount (g)", { exact: true });
   await amount.scrollIntoViewIfNeeded();
   await expect(amount).toBeInViewport({ ratio: 1 });
-  await assertLaneAboveDock(page, /^Save changes$/);
+  await assertLaneAboveDock(page, /^Save$/);
 });
 
 test("R9: the accessibility date label wraps between the day controls", async ({ page }) => {

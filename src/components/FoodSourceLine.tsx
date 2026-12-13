@@ -23,7 +23,7 @@ function Check() {
 }
 
 /** Short database name: "USDA SR", "USDA Foundation", "USDA branded", "Open Food Facts". */
-function databaseName(food: Food): { label: string; verified: boolean } {
+export function databaseName(food: Food): { label: string; verified: boolean } {
   if (food.sharedSource === "openfoodfacts" || food.dataset === "openfoodfacts") return { label: "Open Food Facts", verified: false };
   if (food.sharedSource === "usda") return { label: "USDA", verified: true };
   switch (datasetOf(food)) {
