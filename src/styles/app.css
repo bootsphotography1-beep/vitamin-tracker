@@ -2927,10 +2927,10 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #5b6672;
   --meal-fill: #e6e9ed;
 }
-/* The shared Undo toast floats above the tab bar and the plus button (about 88 pt from the bottom edge) instead of over them. */
+/* The shared Undo toast floats above the tab bar and the plus button (about 118 pt from the bottom edge: the dock top is ~109 pt up on an iPhone 18 Pro) instead of over them. */
 :root {
-  --mike-undo-toast-bottom-compact: 54px;
-  --mike-undo-toast-bottom-wide: 54px;
+  --mike-undo-toast-bottom-compact: 84px;
+  --mike-undo-toast-bottom-wide: 84px;
 }
 /* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
