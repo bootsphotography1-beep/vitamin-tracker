@@ -662,6 +662,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       </>
       )}
 
+      {v7Phone && matchingExclusionLabels(food, state.preferences.exclusions).length === 0 ? null : (
       <div className="portion-meta-strip">
         {(() => {
           const labels = matchingExclusionLabels(food, state.preferences.exclusions);
@@ -688,6 +689,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           </div>
         ) : null}
       </div>
+      )}
 
       {/* 3 · Grams, alternate units and (for a new log) meal. */}
       <div className="portion-form-rows" data-mike-amount-editor>
@@ -855,10 +857,13 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       </div>
 
       {v7Phone ? (
-        <div className="v7 v7-portion-micros">
-          <PortionMicros rows={error ? [] : microShares(food, grams).slice(0, 6)} />
-          <NutritionInServing scaled={error ? {} : scaled} />
-        </div>
+        // Edit entry (Figma I) ends at Delete entry: no micros list and no nutrition table below it.
+        existing ? null : (
+          <div className="v7 v7-portion-micros">
+            <PortionMicros rows={error ? [] : microShares(food, grams).slice(0, 6)} />
+            <NutritionInServing scaled={error ? {} : scaled} />
+          </div>
+        )
       ) : (
       <>
       {/* 4 · Calories, the calorie split and macros: the hero of the screen. */}

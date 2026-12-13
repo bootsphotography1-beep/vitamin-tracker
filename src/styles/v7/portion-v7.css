@@ -61,7 +61,7 @@
 .v7-amount-as-row { padding: 0; gap: 0; background: none; border: 0; border-radius: 0; }
 .v7-amount-as-row .v7-amount-row { min-height: 52px; gap: 12px; }
 .v7-amount-row-label { flex: 1; font-size: 17px; color: var(--v7-ink); }
-.v7 .v7-amount-as-row .v7-amount-value { flex: 0 1 120px; width: 120px; min-width: 0; font-size: 17px; font-weight: 500; line-height: 24px; text-align: right; }
+.v7 .v7-amount-as-row .v7-amount-value { flex: 0 1 120px; width: 120px; min-width: 0; font-size: 17px !important; font-weight: 500; line-height: 24px; letter-spacing: 0; text-align: right; }
 .v7-amount-as-row .v7-unit-pill { min-height: 36px; padding: 0 10px; font-size: 15px; }
 .v7-amount-as-row .v7-amount-sum { display: none; }
 .v7-amount-as-row .v7-amount-per { padding-bottom: 10px; text-align: right; }
@@ -87,3 +87,6 @@
 }
 .v7-delete-note { margin: 8px 2px 0; font-size: 13px; line-height: 18px; color: var(--v7-ink-3); }
 .v7-rows > .v7-error { margin: 0; padding: 10px 0 12px; border-top: 1px solid var(--v7-rule); }
+/* Clearance for the pinned Save bar and the dock, so the Delete entry row can scroll fully into view (the old meta strip
+ * carried this padding). */
+.page-content:has(.v7-portion-head) { padding-bottom: 162px; }
