@@ -14,8 +14,8 @@ describe("simulator findings", () => {
 
   it("the Undo toast floats above the tab bar and the plus button", () => {
     const css = read("src/styles/app.css");
-    expect(css).toMatch(/--mike-undo-toast-bottom-compact:\s*84px/);
-    expect(css).toMatch(/--mike-undo-toast-bottom-wide:\s*84px/);
+    expect(css).toMatch(/--mike-undo-toast-bottom-compact:\s*92px/);
+    expect(css).toMatch(/--mike-undo-toast-bottom-wide:\s*92px/);
   });
 
   it("the serving unit menu shows full unit codes (no detail column that squeezes 'fl oz' to 'f')", () => {
