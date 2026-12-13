@@ -291,8 +291,8 @@ export function CustomFoodScreen({
                   ariaLabel="Serving unit"
                   compact
                   value={servingUnitId}
-                  // The trigger shows the short unit ("oz", "fl oz", "lb") with a chevron; the menu also names it ("ounces").
-                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel, detail: u.label.replace(/^.*\((.*)\)$/, "$1") }))}
+                  // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
+                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }))}
                   onChange={(next) => update({ servingUnitId: next })}
                 />
               </span>

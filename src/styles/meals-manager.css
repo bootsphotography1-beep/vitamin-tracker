@@ -1,21 +1,31 @@
 /* More > Meals manager (Figma "Extra meals", Dec 12 2026). Slim 46 pt rows, flat card, 36 pt tiles. Colours come from the
    --mike-* tokens, which already switch for dark mode. */
 
-.meals-page {
+/* The tokens live on :root because the name sheet is portaled to <body>, outside .meals-page, and must see them too. */
+:root {
   --meals-gold: #e09400;
   --meals-error: #d23b2e;
   --meals-restore: #1f9254;
-  gap: 0;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .meals-page {
+  :root:not([data-theme="light"]) {
     --meals-error: #f0604d;
     --meals-restore: #aff36a;
   }
 }
-:root[data-theme="dark"] .meals-page {
+:root[data-theme="dark"] {
   --meals-error: #f0604d;
   --meals-restore: #aff36a;
+}
+.meals-page {
+  gap: 0;
+}
+
+/* The WebView does not resize for the keyboard, so the name sheet (New meal, Rename) lifts by the keyboard inset and the field,
+   Save and Cancel stay visible. */
+html.kb-open .mike-motion-sheet {
+  bottom: var(--kb-inset, 0px);
+  max-height: calc(var(--vv-visible, 100dvh) - 24px);
 }
 
 .meals-head {

@@ -10,7 +10,7 @@ import { todayKey } from "../src/lib/dates";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/* Mike never confirms a delete or a discard: X goes back, Remove entry removes, Undo undoes. */
+/* Mike never confirms a delete or a discard: X goes back, Delete entry deletes, Undo undoes. */
 
 const ENTRY = { id: "e1", date: todayKey(), foodId: "usda-173904", grams: 80, name: "Oats", meal: "breakfast" as const, addedAt: 1 };
 
@@ -57,7 +57,7 @@ describe("logging asks no questions", () => {
     }
   });
 
-  it("Remove entry deletes immediately, with no dialog", () => {
+  it("Delete entry deletes immediately, with no dialog", () => {
     const app = mount();
     try {
       const remove = app.container.querySelector('[data-testid="portion-remove-entry"]');

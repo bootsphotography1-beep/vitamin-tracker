@@ -55,15 +55,13 @@ describe("serving size unit", () => {
     expect(host.querySelector('[data-serving="true"]')?.contains(button)).toBe(true);
   });
 
-  it("lists every unit and names it in the menu", () => {
+  it("lists every unit in the menu, with full, untruncated unit codes", () => {
     const host = mountForm();
     act(() => trigger(host).dispatchEvent(new MouseEvent("click", { bubbles: true })));
     const options = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.textContent ?? "");
     for (const unit of ["g", "oz", "lb", "ml", "fl oz", "tsp", "tbsp", "cup"]) {
-      expect(options.some((text) => text.startsWith(unit)), unit).toBe(true);
+      expect(options.some((text) => text.trim() === unit), unit).toBe(true);
     }
-    expect(options.some((text) => /ounces/.test(text))).toBe(true);
-    expect(options.some((text) => /fluid ounces/.test(text))).toBe(true);
   });
 
   it("a chosen unit converts the serving to grams when saved (4 oz is about 113.4 g)", () => {

@@ -681,15 +681,18 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <div className="portion-edit-actions">
             {existing ? <p className="mike-note">Editing {formatShort(date)}</p> : null}
             {existing ? (
-              <button
-                type="button"
-                className="portion-remove-entry"
-                data-testid="portion-remove-entry"
-                onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
-              >
-                <Icon name="trash" size={16} />
-                <span>Remove entry</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="portion-remove-entry"
+                  data-testid="portion-remove-entry"
+                  onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
+                >
+                  <Icon name="trash" size={16} />
+                  <span>Delete entry</span>
+                </button>
+                <p className="mike-note" data-testid="portion-delete-note">Deletes right away. Undo shows on Today for a few seconds.</p>
+              </>
             ) : null}
           </div>
         ) : null}
