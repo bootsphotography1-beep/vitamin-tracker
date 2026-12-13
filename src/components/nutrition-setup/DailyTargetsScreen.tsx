@@ -1,3 +1,4 @@
+import { MACRO_COLORS } from "../../lib/macroColors";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useUndoToast } from "../motion/UndoToast";
@@ -40,13 +41,8 @@ export interface DailyTargetsScreenProps {
 
 type View = "summary" | "presets" | "custom";
 
-/** The approved macro colours (Figma 225:2, the same as the food detail and Today macro tier), the same in light and dark. The
- *  app's --mike-macro-* tokens read blue, ochre and coral outside the Today surface, so they are not used here. */
-const MACRO_COLOR: Record<MacroKey, string> = {
-  protein: "#5DBB3F",
-  carbohydrates: "#4C7DF0",
-  totalFat: "#F0604D",
-};
+/** The approved macro colours (Figma 225:2): one shared source with Today and the Trends donut. */
+const MACRO_COLOR: Record<MacroKey, string> = MACRO_COLORS;
 
 export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenProps) {
   const { profile, update, effectiveActivity } = useNutritionProfile();

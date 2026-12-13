@@ -1,3 +1,4 @@
+import { MACRO_COLORS } from "../lib/macroColors";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
@@ -73,11 +74,8 @@ function SubScore({ label, covered, total }: { label: string; covered: number; t
   );
 }
 
-const MACRO_COLOR: Record<MacroColumnModel["id"], string> = {
-  protein: "var(--mike-protein)",
-  carbohydrates: "var(--mike-carbs)",
-  totalFat: "var(--mike-fat)",
-};
+/** The v9.1 macro colours, shared with Daily targets and the Trends donut (src/lib/macroColors.ts). */
+const MACRO_COLOR: Record<MacroColumnModel["id"], string> = MACRO_COLORS;
 
 export interface DiaryNutrientPreviewProps {
   score: MicronutrientScore;
