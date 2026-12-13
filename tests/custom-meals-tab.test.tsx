@@ -151,7 +151,7 @@ describe("Meals filter: the search screen", () => {
     expect(host.textContent).not.toMatch(/Quick entry|private|public database|verif|shared/i);
     // Per serving, with the macros of the saved meal.
     expect(host.textContent).toContain("520");
-    expect(host.textContent).toMatch(/kcal \/\s+per serving/);
+    expect(host.textContent).toMatch(/kcal\s+per serving/);
   });
 
   it("keeps custom meals out of My foods and All foods", () => {

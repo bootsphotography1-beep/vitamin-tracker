@@ -15,6 +15,7 @@ import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { SearchFilterMenu } from "./SearchFilterMenu";
+import { databaseName } from "./FoodSourceLine";
 import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
@@ -70,6 +71,13 @@ const ONLINE_SEARCH_DEBOUNCE_MS = 250;
 /** A result's subtitle line: its source, then "per 100 g". The spaces between
  *  a number and its unit are non-breaking, so "100 g" never splits across two
  *  lines and leaves the "g" alone. */
+/** The short database name at the right of a result (Figma 184:458): "USDA SR", "USDA FDC" (Foundation and branded are both
+ *  FoodData Central), "Open Food Facts". */
+export function searchSourceLabel(food: Parameters<typeof databaseName>[0]): string {
+  const { label } = databaseName(food);
+  return label === "USDA Foundation" || label === "USDA branded" ? "USDA FDC" : label;
+}
+
 export function searchSubtitleText(sourceLine: string): string {
   return `${sourceLine} · per\u00A0100\u00A0g`;
 }
@@ -562,9 +570,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                   </>
                 ) : (
                   <span className="food-sub">
-                    <span>{searchSubtitleText(sourceLineFor(f))}</span>
-                    <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <CompactMacros per100g={f.per100g} grams={100} />
+                    <span className="mike-sub-dot" aria-hidden="true">·</span>
+                    <span>per&nbsp;100&nbsp;g</span>
+                    <span className="sr-only">, {sourceLineFor(f)}</span>
                   </span>
                 )}
                 {usual ? (
@@ -572,14 +581,17 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 ) : null}
               </span>
               <span className="food-kcal">
-                <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
-                {knownEnergy ? (
-                  f.custom ? (
-                    <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>serving</span>
-                  ) : (
-                    <span className="food-kcal-unit">kcal<span aria-hidden="true"> / </span><span className="sr-only"> per </span>100&nbsp;g</span>
-                  )
-                ) : null}
+                <span className="food-kcal-main">
+                  <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
+                  {knownEnergy ? (
+                    f.custom ? (
+                      <span className="food-kcal-unit"> kcal<span className="sr-only"> per serving</span></span>
+                    ) : (
+                      <span className="food-kcal-unit"> kcal<span className="sr-only"> per&nbsp;100&nbsp;g</span></span>
+                    )
+                  ) : null}
+                </span>
+                {f.custom ? null : <span className="food-kcal-source" data-testid="search-result-source">{searchSourceLabel(f)}</span>}
               </span>
             </button>
             <FavouriteStar

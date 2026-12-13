@@ -151,6 +151,8 @@ describe("search result subtitles keep units together", () => {
     expect(sub).not.toMatch(/per 100 g/);
     const kcalUnit = host.querySelector<HTMLElement>(".food-row.search-result .food-kcal-unit")?.textContent ?? "";
     expect(kcalUnit).toMatch(/100\u00A0g$/);
+    // v9.1 (Figma 184:458): the database sits under the kcal, and the macros are dots (no P / C / F letters needed).
+    expect(host.querySelector(".food-row.search-result .food-kcal-source")?.textContent).toMatch(/^(USDA (SR|FDC)|Open Food Facts)/);
   });
 });
 
