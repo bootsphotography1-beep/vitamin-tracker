@@ -1,0 +1,51 @@
+# Changelog
+
+Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
+
+## Build 152 (marketing version 1.0), 2026-12-12
+
+Release branch `release/mike-v9-1-152`, built from build 151 (`da5e17fa`). Local only: nothing here has been pushed, deployed or applied to a remote database.
+
+### What's new for people using Mike
+
+- Today shows protein, carbs and fat in grams against your targets inside the summary card.
+- Daily targets has a macro split: presets or your own numbers, with Reset and Undo.
+- Meals: add, rename and reorder your own meals in More; every meal screen follows them.
+- Logging is quicker: no confirmation prompts, an Undo toast after deletes, a calmer food detail.
+- Log food has one filter menu: All foods, My foods and Meals.
+- Create a food takes every nutrient on the label, with a serving size menu.
+- Label photos keep the printed amount and unit together; impossible calorie values are blocked.
+- Faster barcode scanning, with repeat scans remembered.
+- Search forgives typos and finds products you scanned before.
+- Trends: new name, green and lime look, a Log weight link, an Apple Health card at the end.
+- Sleep, weight and the Apple Health prompt moved from Today to Trends.
+- Macro percentages beside the donut on the Macros card.
+- Optional daily reminder in More.
+- Collapsed sections stay collapsed after relaunch.
+- Foods suggested by Blood Buddy can appear in your meals (name only).
+- First launch: the splash ring turns into Sprig on the intro.
+- Sign in with Apple recovers quietly after a hiccup.
+- Smoother sheets and an Undo toast.
+
+### Included in this build (from `da5e17fa` to the release tip)
+
+| Source | Result |
+|---|---|
+| `feat/mike-v9-1-build` (to `866adbe2`) | merged |
+| `feat/splash-sprig-morph` (`a46253f9`) | merged |
+| `feat/usda-edge-proxy` (`729bf550`, includes `de4ee96b`) | merged; USDA name search and barcode go through the `usda-search` and `usda-barcode` edge functions |
+| `fix/oo13-label-ocr-serving` (`f0b48ad8`) | merged; the guard is also ported into the v9.1 custom food form |
+| `feature/blood-buddy-sync` (`703eb9d6`) | merged without the BloodBuddy Apple client id |
+| `feature/onboarding-v2-food-matching` (`3565cd15`, `4cd12aa7`) | partly merged: daily reminder, meal photo scan code, food matching; the older onboarding flow is not taken |
+| `t3/0c2ac4f3`, `t3/28cc1ad9`, `t3/a2aabfc7` | recorded as merged; their content is already in the release (see the table in the release report) |
+| `fix/sign-in-apple-guest-path`, `t3/fix-food-search-remove-photo`, `t3/search-intent-ranking` | already in build 151; the photo-entry removal in the search branch is not taken |
+
+### Database and server (held, not applied)
+
+New migrations, in version order: `202612060001_food_suggestions.sql`, `202612120001_usda_barcode_cache.sql`, `202612120002_diary_entries_meal_extra_meals.sql`, `202612120003_custom_foods_per_serving.sql`. Edge functions added: `usda-barcode`, `usda-search`, `_shared/edge.ts`; changed: `delete-account` (plan). See `docs/release/build-152/remote-steps.md`.
+
+### Internal
+
+- Build number 151 to 152 (`CURRENT_PROJECT_VERSION` in `native/ios/App/App.xcodeproj/project.pbxproj`, four places).
+- The meal photo scan is in the tree but is not wired to any screen (default unchanged).
+- `food-search` edge function stays in the repo; the app no longer calls it.

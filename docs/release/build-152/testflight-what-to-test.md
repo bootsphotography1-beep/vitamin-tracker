@@ -1,0 +1,16 @@
+# TestFlight: what to test, build 152
+
+Please try these on a real iPhone. Say what felt slow, confusing or wrong.
+
+1. **Today.** Log a few foods. Check that protein, carbs and fat show in grams against your targets inside the summary card, and that the weight tile, Apple Health prompt and Sleep tile are gone from Today.
+2. **Daily targets.** Open More, then Daily targets. Try a preset, then type your own protein, carbs and fat split, then Reset and tap Undo.
+3. **Meals.** In More, open Meals. Add a meal, rename it, reorder it, then log food into it. Check Today, the log sheet and the food detail all show your meals.
+4. **Logging.** Add a food, edit it, delete it. There should be no confirmation prompts, and an Undo toast after a delete. Check the toast sits above the dock.
+5. **Log food filter.** Use the one filter menu (All foods, My foods, Meals) and check each list.
+6. **Create a food.** Fill in the label fields, including the fat breakdown, sugar and cholesterol, and pick a serving size from the menu. Save it and log it. Try a label photo too: the amount and unit should stay together, and a very large calorie value should be refused.
+7. **Barcode and search.** Scan a few barcodes, then scan one again. Search with a typo ("cocnut watr") and for a product you scanned earlier.
+8. **Trends.** Check the Trends heading, the green and lime look, the Log weight link when you have no weigh-ins, and the Apple Health card at the end. Check the percentages beside the Macros donut.
+9. **Daily reminder.** In Preferences, turn on Daily reminder, pick a time, and check it only turns on once notifications are allowed.
+10. **Collapsed sections.** Collapse a few sections on Today, force-quit Mike, reopen it. They should stay collapsed.
+11. **First launch.** On a fresh install, watch the splash ring turn into Sprig on the intro.
+12. **Sign in with Apple.** Try signing in. If it fails, check the retry is quiet and the guest option only appears after a failure.
