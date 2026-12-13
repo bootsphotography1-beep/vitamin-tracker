@@ -1,0 +1,22 @@
+/* "Nutrition in this serving": flat rows in one card, hairlines between rows.
+ * Uses the v7 tokens (set on .v7 and the dark scope), with light fallbacks. */
+.nis { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.nis-label { margin: 0; font-size: 13px; font-weight: 500; color: var(--v7-ink-3, #666); }
+.nis-card {
+  list-style: none; margin: 0; padding: 0 16px;
+  background: var(--v7-card, #f6f6f6); border-radius: 20px;
+}
+.nis-row {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 10px 0 10px 16px; font-size: 15px; color: var(--v7-ink, #000);
+  border-top: 1px solid var(--v7-rule, #e2e2e2);
+}
+.nis-row:first-child { border-top: 0; }
+.nis-row.is-child { padding-left: 40px; }
+.nis-name { min-width: 0; overflow-wrap: anywhere; }
+.nis-value { flex: none; font-variant-numeric: tabular-nums; text-align: right; }
+.nis-dot { position: absolute; left: 0; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; }
+.nis-dot[data-macro="carbs"] { background: #4c7df0; }
+.nis-dot[data-macro="fat"] { background: #f0604d; }
+/* Rows without a dot (cholesterol, sodium) sit flush with the card padding. */
+.nis-row:not(.is-child):not(:has(.nis-dot)) { padding-left: 0; }

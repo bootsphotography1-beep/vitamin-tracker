@@ -6,10 +6,14 @@ import { Icon } from "../ui/Icon";
 import { Num } from "./Num";
 import { haptic } from "../../lib/haptics";
 import { addDays, isFuture } from "../../lib/dates";
-import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { clockLabel, dayName, timeInputOf, whenLabel, type LogWhen } from "../../lib/logWhen";
+import { mealIconSpec, mealTag, type MealId } from "../../lib/diaryMeals";
+import { useDiaryMeals } from "../../state/useDiaryMeals";
+import "../../styles/meal-picker.css";
 
-const MEAL_LABEL: Record<MealSlot, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" };
+/** Up to four visible meals whose names all fit keep the segmented control; anything else is the vertical radio list. */
+const SEGMENT_MAX_MEALS = 4;
+const SEGMENT_MAX_LABEL = 10;
 
 /** The When control: the meal and the time a food is logged at, as two pills that open one sheet.
  *  The same control sits under the close button in every log flow (Log food, the amount screen,
@@ -34,6 +38,13 @@ export function WhenControl({
   const rowRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const diaryMeals = useDiaryMeals();
+  const options = diaryMeals.visible.map((meal) => ({ id: meal.id, label: diaryMeals.nameOf(meal.id) }));
+  const mealLabel = diaryMeals.nameOf(value.meal);
+  const currentVisible = options.some((option) => option.id === value.meal);
+  // An entry sitting in a hidden or removed meal shows as one extra, tagged row at the end (only the list can hold it).
+  const extraTag = currentVisible ? null : mealTag(diaryMeals.statusOf(value.meal)) ?? "Removed";
+  const useList = !currentVisible || options.length > SEGMENT_MAX_MEALS || options.some((option) => option.label.length > SEGMENT_MAX_LABEL);
 
   const show = (from: HTMLButtonElement | null) => {
     haptic("light");
@@ -59,7 +70,7 @@ export function WhenControl({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open, close]);
 
-  const pickMeal = (next: MealSlot) => {
+  const pickMeal = (next: MealId) => {
     if (next === value.meal) return;
     haptic("selection");
     onChange({ meal: next });
@@ -68,7 +79,9 @@ export function WhenControl({
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const next = MEALS[(index + step + MEALS.length) % MEALS.length];
+    // From the extra (archived) row the arrows enter the visible meals at the near end; it is never an arrow target.
+    const at = index < 0 ? (step > 0 ? -1 : options.length) : index;
+    const next = options[(at + step + options.length) % options.length];
     pickMeal(next.id);
     window.requestAnimationFrame(() => sheetRef.current?.querySelector<HTMLElement>(`[data-meal="${next.id}"]`)?.focus());
   };
@@ -85,11 +98,11 @@ export function WhenControl({
         data-testid="ql-context-pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Meal: ${MEAL_LABEL[value.meal]}. Change meal and time`}
+        aria-label={`Meal: ${mealLabel}. Change meal and time`}
         onClick={() => show(mealPill.current)}
       >
-        <Icon name={value.meal} size={16} />
-        <span>{MEAL_LABEL[value.meal]}</span>
+        <Icon name={mealIconSpec(value.meal).icon} size={16} />
+        <span className="v7-when-pill-label">{mealLabel}</span>
         <Icon name="chevronDown" size={16} className="v7-when-chev" />
       </button>
       <button
@@ -115,23 +128,72 @@ export function WhenControl({
                 <h2 id={titleId} className="v7-when-title">Meal and time</h2>
 
                 <p className="v7-label">Meal</p>
-                <div className="v7-when-seg" role="radiogroup" aria-label="Meal">
-                  {MEALS.map((m, index) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      role="radio"
-                      className="v7-when-opt"
-                      data-meal={m.id}
-                      aria-checked={value.meal === m.id}
-                      tabIndex={value.meal === m.id ? 0 : -1}
-                      onClick={() => pickMeal(m.id)}
-                      onKeyDown={(event) => onMealKey(event, index)}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                {useList ? (
+                  <>
+                    <div className="v7-when-list" role="radiogroup" aria-label="Meal" data-testid={`${testId}-meal-list`} data-count={options.length + (extraTag ? 1 : 0)}>
+                      {options.map((m, index) => {
+                        const spec = mealIconSpec(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="radio"
+                            className="v7-when-row"
+                            data-meal={m.id}
+                            aria-checked={value.meal === m.id}
+                            tabIndex={value.meal === m.id ? 0 : -1}
+                            onClick={() => pickMeal(m.id)}
+                            onKeyDown={(event) => onMealKey(event, index)}
+                          >
+                            <span className="meal-icon v7-when-row-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={16} /></span>
+                            <span className="v7-when-row-name">{m.label}</span>
+                            <span className="v7-when-radio" aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                      {extraTag ? (
+                        <button
+                          type="button"
+                          role="radio"
+                          className="v7-when-row v7-when-row-extra"
+                          data-meal={value.meal}
+                          data-extra="true"
+                          aria-checked="true"
+                          tabIndex={0}
+                          onKeyDown={(event) => onMealKey(event, -1)}
+                        >
+                          <span className="meal-icon v7-when-row-icon" data-slot={mealIconSpec(value.meal).slot} aria-hidden="true"><Icon name={mealIconSpec(value.meal).icon} size={16} /></span>
+                          <span className="v7-when-row-name">{mealLabel}</span>
+                          <span className="v7-when-row-tag">{extraTag}</span>
+                          <span className="v7-when-radio" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                    {extraTag ? (
+                      <p className="v7-when-note" data-testid={`${testId}-removed-note`}>
+                        {mealLabel} is {extraTag.toLowerCase()}. Pick another meal to move this entry.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="v7-when-seg" role="radiogroup" aria-label="Meal">
+                    {options.map((m, index) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="radio"
+                        className="v7-when-opt"
+                        data-meal={m.id}
+                        aria-checked={value.meal === m.id}
+                        tabIndex={value.meal === m.id ? 0 : -1}
+                        onClick={() => pickMeal(m.id)}
+                        onKeyDown={(event) => onMealKey(event, index)}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {dateLocked ? null : (
                   <>

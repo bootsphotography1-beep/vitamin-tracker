@@ -1,0 +1,236 @@
+/* Undo toast (v9.1). Component: src/components/motion/UndoToast.tsx.
+ *
+ * Figma qiuJYDqhPFgJT9stRGG80N:
+ *  - compact: logging flow I3 (211:42 light / 211:176 dark). 40 pt tall pill,
+ *    radius 20, message · Undo, centred, 14 pt above the tab bar.
+ *  - wide: extra meals 07a (195:1199 / 195:1346) and 07b (199:441 / 199:588).
+ *    Full width minus 24 pt margins, 44 pt tall, radius 22, Undo on the right,
+ *    soft shadow, about 50 pt above the bottom of the screen.
+ *
+ * Motion: both toasts share one slot. Enter = 12 px rise + fade as one unit
+ * on the settle curve; exit = 8 px drop + fade on a short ease-in. Both are
+ * transitions on data-state, so an exit that starts mid-entrance reverses
+ * from where the toast is. Only transform and opacity animate.
+ */
+
+.mike-undo-toast-viewport {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.mike-undo-toast {
+  --mike-undo-toast-fill: #111417;
+  --mike-undo-toast-ink: #ffffff;
+  --mike-undo-toast-dot: #98a2a2;
+  --mike-undo-toast-action: #aff36a;
+  --mike-undo-toast-shadow: 0 8px 24px rgba(17, 20, 23, 0.18), 0 1px 3px rgba(17, 20, 23, 0.12);
+
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  background: var(--mike-undo-toast-fill);
+  color: var(--mike-undo-toast-ink);
+  box-shadow: var(--mike-undo-toast-shadow);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+
+  /* closing / pre pose; data-state="open" below is the resting pose */
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.96);
+  transition:
+    transform var(--mike-motion-toast-exit, 180ms) var(--mike-motion-ease-exit, cubic-bezier(0.5, 0, 0.75, 0)),
+    opacity var(--mike-motion-toast-exit, 180ms) var(--mike-motion-ease-exit, cubic-bezier(0.5, 0, 0.75, 0));
+}
+
+.mike-undo-toast[data-state="open"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    transform var(--mike-motion-toast-enter, 420ms) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1))
+      var(--mike-undo-toast-enter-delay, 0ms),
+    opacity var(--mike-motion-toast-enter, 420ms) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1))
+      var(--mike-undo-toast-enter-delay, 0ms);
+}
+
+.mike-undo-toast[data-state="closing"] {
+  pointer-events: none;
+  transform: translate3d(0, 8px, 0) scale(0.98);
+}
+
+/* ---------- compact: Today (I3) ---------- */
+
+.mike-undo-toast--compact {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-compact, 42px));
+  width: max-content;
+  max-width: calc(100% - 48px);
+  min-height: 40px;
+  padding: 0 12px 0 16px;
+  gap: 0;
+  border-radius: 20px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Figma I3: about 20 pt from the message to the dot (16 pt margin + the
+ * dot's side bearing), 12 pt from the dot to Undo (4 pt here + the button's
+ * 8 pt inner padding). */
+.mike-undo-toast--compact .mike-undo-toast__dot {
+  margin: 0 4px 0 16px;
+}
+
+/* ---------- wide: Meals manager (07a / 07b) ---------- */
+
+.mike-undo-toast--wide {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-wide, 16px));
+  width: calc(100% - 48px);
+  max-width: 480px;
+  min-height: 44px;
+  padding: 0 14px 0 18px;
+  gap: 12px;
+  border-radius: 22px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mike-undo-toast__message {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+
+.mike-undo-toast--wide .mike-undo-toast__message {
+  flex: 1 1 auto;
+}
+
+.mike-undo-toast__dot {
+  flex: none;
+  color: var(--mike-undo-toast-dot);
+}
+
+/* Undo: a text action with no chrome. The pill is 40 pt; the button is 44 pt
+ * and overhangs it by 2 pt each way so the hit target meets 44 x 44. */
+.mike-undo-toast__action {
+  position: relative;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -2px 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--mike-undo-toast-action);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--mike-duration-press, 90ms) linear, transform var(--mike-duration-press, 90ms) linear;
+}
+
+.mike-undo-toast__action:active {
+  opacity: 0.6;
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mike-undo-toast__action:hover {
+    opacity: 0.82;
+  }
+}
+
+.mike-undo-toast__action:focus-visible {
+  outline: 2px solid var(--mike-undo-toast-action);
+  outline-offset: -2px;
+}
+
+.mike-undo-toast__action:disabled {
+  cursor: default;
+}
+
+/* ---------- dark ---------- */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-undo-toast--compact {
+    --mike-undo-toast-fill: #2a3333;
+    --mike-undo-toast-ink: #ffffff;
+    --mike-undo-toast-dot: #98a2a2;
+    --mike-undo-toast-action: #aff36a;
+    --mike-undo-toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  }
+
+  :root:not([data-theme="light"]) .mike-undo-toast--wide {
+    --mike-undo-toast-fill: #ffffff;
+    --mike-undo-toast-ink: #101515;
+    --mike-undo-toast-action: #1f9254;
+    --mike-undo-toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  }
+}
+
+:root[data-theme="dark"] .mike-undo-toast--compact {
+  --mike-undo-toast-fill: #2a3333;
+  --mike-undo-toast-ink: #ffffff;
+  --mike-undo-toast-dot: #98a2a2;
+  --mike-undo-toast-action: #aff36a;
+  --mike-undo-toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme="dark"] .mike-undo-toast--wide {
+  --mike-undo-toast-fill: #ffffff;
+  --mike-undo-toast-ink: #101515;
+  --mike-undo-toast-action: #1f9254;
+  --mike-undo-toast-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+/* ---------- reduced motion: fade only ----------
+ * app.css switches every transition off under reduced motion
+ * (`* { transition: none !important }`). These selectors are more specific,
+ * so the toast keeps a plain fade instead of popping. */
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-undo-toast,
+  .mike-undo-toast[data-state] {
+    transform: none !important;
+    transition: opacity var(--mike-motion-toast-fade, 200ms) linear !important;
+  }
+
+  .mike-undo-toast[data-state="open"] {
+    transition: opacity var(--mike-motion-toast-fade, 200ms) linear var(--mike-undo-toast-enter-delay, 0ms) !important;
+  }
+
+  .mike-undo-toast__action {
+    transition: none !important;
+  }
+
+  .mike-undo-toast__action:active {
+    transform: none;
+  }
+}
+
+/* Same, when the provider knows motion is reduced but the media query is not
+ * the source (tests, an in-app setting). */
+.mike-undo-toast-viewport[data-motion="reduced"] .mike-undo-toast {
+  transform: none;
+  transition: opacity var(--mike-motion-toast-fade, 200ms) linear;
+}
+
+.mike-undo-toast-viewport[data-motion="reduced"] .mike-undo-toast[data-state="open"] {
+  transition: opacity var(--mike-motion-toast-fade, 200ms) linear var(--mike-undo-toast-enter-delay, 0ms);
+}

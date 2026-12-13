@@ -4,7 +4,7 @@ import { recordMeasuringGuideOpened } from "./gettingStartedModel";
 import { mikeAnswersEnabled, mikeRecipesEnabled } from "./mikeFeatures";
 import { FOODS } from "../data/foods";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
-import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { DETAIL_NUTRIENT_IDS, NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { EXCLUSION_LABELS } from "./allergens";
 import {
   checkAppleIntelligenceAvailability,
@@ -235,6 +235,7 @@ function chatStatedDiet(turns: readonly string[]): DietPattern | null {
 function nutrientFromPrompt(prompt: string): NutrientId | undefined {
   const words = ` ${withoutIdiomaticWords(prompt).toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
   return NUTRIENTS.find(({ id, label }) =>
+    !DETAIL_NUTRIENT_IDS.has(id) &&
     [label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), ...(NUTRIENT_ALIASES[id] ?? [])]
       .some((term) => words.includes(` ${term} `)),
   )?.id;

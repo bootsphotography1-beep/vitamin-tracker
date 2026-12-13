@@ -25,6 +25,8 @@ import {
   saveTodayLayout,
   setTodaySectionVisible,
   visibleTodaySections,
+  TODAY_SECTION_IDS,
+  TODAY_SECTIONS,
 } from "../src/lib/todayLayout";
 import { renderTodaySections } from "../src/components/DiaryScreen";
 import type { DiaryEntry } from "../src/lib/storage";
@@ -161,18 +163,18 @@ describe("configurable Today layout", () => {
   afterEach(() => window.localStorage.removeItem(TODAY_LAYOUT_KEY));
 
   it("starts on the default order with Glucose off", () => {
-    expect(visibleTodaySections(DEFAULT_TODAY_LAYOUT)).toEqual(["week", "score", "calories", "meals", "body", "summary"]);
+    expect(visibleTodaySections(DEFAULT_TODAY_LAYOUT)).toEqual(["week", "score", "meals", "summary"]);
     expect(loadTodayLayout()).toEqual(DEFAULT_TODAY_LAYOUT);
   });
 
   it("moves, hides and saves; Meals can move but not hide", () => {
-    let layout = moveTodaySection(DEFAULT_TODAY_LAYOUT, "calories", -1);
-    expect(layout.order.slice(0, 4)).toEqual(["week", "calories", "score", "meals"]);
-    expect(moveTodaySection(layout, "week", -1)).toBe(layout);
-    layout = setTodaySectionVisible(layout, "body", false);
+    let layout = moveTodaySection(DEFAULT_TODAY_LAYOUT, "score", -1);
+    expect(layout.order.slice(0, 3)).toEqual(["score", "week", "meals"]);
+    expect(moveTodaySection(layout, "score", -1)).toBe(layout);
+    layout = setTodaySectionVisible(layout, "summary", false);
     layout = setTodaySectionVisible(layout, "glucose", true);
     layout = setTodaySectionVisible(layout, "meals", false);
-    expect(visibleTodaySections(layout)).toEqual(["week", "calories", "score", "meals", "glucose", "summary"]);
+    expect(visibleTodaySections(layout)).toEqual(["score", "week", "meals", "glucose"]);
     saveTodayLayout(layout);
     expect(loadTodayLayout()).toEqual(layout);
   });
@@ -180,17 +182,48 @@ describe("configurable Today layout", () => {
   it("repairs stored layouts: unknown ids dropped, new sections added in place and in their default state", () => {
     const fixed = normalizeTodayLayout({ order: ["meals", "bogus", "week", "meals"], hidden: ["meals", "week", "nope"] });
     expect(fixed.order[0]).toBe("meals");
-    expect(fixed.order).toHaveLength(7);
-    expect(new Set(fixed.order).size).toBe(7);
+    expect(fixed.order).toHaveLength(5);
+    expect(new Set(fixed.order).size).toBe(5);
     expect(fixed.hidden).toContain("week");
     expect(fixed.hidden).not.toContain("meals");
     expect(fixed.hidden).toContain("glucose");
   });
 
+  it("drops a stored calories id (the separate Calories card is gone, macros live in the summary card)", () => {
+    expect(TODAY_SECTION_IDS as readonly string[]).not.toContain("calories");
+    const fixed = normalizeTodayLayout({
+      order: ["week", "calories", "score", "meals", "body", "glucose", "summary"],
+      hidden: ["calories", "glucose"],
+      known: ["week", "calories", "score", "meals", "body", "glucose", "summary"],
+    });
+    expect(fixed.order as readonly string[]).not.toContain("calories");
+    expect(fixed.hidden as readonly string[]).not.toContain("calories");
+    expect(fixed.order).toEqual(["week", "score", "meals", "glucose", "summary"]);
+    expect(fixed.hidden).toEqual(["glucose"]);
+    window.localStorage.setItem(TODAY_LAYOUT_KEY, JSON.stringify({ order: ["calories", "score"], hidden: [] }));
+    expect(loadTodayLayout().order as readonly string[]).not.toContain("calories");
+  });
+
+  it("drops a stored body id (Sleep & weight came off Today, owner Dec 12) without error", () => {
+    expect(TODAY_SECTION_IDS as readonly string[]).not.toContain("body");
+    expect(TODAY_SECTIONS.map((s) => s.label)).not.toContain("Sleep & weight");
+    const fixed = normalizeTodayLayout({
+      order: ["week", "score", "body", "meals", "glucose", "summary"],
+      hidden: ["body", "glucose"],
+      known: ["week", "score", "body", "meals", "glucose", "summary"],
+    });
+    expect(fixed.order as readonly string[]).not.toContain("body");
+    expect(fixed.hidden as readonly string[]).not.toContain("body");
+    expect(fixed.order).toEqual(["week", "score", "meals", "glucose", "summary"]);
+    expect(fixed.hidden).toEqual(["glucose"]);
+    window.localStorage.setItem(TODAY_LAYOUT_KEY, JSON.stringify({ order: ["body", "score"], hidden: ["body"] }));
+    expect(loadTodayLayout().order as readonly string[]).not.toContain("body");
+  });
+
   it("reorders only the shown sections; hidden ones keep their slots", () => {
-    const layout = setTodaySectionVisible(DEFAULT_TODAY_LAYOUT, "body", false);
-    const next = reorderVisibleTodaySections(layout, ["meals", "week", "score", "calories", "summary"]);
-    expect(next.order).toEqual(["meals", "week", "score", "calories", "body", "glucose", "summary"]);
+    const layout = setTodaySectionVisible(DEFAULT_TODAY_LAYOUT, "summary", false);
+    const next = reorderVisibleTodaySections(layout, ["meals", "week", "score"]);
+    expect(next.order).toEqual(["meals", "week", "score", "glucose", "summary"]);
     expect(next.hidden).toEqual(layout.hidden);
     expect(reorderVisibleTodaySections(layout, ["week"])).toBe(layout);
   });
@@ -202,21 +235,17 @@ describe("configurable Today layout", () => {
     expect(consumeTodayEditRequest()).toBe(false);
   });
 
-  it("keeps the score and Sleep & weight in one bento row only when they are neighbours", () => {
+  it("draws the score once, on its own row", () => {
     const calls: string[] = [];
     const r = {
       week: () => (calls.push("week"), null),
       lead: () => (calls.push("lead"), null),
-      hero: (a: boolean, b: boolean) => (calls.push(`hero:${a ? "S" : ""}${b ? "B" : ""}`), null),
-      calories: () => (calls.push("calories"), null),
+      hero: () => (calls.push("hero"), null),
       glucose: () => (calls.push("glucose"), null),
       meals: () => (calls.push("meals"), null),
       summary: () => (calls.push("summary"), null),
     };
-    renderTodaySections(["week", "score", "body", "meals"], r);
-    expect(calls).toEqual(["week", "lead", "hero:SB", "meals"]);
-    calls.length = 0;
-    renderTodaySections(["body", "calories", "score"], r);
-    expect(calls).toEqual(["lead", "hero:B", "calories", "hero:S"]);
+    renderTodaySections(["week", "score", "meals"], r);
+    expect(calls).toEqual(["week", "lead", "hero", "meals"]);
   });
 });

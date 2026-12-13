@@ -340,21 +340,10 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
       await new Promise((r) => setTimeout(r, 15));
     });
 
-    expect(host.querySelector('[data-tile="sleep"] .mike-tile-value')?.textContent).toBe("7h 24m");
-    expect(host.querySelector('[data-tile="sleep"] .mike-tile-caption')?.textContent).toBe("Apple Health");
-    // The legacy total stays, and the stages from the same bridge draw as a graph beneath it.
-    expect(host.querySelector('[data-tile="sleep"] [data-testid="sleep-stages-graph"]')).not.toBeNull();
-    expect(host.querySelector('[data-tile="sleep"] .mike-sleep-legend-item[data-stage="deep"]')?.textContent).toContain("1h 0m");
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toMatch(/168/);
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-caption')?.textContent).toContain("7-day avg");
-
-    // Tap Weight tile -> open WeightLogSheet -> save new weigh-in
-    click(host.querySelector('[data-testid="body-tile-weight"]'));
-    const sheet = document.body.querySelector('[data-testid="weight-log-sheet"]')!;
-    expect(sheet).not.toBeNull();
-    changeInput(sheet.querySelector<HTMLInputElement>('[data-testid="weight-log-input"]')!, "170");
-    click(sheet.querySelector('[data-testid="weight-log-save"]'));
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toBe("170 lb");
+    // The Sleep and Weight cards came off Today (owner, Dec 12); they move to Trends.
+    expect(host.querySelector('[data-tile="sleep"]')).toBeNull();
+    expect(host.querySelector('[data-tile="weight"]')).toBeNull();
+    expect(host.querySelector('[data-testid="body-tile-weight"]')).toBeNull();
 
     // "Today was…" is no longer on Today. The day context already stored for
     // the day is kept as it is: removing the chips never rewrites or clears it.

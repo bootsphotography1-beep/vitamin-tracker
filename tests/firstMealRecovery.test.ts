@@ -20,7 +20,6 @@ import {
   type FirstMealState,
 } from "../src/lib/firstMeal";
 import { defaultState, saveState, loadState, type PersistedState } from "../src/lib/storage";
-import { sanitizeFoodLogDraft, draftGrams, searchIsDirty, type FoodLogDraft } from "../src/lib/foodLogDraft";
 import { initialAppState, reducer } from "../src/state/AppStateContext";
 import {
   deferLabel,
@@ -372,229 +371,45 @@ describe("restore an undone walkthrough meal", () => {
     const plan = buildFirstMealRestore(undone.plan.next, rows, receipt.draftId);
     if (!plan.ok || plan.plan.kind !== "write") throw new Error("expected restore write");
     expect(plan.plan.next.diary.some((e) => e.id === unrelated.id)).toBe(true);
-    expect(plan.plan.next.foodLogDraft?.query).toBe("banana");
+    expect(plan.plan.next.foodLogDraft).toEqual(withUnrelated.foodLogDraft);
     expect(plan.plan.next.diary).toHaveLength(rows.length + 1);
   });
 });
 
-describe("ordinary food-log checkpoint", () => {
-  const base: FoodLogDraft = {
-    id: "draft-a",
-    step: "portion", query: "", tab: "all",
-    food: { foodId: OATS, name: "Rolled oats, dry", per100g: { energy: 379 } },
-    amount: "60", mode: "grams", servingLabel: "", servingGrams: 0,
-    meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: NOW,
+describe("old unfinished food logs are dropped, never rendered", () => {
+  const legacy = {
+    step: "search", query: "oats", tab: "all", food: null, amount: "", mode: "grams",
+    servingLabel: "", servingGrams: 0, meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: 1,
   };
 
-  it("validates a past-day Quick Log checkpoint and keeps its destination", () => {
-    const loaded = sanitizeFoodLogDraft(JSON.parse(JSON.stringify(base)));
-    expect(loaded).toEqual(base);
-    expect(loaded!.date).toBe(YESTERDAY);
-    expect(loaded!.quickLog).toBe(true);
-    expect(loaded!.meal).toBe("lunch");
-  });
-
-  it("keeps invalid amount text verbatim instead of dropping it", () => {
-    const invalid = { ...base, amount: "1o0" };
-    expect(sanitizeFoodLogDraft(invalid)!.amount).toBe("1o0");
-    expect(draftGrams(sanitizeFoodLogDraft(invalid)!)).toBeNaN();
-  });
-
-  it("drops a portion checkpoint whose food snapshot is broken", () => {
-    expect(sanitizeFoodLogDraft({ ...base, food: { name: "no id", per100g: {} } })).toBeNull();
-    expect(sanitizeFoodLogDraft({ ...base, date: "not-a-date" })).toBeNull();
-    expect(sanitizeFoodLogDraft({ ...base, step: "unknown" })).toBeNull();
-  });
-
-  it("persists through loadState and clears only the matching step", () => {
+  it("an old payload with a draft loads without a draft in memory", () => {
     window.localStorage.clear();
-    let state = initialAppState();
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: base });
-    expect(state.foodLogDrafts).toEqual([base]);
-    expect(loadState().state.foodLogDrafts).toEqual([base]);
-
-    // A discard of the OTHER step cannot clear this one (no cross-clear).
-    state = reducer(state, { type: "clearFoodLogDraft", step: "search" });
-    expect(state.foodLogDrafts).toEqual([base]);
-    state = reducer(state, { type: "clearFoodLogDraft", step: "portion" });
-    expect(state.foodLogDrafts).toHaveLength(0);
-  });
-
-  it("cold resume restores the past day, Quick Log source and editor state", () => {
-    window.localStorage.clear();
-    const state = reducer(initialAppState(), { type: "resumeFoodLog", draft: base });
-    expect(state.selectedDate).toBe(YESTERDAY);
-    expect(state.quickLog.open).toBe(true);
-    expect(state.quickLog.date).toBe(YESTERDAY);
-    expect(state.quickLog.meal).toBe("lunch");
-    expect(state.portion?.meal).toBe("lunch");
-    expect(state.portion?.restored).toEqual({
-      amount: "60", mode: "grams", servingLabel: "", servingGrams: 0,
-    });
-  });
-
-  it("a successful add clears the draft but keeps first-meal walkthrough data", () => {
-    window.localStorage.clear();
-    const fm = draftWithRows();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: base });
-    state = { ...state, firstMeal: fm };
-    state = reducer(state, {
-      type: "saveEntry",
-      draftId: base.id,
-      entry: {
-        id: "added", date: TODAY, foodId: OATS, grams: 60,
-        name: "Rolled oats, dry", meal: "lunch", addedAt: NOW,
-      },
-    });
-    expect(state.foodLogDrafts).toHaveLength(0);
-    expect(state.firstMeal).toEqual(fm);
-    expect(state.diary).toHaveLength(1);
-  });
-});
-
-/* ------------------------------------------------------------------ */
-/* Corrections: independent sessions, invalid resume, scoped clearing   */
-/* ------------------------------------------------------------------ */
-
-describe("independent ordinary drafts", () => {
-  const earlier: FoodLogDraft = {
-    id: "earlier", step: "search", query: "banana", tab: "all", food: null,
-    amount: "", mode: "grams", servingLabel: "", servingGrams: 0,
-    meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: 1,
-  };
-  const later: FoodLogDraft = {
-    id: "later", step: "portion", query: "", tab: "all",
-    food: { foodId: OATS, name: "Rolled oats, dry", per100g: { energy: 379 } },
-    amount: "60", mode: "grams", servingLabel: "", servingGrams: 0,
-    meal: "breakfast", date: TODAY, quickLog: false, updatedAt: 2,
-  };
-
-  it("a new session is added beside an earlier deferred draft", () => {
-    window.localStorage.clear();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: earlier });
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: later });
-    expect(state.foodLogDrafts.map((d) => d.id)).toEqual(["earlier", "later"]);
-    expect(state.activeFoodLogDraftId).toBe("later");
-    expect(loadState().state.foodLogDrafts?.map((d) => d.id)).toEqual(["earlier", "later"]);
-  });
-
-  it("continuing a session updates it in place through search → portion → resume", () => {
-    window.localStorage.clear();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: earlier });
-    state = reducer(state, { type: "resumeFoodLog", draft: earlier });
-    expect(state.activeFoodLogDraftId).toBe("earlier");
-    const portion = { ...later, id: "earlier" };
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: portion });
-    expect(state.foodLogDrafts).toHaveLength(1);
-    expect(state.foodLogDrafts[0]).toEqual(portion);
-  });
-
-  it("discarding or saving the later draft leaves the earlier one resumable", () => {
-    window.localStorage.clear();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: earlier });
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: later });
-
-    state = reducer(state, { type: "clearFoodLogDraft", id: "later" });
-    expect(state.foodLogDrafts.map((d) => d.id)).toEqual(["earlier"]);
-    expect(loadState().state.foodLogDrafts?.[0].query).toBe("banana");
-
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: later });
-    state = reducer(state, {
-      type: "saveEntry",
-      draftId: "later",
-      entry: {
-        id: "added", date: TODAY, foodId: OATS, grams: 60,
-        name: "Rolled oats, dry", meal: "breakfast", addedAt: NOW,
-      },
-    });
-    expect(state.diary).toHaveLength(1);
-    expect(state.foodLogDrafts.map((d) => d.id)).toEqual(["earlier"]);
-    expect(loadState().state.foodLogDrafts?.[0].date).toBe(YESTERDAY);
-  });
-
-  it("Quick Log batches, logged-row edits and walkthrough saves keep every draft", () => {
-    window.localStorage.clear();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: earlier });
-    state = reducer(state, { type: "checkpointFoodLogDraft", draft: later });
-    const fm = draftWithRows();
-
-    state = reducer(state, {
-      type: "saveEntries",
-      entries: [{
-        id: "quick", date: TODAY, foodId: OATS, grams: 30,
-        name: "Rolled oats, dry", meal: "snacks", addedAt: NOW,
-      }],
-    });
-    state = reducer(state, {
-      type: "saveEntry",
-      entry: {
-        id: "edited", date: TODAY, foodId: OATS, grams: 70,
-        name: "Rolled oats, dry", meal: "lunch", addedAt: NOW,
-      },
-    });
-    state = reducer(state, { type: "firstMealSync", firstMeal: fm });
-    expect(state.foodLogDrafts.map((d) => d.id)).toEqual(["earlier", "later"]);
-    expect(loadState().state.foodLogDrafts).toHaveLength(2);
-  });
-
-  it("a failed save keeps the draft it would have cleared", () => {
-    window.localStorage.clear();
-    let state = reducer(initialAppState(), { type: "checkpointFoodLogDraft", draft: later });
-    const originalSetItem = window.localStorage.setItem;
-    window.localStorage.setItem = () => { throw new Error("injected quota"); };
-    try {
-      state = reducer(state, {
-        type: "saveEntry",
-        draftId: "later",
-        entry: {
-          id: "failed", date: TODAY, foodId: OATS, grams: 60,
-          name: "Rolled oats, dry", meal: "breakfast", addedAt: NOW,
-        },
-      });
-    } finally {
-      window.localStorage.setItem = originalSetItem;
-    }
-    expect(state.diary).toHaveLength(0);
-    expect(state.foodLogDrafts.map((d) => d.id)).toEqual(["later"]);
-  });
-});
-
-describe("invalid input survives a cold resume", () => {
-  for (const raw of ["", "0", "20000", "1o0"]) {
-    it(`keeps the raw amount ${JSON.stringify(raw)} verbatim, with no diary write`, () => {
-      const draft: FoodLogDraft = {
-        id: `invalid-${raw}`, step: "portion", query: "", tab: "all",
-        food: { foodId: OATS, name: "Rolled oats, dry", per100g: { energy: 379 } },
-        amount: raw, mode: "grams", servingLabel: "", servingGrams: 0,
-        meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: NOW,
-      };
-      const loaded = sanitizeFoodLogDraft(JSON.parse(JSON.stringify(draft)));
-      expect(loaded?.amount).toBe(raw);
-      window.localStorage.clear();
-      const state = reducer(initialAppState(), { type: "resumeFoodLog", draft: loaded! });
-      expect(state.portion?.restored?.amount).toBe(raw);
-      expect(state.selectedDate).toBe(YESTERDAY);
-      expect(state.quickLog.open).toBe(true);
-      expect(state.diary).toHaveLength(0);
-    });
-  }
-});
-
-describe("legacy single-slot drafts stay loadable", () => {
-  it("promotes an old payload into a stable, resumable draft", () => {
-    window.localStorage.clear();
-    const legacy = {
-      step: "search", query: "oats", tab: "all", food: null, amount: "", mode: "grams",
-      servingLabel: "", servingGrams: 0, meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: 1,
-    };
-    window.localStorage.setItem("bloom:v1", JSON.stringify({ ...defaultState(), foodLogDraft: legacy }));
+    window.localStorage.setItem("bloom:v1", JSON.stringify({ ...defaultState(), foodLogDraft: legacy, foodLogDrafts: [legacy] }));
     const state = initialAppState();
-    expect(state.foodLogDrafts).toHaveLength(1);
-    expect(state.foodLogDrafts[0].id).toBe("legacy-food-log");
-    const resumed = reducer(state, { type: "resumeFoodLog", draft: state.foodLogDrafts[0] });
-    expect(resumed.search.query).toBe("oats");
-    expect(resumed.selectedDate).toBe(YESTERDAY);
-    expect(resumed.activeFoodLogDraftId).toBe("legacy-food-log");
+    expect("foodLogDrafts" in state).toBe(false);
+    expect("activeFoodLogDraftId" in state).toBe(false);
+    const loaded = loadState().state as PersistedState;
+    expect(loaded.foodLogDraft).toBeUndefined();
+    expect(loaded.foodLogDrafts).toBeUndefined();
+  });
+
+  it("a malformed draft field never crashes the load", () => {
+    window.localStorage.clear();
+    window.localStorage.setItem("bloom:v1", JSON.stringify({ ...defaultState(), foodLogDraft: "nope", foodLogDrafts: { a: 1 } }));
+    expect(() => initialAppState()).not.toThrow();
+  });
+
+  it("the next save drops the old draft from disk and keeps the diary", () => {
+    window.localStorage.clear();
+    window.localStorage.setItem("bloom:v1", JSON.stringify({ ...defaultState(), foodLogDraft: legacy, foodLogDrafts: [legacy] }));
+    const state = reducer(initialAppState(), {
+      type: "saveEntry",
+      entry: { id: "added", date: TODAY, foodId: OATS, grams: 60, name: "Rolled oats, dry", meal: "lunch", addedAt: NOW },
+    });
+    expect(state.diary).toHaveLength(1);
+    const raw = JSON.parse(window.localStorage.getItem("bloom:v1") as string) as Record<string, unknown>;
+    expect(raw.foodLogDraft).toBeUndefined();
+    expect(raw.foodLogDrafts).toBeUndefined();
   });
 });
 
@@ -616,12 +431,7 @@ describe("restore after reload and after an injected failure", () => {
       id: "unrelated", date: TODAY, foodId: OATS, grams: 40,
       name: "Rolled oats, dry", meal: "breakfast", addedAt: 1,
     };
-    const carryDraft: FoodLogDraft = {
-      id: "later", step: "search", query: "banana", tab: "all", food: null,
-      amount: "", mode: "grams", servingLabel: "", servingGrams: 0,
-      meal: "lunch", date: YESTERDAY, quickLog: true, updatedAt: 2,
-    };
-    saveState({ ...undone, diary: [...undone.diary, unrelated], foodLogDrafts: [carryDraft] });
+    saveState({ ...undone, diary: [...undone.diary, unrelated] });
     const reloaded = loadState().state;
 
     // Current snapshots, possibly edited after the save, are what must return.
@@ -635,7 +445,6 @@ describe("restore after reload and after an injected failure", () => {
     const after = loadState().state;
     expect(after.diary.find((e) => e.id === receipt.entryIds[0])).toEqual(rows[0]);
     expect(after.diary.some((e) => e.id === unrelated.id)).toBe(true);
-    expect(after.foodLogDrafts?.[0].query).toBe("banana");
     expect(after.firstMeal?.receipt?.undone).toBe(false);
     expect(after.firstMeal?.receipt?.undoneAt).toBeNull();
   });
@@ -674,32 +483,7 @@ describe("restore after reload and after an injected failure", () => {
   });
 });
 
-describe("filter-only browsing is not an unfinished log", () => {
-  it("a blank search is clean whatever the filter, and a query is dirty", () => {
-    expect(searchIsDirty("")).toBe(false);
-    expect(searchIsDirty("   ")).toBe(false);
-    // Switching All foods → My foods on an empty search must not raise the
-    // safe-exit dialog or write a durable checkpoint.
-    expect(searchIsDirty("banana")).toBe(true);
-  });
-
-  it("resuming a search checkpoint keeps its filter and effective destination", () => {
-    window.localStorage.clear();
-    const browsing: FoodLogDraft = {
-      id: "deferred", step: "search", query: "", tab: "my", food: null,
-      amount: "", mode: "grams", servingLabel: "", servingGrams: 0,
-      meal: "dinner", date: YESTERDAY, quickLog: true, updatedAt: 7,
-    };
-    // A switched filter with real work is recorded in the checkpoint; the
-    // reducer's resume names the same meal and day the editor receives.
-    const resumed = reducer(initialAppState(), { type: "resumeFoodLog", draft: browsing });
-    expect(resumed.search.tab).toBe("my");
-    expect(resumed.search.meal).toBe("dinner");
-    expect(resumed.selectedDate).toBe(YESTERDAY);
-    expect(resumed.quickLog.date).toBe(YESTERDAY);
-    expect(resumed.quickLog.meal).toBe("dinner");
-  });
-
+describe("opening search", () => {
   it("a global Add food route leaves the effective meal to the search surface", () => {
     window.localStorage.clear();
     const opened = reducer(initialAppState(), { type: "openSearch" });

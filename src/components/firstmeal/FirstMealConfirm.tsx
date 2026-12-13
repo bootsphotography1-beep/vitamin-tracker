@@ -9,42 +9,6 @@ export interface FirstMealConfirmProps {
   onBack: () => void;
 }
 
-/** "Discard this meal draft" (design: Discard this meal draft).
- *
- *  Discarding is always explicit and always confirmed: the draft's foods
- *  are removed only when the person says so. */
-export function FirstMealDiscard({ onBack, onExit }: { onBack: () => void; onExit: () => void }) {
-  return (
-    <div className="fm-inner" data-testid="fm-discard">
-      <div className="fm-top">
-        <button type="button" className="fm-back" onClick={onBack}>
-          Back
-        </button>
-      </div>
-      <h1 className="fm-title">Discard this meal draft?</h1>
-      <p className="fm-body">Your draft foods will be removed.</p>
-      <div className="fm-actions">
-        <button
-          type="button"
-          className="mike-button mike-button-full"
-          data-testid="fm-keep-editing"
-          onClick={onBack}
-        >
-          Keep editing
-        </button>
-        <button
-          type="button"
-          className="mike-button mike-button-full mike-button-quiet"
-          data-testid="fm-discard-confirm"
-          onClick={onExit}
-        >
-          Discard draft
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** "Change this meal" (design: Change this meal).
  *
  *  The whole batch moves to the chosen slot. */

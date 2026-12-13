@@ -16,7 +16,7 @@
 
 import type { ActivityLevel } from "./nutritionTargets";
 import type { Food } from "../data/foodTypes";
-import { scaleFood, type MealSlot } from "./nutrition";
+import { scaleFood } from "./nutrition";
 import type { DiaryEntry } from "./storage";
 
 export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
@@ -724,7 +724,8 @@ export function resetAppleHealthActivityRefreshForTests(): void {
  *   - Sync failures never throw or block in-app diary saves; they surface
  *     quietly via `getLastAppleHealthWriteError()`. */
 
-const MEAL_DEFAULT_TIMES: Record<MealSlot, { hour: number; minute: number }> = {
+/** Keyed by meal id; an added meal has no default time and uses the snacks one. */
+const MEAL_DEFAULT_TIMES: Record<string, { hour: number; minute: number }> = {
   breakfast: { hour: 8, minute: 0 },
   lunch: { hour: 12, minute: 30 },
   snacks: { hour: 15, minute: 30 },

@@ -248,7 +248,7 @@ describe("applyWebRoute", () => {
     expect(next.portion).toBeNull();
     expect(next.customOpen).toBe(false);
     expect(next.quickLog.open).toBe(false);
-    expect(next.activeFoodLogDraftId).toBeNull();
+    expect(next).not.toHaveProperty("activeFoodLogDraftId");
   });
 
   it("sets the day and the detail state", () => {

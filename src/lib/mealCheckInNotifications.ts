@@ -9,6 +9,7 @@ import {
 } from "./localTime";
 import { slotForScheduledMeal } from "./mealContext";
 import type { DiaryEntry } from "./storage";
+import { getMealConfig, isLogTarget, type MealConfig } from "./diaryMeals";
 import type { ReminderSchedule } from "./reminderSchedule";
 import { defaultSchedule } from "./reminderSchedule";
 import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
@@ -46,6 +47,8 @@ export interface MealCheckInInputs {
   glp1?: Glp1Profile | null;
   /** The buddy who speaks tailored reminders. Null falls back to Mike. */
   buddy?: BuddyId | null;
+  /** The person's meals (default: this device's). A check-in is never scheduled for a default meal they hid. */
+  meals?: MealConfig;
 }
 
 export interface MealCheckInWidgetSnapshot {
@@ -98,10 +101,16 @@ function isCheckInSlot(slot: string | null): slot is MealCheckInSlot {
   return slot === "breakfast" || slot === "lunch" || slot === "dinner";
 }
 
-function loggedSlotsByDate(entries: readonly DiaryEntry[]): Map<string, Set<MealCheckInSlot>> {
+/** Check-in copy and widget deep links keep the default meal names, but a hidden default has no check-in at all. */
+const CHECK_IN_SLOTS: readonly MealCheckInSlot[] = ["breakfast", "lunch", "dinner"];
+function visibleCheckInSlots(config: MealConfig): Set<MealCheckInSlot> {
+  return new Set(CHECK_IN_SLOTS.filter((slot) => isLogTarget(config, slot)));
+}
+
+function loggedSlotsByDate(entries: readonly DiaryEntry[], visible: ReadonlySet<MealCheckInSlot>): Map<string, Set<MealCheckInSlot>> {
   const logged = new Map<string, Set<MealCheckInSlot>>();
   for (const entry of entries) {
-    if (entry.id.startsWith("demo-") || !isCheckInSlot(entry.meal)) continue;
+    if (entry.id.startsWith("demo-") || !isCheckInSlot(entry.meal) || !visible.has(entry.meal)) continue;
     const slots = logged.get(entry.date) ?? new Set<MealCheckInSlot>();
     slots.add(entry.meal);
     logged.set(entry.date, slots);
@@ -109,7 +118,12 @@ function loggedSlotsByDate(entries: readonly DiaryEntry[]): Map<string, Set<Meal
   return logged;
 }
 
-function mealWindows(schedule: ReminderSchedule, today: string, pausedDates: readonly string[]): MealWindow[] {
+function mealWindows(
+  schedule: ReminderSchedule,
+  today: string,
+  pausedDates: readonly string[],
+  visible: ReadonlySet<MealCheckInSlot>,
+): MealWindow[] {
   const { timeZone, quietFrom, quietUntil, bedtime } = schedule;
   const tomorrow = addDaysToKey(today, 1);
   const paused = new Set(pausedDates);
@@ -133,7 +147,7 @@ function mealWindows(schedule: ReminderSchedule, today: string, pausedDates: rea
   const windows: MealWindow[] = [];
   const covered = new Set<string>();
   for (const [index, { slot, date, anchor, start }] of occurrences.entries()) {
-    if (!isCheckInSlot(slot) || date < today || date > tomorrow || paused.has(date) || paused.has(anchor)) continue;
+    if (!isCheckInSlot(slot) || !visible.has(slot) || date < today || date > tomorrow || paused.has(date) || paused.has(anchor)) continue;
     const key = `${date}|${slot}`;
     if (covered.has(key)) continue;
 
@@ -176,11 +190,12 @@ export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMe
   if (reminderCadence(input.glp1) === "weekly-check-in") return weeklyCheckInItems(input, schedule);
 
   const today = localDateInZone(now.getTime(), schedule.timeZone);
-  const logged = loggedSlotsByDate(diary);
+  const visible = visibleCheckInSlots(input.meals ?? getMealConfig());
+  const logged = loggedSlotsByDate(diary, visible);
   const showsProgress = privacyMode === "progress";
   // Tailoring only ever reaches the progress copy. The private lock-screen copy stays the owner-approved constant.
   const tailored = showsProgress && tailorsReminders(input.glp1);
-  return mealWindows(schedule, today, pausedDates)
+  return mealWindows(schedule, today, pausedDates, visible)
     .filter(({ date, slot, fire }) => fire > now.getTime() && !logged.get(date)?.has(slot))
     .map(({ date, slot, fire }) => {
       const item: MissedMealScheduleItem = {
@@ -252,12 +267,13 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
     : defaultSchedule(deviceTimeZone() ?? "UTC");
   const nowMs = now.getTime();
   const today = localDateInZone(nowMs, schedule.timeZone);
-  const logged = loggedSlotsByDate(diary);
+  const visible = visibleCheckInSlots(input.meals ?? getMealConfig());
+  const logged = loggedSlotsByDate(diary, visible);
   const mealsLogged = logged.get(today)?.size ?? 0;
-  const allMealsLogged = mealsLogged === 3;
+  const allMealsLogged = visible.size > 0 && mealsLogged === visible.size;
   // A Weekly GLP-1 user gets no meal windows: the widget shows the weekly check-in instead.
   const weekly = reminderCadence(input.glp1) === "weekly-check-in";
-  const window = weekly || allMealsLogged ? undefined : mealWindows(schedule, today, pausedDates).find(
+  const window = weekly || allMealsLogged ? undefined : mealWindows(schedule, today, pausedDates, visible).find(
     ({ date, slot, end }) => !logged.get(date)?.has(slot) && nowMs < end,
   );
 
@@ -288,7 +304,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
     energyTarget,
     streakDays,
     privacyMode: "progress",
-    footer: `${mealsLogged} of 3 meals logged today · ${energyLogged == null ? "—" : Math.round(energyLogged).toLocaleString("en-US")} kcal`,
+    footer: `${mealsLogged} of ${visible.size} meals logged today · ${energyLogged == null ? "—" : Math.round(energyLogged).toLocaleString("en-US")} kcal`,
     validUntil,
   };
 }

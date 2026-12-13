@@ -13,7 +13,7 @@ import { MICRONUTRIENT_RING_SEGMENTS } from "../src/components/diaryNutrientPrev
  *  and make it all into one page that is just labeled Charts").
  *
  *  Pinned here:
- *   - no tab bar anywhere, and a visible "Charts" heading above the DateNav;
+ *   - no tab bar anywhere, and a visible "Trends" heading above the DateNav;
  *   - the Macros and Micros ring cards (with honest empty captions);
  *   - the Calories, Weight and Sleep trend cards;
  *   - every card pushes its detail page over the screen (PushedPage), and Back
@@ -98,7 +98,7 @@ function endPop() {
 }
 
 describe("the unified Charts page", () => {
-  it("has no tab bar and one visible Charts heading over the DateNav", () => {
+  it("has no tab bar and one visible Trends heading over the DateNav", () => {
     const host = mountCharts();
     expect(byTestId("stats-mode-tabs", host)).toBeNull();
     expect(host.querySelector('[role="tablist"]')).toBeNull();
@@ -107,7 +107,7 @@ describe("the unified Charts page", () => {
 
     const heading = host.querySelector("h1[data-testid='charts-title']")!;
     expect(heading).not.toBeNull();
-    expect(text(heading)).toBe("Charts");
+    expect(text(heading)).toBe("Trends");
     expect(heading.classList.contains("mike-page-title")).toBe(true);
     expect(heading.classList.contains("mike-nutrients-title")).toBe(true);
     expect(heading.classList.contains("mike-charts-title")).toBe(true);
@@ -270,6 +270,34 @@ describe("the Charts cards' detail pages", () => {
     endPop();
     expect(byTestId("weight-log-screen")).toBeNull();
     expect(byTestId("weight-detail-page")).not.toBeNull();
+  });
+
+  it("shows a quiet Log weight + line under No weigh-ins yet that opens the Weight log", async () => {
+    const host = mountCharts();
+    const line = byTestId<HTMLButtonElement>("charts-weight-log-line", host)!;
+    expect(line).not.toBeNull();
+    expect(text(line)).toBe("Log weight +");
+    // A sibling of the card button, never nested in it, and not a pill/capsule.
+    expect(byTestId("charts-card-weight", host)!.contains(line)).toBe(false);
+    expect(line.className).toBe("chart-bento-quiet-link");
+
+    click(line);
+    await settle();
+    expect(byTestId("weight-log-screen")).not.toBeNull();
+    // The card itself still opens the Weight page.
+    click(byTestId("weight-log-back", byTestId("weight-log-screen")!));
+    endPop();
+    click(byTestId("charts-card-weight", host));
+    await settle();
+    expect(byTestId("weight-detail-page")).not.toBeNull();
+  });
+
+  it("hides the Log weight + line once there is a weigh-in", () => {
+    window.localStorage.setItem("bloom:weight-log:v1", JSON.stringify([
+      { id: "w1", date: todayKey(), kg: 74.5, recordedAt: `${todayKey()}T08:00:00.000Z` },
+    ]));
+    const host = mountCharts();
+    expect(byTestId("charts-weight-log-line", host)).toBeNull();
   });
 
   it("the Sleep card pushes the Sleep page", async () => {

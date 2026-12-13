@@ -7,7 +7,8 @@ import { EM_DASH } from "./macroTotalsModel";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { todayKey } from "../lib/dates";
-import { scaleFood, type MealSlot } from "../lib/nutrition";
+import { scaleFood } from "../lib/nutrition";
+import type { MealId } from "../lib/diaryMeals";
 import { whenTimestamp } from "../lib/logWhen";
 import { filterFoods } from "../lib/search";
 import { implausibleAmount } from "../lib/voiceFoodLog";
@@ -23,7 +24,7 @@ import { WhenControl } from "./v7/WhenControl";
 export interface VoiceFoodLogCardProps {
   voiceLog: PersistedVoiceLog;
   onUpdate: (next: PersistedVoiceLog) => void;
-  onSearchQuery: (query: string, meal: MealSlot) => void;
+  onSearchQuery: (query: string, meal: MealId) => void;
 }
 
 function formatQty(value: number): string {

@@ -10,13 +10,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
 import { FOOD_MAP } from "../data/foods";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import { matchesRecipePreferences, type EvaluatedMealRecipe } from "../lib/mealRecipes";
-import type { MealSlot } from "../lib/nutrition";
+import type { MealId } from "../lib/diaryMeals";
 import {
   FOOD_MODE_OPTIONS,
   didFoodModeSwitch,
@@ -195,6 +196,7 @@ export function RecipeSuggestionCard({
   const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
   const online = suggestion.kind === "online" ? suggestion : undefined;
   const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("meal-suggestion-steps", false);
   const [verdict, setVerdict] = useState<TasteVerdict | null>(() => recipeVerdict(recipe.id));
   // "Not for me" plays pill pop -> card collapse -> note. A card that is already
   // turned down when it mounts (or any reduced-motion run) shows the note at once.
@@ -432,7 +434,9 @@ export function RecipeSuggestionCard({
               </>
             )}
             {!online ? (
-              <details className="mike-recipe-steps-disclosure">
+              <details className="mike-recipe-steps-disclosure" open={stepsOpen} onToggle={(event) => {
+                if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
+              }}>
                 <summary>View recipe steps</summary>
                 <div className="mike-recipe-block">
                   <h5 className="mike-recipe-subheading">Ingredients</h5>
@@ -470,16 +474,14 @@ interface ChatStreamProps {
   messages: MikeChatMessage[];
   diet: DietPattern;
   exclusions: readonly ExclusionTag[];
-  expandedId: string | null;
   loggedIds: ReadonlySet<string>;
   busy: boolean;
   loadingRecipes: boolean;
   thoughts: string[];
   streamRef: React.RefObject<HTMLDivElement>;
-  onToggleCard: (key: string) => void;
   onLog: (item: EvaluatedMealRecipe, key: string) => void;
   onUpdateVoiceLog: (messageId: string, nextVoiceLog: PersistedVoiceLog) => void;
-  onFindInDiary: (query: string, meal?: MealSlot) => void;
+  onFindInDiary: (query: string, meal?: MealId) => void;
   onCancel: () => void;
   plan: PlanChatActions | undefined;
 }
@@ -489,19 +491,18 @@ function ChatStream({
   messages,
   diet,
   exclusions,
-  expandedId,
   loggedIds,
   busy,
   loadingRecipes,
   thoughts,
   streamRef,
-  onToggleCard,
   onLog,
   onUpdateVoiceLog,
   onFindInDiary,
   onCancel,
   plan,
 }: ChatStreamProps) {
+  const [expandedId, setExpandedId] = useDisclosureState<string | null>("meal-suggestion-card", null);
   return (
     <div
       ref={streamRef}
@@ -575,7 +576,7 @@ function ChatStream({
                       featured={index === 0}
                       expanded={expandedId === expandKey}
                       justLogged={loggedIds.has(expandKey)}
-                      onToggle={() => onToggleCard(expandKey)}
+                      onToggle={() => setExpandedId(expandedId === expandKey ? null : expandKey)}
                       onLog={(item) => onLog(item, expandKey)}
                       onFindInDiary={onFindInDiary}
                       planAction={plan ? {
@@ -833,7 +834,6 @@ function AskMikeRecipesPanel({
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [loadingRecipes, setLoadingRecipes] = useState(false);
   const [thoughts, setThoughts] = useState<string[]>([]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   // One set per chat turn: a "Logged" state must never leak into another turn.
   const [loggedEntries, setLoggedEntries] = useState<Record<string, string[]>>({});
   const loggedIds = useMemo(() => {
@@ -913,7 +913,6 @@ function AskMikeRecipesPanel({
       setThoughts([]);
       setListening(false);
       setSpeechError(null);
-      setExpandedId(null);
       setLoggedEntries({});
       setDrawerOpen(false);
     };
@@ -1069,7 +1068,6 @@ function AskMikeRecipesPanel({
     saveActiveSessionId(session.id);
     // The composer keeps whatever was typed but not sent: it is not part of
     // the thread that ended.
-    setExpandedId(null);
     setLoggedEntries({});
     setBusy(false);
     setLoadingRecipes(false);
@@ -1361,7 +1359,6 @@ function AskMikeRecipesPanel({
     readingSavedRef.current = false;
     setActiveSession(session);
     setInput("");
-    setExpandedId(null);
     setLoggedEntries({});
     saveActiveSessionId(session.id);
     setDrawerOpen(false);
@@ -1434,7 +1431,6 @@ function AskMikeRecipesPanel({
       setLookingFor(session.lookingFor);
       lookingForRef.current = session.lookingFor;
       setInput("");
-      setExpandedId(null);
       setLoggedEntries({});
       saveActiveSessionId(session.id);
       setDrawerOpen(false);
@@ -1459,7 +1455,6 @@ function AskMikeRecipesPanel({
       setLookingFor(nextLookingFor);
       lookingForRef.current = nextLookingFor;
       setInput("");
-      setExpandedId(null);
       setLoggedEntries({});
       saveActiveSessionId(next?.id ?? null);
     },
@@ -1586,7 +1581,7 @@ function AskMikeRecipesPanel({
   );
 
   const findInDiary = useCallback(
-    (query: string, meal?: MealSlot) => {
+    (query: string, meal?: MealId) => {
       dispatch({ type: "closeMikeChat" });
       dispatch({ type: "openSearch", ...(meal ? { meal } : {}) });
       dispatch({ type: "setSearchQuery", query });
@@ -1605,10 +1600,6 @@ function AskMikeRecipesPanel({
     [onLogRecipe],
   );
 
-  const toggleCard = useCallback((key: string) => {
-    setExpandedId((current) => (current === key ? null : key));
-  }, []);
-
   const savedCount = useMemo(
     () => sessions.filter((session) => session.messages.length > 0).length,
     [sessions],
@@ -1624,13 +1615,11 @@ function AskMikeRecipesPanel({
       messages={liveMessages}
       diet={diet}
       exclusions={exclusions}
-      expandedId={expandedId}
       loggedIds={loggedIds}
       busy={busy}
       loadingRecipes={loadingRecipes}
       thoughts={thoughts}
       streamRef={streamRef}
-      onToggleCard={toggleCard}
       onLog={handleLog}
       onUpdateVoiceLog={updateMessageVoiceLog}
       onFindInDiary={findInDiary}

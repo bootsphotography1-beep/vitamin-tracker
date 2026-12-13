@@ -24,7 +24,7 @@ function srLegacyRow(fdcId: number) {
   const per100g: Record<string, number> = {};
   NUTRIENTS.forEach((nutrient, index) => {
     const cell = cells[index];
-    if (cell !== "") per100g[nutrient.id] = Number(cell);
+    if (cell !== undefined && cell !== "") per100g[nutrient.id] = Number(cell);
   });
   return { values: cells, per100g };
 }
@@ -76,7 +76,7 @@ describe("the offline catalogue", () => {
   });
 });
 
-describe("the 34-nutrient registry join", () => {
+describe("the 40-column registry join", () => {
   it("keeps an explicit source zero as zero", () => {
     const oats = CATALOG_MAP["usda-173904"];
     expect(oats.per100g.vitaminC).toBe(0);

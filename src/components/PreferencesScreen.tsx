@@ -12,8 +12,10 @@ import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { MikeMultiSelect } from "./ui/MikeMultiSelect";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
+import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
+import { dailyTargetsSummary } from "./nutrition-setup/dailyTargetsModel";
 import { useFirstMeal } from "../state/useFirstMeal";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
@@ -55,6 +57,8 @@ import { GLP1_SETTINGS_COPY, glp1SettingsDetail } from "../lib/glp1Copy";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
 import { NotificationSettings } from "./nudges/NotificationSettings";
+import { MealsScreen, mealCountLabel } from "./MealsScreen";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { useRemindersOptional } from "../state/ReminderContext";
 import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
@@ -84,6 +88,7 @@ export function PreferencesScreen() {
   const firstMeal = useFirstMeal();
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
+  const [showDaily, setShowDaily] = useState(false);
   const [showProfile, setShowProfile] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -92,6 +97,8 @@ export function PreferencesScreen() {
   const [showBuddy, setShowBuddy] = useState(false);
   const [showGlp1, setShowGlp1] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showMeals, setShowMeals] = useState(false);
+  const mealCount = useDiaryMeals().visible.length;
   const nudges = useNutrientNudgesOptional();
   const buddyName = buddyById(useBuddyPrefs().buddy)?.name ?? "Choose a buddy";
   const glp1Profile = useGlp1Profile();
@@ -187,7 +194,9 @@ export function PreferencesScreen() {
   const todayLayout = useTodayLayout();
 
   const [showItems, setShowItems] = useState(false);
-  const subKey = showItems ? "mascotItems" : showReference
+  const subKey = showItems ? "mascotItems" : showDaily
+    ? "dailyTargets"
+    : showReference
     ? "reference"
     : showProfile
       ? "profile"
@@ -201,6 +210,8 @@ export function PreferencesScreen() {
               ? "glp1"
             : showNotifications
               ? "notifications"
+            : showMeals
+              ? "meals"
             : showAgents
               ? "agents"
             : showPrivacy
@@ -209,6 +220,7 @@ export function PreferencesScreen() {
   const closeSub = () => {
     if (showItems) { setShowItems(false); return; }
     setShowReference(false);
+    setShowDaily(false);
     setShowProfile(false);
     setShowHealth(false);
     setShowExport(false);
@@ -217,6 +229,7 @@ export function PreferencesScreen() {
     setShowBuddy(false);
     setShowGlp1(false);
     setShowNotifications(false);
+    setShowMeals(false);
   };
   // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
   // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
@@ -228,6 +241,14 @@ export function PreferencesScreen() {
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
       {showItems ? (
         <EarnedItems onBack={() => setShowItems(false)} />
+      ) : showDaily ? (
+        <DailyTargetsScreen
+          onClose={() => setShowDaily(false)}
+          onOpenGoals={() => {
+            setShowDaily(false);
+            setShowProfile(true);
+          }}
+        />
       ) : showReference ? (
         <ReferenceSettings
           profile={profile}
@@ -251,6 +272,8 @@ export function PreferencesScreen() {
         <NotificationSettings onBack={() => setShowNotifications(false)} />
       ) : showBuddy ? (
         <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
+      ) : showMeals ? (
+        <MealsScreen onBack={() => setShowMeals(false)} />
       ) : showAgents ? (
         <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (
@@ -281,7 +304,9 @@ export function PreferencesScreen() {
               actionLabel="Open Apple Health"
               onClick={() => setShowHealth(true)}
             />
-            <SettingsRow title="Daily Targets" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit daily targets" onClick={() => setShowReference(true)} />
+            <SettingsRow title="Daily targets" detail={dailyTargetsSummary(profile)} icon="target" testId="open-daily-targets" actionLabel="Edit daily targets" onClick={() => setShowDaily(true)} />
+            <SettingsRow title="Nutrient references" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit nutrient references" onClick={() => setShowReference(true)} />
+            <SettingsRow title="Meals" detail={mealCountLabel(mealCount)} icon="mealGeneric" testId="open-meals" actionLabel="Edit meals" onClick={() => setShowMeals(true)} />
             <SettingsRow
               title="Today Page"
               detail={todayLayoutDetail(todayLayout)}

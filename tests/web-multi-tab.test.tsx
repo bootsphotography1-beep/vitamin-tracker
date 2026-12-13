@@ -20,6 +20,8 @@ import {
   type AppState,
 } from "../src/state/AppStateContext";
 import { Toast } from "../src/components/Toast";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { RemovalUndoBridge } from "../src/components/RemovalUndoBridge";
 
 /* W-02 · multi-tab diary safety.
  *
@@ -127,36 +129,14 @@ describe("two tabs: the stale-write guard", () => {
     expect(bb.diary.map((e) => e.grams)).toEqual([300]);
   });
 
-  it("merges custom foods and unfinished logs by id too", () => {
+  it("merges custom foods by id too", () => {
     seed([entry("a", 1)]);
     const a = openTab();
     const b = openTab();
     reducer(a, { type: "saveCustomFood", food: food("from-a") });
-    const draft = {
-      id: "draft-a", step: "search", query: "oat", tab: "all", food: null, amount: "", mode: "grams",
-      servingLabel: "", servingGrams: 0, meal: "snacks", date: DAY, quickLog: false, updatedAt: 5,
-    } as const;
-    reducer(a, { type: "checkpointFoodLogDraft", draft: { ...draft } });
     const bb = reducer(b, { type: "saveCustomFood", food: food("from-b") });
     expect(readRawState()!.customFoods.map((c) => c.id).sort()).toEqual(["from-a", "from-b"]);
     expect(bb.customFoods.map((c) => c.id).sort()).toEqual(["from-a", "from-b"]);
-    expect(readRawState()!.foodLogDrafts?.map((d) => d.id)).toEqual(["draft-a"]);
-    expect(bb.foodLogDrafts.map((d) => d.id)).toEqual(["draft-a"]);
-  });
-
-  it("a draft being typed in this tab survives a stale save and the other tab's work", () => {
-    seed([entry("a", 1)]);
-    const a = openTab();
-    const b = openTab();
-    const draft = {
-      id: "mine", step: "search", query: "rice", tab: "all", food: null, amount: "", mode: "grams",
-      servingLabel: "", servingGrams: 0, meal: "snacks", date: DAY, quickLog: false, updatedAt: 5,
-    } as const;
-    const bb = reducer(b, { type: "checkpointFoodLogDraft", draft: { ...draft } });
-    reducer(a, { type: "saveEntry", entry: entry("from-a", 2) });
-    const bc = reducer(bb, { type: "checkpointFoodLogDraft", draft: { ...draft, query: "rice and" } });
-    expect(bc.foodLogDrafts.map((d) => d.query)).toEqual(["rice and"]);
-    expect(onDisk()).toEqual(["a", "from-a"]);
   });
 
   it("a single tab never sees a notice or a merge", () => {
@@ -327,13 +307,13 @@ describe("a mounted tab listening for the storage event", () => {
       seen.state = state;
       seen.dispatch = dispatch;
       seen.recovery = useDiaryRecovery();
-      return <Toast />;
+      return <><Toast /><RemovalUndoBridge /></>;
     }
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<AppStateProvider><Probe /></AppStateProvider>);
+      root.render(<AppStateProvider><UndoToastProvider><Probe /></UndoToastProvider></AppStateProvider>);
     });
     return { seen, host, unmount: () => act(async () => { root.unmount(); host.remove(); }) };
   }
@@ -346,7 +326,7 @@ describe("a mounted tab listening for the storage event", () => {
     seed([entry("a", 1), entry("b", 2)]);
     const { seen, unmount } = await mount();
     await act(async () => { seen.dispatch!({ type: "removeEntry", entryId: "a" }); });
-    expect(document.querySelector('[data-testid="toast-restore"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="undo-toast-action"]')).not.toBeNull();
     expect(notice().textContent).toBe("");
 
     // Another tab (its own memory over the same storage) logs a food.
@@ -359,7 +339,7 @@ describe("a mounted tab listening for the storage event", () => {
     expect(notice().getAttribute("role")).toBe("status");
     expect(getComputedStyle(notice()).pointerEvents).toBe("none");
     // The removal's Undo is still there, and it still works afterwards.
-    const undo = document.querySelector('[data-testid="toast-restore"]') as HTMLButtonElement;
+    const undo = document.querySelector('[data-testid="undo-toast-action"]') as HTMLButtonElement;
     expect(undo).not.toBeNull();
     await act(async () => { undo.click(); });
     expect(ids(seen.state!.diary)).toEqual(["a", "b", "from-other"]);

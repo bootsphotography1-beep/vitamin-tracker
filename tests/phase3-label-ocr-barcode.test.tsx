@@ -382,10 +382,10 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     expect(customHost.querySelector('[data-testid="custom-food-share-opt-out"]')).toBeNull();
     expect(customHost.querySelector('[data-testid="custom-food-verify-note"]')).toBeNull();
 
-    changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="My fortified oat drink"]')!, "Typed Almond Bar");
-    changeInput(customHost.querySelector<HTMLInputElement>('input[placeholder="240"]')!, "45");
-    changeInput(customHost.querySelector<HTMLInputElement>('input[data-hint-unit="kcal"]')!, "210");
-    click([...customHost.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
+    changeInput(customHost.querySelector<HTMLInputElement>('#custom-name')!, "Typed Almond Bar");
+    changeInput(customHost.querySelector<HTMLInputElement>('#custom-serving')!, "45");
+    changeInput(customHost.querySelector<HTMLInputElement>('#custom-energy')!, "210");
+    click([...customHost.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
     const savedFood = loadState().state.customFoods.find((f) => f.name === "Typed Almond Bar");
     expect(savedFood).toBeTruthy();
     expect(savedFood?.gtinUpc).toBe("012345678905");

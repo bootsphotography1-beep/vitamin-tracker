@@ -7,7 +7,7 @@ import { useFirstMeal } from "../../state/useFirstMeal";
 import { useMikeCustomizationOptional } from "../../state/MikeCustomizationContext";
 import { formatShort, todayKey } from "../../lib/dates";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./FirstMealWelcome";
-import { FirstMealChangeMeal, FirstMealDiscard, FirstMealStale } from "./FirstMealConfirm";
+import { FirstMealChangeMeal, FirstMealStale } from "./FirstMealConfirm";
 import { mealNoun, mealTitleLower } from "./firstMealFormat";
 import { DeferredScreen, deferredScreen } from "../DeferredScreen";
 import { Toast } from "../Toast";
@@ -90,7 +90,6 @@ export interface FirstMealFlowProps {
  *  closes the first run. */
 type FirstMealScreen =
   | "none"
-  | "discard"
   | "change-meal"
   | "stale"
   | "name"
@@ -625,9 +624,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
         data-enter={(screen !== "none" || step !== "welcome" || returningToWelcome) ? "true" : undefined}
         key={stepKey}
       >
-        {screen === "discard" ? (
-          <FirstMealDiscard onExit={discardExit} onBack={() => { setExitError(null); setScreen("none"); }} />
-        ) : screen === "change-meal" ? (
+        {screen === "change-meal" ? (
           <FirstMealChangeMeal api={api} onBack={() => setScreen("none")} />
         ) : screen === "stale" ? (
           <FirstMealStale api={api} onBack={() => setScreen("none")} />
@@ -838,7 +835,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
               setEditRowId(rowId);
               transitionOnboarding("back", () => { api.setStep("add-food"); });
             }}
-            onDiscard={() => setScreen("discard")}
+            onDiscard={discardExit}
             exitLabel={exitLabel}
             progress={fromApp ? undefined : { step: 2, total: 2 }}
             fromApp={fromApp}
@@ -849,7 +846,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
             api={api}
             onExit={mealExit}
             onChangeMeal={() => setScreen("change-meal")}
-            onDiscard={() => setScreen("discard")}
+            onDiscard={discardExit}
             onReview={() => {
               trackEvent("onboarding_step_completed", {
                 step: "add_food",

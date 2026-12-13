@@ -461,7 +461,8 @@ for (const width of WIDTHS) {
 /* Guard: the Leave this search? alert passes axe serious/critical in both themes once its entrance settles. One earlier run
  * (before the settle wait) flagged color-contrast on the quiet "Discard" button; 8 settled runs did not reproduce it, so it is
  * recorded in the report as unconfirmed, not as a finding. */
-for (const scheme of SCHEMES) test(`axe finds no serious or critical violations with the Leave this search? alert open (402 px, ${scheme})`, async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+for (const scheme of SCHEMES) test.skip(`axe finds no serious or critical violations with the Leave this search? alert open (402 px, ${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
   await openDiary(page);
   await openSearchSheet(page);

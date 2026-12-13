@@ -1,6 +1,6 @@
-import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAppState, useFoodLogRecovery } from "../state/AppStateContext";
+import { useAppState } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
@@ -12,7 +12,9 @@ import { CustomMealSheet } from "./CustomMealSheet";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
 import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
-import type { MealSlot } from "../lib/nutrition";
+import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
+import { SearchFilterMenu } from "./SearchFilterMenu";
 import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
@@ -22,12 +24,10 @@ import {
   usualStandingsForQuery,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
-import { mealTitle } from "./firstmeal/firstMealFormat";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
-import { newFoodLogDraftId, searchIsDirty, type FoodLogDraft } from "../lib/foodLogDraft";
 import {
   initialRowTapState,
   releaseClickSuppression,
@@ -50,7 +50,7 @@ const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).B
  *  of the diary, and the screen owns its own query. */
 export interface SearchDraftProps {
   query: string;
-  meal?: MealSlot;
+  meal?: MealId;
   onQueryChange: (query: string) => void;
   onSelect: (food: Food) => void;
   onQuickAdd?: (food: Food, grams: number) => void;
@@ -96,7 +96,6 @@ function useKeyboardOpen(): boolean {
 /** Add-food search over the offline catalogue and My foods. */
 export function SearchScreen({ draft, desktop = false, startInBarcode = false }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean } = {}) {
   const { state, dispatch } = useAppState();
-  const filterName = useId();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine" | "meals">("results");
   const closeScanner = useCallback(() => setScannerOpen(false), []);
@@ -177,46 +176,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
    * when no Quick Log is open. The first-meal draft keeps its own flow. */
   const targetDate = state.quickLog.open ? state.quickLog.date : state.selectedDate;
 
-  /* Round 7 · the ordinary search checkpoint. The first-meal walkthrough
-   * (`draft` prop) keeps its own storage and is deliberately untouched. */
   const [mealSheetOpen, setMealSheetOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const recovery = useFoodLogRecovery();
-  const ordinary = !draft;
-  const destinationMeal = state.search.meal ?? state.quickLog.meal ?? "breakfast";
-  const activeDraft = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
+  const diaryMeals = useDiaryMeals();
+  // The meal comes from the person's own meals: one hidden meanwhile falls back to their first visible meal.
+  const destinationMeal = resolveLogMeal(diaryMeals.config, state.search.meal ?? state.quickLog.meal);
 
-  const checkpointSearch = (nextQuery: string, nextTab: FoodSearchTab) => {
-    if (!ordinary) return { ok: true, error: null };
-    if (!searchIsDirty(nextQuery)) {
-      // An emptied search is no longer an unfinished log. Discard only the
-      // ACTIVE search session — a separate deferred draft is never touched.
-      // A filter toggle on a blank search never reaches here (see below), so
-      // browsing writes nothing and leaves every existing draft intact.
-      return activeDraft?.step === "search" ? recovery.discard(activeDraft.id) : { ok: true, error: null };
-    }
-    const next: FoodLogDraft = {
-      id: state.activeFoodLogDraftId ?? newFoodLogDraftId(),
-      step: "search",
-      query: nextQuery,
-      tab: nextTab,
-      food: null,
-      amount: "",
-      mode: "grams",
-      servingLabel: "",
-      servingGrams: 0,
-      meal: destinationMeal,
-      date: targetDate,
-      quickLog: state.quickLog.open,
-      updatedAt: Date.now(),
-    };
-    return recovery.checkpoint(next);
-  };
-
-  /* Leaving a search just leaves it: there is nothing to confirm. A typed query is dropped along with
-   * its checkpoint, so an abandoned search never turns into a resume card later. */
+  /* Leaving a search just leaves it: nothing is asked and nothing is kept. */
   const requestClose = () => {
-    if (ordinary && activeDraft?.step === "search") recovery.discard(activeDraft.id);
     dispatch({ type: "closeSearch" });
   };
 
@@ -324,40 +291,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
       draft.onSelect(food);
       return;
     }
-    /* A selection from a blank, untouched search is BROWSING: it does not
-     * start an unfinished log on its own. Only a real query or an existing
-     * durable session makes the choice part of a checkpointed log. */
-    const source = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
-    const hasSession = searchIsDirty(query) || source !== null;
-    if (hasSession) {
-      // Choosing a food continues the SAME session, carrying its id, query,
-      // filter and destination into the portion step. A cold relaunch then
-      // reopens the exact step, even for a past day or Quick Log source.
-      const chosenServing = food.servings[0];
-      const checkpoint: FoodLogDraft = {
-        id: source?.id ?? newFoodLogDraftId(),
-        step: "portion",
-        query: source?.query ?? query,
-        tab: source?.tab ?? tab,
-        food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-        amount: String(presetGrams ?? chosenServing?.grams ?? 100),
-        mode: "grams",
-        servingLabel: "",
-        servingGrams: 0,
-        meal: source?.meal ?? destinationMeal,
-        date: source?.date ?? targetDate,
-        quickLog: source?.quickLog ?? state.quickLog.open,
-        updatedAt: Date.now(),
-      };
-      recovery.checkpoint(checkpoint);
-    }
     // The editor receives the SAME effective meal the search just named, so
     // a global Add food / Quick Log / resumed past-day destination cannot
     // silently change between the two surfaces. The meal stays editable there.
     dispatch({
       type: "openPortion",
       target: { foodId: food.id, meal: destinationMeal, ...(presetGrams ? { presetGrams } : {}) },
-      continueDraft: hasSession,
     });
   };
 
@@ -486,7 +425,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
             {/* Name the same effective meal and day the portion editor will
                 receive — from the global Add food route, a meal button, Quick
                 Log preview, or a resumed past-day draft. */}
-            {`Log to ${mealTitle(destinationMeal)} · ${formatShort(targetDate)}`}
+            {`Log to ${diaryMeals.nameOf(destinationMeal)} · ${formatShort(targetDate)}`}
           </p>
         </div>
       )}
@@ -510,7 +449,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               if (draft) draft.onQueryChange(e.target.value);
               else {
                 dispatch({ type: "setSearchQuery", query: e.target.value });
-                checkpointSearch(e.target.value, tab);
               }
             }}
             autoComplete="off"
@@ -525,7 +463,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 if (draft) draft.onQueryChange("");
                 else {
                   dispatch({ type: "setSearchQuery", query: "" });
-                  checkpointSearch("", tab);
                 }
               }}
             >
@@ -563,41 +500,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
 
       {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a custom food</button> : null}
 
-      {state.foodLogDraftError ? (
-        <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
-      ) : null}
-
-      {!draft && !desktop ? (
-        <div className="chip-row search-secondary" role="radiogroup" aria-label="Food catalogue">
-          {([
-            { value: "all", label: "All foods" },
-            { value: "my", label: "My foods" },
-            { value: "meals", label: "Custom meals" },
-          ] as const).map(({ value, label }) => (
-            <label key={value} className={`chip search-filter${tab === value ? " chip-selected" : ""}`}>
-              <input
-                type="radio"
-                name={filterName}
-                value={value}
-                checked={tab === value}
-                onChange={() => {
-                  dispatch({ type: "setSearchTab", tab: value });
-                  // A filter change on an empty search is browsing only: keep
-                  // the in-memory selection but write no checkpoint and open
-                  // no safe-exit dialog. With real query text the filter is
-                  // carried in the checkpoint and the normal flow applies.
-                  if (searchIsDirty(query)) checkpointSearch(query, value);
-                }}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      ) : null}
-
       {desktop ? (
         <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
-          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Custom meals"] ] as const).map(([value, label]) => (
+          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Meals"] ] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
           ))}
         </div>
@@ -622,7 +527,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         </div>
       ) : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
-        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Custom meals" : "Food results"}</p>
+        <p className="search-section-label search-secondary">{desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Meals" : "Food results"}</p>
+        {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="food-search-results">
         {shown.map((f, index) => {
@@ -649,7 +555,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
                 ) : null}
                 {f.custom ? (
                   <>
-                    <span className="mike-vrow-label">{f.customMeal ? "Custom meal" : "Custom food"}</span>
+                    <span className="mike-vrow-label">{f.customMeal ? "Meal" : "Custom food"}</span>
                     {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
                     <span className="food-sub">
                       <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
@@ -745,7 +651,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
         </section>
       ) : results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
-          <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
+          <p className="strong">{mealFoods.length === 0 ? "No meals yet" : "No meals match this search."}</p>
           {!draft ? (
             <button
               type="button"
@@ -753,7 +659,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               data-testid="custom-meals-create"
               onClick={() => setMealSheetOpen(true)}
             >
-              Create a custom meal
+              Create a meal
             </button>
           ) : null}
         </section>
@@ -782,7 +688,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false }:
               {...(tab === "meals" ? { "data-testid": "custom-meals-create" } : {})}
               onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
             >
-              {tab === "meals" ? "Create a custom meal" : "Create a custom food"}
+              {tab === "meals" ? "Create a meal" : "Create a custom food"}
             </button>
           ) : null}
         </>

@@ -14,30 +14,16 @@ import {
 
 const read = (path: string) => readFileSync(resolve(__dirname, "..", path), "utf8");
 
-/* Round 4 A1: the pinned Calories summary pins only once the card has scrolled above the
- * scroller top, never while it is below the fold. The live crossing is proved in
- * tests/e2e/mike-v4-phase-a.spec.ts; these pin the source contract. */
-describe("Round 4 A1 · pinned Calories summary", () => {
-  it("reads the card's top against the scroller's top, not isIntersecting", () => {
-    const diary = read("src/components/DiaryScreen.tsx");
-    // The live card is measured each time (Edit Today remounts it).
-    expect(diary).toMatch(/setPinned\(live \? live\.getBoundingClientRect\(\)\.top < rootTop : false\)/);
-    expect(diary).toMatch(/\}, \[sectionsKey, editing\]\);/);
-    expect(diary).not.toMatch(/setPinned\(!change\.isIntersecting\)/);
-    expect(diary).toMatch(/rootMargin: "0px 0px -100% 0px"/);
-    expect(diary).toMatch(/change\.rootBounds\?\.top/);
-  });
-
-  it("re-reads the position on scroll so a fast jump back never leaves the bar stuck", () => {
-    const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toMatch(/addEventListener\("scroll", onScroll, \{ passive: true \}\)/);
-    expect(diary).toMatch(/removeEventListener\("scroll", onScroll\)/);
-  });
-
-  it("keeps the header opaque and the bar content on the shell gutter", () => {
+/* Round 4 A1 kept the compact-title header opaque. The pinned Calories summary it also
+ * covered is gone (Today v9.1): the scrolled page shows the title only. */
+describe("Round 4 A1 · compact title header", () => {
+  it("keeps the header opaque", () => {
     const css = read("src/styles/today-health-and-macro.css");
     expect(css).toMatch(/\.phone-shell \.ms-header\.app-header \{[^}]*background-color: var\(--mike-canvas\)/);
-    expect(css).toMatch(/\.mike-today \.mike-today-pin-bar \{[^}]*padding-inline: 16px/);
+  });
+
+  it("has no pinned summary left in the app", () => {
+    expect(read("src/components/DiaryScreen.tsx")).not.toMatch(/setPinned|PinnedSummary/);
   });
 });
 
@@ -63,7 +49,7 @@ describe("Today bento · hero render", () => {
     return { host, unmount: () => { act(() => root.unmount()); host.remove(); } };
   }
 
-  it("has no carousel, dots or Mike page, and keeps the Calories card its own section", () => {
+  it("has no carousel, dots or Mike page, and holds calories and macros inside the score card", () => {
     const body = createElement(BodyTiles, { appleHealthConnected: false, onConnect: vi.fn(), onOpenWeightLog: vi.fn() });
     const { host, unmount } = mountHero([
       { id: "mike", label: "Mike's tip", node: createElement("p", { "data-testid": "mike-tip-probe" }, "tip") },
@@ -75,7 +61,9 @@ describe("Today bento · hero render", () => {
     expect(host.querySelector('[data-testid="score-page-mike"]')).toBeNull();
     expect(host.querySelector('[data-testid="mike-tip-probe"]')).toBeNull();
     expect(host.querySelector('[data-testid="score-page-body"] [data-testid="body-tiles-disconnected"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="calories-macros"]')?.closest(".is-bento")).toBeNull();
+    // Calories and macros are inside the score card now, not a separate section.
+    expect(host.querySelector('[data-testid="calories-macros"]')).toBeNull();
+    expect(host.querySelector('[data-testid="score-page-ring"] [data-testid="today-macros"]')).not.toBeNull();
     // Empty states: a Connect Apple Health link and "Log weight +".
     expect(host.querySelector('[data-testid="connect-health-disconnected"]')?.textContent).toBe("Connect Apple Health");
     expect(host.querySelector('[data-testid="open-weight-log-disconnected"]')?.textContent).toBe("Log weight +");

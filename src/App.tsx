@@ -52,6 +52,8 @@ import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/Deskto
 import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
 import { SyncStatusLine } from "./components/SyncStatus";
 import { StorageBanner, Toast } from "./components/Toast";
+import { UndoToastProvider } from "./components/motion/UndoToast";
+import { RemovalUndoBridge } from "./components/RemovalUndoBridge";
 import { todayKey } from "./lib/dates";
 import {
   computeKeyboardGeometry,
@@ -74,9 +76,10 @@ import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcom
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
 import { AiConsentHost } from "./components/AiConsentSheet";
-import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
+import { getMealConfig } from "./lib/diaryMeals";
+import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
@@ -207,6 +210,8 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
+      <UndoToastProvider>
+      <RemovalUndoBridge />
       <AppPremiumProvider>
         <SyncProvider>
           <MikeCustomizationProvider>
@@ -225,6 +230,7 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
         </SyncProvider>
       </AppPremiumProvider>
       <AiConsentHost />
+      </UndoToastProvider>
     </AppStateProvider>
   );
 }
@@ -279,7 +285,8 @@ function FirstMealHost({
       return;
     }
     const meal = detail.meal;
-    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+    // A meal the person has hidden (or one this device does not know) falls back to their first visible meal.
+    const slot = deepLinkMeal(getMealConfig(), meal);
     dispatch({ type: "openSearch", meal: slot });
   }, [dispatch, openGaps]);
   const firstLaunch = useRef(api.shouldShow);
@@ -298,7 +305,6 @@ function FirstMealHost({
   const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
   const cameFromIntro = useRef(false);
   if (showsIntro) cameFromIntro.current = true;
-  const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
   useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
@@ -334,7 +340,7 @@ function FirstMealHost({
       onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
       showsOnboardingFlow={showsFlow}
     >
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
       {showsIntro ? <V7Intro /> : null}
       {showsFlow && !showsIntro ? (
         <FirstMealFlow
@@ -344,7 +350,7 @@ function FirstMealHost({
         />
       ) : null}
       {showsFlow || showsIntro ? null : <NudgeHost />}
-      {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
+      {showsFlow || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );
 }
@@ -384,7 +390,7 @@ export function useWipeMikeChatOnLeave(view: View): void {
   }, [view]);
 }
 
-function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
+function MobileApp({ suspended }: { suspended: boolean }) {
   const { state, dispatch } = useAppState();
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
@@ -427,30 +433,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     : state.customOpen ? "custom"
     : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
-  /* The removal toast is mounted in the footer only on Today and only while no
-   * add sheet covers it. It is an overlay anchored above the footer (see
-   * removal-toast-motion.css), so its mount never changes the footer height. */
-  const footerRemovalToast = removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen;
-
   const page = useRef<HTMLDivElement>(null);
-  const phoneFooter = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const content = page.current;
-    const toast = phoneFooter.current?.querySelector<HTMLElement>(".toast-removal");
-    if (!footerRemovalToast || !content || !toast) return;
-
-    // Keep the last rows reachable beneath the overlay without resizing the viewport.
-    const updateClearance = () => {
-      content.style.setProperty("--mike-removal-toast-clearance", `${toast.offsetHeight + 6}px`);
-    };
-    updateClearance();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateClearance);
-    observer?.observe(toast);
-    return () => {
-      observer?.disconnect();
-      content.style.removeProperty("--mike-removal-toast-clearance");
-    };
-  }, [footerRemovalToast, suspended]);
   const stageRef = useRef<HTMLDivElement>(null);
   const neighborRef = useRef<HTMLDivElement | null>(null);
   const blend = useRef<RouteBlend>(null);
@@ -1032,12 +1015,11 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
         open={isAddFoodSheetOpen}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"} {...behindSheetInert}>
+      <footer className="phone-bottom" {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
-        {footerRemovalToast ? <Toast /> : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
@@ -1313,11 +1295,10 @@ function DesktopApp() {
     returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
     // W-05's meal section exposes the stable data-meal contract around its
     // row controls; use it instead of parsing translated accessible names.
+    // The attribute may name any of the person's meals; only a visible log target is accepted. Anything else (the
+    // plain rail button, a hidden meal) goes by the clock, falling back to the first visible meal.
     const meal = active?.closest<HTMLElement>("[data-meal]")?.dataset.meal;
-    dispatch({
-      type: "openSearch",
-      meal: meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined,
-    });
+    dispatch({ type: "openSearch", meal: addButtonMeal(getMealConfig(), meal) });
   }, [dispatch]);
 
   useEffect(() => {

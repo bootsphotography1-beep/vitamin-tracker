@@ -117,6 +117,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { getMealConfig, saveMealConfig, subscribeMealConfig, type MealConfig } from "../lib/diaryMeals";
 import { getFoodResolver } from "../lib/foods";
 import { getAccessCredentials, readSupabaseConfig } from "../lib/supabaseAuth";
 import {
@@ -358,9 +359,15 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
           diet_preferences: cleanPreferences(source.preferences),
           custom_recipes: source.customRecipes ?? [],
           saved_portions: source.savedPortions ?? [],
+          diary_meals: getMealConfig().meals,
         };
       },
       write(key: DocKey, value: unknown) {
+        if (key === "diary_meals") {
+          // The meals live in their own local store (not bloom:v1); saving normalises and notifies every listener.
+          saveMealConfig({ v: 1, meals: Array.isArray(value) ? (value as MealConfig["meals"]) : [] });
+          return;
+        }
         if (key === "nutrition_profile") {
           const empty = !value || typeof value !== "object" || Object.keys(value as object).length === 0;
           const failed = empty ? clearProfile() : saveProfile(value as Parameters<typeof saveProfile>[0]);
@@ -484,6 +491,9 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     window.addEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
     return () => window.removeEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
   }, []);
+
+  /* ---- the meals config (its own store) → account: an edit in the Meals manager goes out soon ---- */
+  useEffect(() => subscribeMealConfig(() => controllerRef.current?.documentsChanged()), []);
 
   /* ---- documents (preferences, recipes, saved portions) → account: this tab's edits go out soon ---- */
   useEffect(() => {

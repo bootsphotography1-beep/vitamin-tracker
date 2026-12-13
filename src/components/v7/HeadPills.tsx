@@ -32,19 +32,16 @@ export function HeadPills({
   );
   const reached = score.covered;
   const of = score.total;
-  const fraction = of > 0 ? reached / of : 0;
   return (
     <>
       <div className="v7-log-head">
         <button type="button" className="v7-pill v7-pill-icon" aria-label="Close" onClick={onClose}>
           <Icon name="close" size={20} />
         </button>
-        <span className="v7-pill v7-pill-micros" data-testid="ql-micros" aria-label={`${reached} of ${of} micronutrients at their daily value`}>
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <circle cx="9" cy="9" r="7" fill="none" stroke="var(--v7-rule)" strokeWidth="2.5" />
-            <circle cx="9" cy="9" r="7" fill="none" stroke="var(--v7-vitamin-fill)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${fraction * 43.98} 43.98`} transform="rotate(-90 9 9)" />
-          </svg>
-          <Num>{reached}/{of}</Num> <small>micros</small>
+        {/* A quiet line, not a capsule (owner, Dec 12): a dot and "13 of 28 micros", live from the same score as Today. */}
+        <span className="v7-micros-line" data-testid="ql-micros" aria-label={`${reached} of ${of} micronutrients at their daily value`}>
+          <i className="v7-micros-dot" aria-hidden="true" />
+          <span aria-hidden="true"><Num>{reached}</Num> of <Num>{of}</Num> micros</span>
         </span>
       </div>
       {when ? <div className="v7-log-when">{when}</div> : null}

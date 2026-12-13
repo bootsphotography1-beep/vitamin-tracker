@@ -10,7 +10,8 @@
  *   src/data/brandedFoods.ts      the verified branded records (FDC API)
  *
  * Every value written is the source value, in the source unit, joined on the
- * 34-nutrient registry in src/data/nutrients.ts. A nutrient with no row for a
+ * 40-nutrient catalogue registry in src/data/nutrients.ts
+ * (the 41st registry id, netCarbs, is DERIVED at load time and never stored). A nutrient with no row for a
  * food stays ABSENT (unknown) - it is never written as 0. An explicit source
  * zero is written as 0.
  *
@@ -20,6 +21,7 @@
  *   node scripts/import-offline-food-catalog.mjs --offline       # fail if a download is missing
  *   node scripts/import-offline-food-catalog.mjs --out <dir>     # write elsewhere
  *   node scripts/import-offline-food-catalog.mjs --branded-only  # only brandedFoods.ts
+ *   node scripts/import-offline-food-catalog.mjs --skip-branded  # only the SR Legacy + Foundation blobs
  *
  * No API key is stored in the repo: the branded records come from the public
  * USDA DEMO_KEY endpoint, and the two archives come from the public USDA
@@ -36,8 +38,12 @@ import { parse as parseCsv } from "csv-parse/sync";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..");
 
-/* -- the 34-nutrient registry (mirrors src/data/nutrients.ts) -------------
- * Order matters: it is the column order of every generated value row.
+/* -- the 40 stored nutrients (mirrors src/data/nutrients.ts) --------------
+ * Order matters: it is the column order of every generated value row. The
+ * first 34 columns are the original registry; saturatedFat (606),
+ * monounsaturatedFat (645), polyunsaturatedFat (646), transFat (605), sugar
+ * (269, total sugars) and cholesterol (601) were appended. netCarbs is
+ * derived (carbohydrates minus fiber) and has no column.
  * `energy` uses USDA nutrient number 208 ("Energy", KCAL) - the same row the
  * existing SR Legacy catalogue uses. */
 const NUTRIENTS = [
@@ -50,6 +56,8 @@ const NUTRIENTS = [
   ["sodium", 307], ["copper", 312], ["manganese", 315], ["selenium", 317],
   ["iodine", 314], ["fluoride", 313], ["chloride", 302], ["molybdenum", 316],
   ["chromium", 310], ["choline", 421],
+  ["saturatedFat", 606], ["monounsaturatedFat", 645], ["polyunsaturatedFat", 646],
+  ["transFat", 605], ["sugar", 269], ["cholesterol", 601],
 ];
 const NUTRIENT_IDS = NUTRIENTS.map(([id]) => id);
 const NBRS = NUTRIENTS.map(([, nbr]) => nbr);
@@ -396,6 +404,15 @@ async function buildFoundation({ cacheDir, offline }) {
       const nbr = Math.trunc(Number(fn.nutrient?.number));
       if (Number.isFinite(nbr) && !byNbr.has(nbr)) byNbr.set(nbr, fn.amount);
     }
+    // Foundation reports total sugars as 269.3 ("Sugars, Total") and, on a few
+    // records, as 269 ("Total Sugars"). Prefer 269.3, then 269.
+    const exact = new Map();
+    for (const fn of food.foodNutrients ?? []) {
+      const num = String(fn.nutrient?.number ?? "");
+      if ((num === "269.3" || num === "269") && !exact.has(num)) exact.set(num, fn.amount);
+    }
+    const sugars = exact.get("269.3") ?? exact.get("269");
+    if (sugars !== undefined && sugars !== null) byNbr.set(269, sugars);
     const energy = byNbr.get(208) ?? byNbr.get(957) ?? byNbr.get(958);
     const values = valuesRow((nbr) => (nbr === 208 ? energy : byNbr.get(nbr)));
     const servings = (food.foodPortions ?? [])
@@ -526,7 +543,9 @@ function blobFile({ dataset, label, release, url, sha, lines, notes }) {
  * Line format (one food per line):
  *   fdcId|description|tags|portionLabel=grams;...|v1,v2,...,v${VALUE_COUNT}
  *
- * The value columns follow the ${VALUE_COUNT}-nutrient registry order:
+ * The value columns follow the ${VALUE_COUNT}-nutrient catalogue order (the
+ * first 34 as before, then saturatedFat, monounsaturatedFat,
+ * polyunsaturatedFat, transFat, sugar, cholesterol; netCarbs is derived):
  *   ${NUTRIENT_IDS.join(", ")}
  *
  * An empty value cell means the source has NO row for that nutrient: the
@@ -598,6 +617,7 @@ async function main() {
   const outDir = resolve(flag("out") ?? join(REPO, "src", "data"));
   const offline = has("offline");
   const brandedOnly = has("branded-only");
+  const skipBranded = has("skip-branded");
   mkdirSync(cacheDir, { recursive: true });
   mkdirSync(outDir, { recursive: true });
 
@@ -609,8 +629,11 @@ async function main() {
     process.stdout.write("- Foundation Foods ...\n");
     foundation = await buildFoundation({ cacheDir, offline });
   }
-  process.stdout.write("- Branded records ...\n");
-  const branded = await buildBranded({ cacheDir, offline });
+  let branded = [];
+  if (!skipBranded) {
+    process.stdout.write("- Branded records ...\n");
+    branded = await buildBranded({ cacheDir, offline });
+  }
 
   if (sr && foundation) {
     writeFileSync(join(outDir, "srLegacyCatalog.ts"), blobFile({
@@ -634,7 +657,7 @@ async function main() {
     }));
   }
 
-  writeFileSync(join(outDir, "brandedFoods.ts"), brandedFile(branded));
+  if (!skipBranded) writeFileSync(join(outDir, "brandedFoods.ts"), brandedFile(branded));
 
   process.stdout.write(
     (sr && foundation
@@ -642,7 +665,7 @@ async function main() {
         `Foundation     ${foundation.recordCount} records  (sha256 ${foundation.archiveSha256.slice(0, 12)})\n`
       : "SR Legacy      skipped (--branded-only)\n" +
         "Foundation     skipped (--branded-only)\n") +
-    `Branded        ${branded.length} records\n` +
+    (skipBranded ? "Branded        skipped (--skip-branded)\n" : `Branded        ${branded.length} records\n`) +
     `Written to     ${outDir}\n`,
   );
 }

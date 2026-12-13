@@ -23,7 +23,7 @@ export interface FirstMealReviewProps {
   onStale: () => void;
   /** Back to the food list. */
   onEdit: (rowId?: string) => void;
-  /** Open the explicit discard confirmation (also lives here, not only in
+  /** Discard the draft at once (also lives here, not only in
    *  the food list). */
   onDiscard: () => void;
   /** "Save for later" when there is a draft to keep, else "Do this later". */

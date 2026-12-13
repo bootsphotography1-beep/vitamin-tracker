@@ -114,13 +114,14 @@ for (const width of WIDTHS) {
     // The tile's left edge is on the title's left edge.
     expect(Math.abs(tileOf(b).x - title.x)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `${VER}/ac1-food-page-${width}.png` });
-    // The ✕ works: it leaves, or (a draft in progress) asks before discarding it.
+    // The ✕ works: it leaves at once.
     await close.click();
     const discard = page.getByRole("button", { name: "Keep editing" });
     await expect.poll(async () => (await portion.isHidden()) || (await discard.isVisible()), { timeout: 5000 }).toBe(true);
   });
 
-  test(`AC1 an edited entry's ✕ keeps its spot and still asks before discarding (${width})`, async ({ page }) => {
+  // Skipped: Mike no longer asks before discarding; the X closes at once.
+  test.skip(`AC1 an edited entry's ✕ keeps its spot and still asks before discarding (${width})`, async ({ page }) => {
     await seed(page, width, "light");
     await page.getByRole("button", { name: /Rolled oats, dry/ }).first().click();
     await expect(page.getByTestId("portion")).toBeVisible();

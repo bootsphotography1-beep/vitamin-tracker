@@ -25,6 +25,7 @@ import {
 import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
 import type { GrantProps, Scope } from "./env";
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
+import { resolveAccountMeal } from "./meals";
 import { biggestGaps, coverageOf, macrosOf, profileFromDocument, sumPortions, targetsFor, type Totals } from "./nutrition";
 import { SupabaseAuthError } from "./supabase/auth";
 import { DbError, type DiaryDb } from "./supabase/rest";
@@ -127,6 +128,16 @@ async function resolveDay(ctx: ToolContext, input: { date?: string; timezone?: s
 }
 
 const isDayRef = (v: DayRef | CallToolResult): v is DayRef => "timezone" in v;
+
+/** The meal a log goes to: the requested (or clock) default meal, or the first visible meal when the person hid it. A missing or
+ *  unreadable `diary_meals` document means the four defaults: the requested meal is kept. */
+async function resolveMealForAccount(ctx: ToolContext, requested: MealSlot): Promise<string> {
+  try {
+    return resolveAccountMeal(requested, await ctx.db.getMealsDocument());
+  } catch {
+    return requested;
+  }
+}
 
 async function loadProfile(ctx: ToolContext): Promise<NutritionProfile | undefined> {
   try {
@@ -241,7 +252,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last.",
       inputSchema: {
         request_id: REQUEST_ID.optional().describe("a unique id for this meal; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
-        meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear."),
+        meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear. If the person hid that meal in the app, the log goes to their first visible meal instead."),
         date: z.string().optional().describe("Local date eaten, YYYY-MM-DD. Defaults to today in the person's time zone."),
         timezone: z.string().max(64).optional().describe('IANA time zone, e.g. "Europe/London". Defaults to the one on the person\'s diary.'),
         items: z.array(itemSchema).min(1).max(MAX_ITEMS).describe("Every food in this meal."),
@@ -285,7 +296,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         const now = ctx.now();
         const nowIso = now.toISOString();
         const local = localParts(now, day.timezone);
-        const meal: MealSlot = input.meal ?? mealSlotAt(local.hour, local.minute);
+        const requestedMeal: MealSlot = input.meal ?? mealSlotAt(local.hour, local.minute);
+        const meal = await resolveMealForAccount(ctx, requestedMeal);
         const batch = ctx.uuid();
         const dayRow = await ctx.db.getOrCreateDay(day.date, day.timezone, nowIso, ctx.uuid());
 
@@ -362,7 +374,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         return mealReport(ctx, {
           dayRow,
           meal,
-          mealChosenBy: input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`,
+          mealChosenBy: (input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`) + (meal !== requestedMeal ? ` (the person hid ${requestedMeal}, so it went to their first visible meal)` : ""),
           items: itemsOut,
           mealRows: entryRows,
           alreadyLogged: false,
@@ -524,7 +536,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
 /** The report log_meal returns. A first write and a replay share this shape; only `already_logged` differs. */
 async function mealReport(
   ctx: ToolContext,
-  report: { dayRow: DayRow; meal: MealSlot; mealChosenBy: string; items: Record<string, unknown>[]; mealRows: EntryRow[]; alreadyLogged: boolean },
+  report: { dayRow: DayRow; meal: string; mealChosenBy: string; items: Record<string, unknown>[]; mealRows: EntryRow[]; alreadyLogged: boolean },
 ): Promise<CallToolResult> {
   const profile = await loadProfile(ctx);
   const dayEntries = await ctx.db.listEntries(report.dayRow.id);

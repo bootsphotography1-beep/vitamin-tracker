@@ -58,14 +58,16 @@ describe("Today v7 surface tokens", () => {
     expect(light).toMatch(/--mike-accent: #000000/);
     expect(light).toMatch(/--mike-accent-text: #000000/);
     expect(dark).toMatch(/--mike-accent: #ffffff/);
-    for (const orange of ["#e8691a", "#ff8a3d"]) expect(css.toLowerCase()).not.toContain(orange);
+    expect(css.toLowerCase()).not.toContain("#e8691a");
+    // Vitamins are orange #FF8A3D (owner, Dec 12): the vitamin gauge tokens are the ONLY place orange appears here.
+    expect(css.toLowerCase().replace(/--gauge-vitamin: #ff8a3d;/g, "")).not.toContain("#ff8a3d");
     expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink-3\)/);
     expect(css).toMatch(/\.mike-food-micros[^{]*\{ color: var\(--v7-ink-3\)/);
   });
 
   it("gives macros their own hues, never the gauge's amber, blue or green", () => {
     const gauge = [light.match(/--gauge-vitamin: (#\w+)/)![1], light.match(/--gauge-mineral: (#\w+)/)![1], light.match(/--gauge-electrolyte: (#\w+)/)![1]];
-    expect(gauge).toEqual(["#e09400", "#1e7fe8", "#12a672"]);
+    expect(gauge).toEqual(["#ff8a3d", "#1e7fe8", "#12a672"]);
     const macros = ["protein", "carbs", "fat"].map((m) => light.match(new RegExp(`--mike-${m}: (#\\w+)`))![1]);
     for (const hue of macros) expect(gauge).not.toContain(hue);
     expect(new Set(macros).size).toBe(3);
@@ -82,7 +84,7 @@ describe("Today v7 surface tokens", () => {
     const g = (block: string, name: string) => new RegExp(`--gauge-${name}: (#[0-9a-f]{6})`).exec(block)![1];
     expect([g(light, "vitamin"), g(light, "mineral"), g(light, "electrolyte")]).toEqual([tok(lightBlock, "--v7-vitamin-fill"), tok(lightBlock, "--v7-mineral"), tok(lightBlock, "--v7-electrolyte")]);
     expect([g(dark, "vitamin"), g(dark, "mineral"), g(dark, "electrolyte")]).toEqual([tok(darkBlocks, "--v7-vitamin-fill"), tok(darkBlocks, "--v7-mineral"), tok(darkBlocks, "--v7-electrolyte")]);
-    expect(tok(darkBlocks, "--v7-vitamin-fill")).toBe("#ffb020");
+    expect(tok(darkBlocks, "--v7-vitamin-fill")).toBe("#ff8a3d");
     expect(tok(darkBlocks, "--v7-electrolyte")).toBe("#34d399");
   });
 

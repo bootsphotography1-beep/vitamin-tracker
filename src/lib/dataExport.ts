@@ -8,6 +8,7 @@ import {
 } from "./bodyMetrics";
 import { addDays, normalizeCutoffHour, todayKey } from "./dates";
 import { formatLogTime } from "./format";
+import { getMealConfig, mealName, type MealConfig } from "./diaryMeals";
 import { scaleFood } from "./nutrition";
 import { cleanProfile, type NutritionProfile } from "./nutrientReference";
 import { sanitizePersistedState, type DiaryEntry, type PersistedState } from "./storage";
@@ -48,9 +49,12 @@ function columnNameForNutrient(id: NutrientId, unit: string): string {
 export interface BuildDiaryCsvOptions {
   range?: "30d" | "all";
   today?: string;
+  /** The person's meals, for the `meal_name` column (default: this device's config). */
+  meals?: MealConfig;
 }
 
-/** Generate an RFC-4180 CSV spreadsheet of diary rows with scaled nutrients.
+/** Generate an RFC-4180 CSV spreadsheet of diary rows with scaled nutrients. `meal` is the stable meal id; `meal_name` is the
+ *  person's name for it at export time ("Other meal" for an id this device does not know).
  *  Null nutrients stay blank (empty string), never coerced to 0. */
 export function buildDiaryCsv(
   diary: readonly DiaryEntry[],
@@ -59,6 +63,7 @@ export function buildDiaryCsv(
 ): string {
   const range = options.range ?? "all";
   const today = options.today ?? todayKey();
+  const meals = options.meals ?? getMealConfig();
   const minDate = range === "30d" ? addDays(today, -29) : null;
 
   const filtered = diary
@@ -86,6 +91,7 @@ export function buildDiaryCsv(
     "date",
     "time",
     "meal",
+    "meal_name",
     "food_name",
     "brand",
     "source",
@@ -103,6 +109,7 @@ export function buildDiaryCsv(
       entry.date,
       timeStr,
       entry.meal,
+      mealName(meals, entry.meal),
       food?.name ?? entry.name,
       food?.brand ?? "",
       food?.source ?? "",

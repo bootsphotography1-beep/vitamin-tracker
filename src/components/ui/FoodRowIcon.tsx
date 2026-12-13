@@ -42,7 +42,7 @@ const GLYPHS: Record<FoodIconCategory, string> = {
     "M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4z M8.7 9.4h.01 M12.6 13.8h.01 M8.4 14.6h.01 M15.6 16.8h.01",
   oil: "M12 3.5c3.1 3.9 5.6 6.8 5.6 10.1a5.6 5.6 0 0 1-11.2 0C6.4 10.3 8.9 7.4 12 3.5z M9.3 14a2.9 2.9 0 0 0 2.2 2.7",
   /* The bolt from the approved final design (Figma 06d, node 152:309), its
-     22-unit path scaled to this 24 grid. Custom meals only; never name-matched. */
+     22-unit path scaled to this 24 grid. Meals only; never name-matched. */
   customMeal: "M13.2 3 5.4 13.2h5.52L9.96 21 18 10.8h-5.52z",
   meal: "M3.5 11.5h17a8.5 8.5 0 0 1-17 0z M9 8c0-1.3 1.1-1.8 1.1-3.1 M14.2 8c0-1.3 1.1-1.8 1.1-3.1 M8.5 20.5h7",
 };

@@ -17,15 +17,20 @@
  *   4. diary_days has NO edit_version and NO deleted_at; days merge by
  *      `updated_at` only and are never deleted by the client (RLS allows it,
  *      but a deleted day would cascade-delete its entries).
- *   5. custom_foods only has 10 nutrient columns and no jsonb/brand/gtin
- *      columns. See `SyncCustomFood.extra`.
+ *   5. custom_foods has 10 nutrient columns plus (migration 202612120003) a
+ *      jsonb `per_serving` carrying the FULL per-serving map. A server that
+ *      predates it still works: the client falls back to the 10 columns and
+ *      the other amounts stay local (`SyncCustomFood.extra`). brand/gtin have
+ *      no column either.
  *   6. diary_entries has no column for the app's local `foodId` (catalogue
  *      foods are not in the remote `foods` table). Use `packServingsSnapshot`
  *      to carry it inside the immutable `servings_snapshot` jsonb. */
 
-import type { MealSlot } from "../nutrition";
+import type { MealId } from "../diaryMeals";
 
-export type { MealSlot };
+/** A default meal id or a lowercase uuid of a meal the person added (the wire column accepts both). */
+export type MealSlot = MealId;
+export type { MealId };
 
 /** Nutrient amounts per 100 g. `null` = unknown, `0` = known zero. Never coerced. */
 export type NutrientMap = Record<string, number | null>;
@@ -82,20 +87,22 @@ export interface SyncCustomFood {
   name: string;
   servingGrams: number;
   servingLabel: string;
-  /** Per serving, as entered. null/absent = unknown. */
+  /** Per serving, as entered: the 10 amounts that have their own column. null/absent = unknown. */
   perServing: Partial<Record<CustomNutrientKey, number | null>>;
+  /** EVERY known per-serving amount (the 10 columns plus everything newer), the wire `per_serving` jsonb. Finite numbers
+   *  only: a blank amount is simply absent. `undefined` = this row did not carry the map (a server without the column, or
+   *  a row written by an older client), so only the 10 columns are comparable and the rest stays in `extra`. */
+  fullPerServing?: Record<string, number>;
   createdAt: string;
   updatedAt: string;
   editVersion: number;
   deletedAt: string | null;
   /** See `SyncEntry.baseVersion`. */
   baseVersion?: number;
-  /** LOCAL-ONLY fields the schema has no column for (carbohydrates, totalFat,
-   *  potassium, sodium, vitaminA, brand, gtinUpc, quickMacro…). Never sent,
-   *  never overwritten by a pull: merge keeps the local copy's extra. A custom
-   *  food created on another device arrives WITHOUT them (needs a server
-   *  change: a jsonb column). Entries are unaffected: their
-   *  per_100g_snapshot carries every nutrient that was known at log time. */
+  /** LOCAL-ONLY fields the schema has no column for (brand, gtinUpc, quickMacro… and, while the server has no
+   *  `per_serving` column, every per-serving amount outside the 10 columns). Never sent, never overwritten by a pull:
+   *  merge keeps the local copy's extra. Entries are unaffected: their per_100g_snapshot carries every nutrient that
+   *  was known at log time. */
   extra?: Record<string, unknown>;
 }
 
@@ -147,6 +154,8 @@ export interface CustomFoodRow {
   vitamin_d: number | null;
   vitamin_b12: number | null;
   folate_dfe: number | null;
+  /** jsonb, the full per-serving map (migration 202612120003). Absent on a server without the column. */
+  per_serving?: Record<string, number> | null;
   created_at: string;
   updated_at: string;
   edit_version: number;

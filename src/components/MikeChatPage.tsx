@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
@@ -49,6 +50,7 @@ import { computeTotals, type MealSlot } from "../lib/nutrition";
 import { familyColor, familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
+import { getMealConfig, resolveLogMeal } from "../lib/diaryMeals";
 import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
@@ -343,6 +345,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   pending: boolean;
   error: string | null;
 }) {
+  const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("recipe-detail-steps", false);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -417,7 +420,9 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
               Open recipe on {recipe.source.name} <Icon name="external" size={16} />
             </a>
           ) : recipe.steps.length > 0 ? (
-            <details><summary>How to make it</summary>
+            <details open={stepsOpen} onToggle={(event) => {
+              if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
+            }}><summary>How to make it</summary>
               <ol>{recipe.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
             </details>
           ) : null}
@@ -856,7 +861,7 @@ export function MikeChatPage() {
       perServing: { energy: recipe.calories, protein: recipe.protein, carbohydrates: recipe.carbs, totalFat: recipe.fat, fiber: recipe.fiber },
     };
     const entry: DiaryEntry = {
-      id: newEntryId(1), date: today, meal: recipe.meal, foodId, name: recipe.title, addedAt, grams: food.servingGrams,
+      id: newEntryId(1), date: today, meal: resolveLogMeal(getMealConfig(), recipe.meal), foodId, name: recipe.title, addedAt, grams: food.servingGrams,
     };
     setPendingLog({ id: recipe.id, entries: [entry.id] });
     dispatch({ type: "saveQuickMacroEntry", food, entry });

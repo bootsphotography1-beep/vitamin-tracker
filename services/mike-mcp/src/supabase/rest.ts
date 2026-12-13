@@ -32,6 +32,8 @@ export interface DiaryDb {
   /** Soft delete with compare-and-set on edit_version. Resolves false when someone else changed the row first. */
   softDelete(entry: EntryRow, nowIso: string): Promise<boolean>;
   getProfileDocument(): Promise<unknown | null>;
+  /** The synced `diary_meals` document body (the account's own meals), or null when none is synced. */
+  getMealsDocument(): Promise<unknown | null>;
   getDayById(id: string): Promise<DayRow | null>;
   /** Entries with exactly these client_entry_ids, live or soft-deleted. */
   listEntriesByClientIds(clientIds: string[]): Promise<EntryRow[]>;
@@ -153,6 +155,13 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
       const rows = (await call("account_documents", {
         method: "GET",
         query: { select: "body", owner_id: owner, doc_key: "eq.nutrition_profile", limit: "1" },
+      })) as { body: unknown }[];
+      return rows[0]?.body ?? null;
+    },
+    async getMealsDocument() {
+      const rows = (await call("account_documents", {
+        method: "GET",
+        query: { select: "body", owner_id: owner, doc_key: "eq.diary_meals", limit: "1" },
       })) as { body: unknown }[];
       return rows[0]?.body ?? null;
     },

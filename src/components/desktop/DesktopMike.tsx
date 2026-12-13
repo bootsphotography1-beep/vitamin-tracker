@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { trackEvent } from "../../lib/analytics";
 import { NUTRIENT_MAP } from "../../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../../lib/appleIntelligence";
@@ -15,7 +16,8 @@ import {
   nextChatEpoch,
 } from "../../lib/mikeChatSession";
 import { aiRoute } from "../../lib/mikeRecipeAssistant";
-import { computeTotals, percentOfDailyValue, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
+import { computeTotals, percentOfDailyValue, type NutrientTotal } from "../../lib/nutrition";
+import { defaultLogMeal, type MealId } from "../../lib/diaryMeals";
 import { ideaHeading, servingText } from "../../lib/planCopy";
 import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../lib/recommendations";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -86,13 +88,9 @@ interface ThreadMessage {
   source?: "cloud" | "device";
 }
 
-/** Morning, afternoon, evening: which slot a gap-card portion is prefilled into. */
-function mealForNow(date: Date = new Date()): MealSlot {
-  const hour = date.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 21) return "dinner";
-  return "snacks";
+/** Which meal a gap-card portion is prefilled into: the clock's meal (mealMoment), or the first visible meal when it is hidden. */
+function mealForNow(date: Date = new Date()): MealId {
+  return defaultLogMeal(date);
 }
 
 /** Unknown values show an em dash, never zero. */
@@ -140,17 +138,14 @@ function useTodayRecommendations() {
 function GapCard({
   addition,
   total,
-  open,
-  onToggle,
   onPrefill,
 }: {
   addition: FoodAddition;
   total: NutrientTotal | undefined;
-  open: boolean;
-  onToggle: () => void;
   onPrefill: (addition: FoodAddition) => void;
 }) {
   const id = addition.focusNutrient;
+  const [open, setOpen] = useDisclosureState<boolean>(`desktop-food-suggestion-why:${id}`, false);
   const nutrient = NUTRIENT_MAP[id];
   const pct = total ? percentOfDailyValue(total) : null;
   const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
@@ -188,7 +183,7 @@ function GapCard({
         className="dmk-why-toggle"
         aria-expanded={open}
         aria-controls={whyId}
-        onClick={onToggle}
+        onClick={() => setOpen(!open)}
       >
         <span>Why this?</span>
         <Icon name="chevronDown" size={16} className={open ? "dmk-chevron is-open" : "dmk-chevron"} />
@@ -211,17 +206,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
   const { dispatch } = useAppState();
   const reminders = useRemindersOptional();
   const { entries, recs, totals } = useTodayRecommendations();
-  const [openWhy, setOpenWhy] = useState<ReadonlySet<string>>(() => new Set());
-
-  const toggleWhy = (id: string) => {
-    setOpenWhy((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   const prefill = useCallback((addition: FoodAddition) => {
     const target: PortionTarget = { foodId: addition.food.id, meal: mealForNow(), presetGrams: addition.grams };
     if (onPrefillAdd) onPrefillAdd(target);
@@ -259,8 +243,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
                 key={addition.focusNutrient}
                 addition={addition}
                 total={totals[addition.focusNutrient]}
-                open={openWhy.has(addition.focusNutrient)}
-                onToggle={() => toggleWhy(addition.focusNutrient)}
                 onPrefill={prefill}
               />
             ))}

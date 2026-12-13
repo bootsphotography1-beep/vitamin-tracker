@@ -3,14 +3,13 @@ import { AuthProvider } from "./state/AuthContext";
 import { App, type WelcomeAction } from "./App";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { preloadCatalogFor } from "./data/catalogAccess";
-import { loadState, readFoodLogDrafts } from "./lib/storage";
+import { loadState } from "./lib/storage";
 import { markCatalogPreloadEnd, markCatalogPreloadStart } from "./lib/startupMarks";
 
 const { state: stored } = loadState();
 const savedFoodIds = [
   ...stored.diary.map((entry) => entry.foodId),
   ...stored.savedPortions.map((portion) => portion.foodId),
-  ...readFoodLogDrafts(stored).map((draft) => draft.food?.foodId ?? ""),
   ...(stored.firstMeal?.draft?.rows.map((row) => row.food.foodId) ?? []),
 ];
 markCatalogPreloadStart();

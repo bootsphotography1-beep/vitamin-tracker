@@ -20,6 +20,7 @@ export { FOUNDATION_BLOB } from "../../../src/data/foundationCatalog";
 export { filterFoods, foodRatio, parseQuery, scoreFood, tokenize, type ParsedQuery } from "../../../src/lib/search";
 export { scaleFood, round } from "../../../src/lib/nutrition";
 export type { MealSlot } from "../../../src/lib/nutrition";
+export { normalizeMealConfig, defaultMealConfig, resolveLogMeal, firstVisibleMealId, type MealConfig, type MealId } from "../../../src/lib/diaryMeals";
 export {
   getNutrientReference,
   percentOfDri,

@@ -1,16 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { mealIconSpec, mealTag, resolveLogMeal, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
+import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
-import { useAppState, useFoodLogRecovery, labelMeal } from "../state/AppStateContext";
+import { useAppState, labelMeal } from "../state/AppStateContext";
 import { GramsAmountInput } from "./GramsAmountInput";
 import { cue } from "../lib/sfx";
 import { useRouteFooterTarget } from "./AppShell";
 import { useFoodResolver } from "../lib/foods";
-import { computeTotals, scaleFood, type DiaryEntryLike, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood, type DiaryEntryLike } from "../lib/nutrition";
 import { formatAmountWithUnit } from "./macroTotalsModel";
 import { buildDiaryNutrientPreview } from "./diaryNutrientPreviewModel";
 import { buildProgressRow } from "./nutrientProgressModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
+import { DETAIL_NUTRIENT_IDS, NUTRIENT_MAP, NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
@@ -31,7 +34,6 @@ import { sourceLineFor } from "../data/catalogAccess";
 import { matchingExclusionLabels } from "../lib/allergens";
 import { formatShort } from "../lib/dates";
 import { applyTimeInputToDate, timestampToTimeInput } from "../lib/format";
-import { newFoodLogDraftId, type FoodLogDraft } from "../lib/foodLogDraft";
 import { haptic } from "../lib/haptics";
 import { foodPhotoFor } from "../lib/foodPhotos";
 import {
@@ -42,21 +44,18 @@ import {
   resolveServingUnit,
   universalUnitsForFood,
 } from "../lib/portionUnits";
-import { ConfirmRemoveDialog } from "./FoodLogDraft";
+import { NutritionInServing } from "./NutritionInServing";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
 import { CustomFoodVerificationBlock } from "./CustomFoodVerificationBlock";
+import { FoodSourceLine } from "./FoodSourceLine";
 import "../styles/food-logging-v3.css";
-
-const MEAL_OPTIONS: { id: MealSlot; label: string }[] = [
-  { id: "breakfast", label: "Breakfast" },
-  { id: "lunch", label: "Lunch" },
-  { id: "dinner", label: "Dinner" },
-  { id: "snacks", label: "Snacks" },
-];
 
 /** Calories and macronutrients: the first thing under the portion controls. */
 const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fiber"] as const;
+/** The v9.1 nutrients (fat breakdown, sugar, cholesterol, net carbs) live in the "Nutrition in this serving" card and are never
+ *  counted or listed as micronutrients. */
+const SERVING_CARD_IDS = DETAIL_NUTRIENT_IDS;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
 
 /** Height of the pinned summary bar (matches .food-pinned, without the safe area). */
@@ -78,7 +77,7 @@ function portionError(grams: number, mode: "grams" | "servings"): string | null 
 
 export interface PortionDraftProps {
   food: Food;
-  meal: MealSlot;
+  meal: MealId;
   portion?: { amount: number; basis: ServingBasis };
   /** A new food's starting weight, e.g. a photo estimate (grams mode). */
   presetGrams?: number;
@@ -222,7 +221,7 @@ function MacroColumns({
  *  once the calorie block scrolls away, and the sticky CTA logs the portion. */
 export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraftProps; desktop?: boolean } = {}) {
   const { state, dispatch } = useAppState();
-  const recovery = useFoodLogRecovery();
+  const diaryMeals = useDiaryMeals();
   const { profile, targets: profileTargets } = useNutritionProfile();
   const liveTarget = draft ? { foodId: draft.food.id, meal: draft.meal } : state.portion;
   const getFood = useFoodResolver(state.customFoods);
@@ -241,18 +240,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     [target, state.diary],
   );
 
-  const restored = target?.restored;
   const startingBasis = draft?.portion?.basis;
   const startingGrams = existing?.grams ?? target?.presetGrams ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
-  const initialMode: "grams" | "servings" = restored?.mode ?? (startingBasis?.kind === "serving" ? "servings" : "grams");
-  const initialServingLabel = restored?.servingLabel ??
-    (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
-  const initialAmount = restored?.amount ?? String(draft?.portion?.amount ?? startingGrams);
-  const initialGrams = restored
-    ? restored.mode === "servings" && restored.servingGrams > 0
-      ? Number(restored.amount) * restored.servingGrams
-      : Number(restored.amount)
-    : draft?.portion
+  const initialMode: "grams" | "servings" = (startingBasis?.kind === "serving" ? "servings" : "grams");
+  const initialServingLabel = (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
+  const initialAmount = String(draft?.portion?.amount ?? startingGrams);
+  const initialGrams = draft?.portion
       ? rowGrams(draft.portion.amount, draft.portion.basis)
       : startingGrams;
 
@@ -260,19 +253,15 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const [amount, setAmount] = useState(initialAmount);
   const [grams, setGrams] = useState(() => (Number.isFinite(initialGrams) ? initialGrams : NaN));
   const [servingLabel, setServingLabel] = useState(initialServingLabel);
-  const [meal, setMeal] = useState<MealSlot>(existing?.meal ?? target?.meal ?? "breakfast");
+  const [meal, setMeal] = useState<MealId>(existing?.meal ?? resolveLogMeal(diaryMeals.config, target?.meal));
   // The day a NEW log goes to starts as the Log food day (or the selected day) and can be changed in the When control.
   const [logDate, setLogDate] = useState(() => existing?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
   const date = existing?.date ?? logDate;
   const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : (state.quickLog.open ? (state.quickLog.time ?? "") : "");
   const [timeInput, setTimeInput] = useState(initialTimeInput);
-  const discardDialog = useRef<HTMLDialogElement>(null);
-  const discardTitle = useId();
-
-  const [removeOpen, setRemoveOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [microsOpen, setMicrosOpen] = useState(true);
-  const [showAllMicros, setShowAllMicros] = useState(false);
+  const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>("portion-micros", true);
+  const [showAllMicros, setShowAllMicros] = useDisclosureState<boolean>("portion-micros-all", false);
   const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   /* The calorie block is the hero. Once it scrolls out of view, a solid
@@ -308,17 +297,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     setSummaryHost(summaryAnchor.current?.closest<HTMLElement>(".mike-add-sheet") ?? null);
     if (draft) setDraftFooterHost(summaryAnchor.current?.closest<HTMLElement>(".fm-overlay") ?? null);
   });
-  const initialPortion = useRef({ amount: initialAmount, mode: initialMode, servingLabel: initialServingLabel, meal });
   const isNewPortion = !draft && !target?.entryId;
-  const isDirty = isNewPortion && (
-    amount !== initialPortion.current.amount ||
-    mode !== initialPortion.current.mode ||
-    servingLabel !== initialPortion.current.servingLabel ||
-    meal !== initialPortion.current.meal
-  );
-  const hasUnconfirmedSessionDraft = isNewPortion && !restored &&
-    state.activeFoodLogDraftId !== null &&
-    state.foodLogDrafts.some((d) => d.id === state.activeFoodLogDraftId);
   const closePortion = () => dispatch({ type: "closePortion" });
 
   // Running daily totals with this food (for the target day).
@@ -365,45 +344,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const selectedServing = resolvedSelected;
   const photo = foodPhotoFor({ id: food.id, name: food.name });
 
-  const checkpointPortion = (next: {
-    amount: string;
-    mode: "grams" | "servings";
-    servingLabel: string;
-    grams: number;
-    meal: MealSlot;
-    date?: string;
-  }) => {
-    if (!isNewPortion) return { ok: true, error: null };
-    const serving = resolveServingUnit(next.servingLabel, servings);
-    const source = state.foodLogDrafts.find((d) => d.id === state.activeFoodLogDraftId) ?? null;
-    const nextDraft: FoodLogDraft = {
-      id: state.activeFoodLogDraftId ?? newFoodLogDraftId(),
-      step: "portion",
-      query: source?.query ?? "",
-      tab: source?.tab ?? "all",
-      food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-      amount: next.amount,
-      mode: next.mode,
-      servingLabel: next.servingLabel,
-      servingGrams: next.mode === "servings" ? (serving?.grams ?? 0) : 0,
-      meal: next.meal,
-      date: next.date ?? source?.date ?? date,
-      quickLog: source?.quickLog ?? state.quickLog.open,
-      updatedAt: Date.now(),
-    };
-    return recovery.checkpoint(nextDraft);
-  };
-
-  /* × closes at once. A changed or unconfirmed new portion is discarded with
-   * its unfinished log, so nothing is logged and nothing is left to resume.
-   * If that discard cannot be written, the portion stays open with the error. */
-  const requestClose = () => {
-    if (isDirty || hasUnconfirmedSessionDraft) {
-      const outcome = recovery.discard(state.activeFoodLogDraftId ?? null);
-      if (!outcome.ok) return;
-    }
-    closePortion();
-  };
+  /* × goes back at once. Unsaved changes are dropped and a saved entry stays as it was. */
+  const requestClose = closePortion;
 
   const recomputeGrams = (raw: string, m: "grams" | "servings", sv: { grams: number } | undefined) => {
     const n = Number(raw);
@@ -412,11 +354,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     return n;
   };
 
-  const onAmount = (raw: string, settled = true) => {
+  const onAmount = (raw: string) => {
     const nextGrams = recomputeGrams(raw, mode, selectedServing);
     setAmount(raw);
     setGrams(nextGrams);
-    if (settled) checkpointPortion({ amount: raw, mode, servingLabel, grams: nextGrams, meal });
   };
 
   /** Secondary serving units step by one serving. */
@@ -440,7 +381,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       setMode("grams");
       setAmount(nextAmount);
       setGrams(nextGrams);
-      checkpointPortion({ amount: nextAmount, mode: "grams", servingLabel, grams: nextGrams, meal });
       return;
     }
     const sv = resolveServingUnit(value, servings);
@@ -457,12 +397,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     setServingLabel(sv.label);
     setAmount(nextAmount);
     setGrams(nextGrams);
-    checkpointPortion({ amount: nextAmount, mode: "servings", servingLabel: sv.label, grams: nextGrams, meal });
   };
 
   const error = portionError(grams, mode);
   const scaled = scaleFood(food, error ? NaN : grams);
-  const listedNutrientCount = NUTRIENTS.filter((n) => food.per100g[n.id] != null).length;
+  const micronutrientRegistry = NUTRIENTS.filter((n) => !SERVING_CARD_IDS.has(n.id));
+  const listedNutrientCount = micronutrientRegistry.filter((n) => food.per100g[n.id] != null).length;
 
   const savePortion = () => {
     if (error) return;
@@ -525,7 +465,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     dispatch({
       type: "saveEntry",
       entry,
-      ...(isNewPortion && state.activeFoodLogDraftId ? { draftId: state.activeFoodLogDraftId } : {}),
     });
   };
 
@@ -607,7 +546,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   );
 
   const shownMicros = new Set<NutrientId>([...PORTION_SUMMARY, ...PORTION_MICROS]);
-  const extraReported = NUTRIENTS
+  const extraReported = micronutrientRegistry
     .filter((n) => !shownMicros.has(n.id) && food.per100g[n.id] != null)
     .map((n) => n.id);
 
@@ -646,11 +585,25 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     ];
   })();
 
-  const mealSelectOptions: MikeSelectOption[] = MEAL_OPTIONS.map((m) => ({
-    value: m.id,
-    label: m.label,
-    icon: <span className="meal-icon" data-slot={m.id} aria-hidden="true"><Icon name={m.id} size={20} /></span>,
-  }));
+  // The person's visible meals in their order. An entry sitting in a hidden or removed meal keeps it as one extra, tagged
+  // option at the end, so the dropdown never shows a blank.
+  const mealSelectOptions: MikeSelectOption[] = diaryMeals.visible.map((m) => {
+    const spec = mealIconSpec(m.id);
+    return {
+      value: m.id,
+      label: diaryMeals.nameOf(m.id),
+      icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
+    };
+  });
+  if (!diaryMeals.visible.some((m) => m.id === meal)) {
+    const spec = mealIconSpec(meal);
+    const tag = mealTag(diaryMeals.statusOf(meal));
+    mealSelectOptions.push({
+      value: meal,
+      label: tag ? `${diaryMeals.nameOf(meal)} (${tag})` : diaryMeals.nameOf(meal),
+      icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
+    });
+  }
 
   return (
     <div className={`food-detail food-v3-portion${draft ? " food-v3-portion-draft" : ""}${desktop ? " desktop-portion" : ""}`}>
@@ -667,28 +620,21 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 onChange={(next) => {
                   if (next.meal) {
                     setMeal(next.meal);
-                    checkpointPortion({ amount, mode, servingLabel, grams, meal: next.meal });
                   }
                   if (next.date) {
                     setLogDate(next.date);
-                    checkpointPortion({ amount, mode, servingLabel, grams, meal, date: next.date });
                   }
                   if (next.time !== undefined) setTimeInput(next.time);
                 }}
               />
             )}
-            onClose={() => {
-              if (existing && (grams !== existing.grams || meal !== existing.meal || timeInput !== initialTimeInput)) {
-                discardDialog.current?.showModal();
-                return;
-              }
-              requestClose();
-            }}
+            onClose={requestClose}
           />
           <div className="v7-portion-id">
             <FoodTile name={food.name} id={food.id} size={56} radius={18} />
             <div className="v7-portion-text">
               <h1 className="v7-portion-name" tabIndex={-1} data-testid="portion">{food.name}</h1>
+              <FoodSourceLine food={food} />
             </div>
           </div>
         </div>
@@ -708,13 +654,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             type="button"
             className="mike-close-btn food-detail-close"
             aria-label="Close"
-            onClick={() => {
-              if (existing && (grams !== existing.grams || meal !== existing.meal || timeInput !== initialTimeInput)) {
-                discardDialog.current?.showModal();
-                return;
-              }
-              requestClose();
-            }}
+            onClick={requestClose}
           >
             <Icon name="close" size={20} />
           </button>
@@ -741,15 +681,18 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <div className="portion-edit-actions">
             {existing ? <p className="mike-note">Editing {formatShort(date)}</p> : null}
             {existing ? (
-              <button
-                type="button"
-                className="portion-remove-entry"
-                data-testid="portion-remove-entry"
-                onClick={() => setRemoveOpen(true)}
-              >
-                <Icon name="trash" size={16} />
-                <span>Remove entry</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="portion-remove-entry"
+                  data-testid="portion-remove-entry"
+                  onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
+                >
+                  <Icon name="trash" size={16} />
+                  <span>Delete entry</span>
+                </button>
+                <p className="mike-note" data-testid="portion-delete-note">Deletes right away. Undo shows on Today for a few seconds.</p>
+              </>
             ) : null}
           </div>
         ) : null}
@@ -860,9 +803,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 value={meal}
                 options={mealSelectOptions}
                 onChange={(nextValue) => {
-                  const nextMeal = nextValue as MealSlot;
+                  const nextMeal: MealId = nextValue;
                   setMeal(nextMeal);
-                  checkpointPortion({ amount, mode, servingLabel, grams, meal: nextMeal });
                 }}
               />
             </div>
@@ -887,12 +829,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         </>)}
       </div>
 
-      {state.foodLogDraftError ? (
-        <p className="foodlog-error" role="alert">{state.foodLogDraftError}</p>
-      ) : null}
-
       {v7Phone ? (
         <div className="v7 v7-portion-micros">
+          <NutritionInServing scaled={error ? {} : scaled} />
           <MicroList rows={error ? [] : microShares(food, grams).slice(0, 6)} />
         </div>
       ) : (
@@ -913,7 +852,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           carbs={scaled.carbohydrates ?? null}
           fat={scaled.totalFat ?? null}
         />
-        {nutrientRow("fiber")}
+        <NutritionInServing scaled={error ? {} : scaled} />
       </section>
 
       {isNewPortion ? (
@@ -968,10 +907,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           type="button"
           className="food-micros-head"
           aria-expanded={microsOpen}
-          onClick={() => setMicrosOpen((v) => !v)}
+          onClick={() => setMicrosOpen(!microsOpen)}
         >
           <span className="food-micros-title">Micronutrients</span>
-          <span className="food-micros-meta">{listedNutrientCount} of {NUTRIENTS.length} found</span>
+          <span className="food-micros-meta">{listedNutrientCount} of {micronutrientRegistry.length} found</span>
           <span className="food-micros-more">
             {microsOpen ? "Less" : "More"} <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={16} />
           </span>
@@ -987,7 +926,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                   className="text-link portion-micros-toggle"
                   aria-expanded={showAllMicros}
                   data-testid="portion-micros-toggle"
-                  onClick={() => setShowAllMicros((v) => !v)}
+                  onClick={() => setShowAllMicros(!showAllMicros)}
                 >
                   {showAllMicros
                     ? "Show fewer micronutrients"
@@ -1020,31 +959,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         summaryHost ?? document.body,
       ) : null}
 
-      {existing && !draft ? (
-        <>
-          <dialog ref={discardDialog} className="mike-confirm-dialog" role="alertdialog" aria-labelledby={discardTitle}>
-            <h2 id={discardTitle}>Discard your changes?</h2>
-            <p>Your saved portion and meal will stay as they are.</p>
-            <form method="dialog" className="mike-confirm-dialog-actions">
-              <button type="submit" className="mike-button">Keep editing</button>
-              <button type="button" className="mike-button mike-button-quiet" onClick={closePortion}>Discard changes</button>
-            </form>
-          </dialog>
-          <ConfirmRemoveDialog
-            open={removeOpen}
-            title="Remove this entry?"
-            description={`${food.name} · ${Number.isFinite(grams) ? portionGrams : "amount needed"} · ${labelMeal(meal)} · ${formatShort(date)}`}
-            testId="portion-remove-confirm"
-            keepTestId="portion-remove-keep"
-            removeTestId="portion-remove-confirm-delete"
-            onKeep={() => setRemoveOpen(false)}
-            onRemove={() => {
-              setRemoveOpen(false);
-              dispatch({ type: "removeEntry", entryId: existing.id });
-            }}
-          />
-        </>
-      ) : null}
       {measureGuideOpen ? (
         <MeasureGuideSheet
           unit={activeMeasureUnit}

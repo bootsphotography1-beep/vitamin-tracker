@@ -3,7 +3,7 @@
  * inert: nothing is queued, verify-custom-food is never called, and the create
  * note, the "Don't add to public database" toggle, the chips and the Privacy
  * section are hidden. Custom foods and custom meals still save locally with
- * their "Custom food" / "Custom meal" labels, and the Custom meals tab works.
+ * their "Custom food" / "Custom meal" labels, and the Meals filter works.
  */
 import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -207,7 +207,7 @@ describe("flag off: no verification UI", () => {
     expect(host.querySelector('[data-testid="custom-food-share-opt-out"]')).toBeNull();
     expect(host.textContent).not.toMatch(/public database|verification/i);
     // The form itself is still there.
-    expect(host.textContent).toContain("Save custom food");
+    expect(host.textContent).toContain("Save food");
   });
 
   it("no chip on the food detail or in a row, even with a stored status", () => {
@@ -242,9 +242,8 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as PersistedState;
     expect(stored.customFoods?.map((f) => f.id)).toContain(OATS.id);
 
-    const myFoods = [...host.querySelectorAll<HTMLLabelElement>('[aria-label="Food catalogue"] label')]
-      .find((t) => t.textContent === "My foods")?.querySelector("input");
-    click(myFoods ?? null);
+    click(host.querySelector('[data-testid="search-filter-trigger"]'));
+    click([...host.querySelectorAll('[role="menuitemradio"]')].find((t) => t.textContent === "My foods") ?? null);
     const labels = [...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent);
     expect(labels).toContain("Custom food");
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
@@ -253,15 +252,16 @@ describe("flag off: custom foods and custom meals still work locally", () => {
   it("the Custom meals tab lists custom meals with the Custom meal label and filters by query", () => {
     seedState([OATS, BOWL]);
     const host = mount(createElement(Providers, null, createElement(SearchScreen), createElement(Probe)));
-    const tabs = [...host.querySelectorAll<HTMLLabelElement>('[aria-label="Food catalogue"] label')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "My foods", "Custom meals"]);
-    click(tabs.find((t) => t.textContent === "Custom meals")?.querySelector("input") ?? null);
+    click(host.querySelector('[data-testid="search-filter-trigger"]'));
+    const tabs = [...host.querySelectorAll('[role="menuitemradio"]')];
+    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "My foods", "Meals"]);
+    click(tabs.find((t) => t.textContent === "Meals") ?? null);
     const names = [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
     expect(names).toEqual(["Chicken rice bowl"]);
-    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal"]);
+    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
 
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzz");
-    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals match this search.");
+    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No meals match this search.");
   });
 });

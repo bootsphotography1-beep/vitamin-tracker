@@ -26,7 +26,9 @@ import {
   type GlucoseUnit,
 } from "../lib/glucose";
 import { addDays, formatShort, relativeLabel, todayKey } from "../lib/dates";
-import { scaleFood, MEALS, type MealSlot } from "../lib/nutrition";
+import { scaleFood } from "../lib/nutrition";
+import { isDefaultMealId, mealIconSpec, mealName, type DefaultMealId, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import type { DiaryEntry } from "../lib/storage";
 import type { Food } from "../data/foodTypes";
 import { fitCurves, fitPathData } from "./charts/fitCurve";
@@ -57,7 +59,7 @@ const DAILY_DAYS = 90;
  *  way, and the curve breaks where readings stop for more than 75 min. */
 const FIT_BANDWIDTH_MS = 45 * 60_000;
 const FIT_MAX_GAP_MS = 75 * 60_000;
-const MEAL_INITIAL: Record<MealSlot, string> = { breakfast: "B", lunch: "L", dinner: "D", snacks: "S" };
+const MEAL_INITIAL: Record<DefaultMealId, string> = { breakfast: "B", lunch: "L", dinner: "D", snacks: "S" };
 
 // ---------- unit preference ----------
 
@@ -214,7 +216,7 @@ export interface GlucoseDayChartProps {
   readonly samples: readonly AppleHealthGlucoseSample[];
   readonly dateKey: string;
   readonly unit: GlucoseUnit;
-  readonly markers?: readonly { meal: MealSlot; timeMs: number }[];
+  readonly markers?: readonly { meal: MealId; timeMs: number }[];
   readonly compact?: boolean;
 }
 
@@ -222,6 +224,10 @@ export interface GlucoseDayChartProps {
  *  reference band, a dashed best-fit curve, and a pin for each logged meal.
  *  Drag or hover to read the nearest reading. */
 export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact = false }: GlucoseDayChartProps) {
+  const { config: mealConfig } = useDiaryMeals();
+  // A default meal keeps its letter; an added meal shows the first letter of the person's name for it.
+  const markerInitial = (meal: MealId) =>
+    isDefaultMealId(meal) ? MEAL_INITIAL[meal] : (Array.from(mealName(mealConfig, meal))[0] ?? "M").toUpperCase();
   const [ref, width] = useWidth<HTMLDivElement>(320);
   const [active, setActive] = useState<number | null>(null);
   const describedBy = useId();
@@ -320,7 +326,7 @@ export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact 
             <g key={`${m.meal}-${m.timeMs}`} className="glu-meal" data-testid="glucose-meal-marker">
               <line x1={layout.x(m.timeMs)} x2={layout.x(m.timeMs)} y1={layout.top - 2} y2={layout.bottom} />
               <circle cx={layout.x(m.timeMs)} cy={9} r={8} />
-              <text x={layout.x(m.timeMs)} y={9} dy="0.34em" textAnchor="middle">{MEAL_INITIAL[m.meal]}</text>
+              <text x={layout.x(m.timeMs)} y={9} dy="0.34em" textAnchor="middle">{markerInitial(m.meal)}</text>
             </g>
           ))}
           {samples.map((s) => (
@@ -463,7 +469,8 @@ export function GlucoseDetailPage({
   const dailyPoints = useMemo(() => dailyAveragePoints(overview.daily, unit), [overview.daily, unit]);
   const band = { min: toUnit(GLUCOSE_RANGE_MG_DL.low, unit), max: toUnit(GLUCOSE_RANGE_MG_DL.high, unit) };
   const fresh = freshnessText(overview.readings);
-  const mealLabel = (meal: MealSlot) => MEALS.find((m) => m.id === meal)?.label ?? meal;
+  const { config: mealConfig } = useDiaryMeals();
+  const mealLabel = (meal: MealId) => mealName(mealConfig, meal);
 
   return (
     <ChartsDetailShell title="Glucose" testId="glucose-detail-page" onClose={onClose}>
@@ -506,7 +513,7 @@ export function GlucoseDetailPage({
           <ul className="chart-detail-rows" data-testid="glucose-meal-rows">
             {meals.map((m) => (
               <li key={`${m.meal}-${m.timeMs}`} className="chart-detail-row">
-                <span className="chart-detail-row-icon" aria-hidden="true"><Icon name={m.meal} size={16} /></span>
+                <span className="chart-detail-row-icon" aria-hidden="true"><Icon name={mealIconSpec(m.meal).icon} size={16} /></span>
                 <span className="chart-detail-row-text">
                   <strong>
                     {mealLabel(m.meal)} · {timeLabel(m.timeMs)}

@@ -91,6 +91,12 @@ function amount(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function withoutPerServing(row: CustomFoodRow): CustomFoodRow {
+  const { per_serving: _perServing, ...rest } = row;
+  void _perServing;
+  return rest;
+}
+
 export function entryToRow(entry: SyncEntry, ownerId: string, dayId: string, foodRefId: string | null, updatedAt: string): EntryRow {
   return {
     owner_id: ownerId,
@@ -153,6 +159,7 @@ export function customFoodToRow(food: SyncCustomFood, ownerId: string, updatedAt
     vitamin_d: null,
     vitamin_b12: null,
     folate_dfe: null,
+    per_serving: fullPerServingOf(food),
     created_at: food.createdAt,
     updated_at: updatedAt,
     edit_version: food.editVersion,
@@ -160,6 +167,17 @@ export function customFoodToRow(food: SyncCustomFood, ownerId: string, updatedAt
   };
   for (const key of CUSTOM_KEYS) row[CUSTOM_FOOD_COLUMNS[key]] = amount(food.perServing[key]);
   return row;
+}
+
+/** The full per-serving map for the `per_serving` jsonb: finite amounts only (a blank amount is absent, never 0). */
+function fullPerServingOf(food: SyncCustomFood): Record<string, number> {
+  const out: Record<string, number> = {};
+  const source: Record<string, number | null | undefined> = food.fullPerServing ?? food.perServing;
+  for (const [key, value] of Object.entries(source)) {
+    const finite = amount(value);
+    if (finite !== null) out[key] = finite;
+  }
+  return out;
 }
 
 export function customFoodFromRow(row: CustomFoodRow): SyncCustomFood {
@@ -174,11 +192,31 @@ export function customFoodFromRow(row: CustomFoodRow): SyncCustomFood {
     servingGrams: Number(row.serving_grams),
     servingLabel: row.serving_label,
     perServing,
+    ...fullPerServingFromRow(row, perServing),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     editVersion: Number(row.edit_version),
     deletedAt: row.deleted_at ?? null,
   };
+}
+
+/** The `per_serving` jsonb, when the row has one (a server without the column, or a row written by an older client, has none
+ *  and the map stays undefined). The 10 columns stay authoritative for the amounts that have one, so a row an OLD client edited
+ *  after a new one (it changes the columns and leaves the jsonb alone) reads correctly. */
+function fullPerServingFromRow(row: CustomFoodRow, columns: SyncCustomFood["perServing"]): { fullPerServing?: Record<string, number> } {
+  const raw = row.per_serving;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const full: Record<string, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const finite = amount(typeof value === "string" ? Number(value) : (value as number | null | undefined));
+    if (finite !== null) full[key] = finite;
+  }
+  for (const key of CUSTOM_KEYS) {
+    const column = amount(columns[key]);
+    if (column === null) delete full[key];
+    else full[key] = column;
+  }
+  return { fullPerServing: full };
 }
 
 export function dayFromRow(row: DayRow): SyncDay {
@@ -348,6 +386,22 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
     return ((await rows)[0] as T | undefined) ?? null;
   }
 
+  /** Whether `custom_foods` has the `per_serving` column. Unknown until a write is refused for it; a server that predates the
+   *  migration answers PostgREST's "column not found in the schema cache" (PGRST204). Then every write drops the key and the
+   *  10 columns carry what they always did, so nothing breaks before the migration is applied. Re-learned on every new client. */
+  let perServingColumn = true;
+
+  async function writeCustomFood(row: CustomFoodRow, run: (sent: CustomFoodRow) => Promise<CustomFoodRow | null>): Promise<CustomFoodRow | null> {
+    if (!perServingColumn || row.per_serving === undefined) return run(withoutPerServing(row));
+    try {
+      return await run(row);
+    } catch (error) {
+      if (!(error instanceof SyncError) || error.code !== "PGRST204") throw error;
+      perServingColumn = false;
+      return run(withoutPerServing(row));
+    }
+  }
+
   function getDay(date: string): Promise<DayRow | null> {
     return first<DayRow>(send("GET", "diary_days", params({ owner_id: `eq.${owner}`, local_date: `eq.${date}`, limit: "1" }), undefined, null, true));
   }
@@ -391,26 +445,30 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
       );
     },
     insertCustomFood(row) {
-      return first<CustomFoodRow>(send("POST", "custom_foods", params({ on_conflict: "owner_id,client_entry_id" }), row, IGNORE, true));
+      return writeCustomFood(row, (sent) =>
+        first<CustomFoodRow>(send("POST", "custom_foods", params({ on_conflict: "owner_id,client_entry_id" }), sent, IGNORE, true)),
+      );
     },
     patchCustomFood(row, expectedVersion) {
-      // Mutable body: everything except identity and created_at.
-      const { id: _id, owner_id: _owner, client_entry_id: _client, created_at: _created, ...body } = row;
-      void _id; void _owner; void _client; void _created;
-      return first<CustomFoodRow>(
-        send(
-          "PATCH",
-          "custom_foods",
-          params({
-            owner_id: `eq.${owner}`,
-            client_entry_id: `eq.${row.client_entry_id}`,
-            ...(expectedVersion !== undefined ? { edit_version: `eq.${expectedVersion}` } : { or: casFilter(row.edit_version, row.updated_at) }),
-          }),
-          body,
-          REP,
-          true,
-        ),
-      );
+      return writeCustomFood(row, (sent) => {
+        // Mutable body: everything except identity and created_at.
+        const { id: _id, owner_id: _owner, client_entry_id: _client, created_at: _created, ...body } = sent;
+        void _id; void _owner; void _client; void _created;
+        return first<CustomFoodRow>(
+          send(
+            "PATCH",
+            "custom_foods",
+            params({
+              owner_id: `eq.${owner}`,
+              client_entry_id: `eq.${sent.client_entry_id}`,
+              ...(expectedVersion !== undefined ? { edit_version: `eq.${expectedVersion}` } : { or: casFilter(sent.edit_version, sent.updated_at) }),
+            }),
+            body,
+            REP,
+            true,
+          ),
+        );
+      });
     },
     getCustomFood(clientId) {
       return first<CustomFoodRow>(

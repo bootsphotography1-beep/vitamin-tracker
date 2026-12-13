@@ -11,11 +11,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useDiaryRecovery } from "../../state/AppStateContext";
-import { computeTotals, MEALS, scaleFood, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
+import { computeTotals, scaleFood, type NutrientTotal } from "../../lib/nutrition";
+import { mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../../lib/diaryMeals";
+import { useDiaryMeals } from "../../state/useDiaryMeals";
 import { formatNumber } from "../../lib/format";
 import { mealOf, useFoodResolver } from "../../lib/foods";
 import { addDays, relativeLabel } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
+import { readDisclosureState, writeDisclosureState } from "../../lib/disclosureState";
 import { ROW_HIGHLIGHT_MS } from "../../lib/logRingMotion";
 import {
   loadManualWeightLog,
@@ -26,7 +29,6 @@ import {
 import type { CustomFood, DiaryEntry } from "../../lib/storage";
 import type { NutrientId } from "../../data/nutrients";
 import { WeekStrip } from "../DateNav";
-import { FoodLogResumeCard } from "../FoodLogDraft";
 import { ResumeCard } from "../firstmeal/ResumeCard";
 import { DayCompletion } from "../DayCompletion";
 import { CopyMealSheet } from "../CopyMealSheet";
@@ -38,6 +40,7 @@ import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { selectDiaryTargets } from "../diaryNutrientPreviewModel";
 import { EM_DASH, formatGroupedInteger } from "../macroTotalsModel";
 import "../../styles/desktop-today-table.css";
+import "../../styles/today-meals.css";
 
 /** Today's dense meal table for the desktop and tablet shell (plan W-05, D3-D8).
  *
@@ -53,7 +56,6 @@ const MACROS: { id: MacroId; letter: string; label: string; slug: string }[] = [
   { id: "carbohydrates", letter: "C", label: "Carbohydrates", slug: "carbs" },
   { id: "totalFat", letter: "F", label: "Fat", slug: "fat" },
 ];
-const MEAL_IDS: readonly MealSlot[] = MEALS.map((meal) => meal.id);
 
 /** A cell value: the number when known, `—` otherwise. `partial` marks a sum
  *  that leaves out at least one food that does not report the value. */
@@ -125,14 +127,14 @@ function sameIds(a: readonly DiaryEntry[], b: readonly DiaryEntry[]): boolean {
 /** After an edit the table unmounts (the portion editor takes the page). It
  *  comes back to the row that was edited, but only soon after: a person who
  *  wandered elsewhere is never pulled onto a row. */
-let returnToEntry: { id: string; meal: MealSlot; until: number } | null = null;
+let returnToEntry: { id: string; meal: MealId; until: number } | null = null;
 const RETURN_WINDOW_MS = 120_000;
 
 /** While the portion editor (a different screen, mounted by the shell) is open
  *  from a row, the table is gone and cannot own the keyboard. This small
  *  session moves focus onto the editor's heading when it appears and lets
- *  Escape close it through its own Close button (so unsaved changes still ask
- *  first). It ends when the table is back, or when the editor goes away. */
+ *  Escape close it through its own Close button (which closes at once, with no
+ *  question). It ends when the table is back, or when the editor goes away. */
 let editorSession: { stop: () => void } | null = null;
 const PLAIN_INPUT_TYPES: ReadonlySet<string> = new Set(["text", "number", "time", "tel", "search"]);
 
@@ -169,13 +171,13 @@ function beginEditorSession() {
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
     if (Date.now() > expires || !heading()) return;
-    // A native dialog (discard changes, measuring guide) owns its own Escape.
+    // A native dialog (the measuring guide) owns its own Escape.
     if (document.querySelector("dialog[open]")) return;
     const target = event.target;
     if (target instanceof HTMLElement) {
       // So do a select, a menu, a listbox and a combobox (open, or editable with a popup). A plain
       // text or number field (the Amount box) has no Escape of its own: it closes the editor,
-      // asking first about unsaved changes, exactly like Escape from the heading.
+      // exactly like Escape from the heading.
       if (target.closest("select, textarea, [role='menu'], [role='listbox'], [role='combobox'][aria-expanded='true']")) return;
       if (target instanceof HTMLInputElement && (target.getAttribute("role") === "combobox" || target.hasAttribute("aria-autocomplete") || !PLAIN_INPUT_TYPES.has(target.type))) return;
     }
@@ -193,11 +195,11 @@ interface FocusRequest {
   /** The row to focus once it is in the table. */
   id?: string;
   /** Where to land if that row never shows up. */
-  meal?: MealSlot;
+  meal?: MealId;
   until: number;
 }
 
-type MenuState = { kind: "row"; id: string } | { kind: "meal"; meal: MealSlot } | null;
+type MenuState = { kind: "row"; id: string } | { kind: "meal"; meal: MealId } | null;
 
 export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const { state, dispatch } = useAppState();
@@ -211,7 +213,10 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const focusRequest = useRef<FocusRequest | null>(null);
 
   const dayEntries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
-  const mealEntries = useMealLists(dayEntries);
+  const diaryMeals = useDiaryMeals();
+  // The person's meals: visible ones (even empty), archived ones that have food today, then "Other meal".
+  const mealGroups = useMemo(() => diaryMeals.groupsFor(dayEntries), [diaryMeals, dayEntries]);
+  const mealEntries = useMealLists(dayEntries, mealGroups);
   const targets = selectDiaryTargets(profile, profileTargets);
   const trackOnly = profile.goal === "track-only";
   const dayTotals = useMemo(() => computeTotals(dayEntries, getFood), [dayEntries, getFood]);
@@ -220,9 +225,19 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [tableFocused, setTableFocused] = useState(false);
   const [menu, setMenu] = useState<MenuState>(null);
-  const [folded, setFolded] = useState<ReadonlySet<MealSlot>>(() => new Set());
-  const [copyMeal, setCopyMeal] = useState<MealSlot | null>(null);
-  const [customMeal, setCustomMeal] = useState<{ meal: MealSlot; editing: { entry: DiaryEntry; food: CustomFood } | null } | null>(null);
+  // Each meal's folded state is remembered across relaunches (one key per meal).
+  const [foldChoices, setFoldChoices] = useState<ReadonlyMap<MealId, boolean>>(() => new Map());
+  // Per meal id (stable key `desktop-diary-meal:<id>`), read lazily so a meal added later restores its own state too.
+  const folded = useMemo(() => {
+    const out = new Set<MealId>();
+    for (const group of mealGroups) {
+      const choice = foldChoices.get(group.id);
+      if (choice ?? readDisclosureState(`desktop-diary-meal:${group.id}`, false)) out.add(group.id);
+    }
+    return out;
+  }, [foldChoices, mealGroups]);
+  const [copyMeal, setCopyMeal] = useState<MealId | null>(null);
+  const [customMeal, setCustomMeal] = useState<{ meal: MealId; editing: { entry: DiaryEntry; food: CustomFood } | null } | null>(null);
   const [weightOpen, setWeightOpen] = useState(false);
   const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
   const sheetOpener = useRef<HTMLElement | null>(null);
@@ -255,8 +270,8 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
 
   // Visible rows in meal order (a folded meal's rows are out of the order).
   const visibleIds = useMemo(
-    () => MEAL_IDS.filter((meal) => !folded.has(meal)).flatMap((meal) => mealEntries[meal].map((entry) => entry.id)),
-    [mealEntries, folded],
+    () => mealGroups.filter((group) => !folded.has(group.id)).flatMap((group) => (mealEntries[group.id] ?? []).map((entry) => entry.id)),
+    [mealGroups, mealEntries, folded],
   );
   const currentId = activeId && visibleIds.includes(activeId) ? activeId : (visibleIds[0] ?? null);
 
@@ -413,7 +428,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
     }
   };
 
-  const repeatYesterday = (meal: MealSlot) => {
+  const repeatYesterday = (meal: MealId) => {
     const yesterday = addDays(date, -1);
     const source = mealOf(state.diary.filter((entry) => entry.date === yesterday), meal);
     if (source.length === 0) return;
@@ -457,7 +472,6 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
       <WeekStrip />
       {lead}
 
-      <FoodLogResumeCard />
       <ResumeCard />
 
       <section className="dtt-card" aria-labelledby={titleId}>
@@ -488,21 +502,24 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
                 <th scope="col" className="dtt-th dtt-c-actions"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            {MEALS.map(({ id: meal, label }) => (
+            {mealGroups.map((group) => {
+              const meal = group.id;
+              return (
               <MealBody
                 key={meal}
                 meal={meal}
-                label={label}
-                entries={mealEntries[meal]}
+                label={group.name}
+                tag={group.tag}
+                isLogTarget={group.isLogTarget}
+                entries={mealEntries[meal] ?? []}
                 goal={targets.energy}
                 trackOnly={trackOnly}
                 folded={folded.has(meal)}
-                onToggle={() => setFolded((current) => {
-                  const next = new Set(current);
-                  if (next.has(meal)) next.delete(meal);
-                  else next.add(meal);
-                  return next;
-                })}
+                onToggle={() => {
+                  const next = !folded.has(meal);
+                  writeDisclosureState(`desktop-diary-meal:${meal}`, next);
+                  setFoldChoices((current) => new Map(current).set(meal, next));
+                }}
                 currentId={currentId}
                 tableFocused={tableFocused}
                 justLogged={justLogged}
@@ -530,7 +547,8 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
                   ? mealOf(state.diary.filter((entry) => entry.date === addDays(date, -1)), meal).length
                   : 0}
               />
-            ))}
+              );
+            })}
             <Footer totals={dayTotals.totals} targets={targets} trackOnly={trackOnly} percent={dayPercent} />
           </table>
         </div>
@@ -584,21 +602,27 @@ function restoreOpener(opener: { current: HTMLElement | null }) {
 }
 
 /** One list per meal that keeps its identity until one of its own rows changes. */
-function useMealLists(entries: DiaryEntry[]): Record<MealSlot, DiaryEntry[]> {
+function useMealLists(entries: DiaryEntry[], groups: DayMealGroup[]): Record<MealId, DiaryEntry[]> {
   const ref = useRef<Record<string, DiaryEntry[]>>({});
   const next: Record<string, DiaryEntry[]> = {};
-  for (const meal of MEAL_IDS) {
-    const list = mealOf(entries, meal);
-    const prior = ref.current[meal];
-    next[meal] = prior && sameIds(prior, list) ? prior : list;
+  const wanted = new Map(groups.map((group) => [group.id, new Set(group.entryIds)]));
+  for (const group of groups) {
+    const ids = wanted.get(group.id) as Set<string>;
+    const list = entries.filter((entry) => ids.has(entry.id));
+    const prior = ref.current[group.id];
+    next[group.id] = prior && sameIds(prior, list) ? prior : list;
   }
   ref.current = next;
-  return next as Record<MealSlot, DiaryEntry[]>;
+  return next;
 }
 
 interface MealBodyProps {
-  meal: MealSlot;
+  meal: MealId;
   label: string;
+  /** "Hidden" / "Removed" for an archived meal with food today. */
+  tag: string | null;
+  /** Only a visible meal takes new food (add button, repeat, copy, custom meal). */
+  isLogTarget: boolean;
   entries: DiaryEntry[];
   goal: number;
   trackOnly: boolean;
@@ -623,7 +647,9 @@ interface MealBodyProps {
 }
 
 function MealBody(props: MealBodyProps) {
-  const { meal, label, entries, goal, trackOnly, folded, menu, setMenu } = props;
+  const { meal, label, tag, isLogTarget, entries, goal, trackOnly, folded, menu, setMenu } = props;
+  const spec = mealIconSpec(meal);
+  const isOther = meal === OTHER_MEAL_ID;
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const bodyId = useId();
@@ -660,6 +686,7 @@ function MealBody(props: MealBodyProps) {
     <tbody
       className={`dtt-meal${empty ? " is-empty" : ""}${folded ? " is-folded" : ""}`}
       data-meal={meal}
+      data-meal-status={tag ? tag.toLowerCase() : isOther ? "other" : undefined}
       aria-label={label}
       id={bodyId}
     >
@@ -670,6 +697,7 @@ function MealBody(props: MealBodyProps) {
            <div className="dtt-meal-line">
             {empty ? (
               <>
+                <span className="meal-icon dtt-meal-tile" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={16} /></span>
                 <span className="dtt-meal-title" id={`diary-meal-${meal}`}>{label}</span>
                 <span className="dtt-meal-hint"><span className="dtt-wide-only">Nothing logged</span><span className="dtt-narrow-only">Empty</span></span>
               </>
@@ -682,9 +710,11 @@ function MealBody(props: MealBodyProps) {
                 onClick={props.onToggle}
               >
                 <Icon name={folded ? "chevronRight" : "chevronDown"} size={16} className="dtt-fold-glyph" />
+                <span className="meal-icon dtt-meal-tile" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={16} /></span>
                 <span className="dtt-meal-title" id={`diary-meal-${meal}`}>{label}</span>
               </button>
             )}
+            {tag ? <span className="dtt-meal-tag" data-testid={`meal-tag-${meal}`}>{tag}</span> : null}
             {!empty && percent != null ? (
               <span className="dtt-meal-pct dtt-wide-only" data-testid={`meal-subtotal-${meal}`} aria-hidden="true">
                 {energy.partial ? "≥" : ""}{percent}% of goal
@@ -708,7 +738,7 @@ function MealBody(props: MealBodyProps) {
         ))}
         <td className="dtt-c-actions">
           <div className="dtt-actions dtt-meal-actions">
-            <div className="dtt-menu-anchor">
+            {!isOther ? <div className="dtt-menu-anchor">
               <button
                 type="button"
                 className="dtt-btn dtt-more"
@@ -722,17 +752,21 @@ function MealBody(props: MealBodyProps) {
               </button>
               {mealMenuOpen ? (
                 <ActionMenu label={`${label} options`} onClose={() => setMenu(null)}>
-                  {props.yesterdayCount > 0 ? (
+                  {isLogTarget && props.yesterdayCount > 0 ? (
                     <MenuItem icon="history" testId={`meal-menu-repeat-${meal}`} onSelect={props.onRepeat}>
                       Repeat yesterday’s {label.toLowerCase()}
                     </MenuItem>
                   ) : null}
-                  <MenuItem icon="copy" testId={`meal-menu-copy-${meal}`} onSelect={(el) => props.onCopyFrom(el)}>
-                    Copy from another day…
-                  </MenuItem>
-                  <MenuItem icon="plus" testId={`meal-menu-custom-${meal}`} onSelect={(el) => props.onCustomMeal(el)}>
-                    Add custom meal…
-                  </MenuItem>
+                  {isLogTarget ? (
+                    <MenuItem icon="copy" testId={`meal-menu-copy-${meal}`} onSelect={(el) => props.onCopyFrom(el)}>
+                      Copy from another day…
+                    </MenuItem>
+                  ) : null}
+                  {isLogTarget ? (
+                    <MenuItem icon="plus" testId={`meal-menu-custom-${meal}`} onSelect={(el) => props.onCustomMeal(el)}>
+                      Add custom meal…
+                    </MenuItem>
+                  ) : null}
                   {!empty ? (
                     <MenuItem icon="trash" destructive testId={`meal-menu-clear-${meal}`} onSelect={props.onClear}>
                       Clear {label.toLowerCase()}
@@ -740,16 +774,18 @@ function MealBody(props: MealBodyProps) {
                   ) : null}
                 </ActionMenu>
               ) : null}
-            </div>
-            <button
-              type="button"
-              className="dtt-btn dtt-add"
-              data-add-meal
-              aria-label={`Add food to ${label}`}
-              onClick={props.onAdd}
-            >
-              <Icon name="plus" size={16} />
-            </button>
+            </div> : null}
+            {isLogTarget ? (
+              <button
+                type="button"
+                className="dtt-btn dtt-add"
+                data-add-meal
+                aria-label={`Add food to ${label}`}
+                onClick={props.onAdd}
+              >
+                <Icon name="plus" size={16} />
+              </button>
+            ) : null}
           </div>
         </td>
       </tr>

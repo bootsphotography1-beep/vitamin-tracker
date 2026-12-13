@@ -3,7 +3,7 @@
  * 9 no dot under the days · 10 gutters · 11 leaving a search / a custom food. */
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FoodRow } from "../src/components/v7/FoodRow";
@@ -11,7 +11,7 @@ import { AmountCard, type UnitGroup } from "../src/components/v7/AmountCard";
 import { WhenControl } from "../src/components/v7/WhenControl";
 import { WeekStrip } from "../src/components/DateNav";
 import { DiaryScreen } from "../src/components/DiaryScreen";
-import { CustomFoodScreen, customDraftHasTypedFields } from "../src/components/CustomFoodScreen";
+import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { SearchScreen } from "../src/components/SearchScreen";
@@ -262,7 +262,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const host = mount(<AppStateProvider><Harness /></AppStateProvider>);
     const button = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent === label);
     click(button("Create a food"));
-    click(button("Save custom food"));
+    click(button("Save food"));
     expect(host.textContent).toContain("Saved to My foods");
     const [food] = loadState().state.customFoods;
     click(host.querySelector(`[data-result-row="${food.id}"]`));
@@ -296,7 +296,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     click(host.querySelector('[data-testid="set-time"]'));
     click(host.querySelector('[data-testid="ql-tab-quick-add"]'));
     click(host.querySelector('[data-testid="fill-custom"]'));
-    const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save custom food");
+    const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save food");
     click(saveBtn);
     expect(host.textContent).toContain("Saved to My foods");
     const [food] = loadState().state.customFoods;
@@ -330,21 +330,11 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const search = readFileSync(resolve(process.cwd(), "src/components/SearchScreen.tsx"), "utf8");
     expect(search).not.toContain("Leave this search");
     expect(search).not.toContain("DirtyExitDialog");
-    const dialog = readFileSync(resolve(process.cwd(), "src/components/FoodLogDraft.tsx"), "utf8");
-    expect(dialog).not.toContain(">\n          Save for later");
-    expect(dialog).not.toContain("foodlog-save-later");
+    // The whole draft/dialog module is gone (v9.1: no discard prompts, no drafts).
+    expect(existsSync(resolve(process.cwd(), "src/components/FoodLogDraft.tsx"))).toBe(false);
   });
 
-  it("a scanned barcode alone is not typing; any typed field is", () => {
-    expect(customDraftHasTypedFields({ name: "", servingGrams: "", values: {} })).toBe(false);
-    expect(customDraftHasTypedFields({ name: "  ", brand: " ", servingGrams: "", values: { energy: " " } })).toBe(false);
-    expect(customDraftHasTypedFields({ name: "Sprouts mct", servingGrams: "", values: {} })).toBe(true);
-    expect(customDraftHasTypedFields({ name: "", brand: "Sprouts", servingGrams: "", values: {} })).toBe(true);
-    expect(customDraftHasTypedFields({ name: "", servingGrams: "15", values: {} })).toBe(true);
-    expect(customDraftHasTypedFields({ name: "", servingGrams: "", values: { energy: "120" } })).toBe(true);
-  });
-
-  it("closing an empty Create a food just closes; with typed fields it asks Keep editing or Discard only", () => {
+  it("closing Create a food just goes back, with no confirm prompt, even with typed fields", () => {
     function Harness() {
       const { state, dispatch } = useAppState();
       return createElement(
@@ -353,6 +343,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
         createElement("button", { "data-testid": "open", onClick: () => dispatch({ type: "openCustom" }) }, "open"),
         createElement("button", { "data-testid": "type", onClick: () => dispatch({ type: "setCustomDraft", draft: { name: "Sprouts mct", servingGrams: "15", values: {} } }) }, "type"),
         createElement("p", { "data-testid": "open-state" }, String(state.customOpen)),
+        createElement("p", { "data-testid": "draft-state" }, String(state.customDraft === null)),
         state.customOpen ? createElement(CustomFoodScreen) : null,
       );
     }
@@ -360,21 +351,17 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const close = () => host.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
     click(host.querySelector('[data-testid="open"]'));
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("true");
-    // Nothing typed: it just closes, with no dialog.
     click(close());
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("false");
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-    // Typed: it asks.
+    // Typed: still no prompt; X goes back and drops the draft.
     click(host.querySelector('[data-testid="open"]'));
     click(host.querySelector('[data-testid="type"]'));
     click(close());
-    const dialog = document.querySelector('[data-testid="custom-food-discard"]');
-    expect(dialog?.querySelector("h2")?.textContent).toBe("Discard this food?");
-    expect([...dialog!.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Keep editing", "Discard"]);
-    expect(dialog?.textContent).not.toContain("Save for later");
-    expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("true");
-    click(dialog!.querySelector('[data-testid="foodlog-discard"]'));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.querySelector('[data-testid="custom-food-discard"]')).toBeNull();
+    expect(host.textContent).not.toContain("Discard this food?");
     expect(host.querySelector('[data-testid="open-state"]')?.textContent).toBe("false");
+    expect(host.querySelector('[data-testid="draft-state"]')?.textContent).toBe("true");
   });
 
   it("shows no Added to notice, Last addition card or Undo at the bottom of Today after logging", () => {

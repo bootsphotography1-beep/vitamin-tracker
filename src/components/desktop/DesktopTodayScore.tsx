@@ -11,6 +11,7 @@ import {
   buildMicronutrientScore,
   scoreDeltaText,
   selectDiaryTargets,
+  hasPersonalMacroTargets,
 } from "../diaryNutrientPreviewModel";
 import { DiaryNutrientPreview } from "../DiaryNutrientPreview";
 import { useLogRingMotion } from "../useLogRingMotion";
@@ -42,7 +43,7 @@ export function DesktopTodayScoreCard() {
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(() => buildMicronutrientScore(totals, profile, hasEntries), [totals, profile, hasEntries]);
   const calories = buildCaloriesLeft(totals, targets.energy, hasEntries, trackOnly);
-  const macros = buildMacroColumns(totals, targets, hasEntries, trackOnly);
+  const macros = buildMacroColumns(totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
   const weekEntries = useMemo(() => {
     const keys = new Set(Array.from({ length: 7 }, (_, index) => addDays(date, -(index + 1))));
     return state.diary.filter((entry) => keys.has(entry.date));

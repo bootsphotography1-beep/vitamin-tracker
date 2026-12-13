@@ -1,7 +1,6 @@
 import type { ExclusionTag } from "../data/foodTypes";
-import type { MealSlot } from "./nutrition";
+import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
-import { sanitizeFoodLogDraft, upsertFoodLogDraft, type FoodLogDraft } from "./foodLogDraft";
 import { isValidKey } from "./dates";
 
 export interface DiaryEntry {
@@ -14,7 +13,9 @@ export interface DiaryEntry {
   /** Display snapshot (food may be edited/removed later). */
   name: string;
   qualifier?: string;
-  meal: MealSlot;
+  /** A default meal id (breakfast, lunch, dinner, snacks) or the lowercase uuid of a meal the person added. Never reassigned
+   *  when a meal is hidden or removed; a meal id this device does not know shows under "Other meal". */
+  meal: MealId;
   addedAt: number;
   /** Set when a connected AI agent logged this entry. Carried from the synced servings snapshot
    *  (`agentMarkerFromSnapshot`); display only. Absent for everything the person logged in the app. */
@@ -51,6 +52,34 @@ export interface CustomFood {
     vitaminD?: number | null;
     vitaminB12?: number | null;
     folateDfe?: number | null;
+    /** v9.1: every other tracked nutrient. Keys are `NutrientId`s; amounts per serving in the nutrient's own unit. */
+    saturatedFat?: number | null;
+    monounsaturatedFat?: number | null;
+    polyunsaturatedFat?: number | null;
+    transFat?: number | null;
+    sugar?: number | null;
+    /** Carbohydrates minus fiber, stored at save time when carbohydrates is known. */
+    netCarbs?: number | null;
+    cholesterol?: number | null;
+    vitaminE?: number | null;
+    vitaminK?: number | null;
+    thiamin?: number | null;
+    riboflavin?: number | null;
+    niacin?: number | null;
+    vitaminB6?: number | null;
+    pantothenicAcid?: number | null;
+    biotin?: number | null;
+    phosphorus?: number | null;
+    zinc?: number | null;
+    copper?: number | null;
+    manganese?: number | null;
+    selenium?: number | null;
+    iodine?: number | null;
+    fluoride?: number | null;
+    chloride?: number | null;
+    molybdenum?: number | null;
+    chromium?: number | null;
+    choline?: number | null;
   };
   createdAt: number;
 }
@@ -105,16 +134,10 @@ export interface PersistedState {
    *  completed-save marker and onboarding progress in one durable write.
    *  undefined = never started (old shape preserved). */
   firstMeal?: FirstMealState | null;
-  /** Round 7 · unfinished ORDINARY food-log checkpoint. Optional so every
-   *  earlier bloom:v1 payload loads unchanged. Distinct from `firstMeal`: a
-   *  walkthrough draft and an ordinary unfinished log never clear each other.
-   *  Rides the same single durable write so a failed save keeps the input and
-   *  a successful add clears it in the transaction that records the entry. */
-  foodLogDraft?: FoodLogDraft | null;
-  /** Round 7 · all independently started unfinished logs. Optional so every
-   *  earlier bloom:v1 payload loads unchanged; `foodLogDraft` above is kept as
-   *  a legacy mirror of the oldest entry for older readers. */
-  foodLogDrafts?: FoodLogDraft[];
+  /** Legacy only. Older builds saved unfinished food logs here. Mike no longer keeps drafts, so these
+   *  are read tolerantly (any shape, never rendered) and dropped on the next write. */
+  foodLogDraft?: unknown;
+  foodLogDrafts?: unknown;
   /** W-02 · revision number. Every write moves it forward, so a tab can tell
    *  that the blob changed since it last read it. Optional on the way in: a
    *  payload written before W-02 has none. Never part of the sanitized state a
@@ -290,7 +313,6 @@ function sanitize(s: PersistedState): PersistedState {
   // wholly unusable value reads as "never started", and the diary — the
   // user's real data — is never put at risk by it.
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
-  const foodLogDrafts = readFoodLogDrafts(s);
   const completedDays = readCompletedDays(s.completedDays, diary);
   const customRecipes = sanitizeCustomRecipes(s.customRecipes);
   return {
@@ -303,7 +325,6 @@ function sanitize(s: PersistedState): PersistedState {
     savedPortions,
     ...(completedDays.length ? { completedDays } : {}),
     ...(firstMeal ? { firstMeal } : {}),
-    ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
   };
 }
 
@@ -347,32 +368,6 @@ export function readCompletedDays(value: unknown, diary: DiaryEntry[]): string[]
   return [...new Set(value.filter((date): date is string =>
     typeof date === "string" && isValidKey(date) && dinnerDates.has(date),
   ))].sort();
-}
-
-/** Every unfinished log on disk, newest list first. The canonical `foodLogDrafts`
- *  array wins; a legacy single-slot `foodLogDraft` is promoted into it (never
- *  duplicated against an entry that already carries its id). */
-export function readFoodLogDrafts(raw: PersistedState | null | undefined): FoodLogDraft[] {
-  if (!raw) return [];
-  let drafts: FoodLogDraft[] = [];
-  if (Array.isArray(raw.foodLogDrafts)) {
-    for (const candidate of raw.foodLogDrafts) {
-      const draft = sanitizeFoodLogDraft(candidate);
-      if (draft) drafts.push(draft);
-    }
-  }
-  const legacy = sanitizeFoodLogDraft(raw.foodLogDraft);
-  if (legacy) drafts = upsertFoodLogDraft(drafts, legacy);
-  return drafts;
-}
-
-/** Write drafts as the canonical array, keeping the legacy single slot in sync
- *  for older readers. An empty list removes both fields entirely. */
-export function withFoodLogDrafts(s: PersistedState, drafts: FoodLogDraft[]): PersistedState {
-  const base: PersistedState = { ...s };
-  delete base.foodLogDraft;
-  delete base.foodLogDrafts;
-  return drafts.length ? { ...base, foodLogDrafts: drafts, foodLogDraft: drafts[0] } : base;
 }
 
 /** Read the persisted payload currently on disk, WITHOUT sanitizing: this

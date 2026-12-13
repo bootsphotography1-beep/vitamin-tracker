@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
 import { MikeMascot } from "./motion/MikeMascot";
@@ -109,7 +110,7 @@ function scrollToHelpAnchor(
  *  concise expandable answers. */
 export function HelpFaqScreen() {
   const { dispatch } = useAppState();
-  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const [openFaqId, setOpenFaqId] = useDisclosureState<string | null>("help-faq-open", null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resolvedAnchorRef = useRef<MeasuringGuideAnchor | null | undefined>(undefined);
   const hasAffiliateTag = hasAffiliateScaleLinks();

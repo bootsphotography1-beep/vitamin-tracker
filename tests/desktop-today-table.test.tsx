@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopTodayTable } from "../src/components/desktop/DesktopTodayTable";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { Toast } from "../src/components/Toast";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { RemovalUndoBridge } from "../src/components/RemovalUndoBridge";
 import { todayKey } from "../src/lib/dates";
 
 /* W-05: the desktop Today table. Real reducer, real storage (happy-dom), no
@@ -43,7 +45,7 @@ async function mount() {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root.render(<AppStateProvider><Probe /><DesktopTodayTable /><Toast /></AppStateProvider>));
+  await act(async () => root.render(<AppStateProvider><Probe /><DesktopTodayTable /><Toast /><UndoToastProvider><RemovalUndoBridge /></UndoToastProvider></AppStateProvider>));
 }
 
 const rows = () => [...host.querySelectorAll<HTMLElement>("tr.dtt-row")];
@@ -127,10 +129,10 @@ describe("DesktopTodayTable", () => {
     await press(rowOf(copyId), "Delete");
     expect(ids()).toEqual(before);
     expect(rowOf("banana")).not.toBeNull();
-    expect(host.querySelector('[data-testid="toast-entry-removal"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="undo-toast"]')?.textContent).toContain("Entry deleted");
     expect(document.activeElement).toBe(rowOf("chicken")); // focus moves to the row after it
 
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="toast-restore"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click());
     expect(ids()).toEqual(afterCopy);
     expect(rowOf(copyId)).not.toBeNull();
   });

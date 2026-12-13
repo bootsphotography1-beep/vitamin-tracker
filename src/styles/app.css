@@ -1805,22 +1805,6 @@ a:focus-visible {
   cursor: pointer;
 }
 
-/* The undo ("Entry removed") toast steps aside while a sheet or modal is
-   open, on the Weight log page, and while the keyboard is up, so it never
-   sits over another surface or rides up with the keyboard. It stays mounted
-   with its undo state and returns in place once the overlay closes. Only
-   removal toasts are affected; other toasts keep their behaviour. The Keep
-   your lunch recovery overlay (.fm-overlay) is the exception: its own inline
-   undo toast is part of that flow, so it stays visible there. */
-body:has(dialog[open]) .toast.toast-removal,
-body:has([aria-modal="true"]:not(.fm-overlay)) .toast.toast-removal,
-body:has(.weight-log-screen) .toast.toast-removal,
-.phone-shell[data-sheet-open="true"] .toast.toast-removal,
-html.kb-open .toast.toast-removal {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .storage-banner {
   margin: var(--space-3) var(--space-5) 0;
   background: var(--color-accentSoft);
@@ -2938,9 +2922,20 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #0369a1;
   --meal-fill: rgba(56, 189, 248, 0.24);
 }
+/* Any meal the person added: one generic slate plate (Figma "Extra meals" 08a). */
+.meal-icon[data-slot="extra"] {
+  color: #5b6672;
+  --meal-fill: #e6e9ed;
+}
+/* The shared Undo toast floats above the tab bar and the plus button (about 88 pt from the bottom edge) instead of over them. */
+:root {
+  --mike-undo-toast-bottom-compact: 54px;
+  --mike-undo-toast-bottom-wide: 54px;
+}
+/* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
-  color: #0f8b58;
-  --meal-fill: rgba(52, 211, 153, 0.28);
+  color: #6a58d6;
+  --meal-fill: #e7e3f8;
 }
 @media (prefers-color-scheme: dark) {
   .meal-icon[data-slot="breakfast"] {
@@ -2956,8 +2951,12 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
     --meal-fill: rgba(56, 189, 248, 0.28);
   }
   .meal-icon[data-slot="snacks"] {
-    color: #34d399;
-    --meal-fill: rgba(52, 211, 153, 0.28);
+    color: #9a8cf2;
+    --meal-fill: #2b2744;
+  }
+  .meal-icon[data-slot="extra"] {
+    color: #a3adb8;
+    --meal-fill: #2a3238;
   }
 }
 .fm-option-selected > .meal-icon {
@@ -3274,46 +3273,8 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 /* Tab/page transitions are handled by the single page.current.animate() pass
    in App.tsx — no view-transition snapshot layer. */
 
-/* ------------------------------------------------------------------ */
-/* Round 7 · ordinary food-log recovery + removal restore               */
-/* ------------------------------------------------------------------ */
-
-/* Unfinished-log row sits directly under the inline Diary action. */
-.foodlog-resume { margin: 6px 0; padding: 12px 0; }
-.foodlog-resume-title { margin: 0; font: 700 20px/1.2 var(--mike-display); letter-spacing: -0.02em; }
-.foodlog-resume-description { margin: 6px 0 12px; color: var(--mike-text-2); }
-.foodlog-resume-error { margin: 0 0 12px; color: var(--mike-validation); font-size: 13px; }
-.foodlog-error { margin: 6px 0; color: var(--mike-validation); font-size: 13px; }
-.foodlog-resume-discard { display: block; margin: 12px auto 0; }
-
-/* Safe-exit dialog: Keep editing is the lime primary; Discard is quiet red. */
-.foodlog-exit-error { margin: -6px 0 12px; color: var(--mike-validation); font-size: 13px; }
 .mike-button-danger { color: var(--mike-accent); }
 
-/* Draft row removal (Figma 127:463 · board 165:446): one exact unsaved row,
-   safe Keep food default, and a retryable inline write error. Reuses the
-   shared .mike-confirm-dialog surface and theme tokens so dark mode and
-   Dynamic Type keep working. */
-.mike-remove-food-dialog p { margin: 0; }
-.mike-remove-food-dialog .fm-remove-detail {
-  color: var(--mike-text);
-  font-size: 15px;
-  line-height: 21px;
-  font-weight: 600;
-}
-.mike-remove-food-dialog .fm-remove-scope {
-  margin: 6px 0 18px;
-  color: var(--mike-text-2);
-  font-size: 14px;
-  line-height: 20px;
-}
-.mike-remove-food-dialog .fm-remove-error {
-  margin: 0 0 12px;
-  color: var(--mike-validation);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-}
 
 /* A recoverable removal uses the forest toast. Restore / Dismiss stay usable
    at accessibility text sizes: the title and scope detail wrap in full and
@@ -4647,11 +4608,6 @@ html[data-mike-large-text] .mike-target-bar-head {
   color: var(--mike-accent);
   box-shadow: none;
 }
-
-/* "Discard this food?" (Figma 11): Discard reads in red, Keep editing is the filled pill. */
-.foodlog-exit-dialog .mike-button.mike-button-danger { color: #c8372b; font-weight: 600; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; } }
-:root[data-theme="dark"] .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; }
 
 /* Section heading restraint so 2-word headings stay clean on 1 line */
 
@@ -6961,8 +6917,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 /* Bars: 6px track, one fill colour per meaning */
 .mike-score-sub-track,
 .mike-kcal-track,
-.mike-macro-track,
-.mike-pin-macro-track {
+.mike-macro-track {
   display: block;
   height: 6px;
   overflow: hidden;
@@ -6972,8 +6927,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 
 .mike-score-sub-fill,
 .mike-kcal-fill,
-.mike-macro-fill,
-.mike-pin-macro-fill {
+.mike-macro-fill {
   display: block;
   width: 100%;
   height: 100%;
@@ -7044,85 +6998,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   font-weight: 600;
   color: var(--mike-ink);
   font-variant-numeric: tabular-nums;
-}
-
-/* Pinned summary: solid surface, no glass. Zero height in the flow. */
-.mike-today-pin {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  height: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.mike-today-pin-bar {
-  position: absolute;
-  top: 0;
-  left: -18px;
-  right: -18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--mike-surface);
-  border-bottom: 0;
-  opacity: 0;
-  transform: translateY(-12px);
-  transition: opacity 600ms var(--mike-ease-standard), transform 600ms var(--mike-ease-standard);
-}
-
-.mike-today-pin-bar.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-.mike-pin-ring {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  transform: rotate(-90deg);
-}
-
-.mike-pin-ring-track {
-  fill: none;
-  stroke: var(--mike-track);
-  stroke-width: 4px;
-}
-
-.mike-pin-ring-fill {
-  fill: none;
-  stroke: var(--mike-accent);
-  stroke-width: 4px;
-  stroke-linecap: round;
-}
-
-.mike-pin-micros {
-  margin-left: -6px;
-  font-size: 17px;
-  font-weight: 650;
-  color: var(--mike-ink);
-  white-space: nowrap;
-}
-
-.mike-pin-kcal {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--mike-ink-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.mike-pin-macros {
-  display: flex;
-  gap: 6px;
-  width: 78px;
-  flex: none;
-}
-
-.mike-pin-macro {
-  flex: 1;
-  min-width: 0;
 }
 
 /* Mike tip */
@@ -7459,11 +7334,9 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
 
 @media (prefers-reduced-motion: reduce) {
   .mike-score-seg,
-  .mike-today-pin-bar,
   .mike-score-sub-fill,
   .mike-kcal-fill,
-  .mike-macro-fill,
-  .mike-pin-macro-fill {
+  .mike-macro-fill {
     animation: none;
     transition: none;
   }
@@ -8484,25 +8357,69 @@ html[data-mike-large-text] .mike-diary-streak-row {
   flex-direction: column;
 }
 
-.search-filter {
-  position: relative;
+/* Log food catalogue filter: one quiet text + chevron trigger, right-aligned on
+ * the Food results row, opening an iOS pull-down style menu. */
+.search-filter-menu { position: relative; margin-left: auto; }
+.search-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 44px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  z-index: 61;
 }
-
-.search-filter input {
-  position: absolute;
+.search-filter-trigger svg { width: 12px; height: 12px; }
+.search-filter-trigger:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; border-radius: 8px; }
+.search-filter-scrim {
+  position: fixed;
   inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--mike-ink) 28%, transparent);
+  animation: search-filter-fade var(--mike-motion-scrim-open) var(--mike-motion-ease-out) both;
+}
+.search-filter-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 62;
+  width: 216px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--mike-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mike-ink) 18%, transparent);
+  transform-origin: top right;
+  animation: search-filter-pop var(--mike-motion-sheet-fade) var(--mike-motion-ease-out) both;
+}
+.search-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
   cursor: pointer;
 }
-
-.search-filter:has(input:focus-visible) {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-}
+.search-filter-check { display: inline-flex; width: 16px; flex: none; }
+.search-filter-item + .search-filter-item { box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--mike-ink) 10%, transparent); }
+.search-filter-item:focus-visible { outline: none; background: color-mix(in srgb, var(--mike-ink) 6%, transparent); }
+@keyframes search-filter-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes search-filter-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .search-filter-scrim, .search-filter-popover { animation: none; } }
 
 .search-results-head {
   display: flex;
@@ -10349,30 +10266,13 @@ html.kb-open .mike-add-sheet-footer {
   transform: scale(0.96);
 }
 
-/* Entrance for the bottom Undo removal toast. */
-.toast.toast-removal {
-  animation: mike-toast-spring-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes mike-toast-spring-up {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 /* =========================================================================
    7. Reduced Motion Overrides
    ========================================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   .mike-add-sheet.is-entering,
-  .mike-add-sheet.is-exiting,
-  .toast.toast-removal {
+  .mike-add-sheet.is-exiting {
     animation: none !important;
   }
 
@@ -15996,7 +15896,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
    reduced-motion rule (§ base) still switches all of it off. */
 
 :root {
-  --mike-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --mike-ease-sheet: var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)); /* v9.1: one settle curve for sheets (motion-tokens.css) */
   --mike-ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
   --mike-duration-sheet: 520ms;
   --mike-duration-pop: 420ms;
@@ -16089,10 +15989,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   .food-search-results > :nth-child(5) { animation-delay: 160ms; }
   .photo-review-list > :nth-child(n + 6),
   .food-search-results > :nth-child(n + 6) { animation-delay: 200ms; }
-
-  .foodlog-resume {
-    animation: mike-rise-in 420ms var(--mike-ease) both;
-  }
 
   /* ---------- chat: each new message rises in ---------- */
   .mike-ask-msg {
@@ -17608,11 +17504,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-hero-dots { display: flex; justify-content: center; gap: 6px; padding-top: 12px; }
 .mike-hero-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--mike-ink-3); opacity: 0.35; transition: opacity 200ms linear, transform 200ms var(--mike-ease-standard); }
 .mike-hero-dot.is-on { opacity: 1; transform: scale(1.25); }
-
-/* The pinned summary appeared and left over 600 ms, so it sat over the page
- * while the ring scrolled back in. Quick in, quicker out. */
-.mike-today-pin-bar { transition: opacity 120ms linear, transform 140ms var(--mike-ease-standard); }
-.mike-today-pin-bar:not(.is-visible) { transition-duration: 70ms, 70ms; }
 
 /* The score card's side pages fill the card: Mike's tip stands big and centred;
  * sleep & weight tiles stack large. */
