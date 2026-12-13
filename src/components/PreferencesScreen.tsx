@@ -12,8 +12,10 @@ import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { MikeMultiSelect } from "./ui/MikeMultiSelect";
 import { ReferenceSettings } from "./reference/ReferenceSettings";
+import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { activeTableLabel } from "./reference/referenceState";
+import { dailyTargetsSummary } from "./nutrition-setup/dailyTargetsModel";
 import { useFirstMeal } from "../state/useFirstMeal";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
@@ -84,6 +86,7 @@ export function PreferencesScreen() {
   const firstMeal = useFirstMeal();
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [showReference, setShowReference] = useState(false);
+  const [showDaily, setShowDaily] = useState(false);
   const [showProfile, setShowProfile] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -189,7 +192,9 @@ export function PreferencesScreen() {
   const todayLayout = useTodayLayout();
 
   const [showItems, setShowItems] = useState(false);
-  const subKey = showItems ? "mascotItems" : showReference
+  const subKey = showItems ? "mascotItems" : showDaily
+    ? "dailyTargets"
+    : showReference
     ? "reference"
     : showProfile
       ? "profile"
@@ -213,6 +218,7 @@ export function PreferencesScreen() {
   const closeSub = () => {
     if (showItems) { setShowItems(false); return; }
     setShowReference(false);
+    setShowDaily(false);
     setShowProfile(false);
     setShowHealth(false);
     setShowExport(false);
@@ -233,6 +239,14 @@ export function PreferencesScreen() {
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
       {showItems ? (
         <EarnedItems onBack={() => setShowItems(false)} />
+      ) : showDaily ? (
+        <DailyTargetsScreen
+          onClose={() => setShowDaily(false)}
+          onOpenGoals={() => {
+            setShowDaily(false);
+            setShowProfile(true);
+          }}
+        />
       ) : showReference ? (
         <ReferenceSettings
           profile={profile}
@@ -288,7 +302,8 @@ export function PreferencesScreen() {
               actionLabel="Open Apple Health"
               onClick={() => setShowHealth(true)}
             />
-            <SettingsRow title="Daily Targets" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit daily targets" onClick={() => setShowReference(true)} />
+            <SettingsRow title="Daily targets" detail={dailyTargetsSummary(profile)} icon="target" testId="open-daily-targets" actionLabel="Edit daily targets" onClick={() => setShowDaily(true)} />
+            <SettingsRow title="Nutrient references" detail={activeTableLabel(profile)} icon="book" testId="open-reference-settings" actionLabel="Edit nutrient references" onClick={() => setShowReference(true)} />
             <SettingsRow title="Meals" detail={mealCountLabel(mealCount)} icon="mealGeneric" testId="open-meals" actionLabel="Edit meals" onClick={() => setShowMeals(true)} />
             <SettingsRow
               title="Today Page"

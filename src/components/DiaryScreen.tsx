@@ -48,6 +48,7 @@ import {
   buildMicronutrientScore,
   scoreDeltaText,
   selectDiaryTargets,
+  hasPersonalMacroTargets,
 } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { clearTabScroll, setCompactHeaderTitle } from "./AppShell";
@@ -259,7 +260,7 @@ export function DiaryScreen() {
     [totals, profile, hasEntries],
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
-  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, profileTargets != null);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
   // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
   useEffect(() => {
     const energy = totals.totals.energy.sum;

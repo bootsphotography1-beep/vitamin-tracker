@@ -1,0 +1,388 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { useNutritionProfile } from "../reference/useNutritionProfile";
+import { useUndoToast } from "../motion/UndoToast";
+import { Icon } from "../ui/Icon";
+import { haptic } from "../../lib/haptics";
+import { groupThousands } from "../../lib/format";
+import { GENERAL_REFERENCE_KCAL, resolveEnergyTarget, type MacroSplit } from "../../lib/nutritionTargets";
+import type { NutritionProfile } from "../../lib/nutrientReference";
+import { MACRO_KEYS, gramsFor, type MacroKey, type PercentSplit } from "./macroSplitEdit";
+import {
+  MACRO_LABELS,
+  MACRO_PRESETS,
+  cleanTyped,
+  convertDraft,
+  draftFromSplit,
+  effectiveSplit,
+  evaluateEditor,
+  gramsRoundTrip,
+  percentsToShares,
+  presetIdFor,
+  recommendedPercents,
+  shareToStore,
+  type EditorDraft,
+  type EditorUnit,
+} from "./dailyTargetsModel";
+import "../../styles/daily-targets.css";
+
+/** Daily targets (More › Daily targets): the calorie goal and the macro split.
+ *
+ *  The split lives in ONE place, `profile.macroSplit`, which `estimateNutritionTargets` reads for every macro
+ *  target (Today, My Goals, Mike). This screen only writes it through the profile hook's `update`, and a split
+ *  equal to the goal's own is stored as no split. Nothing here is sent anywhere.
+ *
+ *  Three levels, all inside this component: the summary, the preset picker and the custom editor. */
+export interface DailyTargetsScreenProps {
+  onClose: () => void;
+  /** Open My Goals, where the calorie goal is edited. */
+  onOpenGoals: () => void;
+}
+
+type View = "summary" | "presets" | "custom";
+
+const MACRO_COLOR: Record<MacroKey, string> = {
+  protein: "var(--mike-macro-protein)",
+  carbohydrates: "var(--mike-macro-carbohydrates)",
+  totalFat: "var(--mike-macro-totalfat)",
+};
+
+export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenProps) {
+  const { profile, update, effectiveActivity } = useNutritionProfile();
+  const { showUndoToast } = useUndoToast();
+  const [view, setView] = useState<View>("summary");
+  const [error, setError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const profileRef = useRef<NutritionProfile>(profile);
+  profileRef.current = profile;
+
+  useLayoutEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, [view]);
+
+  const trackOnly = profile.goal === "track-only";
+  const resolution = resolveEnergyTarget(profile, effectiveActivity);
+  // With no calorie goal to calculate, the split still works against the general reference energy Today uses.
+  const energy = resolution.energy ?? GENERAL_REFERENCE_KCAL;
+  const split = effectiveSplit(profile);
+  const presetId = presetIdFor(split);
+  const ownDefault = recommendedPercents(profile.goal);
+  const isDefault = profile.macroSplit === undefined;
+
+  /** Store a new split (or none) on the profile. Returns true when it was saved. */
+  const store = (next: MacroSplit | undefined): boolean => {
+    const message = update({ ...profileRef.current, macroSplit: next });
+    setError(message);
+    return message === null;
+  };
+
+  const applyPercents = (next: PercentSplit) => {
+    haptic("selection");
+    store(shareToStore(percentsToShares(next), profile.goal));
+  };
+
+  const reset = () => {
+    if (isDefault) return;
+    const previous = profileRef.current.macroSplit;
+    if (!store(undefined)) return;
+    haptic("light");
+    showUndoToast({
+      message: "Targets reset",
+      variant: "wide",
+      onUndo: () => {
+        store(previous);
+      },
+    });
+  };
+
+  const goalDetail = resolution.basis === "manual"
+    ? "Your own goal"
+    : resolution.basis === "personalized"
+      ? "Estimated from your details"
+      : "General reference";
+
+  if (view === "presets") {
+    return (
+      <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets-presets">
+        <Head title="Macro split" backLabel="Daily targets" headingRef={headingRef} onBack={() => setView("summary")} />
+        <p className="mike-sub dt-sub">{trackOnly ? "Pick a split for your macro targets." : `Pick a split for your ${groupThousands(energy)} kcal goal.`}</p>
+        <div className="dt-card dt-presets" role="radiogroup" aria-label="Macro split preset">
+          {MACRO_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              role="radio"
+              aria-checked={presetId === preset.id}
+              className="dt-preset"
+              data-testid={`dt-preset-${preset.id}`}
+              onClick={() => applyPercents(preset.split)}
+            >
+              <span className="dt-radio" aria-hidden="true" />
+              <span className="dt-preset-copy">
+                <span className="dt-preset-title">
+                  {preset.label}
+                  {sameSplit(preset.split, ownDefault) ? <span className="dt-preset-tag">Default</span> : null}
+                </span>
+                <SplitPercents split={preset.split} />
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={presetId === "custom"}
+            className="dt-preset"
+            data-testid="dt-preset-custom"
+            onClick={() => setView("custom")}
+          >
+            <span className="dt-radio" aria-hidden="true" />
+            <span className="dt-preset-copy">
+              <span className="dt-preset-title">Custom</span>
+              {presetId === "custom" ? <SplitPercents split={split} /> : <span className="dt-muted">Set your own split</span>}
+            </span>
+            <Icon name="arrow" />
+          </button>
+        </div>
+        <p className="mike-note dt-note">
+          {trackOnly
+            ? "Presets change your macro targets right away."
+            : `Presets change your macro targets right away. Calories stay at ${groupThousands(energy)}.`}
+        </p>
+        {error ? <p className="fm-error" role="alert">{error}</p> : null}
+      </div>
+    );
+  }
+
+  if (view === "custom") {
+    return (
+      <CustomEditor
+        energy={energy}
+        split={split}
+        headingRef={headingRef}
+        onBack={() => setView("presets")}
+        onSave={(shares) => {
+          if (store(shareToStore(shares, profile.goal))) setView("summary");
+        }}
+        error={error}
+      />
+    );
+  }
+
+  return (
+    <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets">
+      <Head title="Daily targets" backLabel="Back" headingRef={headingRef} onBack={onClose} />
+
+      <h2 className="dt-section">Calories</h2>
+      <button type="button" className="dt-card dt-goal-row" data-testid="dt-calorie-goal" onClick={onOpenGoals}>
+        <span className="dt-goal-copy">
+          <strong>Calorie goal</strong>
+          <span className="dt-muted">{trackOnly ? "Not set. Change it in My Goals" : goalDetail}</span>
+        </span>
+        <span className="dt-goal-value">{trackOnly ? "Not set" : `${groupThousands(energy)} kcal`}</span>
+        <Icon name="arrow" />
+      </button>
+
+      <div className="dt-section-line">
+        <h2 className="dt-section">Macro split</h2>
+        <span className="dt-muted">{`of ${groupThousands(energy)} kcal`}</span>
+      </div>
+      <div className="dt-card">
+        <div className="dt-macros" data-testid="dt-macros" aria-label="Macro targets">
+          {MACRO_KEYS.map((key) => (
+            <div className="dt-macro" key={key} data-testid={`dt-macro-${key}`}>
+              <span className="dt-macro-label"><span className="dt-dot" style={{ background: MACRO_COLOR[key] }} aria-hidden="true" />{MACRO_LABELS[key]}</span>
+              <span className="dt-macro-figures">
+                <span className="dt-macro-grams">{`${groupThousands(gramsFor(key, split[key], energy))} g`}</span>
+                <span className="dt-muted">{`${split[key]}%`}</span>
+              </span>
+              <span className="dt-track" aria-hidden="true"><span className="dt-track-fill" style={{ width: `${split[key]}%`, background: MACRO_COLOR[key] }} /></span>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="dt-preset-row" data-testid="dt-open-presets" onClick={() => setView("presets")}>
+          <strong>Preset</strong>
+          <span className="dt-muted dt-preset-row-value">{presetLabel(presetId)}</span>
+          <Icon name="arrow" />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        className="dt-card dt-reset"
+        data-testid="dt-reset"
+        disabled={isDefault}
+        onClick={reset}
+      >
+        Reset to default
+      </button>
+      {error ? <p className="fm-error" role="alert">{error}</p> : null}
+      <p className="mike-note dt-note">Grams come from your calorie goal: 4 kcal per gram of protein and carbs, 9 per gram of fat.</p>
+    </div>
+  );
+}
+
+function presetLabel(id: ReturnType<typeof presetIdFor>): string {
+  return MACRO_PRESETS.find((preset) => preset.id === id)?.label ?? "Custom";
+}
+
+function sameSplit(a: PercentSplit, b: PercentSplit): boolean {
+  return MACRO_KEYS.every((key) => a[key] === b[key]);
+}
+
+function SplitPercents({ split }: { split: PercentSplit }) {
+  return (
+    <span className="dt-split-percents">
+      {MACRO_KEYS.map((key) => (
+        <span key={key} className="dt-split-percent">
+          <span className="dt-dot" style={{ background: MACRO_COLOR[key] }} aria-hidden="true" />
+          <span className="sr-only">{`${MACRO_LABELS[key]} `}</span>
+          {`${split[key]}%`}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Head({ title, backLabel, headingRef, onBack }: {
+  title: string;
+  backLabel: string;
+  headingRef: React.RefObject<HTMLHeadingElement>;
+  onBack: () => void;
+}) {
+  return (
+    <div className="screen-head">
+      <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">{title}</h1>
+      <button type="button" className="mike-row-action" style={{ minHeight: 44 }} onClick={onBack}>
+        {backLabel}
+      </button>
+    </div>
+  );
+}
+
+function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
+  energy: number;
+  split: PercentSplit;
+  headingRef: React.RefObject<HTMLHeadingElement>;
+  onBack: () => void;
+  onSave: (shares: MacroSplit) => void;
+  error: string | null;
+}) {
+  // Open in grams when they add back up to the goal exactly; otherwise in percent, so the split opens complete.
+  const [unit, setUnit] = useState<EditorUnit>(() => (gramsRoundTrip(split, energy) ? "g" : "pct"));
+  const [draft, setDraft] = useState<EditorDraft>(() => draftFromSplit(split, unit, energy));
+  const state = evaluateEditor(draft, unit, energy);
+  const [focused, setFocused] = useState<MacroKey | null>(null);
+
+  const chooseUnit = (next: EditorUnit) => {
+    if (next === unit) return;
+    setDraft(convertDraft(draft, unit, next, energy));
+    setUnit(next);
+  };
+
+  const hintId = "dt-save-hint";
+
+  return (
+    <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets-custom">
+      <Head title="Custom split" backLabel="Macro split" headingRef={headingRef} onBack={onBack} />
+
+      <div className="dt-section-line">
+        <h2 className="dt-section">Macros</h2>
+        <div className="dt-seg" role="radiogroup" aria-label="Enter macros as">
+          {(["g", "pct"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={unit === option}
+              className="dt-seg-tab"
+              data-testid={`dt-unit-${option}`}
+              onClick={() => chooseUnit(option)}
+            >
+              {option === "g" ? "g" : "%"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="dt-card dt-rows">
+        {state.rows.map((row) => {
+          const label = MACRO_LABELS[row.key];
+          const errorId = `dt-error-${row.key}`;
+          return (
+            <div className="dt-row" key={row.key}>
+              <div className="dt-row-line">
+                <div className="dt-row-copy">
+                  <span className="dt-row-name"><span className="dt-dot" style={{ background: MACRO_COLOR[row.key] }} aria-hidden="true" />{label}</span>
+                  <span className="dt-muted dt-row-sub" data-testid={`dt-sub-${row.key}`}>
+                    {unit === "g"
+                      ? `${row.grams} g × ${row.key === "totalFat" ? 9 : 4} kcal = ${groupThousands(row.kcal)} kcal`
+                      : `${row.grams} g · ${groupThousands(row.kcal)} kcal`}
+                  </span>
+                </div>
+                <label className={`dt-field${focused === row.key ? " is-focused" : ""}`}>
+                  <input
+                    className="dt-input"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    data-testid={`dt-input-${row.key}`}
+                    aria-label={`${label} ${unit === "g" ? "grams" : "percent"}`}
+                    aria-invalid={row.error ? true : undefined}
+                    aria-describedby={row.error ? errorId : undefined}
+                    value={draft[row.key]}
+                    onFocus={() => setFocused(row.key)}
+                    onBlur={() => setFocused((current) => (current === row.key ? null : current))}
+                    onChange={(event) => setDraft({ ...draft, [row.key]: cleanTyped(event.target.value) })}
+                  />
+                  <span className="dt-unit" aria-hidden="true">{unit === "g" ? "g" : "%"}</span>
+                </label>
+              </div>
+              {row.error ? <p className="dt-field-error" id={errorId} data-testid={`dt-error-${row.key}`}>{row.error}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="dt-card dt-total" data-testid="dt-total">
+        <div className="dt-total-line" aria-live="polite" aria-atomic="true">
+          <strong>Total</strong>
+          <span className="dt-total-value" data-testid="dt-total-value">
+            {unit === "g"
+              ? `${groupThousands(state.totalKcal)} of ${groupThousands(energy)} kcal`
+              : `${state.totalPercent}% · ${groupThousands(state.totalKcal)} kcal`}
+          </span>
+        </div>
+        <div className="dt-stack" aria-hidden="true" data-testid="dt-stack">
+          {state.rows.map((row) => (
+            <span key={row.key} className="dt-stack-part" style={{ width: `${(row.percent / Math.max(100, state.totalPercent)) * 100}%`, background: MACRO_COLOR[row.key] }} />
+          ))}
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          {state.chip ? (
+            <p className="dt-chip" data-testid="dt-chip">{state.chip}</p>
+          ) : (
+            <p className="dt-muted dt-match" data-testid="dt-match">{`Matches your ${groupThousands(energy)} kcal goal`}</p>
+          )}
+        </div>
+      </div>
+
+      <p className="mike-note dt-note" id={hintId}>
+        4 kcal per gram of protein and carbs, 9 per gram of fat. Save is available when the split adds up to your goal.
+      </p>
+      {error ? <p className="fm-error" role="alert">{error}</p> : null}
+
+      <div className="fm-actions dt-actions">
+        <button
+          type="button"
+          className="mike-button mike-button-full dt-save"
+          data-testid="dt-save"
+          disabled={!state.canSave}
+          aria-describedby={hintId}
+          onClick={() => onSave(state.shares)}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}

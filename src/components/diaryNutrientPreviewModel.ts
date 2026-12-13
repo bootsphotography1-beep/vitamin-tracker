@@ -1,7 +1,7 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
-import { estimateNutritionTargets, GENERAL_REFERENCE_KCAL, type NutritionTargets } from "../lib/nutritionTargets";
+import { customMacroSplit, estimateNutritionTargets, GENERAL_REFERENCE_KCAL, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import {
   buildProgressRow,
@@ -155,11 +155,34 @@ function buildTargetBar(
   };
 }
 
+function ownSplitOnReference(profile: NutritionProfile): NutritionTargets | null {
+  if (profile.goal === "track-only") return null;
+  const split = customMacroSplit(profile.macroSplit);
+  if (!split) return null;
+  return {
+    energy: GENERAL_REFERENCE_KCAL,
+    protein: (GENERAL_REFERENCE_KCAL * split.protein) / 4,
+    carbohydrates: (GENERAL_REFERENCE_KCAL * split.carbohydrates) / 4,
+    totalFat: (GENERAL_REFERENCE_KCAL * split.totalFat) / 9,
+  };
+}
+
+/** Whether the macro targets are the person's own: a calculated goal, or a split they chose. This is the
+ *  `personalizedTargets` argument of buildMacroColumns. */
+export function hasPersonalMacroTargets(profile: NutritionProfile, personalized: NutritionTargets | null): boolean {
+  return personalized != null || ownSplitOnReference(profile) != null;
+}
+
 export function selectDiaryTargets(
   profile: NutritionProfile,
   personalized = estimateNutritionTargets(profile),
 ): NutritionTargets {
-  return personalized ?? {
+  if (personalized) return personalized;
+  // No calorie goal to calculate, but the person chose a macro split (Daily targets): it applies to the general
+  // reference energy this fallback already uses. It is the same single split, profile.macroSplit.
+  const own = ownSplitOnReference(profile);
+  if (own) return own;
+  return {
     energy: GENERAL_REFERENCE_KCAL,
     protein: resolveReference("protein", profile).value ?? 50,
     carbohydrates: resolveReference("carbohydrates", profile).value ?? 275,
