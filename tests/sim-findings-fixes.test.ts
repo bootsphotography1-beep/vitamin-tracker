@@ -18,6 +18,21 @@ describe("simulator findings", () => {
     expect(css).toMatch(/--mike-undo-toast-bottom-wide:\s*92px/);
   });
 
+  it("the fixed toast keeps its translateX(-50%) centring through the pop-in (it was clipped at the right edge)", () => {
+    const css = read("src/styles/app.css");
+    const keyframes = /@keyframes mike-toast-pop-in\s*\{([^@]*?)\n\}/.exec(css)?.[1] ?? "";
+    expect(keyframes).toMatch(/from\s*\{[^}]*translate3d\(-50%/);
+    expect(keyframes).toMatch(/to\s*\{[^}]*translateX\(-50%\)/);
+    // The base rule that centres it.
+    expect(css).toMatch(/\.toast \{\s*position: fixed;\s*left: 50%;[^}]*transform: translateX\(-50%\)/);
+    // .toast is no longer in the shared pop-in list (that ended at `transform: none`), and uses its own keyframes.
+    const shared = /\.mike-brain-popup\s*\{\s*animation: mike-pop-in/.test(css);
+    expect(shared).toBe(true);
+    expect(css).toMatch(/\n  \.toast \{\s*animation: mike-toast-pop-in/);
+    // In-flow variants (static, transform: none) keep the plain pop-in.
+    expect(css).toMatch(/\.fm-journey \.toast\.toast-inline,\s*\.mike-chat-compose-band > \.toast \{\s*animation-name: mike-pop-in/);
+  });
+
   it("the serving unit menu shows full unit codes (no detail column that squeezes 'fl oz' to 'f')", () => {
     const src = read("src/components/CustomFoodScreen.tsx");
     expect(src).toMatch(/label: u\.shortLabel \}\)\)/);
