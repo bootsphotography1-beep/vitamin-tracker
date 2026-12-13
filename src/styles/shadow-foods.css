@@ -1,0 +1,77 @@
+/* Blood Buddy shadow foods — a suggested food Mike can add. Food name only, never a portion.
+   Design: Blood Buddy Figma "v3 · Open + glass" (16:362). Stone & Tide tokens; dark mode follows them. */
+
+.mike-shadow-list {
+  list-style: none;
+  margin: 6px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.mike-shadow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 12px;
+  border-radius: 14px;
+  border: 1.25px dashed color-mix(in srgb, var(--mike-ink-3) 60%, transparent);
+  background: transparent;
+  animation: mike-shadow-in var(--mike-duration-medium, 240ms) var(--mike-ease-standard, ease-out) both;
+}
+
+.mike-shadow-copy {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+/* Secondary ink, not opacity: keeps ≥ 4.5:1 while the dashed outline does the "shadow" work (review #11). */
+.mike-shadow-name {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--mike-ink-2);
+}
+
+.mike-shadow-error {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-ink);
+}
+
+.mike-shadow-row.is-failed {
+  border-style: solid;
+  border-color: var(--mike-ink-2);
+}
+
+.mike-shadow-reason {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mike-accent);
+  overflow-wrap: anywhere;
+}
+
+.mike-shadow-dismiss {
+  background: transparent;
+  color: var(--mike-ink-3);
+}
+
+.mike-shadow-add {
+  background: var(--mike-accent-soft);
+  color: var(--mike-accent);
+  box-shadow: inset 0 0 0 1.5px var(--mike-accent);
+}
+
+.mike-shadow-unassigned .mike-meal-head {
+  min-block-size: 32px;
+}
+
+@keyframes mike-shadow-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-shadow-row { animation: none; }
+}

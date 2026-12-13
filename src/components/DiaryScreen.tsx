@@ -57,6 +57,7 @@ import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
+import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
@@ -657,6 +658,8 @@ export function DiaryScreen() {
                   <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
                 ))}
               </DiaryMealDrag>
+              {/* Blood Buddy suggestions that name no meal (shadow foods). */}
+              <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
             </section>
           </TodayLead>
         ),
@@ -957,6 +960,8 @@ export function MealGroup({
               }}
             />
           ) : null}
+          {/* Blood Buddy shadow foods: the food name only, never a portion. */}
+          <ShadowFoodRows meal={meal} mealLabel={label} date={activeDate} entries={entries} />
         </div>
       </div>
       {isEmpty && isCandidate ? (

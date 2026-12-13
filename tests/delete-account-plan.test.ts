@@ -80,7 +80,7 @@ describe("runAccountDeletion (pure plan)", () => {
 
   it("deletes health data and detaches (not deletes) the shared label and audit rows", () => {
     const byTable = Object.fromEntries(OWNED_TABLES.map((t) => [t.table, t.action]));
-    for (const table of ["diary_entries", "diary_days", "diary_day_totals", "custom_foods", "profiles", "preferences", "consents", "guest_migrations", "recommendation_responses", "account_documents", "reminder_schedules"]) {
+    for (const table of ["diary_entries", "diary_days", "diary_day_totals", "custom_foods", "profiles", "preferences", "consents", "guest_migrations", "recommendation_responses", "account_documents", "food_suggestions", "reminder_schedules"]) {
       expect(byTable[table], table).toBe("delete");
     }
     expect(byTable.barcode_label_submissions).toBe("detach");
@@ -100,8 +100,8 @@ describe("runAccountDeletion (pure plan)", () => {
     before("recommendation_responses", "diary_days");
   });
 
-  it("tolerates tables that are not deployed (migrations 005 / 007 / 008 not applied)", async () => {
-    const missing = OWNED_TABLES.filter((t) => /^reminder_|^account_documents|^barcode_/.test(t.table)).map((t) => t.table);
+  it("tolerates tables that are not deployed (migrations 005 / 007 / 008 / 202612060001 not applied)", async () => {
+    const missing = OWNED_TABLES.filter((t) => /^reminder_|^account_documents|^barcode_|^food_suggestions/.test(t.table)).map((t) => t.table);
     const fake = fakeDb({ missing });
     const result = await runAccountDeletion("jwt", fake.db);
     expect(result).toMatchObject({ ok: true, status: "deleted", skipped: missing });
