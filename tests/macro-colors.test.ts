@@ -16,6 +16,11 @@ describe("v9.1 macro colours", () => {
     expect(block).toContain(`--mike-macro-protein: ${MACRO_COLORS.protein.toLowerCase()}`);
     expect(block).toContain(`--mike-macro-carbohydrates: ${MACRO_COLORS.carbohydrates.toLowerCase()}`);
     expect(block).toContain(`--mike-macro-totalfat: ${MACRO_COLORS.totalFat.toLowerCase()}`);
+    // The ring arcs and bars read --mike-protein / --mike-carbs / --mike-fat on the Trends screen.
+    expect(block).toContain(`--mike-protein: ${MACRO_COLORS.protein.toLowerCase()}`);
+    expect(block).toContain(`--mike-carbs: ${MACRO_COLORS.carbohydrates.toLowerCase()}`);
+    expect(block).toContain(`--mike-fat: ${MACRO_COLORS.totalFat.toLowerCase()}`);
+    expect(css).toMatch(/\.charts-ring-arc\.is-protein \{ stroke: var\(--mike-protein\)/);
   });
 
   it("Today's summary card and Daily targets read the shared constants, not their own", () => {
