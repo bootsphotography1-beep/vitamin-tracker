@@ -180,7 +180,8 @@ struct TodayWidgetView: View {
     private var macroWidget: some View {
         VStack(alignment: .leading, spacing: 12) {
             header("Macros")
-            macroRows(compact: false)
+            // Medium: the rows share the spare height, so the last bar sits on the 16 pt bottom inset.
+            macroRows(compact: false, justified: medium)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
@@ -325,7 +326,7 @@ struct TodayWidgetView: View {
         .privacySensitive()
     }
 
-    private func macroRows(compact: Bool) -> some View {
+    private func macroRows(compact: Bool, justified: Bool = false) -> some View {
         VStack(spacing: compact ? 3 : 8) {
             ForEach(macros) { reading in
                 VStack(spacing: 3) {
@@ -345,6 +346,7 @@ struct TodayWidgetView: View {
                         bar(reading.fill, isMicro: false, height: 4)
                     }
                 }
+                .frame(maxHeight: justified ? .infinity : nil, alignment: .bottom)
                 .accessibilityElement(children: .combine)
                 .privacySensitive()
             }
