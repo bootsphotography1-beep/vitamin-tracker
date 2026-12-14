@@ -1,6 +1,11 @@
 import { isEligible } from "../../../supabase/functions/_shared/food-verify/eligibility.ts";
 import type { CustomFood } from "../storage";
-import { readStoredSession, readSupabaseConfig, type AuthSession, type SupabaseConfig } from "../supabaseAuth";
+import {
+  getAccessCredentials,
+  readSupabaseConfig,
+  type AuthSession,
+  type SupabaseConfig,
+} from "../supabaseAuth";
 import {
   FOOD_VERIFY_CHANGED_EVENT,
   FOOD_VERIFY_STORAGE_KEY,
@@ -33,7 +38,13 @@ export interface VerificationStatusRecord {
   status: VerificationStatus;
   reason?: string;
   updatedAt: number;
+  /** Canonical JSON of the payload this status belongs to, so unchanged re-reads/syncs never re-queue it. */
+  payloadKey?: string;
 }
+
+export const MAX_VERIFICATION_ATTEMPTS = 5;
+export const MAX_PENDING_AGE_MS = 24 * 60 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 15_000;
 
 interface OutboxItem {
   payload: VerificationPayload;
@@ -110,7 +121,8 @@ function writeStore(storage: Storage | null, store: OutboxStore): void {
 
 export function buildVerificationPayload(food: CustomFood): VerificationPayload {
   const perServing: Record<string, number | null | undefined> = {};
-  for (const [key, value] of Object.entries(food.perServing ?? {})) {
+  for (const key of Object.keys(food.perServing ?? {}).sort()) {
+    const value = (food.perServing as Record<string, number | null | undefined>)[key];
     if (value === null || typeof value === "number") {
       perServing[key] = value;
     }
@@ -129,13 +141,105 @@ export function buildVerificationPayload(food: CustomFood): VerificationPayload 
   };
 }
 
+export function verificationFingerprint(food: CustomFood): string {
+  return JSON.stringify({
+    quickMacro: Boolean(food.quickMacro),
+    payload: buildVerificationPayload(food),
+  });
+}
+
+function payloadKeyOf(payload: VerificationPayload): string {
+  return JSON.stringify(payload);
+}
+
+function dropIfPresent(store: OutboxStore, id: string): boolean {
+  if (!(id in store.items) && !(id in store.statuses)) return false;
+  delete store.items[id];
+  delete store.statuses[id];
+  return true;
+}
+
+function isPendingLike(status: VerificationStatus | undefined): boolean {
+  return status === "pending" || status === "error_retry";
+}
+
+/** Resolve orphaned or expired pending/error_retry records so custom foods can never spin on "Checking" forever. */
+function reconcileStoreInPlace(
+  store: OutboxStore,
+  now: number,
+  customFoods?: readonly CustomFood[],
+  barcodeFoodsRequireConsent?: boolean,
+): boolean {
+  let dirty = false;
+
+  if (customFoods) {
+    const requireConsent = readBarcodeFoodsRequireConsent(barcodeFoodsRequireConsent);
+    for (const food of customFoods) {
+      if (
+        !isEligible({
+          quickMacro: food.quickMacro,
+          signedIn: true,
+          gtinUpc: food.gtinUpc,
+          shareOptOut: food.shareOptOut,
+          barcodeFoodsRequireConsent: requireConsent,
+        })
+      ) {
+        if (dropIfPresent(store, food.id)) dirty = true;
+      }
+    }
+  }
+
+  for (const [id, item] of Object.entries(store.items)) {
+    const age = now - (typeof item.enqueuedAt === "number" && Number.isFinite(item.enqueuedAt) ? item.enqueuedAt : 0);
+    if (age >= MAX_PENDING_AGE_MS || item.attempts >= MAX_VERIFICATION_ATTEMPTS) {
+      const payloadKey = payloadKeyOf(item.payload);
+      delete store.items[id];
+      store.statuses[id] = { status: "local_only", reason: "timeout", updatedAt: now, payloadKey };
+      dirty = true;
+    }
+  }
+
+  for (const [id, rec] of Object.entries(store.statuses)) {
+    if (!isPendingLike(rec.status)) continue;
+    const item = store.items[id];
+    const age = now - (typeof rec.updatedAt === "number" && Number.isFinite(rec.updatedAt) ? rec.updatedAt : 0);
+    if (!item || age >= MAX_PENDING_AGE_MS) {
+      delete store.items[id];
+      store.statuses[id] = {
+        status: "local_only",
+        reason: item ? "timeout" : "stale_orphaned",
+        updatedAt: now,
+        ...(rec.payloadKey ? { payloadKey: rec.payloadKey } : {}),
+      };
+      dirty = true;
+    }
+  }
+
+  return dirty;
+}
+
+export function reconcileVerificationStatuses(
+  customFoods?: readonly CustomFood[],
+  options?: { storage?: Storage | null; now?: () => number; barcodeFoodsRequireConsent?: boolean },
+): void {
+  const storage = options?.storage !== undefined ? options.storage : defaultStorage();
+  if (!storage) return;
+  const raw = storage.getItem(FOOD_VERIFY_STORAGE_KEY);
+  if (!raw) return;
+  const store = readStore(storage);
+  const now = (options?.now ?? Date.now)();
+  if (reconcileStoreInPlace(store, now, customFoods, options?.barcodeFoodsRequireConsent)) {
+    writeStore(storage, store);
+  }
+}
+
 export function enqueueCustomFoodVerification(
   food: CustomFood,
   options?: EnqueueOptions,
 ): VerificationStatus {
+  const storage = options?.storage !== undefined ? options.storage : defaultStorage();
   // Verification off: nothing is queued, so nothing can ever be sent.
   if (!readFoodVerifyEnabled()) return "not_eligible";
-  const storage = options?.storage !== undefined ? options.storage : defaultStorage();
   const now = (options?.now ?? Date.now)();
   const barcodeFoodsRequireConsent = readBarcodeFoodsRequireConsent(options?.barcodeFoodsRequireConsent);
 
@@ -148,18 +252,35 @@ export function enqueueCustomFoodVerification(
       barcodeFoodsRequireConsent,
     })
   ) {
+    if (storage && storage.getItem(FOOD_VERIFY_STORAGE_KEY)) {
+      const store = readStore(storage);
+      if (dropIfPresent(store, food.id)) writeStore(storage, store);
+    }
     return "not_eligible";
   }
 
   const store = readStore(storage);
   const payload = buildVerificationPayload(food);
+  const key = payloadKeyOf(payload);
   const existing = store.items[food.id];
+  const existingStatus = store.statuses[food.id];
+
+  // Unchanged food that already reached a final status stays final (never reset to "Checking").
+  if (existingStatus && FINAL_STATUSES.has(existingStatus.status) && existingStatus.payloadKey === key) {
+    return existingStatus.status;
+  }
+
   if (
     existing &&
-    store.statuses[food.id]?.status === "pending" &&
-    JSON.stringify(existing.payload) === JSON.stringify(payload)
+    isPendingLike(existingStatus?.status) &&
+    payloadKeyOf(existing.payload) === key
   ) {
-    return "pending";
+    if (options?.autoFlush !== false) {
+      queueMicrotask(() => {
+        void flushVerificationOutbox({ ...options?.flushOptions, storage }).catch(() => {});
+      });
+    }
+    return existingStatus?.status ?? "pending";
   }
 
   store.items[food.id] = {
@@ -168,7 +289,7 @@ export function enqueueCustomFoodVerification(
     nextAttemptAt: now,
     enqueuedAt: now,
   };
-  store.statuses[food.id] = { status: "pending", updatedAt: now };
+  store.statuses[food.id] = { status: "pending", updatedAt: now, payloadKey: key };
   writeStore(storage, store);
 
   if (options?.autoFlush !== false) {
@@ -196,70 +317,151 @@ export function flushVerificationOutbox(options?: FlushOptions): Promise<void> {
   return inFlightFlush;
 }
 
+async function resolveAccessToken(
+  options: FlushOptions | undefined,
+  forceRefresh = false,
+): Promise<string | null> {
+  if (options?.readSession) {
+    const session = options.readSession();
+    if (!session?.accessToken || session.accessToken.startsWith("local-")) return null;
+    return session.accessToken;
+  }
+  try {
+    const creds = await getAccessCredentials(forceRefresh ? { forceRefresh: true } : undefined);
+    if (!creds?.accessToken || creds.accessToken.startsWith("local-")) return null;
+    return creds.accessToken;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  if (typeof AbortController === "undefined") {
+    return fetchImpl(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runFlushVerificationOutbox(options?: FlushOptions): Promise<void> {
   const storage = options?.storage !== undefined ? options.storage : defaultStorage();
-  const session = (options?.readSession ?? readStoredSession)();
   const config = (options?.readConfig ?? readSupabaseConfig)();
   const now = (options?.now ?? Date.now)();
 
-  if (!session?.accessToken || !config.configured || !config.url) {
+  const store = readStore(storage);
+  let dirty = reconcileStoreInPlace(store, now);
+
+  const entries = Object.entries(store.items);
+  if (entries.length === 0) {
+    if (dirty) writeStore(storage, store);
     return;
   }
 
-  const store = readStore(storage);
-  const entries = Object.entries(store.items);
-  if (entries.length === 0) return;
+  if (!config.configured || !config.url) {
+    if (dirty) writeStore(storage, store);
+    return;
+  }
+
+  let accessToken: string | null;
+  if (options?.readSession) {
+    const session = options.readSession();
+    accessToken = session?.accessToken && !session.accessToken.startsWith("local-") ? session.accessToken : null;
+  } else {
+    accessToken = await resolveAccessToken(options, false);
+  }
+  if (!accessToken) {
+    if (dirty) writeStore(storage, store);
+    return;
+  }
 
   const fetchImpl = options?.fetchImpl ?? (typeof fetch === "function" ? fetch : null);
-  if (!fetchImpl) return;
+  if (!fetchImpl) {
+    if (dirty) writeStore(storage, store);
+    return;
+  }
   const endpoint = `${config.url.replace(/\/+$/, "")}/functions/v1/verify-custom-food`;
-  let dirty = false;
 
   for (const [id, item] of entries) {
     if (item.nextAttemptAt > now) continue;
     dirty = true;
-    try {
-      const response = await fetchImpl(endpoint, {
+    const key = payloadKeyOf(item.payload);
+    const send = (token: string) =>
+      fetchWithTimeout(fetchImpl, endpoint, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           apikey: config.anonKey,
-          authorization: `Bearer ${session.accessToken}`,
+          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(item.payload),
       });
 
+    try {
+      let response = await send(accessToken);
+      if (response.status === 401 && !options?.readSession) {
+        const refreshed = await resolveAccessToken(options, true);
+        if (refreshed && refreshed !== accessToken) {
+          accessToken = refreshed;
+          response = await send(accessToken);
+        }
+      }
+
       if (response.ok) {
         const body = await response.json() as { status?: VerificationStatus; reason?: string };
         const status: VerificationStatus = body.status ?? "local_only";
-        store.statuses[id] = { status, reason: body.reason, updatedAt: now };
+        store.statuses[id] = { status, reason: body.reason, updatedAt: now, payloadKey: key };
         if (FINAL_STATUSES.has(status)) {
           delete store.items[id];
         } else {
           const attempts = item.attempts + 1;
-          store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
+          if (attempts >= MAX_VERIFICATION_ATTEMPTS) {
+            delete store.items[id];
+            store.statuses[id] = { status: "local_only", reason: body.reason ?? "max_attempts", updatedAt: now, payloadKey: key };
+          } else {
+            store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
+          }
         }
         continue;
       }
 
-      if (response.status === 422 || response.status === 403) {
+      if (response.status === 400 || response.status === 422 || response.status === 403) {
         const body = await response.json().catch(() => ({})) as { status?: VerificationStatus; reason?: string };
         store.statuses[id] = {
-          status: body.status ?? (response.status === 422 ? "not_eligible" : "local_only"),
-          reason: body.reason,
+          status: body.status ?? (response.status === 403 ? "local_only" : "not_eligible"),
+          reason: body.reason ?? `http_${response.status}`,
           updatedAt: now,
+          payloadKey: key,
         };
         delete store.items[id];
         continue;
       }
 
       const attempts = item.attempts + 1;
-      store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
-      store.statuses[id] = { status: "error_retry", reason: `http_${response.status}`, updatedAt: now };
+      if (attempts >= MAX_VERIFICATION_ATTEMPTS) {
+        delete store.items[id];
+        store.statuses[id] = { status: "local_only", reason: `http_${response.status}`, updatedAt: now, payloadKey: key };
+      } else {
+        store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
+        store.statuses[id] = { status: "error_retry", reason: `http_${response.status}`, updatedAt: now, payloadKey: key };
+      }
     } catch {
       const attempts = item.attempts + 1;
-      store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
-      store.statuses[id] = { status: "error_retry", reason: "network_error", updatedAt: now };
+      if (attempts >= MAX_VERIFICATION_ATTEMPTS) {
+        delete store.items[id];
+        store.statuses[id] = { status: "local_only", reason: "network_error", updatedAt: now, payloadKey: key };
+      } else {
+        store.items[id] = { ...item, attempts, nextAttemptAt: now + computeBackoffMs(attempts) };
+        store.statuses[id] = { status: "error_retry", reason: "network_error", updatedAt: now, payloadKey: key };
+      }
     }
   }
 
@@ -296,10 +498,14 @@ export function attachForegroundFlush(options?: FlushOptions): () => void {
       void flushVerificationOutbox(options).catch(() => {});
     }
   };
+  // Reconcile stale statuses and flush due items on initial mount as well as on resume.
+  trigger();
   document.addEventListener("visibilitychange", trigger);
   window.addEventListener("focus", trigger);
+  window.addEventListener("online", trigger);
   return () => {
     document.removeEventListener("visibilitychange", trigger);
     window.removeEventListener("focus", trigger);
+    window.removeEventListener("online", trigger);
   };
 }

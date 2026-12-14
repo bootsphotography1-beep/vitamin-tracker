@@ -391,6 +391,7 @@
   min-width: 0;
   margin: auto 0;
   padding: 10px 0;
+  overflow: visible;
 }
 
 /* The macro ring: the Macro split card's own geometry (macroRingLayout),
@@ -520,6 +521,15 @@
 .phone-shell .mike-trends-v91 .chart-bento-range-btn {
   background: none;
   border-radius: 0;
+}
+
+/* Keep Trends content cleanly below the status bar / safe area and never bleeding under the header. */
+:root .phone-shell[data-route="nutrients"] .ms-header.app-header {
+  background: var(--mike-canvas);
+}
+
+.phone-shell .mike-trends-v91 {
+  padding-top: 4px;
 }
 
 .phone-shell .mike-trends-v91 .chart-bento-range-btn[aria-pressed="true"] {

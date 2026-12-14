@@ -2,10 +2,41 @@ import Foundation
 
 /// The app computes the values once. The widget consumes only this display snapshot.
 struct TodayWidgetSnapshot: Codable {
+    private static func decodeRoundedInt<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> Int? {
+        if let intVal = try? container.decodeIfPresent(Int.self, forKey: key) {
+            return intVal
+        }
+        if let doubleVal = try? container.decodeIfPresent(Double.self, forKey: key), doubleVal.isFinite {
+            return Int(doubleVal.rounded())
+        }
+        return nil
+    }
+
+    private static func clampUnit(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(1, max(0, value))
+    }
+
     struct Score: Codable {
         let score: Int?
         let covered: Int
         let total: Int
+
+        init(score: Int?, covered: Int, total: Int) {
+            self.score = score
+            self.covered = covered
+            self.total = total
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            score = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .score)
+            covered = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .covered) ?? 0
+            total = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .total) ?? 0
+        }
     }
 
     struct Reading: Codable, Identifiable {
@@ -13,6 +44,22 @@ struct TodayWidgetSnapshot: Codable {
         let label: String
         let value: String
         let fill: Double
+
+        init(id: String, label: String, value: String, fill: Double) {
+            self.id = id
+            self.label = label
+            self.value = value
+            self.fill = TodayWidgetSnapshot.clampUnit(fill)
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            label = try c.decode(String.self, forKey: .label)
+            value = try c.decode(String.self, forKey: .value)
+            let rawFill = (try? c.decode(Double.self, forKey: .fill)) ?? 0
+            fill = TodayWidgetSnapshot.clampUnit(rawFill)
+        }
     }
 
     struct Macro: Codable, Identifiable {
@@ -22,6 +69,26 @@ struct TodayWidgetSnapshot: Codable {
         let fill: Double
         let grams: Int?
         let targetGrams: Int?
+
+        init(id: String, label: String, value: String, fill: Double, grams: Int?, targetGrams: Int?) {
+            self.id = id
+            self.label = label
+            self.value = value
+            self.fill = TodayWidgetSnapshot.clampUnit(fill)
+            self.grams = grams
+            self.targetGrams = targetGrams
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            label = try c.decode(String.self, forKey: .label)
+            value = try c.decode(String.self, forKey: .value)
+            let rawFill = (try? c.decode(Double.self, forKey: .fill)) ?? 0
+            fill = TodayWidgetSnapshot.clampUnit(rawFill)
+            grams = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .grams)
+            targetGrams = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .targetGrams)
+        }
     }
 
     static let appGroup = "group.com.bootsphotography.Mike"

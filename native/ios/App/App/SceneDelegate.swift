@@ -3,6 +3,7 @@ import WebKit
 import Capacitor
 import UserNotifications
 import SuperwallKit
+import WidgetKit
 
 private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(
@@ -66,6 +67,7 @@ private final class MikeFirstPaint: NSObject, WKScriptMessageHandler {
         let splashOnly = (message.body as? String) == "splash"
         DispatchQueue.main.async { [weak self] in
             self?.controller?.dismissLaunchVeil()
+            self?.controller?.refreshSafeAreaInsets()
             if !splashOnly { self?.controller?.onAppReady?() }
         }
     }
@@ -476,12 +478,12 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         }
     }
 
-    private func pushSafeAreaInsets(immediate: Bool = false) {
+    private func pushSafeAreaInsets(immediate: Bool = false, force: Bool = false) {
         safeAreaDebounce?.cancel()
         let apply = { [weak self] in
             guard let self = self, let webView = self.webView else { return }
             let insets = self.currentSafeAreaInsets()
-            if insets.top == self.lastSafeTop && insets.bottom == self.lastSafeBottom { return }
+            if !force && insets.top == self.lastSafeTop && insets.bottom == self.lastSafeBottom { return }
             self.lastSafeTop = insets.top
             self.lastSafeBottom = insets.bottom
             let script = """
@@ -530,6 +532,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5, execute: work)
         }
         pushSafeAreaInsets(immediate: true)
+    }
+
+    func refreshSafeAreaInsets() {
+        pushSafeAreaInsets(immediate: true, force: true)
     }
 
     private func installBuddyEnvironment(in webView: WKWebView) {
@@ -783,7 +789,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// (a transient resign, e.g. Control Center, can leave the keyboard up); entering the background
     /// also tells the page the keyboard is closed.
     func sceneDidBecomeActive(_ scene: UIScene) {
-        (window?.rootViewController as? MikeBridgeViewController)?.publishBuddyEnvironment(active: true)
+        let controller = window?.rootViewController as? MikeBridgeViewController
+        controller?.publishBuddyEnvironment(active: true)
+        controller?.refreshSafeAreaInsets()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
@@ -794,6 +802,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         (window?.rootViewController as? MikeBridgeViewController)?.resetKeyboardState(notifyWeb: true)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

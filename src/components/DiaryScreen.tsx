@@ -169,7 +169,12 @@ function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
  *  the streak pill (no reward badges), a week strip, the
  *  micronutrient hero, calories left with macro columns, Mike's tip, the body
  *  tiles, and meal rows with food photos. Unknown is always the em dash. */
+/** Only play the initial Bone Mono blur-reveal on first Today entry or when the user changes date,
+ *  never when swiping back from another tab (eliminates a 420-670ms post-swipe fade-in delay). */
+let todayHasRevealedOnce = false;
+
 export function DiaryScreen() {
+  const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   // Opening Today may offer the nutrient nudge explainer (4 logged days, at most twice, 14 days apart).
   const offerNudgeExplainer = useNutrientNudgesOptional()?.offerExplainer;
@@ -264,6 +269,7 @@ export function DiaryScreen() {
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
   // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
   useEffect(() => {
+    if (preview) return;
     const energy = totals.totals.energy.sum;
     publishMascotDay({
       dayKey: date,
@@ -276,7 +282,7 @@ export function DiaryScreen() {
       caloriesRatio: !trackOnly && energy != null && targets.energy > 0 ? energy / targets.energy : null,
     });
     return () => publishMascotDay(null);
-  }, [date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
+  }, [preview, date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
   // Only the seven days before the selected one feed the weekly comparison, so
   // a change to today's rows (restore, delete, log) leaves this list, and the
   // scoring below, as it was.
@@ -369,9 +375,10 @@ export function DiaryScreen() {
     };
   }, [titleLabel]);
   useEffect(() => {
+    if (preview) return;
     setCompactHeaderTitle({ text: titleLabel, scrolled: titleScrolled });
     return () => setCompactHeaderTitle(null);
-  }, [titleLabel, titleScrolled]);
+  }, [preview, titleLabel, titleScrolled]);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
   const connectHealth = () => {
@@ -390,15 +397,22 @@ export function DiaryScreen() {
    * directly so no wrapper disturbs the stack's gap or the sections' refs. The
    * keyframes are skipped under Reduce Motion in tokens.css. */
   const stackRef = useRef<HTMLDivElement | null>(null);
+  const revealedDateRef = useRef<string | null>(null);
   // Today wears the v7 surface tokens (src/styles/v7/today-surface.css) only while it is mounted.
   useLayoutEffect(() => {
+    if (preview) return;
     const root = document.documentElement;
     root.setAttribute("data-surface", "today-v7");
     return () => { if (root.getAttribute("data-surface") === "today-v7") root.removeAttribute("data-surface"); };
-  }, []);
+  }, [preview]);
   useLayoutEffect(() => {
+    if (preview) return;
     const stack = stackRef.current;
     if (!stack) return;
+    const isDaySwitch = revealedDateRef.current !== null && revealedDateRef.current !== date;
+    revealedDateRef.current = date;
+    if (!isDaySwitch && todayHasRevealedOnce) return;
+    todayHasRevealedOnce = true;
     const targets = Array.from(stack.children).filter(
       (node): node is HTMLElement => node instanceof HTMLElement && node.matches(".mike-today-head, .mike-week, section"),
     );
@@ -408,7 +422,7 @@ export function DiaryScreen() {
     });
     void stack.offsetWidth; // restart the animation when the day changes
     targets.forEach((node) => node.classList.add("bm-reveal"));
-  }, [date]);
+  }, [preview, date]);
 
   const viewMeal = (meal: MealId) => {
     // A meal this device does not know sits in the "Other meal" group.

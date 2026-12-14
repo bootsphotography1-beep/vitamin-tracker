@@ -23,6 +23,8 @@
 import type { Food } from "../data/foodTypes";
 import { BRANDED_FOODS } from "../data/brandedFoods";
 import { NUTRIENT_MAP } from "../data/nutrients";
+import { energyProblem, MAX_KCAL_PER_100G_ONLINE } from "./nutritionPlausibility";
+import { sanitizeServingsForFood } from "./servingParsing";
 import {
   canonicalizeProductBarcode,
   matchesProductBarcode,
@@ -82,18 +84,25 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
     }
   }
 
+  // Reject impossible energy values (e.g. kJ read as kcal, 1 g serving scaling a label 100x,
+  // or zero-macro water carrying hundreds of kcal per 100 g) even from cached or verified rows.
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: raw.name })) {
+    return null;
+  }
+
   // Only servings with a KNOWN gram weight survive. A serving without grams is
   // not a usable portion and is never guessed.
-  const servings: Food["servings"] = [];
+  const rawServings: Food["servings"] = [];
   if (Array.isArray(raw.servings)) {
     for (const entry of raw.servings) {
       if (!entry || typeof entry !== "object") continue;
       const serving = entry as Record<string, unknown>;
       if (typeof serving.label !== "string" || typeof serving.grams !== "number") continue;
       if (!Number.isFinite(serving.grams) || serving.grams <= 0) continue;
-      servings.push({ label: serving.label, grams: serving.grams });
+      rawServings.push({ label: serving.label, grams: serving.grams });
     }
   }
+  const servings = sanitizeServingsForFood(rawServings, raw.name);
 
   const food: Food = {
     id: raw.id,

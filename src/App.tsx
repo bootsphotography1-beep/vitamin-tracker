@@ -452,7 +452,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const navigateTab = useCallback((view: View, animate = true) => {
     dockScrubTarget.current = animate ? null : view;
     swipeRelease.current = undefined;
-    dispatch({ type: "navigate", view });
+    dispatch({ type: "navigate", view, immediate: PRIMARY_TABS.includes(view) });
   }, [dispatch]);
 
   const openDockAdd = (trigger: HTMLButtonElement) => {
@@ -552,7 +552,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       rememberTabScroll(state.view);
       dockScrubTarget.current = null;
       swipeRelease.current = release;
-      dispatch({ type: "navigate", view: target });
+      dispatch({ type: "navigate", view: target, immediate: true });
     },
     onCommitEdgeBack: (release) => {
       swipeRelease.current = release;

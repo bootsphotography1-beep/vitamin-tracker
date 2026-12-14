@@ -27,7 +27,7 @@
 		E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */; };
 		F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */; };
 		575700050000000000000005 /* MikeSuperwallPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575700040000000000000004 /* MikeSuperwallPlugin.swift */; };
-		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
 		AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000160000000000000016 /* MikeTodayWidget.swift */; };

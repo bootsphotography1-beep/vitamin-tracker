@@ -1,5 +1,6 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import { MAX_KCAL_PER_100G_ONLINE, energyProblem } from "./nutritionPlausibility";
+import { parseMeasureFromText, resolveOnlineServing } from "./servingParsing";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { loadedCatalogFoods } from "../data/catalogAccess";
@@ -250,6 +251,10 @@ interface OffProduct {
   ingredients_text?: string;
   serving_size?: string;
   serving_quantity?: number | string;
+  serving_quantity_unit?: string;
+  quantity?: string;
+  product_quantity?: number | string;
+  product_quantity_unit?: string;
   nutriments?: Record<string, unknown>;
 }
 
@@ -449,24 +454,20 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
     return null;
   }
 
-  // An impossible energy value (over 1,000 kcal per 100 g: kJ read as kcal, a per-serving figure stored as
-  // per-100 g) is blocked rather than shown and logged.
-  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: false })) return null;
+  // An impossible energy value (over 1,000 kcal per 100 g, or water/zero-macro item with hundreds of kcal)
+  // is blocked rather than shown and logged.
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: displayName })) return null;
 
   const servings: Serving[] = [];
-  if (
-    typeof raw.servingSize === "number" &&
-    Number.isFinite(raw.servingSize) &&
-    raw.servingSize > 0
-  ) {
-    const unit = (raw.servingSizeUnit ?? "g").toLowerCase();
-    // Accept gram or ml-equivalent servings (1 ml ≈ 1 g only for standard drinks/liquids).
-    if (unit === "g" || unit === "grm" || unit === "ml" || unit === "mlt") {
-      const labelText = raw.householdServingFullText?.trim()
-        ? cleanBrandText(raw.householdServingFullText)
-        : "1 serving";
-      servings.push({ label: `${labelText} (${Math.round(raw.servingSize)} g)`, grams: roundNutrient(raw.servingSize) });
-    }
+  const primaryServing = resolveOnlineServing({
+    quantity: raw.servingSize,
+    unit: raw.servingSizeUnit,
+    servingText: raw.householdServingFullText ? cleanBrandText(raw.householdServingFullText) : undefined,
+    productName: displayName,
+    appendWeightToLabel: true,
+  });
+  if (primaryServing) {
+    servings.push(primaryServing);
   }
   for (const m of raw.foodMeasures ?? []) {
     if (typeof m.gramWeight !== "number" || !Number.isFinite(m.gramWeight) || m.gramWeight <= 0) continue;
@@ -516,10 +517,44 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const nut = raw.nutriments;
   if (!nut || typeof nut !== "object") return null;
 
+  const brand = typeof raw.brands === "string" && raw.brands.trim()
+    ? cleanBrandText(raw.brands.split(",")[0])
+    : undefined;
+  const displayName = joinBrandAndTitle(brand, cleanBrandText(rawName));
+
+  const productMeasure = parseMeasureFromText(raw.quantity);
+  const servings: Serving[] = [];
+  const primaryServing = resolveOnlineServing({
+    quantity: raw.serving_quantity,
+    unit: raw.serving_quantity_unit,
+    servingText: raw.serving_size,
+    productQuantity: raw.product_quantity ?? productMeasure?.grams,
+    productQuantityUnit: raw.product_quantity_unit ?? (productMeasure ? (productMeasure.isVolume ? "ml" : "g") : undefined),
+    productName: displayName,
+  });
+  if (primaryServing) {
+    servings.push(primaryServing);
+  }
+  servings.push({ label: "100 g", grams: 100 });
+
   const per100g: NutrientRecord = {};
   const kcalDirect = readNum(nut, "energy-kcal_100g");
-  const kj = readNum(nut, "energy_100g");
-  const kcal = kcalDirect ?? (kj !== undefined ? kj / 4.184 : undefined);
+  const kjDirect = readNum(nut, "energy-kj_100g");
+  const energy100g = readNum(nut, "energy_100g");
+  const energyUnit = typeof nut["energy_unit"] === "string" ? nut["energy_unit"].trim().toLowerCase() : "";
+  let kcal = kcalDirect;
+  if (kcal === undefined && kjDirect !== undefined) {
+    kcal = kjDirect / 4.184;
+  }
+  if (kcal === undefined && energy100g !== undefined) {
+    kcal = energyUnit === "kcal" ? energy100g : energy100g / 4.184;
+  }
+  if (kcal === undefined && primaryServing && primaryServing.grams >= 5) {
+    const kcalServing = readNum(nut, "energy-kcal_serving");
+    if (kcalServing !== undefined) {
+      kcal = (kcalServing / primaryServing.grams) * 100;
+    }
+  }
   if (kcal !== undefined) per100g.energy = roundNutrient(kcal);
   const protein = readNum(nut, "proteins_100g");
   if (protein !== undefined) per100g.protein = roundNutrient(protein);
@@ -544,27 +579,15 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const vitDG = readNum(nut, "vitamin-d_100g");
   if (vitDG !== undefined) per100g.vitaminD = roundNutrient(vitDG * 1_000_000);
 
-  if (per100g.energy === undefined && per100g.protein === undefined && per100g.carbohydrates === undefined) {
+  if (
+    per100g.energy === undefined &&
+    per100g.protein === undefined &&
+    per100g.carbohydrates === undefined &&
+    per100g.totalFat === undefined
+  ) {
     return null;
   }
-  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: false })) return null;
-
-  const brand = typeof raw.brands === "string" && raw.brands.trim()
-    ? cleanBrandText(raw.brands.split(",")[0])
-    : undefined;
-  const displayName = joinBrandAndTitle(brand, cleanBrandText(rawName));
-
-  const servings: Serving[] = [];
-  const qty = typeof raw.serving_quantity === "number"
-    ? raw.serving_quantity
-    : typeof raw.serving_quantity === "string"
-      ? Number(raw.serving_quantity)
-      : NaN;
-  if (Number.isFinite(qty) && qty > 0 && qty <= 2000) {
-    const label = raw.serving_size?.trim() ? raw.serving_size.trim() : `1 serving (${Math.round(qty)} g)`;
-    servings.push({ label, grams: roundNutrient(qty) });
-  }
-  servings.push({ label: "100 g", grams: 100 });
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: displayName })) return null;
 
   const tags = inferTags(displayName, raw.ingredients_text);
 
@@ -588,6 +611,10 @@ interface OffSalHit {
   brands?: string | string[];
   serving_size?: string;
   serving_quantity?: number | string;
+  serving_quantity_unit?: string;
+  quantity?: string;
+  product_quantity?: number | string;
+  product_quantity_unit?: string;
   ingredients_text?: string;
   nutriments?: Record<string, unknown>;
 }
@@ -679,11 +706,15 @@ async function hydrateOffProduct(
       ingredients_text: hit.ingredients_text,
       serving_size: hit.serving_size,
       serving_quantity: hit.serving_quantity,
+      serving_quantity_unit: hit.serving_quantity_unit,
+      quantity: hit.quantity,
+      product_quantity: hit.product_quantity,
+      product_quantity_unit: hit.product_quantity_unit,
       nutriments: hit.nutriments,
     });
     if (direct) return direct;
   }
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
   const detail = await requestJson<{ product?: OffProduct }>(
     `${OFF_PRODUCT_URL}/${encodeURIComponent(code)}.json?fields=${fields}`,
     {
@@ -703,6 +734,10 @@ async function hydrateOffProduct(
     ingredients_text: prod.ingredients_text || hit.ingredients_text,
     serving_size: prod.serving_size || hit.serving_size,
     serving_quantity: prod.serving_quantity ?? hit.serving_quantity,
+    serving_quantity_unit: prod.serving_quantity_unit || hit.serving_quantity_unit,
+    quantity: prod.quantity || hit.quantity,
+    product_quantity: prod.product_quantity ?? hit.product_quantity,
+    product_quantity_unit: prod.product_quantity_unit || hit.product_quantity_unit,
   });
 }
 
@@ -711,7 +746,7 @@ async function querySearchALicious(query: string, maxHits: number, signal?: Abor
   const salParams = new URLSearchParams({
     q: query,
     page_size: "8",
-    fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
+    fields: "code,product_name,brands,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,ingredients_text",
   });
   const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
     `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
@@ -857,7 +892,7 @@ async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<
     action: "process",
     json: "1",
     page_size: "12",
-    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity",
+    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit",
   });
   try {
     const payload = await requestJson<{ products?: OffProduct[] }>(
@@ -1031,7 +1066,7 @@ async function firstTermHit<T>(terms: string[], attempt: (term: string) => Promi
 }
 
 async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSignal): Promise<Food[]> {
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
   const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
   const nativeHttp = getNativeCapacitorHttp();
   let status = 0;

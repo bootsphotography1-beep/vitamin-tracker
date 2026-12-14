@@ -22,7 +22,13 @@ import { stampCreatedRows } from "../lib/sync/adapter";
 import { isUuid } from "../lib/sync/types";
 import { mealIdeasEnabled } from "../lib/mikeFeatures";
 import type { FoodSearchTab } from "../lib/search";
-import { attachForegroundFlush, dropDeletedCustomFood, enqueueCustomFoodVerification } from "../lib/foodVerification/outbox";
+import {
+  attachForegroundFlush,
+  dropDeletedCustomFood,
+  enqueueCustomFoodVerification,
+  reconcileVerificationStatuses,
+  verificationFingerprint,
+} from "../lib/foodVerification/outbox";
 
 export type View =
   | "diary"
@@ -46,6 +52,8 @@ export interface PortionTarget {
   /** Existing entry id when editing. */
   entryId?: string;
   presetGrams?: number;
+  /** True when opened from the food search sheet so edge-swipe back restores search results. */
+  fromSearch?: boolean;
   /** Cold-resume: restore the exact editor state of an unfinished log. */
 }
 
@@ -147,6 +155,7 @@ export interface AppState {
   search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
+  customFromSearch?: boolean;
   customDraft: {
     name: string;
     brand?: string;
@@ -272,13 +281,14 @@ function localToday(): string {
 }
 
 export type Action =
-  | { type: "navigate"; view: View; signinMode?: "signup" | "signin" }
+  | { type: "navigate"; view: View; signinMode?: "signup" | "signin"; immediate?: boolean }
   /** Put the reducer on the page a URL names (W-01). Used for the first load
    *  and for Back/Forward; it persists nothing. */
   | { type: "applyWebRoute"; route: WebRoute }
   | { type: "setDate"; date: string }
   | { type: "openPortion"; target: PortionTarget }
   | { type: "closePortion" }
+  | { type: "backToSearch" }
   | { type: "openSearch"; meal?: MealId; autoScan?: boolean }
   | { type: "openDockSearch" }
   | { type: "consumeSearchAutoScan" }
@@ -761,15 +771,24 @@ function reduceCore(state: AppState, action: Action): AppState {
       });
     }
     case "openPortion": {
+      const fromSearch = !action.target.entryId && (action.target.fromSearch ?? state.search.open);
       return {
         ...state,
-        portion: action.target,
+        portion: fromSearch ? { ...action.target, fromSearch: true } : action.target,
         search: { ...state.search, open: false },
         mikeChatOpen: false,
       };
     }
     case "closePortion":
       return { ...state, portion: null };
+    case "backToSearch":
+      return {
+        ...state,
+        portion: null,
+        customOpen: false,
+        customFromSearch: false,
+        search: { ...state.search, open: true, autoScan: undefined },
+      };
     case "openDockSearch": {
       const { meal } = logMealAtOpen(state.quickLog);
       const closed = state.quickLog.open ? reduceCore(state, { type: "closeQuickLog" }) : state;
@@ -802,11 +821,12 @@ function reduceCore(state: AppState, action: Action): AppState {
         search: { ...state.search, open: false },
         portion: null,
         customOpen: true,
+        customFromSearch: state.search.open,
         mikeChatOpen: false,
         customDraft: action.draft ?? state.customDraft ?? { name: "", servingGrams: "", values: {} },
       };
     case "closeCustom":
-      return { ...state, customOpen: false };
+      return { ...state, customOpen: false, customFromSearch: false };
     case "saveEntry": {
       const existing = state.diary.filter((e) => e.id !== action.entry.id);
       const diary = sortedDiary([...existing, action.entry]);
@@ -1391,22 +1411,34 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => attachForegroundFlush(), []);
   const prevCustomFoodsRef = useRef<CustomFood[]>(state.customFoods);
+  const prevCustomFingerprintsRef = useRef<Map<string, string>>(
+    new Map(state.customFoods.map((food) => [food.id, verificationFingerprint(food)])),
+  );
+  useEffect(() => {
+    reconcileVerificationStatuses(state.customFoods);
+  }, []);
   useEffect(() => {
     const prev = prevCustomFoodsRef.current;
+    const prevFingerprints = prevCustomFingerprintsRef.current;
     prevCustomFoodsRef.current = state.customFoods;
     if (prev === state.customFoods) return;
-    const prevById = new Map(prev.map((food) => [food.id, food]));
-    const nextIds = new Set(state.customFoods.map((food) => food.id));
+    const nextFingerprints = new Map<string, string>();
+    const nextIds = new Set<string>();
     for (const food of state.customFoods) {
-      if (prevById.get(food.id) !== food) {
+      const fp = verificationFingerprint(food);
+      nextFingerprints.set(food.id, fp);
+      nextIds.add(food.id);
+      if (prevFingerprints.get(food.id) !== fp) {
         enqueueCustomFoodVerification(food);
       }
     }
+    prevCustomFingerprintsRef.current = nextFingerprints;
     for (const food of prev) {
       if (!nextIds.has(food.id)) {
         dropDeletedCustomFood(food.id);
       }
     }
+    reconcileVerificationStatuses(state.customFoods);
   }, [state.customFoods]);
   useWebRouteSync({
     slice: {
@@ -1463,7 +1495,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [state.diary, state.demo, state.customFoods]);
 
   const dispatch = useCallback((action: Action) => {
-    if (action.type === "navigate" || action.type === "openQuickLog" ||
+    if ((action.type === "navigate" && !action.immediate) || action.type === "openQuickLog" ||
         action.type === "openCustom" || action.type === "openMealIdea") {
       // Keep the previous screen and its controls visible while a route loads.
       startTransition(() => reduce(action));

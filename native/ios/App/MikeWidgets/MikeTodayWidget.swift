@@ -22,6 +22,14 @@ struct TodayWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .both)
     var show: TodayWidgetContent
 
+    init() {
+        self.show = .both
+    }
+
+    init(show: TodayWidgetContent) {
+        self.show = show
+    }
+
     static var parameterSummary: some ParameterSummary {
         Summary("Show \(\.$show)")
     }
@@ -51,7 +59,9 @@ struct TodayWidgetProvider: AppIntentTimelineProvider {
         let snapshot = TodayWidgetSnapshot.load(at: now)
         let current = TodayWidgetEntry(date: now, content: configuration.show, snapshot: snapshot)
         guard let nextDay = snapshot?.nextDay(after: now) else {
-            return Timeline(entries: [current], policy: .never)
+            // Retry periodically instead of `.never` so a widget added before the
+            // first snapshot (or after midnight rollover) refreshes automatically.
+            return Timeline(entries: [current], policy: .after(now.addingTimeInterval(15 * 60)))
         }
         let expired = TodayWidgetEntry(date: nextDay, content: configuration.show, snapshot: nil)
         return Timeline(entries: [current, expired], policy: .after(nextDay))
@@ -115,11 +125,12 @@ struct TodayWidgetView: View {
     var body: some View {
         GeometryReader { geometry in
             let width: CGFloat = medium ? 338 : 158
-            let scale = min(geometry.size.width / width, geometry.size.height / referenceHeight)
+            let rawScale = min(geometry.size.width / width, geometry.size.height / referenceHeight)
+            let scale = rawScale.isFinite && rawScale > 0.01 ? rawScale : 1
             layout
                 .frame(width: width, height: referenceHeight)
                 .scaleEffect(scale)
-                .frame(width: geometry.size.width, height: geometry.size.height)
+                .frame(width: max(0, geometry.size.width), height: max(0, geometry.size.height))
         }
         .containerBackground(for: .widget) {
             ContainerRelativeShape()
@@ -149,12 +160,13 @@ struct TodayWidgetView: View {
     }
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let syncedToday = entry.snapshot != nil
+        return VStack(alignment: .leading, spacing: 12) {
             header(entry.content == .micro ? "Micro score" : entry.content == .macro ? "Macros" : "Today")
             if entry.content != .macro {
                 ring(nil, size: 54, weight: 6, type: 19)
             }
-            line("Open Mike to update", size: 12, color: muted)
+            line(syncedToday ? "No food logged yet" : "Open Mike to update", size: 12, color: muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(16)
@@ -273,11 +285,12 @@ struct TodayWidgetView: View {
     }
 
     private func ring(_ score: TodayWidgetSnapshot.Score?, size: CGFloat, weight: CGFloat, type: CGFloat) -> some View {
-        ZStack {
+        let progress = min(1, max(0, Double(score?.score ?? 0) / 100))
+        return ZStack {
             Circle().strokeBorder(track, lineWidth: weight)
             Circle()
                 .inset(by: weight / 2)
-                .trim(from: 0, to: Double(score?.score ?? 0) / 100)
+                .trim(from: 0, to: progress)
                 .stroke(microColor, lineWidth: weight)
                 .rotationEffect(.degrees(-90))
                 .widgetAccentable()
@@ -354,12 +367,14 @@ struct TodayWidgetView: View {
     }
 
     private func bar(_ fill: Double, isMicro: Bool, height: CGFloat) -> some View {
-        GeometryReader { geometry in
+        let clampedFill = fill.isFinite ? min(1, max(0, fill)) : 0
+        return GeometryReader { geometry in
+            let barWidth = geometry.size.width.isFinite && geometry.size.width > 0 ? geometry.size.width * clampedFill : 0
             Capsule().fill(track)
                 .overlay(alignment: .leading) {
                     Capsule()
                         .fill(isMicro ? microColor : ink)
-                        .frame(width: geometry.size.width * fill)
+                        .frame(width: barWidth)
                         .widgetAccentable(isMicro)
                 }
         }

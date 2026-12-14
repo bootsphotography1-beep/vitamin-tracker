@@ -12,15 +12,25 @@ export interface SwipeRelease {
   incoming: Keyframe;
   outgoing: Keyframe;
   exit: Keyframe;
+  /** Velocity- and remaining-distance-adjusted settle duration in ms. */
+  durationMs?: number;
 }
 
 export function cloneForMotion(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
   for (const node of clone.querySelectorAll("iframe, video, audio, object, embed, .mike-blend-outgoing")) node.remove();
-  for (const node of [clone, ...clone.querySelectorAll("*")]) {
+  const strip = (node: Element) => {
     for (const { name } of Array.from(node.attributes)) {
-      if (/^(id|data-testid|role|autofocus|aria-.*)$/.test(name)) node.removeAttribute(name);
+      if (name === "id" || name === "data-testid" || name === "role" || name === "autofocus" || name.startsWith("aria-")) {
+        node.removeAttribute(name);
+      }
     }
+  };
+  strip(clone);
+  // Skip SVG primitives (paths/circles/rects/g) which have no interactive/accessible identity attributes.
+  for (const node of clone.querySelectorAll("*")) {
+    if (node instanceof SVGElement && node.tagName !== "svg") continue;
+    strip(node);
   }
   return clone;
 }
@@ -231,8 +241,10 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;
     this.interruptedFrame = undefined;
-    this.incoming = pane.animate([enter, restingFrame], { duration: 460, easing: routeEase });
-    this.outgoing = overlay.animate([start, exit], { duration: 440, easing: routeEase });
+    const inDuration = release?.durationMs ?? 460;
+    const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 440;
+    this.incoming = pane.animate([enter, restingFrame], { duration: inDuration, easing: routeEase });
+    this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing: routeEase });
     const remove = () => {
       overlay.remove();
       if (this.overlay === overlay) this.overlay = null;

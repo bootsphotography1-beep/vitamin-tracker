@@ -57,7 +57,7 @@ private struct MealCheckInProvider: TimelineProvider {
             let expired = MealCheckInEntry(date: expiry, snapshot: nil)
             completion(Timeline(entries: [current, expired], policy: .after(expiry)))
         } else {
-            completion(Timeline(entries: [current], policy: .never))
+            completion(Timeline(entries: [current], policy: .after(now.addingTimeInterval(15 * 60))))
         }
     }
 }
@@ -227,7 +227,7 @@ private struct MikeMealCheckInView: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
-            if let target = progress?.energyTarget, target > 0, let logged = progress?.energyLogged {
+            if let target = progress?.energyTarget, target.isFinite, target > 0, let logged = progress?.energyLogged, logged.isFinite {
                 ProgressView(value: min(max(0, logged), target), total: target)
                     .accessibilityLabel("Energy logged")
                     .accessibilityValue(energySummary)

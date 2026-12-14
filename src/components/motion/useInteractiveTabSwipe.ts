@@ -111,7 +111,7 @@ export function useInteractiveTabSwipe({
     const touch = event.touches[0];
     if (touch.clientY > window.innerHeight - 88) return;
     const edge = edgeBackEnabled && touch.clientX < 32;
-    if (!edge && (!enabled || touch.clientX < 20 || touch.clientX > window.innerWidth - 20)) return;
+    if (!edge && (!enabled || touch.clientX < 6 || touch.clientX > window.innerWidth - 6)) return;
 
     gesture.current = {
       id: touch.identifier,
@@ -209,22 +209,28 @@ export function useInteractiveTabSwipe({
       settleDock();
       if (keepCurrent) {
         // Leave the released page exactly where the finger left it: the route
-        // blend snapshots that frame in the same commit and animates on from it.
-        // Clearing it first painted the old page back at rest for a frame or two.
+        // blend snapshots that frame in the same synchronous commit and animates on from it.
+        // Only clean up in a fallback timer if the commit somehow didn't change routes.
         const current = currentRef.current;
         paintFrame(stageRef.current);
         paintFrame(neighborRef.current);
         paintFrame(dockWrapRef.current);
-        requestAnimationFrame(() => { if (current?.style.transform) paintFrame(current); });
+        window.setTimeout(() => { if (current?.style.transform) paintFrame(current); }, 120);
       } else {
         clearFrames();
       }
       onNeighborPeek(null);
     };
 
+    const swipeDurationMs = (movedPx: number, widthPx: number, velocityPxPerMs: number): number => {
+      const remaining = Math.max(0, 1 - Math.min(1, Math.abs(movedPx) / Math.max(1, widthPx)));
+      const speedFactor = Math.max(0.55, 1 - Math.min(0.45, Math.abs(velocityPxPerMs) * 0.35));
+      return Math.round(Math.max(150, Math.min(280, (160 + remaining * 130) * speedFactor)));
+    };
+
     if (active.mode === "edge-back" && !cancelled && (dx >= active.width * 0.28 || (active.vx > 0.45 && dx >= 36))) {
       commit();
-      onCommitEdgeBack(release);
+      onCommitEdgeBack(release ? { ...release, durationMs: swipeDurationMs(dx, active.width, active.vx) } : undefined);
       return;
     }
 
@@ -233,7 +239,10 @@ export function useInteractiveTabSwipe({
       (Math.abs(dx) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(dx) >= 24)) &&
       Math.abs(dx) > Math.abs(dy) * 1.1) {
       commit(true);
-      onCommitSwipe(direction, active.peekDir === direction ? release : undefined);
+      const nextRelease = active.peekDir === direction && release
+        ? { ...release, durationMs: swipeDurationMs(dx, active.width, active.vx) }
+        : undefined;
+      onCommitSwipe(direction, nextRelease);
       return;
     }
 
@@ -245,7 +254,7 @@ export function useInteractiveTabSwipe({
       return;
     }
 
-    const options = { duration: 360, easing: routeEase };
+    const options = { duration: 240, easing: routeEase };
     const animation = current.animate([release.outgoing, restingFrame], options);
     settling.current = [animation];
     const neighbor = neighborRef.current;

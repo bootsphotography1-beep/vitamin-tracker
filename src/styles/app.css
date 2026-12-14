@@ -16,12 +16,12 @@
   --mike-accent-text: #0A6C74;
   --mike-accent: #0A6C74;
   --mike-rule: #E2E5E8;
-  --mike-protein: #4169D8;
-  --mike-carbs: #B8780E;
-  --mike-fat: #CF5F5F;
-  --mike-protein-soft: #E7ECFA;
-  --mike-carbs-soft: #FBF1DF;
-  --mike-fat-soft: #FBE9E9;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.14);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.14);
+  --mike-fat-soft: rgba(240, 96, 77, 0.14);
   --mike-space-6: 6px;
   --mike-space-8: 8px;
   --mike-space-12: 12px;
@@ -58,12 +58,12 @@
     --mike-accent-text: #5CC6CC;
     --mike-accent: #5CC6CC;
     --mike-rule: #2A2F34;
-    --mike-protein: #7FA6F0;
-    --mike-carbs: #E9A75A;
-    --mike-fat: #F28A9C;
-    --mike-protein-soft: #1B2740;
-    --mike-carbs-soft: #3B2D18;
-    --mike-fat-soft: #3A2226;
+    --mike-protein: #5DBB3F;
+    --mike-carbs: #4C7DF0;
+    --mike-fat: #F0604D;
+    --mike-protein-soft: rgba(93, 187, 63, 0.18);
+    --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+    --mike-fat-soft: rgba(240, 96, 77, 0.18);
   }
 }
 
@@ -81,12 +81,12 @@
   --mike-accent-text: #5CC6CC;
   --mike-accent: #5CC6CC;
   --mike-rule: #2A2F34;
-  --mike-protein: #7FA6F0;
-  --mike-carbs: #E9A75A;
-  --mike-fat: #F28A9C;
-  --mike-protein-soft: #1B2740;
-  --mike-carbs-soft: #3B2D18;
-  --mike-fat-soft: #3A2226;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.18);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+  --mike-fat-soft: rgba(240, 96, 77, 0.18);
 }
 
 :root {
@@ -265,18 +265,18 @@ html[data-mike-theme] {
   --mike-fleck-coral: #fd836e;
   --mike-reached: #14805a;
   --mike-micro-bar: #52646c;
-  --mike-macro-protein: #14805a;
-  --mike-macro-carbohydrates: #0e7c86;
-  --mike-macro-totalfat: #c97a16;
+  --mike-macro-protein: #5DBB3F;
+  --mike-macro-carbohydrates: #4C7DF0;
+  --mike-macro-totalfat: #F0604D;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --mike-reached: #38d194;
     --mike-micro-bar: #8b9ea8;
-    --mike-macro-protein: #38d194;
-    --mike-macro-carbohydrates: #3cc8d6;
-    --mike-macro-totalfat: #f5ae45;
+    --mike-macro-protein: #5DBB3F;
+    --mike-macro-carbohydrates: #4C7DF0;
+    --mike-macro-totalfat: #F0604D;
   }
 }
 
@@ -4159,9 +4159,9 @@ html[data-mike-large-text] .estimator-result {
   border-radius: 50%;
   flex: none;
 }
-.calai-dot.is-protein { background: var(--mike-success); }
-.calai-dot.is-carbs { background: var(--mike-teal); }
-.calai-dot.is-fat { background: var(--mike-amber); }
+.calai-dot.is-protein { background: var(--mike-protein); }
+.calai-dot.is-carbs { background: var(--mike-carbs); }
+.calai-dot.is-fat { background: var(--mike-fat); }
 .calai-macro-value {
   font-size: 16px;
   font-weight: 700;
@@ -4349,9 +4349,9 @@ html[data-mike-large-text] .estimator-result {
   background: rgba(255, 255, 255, 0.3);
 }
 .mike-target-bar-fill.is-energy { background: var(--mike-coral); }
-.mike-target-bar-fill.is-protein { background: var(--mike-success); }
-.mike-target-bar-fill.is-carbohydrates { background: var(--mike-teal); }
-.mike-target-bar-fill.is-total-fat { background: var(--mike-amber); }
+.mike-target-bar-fill.is-protein { background: var(--mike-protein); }
+.mike-target-bar-fill.is-carbohydrates { background: var(--mike-carbs); }
+.mike-target-bar-fill.is-total-fat { background: var(--mike-fat); }
 
 /* ---------- Collapsible Diary Meal Sections with Smooth Grid Accordion ---------- */
 .mike-chevron {
@@ -4430,9 +4430,9 @@ html[data-mike-large-text] .estimator-result {
 .portion-ring-track {
   stroke: var(--mike-unavailable);
 }
-.portion-ring-seg.is-protein { stroke: var(--mike-success); }
-.portion-ring-seg.is-carbohydrates { stroke: var(--mike-teal); }
-.portion-ring-seg.is-total-fat { stroke: var(--mike-amber); }
+.portion-ring-seg.is-protein { stroke: var(--mike-protein); }
+.portion-ring-seg.is-carbohydrates { stroke: var(--mike-carbs); }
+.portion-ring-seg.is-total-fat { stroke: var(--mike-fat); }
 .portion-ring-center {
   position: absolute;
   inset: 0;

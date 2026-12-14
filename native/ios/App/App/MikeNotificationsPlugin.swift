@@ -41,6 +41,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Serialize completed operations, including time spent awaiting the OS.
     private let mutationQueue = DispatchQueue(label: "com.bootsphotography.Mike.notifications")
+    private let widgetQueue = DispatchQueue(label: "com.bootsphotography.Mike.widgets")
+    private var didReloadTodayWidgetThisSession = false
     private var lastMutation: Task<Void, Never>?
 
     private func enqueue(_ operation: @escaping () async -> Void) {
@@ -300,42 +302,49 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc public func syncWidgetSnapshot(_ call: CAPPluginCall) {
-        enqueue {
-            guard let snapshot = call.getObject("snapshot"),
-                  let privacyMode = snapshot["privacyMode"] as? String,
-                  privacyMode == "private" || privacyMode == "progress",
-                  JSONSerialization.isValidJSONObject(snapshot),
-                  let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]),
-                  let json = String(data: data, encoding: .utf8) else {
-                call.resolve()
-                return
-            }
+        guard let snapshot = call.getObject("snapshot"),
+              let privacyMode = snapshot["privacyMode"] as? String,
+              privacyMode == "private" || privacyMode == "progress",
+              JSONSerialization.isValidJSONObject(snapshot),
+              let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            call.resolve()
+            return
+        }
 
+        widgetQueue.async {
             let shared = UserDefaults(suiteName: Self.widgetSuiteName)
             let standard = UserDefaults.standard
             let key = Self.widgetSnapshotKey
-            guard shared?.string(forKey: key) != json || standard.string(forKey: key) != json else {
-                call.resolve()
-                return
+            let changed = shared?.string(forKey: key) != json || standard.string(forKey: key) != json
+            if changed {
+                shared?.set(json, forKey: key)
+                standard.set(json, forKey: key)
+                WidgetCenter.shared.reloadTimelines(ofKind: "MikeMealCheckIn")
+                WidgetCenter.shared.reloadAllTimelines()
             }
-            shared?.set(json, forKey: key)
-            standard.set(json, forKey: key)
-            WidgetCenter.shared.reloadAllTimelines()
-            if privacyMode == "private" {
-                await Self.clearVisibleProgress()
+            if changed && privacyMode == "private" {
+                self.enqueue {
+                    await Self.clearVisibleProgress()
+                }
             }
             call.resolve()
         }
     }
 
     @objc public func syncTodayWidgetSnapshot(_ call: CAPPluginCall) {
-        enqueue {
-            guard #available(iOS 17.0, *),
-                  let input = call.getObject("snapshot"),
-                  let json = try? JSONSerialization.data(withJSONObject: input),
-                  let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: json),
-                  (0...5).contains(snapshot.cutoffHour),
-                  let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup) else {
+        guard #available(iOS 17.0, *),
+              let input = call.getObject("snapshot"),
+              JSONSerialization.isValidJSONObject(input),
+              let json = try? JSONSerialization.data(withJSONObject: input),
+              let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: json),
+              (0...5).contains(snapshot.cutoffHour) else {
+            call.resolve()
+            return
+        }
+
+        widgetQueue.async {
+            guard let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup) else {
                 call.resolve()
                 return
             }
@@ -343,9 +352,16 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             // Only the decoded snapshot fields cross into the App Group.
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
-            if let data = try? encoder.encode(snapshot), data != shared.data(forKey: TodayWidgetSnapshot.defaultsKey) {
-                shared.set(data, forKey: TodayWidgetSnapshot.defaultsKey)
-                WidgetCenter.shared.reloadAllTimelines()
+            if let data = try? encoder.encode(snapshot) {
+                let changed = data != shared.data(forKey: TodayWidgetSnapshot.defaultsKey)
+                if changed {
+                    shared.set(data, forKey: TodayWidgetSnapshot.defaultsKey)
+                }
+                if changed || !self.didReloadTodayWidgetThisSession {
+                    self.didReloadTodayWidgetThisSession = true
+                    WidgetCenter.shared.reloadTimelines(ofKind: "MikeToday")
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
             }
             call.resolve()
         }

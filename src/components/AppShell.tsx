@@ -264,9 +264,23 @@ export function BottomNav({ onNavigate, onAdd }: {
     activeId: null, boneMono: false, cells: [], direction: "right",
   });
   const drag = useRef<{
-    pointerId: number; startX: number; navLeft: number; grab: number; center: number; moved: boolean;
+    pointerId: number;
+    startX: number;
+    navLeft: number;
+    grab: number;
+    center: number;
+    moved: boolean;
+    boneMono: boolean;
+    pillWidth: number;
+    restX: number;
+    minX: number;
+    maxX: number;
+    cells: DockCell<NavItemId>[];
   } | null>(null);
   const settlingTo = useRef<NavItemId | null>(null);
+  const settleTimer = useRef<number | null>(null);
+  const dragRaf = useRef<number | null>(null);
+  const pendingDragCenter = useRef<number | null>(null);
   /** When the click that follows a drag may no longer open anything. */
   const suppressClick = useRef(0);
   const selected = useRef<NavItemId | null>(activeNavId(state.view));
@@ -328,6 +342,11 @@ export function BottomNav({ onNavigate, onAdd }: {
     };
   }, [measure]);
 
+  useEffect(() => () => {
+    if (settleTimer.current != null) window.clearTimeout(settleTimer.current);
+    if (dragRaf.current != null) cancelAnimationFrame(dragRaf.current);
+  }, []);
+
   useLayoutEffect(() => {
     if (drag.current) return;
     if (!settlingTo.current || settlingTo.current === activeId) {
@@ -354,18 +373,21 @@ export function BottomNav({ onNavigate, onAdd }: {
   const lastCell = cells[cells.length - 1] ?? null;
   const minX = firstCell ? boneMono ? firstCell.left : restingPillX(firstCell, pillWidth) : 0;
   const maxX = lastCell ? boneMono ? lastCell.left + lastCell.width - pillWidth : restingPillX(lastCell, pillWidth) : 0;
-  const paintDrag = useCallback((center: number) => {
-    const x = clampPillX(center - pillWidth / 2, minX, maxX);
-    pillRef.current?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
-  }, [boneMono, maxX, minX, pillWidth, restX]);
 
-  useLayoutEffect(() => {
-    const gesture = drag.current;
-    if (gesture?.moved) {
-      pillRef.current?.classList.add("ms-dock-pill--dragging");
-      paintDrag(gesture.center);
-    }
-  }, [paintDrag]);
+  const paintDragAt = useCallback((center: number, geom: { boneMono: boolean; pillWidth: number; restX: number; minX: number; maxX: number }) => {
+    const x = clampPillX(center - geom.pillWidth / 2, geom.minX, geom.maxX);
+    const tx = geom.boneMono ? x - geom.restX : x;
+    pillRef.current?.style.setProperty("transform", `translate3d(${tx.toFixed(2)}px, 0, 0)`);
+  }, []);
+
+  const setScrubTargetVisual = useCallback((targetId: NavItemId | null) => {
+    NAV_ITEMS.forEach((item, index) => {
+      const el = itemRefs.current[index];
+      if (!el) return;
+      if (targetId && item.id === targetId) el.dataset.scrubTarget = "true";
+      else delete el.dataset.scrubTarget;
+    });
+  }, []);
 
   const selectTab = useCallback(
     (id: NavItemId, animate: boolean) => {
@@ -376,7 +398,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       // for a tap.
       rememberTabScroll(state.view);
       if (onNavigate) onNavigate(item.view, animate);
-      else dispatch({ type: "navigate", view: item.view });
+      else dispatch({ type: "navigate", view: item.view, immediate: true });
     },
     [state.view, dispatch, onNavigate],
   );
@@ -385,21 +407,34 @@ export function BottomNav({ onNavigate, onAdd }: {
     const nav = navRef.current;
     if (!nav || drag.current || document.documentElement.hasAttribute("data-mike-voice-over")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (settleTimer.current != null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
+    }
     const rect = nav.getBoundingClientRect();
     const navLeft = rect.left + nav.clientLeft;
     const x = event.clientX - navLeft;
     // Preserve the grab point when starting on the pill. A touch that starts
     // on another tab picks up the centre when it becomes a scrub.
     const paintedPill = pillRef.current?.getBoundingClientRect();
-    const centre = paintedPill ? paintedPill.left - navLeft + paintedPill.width / 2 : restX + pillWidth / 2;
+    const centre = paintedPill && paintedPill.width > 0 ? paintedPill.left - navLeft + paintedPill.width / 2 : restX + pillWidth / 2;
     const grab = x - centre;
+    const hitWidth = paintedPill && paintedPill.width > 0 ? paintedPill.width : pillWidth;
+    selected.current = activeId;
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       navLeft,
-      grab: Math.abs(grab) <= (paintedPill?.width ?? pillWidth) / 2 ? grab : 0,
+      grab: Math.abs(grab) <= hitWidth / 2 ? grab : 0,
       center: centre,
       moved: false,
+      boneMono,
+      pillWidth,
+      restX,
+      minX,
+      maxX,
+      cells,
     };
   };
 
@@ -411,6 +446,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       // Below the slop this is still a tap, not a drag.
       if (isTap(Math.abs(event.clientX - d.startX), DOCK_TAP_SLOP_PX)) return;
       d.moved = true;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
       pillRef.current?.classList.add("ms-dock-pill--dragging");
       // The dock owns the gesture from here: the pointer is captured, so the
       // release is handled cleanly even if the finger leaves the dock.
@@ -422,32 +458,56 @@ export function BottomNav({ onNavigate, onAdd }: {
     }
     const x = event.clientX - d.navLeft;
     d.center = x - d.grab;
-    paintDrag(d.center);
-    // The closest tab updates as the drag crosses it.
-    const destination = scrubDestination(cells, x);
+    // Paint directly at display refresh rate without triggering React re-renders or tab remounts mid-scrub.
+    pendingDragCenter.current = d.center;
+    if (dragRaf.current == null && typeof requestAnimationFrame === "function") {
+      dragRaf.current = requestAnimationFrame(() => {
+        dragRaf.current = null;
+        const activeDrag = drag.current;
+        const nextCenter = pendingDragCenter.current;
+        if (activeDrag?.moved && nextCenter != null) {
+          paintDragAt(nextCenter, activeDrag);
+        }
+      });
+    } else if (typeof requestAnimationFrame !== "function") {
+      paintDragAt(d.center, d);
+    }
+    // Highlight the closest destination tab smoothly without shifting dock widths or remounting screens mid-drag.
+    const destination = scrubDestination(d.cells, x);
     if (destination && destination !== selected.current) {
       selected.current = destination;
-      selectTab(destination, false);
+      setScrubTargetVisual(destination);
     }
   };
 
-  const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
+  const endDrag = (event: ReactPointerEvent<HTMLElement>, cancelled = false) => {
     const d = drag.current;
     if (!d || d.pointerId !== event.pointerId) return;
     drag.current = null;
+    if (dragRaf.current != null) {
+      cancelAnimationFrame(dragRaf.current);
+      dragRaf.current = null;
+    }
+    pendingDragCenter.current = null;
+    setScrubTargetVisual(null);
     if (!d.moved) return;
     // The click that follows a drag is never a second activation. The
     // window is short, and a KEYBOARD activation (detail 0) is never that
     // click — so a following Enter is never swallowed.
     suppressClick.current = Date.now() + 400;
     const pill = pillRef.current;
-    const target = cells.find((cell) => cell.id === selected.current);
+    const destination = cancelled ? activeId : selected.current;
     pill?.classList.remove("ms-dock-pill--dragging");
-    if (target && selected.current !== activeId) {
-      settlingTo.current = selected.current;
-      const targetWidth = widthForCell(target);
-      const x = restingPillX(target, targetWidth);
-      pill?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
+    pill?.classList.add("ms-dock-pill--settling");
+    if (settleTimer.current != null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
+    }, 240);
+
+    if (destination && destination !== activeId) {
+      settlingTo.current = destination;
+      selectTab(destination, false);
     } else {
       settlingTo.current = null;
       pill?.style.removeProperty("transform");
@@ -499,13 +559,13 @@ export function BottomNav({ onNavigate, onAdd }: {
       aria-label="Main"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerUp={(event) => endDrag(event, false)}
+      onPointerCancel={(event) => endDrag(event, true)}
       onLostPointerCapture={(event) => {
-        if (event.target === event.currentTarget) endDrag(event);
+        if (event.target === event.currentTarget) endDrag(event, false);
       }}
       onPointerLeave={(event) => {
-        if (!drag.current?.moved) endDrag(event);
+        if (event.pointerType === "mouse" && !drag.current?.moved) endDrag(event, true);
       }}
       onClick={onNavClick}
     >

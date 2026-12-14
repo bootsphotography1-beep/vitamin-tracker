@@ -826,7 +826,7 @@ const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
 const COLUMN_KEYS: ReadonlySet<string> = new Set(CUSTOM_KEYS);
 /** `extra` entries that are NOT per-serving amounts. Every other `extra` key is an amount outside the 10 columns, kept
  *  locally for as long as the server has no `per_serving` column (see SyncCustomFood.fullPerServing). */
-const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro"]);
+const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro", "shareOptOut"]);
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -852,6 +852,7 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
   if (food.gtinUpc) extra.gtinUpc = food.gtinUpc;
   if (food.sourceLabelPhotoScanned) extra.sourceLabelPhotoScanned = true;
   if (food.quickMacro) extra.quickMacro = true;
+  if (food.shareOptOut) extra.shareOptOut = true;
   for (const [key, value] of Object.entries(amounts)) {
     if (finite(value)) fullPerServing[key] = value;
     if (!COLUMN_KEYS.has(key) && value !== undefined && (value === null || finite(value))) extra[key] = value;
@@ -897,6 +898,7 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),
+    ...(extra.shareOptOut === true ? { shareOptOut: true } : {}),
     perServing: perServing as CustomFood["perServing"],
     createdAt: Number.isFinite(created) ? created : 0,
   };

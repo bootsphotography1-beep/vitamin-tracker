@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CustomFood } from "../storage";
 import { FOOD_VERIFY_CHANGED_EVENT, FOOD_VERIFY_STORAGE_KEY, readFoodVerifyEnabled } from "./config";
-import { getVerificationStatus, type VerificationStatusRecord } from "./outbox";
+import { getVerificationStatus, MAX_PENDING_AGE_MS, type VerificationStatusRecord } from "./outbox";
 
 /** The three states a person can see. Everything else shows no chip. */
 export type VerificationChipState = "checking" | "verified" | "only_for_you";
@@ -16,13 +16,18 @@ export type VerificationChipState = "checking" | "verified" | "only_for_you";
  * Quick-macro entries never get a chip.
  */
 export function chipStateFor(
-  food: Pick<CustomFood, "quickMacro">,
-  record: Pick<VerificationStatusRecord, "status"> | null | undefined,
+  food: Pick<CustomFood, "quickMacro"> & { shareOptOut?: boolean; gtinUpc?: string },
+  record: Pick<VerificationStatusRecord, "status"> & { updatedAt?: number } | null | undefined,
+  now: number = Date.now(),
 ): VerificationChipState | null {
   if (food.quickMacro || !record) return null;
+  if (food.shareOptOut === true && !food.gtinUpc) return null;
   switch (record.status) {
     case "pending":
     case "error_retry":
+      if (typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt) && now - record.updatedAt >= MAX_PENDING_AGE_MS) {
+        return "only_for_you";
+      }
       return "checking";
     case "verified":
     case "already_in_catalog":
@@ -103,9 +108,11 @@ function readKey(foodId: string): string {
 
 /** Live chip state for one custom food. Re-reads when the outbox writes (this
  *  tab) or when another tab changes the stored statuses. */
-export function useVerificationChip(food: Pick<CustomFood, "id" | "quickMacro"> | null | undefined): VerificationChipState | null {
+export function useVerificationChip(food: Pick<CustomFood, "id" | "quickMacro" | "shareOptOut" | "gtinUpc"> | null | undefined): VerificationChipState | null {
   const id = food?.id ?? "";
   const quick = Boolean(food?.quickMacro);
+  const shareOptOut = food?.shareOptOut;
+  const gtinUpc = food?.gtinUpc;
   const [, setKey] = useState(() => (id ? readKey(id) : ""));
   useEffect(() => {
     if (!id) return;
@@ -125,5 +132,5 @@ export function useVerificationChip(food: Pick<CustomFood, "id" | "quickMacro"> 
   if (!id || !readFoodVerifyEnabled()) return null;
   // Read on every render so the chip is right on first paint; the effect only
   // triggers the re-render when something changes.
-  return chipStateFor({ quickMacro: quick }, getVerificationStatus(id));
+  return chipStateFor({ quickMacro: quick, shareOptOut, gtinUpc }, getVerificationStatus(id));
 }
