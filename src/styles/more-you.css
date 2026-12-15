@@ -773,9 +773,5 @@ button.mo-row:disabled {
   color: #b5b5b5;
 }
 
-/* You scrolled to the end (Figma 300:6175): 98 pt between the last footnote and the dock, 38 more than the
- * shared page padding gives. */
-.mo-page[data-testid="you-screen"] { padding-bottom: 62px; }
-
 /* Figma: toggles end 16 pt in from the card edge (x 316-362 on a 354 card at x 24). */
 .mo-row .mo-toggle { margin-right: 2px; }
