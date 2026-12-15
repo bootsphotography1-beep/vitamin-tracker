@@ -18,7 +18,7 @@ import {
 } from "../src/lib/analytics";
 
 /* Integrated breakfast onboarding:
- * - Welcome keeps "Get started" and "Already have an account? Sign in" with no "Try it" shortcut.
+ * - Welcome keeps "Log my first meal" and "I already have an account" with no "Try it" shortcut.
  * - FirstMealChooseMeal pre-selects Breakfast (still changeable) and invites logging breakfast as part of setup.
  * - Full walkthrough (Get started -> Name -> NutritionSetup -> ChooseMeal -> AddFood -> Review -> Result -> Sign up)
  *   lands on the sign-up screen with the meal summary and "Keep your <meal>" framing, while Sign in stays available. */
@@ -183,11 +183,11 @@ describe("Welcome screen removes the separate try-it path", () => {
       }),
     );
 
-    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Get started");
-    expect(host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
+    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Log my first meal");
+    expect(host.querySelector("h1")?.textContent).toBe("What\u2019s in your meal?");
     expect(host.querySelector(".lf-subline")).toBeNull();
     expect(host.querySelector('[data-testid="fm-welcome-signin"]')?.textContent?.trim()).toBe(
-      "Already have an account? Sign in",
+      "I already have an account",
     );
     expect(host.querySelector('[data-testid="fm-welcome-try"]')).toBeNull();
     expect(host.textContent).not.toMatch(/try it/i);

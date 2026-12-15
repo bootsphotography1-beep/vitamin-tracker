@@ -2,6 +2,7 @@ import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
 import { getMealConfig, isMealId, mealName, type MealId } from "./diaryMeals";
 import type { DiaryEntry, SavedPortion } from "./storage";
+import { loggedAmountOf } from "./loggedAmount";
 
 /** Quick Log is a *view over real data*. Nothing here fabricates an example,
  *  a favourite or a history row: every shortcut is derived from an actual
@@ -20,6 +21,9 @@ export interface RecentShortcut {
   key: string;
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
   /** The real diary entry this shortcut was derived from (newest match). */
@@ -40,6 +44,9 @@ export interface MealShortcutItem {
   entryId: string;
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
 }
@@ -128,6 +135,7 @@ export function recentShortcuts(
       key,
       foodId: entry.foodId,
       grams: entry.grams,
+      ...loggedAmountOf(entry),
       name: entry.name,
       qualifier: entry.qualifier,
       sourceEntryId: entry.id,
@@ -159,6 +167,7 @@ export function mealShortcuts(
         entryId: entry.id,
         foodId: entry.foodId,
         grams: entry.grams,
+        ...loggedAmountOf(entry),
         name: entry.name,
         qualifier: entry.qualifier,
       });
@@ -175,6 +184,7 @@ export function mealShortcuts(
           entryId: entry.id,
           foodId: entry.foodId,
           grams: entry.grams,
+          ...loggedAmountOf(entry),
           name: entry.name,
           qualifier: entry.qualifier,
         },
@@ -200,6 +210,9 @@ export function savedShortcuts(
 export interface ResolvedItem {
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
   food: Food | undefined;
@@ -237,7 +250,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
       .find((e) => e.foodId === pick.foodId && e.grams === pick.grams);
     if (!entry) return null;
     return [
-      { foodId: entry.foodId, grams: entry.grams, name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
+      { foodId: entry.foodId, grams: entry.grams, ...loggedAmountOf(entry), name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
     ];
   }
 
@@ -245,7 +258,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
     const portion = savedPortions.find((p) => p.id === pick.savedId);
     if (!portion) return null;
     return [
-      { foodId: portion.foodId, grams: portion.grams, name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
+      { foodId: portion.foodId, grams: portion.grams, ...loggedAmountOf(portion), name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
     ];
   }
 
@@ -256,6 +269,8 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
   return group.items.map((item) => ({
     foodId: item.foodId,
     grams: item.grams,
+    amount: item.amount,
+    unit: item.unit,
     name: item.name,
     qualifier: item.qualifier,
     food: getFood(item.foodId),
@@ -365,6 +380,8 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
       date,
       foodId: food.id,
       grams: item.grams,
+      // The unit the source row was logged in travels with it; grams stay the nutrition basis.
+      ...loggedAmountOf({ grams: item.grams, amount: item.amount, unit: item.unit }),
       // A canonical snapshot from the resolved food, never a stale label.
       name: food.name,
       qualifier: food.qualifier,

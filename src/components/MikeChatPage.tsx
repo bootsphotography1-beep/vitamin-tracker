@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { loggedAmountFromQuantity } from "../lib/loggedAmount";
 import { useDisclosureState } from "../lib/disclosureState";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
@@ -741,6 +742,8 @@ export function MikeChatPage() {
             date: logDate,
             foodId: item.food!.id,
             grams: item.grams,
+            // The amount as said ("5.5 oz", "2 large eggs"), grams only as the nutrition basis.
+            ...(loggedAmountFromQuantity(item.quantity, item.unit) ?? {}),
             name: item.food!.name,
             qualifier: item.food!.qualifier,
             meal,
@@ -861,7 +864,7 @@ export function MikeChatPage() {
       perServing: { energy: recipe.calories, protein: recipe.protein, carbohydrates: recipe.carbs, totalFat: recipe.fat, fiber: recipe.fiber },
     };
     const entry: DiaryEntry = {
-      id: newEntryId(1), date: today, meal: resolveLogMeal(getMealConfig(), recipe.meal), foodId, name: recipe.title, addedAt, grams: food.servingGrams,
+      id: newEntryId(1), date: today, meal: resolveLogMeal(getMealConfig(), recipe.meal), foodId, name: recipe.title, addedAt, grams: food.servingGrams, amount: 1, unit: "serving",
     };
     setPendingLog({ id: recipe.id, entries: [entry.id] });
     dispatch({ type: "saveQuickMacroEntry", food, entry });

@@ -17533,3 +17533,29 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
 .mike-today .mike-today-meals { padding-top: 9px; }
 
+
+/* Ingredient unit picker in the custom meal builder: sits where the fixed "g" label was. */
+.mike-ing-unit-select {
+  min-height: 38px;
+  max-width: 120px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mike-surface);
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+}
+
+.mike-voice-amount-input {
+  width: 64px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}

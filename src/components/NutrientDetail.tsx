@@ -1,3 +1,4 @@
+import { formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useDisclosureState } from "../lib/disclosureState";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
@@ -115,7 +116,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
                   >
                     <span className="nutrient-detail-food-name">
                       {entry.name}
-                      <small>{formatAmountWithUnit(entry.grams, "g")}</small>
+                      <small>{formatRowAmount(entry)}</small>
                     </span>
                     <span className="nutrient-detail-food-val">
                       {formatAmountWithUnit(value, unit)}
@@ -124,7 +125,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
                   </button>
                 ) : (
                   <>
-                    <span>{entry.name}<small>{formatAmountWithUnit(entry.grams, "g")}</small></span>
+                    <span>{entry.name}<small>{formatRowAmount(entry)}</small></span>
                     <span>{formatAmountWithUnit(value, unit)}</span>
                   </>
                 )}

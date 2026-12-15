@@ -307,6 +307,11 @@ function introReplacedWelcome(): boolean {
   return document.querySelector(".v7-intro") !== null;
 }
 
+/** True once the first-launch welcome without a nutrient ring is mounted (InspicadoWelcome, `data-layout="inspicado"`). */
+function inspicadoWelcomeUp(): boolean {
+  return document.querySelector('[data-testid="fm-welcome"][data-layout="inspicado"]') !== null;
+}
+
 function welcomeRingTarget(): DOMRect | null {
   const ring = document.querySelector<SVGElement>("svg[data-wnr-ring]");
   const rect = ring?.getBoundingClientRect();
@@ -1160,6 +1165,13 @@ export function ColdStartSplash({
           layers,
         });
         setPhase("morph");
+        return;
+      }
+      // The "What's in your meal?" welcome has no ring to land on: the ring cross-fades into it (a 160 ms fade under Reduce Motion).
+      if (ring && inspicadoWelcomeUp()) {
+        markSplashEvent("welcome-up");
+        setArmed(false);
+        startCrossfade(reduced ? "reduced" : "handoff-fallback", reduced ? COLD_START_REDUCED_FADE_MS : fadeMs);
         return;
       }
       const target = welcomeRingTarget();

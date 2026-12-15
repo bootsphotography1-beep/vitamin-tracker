@@ -258,7 +258,7 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     click(tabs.find((t) => t.textContent === "Meals") ?? null);
     const names = [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
     expect(names).toEqual(["Chicken rice bowl"]);
-    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Meal"]);
+    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
 
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzz");

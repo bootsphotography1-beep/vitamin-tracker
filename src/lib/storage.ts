@@ -2,6 +2,7 @@ import type { ExclusionTag } from "../data/foodTypes";
 import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { isValidKey } from "./dates";
+import { migrateRowUnits } from "./loggedAmount";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -9,7 +10,13 @@ export interface DiaryEntry {
   /** Local date key YYYY-MM-DD the entry belongs to. */
   date: string;
   foodId: string;
+  /** Nutrition basis only (amount × grams per unit, fixed at log time). Never shown as the food's amount. */
   grams: number;
+  /** The amount as typed and its unit ("5.5" + "oz", "0.5" + "cup", "150" + "g"). Shown everywhere the food's
+   *  amount appears; never converted. Optional on the way in: rows written before units were stored are
+   *  migrated to `{ amount: grams, unit: "g" }` when loaded (see `migrateRowUnits`). */
+  amount?: number;
+  unit?: string;
   /** Display snapshot (food may be edited/removed later). */
   name: string;
   qualifier?: string;
@@ -96,6 +103,9 @@ export interface SavedPortion {
   id: string;
   foodId: string;
   grams: number;
+  /** The saved amount in its own unit (see DiaryEntry.amount / unit). */
+  amount?: number;
+  unit?: string;
   /** Display snapshot (the food may be edited/removed later). */
   name: string;
   qualifier?: string;
@@ -105,6 +115,9 @@ export interface SavedPortion {
 export interface CustomRecipeIngredient {
   foodId: string;
   grams: number;
+  /** The ingredient amount in its own unit (see DiaryEntry.amount / unit). */
+  amount?: number;
+  unit?: string;
   name: string;
 }
 
@@ -290,10 +303,12 @@ export function sanitizePersistedState(raw: unknown): PersistedState | null {
 }
 
 function sanitize(s: PersistedState): PersistedState {
+  // Logged units (Dec 2026): every row carries the amount and unit it was logged in. Rows from before have only
+  // grams and are migrated to `{ amount: grams, unit: "g" }`, which is what they always showed. Lossless.
   const diary = (Array.isArray(s.diary) ? s.diary : []).filter(
     (e) => e && typeof e.id === "string" && typeof e.date === "string" &&
       typeof e.foodId === "string" && Number.isFinite(e.grams) && e.grams > 0,
-  );
+  ).map(migrateRowUnits);
   const customFoods = (Array.isArray(s.customFoods) ? s.customFoods : []).filter(
     (c) => c && typeof c.id === "string" && typeof c.name === "string" && Number.isFinite(c.servingGrams) && c.servingGrams > 0,
   );
@@ -308,7 +323,7 @@ function sanitize(s: PersistedState): PersistedState {
       typeof p.name === "string" &&
       Number.isFinite(p.grams) &&
       p.grams > 0,
-  );
+  ).map(migrateRowUnits);
   // M1 onboarding state degrades on its own: a broken part is dropped, a
   // wholly unusable value reads as "never started", and the diary — the
   // user's real data — is never put at risk by it.
@@ -345,7 +360,7 @@ export function sanitizeCustomRecipes(raw: unknown): CustomRecipe[] {
         typeof ing.grams === "number" &&
         Number.isFinite(ing.grams) &&
         ing.grams > 0,
-    );
+    ).map(migrateRowUnits);
     if (ingredients.length === 0) continue;
     out.push({
       id: item.id,

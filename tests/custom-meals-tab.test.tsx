@@ -139,14 +139,14 @@ describe("Meals filter: the search screen", () => {
     expect([...host.querySelectorAll('[role="menuitemradio"]')].map((t) => t.textContent)).toEqual(["All foods", "My foods", "Meals"]);
   });
 
-  it("lists custom meals with the plain Meal label, no chip and no privacy wording", () => {
+  it("lists custom meals with the Custom meal label, no chip and no privacy wording", () => {
     seed([FOOD, MEAL_A, MEAL_B]);
     const host = renderSearch();
     pickTab(host, "Meals");
     expect(rowNames(host)).toEqual(expect.arrayContaining(["Chicken rice bowl", "Turkey wrap"]));
     expect(rowNames(host)).not.toContain("Overnight oats");
     const labels = [...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent);
-    expect(labels).toEqual(["Meal", "Meal"]);
+    expect(labels).toEqual(["Custom meal", "Custom meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
     expect(host.textContent).not.toMatch(/Quick entry|private|public database|verif|shared/i);
     // Per serving, with the macros of the saved meal.

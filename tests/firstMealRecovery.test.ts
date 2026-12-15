@@ -164,17 +164,19 @@ describe("review nutrient totals share the result aggregation", () => {
 });
 
 describe("first-meal copy corrections", () => {
-  it("does not repeat a gram weight already present in a serving label", () => {
+  it("never adds a gram conversion to a serving label", () => {
     expect(portionLabel(1, { kind: "serving", label: "1 bowl (350 g)", grams: 350 })).toBe("1 bowl (350 g)");
-    expect(portionLabel(2, { kind: "serving", label: "Serving", grams: 85 })).toBe("2 × Serving (85 g)");
+    expect(portionLabel(2, { kind: "serving", label: "Serving", grams: 85 })).toBe("2 × Serving");
     expect(portionLabel(85, { kind: "grams" })).toBe("85 g");
   });
 
   it("reads a single portion in words, never '1 × 1 medium (118 g)'", () => {
     expect(portionLabel(1, { kind: "serving", label: "1 medium (118 g)", grams: 118 })).toBe("1 medium (118 g)");
     // A label without its own count still gets a plain "1", not the multiplier.
-    expect(portionLabel(1, { kind: "serving", label: "medium", grams: 118 })).toBe("1 medium (118 g)");
+    expect(portionLabel(1, { kind: "serving", label: "medium", grams: 118 })).toBe("1 medium");
     expect(portionLabel(2, { kind: "serving", label: "1 medium (118 g)", grams: 118 })).toBe("2 × 1 medium (118 g)");
+    // A unit the person chose reads as typed: 5.5 oz stays 5.5 oz.
+    expect(portionLabel(5.5, { kind: "serving", label: "oz", grams: 28.3495 })).toBe("5.5\u00a0oz");
   });
 
   it("shortens only the five review labels", () => {
@@ -198,7 +200,7 @@ describe("first-meal copy corrections", () => {
 
   it("announces the completed scoped removal without claiming an unsaved one", () => {
     expect(undoRemovalAnnouncement([{ name: "Banana", grams: 60 }])).toBe(
-      "Banana · 60 g was removed from today’s log.",
+      "Banana · 60\u00a0g was removed from today’s log.",
     );
     expect(undoRemovalAnnouncement([
       { name: "Banana", grams: 60 },

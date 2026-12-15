@@ -85,7 +85,14 @@ describe("NutritionInServing on the food detail screen", () => {
   }
 
   it.each([false, true])("renders the card for a custom food (desktop=%s)", (desktop) => {
+    window.localStorage.clear();
     const c = render(createElement(AppStateProvider, null, createElement(Harness, { desktop })));
+    if (!desktop) {
+      // On the phone the card sits inside the "Full nutrition" disclosure, closed by default.
+      expect(c.querySelector('[data-testid="nutrition-in-serving"]')).toBeNull();
+      const toggle = c.querySelector<HTMLButtonElement>('[data-testid="portion-full-nutrition-toggle"]')!;
+      act(() => { toggle.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    }
     expect(c.querySelectorAll('[data-testid="nutrition-in-serving"]')).toHaveLength(1);
     const by = (id: string) => text(c.querySelector(`[data-testid="nis-${id}"]`)!);
     expect(by("fiber")).toBe("Fiber 5 g");

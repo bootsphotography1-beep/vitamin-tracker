@@ -34,6 +34,7 @@ import { FoodRow } from "./v7/FoodRow";
 import { FavoriteTile } from "./v7/FavoriteTile";
 import { HeadPills } from "./v7/HeadPills";
 import { WhenControl } from "./v7/WhenControl";
+import { formatRowAmount, loggedAmountOf } from "../lib/loggedAmount";
 
 /** Log food (v7 frame 05). A meal and time row, Barcode · Search · Quick Add, the agent entry, then
  *  favorites, this meal's picks and the latest foods. A + adds a food to the batch; Log Foods saves the
@@ -165,6 +166,9 @@ interface LogItem {
   foodId: string;
   name: string;
   grams: number;
+  /** The logged amount and unit, shown as typed (never converted to grams). */
+  amount?: number;
+  unit?: string;
   food: Food | undefined;
   pick: QuickLogPick;
   addedAt: number;
@@ -200,6 +204,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
       foodId: item.portion.foodId,
       name: item.food?.name ?? item.portion.name,
       grams: item.portion.grams,
+      ...loggedAmountOf(item.portion),
       food: item.food,
       pick: { kind: "saved", savedId: item.portion.id },
       addedAt: item.portion.savedAt,
@@ -212,6 +217,8 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         foodId: item.foodId,
         name: item.food?.name ?? item.name,
         grams: item.grams,
+        amount: item.amount,
+        unit: item.unit,
         food: item.food,
         pick: { kind: "recent", foodId: item.foodId, grams: item.grams },
         addedAt: item.addedAt,
@@ -257,8 +264,8 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         name={item.name}
         id={item.foodId}
         micros={item.food ? microShares(item.food, item.grams) : []}
-        serving={item.food ? servingText(item.food, item.grams) : "no longer available"}
-        amount={item.food ? { grams: item.grams, kcal: scaleFood(item.food, item.grams).energy } : undefined}
+        serving={item.food ? formatRowAmount(item) : "no longer available"}
+        amount={item.food ? { grams: item.grams, label: formatRowAmount(item), kcal: scaleFood(item.food, item.grams).energy } : undefined}
         added={added || includedElsewhere}
         disabled={!item.food}
         onOpen={() => open(item.foodId, item.grams)}
@@ -357,7 +364,7 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
           <div key={`${item.foodId}|${item.grams}|${index}`} className="fm-row">
             <span className="fm-row-text">
               <span className="fm-row-title">{item.food?.name ?? item.name}</span>
-              <span className="fm-row-sub">{formatGrams(item.grams)} g</span>
+              <span className="fm-row-sub">{formatRowAmount(item)}</span>
             </span>
           </div>
         ))}

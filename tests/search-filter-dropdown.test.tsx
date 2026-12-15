@@ -93,13 +93,13 @@ describe("Log food filter dropdown", () => {
     expect([...host.querySelectorAll(".mike-vrow-label")].map((e) => e.textContent)).toEqual(["Custom food"]);
   });
 
-  it("Meals lists meals with the Meal label", () => {
+  it("Meals lists meals with the Custom meal label", () => {
     seed([FOOD, MEAL]);
     const host = render();
     pick(host, "Meals");
     expect(trigger(host).textContent).toBe("Meals");
     expect([...host.querySelectorAll(".food-row.search-result .food-name")].map((e) => e.textContent)).toEqual(["Chicken rice bowl"]);
-    expect([...host.querySelectorAll(".mike-vrow-label")].map((e) => e.textContent)).toEqual(["Meal"]);
+    expect([...host.querySelectorAll(".mike-vrow-label")].map((e) => e.textContent)).toEqual(["Custom meal"]);
   });
 
   it("Meals empty state reads No meals yet with Create a meal", () => {

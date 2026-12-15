@@ -351,12 +351,18 @@ describe("Phase 4 WS 9: Native speech bridge + Talk to Mike VoiceFoodLogCard UI"
     expect(card.querySelector('[data-testid="ql-time"]')?.textContent).toMatch(/\d:\d\d [AP]M$/);
     expect(card.textContent).toContain("Log 2 items to Breakfast");
 
-    // Stepper increments quantity
-    const firstPlus = card.querySelector<HTMLButtonElement>('[data-testid^="voice-step-plus-"]')!;
-    const firstItemId = firstPlus.getAttribute("data-testid")!.replace("voice-step-plus-", "");
-    const beforeVal = card.querySelector(`[data-testid="voice-step-val-${firstItemId}"]`)!.textContent;
-    click(firstPlus);
-    const afterVal = card.querySelector(`[data-testid="voice-step-val-${firstItemId}"]`)!.textContent;
+    // No +/- steppers in logging: the amount is typed.
+    expect(card.querySelector('[data-testid^="voice-step-plus-"]')).toBeNull();
+    expect(card.querySelector('[data-testid^="voice-step-minus-"]')).toBeNull();
+    const firstInput = card.querySelector<HTMLInputElement>('[data-testid^="voice-amount-"]')!;
+    const firstItemId = firstInput.getAttribute("data-testid")!.replace("voice-amount-", "");
+    const beforeVal = firstInput.value;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(firstInput, String(Number(beforeVal) + 3));
+      firstInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const afterVal = card.querySelector<HTMLInputElement>(`[data-testid="voice-amount-${firstItemId}"]`)!.value;
     expect(afterVal).not.toBe(beforeVal);
 
     // Swap opens inline picker

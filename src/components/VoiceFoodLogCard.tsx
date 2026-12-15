@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatLoggedAmount, loggedAmountFromQuantity } from "../lib/loggedAmount";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
@@ -30,12 +31,6 @@ export interface VoiceFoodLogCardProps {
 function formatQty(value: number): string {
   const rounded = Math.round(value * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
-}
-
-function quantityStepForUnit(unit: string): number {
-  const lower = unit.trim().toLowerCase();
-  if (lower === "g" || lower === "gram" || lower === "grams" || lower === "ml") return 10;
-  return 0.5;
 }
 
 export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoodLogCardProps) {
@@ -136,15 +131,13 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     setSwapItemId(null);
   };
 
-  const adjustQuantity = (id: string, deltaMultiplier: -1 | 1) => {
-    haptic("selection");
-    const nextItems = voiceLog.items.map((item) => {
-      if (item.id !== id) return item;
-      const step = quantityStepForUnit(item.unit);
-      const nextQty = Math.max(step, Math.round((item.quantity + deltaMultiplier * step) * 100) / 100);
-      const nextGrams = Math.max(1, Math.round(nextQty * item.unitGrams));
-      return { ...item, quantity: nextQty, grams: nextGrams };
-    });
+  /** A typed amount (no steppers): the unit stays as spoken or chosen, grams follow as the nutrition basis. */
+  const setQuantity = (id: string, raw: string) => {
+    const quantity = Number(raw);
+    if (!Number.isFinite(quantity) || quantity <= 0) return;
+    const nextItems = voiceLog.items.map((item) =>
+      item.id === id ? { ...item, quantity, grams: Math.max(1, Math.round(quantity * item.unitGrams)) } : item,
+    );
     onUpdate({ ...voiceLog, items: nextItems });
   };
 
@@ -165,6 +158,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
       date: targetDate,
       foodId: food!.id,
       grams: item.grams,
+      ...(loggedAmountFromQuantity(item.quantity, item.unit) ?? {}),
       name: food!.name,
       qualifier: food!.qualifier,
       meal: targetMeal,
@@ -264,7 +258,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                   {matched ? (
                     <>
                       <span className="mike-voice-row-meta">
-                        {item.sourceLabel ?? (food.source === "usda" ? "USDA" : "Label")} · {Math.round(item.grams)} g
+                        {item.sourceLabel ?? (food.source === "usda" ? "USDA" : "Label")} · {formatLoggedAmount(loggedAmountFromQuantity(item.quantity, item.unit) ?? { amount: item.grams, unit: "g" })}
                       </span>
                       <CompactMacros per100g={food.per100g} grams={item.grams} />
                     </>
@@ -277,27 +271,21 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
               {matched ? (
                 <div className="mike-voice-row-controls">
                   <div className="mike-voice-stepper" role="group" aria-label={`Portion for ${food.name}`}>
-                    <button
-                      type="button"
-                      className="mike-voice-step-btn"
-                      aria-label={`Decrease ${food.name}`}
-                      data-testid={`voice-step-minus-${item.id}`}
-                      onClick={() => adjustQuantity(item.id, -1)}
-                    >
-                      −
-                    </button>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      className="mike-voice-amount-input"
+                      aria-label={`Amount of ${food.name}`}
+                      data-testid={`voice-amount-${item.id}`}
+                      key={item.id}
+                      defaultValue={formatQty(item.quantity)}
+                      onChange={(event) => setQuantity(item.id, event.target.value)}
+                    />
                     <span className="mike-voice-step-val" data-testid={`voice-step-val-${item.id}`}>
-                      {formatQty(item.quantity)} {item.unit}
+                      {item.unit}
                     </span>
-                    <button
-                      type="button"
-                      className="mike-voice-step-btn"
-                      aria-label={`Increase ${food.name}`}
-                      data-testid={`voice-step-plus-${item.id}`}
-                      onClick={() => adjustQuantity(item.id, 1)}
-                    >
-                      +
-                    </button>
                   </div>
                   <button
                     type="button"

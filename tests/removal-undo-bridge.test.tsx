@@ -12,7 +12,7 @@ import { UndoToastProvider } from "../src/components/motion/UndoToast";
 
 const D = "2026-11-16";
 const row = (id: string, meal: DiaryEntry["meal"] = "snacks", addedAt = 1): DiaryEntry =>
-  ({ id, date: D, foodId: "usda-173944", grams: 118, name: `Food ${id}`, meal, addedAt });
+  ({ id, date: D, foodId: "usda-173944", grams: 118, amount: 118, unit: "g", name: `Food ${id}`, meal, addedAt });
 const ids = (diary: DiaryEntry[]) => diary.map((e) => e.id).sort();
 
 type Dispatch = ReturnType<typeof useAppState>["dispatch"];

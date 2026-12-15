@@ -81,6 +81,8 @@ describe("persistence", () => {
           date: "2026-11-15",
           foodId: "usda-173904",
           grams: 40,
+          amount: 40,
+          unit: "g",
           name: "Rolled oats, dry",
           meal: "breakfast",
           addedAt: 123,

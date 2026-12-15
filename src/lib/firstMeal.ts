@@ -5,6 +5,8 @@ import { hashString } from "./hash";
 import { isValidKey } from "./dates";
 import { round, type MealSlot } from "./nutrition";
 import type { DiaryEntry, PersistedState } from "./storage";
+import { GRAMS_UNIT, loggedAmountOf, type LoggedAmount } from "./loggedAmount";
+import { findUniversalUnit } from "./portionUnits";
 
 /* First-run onboarding · "log a meal you ate today" (Mike M1).
  *
@@ -58,6 +60,21 @@ export function isServingBasis(v: unknown): v is ServingBasis {
 /** Gram weight of a row, whatever basis the user chose. */
 export function rowGrams(amount: number, basis: ServingBasis): number {
   return basis.kind === "grams" ? amount : amount * basis.grams;
+}
+
+/** The amount and unit a draft row is logged in: grams stay "g"; a serving keeps the food's own label, or the
+ *  short label of a universal unit ("oz", "cup") when the serving IS one. Never converted to grams for display. */
+export function loggedAmountForRow(amount: number, basis: ServingBasis): LoggedAmount {
+  if (basis.kind === "grams") return { amount, unit: GRAMS_UNIT };
+  const label = basis.label.trim();
+  const universal = findUniversalUnit(label);
+  return { amount, unit: universal ? universal.shortLabel : label };
+}
+
+/** The draft basis that reads back as a stored amount and unit (for a row whose entry carries its own unit). */
+export function basisForLogged(logged: LoggedAmount, grams: number): ServingBasis {
+  if (logged.unit === GRAMS_UNIT || !(logged.amount > 0) || !(grams > 0)) return { kind: "grams" };
+  return { kind: "serving", label: logged.unit, grams: grams / logged.amount };
 }
 
 /** Display + nutrient snapshot captured when the row is added, so the row
@@ -570,6 +587,8 @@ export function buildFirstMealCommit(current: PersistedState, opts: CommitOption
     date: draft.date,
     foodId: row.foodId,
     grams: row.grams,
+    // What was typed, in the unit it was typed: oz stays oz, a serving keeps its own label.
+    ...loggedAmountForRow(row.amount, row.basis),
     name: row.name,
     qualifier: row.qualifier,
     meal: draft.meal,
@@ -780,7 +799,9 @@ export function computeFirstMealResult(diary: DiaryEntry[], receipt: FirstMealRe
     const entry = entryById.get(row.entryId);
     if (!entry) return [];
     if (entry.grams === row.grams) return [row];
-    return [{ ...row, grams: entry.grams, amount: entry.grams, basis: { kind: "grams" } as const }];
+    // The portion was edited since the meal was saved: keep the unit it is now logged in (oz stays oz).
+    const logged = loggedAmountOf(entry);
+    return [{ ...row, grams: entry.grams, amount: logged.amount, basis: basisForLogged(logged, entry.grams) }];
   });
   const rows: FirstMealResultRow[] = committedRows.map((r) => ({
     entryId: r.entryId,

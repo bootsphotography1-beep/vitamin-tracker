@@ -302,7 +302,7 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const [food] = loadState().state.customFoods;
     click(host.querySelector(`[data-result-row="${food.id}"]`));
     expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-context-pill"]')?.textContent).toContain("Dinner");
-    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-time"]')?.textContent).toContain("7:15 PM");
+    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-time"]')?.textContent).toContain("7:15 pm");
     click(host.querySelector('[data-testid="portion-commit-lane"] button'));
     const [logged] = loadState().state.diary;
     expect(logged).toMatchObject({ foodId: food.id, meal: "dinner" });
@@ -320,7 +320,8 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     const logged = entry({ foodId: food.id, name: food.name });
     const next = reducer(initialAppState(), { type: "saveQuickMacroEntry", food, entry: logged, land: true });
     expect(next.customFoods).toContainEqual(food);
-    expect(next.diary).toContainEqual(logged);
+    // A quick macro entry is one serving, never read as 100 g.
+    expect(next.diary).toContainEqual({ ...logged, amount: 1, unit: "serving" });
     expect(next.toast).toBeNull();
     expect(next.logLanding?.entryIds).toEqual([logged.id]);
     expect(next.logReward?.entryIds).toEqual([logged.id]);

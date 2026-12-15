@@ -1,3 +1,4 @@
+import { loggedAmountOf, formatRowAmount } from "../../lib/loggedAmount";
 import {
   useCallback,
   useEffect,
@@ -88,7 +89,7 @@ function formatGrams(value: number | null): string {
 }
 
 function servingOf(entry: DiaryEntry, quick: CustomFood | null): string {
-  return quick ? "Custom meal" : `${Math.round(entry.grams * 10) / 10} g`;
+  return quick ? "Custom meal" : formatRowAmount(entry);
 }
 
 /** "Thursday, Dec 3" for the selected day. */
@@ -441,6 +442,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
         date,
         foodId: entry.foodId,
         grams: entry.grams,
+        ...loggedAmountOf(entry),
         name: entry.name,
         qualifier: entry.qualifier,
         meal,

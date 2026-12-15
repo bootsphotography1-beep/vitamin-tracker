@@ -570,7 +570,7 @@ describe("LogToRingMotion", () => {
     mountMotion({ foodEntry: entry("n-1", OATS, 150, { name: "Rolled oats, dry" }) });
     const el = card();
     expect(el.textContent).toContain("Rolled oats, dry");
-    expect(el.textContent).toContain("150 g · Breakfast");
+    expect(el.textContent).toContain("150\u00a0g · Breakfast");
     expect(el.textContent).toMatch(/\d[\d,]* kcal/);
     expect(el.querySelector(".mike-food-thumb")).not.toBeNull();
     expect(el.style.border).toBe("");
@@ -1030,7 +1030,7 @@ describe("AddFoodSheet portion exit", () => {
         createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
       );
       await advance(0);
-      const close = host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+      const close = host.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]')!;
       act(() => {
         close.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });

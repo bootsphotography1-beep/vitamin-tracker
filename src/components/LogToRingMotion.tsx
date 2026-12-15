@@ -1,3 +1,4 @@
+import { formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useRef, type RefObject } from "react";
 import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
@@ -108,7 +109,7 @@ export function LogToRingMotion({ motion, plan, stageRef, getFood, onFrame, onDo
   const food = getFood(entry.foodId);
   const kcal = food ? scaleFood(food, entry.grams).energy : null;
   const kcalText = kcal == null ? `${EM_DASH} kcal` : `${formatNumber(kcal, "kcal")} kcal`;
-  const portionText = `${Math.round(entry.grams * 10) / 10} g`;
+  const portionText = formatRowAmount(entry);
   const photo = foodPhotoFor({ id: entry.foodId, name: entry.name });
   const first = cardFrameAt(0, { reduced });
 

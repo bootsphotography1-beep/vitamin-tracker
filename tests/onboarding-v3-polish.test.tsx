@@ -146,13 +146,21 @@ describe("search result subtitles keep units together", () => {
     click(host, "fm-add-another-food");
     setInputValue(host.querySelector<HTMLInputElement>('input[placeholder="Search foods"]')!, "oat");
     await settle();
-    const sub = host.querySelector<HTMLElement>(".food-row.search-result .food-sub")?.textContent ?? "";
-    expect(sub).toContain("per\u00A0100\u00A0g");
-    expect(sub).not.toMatch(/per 100 g/);
-    const kcalUnit = host.querySelector<HTMLElement>(".food-row.search-result .food-kcal-unit")?.textContent ?? "";
-    expect(kcalUnit).toMatch(/100\u00A0g$/);
-    // v9.1 (Figma 184:458): the database sits under the kcal, and the macros are dots (no P / C / F letters needed).
-    expect(host.querySelector(".food-row.search-result .food-kcal-source")?.textContent).toMatch(/^(USDA (SR|FDC)|Open Food Facts)/);
+    const row = host.querySelector<HTMLElement>(".food-row.search-result");
+    // Phone rows show a bold short name over "Variant · Source" (no "per 100 g" caption while a serving basis is in force).
+    expect(row?.querySelector(".ins-result-name")?.textContent).toBe("Rolled oats");
+    expect(row?.querySelector(".ins-result-sub")?.textContent).toMatch(/^Dry · USDA (Legacy|Foundation)$/);
+    // The basis the kcal and macros are for ("for 1.4 oz") and every macro amount keep number and unit together.
+    const basis = row?.querySelector(".ins-result-kcal .sr-only")?.textContent ?? "";
+    expect(basis).toMatch(/^ for [\d.]+\u00A0(oz|g|lb)$/);
+    expect(basis).not.toMatch(/\d (oz|g|lb)/);
+    const macros = [...(row?.querySelectorAll(".ins-macro-val") ?? [])].map((e) => e.textContent ?? "");
+    expect(macros).toHaveLength(3);
+    for (const m of macros) {
+      expect(m).toMatch(/\u00A0g$/);
+      expect(m).not.toMatch(/ g/);
+    }
+    expect(row?.querySelector('[data-testid="search-result-source"]')?.textContent).toMatch(/^(USDA (SR|FDC)|Open Food Facts)/);
   });
 });
 

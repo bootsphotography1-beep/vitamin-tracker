@@ -67,12 +67,17 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
   // same repeat is never reported twice just because it appears in two rows.
   const duplicateCopy = Array.from(
     new Map(
-      duplicates.map((d) => [
-        `${d.name}|${d.grams}|${d.source}`,
-        d.source === "diary"
-          ? `${d.name} · ${gramsLabel(d.grams)} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
-          : `${d.name} · ${gramsLabel(d.grams)} appears twice in this meal.`,
-      ]),
+      duplicates.map((d) => {
+        // The amount as it was entered ("5.5 oz"), not its gram weight.
+        const row = rows.find((r) => r.rowId === d.rowId);
+        const amountText = row ? portionLabel(row.amount, row.basis) : gramsLabel(d.grams);
+        return [
+          `${d.name}|${d.grams}|${d.source}`,
+          d.source === "diary"
+            ? `${d.name} · ${amountText} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
+            : `${d.name} · ${amountText} appears twice in this meal.`,
+        ] as const;
+      }),
     ).values(),
   );
 

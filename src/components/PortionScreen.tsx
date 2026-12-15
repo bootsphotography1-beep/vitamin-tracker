@@ -22,9 +22,7 @@ import "../styles/v7/v7.css";
 import "../styles/v7/portion-v7.css";
 import { AmountCard, type UnitGroup } from "./v7/AmountCard";
 import { PortionMicros } from "./v7/PortionMicros";
-import { PortionSummaryCard } from "./v7/PortionSummaryCard";
 import { FoodTile } from "./v7/FoodTile";
-import { HeadPills } from "./v7/HeadPills";
 import { WhenControl } from "./v7/WhenControl";
 import { whenLabel, whenTimestamp } from "../lib/logWhen";
 import { microShares } from "../lib/v7Micros";
@@ -50,6 +48,16 @@ import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
 import { CustomFoodVerificationBlock } from "./CustomFoodVerificationBlock";
 import { FoodSourceLine } from "./FoodSourceLine";
+import { FavouriteStar } from "./ui/FoodRowIcon";
+import { resultTitleParts } from "../lib/foodTitle";
+import {
+  formatLoggedAmount,
+  isLoggedAmount,
+  pickerValueForUnit,
+  unitForPickerValue,
+  type LoggedAmount,
+} from "../lib/loggedAmount";
+import "../styles/portion-inspicado.css";
 import "../styles/food-logging-v3.css";
 
 /** Calories and macronutrients: the first thing under the portion controls. */
@@ -58,6 +66,13 @@ const PORTION_SUMMARY = ["energy", "protein", "carbohydrates", "totalFat", "fibe
  *  counted or listed as micronutrients. */
 const SERVING_CARD_IDS = DETAIL_NUTRIENT_IDS;
 const PORTION_MICROS = ["iron", "vitaminC", "calcium", "magnesium"] as const;
+
+/** "1.09", "0.44", "173": a vitamin or mineral amount on the food detail. */
+function formatMicroAmount(n: number): string {
+  if (n >= 100) return String(Math.round(n));
+  if (n >= 10) return String(Math.round(n * 10) / 10);
+  return String(Math.round(n * 100) / 100);
+}
 
 /** Height of the pinned summary bar (matches .food-pinned, without the safe area). */
 const PINNED_SUMMARY_HEIGHT = 60;
@@ -242,10 +257,24 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   );
 
   const startingBasis = draft?.portion?.basis;
-  const startingGrams = existing?.grams ?? target?.presetGrams ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
-  const initialMode: "grams" | "servings" = (startingBasis?.kind === "serving" ? "servings" : "grams");
-  const initialServingLabel = (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
-  const initialAmount = String(draft?.portion?.amount ?? startingGrams);
+  /* The amount and unit the row was logged in (an entry being edited) or the search's chosen serving (a new log): the
+   * field opens in that unit, so 5.5 oz stays 5.5 oz. Grams, and a unit this food can no longer resolve, open in grams. */
+  const startingLogged: LoggedAmount | null = draft
+    ? null
+    : existing
+      ? (isLoggedAmount(existing) && existing.unit !== "g" ? { amount: existing.amount, unit: existing.unit } : null)
+      : (target?.presetAmount && target.presetAmount.unit !== "g" && target.presetAmount.amount > 0 ? target.presetAmount : null);
+  const startingUnit = startingLogged && food ? resolveServingUnit(pickerValueForUnit(startingLogged.unit), food.servings) : undefined;
+  const presetLoggedGrams = startingLogged && startingUnit ? startingLogged.amount * startingUnit.grams : undefined;
+  const startingGrams = existing?.grams ?? target?.presetGrams ?? (target?.presetAmount?.unit === "g" ? target.presetAmount.amount : undefined)
+    ?? presetLoggedGrams ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
+  const initialMode: "grams" | "servings" = (startingBasis?.kind === "serving" || startingUnit ? "servings" : "grams");
+  const initialServingLabel = startingUnit
+    ? startingUnit.label
+    : (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
+  const initialAmount = startingLogged && startingUnit
+    ? String(Math.round(startingLogged.amount * 1000) / 1000)
+    : String(draft?.portion?.amount ?? startingGrams);
   const initialGrams = draft?.portion
       ? rowGrams(draft.portion.amount, draft.portion.basis)
       : startingGrams;
@@ -263,6 +292,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>("portion-micros", true);
   const [showAllMicros, setShowAllMicros] = useDisclosureState<boolean>("portion-micros-all", false);
+  const [fullOpen, setFullOpen] = useDisclosureState<boolean>("portion-full-nutrition", false);
   const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   /* The calorie block is the hero. Once it scrolls out of view, a solid
@@ -347,6 +377,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
   /* × goes back at once. Unsaved changes are dropped and a saved entry stays as it was. */
   const requestClose = closePortion;
+  /* A food opened from search goes back to the same search, the chevron the Figma draws (and the left-edge swipe). */
+  const backToSearch = Boolean(target.fromSearch) && !existing;
 
   const recomputeGrams = (raw: string, m: "grams" | "servings", sv: { grams: number } | undefined) => {
     const n = Number(raw);
@@ -359,16 +391,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     const nextGrams = recomputeGrams(raw, mode, selectedServing);
     setAmount(raw);
     setGrams(nextGrams);
-  };
-
-  /** Secondary serving units step by one serving. */
-  const stepAmount = (direction: 1 | -1) => {
-    const current = Number(amount);
-    const base = Number.isFinite(current) ? current : 0;
-    const next = Math.round((base + direction) * 100) / 100;
-    if (next <= 0) return;
-    haptic("selection");
-    onAmount(String(next));
   };
 
   /** Single Serving Size unit handler supporting grams, every universal
@@ -405,12 +427,28 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const micronutrientRegistry = NUTRIENTS.filter((n) => !SERVING_CARD_IDS.has(n.id));
   const listedNutrientCount = micronutrientRegistry.filter((n) => food.per100g[n.id] != null).length;
 
+  /** The amount and unit to store: exactly what the person typed and picked. Grams describe nutrition only. An edit that
+   *  leaves the grams alone keeps the row's own amount and unit, even one this food no longer lists. */
+  const loggedNow = (): LoggedAmount => {
+    if (existing && isLoggedAmount(existing) && !startingUnit && existing.unit !== "g" && grams === existing.grams) {
+      return { amount: existing.amount, unit: existing.unit };
+    }
+    if (mode === "grams") return { amount: Math.round(grams * 100) / 100, unit: "g" };
+    const universal = selectedServing?.universal ? findUniversalUnit(selectedServing.label) : undefined;
+    const unit = unitForPickerValue(universal ? universal.id : (selectedServing?.label ?? GRAMS_UNIT_VALUE));
+    const typed = Number(amount);
+    return unit === "g" || !Number.isFinite(typed) || typed <= 0
+      ? { amount: Math.round(grams * 100) / 100, unit: "g" }
+      : { amount: typed, unit };
+  };
+
   const savePortion = () => {
     if (error) return;
     const portion: SavedPortion = {
       id: `saved-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       foodId: food.id,
       grams,
+      ...loggedNow(),
       name: food.name,
       qualifier: food.qualifier,
       savedAt: Date.now(),
@@ -454,6 +492,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       date,
       foodId: food.id,
       grams,
+      ...loggedNow(),
       name: food.name,
       qualifier: food.qualifier,
       meal,
@@ -534,8 +573,21 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     : existing
       ? (v7Phone ? "Save" : "Save changes")
       : v7Phone
-        ? "Log food"
+        ? `Log to ${diaryMeals.nameOf(meal).toLowerCase()}`
         : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
+
+  const phoneTitle = resultTitleParts(food);
+  const forLabel = error
+    ? "—"
+    : mode === "grams"
+      ? formatLoggedAmount({ amount: Math.round(grams * 10) / 10, unit: "g" })
+      : formatLoggedAmount({ amount: Number(amount), unit: unitForPickerValue(unitValue) });
+  const macroEnergy = [
+    { id: "protein", slug: "protein", label: "Protein", grams: error ? null : scaled.protein ?? null, perGram: 4 },
+    { id: "carbohydrates", slug: "carbohydrates", label: "Carbs", grams: error ? null : scaled.carbohydrates ?? null, perGram: 4 },
+    { id: "totalFat", slug: "total-fat", label: "Fat", grams: error ? null : scaled.totalFat ?? null, perGram: 9 },
+  ].map((m) => ({ ...m, kcal: m.grams != null && m.grams > 0 ? m.grams * m.perGram : 0 }));
+  const phoneMicros = v7Phone && !error ? microShares(food, grams) : [];
 
   const commitHost = draftFooterHost ?? footerTarget;
   const commitLane = (
@@ -609,23 +661,31 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   return (
     <div className={`food-detail food-v3-portion${draft ? " food-v3-portion-draft" : ""}${desktop ? " desktop-portion" : ""}`}>
       {v7Phone ? (
-        <div className="v7 v7-portion-head">
-          <HeadPills
-            date={date}
-            getFood={getFood}
-            hideMicros
-            title={existing ? "Edit entry" : undefined}
-            onClose={requestClose}
-          />
-          <div className="v7-portion-id">
-            <FoodTile name={food.name} id={food.id} size={56} radius={18} />
-            <div className="v7-portion-text">
-              <h1 className="v7-portion-name" tabIndex={-1} data-testid="portion">{food.name}</h1>
+        <div className="ins-detail-top">
+          <div className="ins-detail-head">
+            <button
+              type="button"
+              className="ins-icon-btn"
+              aria-label={backToSearch ? "Back to search" : "Close"}
+              onClick={backToSearch ? () => dispatch({ type: "backToSearch" }) : requestClose}
+            >
+              <Icon name="chevronLeft" size={24} />
+            </button>
+            <p className="ins-detail-title" data-testid="portion-title">{existing ? "Edit entry" : "Food details"}</p>
+            <FavouriteStar foodId={food.id} name={food.name} qualifier={food.qualifier} className="ins-detail-star" />
+          </div>
+          <div className="ins-detail-id">
+            <span className="ins-detail-tile" aria-hidden="true">
+              <FoodTile name={food.name} id={food.id} size={56} radius={15} />
+            </span>
+            <div className="ins-detail-text">
+              <h1 className="ins-detail-name" tabIndex={-1} data-testid="portion">{phoneTitle.title}</h1>
+              {phoneTitle.variant ? <p className="ins-detail-variant">{phoneTitle.variant}</p> : null}
               {existing ? (
-                <p className="v7-source-line" data-testid="portion-logged-line">
+                <p className="ins-detail-logged" data-testid="portion-logged-line">
                   Logged to {diaryMeals.nameOf(meal)} · {whenLabel(date, timeInput)}
                 </p>
-              ) : <FoodSourceLine food={food} />}
+              ) : <FoodSourceLine food={food} plain />}
             </div>
           </div>
         </div>
@@ -694,34 +754,42 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {/* 3 · Grams, alternate units and (for a new log) meal. */}
       <div className="portion-form-rows" data-mike-amount-editor>
         {v7Phone ? (
-          <div className="v7">
-            <PortionSummaryCard
-              caption={existing ? `This entry · ${portionGrams}` : `Per ${portionBasisSummary}`}
-              kcal={error || scaled.energy == null ? null : Math.round(scaled.energy)}
-              protein={error ? null : scaled.protein ?? null}
-              carbs={error ? null : scaled.carbohydrates ?? null}
-              fat={error ? null : scaled.totalFat ?? null}
+          <div className="v7 ins-detail-body">
+            <AmountCard
+              layout="fields"
+              value={amount}
+              onValueChange={onAmount}
+              unitId={unitValue}
+              groups={v7Groups}
+              onUnitChange={onUnitChange}
+              perLabel={`For ${forLabel}`}
+              amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
+              error={error}
+              unitTestId="portion-unit-select"
             />
-            <div className="v7-card v7-rows" data-testid="portion-rows">
-              <AmountCard
-                rowLabel={existing ? "Amount" : "Serving"}
-                value={amount}
-                onValueChange={onAmount}
-                unitId={unitValue}
-                groups={v7Groups}
-                onUnitChange={onUnitChange}
-                perLabel={`Per ${portionBasisSummary}`}
-                summary={{
-                  grams: error ? null : String(Math.round(grams * 10) / 10),
-                  kcal: error || scaled.energy == null ? null : String(Math.round(scaled.energy)),
-                }}
-                conversion={mode === "servings" && !error && portionBasisSummary !== portionGrams ? portionBasisSummary : null}
-                amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
-                error={error}
-                unitTestId="portion-unit-select"
-              />
+            <section className="ins-detail-energy" aria-label="Calories and macros" data-testid="portion-summary-card">
+              <div className="ins-detail-for">
+                <p className="ins-detail-basis" data-testid="portion-summary-caption">For {forLabel}</p>
+                <p className="ins-detail-kcal" data-testid="portion-summary-kcal">{energyText} kcal</p>
+              </div>
+              <div className="ins-energy-bar" aria-hidden="true">
+                {macroEnergy.map((m) => (m.kcal > 0 ? (
+                  <span key={m.id} className={`ins-energy-seg is-${m.slug}`} style={{ flexGrow: m.kcal }} />
+                ) : null))}
+              </div>
+              <div className="ins-macro-cols">
+                {macroEnergy.map((m) => (
+                  <div key={m.id} className={`ins-macro-col is-${m.slug}`}>
+                    <p className="ins-macro-col-val">{m.grams == null ? "—" : `${Math.round(m.grams * 10) / 10}\u00A0g`}</p>
+                    <p className="ins-macro-col-key"><i aria-hidden="true" />{m.label}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <div className="ins-detail-rows" data-testid="portion-rows">
               <WhenControl
                 variant="rows"
+                lowerMeridiem
                 testId="portion-when"
                 dateLocked={Boolean(existing)}
                 value={{ meal, date, time: timeInput }}
@@ -752,34 +820,14 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           {mode === "grams" ? (
             <GramsAmountInput label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_TYPED_GRAMS} />
           ) : (
-            <div className="portion-stepper">
-              <button
-                type="button"
-                className="portion-step"
-                aria-label="Less, one serving"
-                onClick={() => stepAmount(-1)}
-              >
-                −
-              </button>
-              <div className="portion-stepper-field">
-                <InputField
-                  label={amountFieldLabel}
-                  inputMode="decimal"
-                  value={amount}
-                  error={error}
-                  onChange={(e) => onAmount(e.target.value)}
-                  autoComplete="off"
-                />
-              </div>
-              <button
-                type="button"
-                className="portion-step"
-                aria-label="More, one serving"
-                onClick={() => stepAmount(1)}
-              >
-                +
-              </button>
-            </div>
+            <InputField
+              label={amountFieldLabel}
+              inputMode="decimal"
+              value={amount}
+              error={error}
+              onChange={(e) => onAmount(e.target.value)}
+              autoComplete="off"
+            />
           )}
         </div>
 
@@ -859,9 +907,38 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {v7Phone ? (
         // Edit entry (Figma I) ends at Delete entry: no micros list and no nutrition table below it.
         existing ? null : (
-          <div className="v7 v7-portion-micros">
-            <PortionMicros rows={error ? [] : microShares(food, grams).slice(0, 6)} />
-            <NutritionInServing scaled={error ? {} : scaled} />
+          <div className="v7 ins-detail-sections">
+            <section className="ins-disclosure" aria-label="Vitamins and minerals">
+              <button type="button" className="ins-disclosure-head" aria-expanded={microsOpen} data-testid="portion-micros-toggle" onClick={() => setMicrosOpen(!microsOpen)}>
+                <span>Vitamins and minerals</span>
+                <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={20} />
+              </button>
+              {microsOpen ? (
+                phoneMicros.length > 0 ? (
+                  <ul className="ins-micro-list" data-testid="portion-micros-list">
+                    {phoneMicros.slice(0, 3).map((row) => (
+                      <li key={row.id} className="ins-micro-row">
+                        <i className="ins-micro-dot" data-tone={row.tone} aria-hidden="true" />
+                        <span className="ins-micro-name">{row.label}</span>
+                        <span className="ins-micro-amt">{formatMicroAmount(row.amount)} {row.unit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="ins-micro-empty">No vitamins or minerals reported for this amount.</p>
+              ) : null}
+            </section>
+            <section className="ins-disclosure" aria-label="Full nutrition">
+              <button type="button" className="ins-disclosure-head is-full" aria-expanded={fullOpen} data-testid="portion-full-nutrition-toggle" onClick={() => setFullOpen(!fullOpen)}>
+                <span>Full nutrition</span>
+                <Icon name={fullOpen ? "chevronUp" : "chevronDown"} size={20} />
+              </button>
+              {fullOpen ? (
+                <div className="ins-full-body">
+                  <NutritionInServing scaled={error ? {} : scaled} />
+                  {phoneMicros.length > 3 ? <PortionMicros rows={phoneMicros.slice(3)} /> : null}
+                </div>
+              ) : null}
+            </section>
           </div>
         )
       ) : (

@@ -37,6 +37,7 @@ export function AmountCard({
   unitTestId,
   defaultOpen = false,
   rowLabel,
+  layout = "card",
 }: {
   value: string;
   onValueChange?: (next: string) => void;
@@ -58,6 +59,9 @@ export function AmountCard({
   /** Draw the card as one plain row inside a grouped card ("Serving" or "Amount" on the left, the number and the unit on
    *  the right), the v9.1 food detail and Edit entry. Everything else about it stays the same. */
   rowLabel?: string;
+  /** "fields": the food detail's two labelled fields (Figma 292:5676): a typed Amount box and a Unit picker box side by
+   *  side, no summary line under them. The dropdown and its options are the same. */
+  layout?: "card" | "fields";
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const reduced = useReducedMotion();
@@ -68,6 +72,9 @@ export function AmountCard({
   const menuId = useId();
   const errorId = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const fields = layout === "fields";
+  const amountId = useId();
+  const unitLabelId = useId();
   const current = groups.flatMap((g) => g.options).find((o) => o.id === unitId);
 
   // A new error scrolls into view so it can never sit behind the Log Foods bar.
@@ -98,10 +105,12 @@ export function AmountCard({
 
   return (
     <>
-    <div ref={cardRef} className={rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
+    <div ref={cardRef} className={fields ? "v7-amount ins-amount-fields" : rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
       <div className="v7-amount-row">
-        {rowLabel ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
+        {rowLabel && !fields ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
+        {fields ? <label className="ins-field-label" htmlFor={amountId}>Amount</label> : null}
         <input
+          id={amountId}
           className="v7-amount-value"
           inputMode="decimal"
           aria-label={amountLabel}
@@ -114,6 +123,7 @@ export function AmountCard({
           readOnly={!onValueChange}
         />
         <div className="v7-dropdown-anchor">
+          {fields ? <span className="ins-field-label" id={unitLabelId} aria-hidden="true">Unit</span> : null}
           <button
             ref={pillRef}
             type="button"
@@ -122,6 +132,7 @@ export function AmountCard({
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={menuId}
+            {...(fields ? { "aria-label": `Unit: ${current?.label ?? "g"}` } : {})}
             onClick={() => setOpen((o) => !o)}
           >
             <span>{current?.label ?? "g"}</span>
@@ -167,7 +178,7 @@ export function AmountCard({
           </div>
         </div>
       </div>
-      {summary ? (
+      {fields ? null : summary ? (
         <p className={`v7-amount-sum${summary.grams && summary.kcal ? "" : " is-empty"}`} data-testid="portion-amount-summary" aria-live="polite">
           <Num>{summary.grams ?? "—"} g</Num>
           <span aria-hidden="true"> · </span>
@@ -177,7 +188,7 @@ export function AmountCard({
       ) : (
         <p className="v7-amount-per"><Num>{perLabel}</Num></p>
       )}
-      {summary && conversion ? <p className="v7-amount-per" data-testid="portion-amount-conversion"><Num>{conversion}</Num></p> : null}
+      {!fields && summary && conversion ? <p className="v7-amount-per" data-testid="portion-amount-conversion"><Num>{conversion}</Num></p> : null}
       {open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
     </div>
     {/* The error sits under the card, in the scroll content: never in the button bar. */}

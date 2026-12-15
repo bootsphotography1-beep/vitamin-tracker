@@ -93,9 +93,11 @@ function mountPortion(target: PortionTarget, opts: { desktop?: boolean } = {}): 
     if (!found) throw new Error("amount input not found");
     return found;
   };
-  // The amount card's live "80 g · 303 kcal" line, then the unit conversion behind it ("2 × 40 g = 80 g") when there is one.
+  // The phone summary caption ("For 80 g") plus its live kcal line. The old "2 × 40 g = 80 g" conversion line is gone;
+  // the grams that count are asserted on the persisted entry instead.
   const panel = (): string => {
-    const card = [".v7-amount-sum", ".v7-amount-per"].map((sel) => container.querySelector(sel)?.textContent ?? "").join(" ").trim();
+    const card = ['[data-testid="portion-summary-caption"]', '[data-testid="portion-summary-kcal"]']
+      .map((sel) => container.querySelector(sel)?.textContent ?? "").join(" ").trim();
     return card || container.querySelector(".portion-nutrition")?.textContent || "";
   };
   const selectedUnit = (): string =>
@@ -172,14 +174,16 @@ describe("portion conversion is what gets persisted", () => {
     try {
       app.selectUnit(oatsServing);
       app.setAmount("0.5");
-      // The app shows the conversion it will save: 0.5 × 40 g = 20 g.
-      expect(app.panel()).toContain("0.5 × 40 g = 20 g");
+      // The conversion line is gone; the persisted grams below are what is protected.
+      expect(app.input().value).toBe("0.5");
 
       app.addToBreakfast();
 
       const state = app.persisted();
       expect(state.diary).toHaveLength(1);
       expect(state.diary[0].grams).toBe(20);
+      expect(state.diary[0].amount).toBe(0.5);
+      expect(state.diary[0].unit).toBe(oatsServing);
       expect(state.diary[0].foodId).toBe("usda-173904");
       expect(state.diary[0].meal).toBe("breakfast");
     } finally {
@@ -192,13 +196,15 @@ describe("portion conversion is what gets persisted", () => {
     try {
       app.selectUnit(oatsServing);
       app.setAmount("2");
-      expect(app.panel()).toContain("2 × 40 g = 80 g");
+      expect(app.input().value).toBe("2");
 
       app.addToBreakfast();
 
       const state = app.persisted();
       expect(state.diary).toHaveLength(1);
       expect(state.diary[0].grams).toBe(80);
+      expect(state.diary[0].amount).toBe(2);
+      expect(state.diary[0].unit).toBe(oatsServing);
     } finally {
       app.unmount();
     }
@@ -208,17 +214,20 @@ describe("portion conversion is what gets persisted", () => {
     const app = mountPortion(target);
     try {
       app.setAmount("40");
-      expect(app.panel()).toContain("40 g");
-      // The v7 phone screen has no energy ring / daily-total section; it lists the entry's micronutrients instead.
+      // A non-breaking space joins the number and its unit.
+      expect(app.panel()).toMatch(/For 40\sg/);
+      // The phone screen has no energy ring / daily-total section; it lists the entry's vitamins and minerals instead.
       expect(app.container.querySelector('[data-testid="portion-energy-summary"]')).toBeNull();
       expect(app.container.querySelector('[data-testid="portion-daily-total"]')).toBeNull();
-      expect(app.container.querySelector(".v7-portion-micro-list")).not.toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-micros-list"]')).not.toBeNull();
 
       app.addToBreakfast();
 
       const state = app.persisted();
       expect(state.diary).toHaveLength(1);
       expect(state.diary[0].grams).toBe(40);
+      expect(state.diary[0].amount).toBe(40);
+      expect(state.diary[0].unit).toBe("g");
     } finally {
       app.unmount();
     }
@@ -233,7 +242,7 @@ describe("portion conversion is what gets persisted", () => {
       app.selectUnit(oatsServing);
       expect(app.selectedUnit()).toBe(oatsServing);
       expect(app.input().value).toBe("2");
-      expect(app.panel()).toContain("2 × 40 g = 80 g");
+      expect(app.panel()).toContain("kcal");
       app.selectUnit("__grams__");
       expect(app.input().value).toBe("80");
       app.addToBreakfast();
@@ -313,31 +322,50 @@ describe("food detail layout", () => {
   });
 });
 
-describe("v7 phone micronutrients card", () => {
-  it("lists up to 6 vitamins/minerals of the entry with a % daily value, and drops them for an invalid amount", () => {
+describe("phone vitamins and minerals disclosure", () => {
+  it("lists the top 3 vitamins/minerals of the entry, and drops them for an invalid amount", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
       app.setAmount("100");
-      const card = app.container.querySelector(".v7-portion-micros");
-      expect(card?.textContent).toContain("Micros in this serving");
-      const rows = Array.from(card!.querySelectorAll(".v7-portion-micro-row"));
+      const toggle = app.container.querySelector<HTMLButtonElement>('[data-testid="portion-micros-toggle"]');
+      expect(toggle?.textContent).toContain("Vitamins and minerals");
+      // Open by default on a fresh install.
+      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+      const list = app.container.querySelector('[data-testid="portion-micros-list"]');
+      const rows = Array.from(list!.querySelectorAll(".ins-micro-row"));
       expect(rows.length).toBeGreaterThan(0);
-      expect(rows.length).toBeLessThanOrEqual(6);
-      for (const r of rows) expect(r.querySelector(".v7-portion-micro-name")?.textContent).toBeTruthy();
-      for (const r of rows) expect(r.querySelector(".v7-portion-micro-amt")?.textContent).toMatch(/\d/);
+      expect(rows.length).toBeLessThanOrEqual(3);
+      for (const r of rows) expect(r.querySelector(".ins-micro-name")?.textContent).toBeTruthy();
+      for (const r of rows) expect(r.querySelector(".ins-micro-amt")?.textContent).toMatch(/\d/);
       app.setAmount("0");
-      expect(app.container.querySelector(".v7-portion-micro-row")).toBeNull();
+      expect(app.container.querySelector(".ins-micro-row")).toBeNull();
+      expect(app.container.querySelector(".ins-micro-empty")).not.toBeNull();
     } finally {
       app.unmount();
     }
   });
 
-  it("the commit button reads Log food and stays disabled while the amount is invalid", () => {
+  it("Full nutrition is closed by default and holds the nutrition table when opened", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
-      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.textContent?.trim()).toBe("Log food");
+      const toggle = app.container.querySelector<HTMLButtonElement>('[data-testid="portion-full-nutrition-toggle"]');
+      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+      expect(app.container.querySelector(".ins-full-body")).toBeNull();
+      act(() => { toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+      expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+      expect(app.container.querySelector(".ins-full-body")).not.toBeNull();
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("the commit button reads Log to <meal> and stays disabled while the amount is invalid", () => {
+    window.localStorage.clear();
+    const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
+    try {
+      expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.textContent?.trim()).toBe("Log to breakfast");
       app.setAmount("0");
       expect(app.container.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')?.disabled).toBe(true);
     } finally {
@@ -442,20 +470,24 @@ describe("portion keyboard focus group", () => {
 });
 
 describe("v9.1 food detail (Figma Logging flow E): fewer pills, plain grouped rows", () => {
-  it("a new log shows a source line, a calm macro card, Serving / Meal / Time rows and Log food: no pills, no micros count", () => {
+  it("a new log shows a source line, a calm macro card, Amount and Unit fields, Meal / Time rows and Log to <meal>: no pills, no micros count", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
       expect(app.container.querySelector('[data-testid="portion-source-line"]')?.textContent).toMatch(/^Verified · USDA/);
-      expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^Per /);
+      expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^For /);
       const card = app.container.querySelector('[data-testid="portion-summary-card"]');
       expect(card?.textContent).toMatch(/kcal/);
       expect(card?.textContent).toMatch(/Protein.*Carbs.*Fat/);
       const rows = app.container.querySelector('[data-testid="portion-rows"]');
-      expect(rows?.textContent).toMatch(/Serving.*Meal.*Breakfast.*Time/);
+      // Serving is now a typed Amount field beside a Unit picker; Meal and Time are the plain rows.
+      expect(app.container.querySelector('[data-testid="portion-amount-input"]')).not.toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-unit-select"]')).not.toBeNull();
+      expect(rows?.textContent).toMatch(/Meal.*Breakfast.*Time/);
+      expect(rows?.textContent).toMatch(/\d{1,2}:\d{2} (am|pm)/);
       expect(app.container.querySelector(".v7-when-pill")).toBeNull();
       expect(app.container.querySelector('[data-testid="ql-micros"]')).toBeNull();
-      expect(app.container.querySelector('[data-testid="portion-title"]')).toBeNull();
+      expect(app.container.querySelector('[data-testid="portion-title"]')?.textContent).toBe("Food details");
       expect(app.container.querySelector('[data-testid="portion-remove-entry"]')).toBeNull();
     } finally {
       app.unmount();

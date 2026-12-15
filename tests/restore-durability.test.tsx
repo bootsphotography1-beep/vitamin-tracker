@@ -15,7 +15,7 @@ import {
 import { useFirstMeal, type FirstMealApi } from "../src/state/useFirstMeal";
 
 function entry(id: string, addedAt = 1): DiaryEntry {
-  return { id, date: "2026-11-16", foodId: "usda-173944", grams: 118, name: "Banana", meal: "snacks", addedAt };
+  return { id, date: "2026-11-16", foodId: "usda-173944", grams: 118, amount: 118, unit: "g", name: "Banana", meal: "snacks", addedAt };
 }
 
 describe("explicit restore: durable before publish, explicit-only marker", () => {

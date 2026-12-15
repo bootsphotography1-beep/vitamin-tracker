@@ -3,6 +3,8 @@ import { useDisclosureState } from "../lib/disclosureState";
 import { useSyncStatus, type SyncStatusApi } from "../state/SyncContext";
 import type { ConflictRecord, SyncViewState } from "../lib/sync";
 import { diaryPlace } from "./AdoptDeviceDiarySheet";
+import { useOptionalAppState } from "../state/AppStateContext";
+import { formatLoggedAmount, formatRowAmount, rescaleLoggedAmount } from "../lib/loggedAmount";
 import { Icon, type IconName } from "./ui/Icon";
 import { isNativeShell } from "../lib/webRoutes";
 import "../styles/sync-status.css";
@@ -263,14 +265,20 @@ export function keptNote(records: readonly ConflictRecord[], count: number = rec
 }
 
 /** One kept copy in words: what it was, and when it was made on this device. */
-export function describeKeptRecord(record: ConflictRecord, now: number = Date.now()): { what: string; when: string } {
+export function describeKeptRecord(
+  record: ConflictRecord,
+  now: number = Date.now(),
+  /** The amount this entry was logged in ("5.5 oz"), when this device still has the entry. A kept copy only carries
+   *  grams, which are the nutrition basis, so without the entry no quantity is shown rather than a converted one. */
+  loggedText?: string | null,
+): { what: string; when: string } {
   const made = Date.parse(record.madeAt);
   const when = Number.isFinite(made) && made > 0 ? formatSyncTime(made, now) : "earlier";
   const mark = record.replaced ? "removed on the other device" : "removed here";
   if (record.kind === "custom_food") return { what: record.deleted ? `${record.name} (${mark})` : record.name, when };
   const day = record.date ? new Date(`${record.date}T12:00:00`) : null;
   const dayText = day && Number.isFinite(day.getTime()) ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : record.date;
-  const detail = [dayText, record.meal, record.grams != null ? `${record.grams} g` : null].filter(Boolean).join(" · ");
+  const detail = [dayText, record.meal, loggedText ?? (record.grams != null ? `${record.grams} g` : null)].filter(Boolean).join(" · ");
   const base = detail ? `${record.name} · ${detail}` : record.name;
   return { what: record.deleted ? `${base} (${mark})` : base, when };
 }
@@ -354,6 +362,14 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
   const guest = sync.phase === "disabled";
   const message = useSyncAnnouncement(d.key, (announce ?? true) && !wide);
   const [keptOpen, setKeptOpen] = useDisclosureState<boolean>("sync-status-kept", false);
+  const appState = useOptionalAppState();
+  /** A kept copy keeps the unit its entry is logged in here ("5.5 oz"), scaled to the kept grams. */
+  const loggedTextFor = (record: ConflictRecord): string | null => {
+    const entry = appState?.state.diary.find((e) => e.id === record.id);
+    if (!entry) return null;
+    if (record.grams == null) return formatRowAmount(entry);
+    return formatLoggedAmount(rescaleLoggedAmount(entry, record.grams));
+  };
   const kept = describeKeptCopies(sync);
   const adoptionLine = describeAdoptionLine(sync);
   const setAsideLine = describeSetAside(sync);
@@ -390,7 +406,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
               <p className="sync-status-detail">{keptNote(sync.keptCopies.records, sync.keptCopies.count)}</p>
               <ul className="sync-status-kept-list">
                 {sync.keptCopies.records.slice(0, 8).map((record) => {
-                  const line = describeKeptRecord(record);
+                  const line = describeKeptRecord(record, Date.now(), record.kind === "entry" ? loggedTextFor(record) : null);
                   return (
                     <li key={`${record.replaced ? "replaced" : "lost"}:${record.kind}:${record.id}:${record.localVersion}`}>
                       <span>{line.what}</span>

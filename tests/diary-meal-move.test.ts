@@ -8,7 +8,7 @@ const date = "2026-12-11";
 const timestamp = new Date(`${date}T08:15:00`).getTime();
 const banana: DiaryEntry = {
   id: "banana", date, meal: "breakfast", foodId: "usda-173944",
-  name: "Banana", grams: 118, addedAt: timestamp,
+  name: "Banana", grams: 118, amount: 118, unit: "g", addedAt: timestamp,
 };
 const older: DiaryEntry = { ...banana, id: "older", meal: "snacks", addedAt: timestamp - 60_000 };
 const newer: DiaryEntry = { ...banana, id: "newer", meal: "snacks", addedAt: timestamp + 60_000 };
@@ -58,7 +58,7 @@ describe("moving a logged meal entry", () => {
 
   it("retains an amount and timestamp edited by another tab during the drag", () => {
     const state = seed();
-    const edited = { ...banana, grams: 120, addedAt: timestamp + 120_000 };
+    const edited = { ...banana, grams: 120, amount: 120, addedAt: timestamp + 120_000 };
     saveState({ ...defaultState(), diary: [older, newer, edited] });
     const next = reducer(state, move);
     expect(next.diary).toEqual([older, newer, { ...edited, meal: "snacks" }]);

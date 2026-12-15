@@ -1,0 +1,64 @@
+/*
+ * Inspicado pass (Figma qiuJYDqhPFgJT9stRGG80N, section 287:5386, Dec 14 2026): shared colours for food search and
+ * food details, light and dark, taken from the frames' own fills. Macro colours are the app's (#5DBB3F protein,
+ * #4C7DF0 carbs, #F0604D fat); vitamins #FF8A3D with a #E09400 outline, minerals #4C7DF0.
+ */
+:root {
+  --ins-bg: #ffffff;
+  --ins-ink: #101113;
+  --ins-ink-2: #62666c;
+  --ins-label: #555b62;
+  --ins-rule: #e3e5e7;
+  --ins-fill: #f5f6f7;
+  --ins-field: #f6f6f6;
+  --ins-input-bg: #ffffff;
+  --ins-input-edge: #9399a0;
+  --ins-picker-bg: #f5f6f7;
+  --ins-picker-edge: #ced2d6;
+  --ins-tile: #ffffff;
+  --ins-cta: #101113;
+  --ins-on-cta: #ffffff;
+  --ins-check: #138a52;
+  --ins-protein: #5dbb3f;
+  --ins-carbs: #4c7df0;
+  --ins-fat: #f0604d;
+  --ins-vitamin: #ff8a3d;
+  --ins-vitamin-edge: #e09400;
+  --ins-mineral: #4c7df0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ins-bg: #000000;
+    --ins-ink: #fafafa;
+    --ins-ink-2: #acafb4;
+    --ins-label: #b4b7bc;
+    --ins-rule: #2b2c2e;
+    --ins-fill: #151617;
+    --ins-field: #151617;
+    --ins-input-bg: #000000;
+    --ins-input-edge: #6e737a;
+    --ins-picker-bg: #151617;
+    --ins-picker-edge: #404349;
+    --ins-tile: #242424;
+    --ins-cta: #fafafa;
+    --ins-on-cta: #000000;
+    --ins-check: #3cc982;
+  }
+}
+:root[data-theme="dark"] {
+  --ins-bg: #000000;
+  --ins-ink: #fafafa;
+  --ins-ink-2: #acafb4;
+  --ins-label: #b4b7bc;
+  --ins-rule: #2b2c2e;
+  --ins-fill: #151617;
+  --ins-field: #151617;
+  --ins-input-bg: #000000;
+  --ins-input-edge: #6e737a;
+  --ins-picker-bg: #151617;
+  --ins-picker-edge: #404349;
+  --ins-tile: #242424;
+  --ins-cta: #fafafa;
+  --ins-on-cta: #000000;
+  --ins-check: #3cc982;
+}

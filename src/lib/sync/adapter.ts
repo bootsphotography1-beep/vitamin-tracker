@@ -43,6 +43,7 @@
 
 import type { CustomFood, DiaryEntry } from "../storage";
 import { agentMarkerFromSnapshot } from "../agentSource";
+import { GRAMS_UNIT, loggedAmountOf, rescaleLoggedAmount, type LoggedAmount } from "../loggedAmount";
 import type { Food } from "../../data/foodTypes";
 import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
 import { mergeCustomFood, mergeEntry, sameAmounts, type Overridden } from "./merge";
@@ -1278,12 +1279,24 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
       ...(agent ? { agent } : {}),
     };
     const current = diary.get(localId);
-    if (!current || !sameJson(current, next)) {
-      diary.set(localId, next);
+    // Only grams travel (the remote row and its servings snapshot stay exactly as they are). The unit a food was logged
+    // in is local: keep it, and if another device changed the grams, scale the same-unit amount. A row never seen here is grams.
+    const logged = current ? rescaleLoggedAmount(current, remote.grams) : { amount: remote.grams, unit: GRAMS_UNIT };
+    if (!current || !sameJson(withoutLoggedAmount(current), next) || !sameLoggedAmount(loggedAmountOf(current), logged)) {
+      diary.set(localId, { ...next, ...logged });
       changed = true;
     }
   }
   return { local: { diary: [...diary.values()], customFoods: [...foods.values()] }, changed, overridden };
+}
+
+function withoutLoggedAmount(entry: DiaryEntry): Omit<DiaryEntry, "amount" | "unit"> {
+  const { amount: _amount, unit: _unit, ...rest } = entry;
+  return rest;
+}
+
+function sameLoggedAmount(a: LoggedAmount, b: LoggedAmount): boolean {
+  return a.unit === b.unit && Math.abs(a.amount - b.amount) < 1e-9;
 }
 
 function foodIdOf(remote: SyncEntry): string | null {

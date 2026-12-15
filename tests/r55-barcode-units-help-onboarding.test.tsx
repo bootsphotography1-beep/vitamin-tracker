@@ -70,13 +70,14 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
   it("renders SearchScreen with an icon-only barcode button and an X close button instead of Cancel", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]');
+      // Phone search: the Inspicado header icon button closes it; the barcode button sits inside the empty search field.
+      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]');
       expect(closeBtn).not.toBeNull();
       expect(closeBtn?.querySelector("svg")).not.toBeNull();
       expect(closeBtn?.textContent?.trim()).toBe("");
       expect(mounted.host.textContent).not.toContain("Cancel");
 
-      const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('button.barcode-open[aria-label="Scan barcode"]');
+      const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('button.ins-barcode-in-field[aria-label="Scan barcode"]');
       expect(barcodeBtn).not.toBeNull();
       expect(barcodeBtn?.querySelector("svg")).not.toBeNull();
       expect(barcodeBtn?.textContent?.trim()).toBe("");
@@ -188,15 +189,18 @@ describe("R55 · Universal serving units (g, oz, lb, ml, fl oz, tsp, tbsp, cup) 
         setter.call(input, "4");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(mounted.host.querySelector(".v7-amount-per")?.textContent).toContain("4 oz (113.4 g)");
+      // The conversion line is gone; the caption names the amount and the persisted grams carry the conversion.
+      expect(mounted.host.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^For 4\soz$/);
 
       const addBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
-      expect(addBtn.textContent?.trim()).toBe("Log food");
+      expect(addBtn.textContent?.trim()).toBe("Log to breakfast");
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       const persisted = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
       expect(persisted.diary[0].grams).toBeCloseTo(113.398, 2);
+      expect(persisted.diary[0].amount).toBe(4);
+      expect(persisted.diary[0].unit).toBe("oz");
     } finally {
       mounted.unmount();
     }

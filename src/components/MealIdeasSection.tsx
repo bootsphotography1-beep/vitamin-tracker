@@ -1893,6 +1893,9 @@ export function useLogRecipe() {
         date: dateKey,
         foodId: food.id,
         grams: ing.grams,
+        // Recipe ingredients are stored by weight, so grams are their logged unit.
+        amount: ing.grams,
+        unit: "g",
         name: food.name,
         qualifier: food.qualifier,
         meal: item.recipe.meal,

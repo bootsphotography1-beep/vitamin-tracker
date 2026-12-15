@@ -1,4 +1,5 @@
 import type { Food } from "../data/foodTypes";
+import { loggedAmountOf } from "./loggedAmount";
 import { NUTRIENTS, type NutrientId } from "../data/nutrients";
 import {
   sanitizeDayContextMap,
@@ -95,7 +96,10 @@ export function buildDiaryCsv(
     "food_name",
     "brand",
     "source",
+    // `grams` stays the nutrition basis (compatible with earlier exports); amount + unit are what was logged.
     "grams",
+    "amount",
+    "unit",
     ...nutrientCols.map((c) => c.col),
   ];
 
@@ -104,6 +108,7 @@ export function buildDiaryCsv(
   for (const entry of filtered) {
     const food = getFood(entry.foodId);
     const scaled = food ? scaleFood(food, entry.grams) : null;
+    const logged = loggedAmountOf(entry);
     const timeStr = entry.addedAt ? formatLogTime(entry.addedAt) ?? "" : "";
     const row: Array<string | number | null | undefined> = [
       entry.date,
@@ -114,6 +119,8 @@ export function buildDiaryCsv(
       food?.brand ?? "",
       food?.source ?? "",
       entry.grams,
+      logged.amount,
+      logged.unit,
       ...nutrientCols.map((c) => (scaled ? scaled[c.id] ?? null : null)),
     ];
     lines.push(row.map(csvCell).join(","));

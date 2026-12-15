@@ -8,7 +8,7 @@ import { defaultState, loadState, readRawState, saveState, STORAGE_KEY, type Dia
 import { AppStateProvider, initialAppState, reducer, useAppState, useDayCompletion, type AppState } from "../src/state/AppStateContext";
 
 function entry(date: string, meal: DiaryEntry["meal"] = "dinner", id = meal as string): DiaryEntry {
-  return { id, date, foodId: "usda-173944", grams: 118, name: "Banana", meal, addedAt: 1 };
+  return { id, date, foodId: "usda-173944", grams: 118, amount: 118, unit: "g", name: "Banana", meal, addedAt: 1 };
 }
 
 describe("durable day completion", () => {

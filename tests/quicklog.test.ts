@@ -131,6 +131,8 @@ describe("saved portions", () => {
       id: "saved-1",
       foodId: OATS,
       grams: 40,
+      amount: 40,
+      unit: "g",
       name: "Rolled oats, dry",
       savedAt: 5,
     };

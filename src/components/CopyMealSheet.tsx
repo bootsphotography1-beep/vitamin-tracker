@@ -1,3 +1,4 @@
+import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useMemo, useState } from "react";
 import { relativeLabel } from "../lib/dates";
 import { useFoodResolver } from "../lib/foods";
@@ -154,6 +155,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
       date: targetDate,
       foodId: src.foodId,
       grams: src.grams,
+      ...loggedAmountOf(src),
       name: src.name,
       qualifier: src.qualifier,
       meal: targetMeal,
@@ -260,7 +262,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
                             </span>
                             <span className="mike-copy-item-info">
                               <span className="mike-copy-item-name">{item.name}</span>
-                              <span className="mike-copy-item-sub">{Math.round(item.grams * 10) / 10} g</span>
+                              <span className="mike-copy-item-sub">{formatRowAmount(item)}</span>
                             </span>
                             <span className="mike-copy-item-kcal">
                               {kcal != null ? `${formatNumber(kcal, "kcal")} kcal` : "—"}

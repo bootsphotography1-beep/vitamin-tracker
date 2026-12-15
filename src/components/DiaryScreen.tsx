@@ -1,3 +1,4 @@
+import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
@@ -696,6 +697,7 @@ export function MealGroup({
       date: activeDate,
       foodId: src.foodId,
       grams: src.grams,
+      ...loggedAmountOf(src),
       name: src.name,
       qualifier: src.qualifier,
       meal,
@@ -1126,9 +1128,9 @@ function FoodList({
   );
 }
 
-/** The logged gram weight. */
-function portionText(e: DiaryEntry): string {
-  return `${Math.round(e.grams * 10) / 10} g`;
+/** The amount as logged: 5.5 oz stays 5.5 oz, a legacy grams-only row reads as grams. */
+export function portionText(e: DiaryEntry): string {
+  return formatRowAmount(e);
 }
 
 /** A plain fragment for a group of Today nodes that move as one section. */

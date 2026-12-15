@@ -73,8 +73,8 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
       ),
     );
     try {
-      // Top-left close button is the v7 icon pill with an SVG × and aria-label="Close"
-      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.v7-pill[aria-label="Close"]');
+      // Top-left close button is the Inspicado header icon button (edit entry shows Close, a new log shows Back to search) with an SVG × and aria-label="Close"
+      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]');
       expect(closeBtn).not.toBeNull();
       expect(closeBtn?.querySelector("svg")).not.toBeNull();
       expect(closeBtn?.textContent?.trim()).toBe("");

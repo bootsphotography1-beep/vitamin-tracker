@@ -25,6 +25,7 @@ export function WhenControl({
   dateLocked = false,
   testId = "when",
   variant = "pills",
+  lowerMeridiem = false,
 }: {
   value: LogWhen;
   onChange: (next: Partial<LogWhen>) => void;
@@ -34,6 +35,8 @@ export function WhenControl({
   /** "pills" is the two capsules under the close button; "rows" is two plain Meal and Time rows (the v9.1 food detail and
    *  Edit entry), which open the same sheet. */
   variant?: "pills" | "rows";
+  /** Show the visible time as "9:41 am" (the Inspicado food detail) instead of "9:41 AM". */
+  lowerMeridiem?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const mealPill = useRef<HTMLButtonElement>(null);
@@ -121,7 +124,7 @@ export function WhenControl({
         onClick={() => show(timePill.current)}
       >
         <span>Time</span>
-        <span className="v7-when-line-value"><Num>{whenLabel(value.date, value.time)}</Num><Icon name="chevronRight" size={16} /></span>
+        <span className="v7-when-line-value"><Num>{lowerMeridiem ? whenLabel(value.date, value.time).replace(/\s(AM|PM)$/, (m) => m.toLowerCase()) : whenLabel(value.date, value.time)}</Num><Icon name="chevronRight" size={16} /></span>
       </button>
       </div> : <>
       <button

@@ -1,5 +1,6 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
+import { formatRowAmount } from "../lib/loggedAmount";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
 import { getMealConfig, mealName, defaultLogMeal, resolveLogMeal, subscribeMealConfig, type MealId } from "../lib/diaryMeals";
@@ -52,6 +53,8 @@ export interface PortionTarget {
   /** Existing entry id when editing. */
   entryId?: string;
   presetGrams?: number;
+  /** A starting amount in its own unit (the search's "Results for 5.5 oz" basis). Wins over presetGrams. */
+  presetAmount?: { amount: number; unit: string };
   /** True when opened from the food search sheet so edge-swipe back restores search results. */
   fromSearch?: boolean;
   /** Cold-resume: restore the exact editor state of an unfinished log. */
@@ -295,6 +298,7 @@ export type Action =
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
   | { type: "setSearchTab"; tab: FoodSearchTab }
+  | { type: "setSearchMeal"; meal: MealId }
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry }
@@ -815,6 +819,8 @@ function reduceCore(state: AppState, action: Action): AppState {
       return { ...state, search: { ...state.search, query: action.query } };
     case "setSearchTab":
       return { ...state, search: { ...state.search, tab: action.tab } };
+    case "setSearchMeal":
+      return { ...state, search: { ...state.search, meal: action.meal } };
     case "openCustom":
       return {
         ...state,
@@ -958,7 +964,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           message: "Entry removed",
           removal: {
             title: "Entry removed",
-            detail: `${removed.name} · ${Math.round(removed.grams * 10) / 10} g · ${labelMeal(removed.meal)}`,
+            detail: `${removed.name} · ${formatRowAmount(removed)} · ${labelMeal(removed.meal)}`,
             actionLabel: "Restore entry",
           },
           undoEntry: removed,
@@ -1054,9 +1060,11 @@ function reduceCore(state: AppState, action: Action): AppState {
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "saveQuickMacroEntry": {
+      // A quick macro entry is one serving of what the person typed; it never reads as 100 g.
+      const quickEntry: DiaryEntry = { ...action.entry, amount: action.entry.amount ?? 1, unit: action.entry.unit ?? "serving" };
       const customFoods = [...state.customFoods.filter((c) => c.id !== action.food.id), action.food];
-      const diary = sortedDiary([...state.diary.filter((e) => e.id !== action.entry.id), action.entry]);
-      const created = createdEntryIds(state, [action.entry]);
+      const diary = sortedDiary([...state.diary.filter((e) => e.id !== quickEntry.id), quickEntry]);
+      const created = createdEntryIds(state, [quickEntry]);
       stampCreated(created, newCustomFoodIds(state, [action.food]));
       const next = withSave(state, {
         customFoods,
@@ -1064,8 +1072,8 @@ function reduceCore(state: AppState, action: Action): AppState {
         ...(action.land
           ? {
               view: "diary" as const,
-              selectedDate: action.entry.date,
-              logLanding: { id: `landing-${action.entry.id}`, entryIds: [action.entry.id], date: action.entry.date },
+              selectedDate: quickEntry.date,
+              logLanding: { id: `landing-${quickEntry.id}`, entryIds: [quickEntry.id], date: quickEntry.date },
             }
           : {}),
         search: { ...state.search, open: false },
@@ -1550,6 +1558,11 @@ function TabChangeNotice({ visible }: { visible: boolean }) {
       {visible ? "Changed in another tab" : ""}
     </div>
   );
+}
+
+/** Like useAppState, but null outside a provider (for display-only lookups in components that also render in isolation). */
+export function useOptionalAppState(): Ctx | null {
+  return useContext(AppStateContext);
 }
 
 export function useAppState(): Ctx {

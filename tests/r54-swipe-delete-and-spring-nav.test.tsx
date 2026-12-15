@@ -409,7 +409,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       expect(sheet()?.className).not.toContain("is-entering");
 
       act(() => {
-        sheet()!.querySelector<HTMLButtonElement>('button.mike-close-btn[aria-label="Close"]')!
+        sheet()!.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]')!
           .dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(sheet()?.className).toContain("is-exiting");

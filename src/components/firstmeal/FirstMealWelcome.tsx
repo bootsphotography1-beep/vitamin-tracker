@@ -10,7 +10,6 @@ import "../../styles/v7/intro.css";
 import {
   HEADLINE_IN_MS,
   FAMILY_LIGHT_TIMES,
-  SPLASH_LANDED_EVENT,
   useWelcomeReveal,
   WELCOME_ENTRANCE_STYLE,
   WelcomeNutrientRing,
@@ -21,6 +20,8 @@ import "../../styles/onboarding-v3-shell.css";
 import { haptic } from "../../lib/haptics";
 import { familyColor, type NutrientFamily } from "../../lib/nutrientFamilies";
 import { FoodGlyph, type FoodGlyphName } from "./foodGlyphs";
+import { InspicadoWelcome } from "./InspicadoWelcome";
+import { useVeilFirstPaint } from "./useVeilFirstPaint";
 
 /** Four of Mike's own food drawings fly into the ring while it lights: food
  *  is what fills the ring. Each lands in the centre at `landAt` (ms into the
@@ -63,7 +64,13 @@ export interface FirstMealWelcomeProps {
  *  vitamins and minerals one at a time (see WelcomeNutrientRing), then the
  *  headline blurs in. The buttons are real and live from the first frame.
  *  Tapping the ring replays the reveal. */
-export function FirstMealWelcome({
+export function FirstMealWelcome(props: FirstMealWelcomeProps) {
+  // The true first launch gets the "What's in your meal?" screen (Fin's Dec 14 Figma). A replay opened from You keeps the
+  // nutrient-ring walkthrough, with its close, Log a meal and Personalize actions.
+  return props.fromYou ? <RingWelcome {...props} /> : <InspicadoWelcome {...props} />;
+}
+
+function RingWelcome({
   onExit,
   onGetStarted,
   onSignIn,
@@ -95,40 +102,7 @@ export function FirstMealWelcome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal.mode, reveal.held, reveal.run]);
 
-  // Notify native iOS launch veil immediately once the Welcome DOM paints.
-  // On a first native launch the cold-start splash is up over this Welcome and
-  // it is the splash that tells the veil it has painted (the veil must not lift
-  // before there is something under it), so this waits for the splash to land.
-  useEffect(() => {
-    let raf = 0;
-    const notify = () => {
-      try {
-        const webkit = (window as unknown as {
-          webkit?: { messageHandlers?: { mikeFirstPaint?: { postMessage: (v: unknown) => void } } };
-        }).webkit;
-        webkit?.messageHandlers?.mikeFirstPaint?.postMessage(null);
-      } catch {
-        // Non-iOS web runtime
-      }
-    };
-    const schedule = () => {
-      if (typeof requestAnimationFrame === "function") raf = requestAnimationFrame(notify);
-      else notify();
-    };
-    if (handoff?.holdForSplash) {
-      window.addEventListener(SPLASH_LANDED_EVENT, schedule);
-      return () => {
-        window.removeEventListener(SPLASH_LANDED_EVENT, schedule);
-        if (raf) cancelAnimationFrame(raf);
-      };
-    }
-    schedule();
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-    };
-    // Once per mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useVeilFirstPaint(handoff);
 
   return (
     <div
