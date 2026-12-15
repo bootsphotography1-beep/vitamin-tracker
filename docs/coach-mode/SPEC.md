@@ -1,7 +1,8 @@
 # Coach mode for Mike — scaffold spec
 
-- **Status:** scaffold, revision 2 (Fin's decisions of 2026-12-15 applied). Nothing is implemented, and no UI code will be written until Fin approves the Figma PNGs.
-- **Date:** 2026-12-15 (r1 `ac577aa6`; r2 is this revision)
+- **Status:** scaffold, revision 3 (Fin's scope redesign of 2026-12-15, 11:00 AM CT, applied on top of revision 2). Where the r3 list below differs from older text in this file, r3 wins. Nothing is implemented, and no UI code will be written until Fin approves the Figma PNGs.
+- **Date:** 2026-12-15 (r1 `ac577aa6`; r2 `5f5df17e`; r3 is this revision)
+- **Figma:** round 3 section `314:8140` (map: `FIGMA-TRAIN.md`); round 5 section `337:11448` for the r3 scope (map: `FIGMA-TRAIN-R5.md`), both on page `245:2` of file `qiuJYDqhPFgJT9stRGG80N`.
 - **Branch:** `feat/mike-coach-mode`, branched from `feat/mike-inspicado-screens` at `32a5f05a`.
 - **Vault copy:** `AI agents brain/Agents/projects/native-apps/vitamin-tracker/coach-mode/`
 - **Code scaffold:** `src/lib/coach/types.ts`, `rules.ts` and `copy.ts`, plus `tests/coach-scaffold.test.ts`. These are types, constants and copy only. Nothing in the app imports them, and the test enforces that.
@@ -15,15 +16,36 @@
 4. **Diet recommendations with Coach on:** suggested meals shown in the meal section, **never put in the diary for the user**. This revives the Blood Buddy suggestion idea.
 5. **Storage (confirmed):** Coach and Train data stay **on the device only**, with export. No sync for now and **no new Supabase table planned**. Whether to add sync later is decided from user feedback.
 
+### Fin's scope redesign (2026-12-15, 11:00 AM CT, applied in revision 3)
+
+Where this list differs from anything else in this file, this list wins. Designed in Figma round 5 (section `337:11448`, frame map in `FIGMA-TRAIN-R5.md`, PNGs in `/Users/fin/mike-ads-out/mike/coach-train-r5/`).
+
+1. **The lifting tab takes the Mike tab's spot.** The bar is Today · Trends · Train, plus the separate "+". "Train" is a placeholder name. The old Mike chat moves inside Train as paid Coach. Set rows keep the r3 styling Fin liked (section `314:8140`).
+2. **Consistency calendar** at the top of Train: a month grid with worked-out days filled green, today ringed and the month's count ("8 workouts"). It sits above Start workout.
+3. **Choose a program** opens a **free program library in collapsible categories**: Quick at home, Full body, HIIT, Powerlifting, Bodybuilding. Programs use our own words only (for example "Living room 15", "Ten-minute reset", "Chair and floor 20", "Full body 3-day"). The r2 programs in §3 live inside these categories. Foundation goes under Full body.
+4. **The active workout is full screen.** Swiping down on the grabber, or tapping the chevron, minimizes it to a **"Workout in progress" bubble** above the tab bar on every tab (name, elapsed time, rest left). Tapping the bubble restores the workout. This replaces the r2 resume bar. **Discard workout** discards at once and shows a "Workout discarded · Undo" toast, with no confirmation.
+5. **A rest timer in every set row.** The right-hand box of each set row holds the rest time and the complete-set check. Tapping the time opens a sheet where the rest is typed (for example 2:30), with "Same rest for every set of <exercise>". Ticking the set turns the box green and starts the countdown, with a thin bar for time left. This replaces the r2 inline rest bar with −15 / +15.
+6. **Finish with an unfilled set shows no message.** The logger scrolls to the first unfilled set and highlights it in red: a red tint on the row and a red outline on the empty field.
+7. **Completion:** "Workout completed" with one confetti burst, a simple generic front and back body chart showing the muscle groups worked, and a records row. With new records, **Next** opens a "New records" screen comparing today with last time (for example leg press 95 kg × 6 against 90 kg × 10, +5 kg). Without records the button is **Done**. This replaces the r2 "no confetti" line in §4.
+8. **Paid Coach** is the old Mike chat inside Train, as a chatbot, shown with a new **Coach mascot pose**: the original Sprig face with a coral headband and a dumbbell. It is a new variant; the original Sprig stays everywhere else. Paywall: 7-day free trial, then $5/mo or $30/yr, with honest terms (§2a). Coach can suggest meals in chat, with a "Find <food> in foods" action, but **never logs them**. Coach pushes heavy lifting over "toning".
+9. **Quick log on Today**, separate from Coach. A row under the summary ("Quick log · Type or say what you ate") opens a notes page. The user types or dictates one line per food or meal, and Mike logs each line when they pause. Each line then shows its parsed foods with meal, amount, macro dots and kcal, and a "Logged 6 foods to Today · Undo" toast. Any food can be tapped to change its amount (typed).
+10. **Reward:** 8 workouts plus food logged on 10 days within the same 14 days earns **a free week of Coach**, and it repeats. It is **unlocked inside Mike**, not through the App Store, with nothing to pay or cancel. People who already pay keep their plan and don't see the reward card. The design has a progress card on Train for free users, an explainer sheet, and an unlocked moment.
+
+**What r3 changes underneath (implementation notes, not decided):**
+- **Coach chat and Quick log parsing.** §1 says "No AI model is involved". A free-text chatbot and parsing typed or spoken food lines probably need a language model, which collides with Mike's answers being off (`mikeAnswersEnabled() === false`) and with workout and diet data being health data. The options are in §13. Gemini is never an option, and health or GLP-1 data never goes to analytics, PostHog, Superwall or any model provider.
+- **Reward entitlement.** The reward is granted on the device as a 7-day Coach entitlement (in `premiumGate.ts`), not as an App Store offer. Counting runs over on-device workout data and the diary. Nothing about it is sent to Superwall or analytics beyond the event name.
+- **Dictation** uses the system keyboard's dictation or the existing on-device speech path. Audio never leaves the device for this feature.
+- **Workout data stays on the device** (§9 unchanged).
+
 ---
 
 ## 1. Summary of recommendations
 
 | Question | Recommendation |
 |---|---|
-| Where it lives | **Train** is a permanent 4th destination in the floating pill for everyone: Today · Train · Trends · Mike. While a session runs, a slim resume bar shows above the pill on every tab. |
+| Where it lives | **r3:** Train takes the Mike tab's spot for everyone: Today · Trends · Train, plus the "+". A running workout minimizes to a "Workout in progress" bubble above the bar. (r2 had a 4th tab and a resume bar.) |
 | Free vs premium | **Free Train:** programs, logging, rest timer, demos, "last time" values, PRs, history, manual exercise replace. **Premium Coach:** Mike's call targets, session review and feedback, stall/plateau/regression detection, ranked swap picks, protein floor and nudges, meal suggestions. See §2a. |
-| Who coaches | **Mike.** Coach is Mike's voice, and the copy is rule-based and runs on the device. No AI model is involved, because Mike's cloud answers are switched off (`mikeAnswersEnabled() === false`) and workout data is health data. |
+| Who coaches | **Mike.** Coach is Mike's voice. **r3:** Coach becomes a chatbot inside Train; whether its replies use a model is open (§13). In r2 the copy was rule-based and ran on the device. No AI model is involved, because Mike's cloud answers are switched off (`mikeAnswersEnabled() === false`) and workout data is health data. |
 | Programs | Six original templates, all free. MVP ships three: **Foundation 2-day**, **Full body 3-day** and **Upper/lower 4-day**. |
 | Overload (premium) | **Double progression** by default: hold the load until every working set reaches the top of its rep range at 1–2 reps in reserve, then add the smallest real increment. Novice main lifts use linear progression. |
 | Plateau (premium) | **Stall:** 3 flat exposures, which triggers a 10% reset. **Plateau:** a stall after one reset, or 6 flat exposures, which triggers a swap suggestion. **Regression:** e1RM down 5% over 2 exposures, which triggers a recovery or nutrition check first. Coach checks nutrition before it blames the exercise. |
@@ -38,7 +60,9 @@
 
 **Today's bar** (`src/components/navItems.ts`) is a floating glass pill with three destinations, Today (`diary`), Trends (`nutrients`) and Mike (`recommendations`), plus a separate floating "+" for adding food. "You" opens from the avatar. Horizontal swipe moves between every tab (`usePageSwipe`).
 
-**Decision (Fin, 2026-12-15):** **Train** is a permanent 4th destination, always in the bar for everyone. There is no opt-in and no switch to hide it. (Options B, Coach inside the Mike tab, and C, a Today card only, were rejected in r1 and stay rejected.)
+> **Superseded by r3 (Fin, 2026-12-15, 11:00 AM CT):** Train replaces the Mike tab, so the bar is Today · Trends · Train with three items plus "+". The four-item pill, the resume bar and the Mike-tab notes below are replaced by the three-item bar, the full-screen workout and the workout bubble. Swipe order follows the new bar.
+
+**Decision (Fin, 2026-12-15, r2):** **Train** is a permanent 4th destination, always in the bar for everyone. There is no opt-in and no switch to hide it. (Options B, Coach inside the Mike tab, and C, a Today card only, were rejected in r1 and stay rejected.)
 
 - **Order:** Today · Train · Trends · Mike. Train is a daily action like Today, while Trends and Mike are reflective. Swipe order follows the bar.
 - **Four-item pill:** the glass layout is redesigned for four items plus the separate "+". The Figma pass must check label fit at the largest Dynamic Type size (icons with short labels: Today, Train, Trends, Mike) and the 44 pt targets.
@@ -134,6 +158,8 @@ Program data will be a bundled static file (`src/data/coachPrograms.ts`, phase 1
 | How-to | Exercise detail tabs Summary / History / How to / Leaderboard; looping 3D anatomical figure with highlighted muscles + numbered steps | Filmed clip at the top of the set screen; "Downloading gifs to device" setting (offline media) | Instructions | Tap the exercise name to open a **how-to sheet**: looping demo, 3–5 cues, muscles, "Swap exercise". Media bundled for offline use |
 | Swap | Replace exercise from the list | "Best Replacements / Your Equipment" sheet with filmed thumbnails | Replace | **Coach's picks first**, each with a reason ("Same muscles, new angle"), then the full library filtered by equipment |
 | Finish | "Nice work! This is your 1st workout": Duration 1h 5min · Volume 1,740 kg · Sets 17 → share card + confetti | Summary + share | Summary + PR list | **Mike's review first**: PRs, then "next time" calls, then a protein nudge if relevant. No confetti; share is secondary |
+
+**r3 changes to this table:** the rest timer is a typed rest time in each set row's box beside the check, with a running countdown (not an inline bar with −15 / +15). Finish now shows "Workout completed" with one confetti burst, a body chart and, when there are records, a "New records" screen. Swipe down minimizes the workout to a bubble (Hevy's "Workout in progress" pattern, Inspicado `bf009e87-390d-49da-9899-a1e32a1e9d5f`). Rest per exercise follows Hevy's rest sheet (`1a6e554f-6e4e-47e2-96d7-3130b2761a26`), with typed time.
 
 **What to copy:** Hevy's table density and the "previous" column, Fitbod's per-set targets and replacement sheet, Fitbod's offline media download.
 
@@ -317,6 +343,12 @@ The full sourced comparison (10 vendors, read 2026-12-15, every claim with its U
 
 ## 10. Screen list for the Figma pass
 
+**Round 5 (r3 scope, Figma section `337:11448`)** replaces the r2 list below wherever they conflict. Every screen is in light and dark; free and paid states are shown where they differ.
+
+1. Train · Free: calendar, Start workout, Choose a program, reward progress card. 2. Train · Coach (paid): Coach note card in place of the reward card. 3. Reward explainer sheet. 4. Reward unlocked. 5. Program library (collapsible categories). 6. Workout · rest running. 7. Workout · free, end of list, Discard workout. 8. Rest time sheet (typed). 9. Minimized bubble on Today. 10. Discarded · Undo toast. 11. Finish with an unfilled set (red highlight, no message). 12. Workout completed (confetti, body chart, records row, Next). 13. New records. 14. Completed, no records (Done). 15. Coach chat (paid). 16. Coach intro (free). 17. Coach paywall. 18. Today with the Quick log row. 19. Quick log typing and dictation. 20. Quick log logged. Plus the Coach mascot pose board and a motion notes board.
+
+**r2 list (kept for the screens r5 did not redo):**
+
 Design rules: sentence case (no all-caps labels), few pills, typed amounts instead of +/- steppers, no delete or discard confirmations (undo instead), macro colours protein #5DBB3F / carbs #4C7DF0 / fat #F0604D, fonts from Open Foundry (https://open-foundry.com), light and dark, Dynamic Type up to AX XL, 44 pt targets. Each premium screen needs a free variant (§2a).
 
 1. **Tab bar with four items:** Today · Train · Trends · Mike plus the "+", light and dark, largest Dynamic Type. (The r1 Coach opt-in screen is removed: Train is always there.)
@@ -380,7 +412,16 @@ Design rules: sentence case (no all-caps labels), few pills, typed amounts inste
 
 **Decided on 2026-12-15 (no longer open):** Train is a permanent tab named "Train"; tracking and preloaded programs are free and Coach is premium; demos are looping figure animations; meal suggestions appear in the meal section and are never auto-logged; storage is on-device only with export, with no sync and no new table (sync to be reconsidered from user feedback). Coach gets a 7-day free trial, then $5/mo or $30/yr, and Mike's main paywall keeps no trial; the meal suggestion line is shortened to fit at 12 pt; MoveKit is not bought yet (Fin, 2026-12-15 10:10 AM CT).
 
-**Still open**
+**Still open after r3 (Fin's scope redesign, 2026-12-15, 11:00 AM CT)**
+- **A. Tab name.** "Train" is a placeholder. Options: Train, Lift, Gym, Workouts.
+- **B. Coach chat and Quick log engine.** (1) Rule-based: Coach chat offers suggested questions with fixed answers built from the person's own numbers, and Quick log matches lines against the bundled food catalogue on the device. This is private and cheap, but limited. (2) An on-device model. (3) A cloud model with explicit consent and a privacy update. Never Gemini, and never health or GLP-1 data to any provider. Recommendation: (1) for the MVP, with Quick log falling back to normal search when a line isn't recognised.
+- **C. The old free Ask Mike allowance.** Today Ask Mike has a free daily allowance. If the chat becomes paid Coach, do free users lose chat entirely, or keep a small allowance?
+- **D. Reward rules.** Is the 14-day window rolling or fixed blocks? Does a food day need one food or a full day? Can someone in the 7-day trial also earn the reward? Changing the device clock could be abused; accept that for the MVP?
+- **E. Records.** Heaviest weight, more reps at the same weight, or estimated 1RM? Round 5 shows heaviest weight with the reps.
+- **F. Quick log meal.** Take the meal from the words ("for lunch") or from the time of day? Round 5 does both: words first, then time.
+- **G. Proposed taste rule (learn-taste, waiting for Fin's yes):** "Logger set rows keep the round 3 style: a soft green tint on completed rows, typed weight and reps fields 40 pt high, a Last time column, and a green done box on the right." Why, in Fin's words: he likes how the sets look in section `314:8140`. If he approves, it goes into `DESIGN.md` under Component & Layout.
+
+**Still open from r2**
 1. **Demo purchase (Fin, 2026-12-15: don't buy yet):** approve MoveKit Gym Pack ($329 one-time) after the free sample passes the loop test in WKWebView? Fallbacks: RepDB Standard ($499, 2D) or Exercise Animatic ($300 sale / $599 list, 3D, offline wording to confirm).
 2. **Protein floor:** 1.6 g/kg/day for premium Coach users raises existing targets for those users. OK, and OK that targets go back to the usual ones if Premium lapses?
 3. **Meal suggestion shape:** single foods by name only (matching the Blood Buddy rule, recommended), or whole-meal combinations? And are the caps (1 per meal, 3 per day) right?
