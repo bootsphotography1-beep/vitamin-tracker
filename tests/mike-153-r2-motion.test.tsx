@@ -5,7 +5,7 @@
 import { act, createElement, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SwipeableFoodRow, deleteRevealProgress, deleteRevealStyle } from "../src/components/SwipeableFoodRow";
+import { REVEAL_SETTLE_MS, SwipeableFoodRow, deleteRevealProgress, deleteRevealStyle, revealSettleEase } from "../src/components/SwipeableFoodRow";
 import {
   beginDockSwipe,
   clearDockSwipe,
@@ -76,6 +76,16 @@ describe("swipe to delete: the Delete button fades and scales with the swipe", (
     }
   });
 
+  it("settles on an ease-out that starts fast and lands exactly, inside the row's 300 ms settle", () => {
+    expect(revealSettleEase(0)).toBe(0);
+    expect(revealSettleEase(1)).toBe(1);
+    expect(revealSettleEase(2)).toBe(1);
+    expect(revealSettleEase(0.25)).toBeGreaterThan(0.6);
+    const xs = [0.1, 0.3, 0.5, 0.7, 0.9].map(revealSettleEase);
+    for (let i = 1; i < xs.length; i += 1) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
+    expect(REVEAL_SETTLE_MS).toBeLessThan(300);
+  });
+
   function Row() {
     const [open, setOpen] = useState(false);
     return createElement(
@@ -89,8 +99,11 @@ describe("swipe to delete: the Delete button fades and scales with the swipe", (
     vi.useFakeTimers();
     const host = mount(createElement(Row));
     const row = host.querySelector<HTMLElement>('[data-testid="diary-swipe-row-e1"]')!;
-    const opacity = () => Number(row.style.getPropertyValue("--mike-delete-opacity"));
-    const scale = () => Number(row.style.getPropertyValue("--mike-delete-scale"));
+    const button = row.querySelector<HTMLElement>(".mike-food-swipe-delete")!;
+    const opacity = () => Number(button.style.opacity);
+    const scale = () => Number(/scale\(([\d.]+)\)/.exec(button.style.transform)?.[1] ?? Number.NaN);
+    // Painted on the button itself, never through custom properties inherited from the row.
+    expect(row.style.getPropertyValue("--mike-delete-opacity")).toBe("");
 
     touchEvent(row, "touchstart", 300, 200);
     touchEvent(row, "touchmove", 280, 200); // locks horizontal
@@ -106,33 +119,50 @@ describe("swipe to delete: the Delete button fades and scales with the swipe", (
     touchEvent(row, "touchend", 236, 200);
     expect(row.getAttribute("data-swipe-open")).toBe("true");
     expect(row.classList.contains("is-settling")).toBe(true);
-    expect(opacity()).toBe(1);
-    expect(scale()).toBe(1);
-
-    // A tap on the row closes it: the button eases back out.
+    // The release does not snap the button: it eases on from where the finger left it.
+    expect(opacity()).toBeGreaterThanOrEqual(later.opacity);
+    expect(opacity()).toBeLessThan(1);
     act(() => {
       vi.advanceTimersByTime(400);
     });
+    expect(opacity()).toBe(1);
+    expect(scale()).toBe(1);
+
+    // A tap on the row closes it: the button eases back out and lands at exactly 0 (no faint leftover).
     act(() => {
       row.querySelector<HTMLElement>(".mike-food-swipe-fg")!.click();
     });
     expect(row.getAttribute("data-swipe-open")).toBeNull();
+    expect(opacity()).toBeGreaterThan(0);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
     expect(opacity()).toBe(0);
     expect(scale()).toBe(0.6);
   });
 
-  it("the stylesheet drives the button from those values and eases them only while settling", () => {
+  it("the stylesheet draws the button from those values with no opacity or scale transition, and hides it at rest", () => {
     const css = appCss();
     const button = css.slice(css.indexOf(".mike-food-swipe-delete {"), css.indexOf("}", css.indexOf(".mike-food-swipe-delete {")));
-    expect(button).toContain("opacity: var(--mike-delete-opacity, 0)");
-    expect(button).toContain("scale: var(--mike-delete-scale, 0.6)");
-    expect(css).toMatch(/\.mike-food-swipe\.is-settling \.mike-food-swipe-delete \{\s*transition:\s*opacity 360ms/);
+    expect(button).toContain("opacity: 0;");
+    expect(button).toContain("transform: scale(0.6);");
+    expect(button).toContain("will-change: transform, opacity;");
+    // No `scale` property driven by the swipe: iOS WebKit left a ring of the old, larger box on screen.
+    expect(button).not.toMatch(/\n\s*scale:/);
+    // The settle is eased in JS. A CSS opacity transition that got cancelled (settle window ending, a drag
+    // starting) left a stale, faint button on a closed row on iOS (build 153 round 2 simulator check).
+    expect(button).toContain("transition: background-color 140ms ease;");
+    expect(button).not.toMatch(/transition:[^;]*(opacity|scale)/);
+    expect(css).not.toMatch(/\.mike-food-swipe[^{]*\.mike-food-swipe-delete \{[^}]*transition:[^;}]*(opacity|scale)/);
+    expect(css).toMatch(
+      /\.mike-food-swipe:not\(\.is-open\):not\(\.is-dragging\):not\(\.is-settling\):not\(\.is-commit\):not\(\.is-removing\) \.mike-food-swipe-delete \{\s*display: none;/,
+    );
     // The tray no longer switches its whole opacity on at the start of a drag (that was the pop).
     const tray = css.slice(css.indexOf(".mike-food-swipe-tray {"), css.indexOf("}", css.indexOf(".mike-food-swipe-tray {")));
     expect(tray).not.toMatch(/opacity:\s*0/);
     expect(css).not.toMatch(/\.mike-food-swipe\.is-dragging \.mike-food-swipe-tray/);
     // Reduce Motion: no eased settle.
-    expect(css).toMatch(/\.mike-food-swipe\.is-settling \.mike-food-swipe-delete,[\s\S]{0,200}transition: none !important/);
+    expect(css).toMatch(/\n  \.mike-food-swipe-delete,[\s\S]{0,200}transition: none !important/);
   });
 });
 

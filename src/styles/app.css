@@ -10082,19 +10082,21 @@ html.kb-open .mike-add-sheet-footer {
   gap: 3px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  /* The button follows the swipe: SwipeableFoodRow sets these from the row's
-     offset (hidden and at 60% when closed, full when revealed). A drag paints
-     them every frame; a settle eases them with the row (same 360 ms curve). */
-  opacity: var(--mike-delete-opacity, 0);
-  scale: var(--mike-delete-scale, 0.6);
+  /* The button follows the swipe: SwipeableFoodRow writes its inline opacity
+     and transform from the row's offset (hidden and at 60% when closed, full
+     when revealed), every frame of a drag and of a settle, on its own layer.
+     No CSS transition on them. */
+  opacity: 0;
+  transform: scale(0.6);
   transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  transition: background-color 140ms ease;
 }
 
-.mike-food-swipe.is-settling .mike-food-swipe-delete {
-  transition:
-    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    scale 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 140ms ease;
+/* At rest and closed the button is not rendered at all (the row's foreground
+   is transparent on Today, so anything left would show through the food). */
+.mike-food-swipe:not(.is-open):not(.is-dragging):not(.is-settling):not(.is-commit):not(.is-removing) .mike-food-swipe-delete {
+  display: none;
 }
 
 .mike-food-swipe.is-commit .mike-food-swipe-delete {
@@ -10102,7 +10104,7 @@ html.kb-open .mike-add-sheet-footer {
 }
 
 .mike-food-swipe-delete:active {
-  transform: scale(0.94);
+  scale: 0.94;
 }
 
 .mike-food-swipe-fg {
@@ -10208,7 +10210,7 @@ html.kb-open .mike-add-sheet-footer {
   .phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap,
   .mike-add-sheet-backdrop,
   .mike-food-swipe.is-settling .mike-food-swipe-fg,
-  .mike-food-swipe.is-settling .mike-food-swipe-delete,
+  .mike-food-swipe-delete,
   .mike-food-swipe.is-removing .mike-food-swipe-fg,
   .mike-food-swipe-motion {
     transition: none !important;
