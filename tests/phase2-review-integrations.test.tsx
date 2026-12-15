@@ -320,7 +320,7 @@ describe("Phase 2 WS 7: Track-only goal and slider haptic ticks", () => {
     saveProfile({ version: 1, goal: "track-only" });
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState({ diary: entries })));
     const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
-    expect(document.body.querySelector(".today-kcal .today-kcal-unit")?.textContent).toBe("kcal today");
+    expect(document.body.querySelector(".today-kcal .today-kcal-sub")?.textContent).toBe("kcal logged");
     expect(document.body.querySelector(".mike-kcal-track")).toBeNull();
     // Track-only: grams only, no target, no bar.
     expect(document.body.querySelector('[data-testid="today-macros"]')).not.toBeNull();

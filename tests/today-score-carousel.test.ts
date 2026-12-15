@@ -22,7 +22,7 @@ describe("Today bento: the score card, full width (Sleep and weight came off Tod
 
   it("keeps the ring's tap-to-expand and the swipe guard on the score card", () => {
     const preview = read("src/components/DiaryNutrientPreview.tsx");
-    expect(preview).toMatch(/className="mike-bento-card mike-bento-score"\s+aria-label="Score"\s+data-page-swipe-ignore/);
+    expect(preview).toMatch(/className=\{"mike-bento-card mike-bento-score" \+ \(glance \? " is-glance" : ""\)\}\s+aria-label="Score"\s+data-page-swipe-ignore/);
     expect(preview).toContain('data-testid="score-stage"');
     expect(preview).toMatch(/setMapOpen\(true\)/);
     // Portalled map clicks bubble through React; the card ignores anything outside its own DOM.

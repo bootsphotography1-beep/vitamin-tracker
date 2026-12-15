@@ -7,7 +7,7 @@ import {
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { DEFAULT_GAUGE_GROUPS, GAUGE_RADIUS, GAUGE_SIZE, gaugeSegmentAngle } from "./micronutrientGaugeGeometry";
+import { DEFAULT_GAUGE_GROUPS, GAUGE_SHAPE, gaugeRadius, gaugeSegmentAngle, type GaugeShape } from "./micronutrientGaugeGeometry";
 import type { MicroTone } from "../lib/v7Micros";
 
 /* The WebGL score ring (design handoff §4, spec 204:1191).
@@ -212,19 +212,22 @@ export function segmentTargetPoint(
   );
 }
 
-/** Viewport coordinates of the centre of a segment on the flat v7 gauge (the SVG in
- *  `.mike-score-stage`, an 88-unit square scaled to the stage). */
+/** Viewport coordinates of the centre of a segment on the flat gauge (the SVG in
+ *  `.mike-score-stage`, scaled to the stage): the v7 88-unit arc, or the 78-unit
+ *  "one glance" ring when `shape` says so. */
 export function flatSegmentTargetPoint(
   stageRect: { left: number; top: number; width: number; height: number },
   segmentIndex: number,
   totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+  shape: GaugeShape = GAUGE_SHAPE,
 ): { x: number; y: number } {
   const groups = totalSegments === DEFAULT_GAUGE_GROUPS.length ? DEFAULT_GAUGE_GROUPS : DEFAULT_GAUGE_GROUPS.slice(0, totalSegments);
-  const a = (gaugeSegmentAngle(segmentIndex, groups) * Math.PI) / 180;
-  const scale = Math.min(stageRect.width, stageRect.height) / GAUGE_SIZE;
+  const a = (gaugeSegmentAngle(segmentIndex, groups, shape) * Math.PI) / 180;
+  const scale = Math.min(stageRect.width, stageRect.height) / shape.size;
+  const radius = gaugeRadius(shape);
   return {
-    x: stageRect.left + stageRect.width / 2 + GAUGE_RADIUS * scale * Math.cos(a),
-    y: stageRect.top + stageRect.height / 2 + GAUGE_RADIUS * scale * Math.sin(a),
+    x: stageRect.left + stageRect.width / 2 + radius * scale * Math.cos(a),
+    y: stageRect.top + stageRect.height / 2 + radius * scale * Math.sin(a),
   };
 }
 
@@ -234,10 +237,11 @@ export function ringTargetPoint(
   segmentIndex: number,
   totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
   coverage = 1,
+  shape: GaugeShape = GAUGE_SHAPE,
 ): { x: number; y: number } {
   return ring3DEnabled
     ? segmentTargetPoint(stageRect, segmentIndex, totalSegments, coverage)
-    : flatSegmentTargetPoint(stageRect, segmentIndex, totalSegments);
+    : flatSegmentTargetPoint(stageRect, segmentIndex, totalSegments, shape);
 }
 
 /* ---- Capability checks ---- */

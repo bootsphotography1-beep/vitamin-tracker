@@ -61,7 +61,13 @@ describe("Today summary slot order", () => {
     const { host, unmount } = mountCard();
     const rows = Array.from(host.querySelectorAll('[data-testid="score-groups"] li'));
     expect(rows.map((li) => li.getAttribute("data-group"))).toEqual(["vitamins", "minerals", "electrolytes"]);
-    for (const li of rows) expect(li.querySelector("strong")?.textContent).toMatch(/^\d+ of \d+$/);
+    for (const li of rows) {
+      const [met, total] = (li.querySelector(".glance-count")?.textContent ?? "").split("/").map(Number);
+      expect(Number.isInteger(met) && Number.isInteger(total)).toBe(true);
+      // One segment per target, the met ones coloured.
+      expect(li.querySelectorAll(".glance-segments > i")).toHaveLength(total);
+      expect(li.querySelectorAll(".glance-segments > i.is-met")).toHaveLength(met);
+    }
     unmount();
   });
 });

@@ -96,6 +96,13 @@ export function useGlp1Profile(): Glp1Profile {
   return glp1ProfileFromStored(useBuddyPrefs());
 }
 
+/** Today's summary card in protein focus ("kcal logged" plus the protein line) for anyone
+ *  who said Yes to GLP-1. Only a boolean leaves this file, and only to on-device UI:
+ *  the card never reports it to analytics. */
+export function useTodayProteinFocus(): boolean {
+  return useGlp1Profile().onGlp1 === true;
+}
+
 /** The one writer for the GLP-1 answers. Onboarding and Settings both use it. */
 export function setGlp1Profile(profile: Glp1Profile): void {
   setBuddyPrefs(storedFromGlp1Profile(profile));

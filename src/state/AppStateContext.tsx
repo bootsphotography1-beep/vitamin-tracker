@@ -6,7 +6,7 @@ import { isValidKey, todayKey } from "../lib/dates";
 import { getMealConfig, mealName, defaultLogMeal, resolveLogMeal, subscribeMealConfig, type MealId } from "../lib/diaryMeals";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, shouldShowFirstRun, type FirstMealState } from "../lib/firstMeal";
-import { parseWebPath, useWebRouteSync, webRoutingAvailable, type WebRoute } from "../lib/webRoutes";
+import { parseWebPath, useWebRouteSync, webRoutingAvailable, type TrendsPage, type WebRoute } from "../lib/webRoutes";
 import {
   NO_SELECTION,
   dropDestinationMealPicks,
@@ -201,6 +201,9 @@ export interface AppState {
   firstMeal: FirstMealState | null;
   nutrientDetail: NutrientId | null;
   privateNutrientDetail?: boolean;
+  /** A Trends page to show pushed when Trends opens (the Today ring's tap,
+   *  `/trends/micros`). Cleared by any navigation and when that page closes. */
+  trendsPage?: TrendsPage | null;
   dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
@@ -336,6 +339,9 @@ export type Action =
   | { type: "loadDemo"; entries: DiaryEntry[] }
   | { type: "clearDemo" }
   | { type: "openNutrient"; nutrientId: NutrientId; fromMap?: boolean; privateSource?: boolean }
+  /** Trends, with the all-micronutrients page already open. */
+  | { type: "openTrendsMicros" }
+  | { type: "closeTrendsPage" }
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
@@ -665,6 +671,7 @@ function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
     mikeChatOpen: false,
     nutrientDetail: null,
     privateNutrientDetail: false,
+    trendsPage: null,
   };
   const go = (view: View, signinMode?: "signup" | "signin") =>
     reduceCore(closed, { type: "navigate", view, signinMode });
@@ -688,6 +695,8 @@ function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
     }
     case "trends":
       return go("nutrients");
+    case "micros":
+      return { ...go("nutrients"), trendsPage: "micros" };
     case "nutrient":
       return { ...go("nutrients"), nutrientDetail: route.nutrient };
     case "mike":
@@ -754,6 +763,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           ? { open: false, query: "", tab: "all" }
           : state.search,
         nutrientDetail: null,
+        trendsPage: null,
         // The meal idea keeps its occurrence when it is the destination, and
         // while the education screen it opened is on top of it, so the
         // "back" action can return to the same idea.
@@ -1178,6 +1188,10 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "closeNutrient":
       return { ...state, nutrientDetail: null };
+    case "openTrendsMicros":
+      return { ...reduceCore(state, { type: "navigate", view: "nutrients" }), trendsPage: "micros" };
+    case "closeTrendsPage":
+      return state.trendsPage ? { ...state, trendsPage: null } : state;
     case "openMealIdea":
       return { ...state, view: "mealIdea", mealIdeaKey: action.occurrenceKey, portion: null };
     case "closeMealIdea":
@@ -1457,6 +1471,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       quickLogOpen: state.quickLog.open,
       portion: state.portion ? { editing: Boolean(state.portion.entryId) } : null,
       nutrientDetail: state.privateNutrientDetail ? null : state.nutrientDetail,
+      trendsPage: state.trendsPage ?? null,
       mealIdeaKey: state.mealIdeaKey,
       signinMode: state.signinMode,
     },

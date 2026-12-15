@@ -31,6 +31,8 @@ import "../styles/today-summary.css";
 export { segmentTargetPoint, ringTargetPoint } from "./ScoreRing3D";
 import { segmentTopColor } from "./ScoreRing3D";
 import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
+import { GAUGE_SHAPE, RING_SHAPE } from "./micronutrientGaugeGeometry";
+import { glanceFamilyRows, proteinCueText } from "./todayGlanceModel";
 
 /** Today v3: the micronutrient hero (with calories and macros inside it), Mike's tip and the body-data tiles. Presentational:
  *  every number arrives already computed from the diary model, and an unknown
@@ -115,6 +117,12 @@ export interface DiaryNutrientPreviewProps {
   showScore?: boolean;
   showCalories?: boolean;
   showBanner?: boolean;
+  /** Phone: a tap on the ring opens Trends with every micronutrient listed. Without
+   *  it the ring opens the nutrient map, as on the web. */
+  onOpenMicros?: () => void;
+  /** Phone: calories read as "kcal logged" (no target, no left), the Protein label is
+   *  ink, and a protein line sits under the macros. On-device setting only. */
+  proteinFocus?: boolean;
 }
 
 /** The hero score and the calories-left block. */
@@ -126,8 +134,18 @@ export function DiaryNutrientPreview({
   showScore = true,
   showCalories = true,
   showBanner = true,
+  onOpenMicros,
+  proteinFocus = false,
 }: DiaryNutrientPreviewProps) {
   const web = variant === "web";
+  /** Phone Today is the "one glance" card (Figma 308:7070): a 78 pt full ring. */
+  const glance = !web;
+  const gaugeShape = glance ? RING_SHAPE : GAUGE_SHAPE;
+  const ringOpensTrends = glance && onOpenMicros != null;
+  const openFromRing = () => {
+    if (ringOpensTrends) onOpenMicros();
+    else setMapOpen(true);
+  };
   const ring = useScoreRing3D();
   const [mapOpen, setMapOpen] = useState(false);
   const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null);
@@ -206,23 +224,24 @@ export function DiaryNutrientPreview({
         aria-hidden={mapOpen || undefined}
         aria-label={coverLabel}
         aria-describedby="mike-score-open-hint"
-        aria-haspopup="dialog"
+        aria-haspopup={ringOpensTrends ? undefined : "dialog"}
         onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
         onClick={(event) => {
           const start = press.current;
           press.current = null;
           // A drag that turned the 3D ring is not a tap.
           if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) return;
-          setMapOpen(true);
+          openFromRing();
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setMapOpen(true); }
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openFromRing(); }
         }}
         data-testid="score-stage"
+        data-gauge-shape={gaugeShape.id}
         data-ring={ring.ready ? "3d" : "flat"}
         data-ring-reason={ring.ready ? undefined : ring.reason ?? undefined}
       >
-        <MicronutrientGauge segments={resolvedSegments} />
+        <MicronutrientGauge segments={resolvedSegments} shape={gaugeShape} />
         {ring.enabled ? (
           <ScoreRing3D
             ref={ringRef}
@@ -237,7 +256,7 @@ export function DiaryNutrientPreview({
           <span className="mike-score-of">{centreOf}</span>
         </div>
       </div>
-      <span id="mike-score-open-hint" className="ms-sr-only">Opens every nutrient</span>
+      <span id="mike-score-open-hint" className="ms-sr-only">{ringOpensTrends ? "Opens every micronutrient in Trends" : "Opens every nutrient"}</span>
       {mapOpen ? (
         <NutrientMap
           segments={resolvedSegments}
@@ -268,6 +287,8 @@ export function DiaryNutrientPreview({
         <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} />
       ) : null);
   const heroLayout = !showScore ? " is-side-only" : sidePages.length === 0 ? " is-score-only" : "";
+  const familyRows = glanceFamilyRows(score);
+  const proteinCue = proteinFocus ? proteinCueText(macros) : null;
 
   return (
     <>
@@ -298,9 +319,10 @@ export function DiaryNutrientPreview({
           data-testid={showScore ? "diary-nutrient-preview" : "today-body-row"}
         >
           {showScore ? <div
-            className="mike-bento-card mike-bento-score"
+            className={"mike-bento-card mike-bento-score" + (glance ? " is-glance" : "")}
             aria-label="Score"
             data-page-swipe-ignore
+            data-protein-focus={proteinFocus ? "true" : undefined}
             data-testid="score-page-ring"
             onClick={(event) => {
               // The ring runs its own tap. A tap anywhere else on the card opens the same
@@ -315,17 +337,23 @@ export function DiaryNutrientPreview({
               {TODAY_SUMMARY_ORDER.map((slot) => {
                 if (slot === "score") return <Fragment key={slot}>{stageNode}</Fragment>;
                 if (slot === "calories") {
-                  return showCalories ? <SummaryCalories key={slot} calories={calories} /> : null;
+                  return showCalories ? <SummaryCalories key={slot} calories={calories} logged={proteinFocus} /> : null;
                 }
                 return (
-                  <div key={slot} className="mike-score-side" data-slot="micros">
+                  <div key={slot} className="mike-score-side glance-targets" data-slot="micros">
                     {captionNode}
-                    <ul className="mike-bento-groups" data-testid="score-groups">
-                      {([["vitamins", "Vitamins", score.vitamins], ["minerals", "Minerals", score.minerals], ["electrolytes", "Electrolytes", score.electrolytes]] as const).map(([key, label, count]) => (
-                        <li key={key} data-group={key}>
-                          <i className="mike-group-dot" aria-hidden="true" />
-                          <span className="mike-group-label">{label}</span>
-                          <strong>{count.covered} of {count.total}</strong>
+                    <ul className="mike-bento-groups glance-families" data-testid="score-groups" aria-label="Targets met">
+                      {familyRows.map((row) => (
+                        <li key={row.key} data-group={row.key} aria-label={`${row.label}, ${row.met} of ${row.total} targets met`}>
+                          <span className="glance-family-head" aria-hidden="true">
+                            <span className="mike-group-label">{row.label}</span>
+                            <span className="glance-count"><strong>{row.met}</strong>/{row.total}</span>
+                          </span>
+                          <span className="glance-segments" aria-hidden="true">
+                            {row.segments.map((met, index) => (
+                              <i key={index} className={met ? "is-met" : undefined} />
+                            ))}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -333,7 +361,13 @@ export function DiaryNutrientPreview({
                 );
               })}
             </div>
-            {showCalories ? <SummaryMacros macros={macros} /> : null}
+            {showCalories ? <SummaryMacros macros={macros} proteinFocus={proteinFocus} /> : null}
+            {showCalories && proteinCue ? (
+              <p className="today-protein-cue" data-testid="today-protein-cue">
+                <i className="today-protein-cue-dot" aria-hidden="true" />
+                {proteinCue}
+              </p>
+            ) : null}
           </div> : null}
           {sidePages.length > 0 ? (
             <div className="mike-bento-side" data-testid="score-bento-side">
@@ -357,31 +391,33 @@ function leadingNumber(text: string): string {
   return match ? match[0] : EM_DASH;
 }
 
-/** The summary card's calories block: the big eaten number, "kcal" under it and
- *  "of 2,000 eaten" in grey. Track-only keeps its single "kcal today" figure.
- *  Over keeps the old "N over" / "N left" line. */
-function SummaryCalories({ calories }: { calories: CaloriesLeftModel }) {
+/** The summary card's calories block (Figma 308:7089): the big eaten number, then
+ *  "of 2,000 kcal" in grey and "963 left" (or "136 over") in ink. Without a calorie
+ *  target, and in protein focus, it is the number and "kcal logged" only. */
+function SummaryCalories({ calories, logged = false }: { calories: CaloriesLeftModel; logged?: boolean }) {
   const eaten = leadingNumber(calories.eatenText);
   const target = leadingNumber(calories.targetText);
+  const loggedOnly = logged || calories.trackOnly;
   return (
     <div
       className="today-kcal"
       data-testid="today-kcal"
-      data-over={calories.isOver ? "true" : undefined}
+      data-over={!loggedOnly && calories.isOver ? "true" : undefined}
       data-track-only={calories.trackOnly ? "true" : undefined}
+      data-logged={loggedOnly ? "true" : undefined}
     >
       {calories.trackOnly ? (
-        <>
-          <RollingNumber value={calories.leftText} className="today-kcal-num" data-testid="kcal-left" />
-          <span className="today-kcal-unit">kcal today</span>
-        </>
+        <RollingNumber value={calories.leftText} className="today-kcal-num" data-testid="kcal-left" />
+      ) : (
+        <RollingNumber value={eaten} className="today-kcal-num" data-testid="kcal-eaten" />
+      )}
+      {loggedOnly ? (
+        <span className="today-kcal-sub">kcal logged</span>
       ) : (
         <>
-          <RollingNumber value={eaten} className="today-kcal-num" data-testid="kcal-eaten" />
-          <span className="today-kcal-unit">kcal</span>
-          <span className="today-kcal-sub">{target === EM_DASH ? "eaten" : `of ${target} eaten`}</span>
+          <span className="today-kcal-sub">{target === EM_DASH ? "kcal" : `of ${target} kcal`}</span>
           {calories.leftText === EM_DASH ? null : (
-            <span className="today-kcal-sub today-kcal-left">
+            <span className="today-kcal-left">
               <RollingNumber value={calories.leftText} className="mike-kcal-left" data-testid="kcal-left" />
               {calories.isOver ? " over" : " left"}
             </span>
@@ -392,30 +428,32 @@ function SummaryCalories({ calories }: { calories: CaloriesLeftModel }) {
   );
 }
 
-/** Protein, carbs and fat inside the summary card. With the person's own
- *  target each column is "82 / 140 g" plus a thin bar (full width and the same
- *  colour when over, no alert). Without one (the model's `personalized` is
- *  false) it is grams only: no target, no bar, no prompt. */
-function SummaryMacros({ macros }: { macros: MacroColumnModel[] }) {
+/** Protein, carbs and fat inside the summary card (Figma 308:7089): label, "63 g" with
+ *  " / 100 g" beside it, and a 5 pt bar capped at full. Grams stay visible above the
+ *  goal. Without the person's own target it is grams only: no target, no bar. */
+function SummaryMacros({ macros, proteinFocus = false }: { macros: MacroColumnModel[]; proteinFocus?: boolean }) {
   return (
     <ul className="today-macros" data-testid="today-macros" aria-label="Macros today">
       {macros.map((macro) => {
         const withTarget = macro.personalized && macro.targetGrams != null;
-        const grams = macro.grams == null ? EM_DASH : String(macro.grams);
+        const grams = macro.grams == null ? EM_DASH : `${macro.grams} g`;
         const spoken = macro.grams == null
           ? `${macro.label}, no amount yet`
           : withTarget
-            ? `${macro.label} ${grams} of ${macro.targetGrams} grams`
-            : `${macro.label} ${grams} grams`;
+            ? `${macro.label} ${macro.grams} of ${macro.targetGrams} grams`
+            : `${macro.label} ${macro.grams} grams`;
         return (
-          <li key={macro.id} className="today-macro" data-macro={macro.id} aria-label={spoken}>
-            <span className="today-macro-label" aria-hidden="true">
-              <i className="today-macro-dot" style={{ background: MACRO_COLOR[macro.id] }} />
-              {macro.label}
-            </span>
+          <li
+            key={macro.id}
+            className="today-macro"
+            data-macro={macro.id}
+            data-focus={proteinFocus && macro.id === "protein" ? "true" : undefined}
+            aria-label={spoken}
+          >
+            <span className="today-macro-label" aria-hidden="true">{macro.label}</span>
             <span className="today-macro-value" aria-hidden="true">
               <b className="today-macro-num">{grams}</b>
-              <span className="today-macro-goal">{withTarget ? ` / ${macro.targetGrams} g` : macro.grams == null ? "" : " g"}</span>
+              {withTarget ? <span className="today-macro-goal">/ {macro.targetGrams} g</span> : null}
             </span>
             {withTarget ? (
               <span className="today-macro-track" role="presentation">

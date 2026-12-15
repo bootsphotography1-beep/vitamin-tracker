@@ -39,7 +39,7 @@ import { setMascotHome } from "./mascot/mascotHome";
 import { computeEarnCovered } from "./mascot/earnCoverage";
 import { nutrientsAboveLimit } from "../lib/upperLimits";
 import { MikePillMark } from "./v7/MikePillMark";
-import { useBuddyPrefs } from "../state/buddyStore";
+import { useBuddyPrefs, useTodayProteinFocus } from "../state/buddyStore";
 import "../styles/connected-agents.css";
 import {
   averageScore,
@@ -338,6 +338,7 @@ export function DiaryScreen() {
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
   const buddyPrefs = useBuddyPrefs();
+  const proteinFocus = useTodayProteinFocus();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
@@ -495,6 +496,12 @@ export function DiaryScreen() {
               clearTabScroll("nutrients");
               dispatch({ type: "openNutrient", nutrientId, fromMap: true });
             }}
+            onOpenMicros={() => {
+              // The ring goes to Trends with every micronutrient already listed.
+              clearTabScroll("nutrients");
+              dispatch({ type: "openTrendsMicros" });
+            }}
+            proteinFocus={proteinFocus}
             showCalories
             showBanner={false}
           />

@@ -152,3 +152,262 @@
   white-space: nowrap;
   padding-left: 6px;
 }
+
+/* ======================================================================
+ * Today "one glance" (Direction A, Figma 308:7070 / 308:7089). The phone
+ * card: calories, then Vitamins / Minerals / Electrolytes as one segment per
+ * target, then the 78 pt ring with Mike's score in the middle (Fin's rule:
+ * the score stays on the right, not the mock's "% Micros"). One hairline,
+ * then Protein, Carbs and Fat in grams with 5 pt bars. Protein focus adds
+ * the protein line underneath (309:8443).
+ *
+ * Every rule hangs off .is-glance under the v7 Today surface so it wins over
+ * the older bento and v7 card rules without !important.
+ * ====================================================================== */
+
+.mike-bento-score.is-glance {
+  --glance-card: #f6f6f6;
+  --glance-ink: #101010;
+  --glance-grey: #5d5d5d;
+  --glance-track: #dedede;
+  --glance-hairline: #e1e1e1;
+  --gauge-vitamin: #ff8a3d;
+  --gauge-mineral: #1e7fe8;
+  --gauge-electrolyte: #1f9254;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-bento-score.is-glance {
+    --glance-card: #121212;
+    --glance-ink: #ffffff;
+    --glance-grey: #adadad;
+    --glance-track: #393939;
+    --glance-hairline: #2d2d2d;
+    --gauge-mineral: #4da3ff;
+    --gauge-electrolyte: #aff36a;
+  }
+}
+:root[data-theme="dark"] .mike-bento-score.is-glance {
+  --glance-card: #121212;
+  --glance-ink: #ffffff;
+  --glance-grey: #adadad;
+  --glance-track: #393939;
+  --glance-hairline: #2d2d2d;
+  --gauge-mineral: #4da3ff;
+  --gauge-electrolyte: #aff36a;
+}
+
+/* Card: flat fill, 16 pt padding and gaps, 24 pt corners, a soft 4/6 shadow. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance {
+  min-height: 0;
+  padding: 16px;
+  gap: 16px;
+  border: 0;
+  border-radius: 24px;
+  background-color: var(--glance-card);
+  background-image: none;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--glance-ink);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance::before { display: none; }
+
+/* No visible title or caption in A: both stay for VoiceOver. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-today-row,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-side .mike-score-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Top row: calories 85, targets 134, ring 78, spread across the card. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-body > .today-kcal { flex: 0 1 85px; min-width: 0; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-body > .mike-score-side { flex: 0 1 134px; min-width: 0; gap: 0; }
+
+/* ---- Calories ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal { gap: 1px; white-space: nowrap; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal-num {
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: var(--glance-ink);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal-sub {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.15px;
+  color: var(--glance-grey);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal-left,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal[data-over="true"] .today-kcal-left,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-kcal[data-over="true"] .mike-kcal-left {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+  color: var(--glance-ink);
+}
+
+/* ---- Targets met: one 4 pt segment per target, 2 pt apart ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .glance-families {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-side .glance-families > li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  white-space: nowrap;
+}
+.mike-bento-score.is-glance .glance-family-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-side .glance-families .mike-group-label {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: -0.18px;
+  color: var(--glance-ink);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .glance-count {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.15px;
+  color: var(--glance-grey);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-side .glance-families .glance-count strong {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--glance-ink);
+}
+.mike-bento-score.is-glance .glance-segments { display: flex; gap: 2px; }
+.mike-bento-score.is-glance .glance-segments > i {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 4px;
+  border-radius: 1.4px;
+  background: var(--glance-track);
+  transition: background-color 300ms ease;
+}
+.mike-bento-score.is-glance [data-group="vitamins"] .glance-segments > i.is-met { background: var(--gauge-vitamin); }
+.mike-bento-score.is-glance [data-group="minerals"] .glance-segments > i.is-met { background: var(--gauge-mineral); }
+.mike-bento-score.is-glance [data-group="electrolytes"] .glance-segments > i.is-met { background: var(--gauge-electrolyte); }
+@media (prefers-reduced-motion: reduce) {
+  .mike-bento-score.is-glance .glance-segments > i { transition: none; }
+}
+
+/* ---- Ring: 78 pt, 6 pt stroke, Mike's score in the middle ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance .mike-score-stage,
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance .mike-score-stage.is-3d {
+  flex: none;
+  width: 78px;
+  height: 78px;
+  margin: 0;
+  aspect-ratio: auto;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-score-stage .mike-score-ring { width: 78px; height: 78px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .mike-gauge-rest { stroke: var(--glance-track); }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance .mike-score-stage .mike-score-number {
+  font-size: 21px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.75px;
+  margin-bottom: -1px;
+  color: var(--glance-ink);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance .mike-score-stage .mike-score-of {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+  color: var(--glance-grey);
+}
+
+/* ---- Macros: one hairline, three 100 pt columns ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macros {
+  gap: 11px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--glance-hairline);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro { gap: 3px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro-label {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+  color: var(--glance-grey);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro[data-focus="true"] .today-macro-label {
+  font-weight: 600;
+  color: var(--glance-ink);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro-value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.2px;
+  color: var(--glance-grey);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro-num {
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.52px;
+  color: var(--glance-ink);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro-track {
+  height: 5px;
+  margin: 0;
+  border-radius: 3px;
+  background: var(--glance-track);
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macro-fill { border-radius: 3px; }
+
+/* ---- Protein focus: the protein line under the macros ---- */
+.mike-bento-score.is-glance .today-protein-cue {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: -0.13px;
+  color: var(--glance-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mike-bento-score.is-glance .today-protein-cue-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5dbb3f;
+}

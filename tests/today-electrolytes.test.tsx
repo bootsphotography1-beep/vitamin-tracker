@@ -120,14 +120,14 @@ describe("Today summary electrolytes: the card row and the third arc", () => {
     const rows = Array.from(host.querySelectorAll('[data-testid="score-groups"] li'));
     expect(rows.map((li) => li.getAttribute("data-group"))).toEqual(["vitamins", "minerals", "electrolytes"]);
     for (const li of rows) {
-      expect(li.querySelector(".mike-group-dot")).not.toBeNull();
+      expect(li.querySelector(".glance-segments")).not.toBeNull();
       expect(li.querySelector(".mike-group-label")).not.toBeNull();
-      expect(li.querySelector("strong")).not.toBeNull();
+      expect(li.querySelector(".glance-count strong")).not.toBeNull();
     }
-    const byGroup = new Map(rows.map((li) => [li.getAttribute("data-group"), li.querySelector("strong")?.textContent]));
-    expect(byGroup.get("vitamins")).toBe("0 of 14");
-    expect(byGroup.get("minerals")).toBe("1 of 12");
-    expect(byGroup.get("electrolytes")).toBe("2 of 2");
+    const byGroup = new Map(rows.map((li) => [li.getAttribute("data-group"), li.querySelector(".glance-count")?.textContent]));
+    expect(byGroup.get("vitamins")).toBe("0/14");
+    expect(byGroup.get("minerals")).toBe("1/12");
+    expect(byGroup.get("electrolytes")).toBe("2/2");
     unmount();
   });
 

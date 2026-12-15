@@ -51,7 +51,10 @@ export function NutrientsScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets, update } = useNutritionProfile();
-  const [openPage, setOpenPage] = useState<ChartsPageId | null>(null);
+  // The Today ring (and `/trends/micros`) lands here with the Micros page
+  // already pushed; a preview of this page never opens it.
+  const arrivalPage = preview ? null : (state.trendsPage ?? null);
+  const [openPage, setOpenPage] = useState<ChartsPageId | null>(arrivalPage);
   const [showReference, setShowReference] = useState(false);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
   const [weightLogOpen, setWeightLogOpen] = useState(false);
@@ -127,6 +130,15 @@ export function NutrientsScreen() {
     if (!openPage) return undefined;
     return pushOverlayScreen(`charts_${openPage}`);
   }, [openPage]);
+
+  useEffect(() => {
+    if (arrivalPage) setOpenPage(arrivalPage);
+  }, [arrivalPage]);
+  /** Close a pushed page, and drop the arrival flag so the URL is `/trends` again. */
+  const closePage = () => {
+    setOpenPage(null);
+    if (state.trendsPage) dispatch({ type: "closeTrendsPage" });
+  };
 
   const openDetail = (page: ChartsPageId, card: HTMLButtonElement) => {
     trackEvent("chart_detail_opened", { chart: page });
@@ -234,7 +246,7 @@ export function NutrientsScreen() {
         ) : null}
       </PushedPage>
 
-      <PushedPage open={openPage === "micros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
+      <PushedPage open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "micros" ? (
           <MicrosDetailPage
             profile={profile}
@@ -247,7 +259,7 @@ export function NutrientsScreen() {
             nutrientOpen={nutrientDetail != null}
             nutrientPane={nutrientDetail ? buildNutrientDetail(nutrientDetail) : null}
             onCloseNutrient={() => dispatch({ type: "closeNutrient" })}
-            onClose={() => setOpenPage(null)}
+            onClose={closePage}
           />
         ) : null}
       </PushedPage>

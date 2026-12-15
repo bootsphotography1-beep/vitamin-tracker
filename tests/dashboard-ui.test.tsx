@@ -74,12 +74,12 @@ describe("Today hero and calories block", () => {
     const card = host.querySelector('[data-testid="score-page-ring"]')!;
     expect(card.querySelector('[data-testid="kcal-eaten"]')?.textContent).toBe("656");
     expect(card.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("1,344");
-    expect(card.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 eaten");
+    expect(card.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 kcal");
     const macros = card.querySelector('[data-testid="today-macros"]')!;
     expect(macros.querySelectorAll("[data-macro]")).toHaveLength(3);
-    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 / 100 g");
-    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 / 250 g");
-    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 / 67 g");
+    expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 g/ 100 g");
+    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 g/ 250 g");
+    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 g/ 67 g");
     // One VoiceOver-friendly list item per macro; the bars are presentation only.
     expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 of 100 grams");
     for (const track of macros.querySelectorAll(".today-macro-track")) expect(track.getAttribute("role")).toBe("presentation");
@@ -102,7 +102,7 @@ describe("Today hero and calories block", () => {
     expect(bar.style.width).toBe("100%");
     expect(bar.className).not.toMatch(/over/);
     expect(over.querySelector('[data-macro="protein"]')?.className).not.toMatch(/over/);
-    expect(over.querySelector('[data-macro="protein"]')?.textContent).toContain(" / 100 g");
+    expect(over.querySelector('[data-macro="protein"]')?.textContent).toContain("400 g/ 100 g");
   });
 
   it("with no personalised target shows grams only: no target, no bar, no track, no prompt", () => {
@@ -117,7 +117,7 @@ describe("Today hero and calories block", () => {
     expect(host.querySelector('[data-testid="today-macros"] button, [data-testid="today-macros"] a')).toBeNull();
     expect(host.textContent).not.toMatch(/set (your )?targets|add your details|personali[sz]e/i);
     // The kcal block still reads against the general reference.
-    expect(host.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 eaten");
+    expect(host.querySelector(".today-kcal-sub")?.textContent).toBe("of 2,000 kcal");
   });
 
   it("says over when the day passes the calorie target", () => {
@@ -137,7 +137,7 @@ describe("Today hero and calories block", () => {
   it("starts an empty day at the full calorie target with no score", () => {
     const host = mount(hero([], unknownFood));
     expect(host.querySelector('[data-testid="kcal-left"]')?.textContent).toBe("2,000");
-    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("0 / 100 g");
+    expect(host.querySelector('[data-macro="protein"]')?.textContent).toContain("0 g/ 100 g");
     expect(host.querySelector('[data-testid="score-number"]')?.textContent).toBe("—");
     expect(host.querySelector('[data-testid="score-delta"]')).toBeNull();
     expect(host.querySelector('[data-testid="score-low"]')).toBeNull();
@@ -169,7 +169,7 @@ describe("Today hero and calories block", () => {
     const host = mount(hero([entry], rich));
     const legend = new Map<string, [number, number]>();
     for (const li of host.querySelectorAll("[data-testid='score-groups'] li")) {
-      const m = /(\d+) of (\d+)/.exec(li.querySelector("strong")?.textContent ?? "")!;
+      const m = /^(\d+)\/(\d+)$/.exec(li.querySelector(".glance-count")?.textContent ?? "")!;
       legend.set(li.getAttribute("data-group")!, [Number(m[1]), Number(m[2])]);
     }
     const arcs = new Map([...host.querySelectorAll("[data-testid='score-gauge'] g[data-group]")].map((g) => [g.getAttribute("data-group")!, Number(g.getAttribute("data-fill"))]));

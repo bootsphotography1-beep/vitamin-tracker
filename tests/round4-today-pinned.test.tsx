@@ -73,9 +73,9 @@ describe("Today bento · hero render", () => {
   it("tapping the ring or anywhere on the score card opens the nutrient map; the legend shows the three groups", () => {
     const { host, unmount } = mountHero([]);
     const compact = host.querySelector('[data-testid="score-groups"]')?.textContent ?? "";
-    expect(compact).toMatch(/Vitamins\s*0 of 14/);
-    expect(compact).toMatch(/Minerals\s*0 of 12/);
-    expect(compact).toMatch(/Electrolytes\s*0 of 2/);
+    expect(compact).toMatch(/Vitamins\s*0\/14/);
+    expect(compact).toMatch(/Minerals\s*0\/12/);
+    expect(compact).toMatch(/Electrolytes\s*0\/2/);
     const card = host.querySelector<HTMLElement>('[data-testid="score-page-ring"]')!;
     act(() => card.click());
     expect(document.querySelector(".nm-root")).not.toBeNull();

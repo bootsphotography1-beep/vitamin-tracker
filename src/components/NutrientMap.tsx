@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { NutrientId } from "../data/nutrients";
 import type { MicronutrientSegment } from "./diaryNutrientPreviewModel";
 import { ringTargetPoint, segmentTopColor } from "./ScoreRing3D";
+import { gaugeShapeOf } from "./micronutrientGaugeGeometry";
 import { haptic } from "../lib/haptics";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/nutrient-map.css";
@@ -148,7 +149,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
     const metrics = tileRefs.current.map((tile, index) => {
       if (!tile) return null;
       const rect = tile.getBoundingClientRect();
-      const point = ringTargetPoint(stageBox, index, count, latest.current.segments[index]?.coverage ?? 0);
+      const point = ringTargetPoint(stageBox, index, count, latest.current.segments[index]?.coverage ?? 0, gaugeShapeOf(stage));
       return {
         tile,
         inner: tile.firstElementChild as HTMLElement | null,
