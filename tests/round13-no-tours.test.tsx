@@ -39,8 +39,7 @@ function withProviders(node: ReactNode) {
 }
 
 let mounted: ReturnType<typeof mount> | null = null;
-// Dec 20: after NO_HARD_PAYWALL_BEFORE (src/lib/paywallDateGate.ts) and before the offer closes.
-const OFFER_OPEN_NOW = Date.parse("2026-12-20T12:00:00-06:00");
+const OFFER_OPEN_NOW = Date.parse("2026-12-07T12:00:00-06:00");
 
 beforeEach(() => {
   window.localStorage.clear();

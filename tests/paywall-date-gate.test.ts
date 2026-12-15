@@ -1,55 +1,103 @@
-import { describe, expect, it } from "vitest";
-import { hardPaywallInterruptionsAllowed, NO_HARD_PAYWALL_BEFORE } from "../src/lib/paywallDateGate";
-import { shouldAutoShowPaywall } from "../src/lib/premiumOffer";
+import { describe, expect, it, vi } from "vitest";
+import {
+  HARD_PAYWALL_DELAY_AFTER_OFFER_MS,
+  HARD_PAYWALL_START_MS,
+  isHardPaywallActive,
+} from "../src/lib/paywallDateGate";
+import { gatePremiumFeature, isFeatureGatingActive, PREMIUM_USAGE_STORAGE_KEY } from "../src/lib/premiumGate";
+import {
+  isOfferOpen,
+  PREMIUM_OFFER_DEADLINE,
+  PREMIUM_OFFER_DEADLINE_MS,
+  shouldAutoShowPaywall,
+  shouldShowTodayPremiumBanner,
+} from "../src/lib/premiumOffer";
 
-const GATE_MS = Date.parse(NO_HARD_PAYWALL_BEFORE);
-const before = Date.parse("2026-12-14T12:00:00-06:00");
-const after = Date.parse("2026-12-20T12:00:00-08:00");
+const justBefore = PREMIUM_OFFER_DEADLINE_MS - 1;
+const justAfter = PREMIUM_OFFER_DEADLINE_MS + 1;
 
-const freshUser = {
-  onboardingFinished: true,
-  record: null,
-  accountClaimedAt: null,
-  hasBlockingOverlay: false,
+const freshUser = { onboardingFinished: true, record: null, accountClaimedAt: null, hasBlockingOverlay: false };
+const skippedYesterday = {
+  variant: "subscribe" as const,
+  firstShownAt: "2026-12-19T18:00:00.000Z",
+  lastShownAt: "2026-12-19T18:00:00.000Z",
+  dismissedAt: "2026-12-19T18:01:00.000Z",
+  claimedAt: null,
 };
 
-describe("paywall date gate", () => {
-  it("lives in one constant set to Dec 20, 2026", () => {
-    expect(NO_HARD_PAYWALL_BEFORE).toBe("2026-12-20T00:00:00-08:00");
-    expect(Number.isFinite(GATE_MS)).toBe(true);
+/** In-memory storage with the free daily allowance already used up. */
+function exhaustedAllowance(now: number): Storage {
+  const d = new Date(now);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const data = new Map<string, string>([[PREMIUM_USAGE_STORAGE_KEY, JSON.stringify({ date, counts: { ask_mike: 99 } })]]);
+  return {
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (k: string) => data.get(k) ?? null,
+    key: (i: number) => Array.from(data.keys())[i] ?? null,
+    removeItem: (k: string) => { data.delete(k); },
+    setItem: (k: string, v: string) => { data.set(k, v); },
+  };
+}
+
+describe("hard paywall start", () => {
+  it("is derived from the founding offer deadline, so the dates never disagree", () => {
+    expect(PREMIUM_OFFER_DEADLINE).toBe("2026-12-20T23:59:59-08:00");
+    expect(HARD_PAYWALL_DELAY_AFTER_OFFER_MS).toBe(0);
+    expect(HARD_PAYWALL_START_MS).toBe(PREMIUM_OFFER_DEADLINE_MS);
   });
 
-  it("blocks hard interruptions before the date and allows them from it", () => {
-    expect(hardPaywallInterruptionsAllowed(before)).toBe(false);
-    expect(hardPaywallInterruptionsAllowed(new Date(GATE_MS - 1))).toBe(false);
-    expect(hardPaywallInterruptionsAllowed(GATE_MS)).toBe(true);
-    expect(hardPaywallInterruptionsAllowed(after)).toBe(true);
+  it("never overlaps the offer: at every instant exactly one of them is on", () => {
+    for (const t of [justBefore - 86_400_000, justBefore, PREMIUM_OFFER_DEADLINE_MS, justAfter, justAfter + 86_400_000]) {
+      expect(isOfferOpen(t)).toBe(!isHardPaywallActive(t));
+    }
   });
 
-  it("treats an invalid now as not allowed", () => {
-    expect(hardPaywallInterruptionsAllowed(Number.NaN)).toBe(false);
+  it("treats an invalid now as not active", () => {
+    expect(isHardPaywallActive(Number.NaN)).toBe(false);
+  });
+});
+
+describe("just before the deadline: founding-member offer unchanged", () => {
+  it("still opens the offer screen on its own, and reshows it a day after a skip", () => {
+    expect(isOfferOpen(justBefore)).toBe(true);
+    expect(shouldAutoShowPaywall({ ...freshUser, now: justBefore })).toBe(true);
+    expect(shouldAutoShowPaywall({ ...freshUser, record: skippedYesterday, now: justBefore })).toBe(true);
+    expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justBefore })).toBe(true);
   });
 
-  it("keeps the paywall from opening on its own before the date", () => {
-    expect(shouldAutoShowPaywall({ ...freshUser, now: before })).toBe(false);
+  it("keeps premium features free, with no hard paywall", async () => {
+    const register = vi.fn();
+    expect(isHardPaywallActive(justBefore)).toBe(false);
+    expect(isFeatureGatingActive(justBefore)).toBe(false);
+    await expect(
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, storage: exhaustedAllowance(justBefore), isNative: true, register }),
+    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
+    expect(register).not.toHaveBeenCalled();
+  });
+});
+
+describe("just after the deadline: hard paywall active", () => {
+  it("turns the hard paywall on and retires the founding-member offer screen", () => {
+    expect(isOfferOpen(justAfter)).toBe(false);
+    expect(isHardPaywallActive(justAfter)).toBe(true);
+    expect(isFeatureGatingActive(justAfter)).toBe(true);
+    expect(shouldAutoShowPaywall({ ...freshUser, now: justAfter })).toBe(false);
+    expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justAfter })).toBe(false);
   });
 
-  it("lets the paywall open on its own after the date while the offer is open", () => {
-    expect(shouldAutoShowPaywall({ ...freshUser, now: after })).toBe(true);
+  it("sends a non-premium user past the free allowance to the paywall placement", async () => {
+    const register = vi.fn().mockResolvedValue({ result: "paywall_declined" });
+    await expect(
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, register }),
+    ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
+    expect(register).toHaveBeenCalledWith("ask_mike", expect.objectContaining({ feature: "ask_mike" }));
   });
 
-  it("does not block a daily reshow after the date", () => {
-    const record = {
-      variant: "subscribe" as const,
-      firstShownAt: "2026-12-19T18:00:00.000Z",
-      lastShownAt: "2026-12-19T18:00:00.000Z",
-      dismissedAt: "2026-12-19T18:01:00.000Z",
-    };
-    expect(
-      shouldAutoShowPaywall({ ...freshUser, record: record as never, now: after }),
-    ).toBe(true);
-    expect(
-      shouldAutoShowPaywall({ ...freshUser, record: record as never, now: before }),
-    ).toBe(false);
+  it("lets Premium through", async () => {
+    await expect(gatePremiumFeature("ask_mike", { isPremium: true, now: justAfter, isNative: true })).resolves.toEqual({
+      allowed: true,
+      reason: "premium",
+    });
   });
 });

@@ -10,7 +10,7 @@
  */
 
 import { getDayCutoffHour, localDateKey } from "./dates";
-import { isOfferOpen } from "./premiumOffer";
+import { isHardPaywallActive } from "./paywallDateGate";
 import { hasNativeSuperwall, registerSuperwallPlacement, type SuperwallRegisterResult } from "./superwall";
 
 export const FREE_ASK_MIKE_DAILY_LIMIT = 5;
@@ -36,9 +36,9 @@ export type FeatureGateResult =
 
 const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan"];
 
-/** Feature gating is strictly AFTER the Dec 20 2026 founding offer deadline. */
+/** Feature gating is the hard paywall: on from HARD_PAYWALL_START_MS (paywallDateGate.ts), right after the founding offer ends. */
 export function isFeatureGatingActive(now?: number | Date): boolean {
-  return !isOfferOpen(now);
+  return isHardPaywallActive(now);
 }
 
 interface FeatureUsageOptions {
