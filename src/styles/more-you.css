@@ -80,6 +80,8 @@
   color: var(--mo-ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  /* Figma uses a 24 pt gutter on these pages; the shared page content already gives 18. */
+  padding-inline: 6px;
   padding-bottom: 24px;
 }
 /* While an account deletion can still be undone, everything under the title dims (303:6619); the title and
@@ -401,13 +403,24 @@ button.mo-row:disabled {
   align-items: center;
   gap: 4px;
   margin-top: 28px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--mo-ink-2);
   text-align: center;
 }
 .mo-footer p {
   margin: 0;
+}
+
+/* Footer Sprig: Figma shows his whole face in the circle, so crop tighter than the shared avatar. */
+.mo-footer .v7-avatar {
+  margin-bottom: 8px;
+}
+.mo-footer .v7-avatar img {
+  width: 200%;
+  height: 200%;
+  left: -50%;
+  top: -72%;
 }
 
 /* ---------- You: header ---------- */
@@ -511,8 +524,12 @@ button.mo-row:disabled {
   font-variant-numeric: tabular-nums;
   padding: 0;
 }
-/* Words (the name) are smaller than typed numbers. */
-.mo-field input.mo-field-text {
+/* The app-wide no-zoom input rule (app.css, `input:not(...)…`) outranks `.mo-field input`, so restate the
+ * size with matching weight. Words (the name) are smaller than typed numbers. */
+.mo-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  font-size: 34px;
+}
+.mo-field input.mo-field-text:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   font-size: 24px;
 }
 .mo-field-split {
@@ -618,7 +635,7 @@ button.mo-row:disabled {
   appearance: none;
   position: relative;
   flex: none;
-  margin: 0;
+  margin: 0 6px 0 0;
   padding: 0 2px;
   min-height: 44px;
   border: 0;

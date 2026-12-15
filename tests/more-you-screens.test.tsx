@@ -98,6 +98,18 @@ describe("More", () => {
     click(q("you-screen")!.querySelector('[data-testid="mo-back"]'));
     expect(q("more-screen")).not.toBeNull();
   });
+
+  it("a pushed page opens at its top, and Back returns More to where it was scrolled", () => {
+    mount(createElement("div", { className: "scroll-viewport" }, createElement(PreferencesScreen)));
+    const scroller = document.querySelector<HTMLElement>(".scroll-viewport")!;
+    scroller.scrollTop = 480;
+    click(q("open-data-export"));
+    expect(q("data-export-panel")).not.toBeNull();
+    expect(scroller.scrollTop).toBe(0);
+    click(q("data-export-panel")!.querySelector('[data-testid="mo-back"]'));
+    expect(q("more-screen")).not.toBeNull();
+    expect(scroller.scrollTop).toBe(480);
+  });
 });
 
 describe("You: typed weight", () => {

@@ -212,7 +212,7 @@ describe("Phase 5 WS 10: Data Export (CSV RFC-4180 + JSON backup/restore)", () =
     click(host.querySelector('[data-testid="export-range-row"]'));
     click(document.querySelector('[data-testid="export-range-option-30d"]'));
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="export-submit"]')!.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="export-submit"]')!.click();
       await Promise.resolve();
     });
     expect(shareFile).toHaveBeenCalledTimes(1);

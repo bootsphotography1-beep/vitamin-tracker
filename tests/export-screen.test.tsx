@@ -112,8 +112,8 @@ describe("Export screen (Figma 303:6879 / 304:7168)", () => {
     // Restore stays available as a quiet row, and the Export pill is enabled.
     expect(button(host, "import-json-btn").textContent).toContain("Restore from backup");
     expect(host.querySelector('[data-testid="restore-file-input"]')).not.toBeNull();
-    expect(button(host, "export-submit").textContent).toBe("Export");
-    expect(button(host, "export-submit").disabled).toBe(false);
+    expect(button(document.body, "export-submit").textContent).toBe("Export");
+    expect(button(document.body, "export-submit").disabled).toBe(false);
   });
 
   it("toggles Include rows, updates the count, and disables Export at 0 of 5", () => {
@@ -127,11 +127,11 @@ describe("Export screen (Figma 303:6879 / 304:7168)", () => {
       click(button(host, `export-include-${id}`));
     }
     expect(host.textContent).toContain("0 of 5");
-    expect(button(host, "export-submit").disabled).toBe(true);
+    expect(button(document.body, "export-submit").disabled).toBe(true);
 
     click(button(host, "export-include-food-diary"));
     expect(host.textContent).toContain("1 of 5");
-    expect(button(host, "export-submit").disabled).toBe(false);
+    expect(button(document.body, "export-submit").disabled).toBe(false);
   });
 
   it("choosing Full backup dims and disables Range and Include, with a footnote", () => {
@@ -145,7 +145,7 @@ describe("Export screen (Figma 303:6879 / 304:7168)", () => {
       expect(button(host, `export-include-${id}`).disabled).toBe(true);
     }
     // Include does not apply to a backup, so Export stays enabled.
-    expect(button(host, "export-submit").disabled).toBe(false);
+    expect(button(document.body, "export-submit").disabled).toBe(false);
 
     click(button(host, "export-format-csv"));
     expect(host.textContent).not.toContain("A full backup always includes everything");
@@ -188,7 +188,7 @@ describe("Export screen (Figma 303:6879 / 304:7168)", () => {
     const host = mountPanel();
 
     await act(async () => {
-      button(host, "export-submit").click();
+      button(document.body, "export-submit").click();
       await Promise.resolve();
     });
 
@@ -209,7 +209,7 @@ describe("Export screen (Figma 303:6879 / 304:7168)", () => {
 
     click(button(host, "export-format-backup"));
     await act(async () => {
-      button(host, "export-submit").click();
+      button(document.body, "export-submit").click();
       await Promise.resolve();
     });
 

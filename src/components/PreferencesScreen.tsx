@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./ui/Icon";
 import { requestTodayEdit } from "../lib/todayLayout";
 import { useAppState } from "../state/AppStateContext";
@@ -259,6 +259,19 @@ export function PreferencesScreen() {
             : showPrivacy
               ? "privacy"
               : "root";
+  // Sub-pages share More's scroller: a pushed page opens at its top, and Back returns More to where it was.
+  const stackRef = useRef<HTMLDivElement>(null);
+  const shownKey = useRef(subKey);
+  const rootScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (shownKey.current === subKey) return;
+    const scroller = stackRef.current?.closest<HTMLElement>(".scroll-viewport");
+    if (scroller) {
+      if (shownKey.current === "root") rootScroll.current = scroller.scrollTop;
+      scroller.scrollTop = subKey === "root" ? rootScroll.current : 0;
+    }
+    shownKey.current = subKey;
+  }, [subKey]);
   const closeDaily = () => {
     setShowDaily(false);
     if (dailyFromYou.current) {
@@ -328,6 +341,7 @@ export function PreferencesScreen() {
   }, [reminderTime]);
 
   return (
+    <div ref={stackRef} className="mo-stack" style={{ display: "contents" }}>
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
       {showItems ? (
         <EarnedItems onBack={() => setShowItems(false)} />
@@ -581,6 +595,7 @@ export function PreferencesScreen() {
         </div>
       )}
     </SlideStackView>
+    </div>
   );
 }
 

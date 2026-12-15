@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   loadDayContextMap,
   loadManualWeightLog,
@@ -293,17 +294,22 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         onChange={(e) => void handleFileChange(e)}
       />
 
-      <div className="export-bottom-bar">
-        <button
-          type="button"
-          className="mo-cta"
-          data-testid="export-submit"
-          disabled={submitDisabled}
-          onClick={() => void (format === "csv" ? exportCsv() : exportJson())}
-        >
-          {busy ? "Exporting…" : "Export"}
-        </button>
-      </div>
+      {/* Portalled to <body>: the slide-in page's transform would otherwise make `position: fixed` hang off
+          the page box instead of the screen, lifting the bar above the home indicator. */}
+      {createPortal(
+        <div className="export-bottom-bar">
+          <button
+            type="button"
+            className="mo-cta"
+            data-testid="export-submit"
+            disabled={submitDisabled}
+            onClick={() => void (format === "csv" ? exportCsv() : exportJson())}
+          >
+            {busy ? "Exporting…" : "Export"}
+          </button>
+        </div>,
+        document.body,
+      )}
 
       {rangePickerOpen ? (
         // The shared sheet portals to <body>, so the slide-in page's transform never clips it.
