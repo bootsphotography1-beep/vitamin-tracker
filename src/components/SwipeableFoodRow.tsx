@@ -26,6 +26,25 @@ const OPEN_THRESHOLD = 44;
 const FULL_DELETE_RATIO = 0.56;
 const LOCK_SLOP = 8;
 
+/** How far the Delete button has come in, 0 (row closed) to 1 (fully
+ *  revealed), from the row's horizontal offset. Past the reveal width it
+ *  stays at 1: a longer drag turns the tray red instead. */
+export function deleteRevealProgress(offsetPx: number, revealWidth = REVEAL_WIDTH): number {
+  if (!Number.isFinite(offsetPx) || revealWidth <= 0) return 0;
+  return Math.min(1, Math.max(0, Math.abs(offsetPx) / revealWidth));
+}
+
+/** The Delete button's look at a given reveal progress. It fades in over the
+ *  middle of the reveal (none for the first 15%, full by 85%) and grows from
+ *  60% to full size on an ease-out, so it arrives with the row rather than
+ *  appearing at the start of the drag. */
+export function deleteRevealStyle(progress: number): { opacity: number; scale: number } {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const opacity = Math.min(1, Math.max(0, (p - 0.15) / 0.7));
+  const eased = 1 - (1 - p) * (1 - p);
+  return { opacity: Math.round(opacity * 1000) / 1000, scale: Math.round((0.6 + 0.4 * eased) * 1000) / 1000 };
+}
+
 /** Duration of the delete collapse and the restore expansion, in ms. The
  *  Diary waits on the same value before it lets the Today summary move. */
 export const ROW_MOTION_MS = 220;
@@ -95,6 +114,17 @@ export function SwipeableFoodRow({
   // the fallback timer comes first runs it, exactly once.
   const commitRef = useRef<(() => void) | null>(null);
 
+  /** Paint the Delete button for the row's current offset. Set as custom
+   *  properties on the row, so a drag repaints without a React render and a
+   *  settle animates with the row's own transition. */
+  const paintReveal = (offsetPx: number) => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const { opacity, scale } = deleteRevealStyle(deleteRevealProgress(offsetPx));
+    wrap.style.setProperty("--mike-delete-opacity", String(opacity));
+    wrap.style.setProperty("--mike-delete-scale", String(scale));
+  };
+
   // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
   useEffect(() => {
     if (dragging || removing) return;
@@ -102,6 +132,7 @@ export function SwipeableFoodRow({
     if (!fg) return;
     setSettling(true);
     fg.style.transform = `translate3d(${isOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
+    paintReveal(isOpen ? -REVEAL_WIDTH : 0);
     const timer = window.setTimeout(() => setSettling(false), 300);
     return () => window.clearTimeout(timer);
   }, [isOpen, dragging, removing]);
@@ -215,6 +246,7 @@ export function SwipeableFoodRow({
     if (fgRef.current) {
       fgRef.current.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
     }
+    paintReveal(clamped);
 
     const ready = Math.abs(clamped) >= rowWidth * FULL_DELETE_RATIO;
     if (ready !== commitReadyRef.current) {
@@ -248,6 +280,7 @@ export function SwipeableFoodRow({
     if (fgRef.current) {
       fgRef.current.style.transform = `translate3d(${shouldOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
     }
+    paintReveal(shouldOpen ? -REVEAL_WIDTH : 0);
     onOpenChange(shouldOpen);
     window.setTimeout(() => setSettling(false), 300);
   };

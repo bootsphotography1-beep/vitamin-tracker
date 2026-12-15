@@ -30,6 +30,7 @@ import {
   scrubDestination,
   type DockCell,
 } from "./motion/dockPillModel";
+import { clearDockSwipe, isDockSwiping } from "./motion/dockSwipeFollow";
 
 /* ---------- tab scroll memory ----------
  *
@@ -325,6 +326,11 @@ export function BottomNav({ onNavigate, onAdd }: {
     });
   }, []);
 
+  // A page swipe that just committed left the dock part way to this tab:
+  // settle it from there, in this same frame, before the dock is measured.
+  useLayoutEffect(() => {
+    if (isDockSwiping(navRef.current)) clearDockSwipe(navRef.current, "commit");
+  }, [activeId]);
   useLayoutEffect(measure, [activeId, measure]);
   useLayoutEffect(() => {
     window.addEventListener("resize", measure);

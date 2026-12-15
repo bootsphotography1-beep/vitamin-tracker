@@ -3189,6 +3189,9 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 .settings-row-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }
 .settings-row-copy strong { font-size: 15px; font-weight: 600; }
 .settings-row-copy > span { font-size: 12px; color: var(--mike-text-2); }
+/* A failed sync on the Account row (owner, 2026-12-14): one small warning line, never shown while sync works. */
+.settings-row-copy > .settings-row-notice { display: inline-flex; align-items: center; gap: 4px; margin-top: -2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--mike-validation); }
+.settings-row-notice svg { flex: none; width: 14px; height: 14px; }
 .settings-row > svg { flex: none; color: var(--mike-text-2); }
 .settings-row-state {
   flex: none;
@@ -10048,15 +10051,8 @@ html.kb-open .mike-add-sheet-footer {
   align-items: stretch;
   border-radius: 11px;
   background: transparent;
-  opacity: 0;
   pointer-events: none;
   transition: background-color 140ms ease;
-}
-
-.mike-food-swipe.is-dragging .mike-food-swipe-tray,
-.mike-food-swipe.is-open .mike-food-swipe-tray,
-.mike-food-swipe.is-removing .mike-food-swipe-tray {
-  opacity: 1;
 }
 
 .mike-food-swipe.is-open .mike-food-swipe-tray {
@@ -10086,6 +10082,19 @@ html.kb-open .mike-add-sheet-footer {
   gap: 3px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  /* The button follows the swipe: SwipeableFoodRow sets these from the row's
+     offset (hidden and at 60% when closed, full when revealed). A drag paints
+     them every frame; a settle eases them with the row (same 360 ms curve). */
+  opacity: var(--mike-delete-opacity, 0);
+  scale: var(--mike-delete-scale, 0.6);
+  transform-origin: 50% 50%;
+}
+
+.mike-food-swipe.is-settling .mike-food-swipe-delete {
+  transition:
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
 }
 
 .mike-food-swipe.is-commit .mike-food-swipe-delete {
@@ -10199,6 +10208,7 @@ html.kb-open .mike-add-sheet-footer {
   .phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap,
   .mike-add-sheet-backdrop,
   .mike-food-swipe.is-settling .mike-food-swipe-fg,
+  .mike-food-swipe.is-settling .mike-food-swipe-delete,
   .mike-food-swipe.is-removing .mike-food-swipe-fg,
   .mike-food-swipe-motion {
     transition: none !important;

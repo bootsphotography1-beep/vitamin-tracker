@@ -5,7 +5,7 @@ import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
 import { restoreSuperwallPurchases } from "../lib/superwall";
 import { useSyncStatus } from "../state/SyncContext";
-import { describeSyncCompact } from "./SyncStatus";
+import { accountDetail, syncProblem } from "./SyncStatus";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
@@ -324,7 +324,9 @@ export function PreferencesScreen() {
           <section className="mike-more-list-card" aria-label="Account and help">
             <SettingsRow
               title="Account"
-              detail={auth.status === "authenticated" ? `${auth.user?.email || "Signed in on this device"} · ${describeSyncCompact(sync)}` : "Manage account and data"}
+              detail={auth.status === "authenticated" ? accountDetail(auth.user?.email, sync) : "Manage account and data"}
+              notice={auth.status === "authenticated" ? syncProblem(sync) : null}
+              noticeTestId="account-sync-problem"
               icon="user"
               actionLabel="Open account"
               onClick={() => dispatch({ type: "navigate", view: "account" })}
@@ -454,20 +456,33 @@ export function PreferencesScreen() {
   );
 }
 
-function SettingsRow({ id, title, detail, icon, actionLabel, testId, onClick }: {
+function SettingsRow({ id, title, detail, notice, noticeTestId, icon, actionLabel, testId, onClick }: {
   id?: string;
   title: string;
   detail: string;
+  /** A short problem line under the detail (a failed sync), in the warning colour. */
+  notice?: string | null;
+  noticeTestId?: string;
   icon: ComponentProps<typeof Icon>["name"];
   actionLabel: string;
   testId?: string;
   onClick: () => void;
 }) {
   const detailId = useId();
+  const noticeId = useId();
   return (
-    <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={detailId} onClick={onClick}>
+    <button id={id} type="button" className="settings-row" data-testid={testId} aria-label={`${title}, ${actionLabel}`} aria-describedby={notice ? `${detailId} ${noticeId}` : detailId} onClick={onClick}>
       <span className="settings-row-icon" data-icon={icon}><Icon name={icon} size={20} /></span>
-      <span className="settings-row-copy"><strong>{title}</strong><span id={detailId}>{detail}</span></span>
+      <span className="settings-row-copy">
+        <strong>{title}</strong>
+        <span id={detailId}>{detail}</span>
+        {notice ? (
+          <span id={noticeId} className="settings-row-notice" data-testid={noticeTestId}>
+            <Icon name="warning" size={16} />
+            {notice}
+          </span>
+        ) : null}
+      </span>
       <Icon name="arrow" />
     </button>
   );

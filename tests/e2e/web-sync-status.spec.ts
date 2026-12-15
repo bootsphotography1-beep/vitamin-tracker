@@ -110,7 +110,9 @@ test("signed in and synced: the rail and You page say Synced with the time, and 
   await page.goto("/");
   const rail = page.locator(".desktop-rail .sync-status-rail");
   await expect(rail).toHaveAttribute("data-sync-state", "synced", { timeout: 20_000 });
-  await expect(rail).toContainText(/Synced · \d{1,2}:\d{2}\s?[AP]M/);
+  // Routine sync is silent in the rail (owner, 2026-12-14): no "Synced · time" line, only the live region.
+  await expect(rail).toHaveAttribute("data-sync-quiet", "true");
+  await expect(rail).not.toContainText("Synced");
 
   await openYou(page);
   const panel = page.locator(".desktop-you-cards .sync-status");

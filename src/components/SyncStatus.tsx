@@ -196,6 +196,27 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
   }
 }
 
+/** Routine sync is silent (owner, 2026-12-14: "Remove the always-on 'syncing' indicator. Show only a small error state
+ *  when a sync fails"). The short phrase for a sync that actually failed, or null while everything is fine: synced,
+ *  syncing, first sync pending, offline (changes wait on the device and go out by themselves) and guests all return
+ *  null. The Account page's panel still describes every state in full. */
+export function syncProblem(view: SyncViewState, now: number = Date.now()): string | null {
+  if (view.phase === "disabled") return null;
+  const d = describeSync(view, now);
+  if (d.key !== "error") return null;
+  if (d.signInAgain) return "Sign in again to sync";
+  if (view.stalled) return "Sync stopped";
+  return "Couldn't sync";
+}
+
+/** The phone's Account row detail: who is signed in. Routine sync says nothing here (owner, 2026-12-14); an account
+ *  whose diary is not backed up at all (on-device account or demo data) still says so, because that is about where the
+ *  diary lives, not a sync in progress. A failed sync shows as the row's warning notice (`syncProblem`) instead. */
+export function accountDetail(email: string | null | undefined, view: SyncViewState): string {
+  const who = email || "Signed in on this device";
+  return view.phase === "disabled" ? `${who} · ${describeSyncCompact(view)}` : who;
+}
+
 /** The short, honest sentence for the You page's Data & storage card. */
 export function describeSyncData(view: SyncViewState): string {
   const d = describeSync(view);
@@ -294,17 +315,24 @@ function StatusGlyph({ d }: { d: SyncDescription }) {
   return <Icon name={d.icon} size={16} className={`sync-status-glyph sync-status-glyph--${d.key}${d.spin ? " sync-status-glyph--spin" : ""}`} />;
 }
 
-/** Compact one-line status for the web rail (≥1024 px). Announces changes politely. */
+/** The rail's line (≥1024 px). Quiet while sync works: nothing shows for synced, syncing, pending or offline. A failed
+ *  sync gets one small warning line (the retry count or the stopped copy when there is one); a guest keeps the note
+ *  that the diary is stored here only, which is about storage, not sync activity. The polite live region stays
+ *  mounted, so screen readers still hear a problem and its recovery. */
 export function SyncStatusLine() {
   const sync = useSyncStatus();
   const d = describeSync(sync);
   const message = useSyncAnnouncement(d.key, true);
+  const problem = syncProblem(sync);
+  const line = d.key === "local" ? d.title : problem && (sync.stalled || sync.retrying) ? d.title : problem;
   return (
-    <div className="rail-local-note sync-status-rail" data-sync-state={d.key}>
-      <span className="sync-status-rail-line">
-        <StatusGlyph d={d} />
-        <span>{d.title}</span>
-      </span>
+    <div className="rail-local-note sync-status-rail" data-sync-state={d.key} data-sync-quiet={line ? undefined : "true"}>
+      {line ? (
+        <span className="sync-status-rail-line">
+          <StatusGlyph d={d} />
+          <span>{line}</span>
+        </span>
+      ) : null}
       <span className="sync-status-sr" role="status" aria-live="polite">{message}</span>
     </div>
   );
