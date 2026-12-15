@@ -9,7 +9,7 @@
  *  - row (More row 297:5790 / 297:5803): min 44 pt, padding 10 / 14 / 10 / 16, 12 pt gap, 20 pt icon,
  *    title 15 semibold, detail 13 regular #666 / #A8A8A8, value 15 regular, 20 pt arrow.
  *  - toggle 46 x 28: green #1F9254 with a white knob in light; lime #AFF36A with a #101515 knob in dark.
- * Numbers are tabular everywhere on these screens.
+ * Numbers use proportional figures, as in Figma.
  */
 :root {
   --mo-bg: #ffffff;
@@ -82,7 +82,8 @@
 .mo-page {
   color: var(--mo-ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
+  /* Figma sets these pages in SF's default proportional figures. */
+  font-variant-numeric: proportional-nums;
   /* Figma uses a 24 pt gutter on these pages; the shared page content already gives 18. */
   padding-inline: 6px;
   padding-bottom: 24px;
@@ -150,7 +151,8 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
 /* Figma: a first section label sits at y 200 (Account 303:6542, Export 303:6929), 4 pt lower than a first
  * card (More 299:5727, Apple Health 303:6802 at 196); You's avatar box starts at 194 (300:6061). */
 .mo-head + .mo-section:has(> .mo-label-row) {
-  margin-top: 4px;
+  /* Padding, not margin: a margin here collapses into the head's 21 pt bottom margin and does nothing. */
+  padding-top: 4px;
 }
 .mo-head + .mo-you-head {
   margin-top: -2px;
@@ -506,7 +508,7 @@ button.mo-row:disabled {
   background: var(--mo-sheet);
   color: var(--mo-ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: proportional-nums;
   animation: mo-sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .mo-sheet-grabber {
@@ -771,5 +773,9 @@ button.mo-row:disabled {
   color: #b5b5b5;
 }
 
-/* More pages: the fade above the dock runs y 722-750 in Figma 297:5706, 6 pt lower than the shared fade. */
-:root:root:has(.mo-page) .phone-bottom::before { bottom: calc(100% - 6px); }
+/* You scrolled to the end (Figma 300:6175): 98 pt between the last footnote and the dock, 38 more than the
+ * shared page padding gives. */
+.mo-page[data-testid="you-screen"] { padding-bottom: 62px; }
+
+/* Figma: toggles end 16 pt in from the card edge (x 316-362 on a 354 card at x 24). */
+.mo-row .mo-toggle { margin-right: 2px; }

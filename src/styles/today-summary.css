@@ -428,3 +428,10 @@
 :root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key.is-protein { background: #5DBB3F; }
 :root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key:is(.is-carbohydrates, .is-carbs) { background: #4C7DF0; }
 :root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key:is(.is-total-fat, .is-fat, .is-totalFat) { background: #F0604D; }
+
+/* Direction A numbers use SF's proportional figures like the Figma text (tabular figures loosen "2,836" and give
+ * the 1 a foot). */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance,
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance * {
+  font-variant-numeric: proportional-nums;
+}
