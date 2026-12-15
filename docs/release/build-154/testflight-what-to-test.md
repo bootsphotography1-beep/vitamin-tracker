@@ -1,6 +1,6 @@
 # TestFlight: what to test, build 154
 
-Please try these on a real iPhone. Say what felt slow, confusing or wrong. Items 1 to 9 are new in this build.
+Please try these on a real iPhone. Say what felt slow, confusing or wrong. Items 1 to 12 are new in this build.
 
 1. Today card. Tap the Today card. It should open Trends with every micronutrient.
 2. Today summary. Check the order: calories left, micros in the middle, score on the right.
