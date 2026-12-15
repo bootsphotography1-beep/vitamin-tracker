@@ -45,10 +45,12 @@ export const SCORE_RING_VIEW_MARGIN = 24;
  * ring's grey track, covered = its group colour (vitamins amber, minerals blue),
  * and a partly covered nutrient sits proportionally between them. No clay, no
  * peach, no warm bone tones. Values are the v7 tokens: --v7-radio, --v7-vitamin-fill,
- * --v7-mineral (vitamins are orange #FF8A3D in both themes; gold is for outlines only). */
+ * --v7-mineral (vitamins are orange #FF8A3D in both themes; gold is for outlines only).
+ * Electrolytes use the summary card's green/lime (Figma 246:21 light, 246:27 dark):
+ * #1F9254 in light mode, #AFF36A in dark mode, matching --gauge-electrolyte. */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x3a3a3a, accent: 0xff8a3d, mineral: 0x4da3ff, electrolyte: 0x34d399, missing: 0x3a3a3a },
-  light: { track: 0xdadada, accent: 0xff8a3d, mineral: 0x1e7fe8, electrolyte: 0x12a672, missing: 0xdadada },
+  dark: { track: 0x3a3a3a, accent: 0xff8a3d, mineral: 0x4da3ff, electrolyte: 0xaff36a, missing: 0x3a3a3a },
+  light: { track: 0xdadada, accent: 0xff8a3d, mineral: 0x1e7fe8, electrolyte: 0x1f9254, missing: 0xdadada },
 } as const;
 
 export type ScoreRingGroup = MicroTone;

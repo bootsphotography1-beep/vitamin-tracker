@@ -10,13 +10,17 @@
   --ts-hairline: color-mix(in srgb, var(--mike-ink) 10%, transparent);
   --ts-grey: var(--v7-ink-3, var(--mike-ink-2));
   --ts-track: #DDE0E2;
+  /* Electrolytes on this card: green #1F9254 in light mode (Figma 246:21). Scoped
+   * here so the legend dot and the gauge's electrolyte arc read it without
+   * retinting the shared v7 surface tokens other screens use. */
+  --gauge-electrolyte: #1f9254;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .mike-bento-score { --ts-track: #364040; }
+  :root:not([data-theme="light"]) .mike-bento-score { --ts-track: #364040; --gauge-electrolyte: #aff36a; }
 }
 
-:root[data-theme="dark"] .mike-bento-score { --ts-track: #364040; }
+:root[data-theme="dark"] .mike-bento-score { --ts-track: #364040; --gauge-electrolyte: #aff36a; }
 
 /* Top row: three slots in TODAY_SUMMARY_ORDER (src/components/todaySummaryOrder.ts),
  * spread across the card. The calories block reads from its own edge: left-aligned
