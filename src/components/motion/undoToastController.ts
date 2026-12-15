@@ -40,6 +40,8 @@ export interface UndoToastOptions {
   durationMs?: number;
   /** "compact": centred pill above the tab bar (Today, I3). "wide": full-width pill (Meals manager, 07a/07b). */
   variant?: UndoToastVariant;
+  /** Shows a thin bar that shrinks over the toast's time (account deletion's 5 s Undo). */
+  countdown?: boolean;
 }
 
 export interface UndoToastItem {
@@ -51,6 +53,10 @@ export interface UndoToastItem {
   state: "open" | "closing";
   /** Entered in place of another toast: its entrance waits `enterDelayMs`. */
   enterDelayMs: number;
+  /** With a countdown bar: how long the bar runs, in ms. */
+  countdownMs?: number;
+  /** True while the timer is paused (pressed, focused, hovered or backgrounded): the bar pauses too. */
+  held?: boolean;
 }
 
 export interface UndoToastHandle {
@@ -124,6 +130,7 @@ export class UndoToastController {
         variant: options.variant ?? "compact",
         state: "open",
         enterDelayMs,
+        ...(options.countdown ? { countdownMs: duration, held: this.pageHidden } : {}),
       },
       options,
       holds: new Set(this.pageHidden ? ["hidden"] : []),
@@ -162,6 +169,10 @@ export class UndoToastController {
     if (entry.holds.has(reason)) return;
     entry.holds.add(reason);
     this.stopTimer(entry);
+    if (entry.item.countdownMs != null && !entry.item.held) {
+      entry.item = { ...entry.item, held: true };
+      this.emit();
+    }
   };
 
   release = (id: string, reason: UndoToastHold): void => {
@@ -171,6 +182,10 @@ export class UndoToastController {
     if (entry.holds.size === 0) {
       entry.remainingMs = Math.max(entry.remainingMs, UNDO_TOAST_RESUME_FLOOR_MS);
       this.runTimer(entry);
+      if (entry.item.countdownMs != null && entry.item.held) {
+        entry.item = { ...entry.item, held: false };
+        this.emit();
+      }
     }
   };
 

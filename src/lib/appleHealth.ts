@@ -18,6 +18,7 @@ import type { ActivityLevel } from "./nutritionTargets";
 import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
 import type { DiaryEntry } from "./storage";
+import { isAppleHealthReadOn } from "./appleHealthReads";
 
 export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
 
@@ -217,7 +218,7 @@ async function readEnergySample(
   date: string,
   reader: (plugin: MikeHealthPlugin, day: string) => Promise<MikeHealthActiveEnergy> | undefined,
 ): Promise<number | null> {
-  if (!isAppleHealthEnabled()) return null;
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("activeEnergy")) return null;
   const plugin = nativePlugin();
   if (!plugin) return null;
   if (!isLocalDayKey(date)) return null;
@@ -1012,7 +1013,7 @@ export interface AppleHealthWeightSample {
 /** Read body mass history from Apple Health over the last `days` (default 30).
  *  Returns [] cleanly outside native iOS or when no data / unsupported. */
 export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHealthWeightSample[]> {
-  if (!isAppleHealthEnabled()) return [];
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("weight")) return [];
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.bodyWeightHistory !== "function") return [];
   try {
@@ -1047,7 +1048,7 @@ export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHeal
 /** Read overnight asleep minutes from Apple Health for `date` (18:00 prior day -> 14:00).
  *  Returns null outside iOS or when no asleep samples exist. */
 export async function readAppleHealthSleep(date: string): Promise<number | null> {
-  if (!isAppleHealthEnabled()) return null;
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep")) return null;
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepDuration !== "function") return null;
   try {
@@ -1112,7 +1113,7 @@ export function sanitizeAppleHealthSleepStages(raw: unknown): AppleHealthSleepSt
  *  without `sleepStages`, for a date that is not a local-day key, and when
  *  the bridge fails. Never throws. */
 export async function readAppleHealthSleepStages(date: string): Promise<AppleHealthSleepStages> {
-  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepStages !== "function") return { status: "unavailable", segments: [] };
   try {
@@ -1189,7 +1190,7 @@ export function sanitizeAppleHealthSleepHeartRate(raw: unknown): AppleHealthSlee
  *
  *  Never throws. See the status words above. */
 export async function readAppleHealthSleepHeartRate(date: string): Promise<AppleHealthSleepHeartRate> {
-  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepHeartRate !== "function") return { status: "unavailable", samples: [] };
   try {

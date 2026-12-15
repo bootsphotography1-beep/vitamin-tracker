@@ -135,7 +135,10 @@ describe("R35 — Sample diary removed", () => {
     expect(text).not.toMatch(/load sample diary/i);
     expect(text).not.toMatch(/try it with sample data/i);
     expect(text).not.toMatch(/meal reminders/i);
-    expect(text).toContain("Foods to avoid");
+    // Diet and Foods to avoid moved from More to You > Food (More/You pass).
+    expect(text).not.toContain("Foods to avoid");
+    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="more-identity"]')!.click());
+    expect(mounted.host.querySelector('[data-testid="you-screen"]')?.textContent).toContain("Foods to avoid");
   });
 });
 
@@ -180,8 +183,9 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     expect(signed.ok).toBe(true);
     mounted = mount(createElement(PreferencesScreen));
     const text = mounted.host.textContent ?? "";
-    expect(text).toContain("maya@example.com");
-    const signInRow = Array.from(mounted.host.querySelectorAll("button.settings-row")).find((b) =>
+    // The Account row says how you signed in; the address itself is shown (masked) on Account.
+    expect(mounted.host.querySelector('[data-testid="open-account"]')?.textContent).toMatch(/Signed in (with email|on this device)/);
+    const signInRow = Array.from(mounted.host.querySelectorAll("button.mo-row")).find((b) =>
       b.textContent?.startsWith("Sign in"),
     );
     expect(signInRow).toBeUndefined();

@@ -1,141 +1,206 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
+import { useSyncStatus } from "../state/SyncContext";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { DataExportPanel } from "./DataExportPanel";
-import { Button } from "./ui/Button";
-import { SyncStatusPanel } from "./SyncStatus";
-import { DeleteAccountSheet } from "./DeleteAccountSheet";
+import { describeAdoptionLine, describeKeptCopies, describeSetAside, describeSync, syncProblem, SyncStatusPanel } from "./SyncStatus";
+import { eraseDeviceData, forgetDeletedAccountSyncState } from "./DeleteAccountSheet";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
-import { isOfferOpen, readPaywallRecord } from "../lib/premiumOffer";
+import { isOfferOpen } from "../lib/premiumOffer";
+import { defaultState } from "../lib/storage";
+import { haptic } from "../lib/haptics";
+import { runAccountDeletion, startAccountDeletionWindow } from "../lib/accountDeletion";
+import { useUndoToast } from "./motion/UndoToast";
+import { MoCard, MoPageHead, MoRow, MoSection } from "./more/MoreUi";
+import { usePlan } from "./more/identity";
+import { clockLabel } from "./more/moreModel";
+import { accountEmailLabel, signInTitle, syncRowValue } from "./more/accountModel";
 import "../styles/premium-paywall-shared.css";
 
 export interface AccountScreenProps {
   onOpenPremium?: () => void;
+  /** Test seam: the page reload that follows erasing this device's data. */
+  reload?: () => void;
 }
 
-/** Account & sync. An account is always available: hosted Supabase when
- *  configured, a real on-device account otherwise. */
-export function AccountScreen({ onOpenPremium }: AccountScreenProps = {}) {
+const SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
+
+/** Account (Figma 303:6492 / 304:6781): sign-in and sync, Mike Premium, your data, and Delete account.
+ *  Delete is instant with a 5 s Undo (303:6619 / 304:6908): no confirm prompt, ever. */
+export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
+  const sync = useSyncStatus();
   const paywall = usePremiumPaywallOptional();
+  const plan = usePlan();
   const { profile, update } = useNutritionProfile();
+  const undo = useUndoToastSafe();
   const [showExport, setShowExport] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // Latest auth for the deletion that runs after the Undo window, even if this screen has gone.
+  const authRef = useRef(auth);
+  authRef.current = auth;
 
-  const record = readPaywallRecord();
-  const isClaimed = Boolean(
-    paywall?.isClaimed ||
-      auth.user?.foundingPremiumClaimedAt ||
-      record?.claimedAt ||
-      record?.pendingClaimAt,
-  );
   const offerOpen = paywall ? paywall.isOfferOpen : isOfferOpen();
   const handleOpenPremium = onOpenPremium ?? (paywall ? () => paywall.openPaywall("account") : undefined);
 
   if (showExport) {
-    return (
-      <DataExportPanel
-        profile={profile}
-        onUpdateProfile={update}
-        onBack={() => setShowExport(false)}
-      />
-    );
+    return <DataExportPanel profile={profile} onUpdateProfile={update} onBack={() => setShowExport(false)} />;
   }
+
+  const back = () => dispatch({ type: "navigate", view: "preferences" });
 
   const signOut = async () => {
     const outcome = await auth.signOut();
     if (outcome.ok) dispatch({ type: "toast", toast: { kind: "info", message: "Signed out" } });
   };
 
-  return (
-    <>
-      <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>Account &amp; sync</h1>
-        <button type="button" className="text-link" onClick={() => dispatch({ type: "navigate", view: "preferences" })}>
-          Back
-        </button>
-      </div>
-      <p className="screen-sub">Manage your account on this device.</p>
+  const startDelete = () => {
+    if (deleting || auth.busy || !undo) return;
+    haptic("warning");
+    setDeleting(true);
+    const ownerId = auth.user?.id ?? null;
+    const onDevice = !auth.configured;
+    const needsAppleReauth = auth.hasAppleIdentity === true && !onDevice && auth.canReauthWithApple === true;
+    startAccountDeletionWindow(undo, {
+      onUndone: () => {
+        haptic("selection");
+        setDeleting(false);
+      },
+      onCommit: () => {
+        const current = authRef.current;
+        void runAccountDeletion({
+          ownerId,
+          needsAppleReauth,
+          reauthenticateWithApple: () => current.reauthenticateWithApple(),
+          deleteAccount: (options) => current.deleteAccount(options),
+          eraseDevice: () => {
+            dispatch({ type: "restoreBackup", mode: "replace", backupState: defaultState() });
+            eraseDeviceData();
+          },
+          forgetSyncState: (owner) => forgetDeletedAccountSyncState(owner, undefined, { dropRowOwners: true }),
+        }).then((result) => {
+          if (result.status === "deleted") {
+            (reload ?? (() => window.location.reload()))();
+            return;
+          }
+          setDeleting(false);
+          dispatch({ type: "toast", toast: { kind: "info", message: result.message } });
+        });
+      },
+    });
+  };
 
-      {auth.status === "authenticated" ? (
-        <section className="card info-card" data-testid="account-signed-in">
-          <p className="strong">Signed in</p>
-          <p className="card-body">{auth.user?.email || "Your account"}</p>
-          <SyncStatusPanel announce onSignIn={() => dispatch({ type: "navigate", view: "signin" })} />
-          <Button variant="secondary" disabled={auth.busy} onClick={signOut}>
-            {auth.busy ? "Signing out…" : "Sign out"}
-          </Button>
-          <button
-            type="button"
-            className="mike-delete-entry"
-            data-testid="account-delete"
-            disabled={auth.busy}
-            onClick={() => setDeleteOpen(true)}
-          >
-            Delete account
-          </button>
-        </section>
+  const signedIn = auth.status === "authenticated";
+  const d = describeSync(sync);
+  const syncDetail = sync.lastSyncedAt != null
+    ? `Last synced ${clockLabel(new Date(sync.lastSyncedAt).getHours(), new Date(sync.lastSyncedAt).getMinutes())}`
+    : "Not synced yet";
+  const unusualSync = Boolean(describeAdoptionLine(sync) || describeKeptCopies(sync) || describeSetAside(sync));
+
+  return (
+    <div className="mo-page" data-testid="account-screen" data-dimmed={deleting ? "true" : undefined} aria-busy={deleting || undefined}>
+      <MoPageHead title="Account" onBack={back} />
+
+      {signedIn ? (
+        <MoSection label="Sign-in" testId="account-signed-in">
+          <MoCard>
+            <MoRow icon="user" title={signInTitle(auth.hasAppleIdentity === true, auth.configured)} detail={accountEmailLabel(auth.user?.email)} testId="account-identity" />
+            {sync.phase !== "disabled" ? (
+              <MoRow
+                icon="syncing"
+                title="Sync"
+                detail={syncDetail}
+                value={syncRowValue(d)}
+                notice={syncProblem(sync)}
+                noticeTestId="account-sync-problem"
+                testId="account-sync"
+              />
+            ) : null}
+          </MoCard>
+          {unusualSync ? <SyncStatusPanel announce={false} onSignIn={() => dispatch({ type: "navigate", view: "signin" })} /> : null}
+        </MoSection>
       ) : (
-        <section className="card info-card" data-testid="account-guest">
-          <p className="strong">Sign up / Sign in</p>
-          <p className="card-body">Everything already saves privately on this device. Create a free account or sign in anytime.</p>
-          <Button onClick={() => dispatch({ type: "navigate", view: "signin" })}>
-            Sign up / Sign in
-          </Button>
-        </section>
+        <MoSection label="Sign-in" testId="account-guest">
+          <MoCard>
+            <MoRow
+              icon="user"
+              title="Sign up or sign in"
+              detail="Everything already saves on this device"
+              arrow
+              testId="account-sign-in"
+              onClick={() => dispatch({ type: "navigate", view: "signin" })}
+            />
+          </MoCard>
+        </MoSection>
       )}
 
-      <section className="card info-card">
-        <p className="strong">Export &amp; backup data</p>
-        <p className="card-body">Export a CSV spreadsheet or save a full JSON backup of your diary.</p>
-        <Button variant="secondary" data-testid="account-open-export" onClick={() => setShowExport(true)}>
-          Export &amp; backup data
-        </Button>
-      </section>
-
-      {isClaimed ? (
-        <section className="card info-card pw-account-card" data-testid="account-premium-row">
-          <div className="pw-account-row">
-            <span className="pw-account-ic" aria-hidden="true">∞</span>
-            <div className="pw-account-copy">
-              <p className="strong">Founding member</p>
-              <p className="card-body">Premium, free forever</p>
-            </div>
-            <Button variant="secondary" full={false} onClick={handleOpenPremium}>
-              View pass
-            </Button>
-          </div>
-        </section>
-      ) : offerOpen ? (
-        <section className="card info-card pw-account-card" data-testid="account-premium-row">
-          <div className="pw-account-row">
-            <span className="pw-account-ic" aria-hidden="true">∞</span>
-            <div className="pw-account-copy">
-              <p className="strong">Claim free Premium</p>
-              <p className="card-body">Free forever if you claim by Dec 20</p>
-            </div>
-            <Button full={false} onClick={handleOpenPremium}>
-              Claim
-            </Button>
-          </div>
-        </section>
+      {plan.premium ? (
+        <MoSection label="Mike Premium" testId="account-premium-row">
+          <MoCard>
+            <MoRow
+              icon="spark"
+              title={plan.founding ? "Founding member" : "Mike Premium"}
+              detail={plan.founding ? "Premium, free forever" : "Active subscription"}
+              testId="account-plan"
+            />
+            {plan.founding && handleOpenPremium ? (
+              <MoRow icon="external" title="View pass" testId="account-view-pass" onClick={handleOpenPremium} />
+            ) : (
+              <MoRow icon="external" title="Manage in App Store" testId="account-manage-subscription" onClick={() => openExternal(SUBSCRIPTIONS_URL)} />
+            )}
+          </MoCard>
+        </MoSection>
+      ) : offerOpen && handleOpenPremium ? (
+        <MoSection label="Mike Premium" testId="account-premium-row">
+          <MoCard>
+            <MoRow icon="spark" title="Claim free Premium" detail="Free forever if you claim by Dec 20" arrow testId="account-claim" onClick={handleOpenPremium} />
+          </MoCard>
+        </MoSection>
       ) : null}
 
-      {auth.error ? (
-        <p className="field-error" role="alert">{auth.error}</p>
-      ) : null}
+      <MoSection label="Your data" testId="account-your-data">
+        <MoCard>
+          <MoRow icon="download" title="Export and backup" arrow testId="account-open-export" onClick={() => setShowExport(true)} />
+          {signedIn ? (
+            <MoRow icon="chevronLeft" title={auth.busy ? "Signing out…" : "Sign out"} disabled={auth.busy || deleting} testId="account-sign-out" onClick={() => void signOut()} />
+          ) : null}
+        </MoCard>
+        {/* Deleting is instant with Undo; where Undo can't be shown, the row is not offered at all. */}
+        {signedIn && undo ? (
+          <MoCard>
+            <MoRow
+              icon="trash"
+              tone="danger"
+              title="Delete account"
+              detail="Removes your diary, foods and meals."
+              disabled={auth.busy || deleting}
+              testId="account-delete"
+              onClick={startDelete}
+            />
+          </MoCard>
+        ) : null}
+      </MoSection>
 
-      {deleteOpen ? (
-        <DeleteAccountSheet
-          onClose={() => setDeleteOpen(false)}
-          onExport={() => {
-            setDeleteOpen(false);
-            setShowExport(true);
-          }}
-        />
-      ) : null}
-    </>
+      {auth.error ? <p className="mo-footnote" role="alert" style={{ color: "var(--mo-danger)" }}>{auth.error}</p> : null}
+    </div>
   );
+}
+
+function useUndoToastSafe() {
+  try {
+    return useUndoToast();
+  } catch {
+    // Outside an UndoToastProvider (isolated tests): deletion can't offer Undo, so it is not offered.
+    return null;
+  }
+}
+
+function openExternal(url: string) {
+  try {
+    window.open(url, "_blank", "noopener");
+  } catch {
+    // Nothing to open in this context.
+  }
 }

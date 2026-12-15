@@ -184,14 +184,18 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
   const hold = useCallback((reason: Parameters<UndoToastController["hold"]>[1]) => controller.hold(id, reason), [controller, id]);
   const release = useCallback((reason: Parameters<UndoToastController["release"]>[1]) => controller.release(id, reason), [controller, id]);
 
-  const style = item.enterDelayMs > 0
-    ? ({ "--mike-undo-toast-enter-delay": `${item.enterDelayMs}ms` } as CSSProperties)
+  const style = item.enterDelayMs > 0 || item.countdownMs != null
+    ? ({
+        ...(item.enterDelayMs > 0 ? { "--mike-undo-toast-enter-delay": `${item.enterDelayMs}ms` } : {}),
+        ...(item.countdownMs != null ? { "--mike-undo-toast-countdown": `${item.countdownMs}ms` } : {}),
+      } as CSSProperties)
     : undefined;
 
   return (
     <div
       ref={ref}
       className={`mike-undo-toast mike-undo-toast--${item.variant}`}
+      data-countdown={item.countdownMs != null ? "true" : undefined}
       data-state={closing ? "closing" : entered ? "open" : "pre"}
       data-testid="undo-toast"
       aria-hidden={closing || undefined}
@@ -230,6 +234,14 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
       >
         {item.undoLabel}
       </button>
+      {item.countdownMs != null ? (
+        <span
+          className="mike-undo-toast__countdown"
+          data-testid="undo-toast-countdown"
+          data-held={item.held ? "true" : undefined}
+          aria-hidden="true"
+        />
+      ) : null}
     </div>
   );
 }

@@ -130,7 +130,7 @@ describe("Round 13 · tours removed (regression)", () => {
     mounted = mount(withProviders(createElement(PreferencesScreen)));
     const intro = mounted.host.querySelector('[data-testid="open-first-meal-walkthrough"]');
     expect(intro).not.toBeNull();
-    expect(intro?.textContent).toContain("Intro Tour");
+    expect(intro?.textContent).toContain("Intro tour");
   });
 
   it("AC5: paywall auto-shows after onboarding finishes and on first launch after update (no tour gating)", async () => {

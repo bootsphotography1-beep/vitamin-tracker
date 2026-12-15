@@ -93,7 +93,14 @@ export function useRouteFooterTarget(): HTMLElement | null {
 /* The compact title for the minimal bar. Today's large title owns the page; when
  * it scrolls past the top edge, DiaryScreen publishes its label here and the bar
  * fades it in. One screen at a time owns it, and its unmount clears it. */
-export type CompactHeaderTitle = { text: string; scrolled: boolean } | null;
+export type CompactHeaderTitle = {
+  text: string;
+  scrolled: boolean;
+  /** More and its pages: a "Back" link takes the avatar's place and fades in with the title. */
+  back?: { label: string; onBack: () => void };
+  /** Who published it, so a page leaving after its replacement arrived does not clear the new title. */
+  owner?: symbol;
+} | null;
 
 let compactHeaderTitle: CompactHeaderTitle = null;
 const compactHeaderTitleListeners = new Set<() => void>();
@@ -112,9 +119,17 @@ function readCompactHeaderTitle(): CompactHeaderTitle {
 export function setCompactHeaderTitle(next: CompactHeaderTitle) {
   const current = compactHeaderTitle;
   if (current === next) return;
-  if (current && next && current.text === next.text && current.scrolled === next.scrolled) return;
+  if (
+    current && next && current.text === next.text && current.scrolled === next.scrolled &&
+    current.owner === next.owner && Boolean(current.back) === Boolean(next.back) && current.back?.label === next.back?.label
+  ) return;
   compactHeaderTitle = next;
   compactHeaderTitleListeners.forEach((listener) => listener());
+}
+
+/** Clears the compact title only if `owner` still holds it. */
+export function clearCompactHeaderTitle(owner: symbol) {
+  if (compactHeaderTitle?.owner === owner) setCompactHeaderTitle(null);
 }
 
 /* The phone's top bar carries one control: the profile avatar at top right
@@ -195,6 +210,19 @@ export function AppHeader({
       {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
       <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
         {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
+        {compactShown?.back ? (
+          <button
+            type="button"
+            className="mike-header-back"
+            data-testid="header-back"
+            data-shown={compactShown.scrolled ? "true" : "false"}
+            tabIndex={compactShown.scrolled ? undefined : -1}
+            aria-hidden={compactShown.scrolled ? undefined : true}
+            onClick={compactShown.back.onBack}
+          >
+            {compactShown.back.label}
+          </button>
+        ) : (
         <button
           type="button"
           className="mike-header-avatar"
@@ -208,6 +236,7 @@ export function AppHeader({
         >
           <Icon name="account" size={20} />
         </button>
+        )}
       </div>
     </header>
   );

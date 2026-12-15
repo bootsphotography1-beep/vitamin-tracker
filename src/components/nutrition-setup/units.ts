@@ -24,6 +24,28 @@ export function saveUnitSystem(units: UnitSystem): void {
   }
 }
 
+const HEIGHT_UNIT_STORAGE_KEY = "mike:height-unit:v1";
+
+/** Height can have its own unit (You › Units): "ft and in" or centimetres. Until the person picks one it
+ *  follows the unit system, so nothing changes for anyone who never opens it. */
+export function loadHeightUnitSystem(): UnitSystem {
+  try {
+    const raw = window.localStorage.getItem(HEIGHT_UNIT_STORAGE_KEY);
+    if (raw === "metric" || raw === "imperial") return raw;
+  } catch {
+    // Storage unavailable
+  }
+  return loadUnitSystem();
+}
+
+export function saveHeightUnitSystem(units: UnitSystem): void {
+  try {
+    window.localStorage.setItem(HEIGHT_UNIT_STORAGE_KEY, units);
+  } catch {
+    // Storage unavailable
+  }
+}
+
 export function cmToFeetInches(cm: number): { feet: number; inches: number } {
   const totalInches = cm / CM_PER_INCH;
   let feet = Math.floor(totalInches / 12);
@@ -58,7 +80,7 @@ export function lbToKg(lbRaw: string): number | undefined {
 }
 
 /** Format a stored metric height (cm) in the user's chosen unit system. */
-export function formatHeight(cm: number, units: UnitSystem = loadUnitSystem()): string {
+export function formatHeight(cm: number, units: UnitSystem = loadHeightUnitSystem()): string {
   if (units === "imperial") {
     const { feet, inches } = cmToFeetInches(cm);
     return `${feet} ft ${inches} in`;

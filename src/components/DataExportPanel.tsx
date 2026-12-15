@@ -9,11 +9,20 @@ import {
 import {
   buildBackupJson,
   buildDiaryCsv,
+  DEFAULT_EXPORT_INCLUDE,
+  EXPORT_RANGE_PRESETS,
+  exportCsvFilename,
+  formatExportIncludeCount,
+  formatExportRangeLabel,
   parseBackupJson,
+  toggleExportInclude,
   type BackupCounts,
+  type ExportIncludeId,
+  type ExportRangePreset,
   type MikeBackupPayload,
 } from "../lib/dataExport";
 import { getDayCutoffHour, setDayCutoffHour, todayKey } from "../lib/dates";
+import { useHideDock } from "../lib/dockVisibility";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
 import { exportTextFile } from "../lib/nativeShare";
@@ -21,7 +30,9 @@ import type { NutritionProfile } from "../lib/nutrientReference";
 import { useAppState } from "../state/AppStateContext";
 import { useSyncStatus } from "../state/SyncContext";
 import { Button } from "./ui/Button";
-import { Icon } from "./ui/Icon";
+import { MoSheet } from "./more/MoSheets";
+import { MoCard, MoPageHead, MoRow, MoSection } from "./more/MoreUi";
+import "../styles/export-screen.css";
 
 export interface DataExportPanelProps {
   profile: NutritionProfile;
@@ -29,17 +40,30 @@ export interface DataExportPanelProps {
   onBack: () => void;
 }
 
+const INCLUDE_ROWS: ReadonlyArray<{ id: ExportIncludeId; title: string; detail?: string }> = [
+  { id: "food-diary", title: "Food diary" },
+  { id: "daily-totals", title: "Daily totals" },
+  { id: "nutrients", title: "Nutrients", detail: "Vitamins, minerals and electrolytes" },
+  { id: "weight", title: "Weight" },
+  { id: "meals-and-my-foods", title: "Meals and my foods" },
+];
+
 export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExportPanelProps) {
   // R6-V3-2: for a syncing account, Replace removes the missing items from the account too, so every
   // signed-in device loses them. The confirmation must say so, not just "this device".
   const syncsToAccount = useSyncStatus().phase !== "disabled";
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
+  useHideDock();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dialogTitleId = useId();
   const dialogDescId = useId();
 
-  const [range, setRange] = useState<"30d" | "all">("all");
+  const today = todayKey();
+  const [rangePreset, setRangePreset] = useState<ExportRangePreset>("30d");
+  const [rangePickerOpen, setRangePickerOpen] = useState(false);
+  const [include, setInclude] = useState<readonly ExportIncludeId[]>(DEFAULT_EXPORT_INCLUDE);
+  const [format, setFormat] = useState<"csv" | "backup">("csv");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -49,20 +73,29 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
   } | null>(null);
   const [confirmReplaceStep, setConfirmReplaceStep] = useState(false);
 
+  // A full backup is everything, unchanged: Range and Include do not apply to it.
+  const isBackup = format === "backup";
+  const submitDisabled = busy || (format === "csv" && include.length === 0);
+
   const exportCsv = async () => {
     setBusy(true);
     setError(null);
     setStatusMessage(null);
     try {
-      const today = todayKey();
-      const csv = buildDiaryCsv(state.diary, getFood, { range, today });
-      const filename = range === "30d" ? `mike-diary-last-30d-${today}.csv` : `mike-diary-all-${today}.csv`;
-      await exportTextFile(filename, "text/csv;charset=utf-8", csv);
+      const csv = buildDiaryCsv(state.diary, getFood, {
+        rangePreset,
+        today,
+        include: [...include],
+        weightLog: loadManualWeightLog(),
+        customFoods: state.customFoods,
+        customRecipes: state.customRecipes ?? [],
+      });
+      await exportTextFile(exportCsvFilename(rangePreset, today), "text/csv;charset=utf-8", csv);
       haptic("success");
-      setStatusMessage("Diary CSV ready.");
+      setStatusMessage("Spreadsheet ready.");
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
-        setError("Couldn’t export your CSV right now. Try again.");
+        setError("Couldn’t export your spreadsheet right now. Try again.");
       }
     } finally {
       setBusy(false);
@@ -74,7 +107,6 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
     setError(null);
     setStatusMessage(null);
     try {
-      const today = todayKey();
       const json = buildBackupJson(
         {
           version: 1,
@@ -154,88 +186,103 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
   };
 
   return (
-    <div className="mike-export-subpage" data-testid="data-export-panel">
-      <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>Export &amp; backup data</h1>
-        <button type="button" className="text-link" onClick={onBack}>
-          Back
-        </button>
-      </div>
-      <p className="screen-sub">Your diary stays yours. Export a clean CSV anytime or keep a full backup.</p>
+    <div className="mo-page export-screen-page" data-testid="data-export-panel">
+      <MoPageHead title="Export" onBack={onBack} />
 
-      <div className="mike-segmented" role="group" aria-label="CSV date range">
-        <button
-          type="button"
-          className={`mike-segmented-btn${range === "30d" ? " is-selected" : ""}`}
-          aria-pressed={range === "30d"}
-          data-testid="export-range-30d"
-          onClick={() => {
-            haptic("selection");
-            setRange("30d");
-          }}
-        >
-          Last 30 days
-        </button>
-        <button
-          type="button"
-          className={`mike-segmented-btn${range === "all" ? " is-selected" : ""}`}
-          aria-pressed={range === "all"}
-          data-testid="export-range-all"
-          onClick={() => {
-            haptic("selection");
-            setRange("all");
-          }}
-        >
-          All time
-        </button>
-      </div>
+      <MoSection label="Range">
+        <div className={isBackup ? "export-dimmed" : undefined}>
+          <MoCard>
+            <MoRow
+              icon="calendar"
+              title="Dates"
+              value={formatExportRangeLabel(rangePreset, today)}
+              arrow
+              disabled={isBackup}
+              testId="export-range-row"
+              onClick={() => {
+                haptic("selection");
+                setRangePickerOpen(true);
+              }}
+            />
+          </MoCard>
+        </div>
+      </MoSection>
 
-      <section className="mike-more-list-card" aria-label="Export and backup actions">
-        <button
-          type="button"
-          className="settings-row"
-          data-testid="export-csv-btn"
-          disabled={busy}
-          onClick={() => void exportCsv()}
-        >
-          <span className="settings-row-icon" data-icon="download"><Icon name="download" size={20} /></span>
-          <span className="settings-row-copy">
-            <strong>Export diary (CSV)</strong>
-            <span>A spreadsheet of every meal, macro, vitamin and mineral.</span>
-          </span>
-          <Icon name="arrow" />
-        </button>
+      <MoSection label="Include" note={formatExportIncludeCount(include)}>
+        <div className={isBackup ? "export-dimmed" : undefined}>
+          <MoCard>
+            {INCLUDE_ROWS.map((row) => (
+              <MoRow
+                key={row.id}
+                title={row.title}
+                detail={row.detail}
+                checked={include.includes(row.id)}
+                disabled={isBackup}
+                testId={`export-include-${row.id}`}
+                onClick={() => {
+                  haptic("selection");
+                  setInclude((current) => toggleExportInclude(current, row.id));
+                }}
+              />
+            ))}
+          </MoCard>
+        </div>
+      </MoSection>
 
-        <button
-          type="button"
-          className="settings-row"
-          data-testid="export-json-btn"
-          disabled={busy}
-          onClick={() => void exportJson()}
-        >
-          <span className="settings-row-icon" data-icon="download"><Icon name="download" size={20} /></span>
-          <span className="settings-row-copy">
-            <strong>Export full backup (JSON)</strong>
-            <span>Your diary, custom foods, recipes and settings.</span>
-          </span>
-          <Icon name="arrow" />
-        </button>
+      <MoSection label="Format">
+        <MoCard>
+          <MoRow
+            title="Spreadsheet (.csv)"
+            detail="Opens in Numbers, Excel or Sheets"
+            checked={format === "csv"}
+            testId="export-format-csv"
+            onClick={() => {
+              haptic("selection");
+              setFormat("csv");
+            }}
+          />
+          <MoRow
+            title="Full backup file"
+            detail="Restores everything into Mike"
+            checked={format === "backup"}
+            testId="export-format-backup"
+            onClick={() => {
+              haptic("selection");
+              setFormat("backup");
+            }}
+          />
+        </MoCard>
+        {isBackup ? (
+          <p className="mo-footnote">
+            A full backup always includes everything, so Range and Include don’t apply.
+          </p>
+        ) : null}
+      </MoSection>
 
-        <button
-          type="button"
-          className="settings-row"
-          data-testid="import-json-btn"
-          disabled={busy}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <span className="settings-row-icon" data-icon="upload"><Icon name="upload" size={20} /></span>
-          <span className="settings-row-copy">
-            <strong>Restore from backup</strong>
-            <span>Bring back a backup file.</span>
-          </span>
-          <Icon name="arrow" />
-        </button>
-      </section>
+      {error ? (
+        <p className="export-message export-message-error" role="alert" data-testid="export-error">
+          {error}
+        </p>
+      ) : null}
+      {statusMessage ? (
+        <p className="export-message" role="status" data-testid="export-status">
+          {statusMessage}
+        </p>
+      ) : null}
+
+      <MoSection>
+        <MoCard>
+          <MoRow
+            icon="upload"
+            title="Restore from backup"
+            detail="Bring back a backup file."
+            arrow
+            disabled={busy}
+            testId="import-json-btn"
+            onClick={() => fileInputRef.current?.click()}
+          />
+        </MoCard>
+      </MoSection>
 
       <input
         ref={fileInputRef}
@@ -246,8 +293,43 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         onChange={(e) => void handleFileChange(e)}
       />
 
-      {error ? <p className="field-error" role="alert" data-testid="export-error">{error}</p> : null}
-      {statusMessage ? <p className="ns-note" role="status" data-testid="export-status">{statusMessage}</p> : null}
+      <div className="export-bottom-bar">
+        <button
+          type="button"
+          className="mo-cta"
+          data-testid="export-submit"
+          disabled={submitDisabled}
+          onClick={() => void (format === "csv" ? exportCsv() : exportJson())}
+        >
+          {busy ? "Exporting…" : "Export"}
+        </button>
+      </div>
+
+      {rangePickerOpen ? (
+        // The shared sheet portals to <body>, so the slide-in page's transform never clips it.
+        <MoSheet title="Range" testId="export-range-picker" onClose={() => setRangePickerOpen(false)}>
+          <div className="mo-choice-list">
+            <MoCard>
+              {EXPORT_RANGE_PRESETS.map((preset) => (
+                <MoRow
+                  key={preset.id}
+                  title={preset.label}
+                  detail={
+                    preset.id === "all" ? "Every logged day" : formatExportRangeLabel(preset.id, today)
+                  }
+                  checked={rangePreset === preset.id}
+                  testId={`export-range-option-${preset.id}`}
+                  onClick={() => {
+                    haptic("selection");
+                    setRangePreset(preset.id);
+                    setRangePickerOpen(false);
+                  }}
+                />
+              ))}
+            </MoCard>
+          </div>
+        </MoSheet>
+      ) : null}
 
       {pendingRestore ? (
         <dialog

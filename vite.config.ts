@@ -1,7 +1,25 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
+
+/** The iOS app's version and build, read from the Xcode project so More's footer never drifts. */
+function iosVersion(): { version: string; build: string } {
+  try {
+    const pbx = readFileSync(new URL("./native/ios/App/App.xcodeproj/project.pbxproj", import.meta.url), "utf8");
+    const version = /MARKETING_VERSION = ([^;]+);/.exec(pbx)?.[1]?.trim() ?? "";
+    const build = /CURRENT_PROJECT_VERSION = ([^;]+);/.exec(pbx)?.[1]?.trim() ?? "";
+    return { version, build };
+  } catch {
+    return { version: "", build: "" };
+  }
+}
+const IOS = iosVersion();
 
 export default defineConfig({
+  define: {
+    __MIKE_VERSION__: JSON.stringify(IOS.version),
+    __MIKE_BUILD__: JSON.stringify(IOS.build),
+  },
   plugins: [
     react(),
     {

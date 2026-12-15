@@ -209,9 +209,10 @@ describe("Phase 5 WS 10: Data Export (CSV RFC-4180 + JSON backup/restore)", () =
       ),
     );
 
-    click(host.querySelector('[data-testid="export-range-30d"]'));
+    click(host.querySelector('[data-testid="export-range-row"]'));
+    click(document.querySelector('[data-testid="export-range-option-30d"]'));
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="export-csv-btn"]')!.click();
+      host.querySelector<HTMLButtonElement>('[data-testid="export-submit"]')!.click();
       await Promise.resolve();
     });
     expect(shareFile).toHaveBeenCalledTimes(1);
@@ -354,6 +355,11 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
     // Verify PreferencesScreen Day resets at + Export & backup data row
     const prefsHost = mount(createElement(Providers, null, createElement(PreferencesScreen)));
     expect(prefsHost.querySelector('[data-testid="open-data-export"]')).not.toBeNull();
-    expect(prefsHost.querySelector('[data-testid="pref-day-cutoff-select"]')).not.toBeNull();
+    const cutoffRow = prefsHost.querySelector<HTMLButtonElement>('[data-testid="pref-day-cutoff-row"]');
+    expect(cutoffRow?.textContent).toContain("Midnight");
+    act(() => cutoffRow!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="mo-choice-3"]')!.click());
+    expect(getDayCutoffHour()).toBe(3);
+    expect(prefsHost.querySelector('[data-testid="pref-day-cutoff-row"]')?.textContent).toContain("3 AM");
   });
 });

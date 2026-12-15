@@ -234,3 +234,41 @@
 .mike-undo-toast-viewport[data-motion="reduced"] .mike-undo-toast[data-state="open"] {
   transition: opacity var(--mike-motion-toast-fade, 200ms) linear var(--mike-undo-toast-enter-delay, 0ms);
 }
+
+/* ---------- countdown (account deletion, Figma 303:6619 / 304:6908) ----------
+ * A lime 2 pt bar along the bottom inside the pill that shrinks over the toast's
+ * time and pauses whenever the timer does. Linear, transform only. */
+
+.mike-undo-toast[data-countdown="true"] {
+  position: absolute;
+  overflow: hidden;
+  min-height: 44px;
+  padding-bottom: 4px;
+}
+
+.mike-undo-toast__countdown {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--mike-undo-toast-action);
+  transform-origin: left center;
+  animation: mike-undo-countdown var(--mike-undo-toast-countdown, 5000ms) linear forwards;
+}
+
+.mike-undo-toast__countdown[data-held="true"] {
+  animation-play-state: paused;
+}
+
+@keyframes mike-undo-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-undo-toast__countdown {
+    animation: none;
+  }
+}

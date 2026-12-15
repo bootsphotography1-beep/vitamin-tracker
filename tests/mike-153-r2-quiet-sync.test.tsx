@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { moreAccountDetail } from "../src/components/more/accountModel";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { SyncStatusLine, accountDetail, describeSync, syncProblem } from "../src/components/SyncStatus";
@@ -133,10 +134,13 @@ describe("the phone's Account row", () => {
     // Not backed up at all is about where the diary lives, so it stays.
     expect(accountDetail("fin@example.com", view({ phase: "disabled" }))).toBe("fin@example.com · Not backed up");
 
+    // More's Account row (More/You pass): how you signed in, quiet about routine sync, a notice only on failure.
+    expect(moreAccountDetail(true, true, view({ phase: "syncing" }))).toBe("Signed in with Apple");
+    expect(moreAccountDetail(false, true, view({ phase: "idle", lastSyncedAt: NOW }))).toBe("Signed in with email");
+    expect(moreAccountDetail(false, false, view({ phase: "disabled" }))).toBe("Signed in on this device · Not backed up");
     const src = readFileSync(resolve(__dirname, "../src/components/PreferencesScreen.tsx"), "utf8");
-    expect(src).toContain('notice={auth.status === "authenticated" ? syncProblem(sync) : null}');
-    expect(src).toContain('className="settings-row-notice"');
-    const css = readFileSync(resolve(__dirname, "../src/styles/app.css"), "utf8");
-    expect(css).toMatch(/\.settings-row-copy > \.settings-row-notice \{[^}]*font-size: 12px;[^}]*color: var\(--mike-validation\);/);
+    expect(src).toContain("notice={signedIn ? syncProblem(sync) : null}");
+    const ui = readFileSync(resolve(__dirname, "../src/components/more/MoreUi.tsx"), "utf8");
+    expect(ui).toContain('className="mo-row-notice"');
   });
 });

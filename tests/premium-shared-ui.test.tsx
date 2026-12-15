@@ -43,11 +43,13 @@ vi.mock("../src/components/reference/useNutritionProfile", () => ({
   useNutritionProfile: () => ({ profile: {}, update: vi.fn() }),
 }));
 
-vi.mock("../src/components/SyncStatus", () => ({
+vi.mock("../src/components/SyncStatus", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/components/SyncStatus")>()),
   SyncStatusPanel: () => null,
 }));
 
-vi.mock("../src/components/DeleteAccountSheet", () => ({
+vi.mock("../src/components/DeleteAccountSheet", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/components/DeleteAccountSheet")>()),
   DeleteAccountSheet: () => null,
 }));
 

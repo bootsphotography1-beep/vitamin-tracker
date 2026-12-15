@@ -74,12 +74,13 @@ afterEach(() => {
 describe("More rows", () => {
   it("Daily targets opens the new screen and Nutrient references opens the old one", () => {
     mount(createElement(PreferencesScreen));
-    const rows = Array.from(document.querySelectorAll("button.settings-row"));
-    const titles = rows.map((row) => row.querySelector("strong")?.textContent);
+    const rows = Array.from(document.querySelectorAll("button.mo-row"));
+    const titles = rows.map((row) => row.querySelector(".mo-row-title")?.textContent);
     expect(titles).toContain("Daily targets");
     expect(titles).toContain("Nutrient references");
     expect(titles).not.toContain("Daily Targets");
-    expect(titles.indexOf("Nutrient references")).toBe(titles.indexOf("Daily targets") + 1);
+    // More's Daily targets row shows the macro split with its colour dots and the calorie goal.
+    expect(q("more-targets-line")?.textContent).toContain("· 2,000 kcal");
 
     click(q("open-daily-targets"));
     expect(document.querySelector("h1")?.textContent).toBe("Daily targets");

@@ -80,6 +80,7 @@ import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
 import { getMealConfig } from "./lib/diaryMeals";
 import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
+import { useDockHidden } from "./lib/dockVisibility";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
@@ -392,6 +393,8 @@ export function useWipeMikeChatOnLeave(view: View): void {
 }
 
 function MobileApp({ suspended }: { suspended: boolean }) {
+  // Export brings its own bottom action bar, so the dock steps aside while it is open.
+  const dockHidden = useDockHidden();
   const { state, dispatch } = useAppState();
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
@@ -1021,7 +1024,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         searchInputRef={dockSearchInput}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer className="phone-bottom" {...behindSheetInert}>
+      <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />

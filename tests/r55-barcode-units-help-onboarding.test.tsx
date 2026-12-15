@@ -216,9 +216,13 @@ describe("R55 · Imperial units, calm onboarding progress, and Personalize → D
 
     const prefs = mount(withProviders(createElement(PreferencesScreen)));
     try {
-      expect(prefs.host.textContent).toContain("5 ft 10 in");
-      expect(prefs.host.textContent).toContain("165 lb");
+      // More's identity card shows the weight; height lives on You (More/You pass).
+      expect(prefs.host.querySelector('[data-testid="more-stat-weight"]')?.textContent).toContain("165 lb");
       expect(prefs.host.textContent).not.toMatch(/177\.8\s*cm|74\.84\s*kg/);
+      act(() => prefs.host.querySelector<HTMLButtonElement>('[data-testid="more-identity"]')!.click());
+      expect(prefs.host.querySelector('[data-testid="you-height-row"]')?.textContent).toContain("5 ft 10 in");
+      expect(prefs.host.querySelector('[data-testid="you-weight-row"]')?.textContent).toContain("165.0 lb");
+      expect(prefs.host.textContent).not.toMatch(/\bcm\b|\bkg\b/);
     } finally {
       prefs.unmount();
     }

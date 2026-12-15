@@ -79,7 +79,7 @@ describe("Daily reminder UI & ReminderContext", () => {
     const toggle = host.querySelector('[data-testid="daily-reminder-toggle"]') as HTMLButtonElement;
     expect(toggle).not.toBeNull();
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(host.querySelector('[data-testid="daily-reminder-time-select"]')).toBeNull();
+    expect(host.querySelector('[data-testid="daily-reminder-time-row"]')).toBeNull();
 
     await act(async () => {
       toggle.click();
@@ -94,8 +94,21 @@ describe("Daily reminder UI & ReminderContext", () => {
     expect(lastCall.items.every((item) => item.id.startsWith("daily@"))).toBe(true);
 
     // Time selector appears when enabled
-    const timeTrigger = host.querySelector('[data-testid="daily-reminder-time-select"]') as HTMLButtonElement;
+    const timeTrigger = host.querySelector('[data-testid="daily-reminder-time-row"]') as HTMLButtonElement;
     expect(timeTrigger).not.toBeNull();
+
+    // A manual time is chosen in a sheet: one tap picks and closes it.
+    await act(async () => {
+      timeTrigger.click();
+    });
+    const nine = document.querySelector('[data-testid="mo-choice-9:0"]') as HTMLButtonElement;
+    expect(nine).not.toBeNull();
+    await act(async () => {
+      nine.click();
+    });
+    expect(document.querySelector('[data-testid="daily-reminder-time-sheet"]')).toBeNull();
+    expect(loadDailyReminder()).toMatchObject({ hour: 9, minute: 0 });
+    expect(host.querySelector('[data-testid="daily-reminder-time-row"]')?.textContent).toContain("9:00 AM");
 
     // Toggle off
     await act(async () => {
