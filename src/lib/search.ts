@@ -12,8 +12,14 @@ export interface SearchRankingOptions {
    *  track rise naturally toward the top of matching results. */
   frequency?: ReadonlyMap<string, number>;
   /** "Your usual" for this query: foodId -> recency-weighted picks (see
-   *  usualFoods.ts). The strongest one that matches ranks first. */
+   *  usualFoods.ts). Usual foods that match rank first, strongest first, but
+   *  never above an exact name match that outranked them. */
   usual?: ReadonlyMap<string, number>;
+  /** Every food the user picked for this query or one it extends or
+   *  completes ("93 le", "93 lean"): foodId -> recency-weighted picks, a
+   *  single pick included. Lifts the food LEARNED_BOOST_PER_PICK per pick, up
+   *  to LEARNED_BOOST_MAX, under the same exact-name guard. */
+  learned?: ReadonlyMap<string, number>;
   /** Foods the person starred. A starred food that matches rises among
    *  equally good matches, within the same cap as the diary frequency. */
   favourites?: ReadonlySet<string>;
@@ -306,6 +312,13 @@ const SCORE_ASKED_BRAND = 35;
 const HISTORY_FREQUENCY_MAX = 70;
 const SCORE_FAVOURITE = 40;
 const HISTORY_MAX = 80;
+
+/** What the user taught the search for this query (see usualFoods.ts): each
+ *  recency-weighted pick lifts the food this much, up to the cap. One pick
+ *  decides between close matches; a food picked often enough to be "usual"
+ *  moves to the front instead (see rankWithLearning). */
+const LEARNED_BOOST_PER_PICK = 40;
+const LEARNED_BOOST_MAX = 80;
 
 /** Shorthand a person types for a food. */
 const ABBREVIATIONS: Record<string, readonly string[]> = {
@@ -1546,32 +1559,128 @@ export function filterFoods(
     if (score !== null) scored.push({ food, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  return promoteUsual(scored.map((entry) => entry.food), options?.usual);
+  return rankWithLearning(scored, trimmed, options);
 }
 
-/** The strongest "Your usual" food in `foods`, or undefined when none is usual. */
-export function strongestUsualFood(
-  foods: readonly Food[],
-  usual: ReadonlyMap<string, number> | undefined,
-): Food | undefined {
-  if (!usual || usual.size === 0) return undefined;
-  let best: Food | undefined;
-  let bestWeight = 0;
-  for (const food of foods) {
-    const weight = usual.get(food.id);
-    if (weight !== undefined && weight > bestWeight) {
-      best = food;
-      bestWeight = weight;
+/**
+ * The query names the food exactly: the same complete words as its name, or
+ * as its brand and name, in any order. "ground beef" is exactly "Beef,
+ * ground"; "guac" (still being typed) is not "Guacamole", and "93 lean" is
+ * not "Beef, ground, 93% lean meat / 7% fat, raw".
+ */
+export function isExactNameMatch(food: Food, query: string): boolean {
+  return exactNameMatcher(query)(food);
+}
+
+function exactNameMatcher(query: string): (food: Food) => boolean {
+  const wanted = tokenize(query).sort();
+  if (wanted.length === 0) return () => false;
+  const key = wanted.join(" ");
+  const same = (words: readonly string[]) => words.length === wanted.length && [...words].sort().join(" ") === key;
+  return (food) => {
+    const index = indexOf(food);
+    if (same(index.nameWords)) return true;
+    if (!food.brand || index.nameWords.length >= wanted.length) return false;
+    return same([...tokenize(food.brand), ...index.nameWords]);
+  };
+}
+
+/** A matched food that what the user taught the search moves. */
+interface Lift {
+  /** Place in the ranking without anything learned. */
+  baseIndex: number;
+  /** The score with the learned lift. */
+  key: number;
+  /** Recency weight when the food is "usual" for this query. */
+  usual?: number;
+}
+
+/**
+ * Apply what the user taught the search to matches already sorted by score:
+ *  1. a food picked for this query (or one it extends or completes) is lifted
+ *     by LEARNED_BOOST_PER_PICK per recency-weighted pick, up to the cap;
+ *  2. a "usual" food moves to the front, strongest first;
+ *  3. no learned food ever moves above an exact name match that ranked above
+ *     it without the learning: it waits right below that match instead.
+ * Everything else keeps its order. Only the few learned foods are sorted;
+ * they are merged into the scored list, which is already in order.
+ */
+function rankWithLearning(
+  scored: readonly { food: Food; score: number }[],
+  query: string,
+  options?: SearchRankingOptions,
+): Food[] {
+  const usual = options?.usual;
+  const learnedWeights = options?.learned;
+  const unchanged = () => scored.map((entry) => entry.food);
+  if (!usual?.size && !learnedWeights?.size) return unchanged();
+
+  const lifts: Lift[] = [];
+  for (let i = 0; i < scored.length; i += 1) {
+    const id = scored[i].food.id;
+    const weight = learnedWeights?.get(id) ?? 0;
+    const usualWeight = usual?.get(id) ?? 0;
+    if (weight <= 0 && usualWeight <= 0) continue;
+    const lift = weight > 0 ? Math.min(LEARNED_BOOST_MAX, Math.round(weight * LEARNED_BOOST_PER_PICK)) : 0;
+    lifts.push({ baseIndex: i, key: scored[i].score + lift, ...(usualWeight > 0 ? { usual: usualWeight } : {}) });
+  }
+  if (lifts.length === 0) return unchanged();
+
+  // The order the learning asks for, as places in `scored`: usual foods
+  // first, then the lifted foods merged into the rest by score.
+  const front = lifts
+    .filter((lift) => lift.usual !== undefined)
+    .sort((a, b) => (b.usual ?? 0) - (a.usual ?? 0) || a.baseIndex - b.baseIndex);
+  const rising = lifts
+    .filter((lift) => lift.usual === undefined)
+    .sort((a, b) => b.key - a.key || a.baseIndex - b.baseIndex);
+  const moved = new Set(lifts.map((lift) => lift.baseIndex));
+  const order: number[] = front.map((lift) => lift.baseIndex);
+  let next = 0;
+  for (let i = 0; i < scored.length; i += 1) {
+    if (moved.has(i)) continue;
+    const score = scored[i].score;
+    while (next < rising.length && (rising[next].key > score || (rising[next].key === score && rising[next].baseIndex < i))) {
+      order.push(rising[next].baseIndex);
+      next += 1;
+    }
+    order.push(i);
+  }
+  for (; next < rising.length; next += 1) order.push(rising[next].baseIndex);
+
+  // The guard. Only a food ranked above the lowest learned food can hold one back.
+  const lowest = Math.max(...lifts.map((lift) => lift.baseIndex));
+  const isExact = exactNameMatcher(query);
+  const exact: number[] = [];
+  for (let i = 0; i < lowest; i += 1) if (isExact(scored[i].food)) exact.push(i);
+  if (exact.length === 0) return order.map((i) => scored[i].food);
+
+  const blocks = new Map<number, number[]>();
+  const blockersLeft = new Map<number, number>();
+  for (const lift of lifts) {
+    for (const match of exact) {
+      if (match >= lift.baseIndex) break;
+      blocks.set(match, [...(blocks.get(match) ?? []), lift.baseIndex]);
+      blockersLeft.set(lift.baseIndex, (blockersLeft.get(lift.baseIndex) ?? 0) + 1);
     }
   }
-  return best;
-}
-
-/** Moves the strongest usual food to the front. Every other food keeps its order. */
-export function promoteUsual(foods: Food[], usual: ReadonlyMap<string, number> | undefined): Food[] {
-  const top = strongestUsualFood(foods, usual);
-  if (!top) return foods;
-  return [top, ...foods.filter((food) => food !== top)];
+  const out: Food[] = [];
+  const held: number[] = [];
+  const released = (i: number) => blockersLeft.get(i) === 0;
+  const emit = (i: number) => {
+    out.push(scored[i].food);
+    const freed = blocks.get(i);
+    if (!freed) return;
+    for (const food of freed) blockersLeft.set(food, (blockersLeft.get(food) ?? 1) - 1);
+    for (let waiting = held.findIndex(released); waiting !== -1; waiting = held.findIndex(released)) {
+      emit(held.splice(waiting, 1)[0]);
+    }
+  };
+  for (const i of order) {
+    if ((blockersLeft.get(i) ?? 0) > 0) held.push(i);
+    else emit(i);
+  }
+  return out;
 }
 
 /** A food's photo, when one is on record. Undefined means: show the neutral glyph. */

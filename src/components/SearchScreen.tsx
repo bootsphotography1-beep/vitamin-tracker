@@ -16,13 +16,13 @@ import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { SearchFilterMenu } from "./SearchFilterMenu";
 import { databaseName } from "./FoodSourceLine";
-import { filterFoods, MAX_SEARCH_RESULTS, promoteUsual, type FoodSearchTab } from "../lib/search";
+import { filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
+  learnedStandingsForQuery,
   recordUsualPick,
   USUAL_BADGE_LABEL,
   usualExplanation,
-  usualStandingsForQuery,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { Icon } from "./ui/Icon";
@@ -244,34 +244,44 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const favouriteIds = useMemo(() => new Set(favouriteFoods.map((fav) => fav.foodId)), [favouriteFoods]);
   const matchingExclusions = (food: Food): string[] =>
     matchingExclusionLabels(food, state.preferences.exclusions);
-  /* "Your usual": the foods this exact query was resolved to before. */
-  const usualStandings = useMemo(
-    () => (hasQuery && tab === "all" ? usualStandingsForQuery(query) : []),
+  /* What the user taught the search, on this device only (see usualFoods.ts):
+   * every food picked for this query or one it extends or completes ("93 le"
+   * and "93 lean"). A pick lifts its food; a food picked often enough is
+   * "Your usual" and leads, below only an exact name match. */
+  const learnedStandings = useMemo(
+    () => (hasQuery && tab === "all" ? learnedStandingsForQuery(query, Date.now(), { includeRelated: true }) : []),
     [hasQuery, query, tab],
+  );
+  const usualStandings = useMemo(() => learnedStandings.filter((standing) => standing.usual), [learnedStandings]);
+  const learnedWeights = useMemo(
+    () => new Map(learnedStandings.map((standing) => [standing.foodId, standing.weight])),
+    [learnedStandings],
   );
   const usualWeights = useMemo(
     () => new Map(usualStandings.map((standing) => [standing.foodId, standing.weight])),
     [usualStandings],
   );
   const results = useMemo(() => {
-    const ranked = filterFoods(tab === "meals" ? mealFoods : hasQuery ? all : curated, query, tab, {
-      frequency: diaryFrequency,
-      usual: usualWeights,
-      favourites: favouriteIds,
-    });
-    // A usual food the live search did not return (an online food saved on
-    // this device) still ranks for the query it was picked for.
-    const present = new Set(ranked.map((food) => food.id));
-    const restored: Food[] = [];
-    for (const standing of usualStandings) {
-      if (present.has(standing.foodId)) continue;
-      const food = getFood(standing.foodId);
-      if (food) restored.push(food);
+    const pool = tab === "meals" ? mealFoods : hasQuery ? all : curated;
+    const ranking = { frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
+    let ranked = filterFoods(pool, query, tab, ranking);
+    // A learned food the sources did not return (an online food saved on this
+    // device after the list was read) joins the candidates. Like every other
+    // food, it is shown only when it matches what is typed.
+    if (learnedStandings.length > 0) {
+      const present = new Set(ranked.map((food) => food.id));
+      const missing: Food[] = [];
+      for (const standing of learnedStandings) {
+        if (present.has(standing.foodId)) continue;
+        const food = getFood(standing.foodId);
+        if (food) missing.push(food);
+      }
+      const restored = missing.length > 0 ? filterFoods(missing, query, tab) : [];
+      if (restored.length > 0) ranked = filterFoods([...pool, ...restored], query, tab, ranking);
     }
-    const combined = restored.length > 0 ? promoteUsual([...restored, ...ranked], usualWeights) : ranked;
-    if (!hideExcluded || state.preferences.exclusions.length === 0) return combined;
-    return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, mealFoods, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, usualStandings, usualWeights, getFood]);
+    if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
+    return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
+  }, [all, curated, mealFoods, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   const desktopRecents = useMemo(() => {
     const seen = new Set<string>();
@@ -282,9 +292,18 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }).slice(0, 12);
   }, [state.diary, getFood]);
   const hidden = results.length - shown.length;
-  /* The #1 hit carries the badge only when it is the usual pick. */
-  // results are promoted so the strongest usual food is first (see promoteUsual).
-  const usualTop = results[0] ? usualStandings.find((standing) => standing.foodId === results[0].id) : undefined;
+  /* The badge marks the strongest usual food: the first result, or the first
+   * after the exact name matches it never outranks (see search.ts). */
+  const usualTop = useMemo(() => {
+    if (usualStandings.length === 0) return undefined;
+    const byId = new Map(usualStandings.map((standing) => [standing.foodId, standing]));
+    for (let index = 0; index < results.length; index += 1) {
+      const standing = byId.get(results[index].id);
+      if (standing) return { index, standing };
+      if (!isExactNameMatch(results[index], query)) return undefined;
+    }
+    return undefined;
+  }, [usualStandings, results, query]);
   const selectFood = (food: Food, presetGrams?: number) => {
     // Remember what this query was resolved to: typing it again ranks this food first.
     if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
@@ -541,7 +560,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
-          const usual = index === 0 ? usualTop : undefined;
+          const usual = index === usualTop?.index ? usualTop.standing : undefined;
           return (
             <div key={f.id} className="search-result-wrap">
             <button
@@ -577,7 +596,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                   </span>
                 )}
                 {usual ? (
-                  <span className="search-usual-why">{usualExplanation(query, usual.count)}</span>
+                  <span className="search-usual-why">{usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries })}</span>
                 ) : null}
               </span>
               <span className="food-kcal">
