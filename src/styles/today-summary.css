@@ -435,3 +435,24 @@
 :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance * {
   font-variant-numeric: proportional-nums;
 }
+
+/* Direction A calorie total: the odometer columns are 1ch wide (tabular). Here each column takes the width of
+ * its own final digit in proportional figures, from a hidden copy of that digit, and the rolling strip sits on
+ * top, so "2,836" is spaced like the Figma text. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .bm-roll {
+  font-feature-settings: "pnum" 1;
+}
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .bm-roll-col {
+  position: relative;
+  width: auto;
+}
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .bm-roll-col::before {
+  content: attr(data-digit);
+  display: block;
+  visibility: hidden;
+  line-height: 1.15em;
+}
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .bm-roll-strip {
+  position: absolute;
+  inset: 0 0 auto;
+}
