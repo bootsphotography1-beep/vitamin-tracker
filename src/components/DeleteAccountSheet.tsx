@@ -208,6 +208,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     if (eraseDevice) {
       dispatch({ type: "restoreBackup", mode: "replace", backupState: defaultState() });
       eraseDeviceData();
+      window.dispatchEvent(new Event("mike:training-erased"));
     }
     forgetDeletedAccountSyncState(ownerId, undefined, { dropRowOwners: eraseDevice });
     dispatch({ type: "toast", toast: { kind: "info", message: "Account deleted" } });

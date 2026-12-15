@@ -1,0 +1,122 @@
+import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../coach/types";
+import { DEFAULT_INCREMENTS } from "../coach/rules";
+import { todayKey } from "../dates";
+import { exercises, programs } from "./catalog";
+import type { Exercise, ExerciseSlot, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
+
+export const byId = new Map(exercises.map(e => [e.id, e]));
+export const equipment = [...new Set(exercises.flatMap(e => e.equipment))];
+
+function circuit(name: string, minutes: number, ids: string): Program {
+  const lifts = ids.split(" ").map(id => byId.get(id)!);
+  return {
+    id: name, name, sessionMinutes: minutes, daysPerWeek: 1, level: "beginner", goal: "muscle",
+    equipment: [...new Set(lifts.flatMap(e => e.equipment))],
+    summary: lifts.map(e => e.name).join(", ") + " · " + minutes + " min",
+    days: [{ id: name, name, slots: lifts.map(e => ({
+      exerciseId: e.id, id: name + e.id, role: "accessory", sets: minutes <= 10 ? 2 : 3,
+      reps: { min: 6, max: 10 }, targetRir: 2, restSeconds: 60, progression: "double"
+    })) }]
+  };
+}
+
+export const groups = [
+  { name: "Quick at home", icon: "home", plans: [
+    circuit("Living room 15", 15, "push-up bodyweight-squat dead-bug plank"),
+    circuit("Ten-minute reset", 10, "reverse-lunge hip-thrust push-up"),
+    circuit("Chair and floor 20", 20, "step-up split-squat plank dead-bug")
+  ] },
+  { name: "Full body", icon: "spark", plans: programs },
+  { name: "Intervals", icon: "energy", plans: [
+    circuit("Quick rounds", 15, "bodyweight-squat push-up reverse-lunge"),
+    circuit("Kettlebell rounds", 20, "kettlebell-swing kettlebell-front-squat suitcase-carry"),
+    circuit("Core circuit", 15, "plank dead-bug hanging-leg-raise")
+  ] },
+  { name: "Powerlifting", icon: "train", plans: [
+    circuit("Squat and bench", 40, "barbell-back-squat barbell-bench-press barbell-bent-over-row"),
+    circuit("Deadlift and press", 40, "barbell-deadlift barbell-overhead-press pull-up")
+  ] },
+  { name: "Bodybuilding", icon: "trophy", plans: [
+    circuit("Push", 40, "incline-dumbbell-press machine-chest-press dumbbell-lateral-raise rope-triceps-pushdown"),
+    circuit("Pull", 40, "lat-pulldown seated-cable-row face-pull hammer-curl"),
+    circuit("Legs", 40, "leg-press dumbbell-rdl seated-leg-curl leg-extension standing-calf-raise")
+  ] }
+] as const;
+export const plans = groups.flatMap(g => g.plans);
+export interface Row {
+  id: string; kind: SetKind; weight: string; reps: string; rest: number; done?: string; pain?: boolean;
+}
+export interface Lift { id: string; slot: ExerciseSlot; rows: Row[]; note?: string }
+export interface Draft {
+  id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
+  lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
+}
+export interface Training {
+  v: 1; settings: CoachSettings; planId: string; day: number; sessions: WorkoutSession[];
+  draft?: Draft; earnedOn?: string; rewardPending?: boolean; dismissed: CoachDismissal[];
+  resets: Record<string, number>; quick?: string; chat?: string;
+}
+export function initialTraining(): Training {
+  return { v: 1, planId: "full-body", day: 0, sessions: [], dismissed: [], resets: {},
+    settings: { enabled: true, unit: "kg", increments: DEFAULT_INCREMENTS.kg, equipment,
+      excludedExercises: [], restTimerSound: true } };
+}
+export function readTraining(): Training {
+  try {
+    const raw = localStorage.getItem(COACH_STORAGE_KEY);
+    if (raw) {
+      const value = JSON.parse(raw);
+      if (value.v === 1 && Array.isArray(value.sessions) && value.settings &&
+         (!value.draft || (Array.isArray(value.draft.lifts) && value.draft.lifts.every((l: Lift) => byId.has(l.slot.exerciseId) && Array.isArray(l.rows))))) {
+        return { ...initialTraining(), ...value };
+      }
+    }
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  return initialTraining();
+}
+export function newRow(rest: number): Row {
+  return { id: crypto.randomUUID(), weight: "", reps: "", kind: "working", rest };
+}
+export function newLift(exerciseId: string, slot?: ExerciseSlot): Lift {
+  const id = crypto.randomUUID();
+  const spec: ExerciseSlot = slot ? { ...slot, exerciseId } : {
+    id, exerciseId, role: "secondary", sets: 1, reps: { min: 6, max: 10 }, restSeconds: 90, targetRir: 2, progression: "double"
+  };
+  return { id, slot: spec, rows: Array.from({ length: spec.sets }, () => newRow(spec.restSeconds)) };
+}
+export function startDraft(unit: WeightUnit, plan?: Program, index = 0): Draft {
+  const day = plan?.days[index];
+  return { id: crypto.randomUUID(), unit, name: day?.name ?? "Workout", start: Date.now(),
+    programId: plan?.id, dayId: day?.id, lifts: day?.slots.map(s => newLift(s.exerciseId, s)) ?? [] };
+}
+export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
+  if (!/^\d+$/.test(row.reps) || +row.reps < 1 || +row.reps > 999) return false;
+  if (exercise.loadKind === "bodyweight") return true;
+  const kg = +row.weight * (unit === "kg" ? 1 : 0.45359237);
+  const limit = exercise.loadKind.startsWith("dumbbell") ? 200 : exercise.loadKind === "machine-stack" ? 1000 : 600;
+  return (kg > 0 || (exercise.loadKind === "bodyweight-plus" && !row.weight)) && kg <= limit;
+}
+export function finishDraft(d: Draft): WorkoutSession | null {
+  if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => !r.done || !canComplete(r, byId.get(l.slot.exerciseId)!, d.unit)))) return null;
+  const now = new Date().toISOString();
+  return { id: d.id, programId: d.programId, dayId: d.dayId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
+    endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
+    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, note: l.note,
+      sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,
+        load: +r.weight ? { amount: +r.weight, unit: d.unit } : null, completedAt: r.done! })) })) };
+}
+export function clock(seconds: number) {
+  const n = Math.max(0, Math.ceil(seconds));
+  return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+}
+export function restInput(value: string) {
+  const digits = value.replace(/\D/g, "").slice(-4);
+  const sec = +digits.slice(-2), min = +digits.slice(0,-2);
+  return sec < 60 && min < 60 ? min * 60 + sec : null;
+}
+export function jump(e: Exercise, settings: CoachSettings) {
+  const i = settings.increments;
+  if (e.loadKind.startsWith("dumbbell")) return i.dumbbell;
+  if (e.loadKind === "machine-stack") return i.machine;
+  return e.primary.some(m => ["quads","hamstrings","glutes"].includes(m)) ? i.barbellLower : i.barbellUpper;
+}

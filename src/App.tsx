@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
+import { TrainingProvider } from "./components/train/TrainingContext";
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
@@ -82,7 +83,7 @@ import { getMealConfig } from "./lib/diaryMeals";
 import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
-const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
+const TrainScreen = deferredScreen(async () => (await import("./components/train/TrainScreen")).TrainScreen);
 const PreferencesScreen = deferredScreen(async () => (await import("./components/PreferencesScreen")).PreferencesScreen);
 const EducationScreen = deferredScreen(async () => (await import("./components/EducationScreen")).EducationScreen);
 const AccountScreen = deferredScreen(async () => (await import("./components/AccountScreen")).AccountScreen);
@@ -341,7 +342,7 @@ function FirstMealHost({
       onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
       showsOnboardingFlow={showsFlow}
     >
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <TrainingProvider suspended={showsFlow}><MobileApp suspended={showsFlow} /></TrainingProvider>}
       {showsIntro ? <V7Intro /> : null}
       {showsFlow && !showsIntro ? (
         <FirstMealFlow
@@ -469,7 +470,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     // after paint without pausing the first interaction.
     const preload = () => {
       NutrientsScreen.preload();
-      RecommendationsScreen.preload();
+      TrainScreen.preload();
       PreferencesScreen.preload();
     };
     let idle: number | undefined;
@@ -1098,7 +1099,7 @@ function headerScrollTitle(route: string, view: View): string {
     case "nutrients":
       return "Stats";
     case "recommendations":
-      return "Mike";
+      return "Train";
     case "preferences":
     case "mascotItems":
       return "";
@@ -1123,7 +1124,7 @@ function viewLabel(view: View): string {
     case "nutrients":
       return "Stats";
     case "recommendations":
-      return "Meals";
+      return "Train";
     case "preferences":
       return "More";
     case "mascotItems":
@@ -1149,7 +1150,7 @@ function PrimaryTabView({ view }: { view: View }) {
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
-      return <RecommendationsScreen />;
+      return <TrainScreen />;
     case "preferences":
       return <PreferencesScreen />;
     default:
@@ -1167,7 +1168,7 @@ function MobileBaseContent() {
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
-      return <RecommendationsScreen />;
+      return <TrainScreen />;
     case "preferences":
     case "rhythm":
     case "reminders":

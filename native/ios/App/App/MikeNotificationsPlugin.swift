@@ -9,6 +9,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MikeNotificationsPlugin"
     public let jsName = "MikeNotifications"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setRestEnd", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNotificationAccessStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotificationAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncMealCheckInReminders", returnType: CAPPluginReturnPromise),
@@ -20,6 +21,28 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
     ]
+
+    // One local request, replaced on every check. No lift information in the payload.
+    @objc func setRestEnd(_ call: CAPPluginCall) {
+        let end = (call.getDouble("endAt") ?? 0) / 1000
+        let sound = call.getBool("sound") ?? true
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let id = "mike-rest"
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            let access = await center.notificationSettings().authorizationStatus
+            let interval = end - Date().timeIntervalSince1970
+            if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
+                let content = UNMutableNotificationContent()
+                content.title = "Mike"
+                content.body = "Rest complete"
+                if sound { content.sound = .default }
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+                try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            }
+            call.resolve()
+        }
+    }
 
     static let categoryIdentifier = "MIKE_MEAL_CHECKIN"
     static let logMealActionIdentifier = "LOG_MEAL"

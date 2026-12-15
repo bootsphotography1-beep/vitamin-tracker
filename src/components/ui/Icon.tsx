@@ -1,12 +1,16 @@
 import "../../styles/icons.css";
 
 export type IconName =
-  | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
+  | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
   | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
   | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp";
 
 const paths: Record<IconName, string> = {
+  train: "M2 10v4 M5 7v10 M8 6v12 M8 12h8 M16 6v12 M19 7v10 M22 10v4",
+  gift: "M3 10h18v11H3z M2 7h20v3H2z M12 7v14 M12 7C4 8 5 1 8 2q3 0 4 5C20 8 19 1 16 2q-3 0-4 5",
+  trophy: "M7 3h10v6a5 5 0 0 1-10 0z M7 5H3q0 6 5 6 M17 5h4q0 6-5 6 M12 14v6 M8 21h8",
+  timer: "M10 2h4 M12 6a8 8 0 1 0 .01 0 M12 9v5 M18 8l2-2",
   today: "M3.5 10.5 12 4l8.5 6.5V20H3.5z M9 20v-6h6v6",
   home: "M4 11 12 4.5 20 11v9h-6v-6h-4v6H4z",
   trends: "M4 19h16 M6 16l4-5 3 2 5-7",

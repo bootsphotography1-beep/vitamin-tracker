@@ -15,7 +15,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { id: "diary", label: "Today", view: "diary" },
   { id: "nutrients", label: "Trends", view: "nutrients" },
-  { id: "recommendations", label: "Mike", view: "recommendations" },
+  { id: "recommendations", label: "Train", view: "recommendations" },
 ];
 
 /** The separate floating "+" beside the pill. It opens food search and is

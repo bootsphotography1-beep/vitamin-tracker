@@ -485,3 +485,10 @@ Design rules: sentence case (no all-caps labels), few pills, typed amounts inste
 8. **Appetite-support copy:** approve the empty-state line and that the protein-priority flag sets Foundation as the default program (flag stays local-only, §6.2).
 9. **Strong research:** OK to skip, or provide another source (Inspicado doesn't index it; Mobbin needs a paid plan)?
 10. **Proxy hosting (implementation, not product scope):** where the stateless Haiku proxy runs and how its entitlement check is verified — decided only that the key lives server-side, the proxy stores nothing, and the allowed-fields scope above is enforced both on device and server (§9).
+
+## 14. Implementation status (Dec 15, feat/mike-coach-mode)
+
+- **Built:** Train tab (dumbbell, replaces the Mike tab's spot), programs, logger with typed sets, rest timer, minimize-to-bubble, PRs (heaviest weight; most volume as best set **or** session total, shown as "Most volume" / "Most session volume"), consistency calendar, completion and records, reward progress and unlock, Coach intro, paywall and locked states, Quick Log entry and locked row, local meal suggestions (never auto-logged). Workouts and PRs stay on the device.
+- **Paywall products are placeholders.** `COACH_PRODUCT_IDS_PLACEHOLDER` in `src/lib/premiumGate.ts` stands in for the $5/mo and $30/yr products with a 7-day intro trial. They do not exist in App Store Connect or Superwall yet. The purchase button says purchases are coming soon and never charges. Nothing was changed in Superwall or App Store Connect.
+- **Haiku is off.** The client (`src/lib/coach/haiku.ts`) and the proxy contract (`services/coach/`, `docs/coach-mode/PROXY.md`) enforce the four-category allowlist (calories, macros, micros, body weight; no GLP-1 data) on the device and again in the contract. No proxy is deployed and no key exists anywhere in the repo. Coach chat and Quick Log show "coming soon" and keep drafts on the device until Fin provides a key and the proxy is hosted.
+- **Demos:** original offline movement illustrations stand in until a licensed demo pack is approved (§13, open item 1).

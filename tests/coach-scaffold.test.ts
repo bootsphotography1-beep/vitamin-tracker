@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { extname, join } from "node:path";
 import {
   BANNED_COACH_WORDS,
   COACH_COPY,
@@ -10,9 +10,6 @@ import {
 } from "../src/lib/coach/copy";
 import { DEFAULT_INCREMENTS, DEFAULT_REP_RANGES, MEAL_SUGGESTION_RULES, PLATEAU_RULES } from "../src/lib/coach/rules";
 import { COACH_FREE_DAILY_LIMIT, COACH_PREMIUM_CAPABILITIES, FREE_TRAIN_CAPABILITIES } from "../src/lib/coach/tiers";
-
-/* Coach mode is a scaffold (docs/coach-mode/SPEC.md). Until Fin approves the Figma pass, nothing in
- * the app may import it, so app behaviour and UI cannot change. These checks also hold the copy rules. */
 
 const ROOT = join(__dirname, "..");
 const COACH_DIR = join(ROOT, "src", "lib", "coach");
@@ -25,13 +22,15 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe("Coach mode scaffold", () => {
-  it("is not imported by any app module yet", () => {
-    const importers = sourceFiles(join(ROOT, "src"))
-      .filter((file) => !file.startsWith(COACH_DIR))
-      .filter((file) => /from\s+["'][^"']*\/coach(\/[^"']*)?["']/.test(readFileSync(file, "utf8")))
-      .map((file) => relative(ROOT, file));
-    expect(importers).toEqual([]);
+describe("Coach mode", () => {
+  it("keeps training, the proxy boundary and AI drafts out of analytics and sync", () => {
+    const files = [COACH_DIR, join(ROOT,"src/lib/train"), join(ROOT,"src/components/train"), join(ROOT,"services/coach")].flatMap(sourceFiles);
+    for (const file of files) {
+      const code = readFileSync(file, "utf8");
+      expect(code, file).not.toMatch(/from\s+["'][^"']*(posthog|analytics|accountSync|supabase|superwall)["']|\b(trackEvent|setSuperwallUserAttributes|captureEvent)\(/i);
+      if (!file.endsWith("haiku.ts")) expect(code, file).not.toMatch(/\b(fetch|sendBeacon|XMLHttpRequest)\s*\(/);
+    }
+    expect(readFileSync(join(ROOT,"src/components/train/CoachScreens.tsx"),"utf8")).toMatch(/enabled:\s*false/);
   });
 
   it("keeps Coach copy free of banned words and all-caps", () => {

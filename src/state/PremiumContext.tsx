@@ -46,6 +46,7 @@ export interface PremiumContextValue {
   isPremium: boolean;
   isFoundingMember: boolean;
   hasActiveSubscription: boolean;
+  subscriptionReady?: boolean;
   entitlements: readonly string[];
   restorePurchases: () => Promise<SuperwallRestoreResult>;
   checkFeatureAccess: (feature: PremiumFeature) => Promise<FeatureGateResult>;
@@ -66,6 +67,7 @@ export function PremiumProvider({
   nowOverride?: number | Date;
 }) {
   const auth = useAuthOptional();
+  const [subscriptionReady, setReady] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] =
     useState<SuperwallSubscriptionStatus>(INACTIVE_SUBSCRIPTION);
 
@@ -83,7 +85,7 @@ export function PremiumProvider({
   useEffect(() => {
     let active = true;
     void getSuperwallSubscriptionStatus().then((status) => {
-      if (active) setSubscriptionStatus(status);
+      if (active) { setSubscriptionStatus(status); setReady(true); }
     });
     const unsubscribeStatus = subscribeSuperwallSubscriptionStatus((status) => {
       setSubscriptionStatus(status);
@@ -121,8 +123,8 @@ export function PremiumProvider({
 
   const checkFeatureAccess = useCallback(
     (feature: PremiumFeature): Promise<FeatureGateResult> =>
-      gatePremiumFeature(feature, { isPremium, now: nowOverride }),
-    [isPremium, nowOverride],
+      gatePremiumFeature(feature, { isPremium: feature === "coach" ? hasActiveSubscription : isPremium, now: nowOverride }),
+    [isPremium, hasActiveSubscription, nowOverride],
   );
 
   const recordFeatureUse = useCallback(
@@ -135,6 +137,7 @@ export function PremiumProvider({
       isPremium,
       isFoundingMember,
       hasActiveSubscription,
+      subscriptionReady,
       entitlements: subscriptionStatus.entitlements,
       restorePurchases,
       checkFeatureAccess,
@@ -144,6 +147,7 @@ export function PremiumProvider({
       isPremium,
       isFoundingMember,
       hasActiveSubscription,
+      subscriptionReady,
       subscriptionStatus.entitlements,
       restorePurchases,
       checkFeatureAccess,

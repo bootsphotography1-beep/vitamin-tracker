@@ -1,7 +1,9 @@
+import { CoachPick } from "./train/Nutrition";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
+import { QuickEntry } from "./train/QuickEntry";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { isDefaultMealId, mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
@@ -477,6 +479,7 @@ export function DiaryScreen() {
           </TodayLead>
         ),
         hero: () => (
+          <TodayLead key="hero">
           <DiaryNutrientPreview
             key="hero"
             score={score}
@@ -498,6 +501,8 @@ export function DiaryScreen() {
             showCalories
             showBanner={false}
           />
+          <QuickEntry date={date} />
+          </TodayLead>
         ),
         glucose: () => (
           <TodayGlucoseCard
@@ -797,6 +802,7 @@ export function MealGroup({
           </button>
         ) : null}
       </div>
+      {isDefaultMealId(meal) && (!folded || isEmpty) && <CoachPick meal={meal} date={activeDate}/>}
       <div
         id={listId}
         className="mike-meal-collapse"

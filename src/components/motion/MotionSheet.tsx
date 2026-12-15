@@ -150,6 +150,12 @@ export function MotionSheet({
     const opener = active instanceof HTMLElement && active !== document.body ? active : null;
     return () => {
       const now = document.activeElement;
+      // On a touch screen, focusing a text field summons the keyboard, so a
+      // closing sheet never hands focus back to one (the iOS keyboard would
+      // flash up as the sheet leaves).
+      const typing = opener?.matches("input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable]");
+      const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+      if (typing && touch) return;
       if (opener?.isConnected && (!now || now === document.body || panelRef.current?.contains(now))) {
         opener.focus({ preventScroll: true });
       }

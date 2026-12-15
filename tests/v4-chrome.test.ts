@@ -22,9 +22,9 @@ const other: Food = {
 };
 
 describe("v4 bottom navigation", () => {
-  it("is a glass pill of three tabs: Today, Trends, Mike", () => {
+  it("is a glass pill of three tabs: Today, Trends, Train", () => {
     expect(NAV_ITEMS.map((i) => i.id)).toEqual(["diary", "nutrients", "recommendations"]);
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Today", "Trends", "Mike"]);
+    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Today", "Trends", "Train"]);
   });
 
   it("has no You tab: settings are reached from the header avatar", () => {

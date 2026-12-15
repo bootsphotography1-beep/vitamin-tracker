@@ -87,6 +87,11 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
+            if call.getBool("requireOnDevice") == true && !recognizer.supportsOnDeviceRecognition {
+                call.reject("On-device dictation unavailable.", "UNAVAILABLE")
+                return
+            }
+
             // Clean up any previous listening session before starting a fresh one.
             self.teardownAudio(cancelTask: true, deactivateSession: false)
             self.latestTranscript = ""
