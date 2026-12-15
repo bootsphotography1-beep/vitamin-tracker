@@ -217,7 +217,9 @@ export function MoAvatar({ name, size, premium }: { name?: string | null; size: 
       aria-hidden="true"
       data-premium={premium ? "true" : undefined}
       data-testid="mo-avatar"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
+      style={premium
+        ? { width: size + 4, height: size + 4, margin: -2, fontSize: Math.round(size * 0.42) }
+        : { width: size, height: size, fontSize: Math.round(size * 0.42) }}
     >
       {initial || <Icon name="user" size={size >= 56 ? 24 : 20} />}
     </span>

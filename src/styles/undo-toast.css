@@ -242,6 +242,10 @@
 .mike-undo-toast[data-countdown="true"] {
   position: absolute;
   overflow: hidden;
+  /* Figma 303:6746: the pill sits at y 698-738, 136 pt above the bottom edge (10 pt above I3's toast), and
+   * its message is SF Pro 13 with no tracking (iOS adds -0.08 pt; the shared -0.01em is I3's). */
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-compact, 42px) + 10px);
+  letter-spacing: 0.08px;
   /* Figma 303:6746: the pill stays 40 pt with the message centred; the bar sits 2 pt off the bottom. */
   min-height: 40px;
 }
@@ -254,6 +258,8 @@
   height: 2px;
   border-radius: 1px;
   background: var(--mike-undo-toast-action);
+  /* Figma's bar is the lime at 80% over the pill (#8FC65A light, #94CC5F dark). */
+  opacity: 0.8;
   transform-origin: left center;
   animation: mike-undo-countdown var(--mike-undo-toast-countdown, 5000ms) linear forwards;
 }

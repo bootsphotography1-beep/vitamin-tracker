@@ -44,3 +44,20 @@
 .export-message-error {
   color: var(--mo-danger);
 }
+
+/* Restore from backup is not in the Export frame (303:6879): it starts below the fold, under the action bar,
+ * so the screen at rest ends at Format like the design, and the list scrolls to it. */
+.export-restore {
+  margin-top: 40px;
+}
+
+/* Figma 303:6989: the selected marks are 22 pt, 16 pt in from the card edge (centre x 351). */
+.export-screen-page .mo-row-check {
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+}
+.export-screen-page .mo-row-check svg {
+  width: 22px;
+  height: 22px;
+}

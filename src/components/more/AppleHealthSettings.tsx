@@ -163,6 +163,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
       <MoSection label="Mike reads" note="Fills in your body details" testId="apple-health-reads">
         <MoCard>
           <MoToggleRow icon="weight" title="Weight" on={connected && reads.weight} disabled={!connected || unavailable} testId="health-read-weight" onToggle={() => toggleRead("weight")} />
+          <MoToggleRow icon="user" title="Height" on={connected && reads.height} disabled={!connected || unavailable} testId="health-read-height" onToggle={() => toggleRead("height")} />
           <MoToggleRow icon="flame" title="Active energy" on={connected && reads.activeEnergy} disabled={!connected || unavailable} testId="health-read-energy" onToggle={() => toggleRead("activeEnergy")} />
           <MoToggleRow icon="sleep" title="Sleep" on={connected && reads.sleep} disabled={!connected || unavailable} testId="health-read-sleep" onToggle={() => toggleRead("sleep")} />
         </MoCard>

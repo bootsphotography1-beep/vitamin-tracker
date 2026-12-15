@@ -51,7 +51,7 @@
     --mo-picker: #000000;
     --mo-sheet: #111417;
     --mo-grabber: #262626;
-    --mo-scrim: rgba(0, 0, 0, 0.56);
+    --mo-scrim: rgba(0, 0, 0, 0.6);
     --mo-cta: #ffffff;
     --mo-on-cta: #000000;
   }
@@ -72,7 +72,7 @@
   --mo-picker: #000000;
   --mo-sheet: #111417;
   --mo-grabber: #262626;
-  --mo-scrim: rgba(0, 0, 0, 0.56);
+  --mo-scrim: rgba(0, 0, 0, 0.6);
   --mo-cta: #ffffff;
   --mo-on-cta: #000000;
 }
@@ -103,7 +103,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: -5px 0 22px;
+  margin: -5px 0 21px;
 }
 /* Figma 299:5725: SF Pro Semibold 45, no tracking. The `:root` prefix lifts this over the Bone Mono
  * screen-title rule (Inter, -0.02em), which set these titles about 5% wider than the design. */
@@ -113,7 +113,7 @@
   font-size: 45px;
   line-height: 54px;
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: -0.33px;
   color: var(--mo-ink);
   min-width: 0;
 }
@@ -147,6 +147,14 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
 .mo-you-head + .mo-section {
   margin-top: 0;
 }
+/* Figma: a first section label sits at y 200 (Account 303:6542, Export 303:6929), 4 pt lower than a first
+ * card (More 299:5727, Apple Health 303:6802 at 196); You's avatar box starts at 194 (300:6061). */
+.mo-head + .mo-section:has(> .mo-label-row) {
+  margin-top: 4px;
+}
+.mo-head + .mo-you-head {
+  margin-top: -2px;
+}
 .mo-label-row {
   display: flex;
   align-items: baseline;
@@ -176,10 +184,10 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
   overflow: hidden;
 }
 .mo-card + .mo-card {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 .mo-footnote {
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   font-size: 13px;
   line-height: 18px;
   color: var(--mo-ink-2);
@@ -188,6 +196,11 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
 }
 .mo-footnote + .mo-footnote-next {
   margin-top: 6px;
+}
+/* You's unit and allergy notes (300:6253 / 300:6808) sit 6 pt in from the card edge on 16 pt lines. */
+.mo-footnote-inset {
+  padding-inline: 6px;
+  line-height: 16px;
 }
 
 /* ---------- row ---------- */
@@ -324,7 +337,7 @@ button.mo-row:disabled {
   height: 24px;
   border-radius: 50%;
   background: var(--mo-toggle-knob-off);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   transition: transform 150ms ease-out, background-color 150ms ease-out;
 }
 .mo-toggle[data-on="true"] {
@@ -359,6 +372,8 @@ button.mo-row:disabled {
 .mo-avatar[data-premium="true"] {
   box-shadow: inset 0 0 0 2px var(--mo-premium);
 }
+/* Figma strokes the gold ring outside the circle (48 → 52, 56 → 60). MoAvatar draws the premium circle 4 pt
+ * larger with a -2 pt margin, so the ring sits outside the layout box like the frames without being clipped. */
 
 /* ---------- More: identity card ---------- */
 
@@ -369,7 +384,7 @@ button.mo-row:disabled {
   gap: 14px;
   width: 100%;
   box-sizing: border-box;
-  padding: 16px 16px 16px;
+  padding: 16px 16px 10px;
   border: 0;
   border-radius: 18px;
   background: var(--mo-card);
@@ -390,14 +405,17 @@ button.mo-row:disabled {
   font-weight: 600;
 }
 .mo-identity-sub {
+  margin-top: 3px;
   font-size: 13px;
   line-height: 16px;
   color: var(--mo-ink-2);
 }
+/* Figma 299:5727: stats start 18 pt under the avatar (y 82) in 116 pt columns (x 16, 132, 248); card 128 tall. */
 .mo-identity-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: 116px 116px minmax(0, 1fr);
+  gap: 0;
+  margin-top: 4px;
 }
 .mo-stat {
   display: flex;
@@ -527,7 +545,7 @@ button.mo-row:disabled {
   gap: 8px;
   height: 64px;
   box-sizing: border-box;
-  padding: 0 12px 0 14px;
+  padding: 0 12px 0 13px;
   border: 1.5px solid var(--mo-field-edge);
   border-radius: 16px;
   background: var(--mo-card);
@@ -551,6 +569,9 @@ button.mo-row:disabled {
  * size with matching weight. Words (the name) are smaller than typed numbers. */
 .mo-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   font-size: 34px;
+  /* Figma 300:6390: proportional SF Pro Semibold 34 with no tracking (iOS adds about +0.4 pt at 34). */
+  font-variant-numeric: proportional-nums;
+  letter-spacing: -0.4px;
 }
 .mo-field input.mo-field-text:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   font-size: 24px;
@@ -688,15 +709,67 @@ button.mo-row:disabled {
 @media (prefers-reduced-motion: reduce) {
   .mike-header-back { transition: none; transform: none; }
 }
+/* Figma 299:5839 / 299:5840: on More and its pages the compact title and Back sit on one line centred
+ * 20 pt under the status bar (y 82), 9 pt above the shared bar's centre. `translate` leaves the fade-in
+ * transform alone. Today's compact title keeps the shared position. */
+.ms-header[data-compact-back="true"] .mike-header-compact,
+.ms-header[data-compact-back="true"] .mike-header-back {
+  translate: 0 -9px;
+}
 
-/* ---------- dock (dark) ----------
- * Figma Navigation / None / Dark (248:282) on the More and You pages: a solid #171717 pill with the
- * #262626 rule. Scoped to these pages so the other tabs keep their own dock tone. */
+/* ---------- SF tracking ----------
+ * iOS draws the system font with SF Pro's size-specific tracking (-0.43 pt at 17, -0.24 at 15, -0.08 at 13);
+ * Figma sets SF Pro with none, so set copy here came out 3 to 5% narrower than the frames. These cancel it. */
+.mo-label, .mo-identity-name, .mo-stat-value, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
+  letter-spacing: 0.43px;
+}
+.mo-row-title, .mo-row-value, .mo-sheet-cancel {
+  letter-spacing: 0.24px;
+}
+.mo-back, .mo-label-note, .mo-footnote, .mo-row-detail, .mo-row-notice, .mo-identity-sub, .mo-footer,
+.mo-you-sub, .mo-sheet-note, .mo-sheet-error, .mike-header-back, .export-message {
+  letter-spacing: 0.08px;
+}
+
+/* ---------- dock on More and its pages ----------
+ * Figma Navigation / None (248:69 light, 248:282 dark): a solid pill, 171 wide at the 24 pt gutter, 51 pt tab
+ * slots 5 pt inside a 1 pt rule, #FAFAFA on #E2E2E2 light and #171717 on #262626 dark, icons #4D4D4D / #B5B5B5.
+ * The other tabs keep the see-through run 15 pill. */
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-tabbar {
+  width: calc(100% - 48px);
+  max-width: 354px;
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+  padding: 5px 11px 5px 5px;
+  background: #fafafa;
+  border: 1px solid #e2e2e2;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.11);
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-dock .nav-item:not(.nav-item-active) {
+  width: 51px;
+  min-width: 51px;
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+  color: #4d4d4d;
+}
 @media (prefers-color-scheme: dark) {
-  :root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
     background: #171717;
+    border-color: #262626;
+  }
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+    color: #b5b5b5;
   }
 }
-:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+:root:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
   background: #171717;
+  border-color: #262626;
 }
+:root:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+  color: #b5b5b5;
+}
+
+/* More pages: the fade above the dock runs y 722-750 in Figma 297:5706, 6 pt lower than the shared fade. */
+:root:root:has(.mo-page) .phone-bottom::before { bottom: calc(100% - 6px); }

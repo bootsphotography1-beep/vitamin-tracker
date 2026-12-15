@@ -7,7 +7,7 @@ import { ACTIVITY_OPTIONS, type ActivityLevel, type WeightGoal } from "../../lib
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import { loadManualWeightLog, mergeWeightSeries, saveManualWeightEntry, weighInReadingInRange, BODY_METRICS_EVENT, type MergedWeightPoint } from "../../lib/bodyMetrics";
-import { isAppleHealthEnabled, readAppleHealthWeightHistory } from "../../lib/appleHealth";
+import { isAppleHealthEnabled, readAppleHealthHeight, readAppleHealthWeightHistory } from "../../lib/appleHealth";
 import { todayKey } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
@@ -76,6 +76,22 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
   const since = memberSinceLabel(firstLoggedDay(state.diary));
   const plan = shortPlanLabel({ premium: isPremium, founding });
   const subtitle = since ? `${since} · ${plan}` : plan;
+
+  // Apple Health "Mike reads · Height" (303:6826) fills in a height the person hasn't typed; a typed
+  // height always wins and is never overwritten.
+  const missingHeight = profile.heightCm == null;
+  useEffect(() => {
+    if (!missingHeight || !isAppleHealthEnabled()) return undefined;
+    let active = true;
+    readAppleHealthHeight().then((reading) => {
+      if (!active || !reading) return;
+      update({ ...profile, heightCm: Math.round(reading.cm * 10) / 10 });
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one read per missing height
+  }, [missingHeight]);
 
   const trackOnly = profile.goal === "track-only";
   const kcal = trackOnly ? null : selectDiaryTargets(profile, profileTargets).energy;
@@ -186,8 +202,8 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
           <MoRow keyValue title="Energy" value="kcal" testId="you-energy-unit-row" />
         </MoCard>
         {/* Two short paragraphs, as in Figma 300:6158; amounts never break from their unit. */}
-        <p className="mo-footnote">Foods keep the unit you logged them in, like 5.5{"\u00a0"}oz or ½{"\u00a0"}cup.</p>
-        <p className="mo-footnote mo-footnote-next">Always check food labels for allergies.</p>
+        <p className="mo-footnote mo-footnote-inset">Foods keep the unit you logged them in, like 5.5{"\u00a0"}oz or ½{"\u00a0"}cup.</p>
+        <p className="mo-footnote mo-footnote-inset mo-footnote-next">Always check food labels for allergies.</p>
       </MoSection>
 
       {editing === "name" ? (

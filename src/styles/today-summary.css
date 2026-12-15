@@ -411,3 +411,20 @@
   border-radius: 50%;
   background: #5dbb3f;
 }
+
+/* Direction A on the page (Figma 308:7070): the card and the meals under it sit on the 24 pt gutter (354 wide,
+ * x 24-378), and the card starts 16 pt under the week strip. The shared tab panel keeps its 18 pt gutter for
+ * the title and week strip. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento:has(.mike-bento-score.is-glance) {
+  margin-inline: 6px;
+  margin-top: 6px;
+}
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-today-meals {
+  margin-inline: 6px;
+}
+
+/* Direction A meal rows (Figma 308:7070): 6 pt macro dots in Mike's macro colours. */
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) :is(.diary-meals, .diary-drag-ghost) .mike-macro-key { width: 6px; height: 6px; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key.is-protein { background: #5DBB3F; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key:is(.is-carbohydrates, .is-carbs) { background: #4C7DF0; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.mike-bento-score.is-glance) .mike-macro-key:is(.is-total-fat, .is-fat, .is-totalFat) { background: #F0604D; }

@@ -271,6 +271,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         </p>
       ) : null}
 
+      <div className="export-restore">
       <MoSection>
         <MoCard>
           <MoRow
@@ -284,6 +285,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           />
         </MoCard>
       </MoSection>
+      </div>
 
       <input
         ref={fileInputRef}

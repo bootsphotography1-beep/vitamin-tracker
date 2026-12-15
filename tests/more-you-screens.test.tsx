@@ -2,7 +2,7 @@
  * switches, and the top bar's Back once the large title has scrolled away. */
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { AppleHealthSettings } from "../src/components/more/AppleHealthSettings";
 import { MoPageHead } from "../src/components/more/MoreUi";
@@ -149,6 +149,32 @@ describe("You: typed weight", () => {
 });
 
 describe("Apple Health settings", () => {
+  it("lists Weight, Height, Active energy and Sleep as reads, in the Figma order (303:6815)", () => {
+    mount(createElement(AppleHealthSettings, { onBack: () => undefined }));
+    const ids = [...document.querySelectorAll('[data-testid^="health-read-"]')].map((el) => el.getAttribute("data-testid"));
+    expect(ids).toEqual(["health-read-weight", "health-read-height", "health-read-energy", "health-read-sleep"]);
+    expect(q("health-read-height")?.querySelector('[data-icon="user"]')).not.toBeNull();
+    expect(q("health-read-weight")?.querySelector('[data-icon="weight"]')).not.toBeNull();
+  });
+
+  it("You fills in a missing height from Apple Health", async () => {
+    const latestHeight = vi.fn(async () => ({ cm: 177.8, recordedAtIso: "2026-12-01T08:00:00.000Z" }));
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      getPlatform: () => "ios",
+      Plugins: { [APPLE_HEALTH_PLUGIN_NAME]: { latestHeight, availability: async () => ({ available: true }) } },
+    };
+    try {
+      localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
+      mount(createElement(PreferencesScreen));
+      click(q("more-identity"));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(latestHeight).toHaveBeenCalledTimes(1);
+      expect(q("you-height-row")?.textContent).not.toContain("Add");
+    } finally {
+      delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+    }
+  });
+
   it("read switches are off and disabled until Apple Health is connected", () => {
     mount(createElement(AppleHealthSettings, { onBack: () => undefined }));
     const weight = q("health-read-weight") as HTMLButtonElement;
@@ -195,6 +221,8 @@ describe("Top bar Back on More pages", () => {
       ),
     ));
     expect(host.querySelector('[data-testid="header-profile-avatar"]')).toBeNull();
+    // The bar with Back lifts its compact line to Figma's y 82 (299:5839); Today's bar has no Back.
+    expect(host.querySelector("header.ms-header")?.getAttribute("data-compact-back")).toBe("true");
     const back = host.querySelector<HTMLButtonElement>('[data-testid="header-back"]')!;
     expect(back.getAttribute("data-shown")).toBe("false");
     expect(back.tabIndex).toBe(-1);
@@ -211,6 +239,7 @@ describe("Top bar Back on More pages", () => {
     // Leaving the page gives the avatar back.
     act(() => root.render(createElement(AppStateProvider, null, createElement(AppHeader, { minimal: true }))));
     expect(host.querySelector('[data-testid="header-profile-avatar"]')).not.toBeNull();
+    expect(host.querySelector("header.ms-header")?.hasAttribute("data-compact-back")).toBe(false);
     act(() => root.unmount());
     host.remove();
   });

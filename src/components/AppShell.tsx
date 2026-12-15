@@ -182,6 +182,7 @@ export function AppHeader({
       ref={headerRef}
       className="app-header ms-header"
       data-scrolled={compactShown?.scrolled ? "true" : "false"}
+      data-compact-back={compactShown?.back ? "true" : undefined}
       data-mascot-pose={minimal ? undefined : effectivePose}
       style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >

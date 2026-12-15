@@ -52,6 +52,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "restingEnergy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "workoutSummary", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bodyWeightHistory", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "latestHeight", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepStages", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepHeartRate", returnType: CAPPluginReturnPromise),
@@ -134,6 +135,9 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         var readSet: Set<HKObjectType> = [activeEnergyType, restingEnergyType, workoutType]
         if let bodyMassType = HKQuantityType.quantityType(forIdentifier: .bodyMass) {
             readSet.insert(bodyMassType)
+        }
+        if let heightType = HKQuantityType.quantityType(forIdentifier: .height) {
+            readSet.insert(heightType)
         }
         if let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
             readSet.insert(sleepType)
@@ -385,6 +389,42 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                 ])
             }
             call.resolve(["samples": result])
+        }
+        healthStore.execute(query)
+    }
+
+    /// The most recent height sample, in centimetres. Resolves `{ cm: null }` when there is none.
+    @objc func latestHeight(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let heightType = HKQuantityType.quantityType(forIdentifier: .height) else {
+            call.resolve(["cm": NSNull()])
+            return
+        }
+        let query = HKSampleQuery(
+            sampleType: heightType,
+            predicate: nil,
+            limit: 1,
+            sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)]
+        ) { _, samples, error in
+            if let error = error {
+                let failure = error as NSError
+                if failure.domain == HKErrorDomain && failure.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["cm": NSNull()])
+                    return
+                }
+                call.reject("Apple Health could not read height.", "READ_FAILED", error)
+                return
+            }
+            guard let sample = (samples as? [HKQuantitySample])?.first else {
+                call.resolve(["cm": NSNull()])
+                return
+            }
+            let cm = sample.quantity.doubleValue(for: HKUnit.meterUnit(with: .centi))
+            if !cm.isFinite || cm <= 0 {
+                call.resolve(["cm": NSNull()])
+                return
+            }
+            call.resolve(["cm": cm, "recordedAtIso": MikeHealthPlugin.isoString(sample.endDate)])
         }
         healthStore.execute(query)
     }

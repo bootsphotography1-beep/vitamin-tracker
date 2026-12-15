@@ -75,6 +75,7 @@ interface MikeHealthPlugin {
   restingEnergy?(options: { date: string }): Promise<MikeHealthActiveEnergy>;
   /** Present only in a build whose native plugin reports the workouts. */
   workoutSummary?(options: { days: number }): Promise<unknown>;
+  latestHeight?(): Promise<{ cm?: number | null; recordedAtIso?: string } | null | undefined>;
   bodyWeightHistory?(options: { days: number }): Promise<{
     samples?: Array<{ date?: unknown; kg?: unknown; recordedAtIso?: unknown }>;
   }>;
@@ -1042,6 +1043,22 @@ export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHeal
     return out;
   } catch {
     return [];
+  }
+}
+
+/** The latest height in Apple Health, in centimetres, or null outside native iOS, with the Height read off,
+ *  or when there is no plausible sample. Used only to fill in a height the person has not typed. */
+export async function readAppleHealthHeight(): Promise<{ cm: number; recordedAtIso: string | null } | null> {
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("height")) return null;
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.latestHeight !== "function") return null;
+  try {
+    const raw = await plugin.latestHeight();
+    const cm = raw?.cm;
+    if (typeof cm !== "number" || !Number.isFinite(cm) || cm < 50 || cm > 272) return null;
+    return { cm, recordedAtIso: typeof raw?.recordedAtIso === "string" ? raw.recordedAtIso : null };
+  } catch {
+    return null;
   }
 }
 

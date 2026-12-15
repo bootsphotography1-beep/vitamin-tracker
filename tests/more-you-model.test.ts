@@ -33,6 +33,7 @@ import {
   APPLE_HEALTH_ENABLED_KEY,
   APPLE_HEALTH_PLUGIN_NAME,
   readAppleHealthActiveEnergy,
+  readAppleHealthHeight,
   readAppleHealthSleep,
   readAppleHealthWeightHistory,
 } from "../src/lib/appleHealth";
@@ -192,22 +193,43 @@ describe("Apple Health read switches", () => {
   });
 
   it("default to on, store one kind at a time and summarise in words", () => {
-    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, activeEnergy: true, sleep: true });
-    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, active energy and sleep");
+    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true });
+    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height, active energy and sleep");
     const heard = vi.fn();
     window.addEventListener("mike:apple-health-reads", heard);
     expect(setAppleHealthReadOn("activeEnergy", false)).toBe(true);
     window.removeEventListener("mike:apple-health-reads", heard);
     expect(heard).toHaveBeenCalledTimes(1);
     expect(isAppleHealthReadOn("activeEnergy")).toBe(false);
-    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight and sleep");
-    expect(appleHealthReadsSummary({ weight: false, activeEnergy: false, sleep: true })).toBe("sleep");
-    expect(appleHealthReadsSummary({ weight: false, activeEnergy: false, sleep: false })).toBeNull();
+    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height and sleep");
+    expect(appleHealthReadsSummary({ weight: true, height: false, activeEnergy: false, sleep: true })).toBe("weight and sleep");
+    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: true })).toBe("sleep");
+    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: false })).toBeNull();
   });
 
   it("an unreadable value leaves every kind on", () => {
     localStorage.setItem(APPLE_HEALTH_READS_KEY, "{not json");
-    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, activeEnergy: true, sleep: true });
+    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true });
+  });
+
+  it("reads the latest height only while connected with Height on, and drops implausible values", async () => {
+    const plugin = { latestHeight: vi.fn(async () => ({ cm: 177.8, recordedAtIso: "2026-12-01T08:00:00.000Z" })) };
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      getPlatform: () => "ios",
+      Plugins: { [APPLE_HEALTH_PLUGIN_NAME]: plugin },
+    };
+    expect(await readAppleHealthHeight()).toBeNull();
+    expect(plugin.latestHeight).not.toHaveBeenCalled();
+    localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
+    expect(await readAppleHealthHeight()).toEqual({ cm: 177.8, recordedAtIso: "2026-12-01T08:00:00.000Z" });
+    setAppleHealthReadOn("height", false);
+    expect(await readAppleHealthHeight()).toBeNull();
+    expect(plugin.latestHeight).toHaveBeenCalledTimes(1);
+    setAppleHealthReadOn("height", true);
+    plugin.latestHeight.mockResolvedValueOnce({ cm: 12, recordedAtIso: "x" });
+    expect(await readAppleHealthHeight()).toBeNull();
+    plugin.latestHeight.mockResolvedValueOnce({ cm: null } as never);
+    expect(await readAppleHealthHeight()).toBeNull();
   });
 
   it("a kind that is off is never asked for, even while connected", async () => {

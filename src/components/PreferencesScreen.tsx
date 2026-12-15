@@ -451,7 +451,7 @@ export function PreferencesScreen() {
               />
               <MoRow icon="heart" title="Apple Health" detail={healthDetail} arrow testId="open-apple-health" onClick={() => setShowHealth(true)} />
               <MoRow
-                icon="home"
+                icon="today"
                 title="Today page"
                 detail="Cards, meals and their order"
                 arrow
