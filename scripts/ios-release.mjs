@@ -4,7 +4,8 @@
  *
  *   node scripts/ios-release.mjs --next            print the next build number (max in ASC + 1); changes nothing
  *   node scripts/ios-release.mjs --bump            set CURRENT_PROJECT_VERSION in the Xcode project to max + 1
- *   node scripts/ios-release.mjs --archive-upload  bump, archive (unsigned), export (signed), upload, verify in ASC
+ *   node scripts/ios-release.mjs --archive-upload  bump, archive, sign in entitlements, export (signed), check, upload
+ *   node scripts/ios-release.mjs --verify PATH      check an .ipa/.xcarchive/.app is signed with its entitlements
  *
  * Credentials come from the environment, never from the repo:
  *   ASC_KEY_ID, ASC_ISSUER_ID   and the key at ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8
@@ -18,9 +19,11 @@ import { createPrivateKey, sign } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { signArchiveEntitlements, verifySignedEntitlements } from "./ios-entitlements.mjs";
 
-const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PBX = join(ROOT, "native/ios/App/App.xcodeproj/project.pbxproj");
 const IOS = join(ROOT, "native/ios/App");
 const BUNDLE_ID = "com.bootsphotography.Mike";
@@ -29,6 +32,13 @@ const TEAM = "DB7Z964WPV";
 const KEY_ID = process.env.ASC_KEY_ID;
 const ISSUER = process.env.ASC_ISSUER_ID;
 const mode = process.argv[2] || "--next";
+
+if (mode === "--verify") {
+  if (!process.argv[3]) { console.error("Usage: node scripts/ios-release.mjs --verify PATH"); process.exit(2); }
+  try { verifySignedEntitlements(process.argv[3]); } catch (error) { console.error(error.message); process.exit(1); }
+  console.log(`Signed entitlements match the Xcode targets: ${process.argv[3]}`);
+  process.exit(0);
+}
 
 function need(name, v) {
   if (!v) { console.error(`Missing ${name}. See the header of scripts/ios-release.mjs.`); process.exit(2); }
@@ -92,10 +102,20 @@ mkdirSync(work, { recursive: true });
 const archive = join(work, "Mike.xcarchive");
 run("xcodebuild", ["archive", "-project", join(IOS, "App.xcodeproj"), "-scheme", "App", "-configuration", "Release",
   "-destination", "generic/platform=iOS", "-archivePath", archive, "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]);
+// The archive is built unsigned (this Mac has distribution profiles only), and
+// export copies capability entitlements from the archived signature. The
+// unsigned archive omitted HealthKit, Sign in with Apple and the
+// App Group, so Apple Health could never connect. Sign each bundle locally
+// with its target's .entitlements (extensions first, then the app); export
+// then re-signs with the distribution profile and keeps them.
+signArchiveEntitlements(archive);
+verifySignedEntitlements(archive);
 const plist = join(work, "Export.plist");
 writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>export</string><key>teamID</key><string>${TEAM}</string><key>signingStyle</key><string>automatic</string><key>uploadSymbols</key><true/></dict></plist>`);
 run("xcodebuild", ["-exportArchive", "-archivePath", archive, "-exportOptionsPlist", plist, "-exportPath", join(work, "export"), "-allowProvisioningUpdates"]);
 const ipa = join(work, "export/Mike.ipa");
+verifySignedEntitlements(ipa);
+console.log(`Signed entitlements match the Xcode targets: ${ipa}`);
 
 for (let attempt = 1; attempt <= 3; attempt += 1) {
   if (await buildExists(next)) { console.log(`Build ${next} is already in App Store Connect; not uploading again.`); break; }

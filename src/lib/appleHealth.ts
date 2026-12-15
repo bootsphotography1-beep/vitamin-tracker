@@ -305,6 +305,40 @@ export function setAppleHealthEnabled(enabled: boolean): boolean {
   return true;
 }
 
+/** What a tap on a "Connect Apple Health" row ended in. */
+export type AppleHealthConnectOutcome = "connected" | "unavailable" | "request_failed" | "not_saved";
+
+/** The one-tap connection used by Trends and Today: check the platform, show
+ *  the Health permission sheet, then store the preference (which fires
+ *  `APPLE_HEALTH_ENABLED_EVENT`, so open screens re-read).
+ *
+ *  Never throws. A rejected request (for example a build whose signature
+ *  lacks the HealthKit entitlement) is reported, never swallowed, so the
+ *  screen can say the connection did not happen. */
+export async function connectAppleHealth(): Promise<AppleHealthConnectOutcome> {
+  if (!(await isAppleHealthAvailable())) return "unavailable";
+  try {
+    await requestAppleHealthAccess();
+  } catch {
+    return "request_failed";
+  }
+  return setAppleHealthEnabled(true) ? "connected" : "not_saved";
+}
+
+/** The error line for an outcome that did not connect; null for "connected". */
+export function appleHealthConnectErrorMessage(outcome: AppleHealthConnectOutcome): string | null {
+  switch (outcome) {
+    case "connected":
+      return null;
+    case "unavailable":
+      return "Apple Health isn’t available on this device.";
+    case "request_failed":
+      return "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
+    case "not_saved":
+      return "Mike couldn’t update the Apple Health connection on this device. Nothing was changed — try again.";
+  }
+}
+
 /* ── Workout activity ───────────────────────────────────────────────────────
  *
  *  The native plugin can also report a SUMMARY of the person's workouts:

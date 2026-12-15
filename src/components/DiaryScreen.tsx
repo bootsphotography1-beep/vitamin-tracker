@@ -71,9 +71,9 @@ import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
+  appleHealthConnectErrorMessage,
+  connectAppleHealth,
   isAppleHealthEnabled,
-  requestAppleHealthAccess,
-  setAppleHealthEnabled,
 } from "../lib/appleHealth";
 import "../styles/today-meals.css";
 import "../styles/today-v91.css";
@@ -385,10 +385,12 @@ export function DiaryScreen() {
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
   const connectHealth = () => {
     haptic("light");
-    requestAppleHealthAccess()
-      .then(() => setAppleHealthEnabled(true))
-      .catch(() => undefined)
-      .finally(() => setHealthOn(isAppleHealthEnabled()));
+    void connectAppleHealth().then((outcome) => {
+      const message = appleHealthConnectErrorMessage(outcome);
+      // "info", not "error": an error toast offers Try again, which retries the diary save.
+      if (message) dispatch({ type: "toast", toast: { kind: "info", message } });
+      setHealthOn(isAppleHealthEnabled());
+    });
   };
 
   const glucoseOverview = useGlucoseOverview(healthOn && glucoseOpen);
