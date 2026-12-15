@@ -75,6 +75,12 @@ Visual verification used Opus 5.5 helpers, because Astra hit its usage limit.
    - paywall copy at $5/mo and $30/yr with no trial
 2. **Second pass (fresh helper):** PASS WITH FIXES. 8 of the 10 items were closed, plus 2 regressions. All four leftovers were then fixed: the stalled history now sits above personal bests with three sessions, the free swap sheet sits over the logger header, the Dinner card is back under Lunch, and the seated cable row target reads 55 kg × 10. The orchestrator checked these on the re-exported PNGs.
 
+3. **Round 4 (Fin's answers, 2026-12-15 10:10 AM CT):**
+   - **Coach trial:** the paywall (19 iOS) now reads "Free for 7 days, then $30 a year from Dec 21." / "Cancel before then and you won't be charged." / "Renews yearly. Cancel anytime in the App Store.", and its button reads "Start 7-day free trial". The plan rows are unchanged ($30 / year, Save 50%, About $2.50 / month; $5 / month).
+   - **Locked previews:** each one has the second line "7 days free, then $5/mo or $30/yr". These are the "Mike's call is part of Coach" row (06 log sets free, 06 keyboard free, 11 set actions, 11 deleted set), the swap row (10 free), the progress row (13 free), the summary card (12 free, whose button is now "Try Coach free") and the web message (19 web).
+   - **Meal suggestion line:** now "Mike's pick · protein for training day" at the original 12 pt, the same size as the Blood Buddy line. It is 201 pt wide and ends 29 pt before the × target (17 frames).
+   - **Re-exported:** the 20 PNGs for those 10 frame pairs, plus the contact sheet.
+
 Left open on purpose:
 - the 01 large-text Train home differs from 04
 - "Browse exercises" sits in different places on 04 Coach and free

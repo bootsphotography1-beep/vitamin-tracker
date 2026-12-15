@@ -27,7 +27,7 @@
 | Programs | Six original templates, all free. MVP ships three: **Foundation 2-day**, **Full body 3-day** and **Upper/lower 4-day**. |
 | Overload (premium) | **Double progression** by default: hold the load until every working set reaches the top of its rep range at 1–2 reps in reserve, then add the smallest real increment. Novice main lifts use linear progression. |
 | Plateau (premium) | **Stall:** 3 flat exposures, which triggers a 10% reset. **Plateau:** a stall after one reset, or 6 flat exposures, which triggers a swap suggestion. **Regression:** e1RM down 5% over 2 exposures, which triggers a recovery or nutrition check first. Coach checks nutrition before it blames the exercise. |
-| Nutrition (premium) | With Coach on, a protein **floor of 1.6 g/kg/day** is applied inside `estimateNutritionTargets`, which stays the single path for macro targets. A protein nudge appears on training days. **Meal suggestions** appear under each meal as "Suggested by Mike" rows, reusing the Blood Buddy shadow-food pattern. They are only ever added by the user's own tap through normal search (§6). |
+| Nutrition (premium) | With Coach on, a protein **floor of 1.6 g/kg/day** is applied inside `estimateNutritionTargets`, which stays the single path for macro targets. A protein nudge appears on training days. **Meal suggestions** appear under each meal as "Mike's pick" rows, reusing the Blood Buddy shadow-food pattern. They are only ever added by the user's own tap through normal search (§6). |
 | Exercise demos | **Looping figure animations**, bought once and bundled offline. Pick: **MoveKit Gym Pack, $329 one-time, 474 exercises**; licence v1.3 explicitly allows offline playback in the app (re-verified). Loop the free sample in WKWebView before buying. Fallbacks: RepDB ($499, 2D) and Exercise Animatic ($300 sale / $599 list). See §8. |
 | Data (decided) | **On the device only** (`mike:coach:v1`), with export. No account sync for now and no new Supabase table planned; sync will be reconsidered later from user feedback (§9). |
 | MVP | Free Train (three programs, about 100 exercises with looping demos, logger, rest timer, PRs, history, on-device storage, export) plus premium Coach (Mike's call, review, stall/plateau/swap, protein floor, meal suggestions) behind one paywall touchpoint. |
@@ -75,19 +75,24 @@
 **Pain stays free.** "This hurt" always offers the swap sheet and "check in with a professional" to everyone. A safety prompt is never put behind the paywall.
 
 **What free users see in place of Coach** (no nagging, at most one quiet upsell per surface):
-- **Logger:** the "last time" column shows the previous values as typed. Where premium shows the target line ("Mike's call: 62.5 kg × 8"), free shows one muted row, "Mike's call is part of Coach", with a small lock icon. It is tappable and shown on the first exercise of a session only, not on every card.
-- **Session summary:** PRs and totals show in full. Mike's review is replaced by one card: "Want Mike to plan your next session? Coach sets your targets and spots plateaus." It has one button, "See Coach".
-- **Exercise progress:** the chart and PR list are free. The state label ("Progressing" / "Stalled" / "Plateau") is replaced by "Coach tracks plateaus for you".
-- **Swap sheet:** free shows the library filtered by the same pattern and equipment. The top three ranked picks with reasons are a single locked row.
+- **Logger:** the "last time" column shows the previous values as typed. Where premium shows the target line ("Mike's call: 62.5 kg × 8"), free shows one muted row, "Mike's call is part of Coach", with a small lock icon and a smaller second line, "7 days free, then $5/mo or $30/yr". It is tappable and shown on the first exercise of a session only, not on every card.
+- **Session summary:** PRs and totals show in full. Mike's review is replaced by one card: "Want Mike to plan your next session? Coach sets your targets and spots plateaus. 7 days free, then $5/mo or $30/yr." It has one button, "Try Coach free".
+- **Exercise progress:** the chart and PR list are free. The state label ("Progressing" / "Stalled" / "Plateau") is replaced by "Coach tracks plateaus for you", with the second line "7 days free, then $5/mo or $30/yr".
+- **Swap sheet:** free shows the library filtered by the same pattern and equipment. The top three ranked picks with reasons are a single locked row, "Coach ranks three swaps for you", with the second line "7 days free, then $5/mo or $30/yr".
 - **Today and meal sections:** nothing extra for free users. No locked protein line and no locked meal suggestions, so Today stays calm.
 - **Before the hard paywall** (`paywallDateGate.ts`, at the end of the founding offer): everything is free, matching how `premiumGate.ts` treats Ask Mike and food scan today.
 
 **Paywall touchpoint (spec only, no code yet):**
 - **Feature id:** add `"coach"` to `PremiumFeature` in `src/lib/premiumGate.ts`, with placement `coach` in `PREMIUM_PLACEMENTS`. Coach is all-or-nothing, so it has **no free daily allowance**: `FREE_DAILY_LIMITS.coach = 0`. The gate result is the existing `FeatureGateResult`.
 - **Where it fires:** only from a tap on one of the locked rows or cards above, never on opening Train, starting or finishing a session, or opening a demo.
-- **Web:** no paywall surface. Message: "Coach is part of Premium in the iOS app."
+- **Web:** no paywall surface. Message: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr."
 - **Superwall attributes:** the placement name only. **Never** send training data, weights, exercise names, protein targets or the protein-priority flag (privacy rule, §9).
 - **Copy on the paywall:** "Mike plans every session, spots plateaus and suggests meals for training days." No results promise, no body-shape claims.
+- **Trial and price (decided, Fin, 2026-12-15 10:10 AM CT):** Coach gets a **7-day free trial**, then **$5/month or $30/year**, the existing Premium prices in `src/lib/premiumOffer.ts`. **The trial is for Coach only:** it is offered only on the `coach` placement. Mike's main paywall (`FoundingPaywall`, "No card. No trial.") stays exactly as it is. Before the hard paywall everything is free anyway, so the trial only appears once the founding offer ends.
+- **Trial copy rules:** wherever a Coach surface names a price, it names the trial first and the price after it: "7 days free, then $5/mo or $30/yr". The paywall also says when billing starts and how to avoid being charged. No countdowns and no "limited time" wording.
+- **Paywall copy (Figma `320:11315` / `320:11383`, sample day Mon Dec 14, yearly selected):** title "Mike Premium"; heading "Train with Mike"; plan rows "Yearly · $30 / year · Save 50% · About $2.50 / month" and "Monthly · $5 / month"; terms "Free for 7 days, then $30 a year from Dec 21." / "Cancel before then and you won't be charged." / "Renews yearly. Cancel anytime in the App Store."; button "Start 7-day free trial"; links "Terms" and "Privacy". The billing date is the purchase day plus 7, and the terms follow the selected plan ("then $5 a month from ..." for monthly).
+- **No trial left:** someone who already used an introductory offer in the subscription group sees the same plans without the trial, the terms "$30 a year, renews until canceled. Cancel anytime in the App Store." and the button "Continue". The second line of the locked rows then reads "$5/mo or $30/yr".
+- **Implementation note (nothing changed remotely):** Apple attaches a free-trial introductory offer to a subscription product, not to a paywall. Keeping the main paywall trial-free therefore needs the `coach` placement to sell its own product IDs that carry the 7-day intro offer (same subscription group, same prices), or another offer route. Apple grants an introductory offer once per subscription group per Apple ID. Decide this when setting up Superwall and App Store Connect.
 
 ---
 
@@ -229,7 +234,7 @@ Mike already reads a workout **summary** (`appleHealth.ts`, 14 days). Phase 2 ca
 
 **Where they show**
 - On Today, inside each meal card, after the logged entries, as **shadow rows** using the same component as Blood Buddy (`ShadowFoodRows` in `src/components/ShadowFoods.tsx`): dashed outline, the food name at 50% ink, a "×" to dismiss and a "+" to add. No grams, no kcal, no portion (the owner rule of 2026-12-05 for shadow foods applies here too).
-- The second line names the source and the reason: "Suggested by Mike · protein for training day" or "Suggested by Mike · fits your remaining carbs". Blood Buddy rows keep their own "Blood Buddy · instead of <food>" line and Tide colour. Mike's rows use the protein green #5DBB3F for the "+" ring, so the two sources are easy to tell apart.
+- The second line names the source and the reason: "Mike's pick · protein for training day" or "Mike's pick · fits your remaining carbs", at 12 pt Medium, the same size as the Blood Buddy line. It must fit on one line beside the "×" without shrinking the type: about 38 characters at most. Shorten the reason, never the font (Fin, 2026-12-15). Blood Buddy rows keep their own "Blood Buddy · instead of <food>" line and Tide colour. Mike's rows use the protein green #5DBB3F for the "+" ring, so the two sources are easy to tell apart.
 - **"+"** opens the normal Add food flow for that meal with search prefilled by the food name. The user picks the portion on the usual portion screen. Once a matching entry is logged in that meal, the row disappears. **"×"** dismisses it for the day, with no confirmation (undo toast).
 - **Limits:** at most **1 suggestion per meal and 3 per day**. When Blood Buddy also suggests something for a meal, Blood Buddy's row comes first and Mike's row is dropped if it names the same food.
 - **Window:** today only. No suggestions for past days, and none for future days in MVP.
@@ -330,7 +335,7 @@ Design rules: sentence case (no all-caps labels), few pills, typed amounts inste
 14. **Plateau card / swap recommendation** (premium): why, what to try, for how long, keep or come back.
 15. **Exercise library:** search, filters (muscle, equipment).
 16. **Today line:** training-day row (everyone) and the protein target (premium).
-17. **Meal suggestion rows** (new, premium): a "Suggested by Mike" shadow row inside a meal card, beside a Blood Buddy row; the prefilled search after "+"; the dismissed state with undo toast. Light and dark.
+17. **Meal suggestion rows** (new, premium): a "Mike's pick" shadow row inside a meal card, beside a Blood Buddy row; the prefilled search after "+"; the dismissed state with undo toast. Light and dark.
 18. **Train settings:** unit, increments (plates, dumbbell steps, machine steps), equipment, excluded exercises, rest sound, "Export your workouts". Premium adds the Coach switch (covers targets, review, protein floor and meal suggestions).
 19. **Coach paywall touchpoint:** what a tap on a locked row opens (the `coach` placement), and the web message.
 20. **Empty and edge states:** no program, first session, offline media missing, no diary data for the nutrition check, no meal suggestion today.
@@ -373,10 +378,10 @@ Design rules: sentence case (no all-caps labels), few pills, typed amounts inste
 
 ## 13. Open decisions for Fin
 
-**Decided on 2026-12-15 (no longer open):** Train is a permanent tab named "Train"; tracking and preloaded programs are free and Coach is premium; demos are looping figure animations; meal suggestions appear in the meal section and are never auto-logged; storage is on-device only with export, with no sync and no new table (sync to be reconsidered from user feedback).
+**Decided on 2026-12-15 (no longer open):** Train is a permanent tab named "Train"; tracking and preloaded programs are free and Coach is premium; demos are looping figure animations; meal suggestions appear in the meal section and are never auto-logged; storage is on-device only with export, with no sync and no new table (sync to be reconsidered from user feedback). Coach gets a 7-day free trial, then $5/mo or $30/yr, and Mike's main paywall keeps no trial; the meal suggestion line is shortened to fit at 12 pt; MoveKit is not bought yet (Fin, 2026-12-15 10:10 AM CT).
 
 **Still open**
-1. **Demo purchase:** approve MoveKit Gym Pack ($329 one-time) after the free sample passes the loop test in WKWebView? Fallbacks: RepDB Standard ($499, 2D) or Exercise Animatic ($300 sale / $599 list, 3D, offline wording to confirm).
+1. **Demo purchase (Fin, 2026-12-15: don't buy yet):** approve MoveKit Gym Pack ($329 one-time) after the free sample passes the loop test in WKWebView? Fallbacks: RepDB Standard ($499, 2D) or Exercise Animatic ($300 sale / $599 list, 3D, offline wording to confirm).
 2. **Protein floor:** 1.6 g/kg/day for premium Coach users raises existing targets for those users. OK, and OK that targets go back to the usual ones if Premium lapses?
 3. **Meal suggestion shape:** single foods by name only (matching the Blood Buddy rule, recommended), or whole-meal combinations? And are the caps (1 per meal, 3 per day) right?
 4. **Coach switch:** should premium users have a Coach on/off switch (recommended, on by default), or is Coach always on with Premium?
