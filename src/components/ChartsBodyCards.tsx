@@ -8,7 +8,7 @@ import {
   type ManualWeightEntry,
   type MergedWeightPoint,
 } from "../lib/bodyMetrics";
-import { isAppleHealthEnabled, readAppleHealthSleep, readAppleHealthWeightHistory } from "../lib/appleHealth";
+import { readAppleHealthSleep, readAppleHealthWeightHistory } from "../lib/appleHealth";
 import { formatShort, todayKey } from "../lib/dates";
 import { weekDates } from "../lib/sleepAnalysis";
 import { kgToLb, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
@@ -31,9 +31,8 @@ export function weightValueInUnit(kg: number, units: UnitSystem): number {
 }
 
 /** Manual log + Apple Health weights, merged by day (mergeWeightSeries), kept
- *  live through the body-metrics event. Health is read once when the page opens
- *  and only when the connection is already enabled. */
-export function useMergedWeightSeries(): readonly MergedWeightPoint[] {
+ *  live through the body-metrics event. Health loads on open or on connection. */
+export function useMergedWeightSeries(connected: boolean): readonly MergedWeightPoint[] {
   const [manual, setManual] = useState<readonly ManualWeightEntry[]>(() => loadManualWeightLog());
   const [health, setHealth] = useState<readonly HealthWeightSample[]>([]);
 
@@ -45,7 +44,10 @@ export function useMergedWeightSeries(): readonly MergedWeightPoint[] {
   }, []);
 
   useEffect(() => {
-    if (!isAppleHealthEnabled()) return undefined;
+    if (!connected) {
+      setHealth([]);
+      return undefined;
+    }
     let active = true;
     readAppleHealthWeightHistory(30)
       .then((samples) => {
@@ -55,9 +57,9 @@ export function useMergedWeightSeries(): readonly MergedWeightPoint[] {
     return () => {
       active = false;
     };
-  }, []);
+  }, [connected]);
 
-  return useMemo(() => mergeWeightSeries(health, manual), [health, manual]);
+  return useMemo(() => mergeWeightSeries(connected ? health : [], manual), [connected, health, manual]);
 }
 
 /** The merged series as TrendChart points, oldest first, in the shown unit. */
@@ -205,15 +207,17 @@ export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: bo
 
 /** The last card on Trends while Apple Health is not connected: one quiet,
  *  full-width row. It runs the same Health permission request Today used. */
-export function ConnectHealthCard({ onConnect }: { onConnect: () => void }) {
+export function ConnectHealthCard({ onConnect, connecting }: { onConnect: () => void; connecting: boolean }) {
   return (
     <button
       type="button"
       className="chart-bento-card chart-bento-card--wide chart-bento-connect"
       data-testid="charts-connect-health"
       onClick={onConnect}
+      disabled={connecting}
+      aria-busy={connecting}
     >
-      <span className="chart-bento-connect-text">Connect Apple Health</span>
+      <span className="chart-bento-connect-text">{connecting ? "Connecting…" : "Connect Apple Health"}</span>
       <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
     </button>
   );

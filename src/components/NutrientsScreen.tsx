@@ -18,12 +18,13 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { recordTrendsOpened } from "../lib/gettingStartedModel";
 import {
+  APPLE_HEALTH_ENABLED_EVENT,
+  appleHealthConnectErrorMessage,
+  connectAppleHealth,
   ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
   readAppleHealthSleepHeartRate,
   readAppleHealthSleepStages,
-  requestAppleHealthAccess,
-  setAppleHealthEnabled,
 } from "../lib/appleHealth";
 import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import { haptic } from "../lib/haptics";
@@ -56,6 +57,8 @@ export function NutrientsScreen() {
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
   const [weightLogOpen, setWeightLogOpen] = useState(false);
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
+  const [connectingHealth, setConnectingHealth] = useState(false);
+  const healthRequestPending = useRef(false);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
@@ -90,7 +93,14 @@ export function NutrientsScreen() {
     [totals, profile, hasEntries],
   );
 
-  const weightSeries = useMergedWeightSeries();
+  useEffect(() => {
+    const refresh = () => setHealthOn(isAppleHealthEnabled());
+    window.addEventListener(APPLE_HEALTH_ENABLED_EVENT, refresh);
+    refresh();
+    return () => window.removeEventListener(APPLE_HEALTH_ENABLED_EVENT, refresh);
+  }, []);
+
+  const weightSeries = useMergedWeightSeries(healthOn && !preview);
   const glucose = useGlucoseOverview(healthOn && !preview);
   const [glucoseUnit] = useGlucoseUnit();
 
@@ -107,12 +117,20 @@ export function NutrientsScreen() {
     };
   }, []);
 
-  const connectHealth = () => {
+  const connectHealth = async () => {
+    if (healthRequestPending.current) return;
+    healthRequestPending.current = true;
+    setConnectingHealth(true);
     haptic("light");
-    requestAppleHealthAccess()
-      .then(() => setAppleHealthEnabled(true))
-      .catch(() => undefined)
-      .finally(() => setHealthOn(isAppleHealthEnabled()));
+    try {
+      const message = appleHealthConnectErrorMessage(await connectAppleHealth());
+      // "info", not "error": an error toast offers Try again, which retries the diary save.
+      if (message) dispatch({ type: "toast", toast: { kind: "info", message } });
+    } finally {
+      healthRequestPending.current = false;
+      setConnectingHealth(false);
+      setHealthOn(isAppleHealthEnabled());
+    }
   };
 
   /* ---- the pushed detail pages ---- */
@@ -215,7 +233,7 @@ export function NutrientsScreen() {
             />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
             <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
-            {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} />}
+            {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} connecting={connectingHealth} />}
           </>
         )}
         onNavigateNutrients={() => setOpenPage("micros")}
