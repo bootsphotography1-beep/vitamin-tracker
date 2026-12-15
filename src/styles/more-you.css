@@ -16,7 +16,7 @@
   --mo-ink: #000000;
   --mo-ink-2: #666666;
   --mo-card: #f6f6f6;
-  --mo-icon: #101515;
+  --mo-icon: #4d4d4d; /* row icon + arrow stroke in 297:5790 */
   --mo-accent: #1f9254;
   --mo-toggle-on: #1f9254;
   --mo-toggle-knob-on: #ffffff;
@@ -40,7 +40,7 @@
     --mo-ink: #ffffff;
     --mo-ink-2: #a8a8a8;
     --mo-card: #0d0d0d;
-    --mo-icon: #ffffff;
+    --mo-icon: #b5b5b5;
     --mo-accent: #aff36a;
     --mo-toggle-on: #aff36a;
     --mo-toggle-knob-on: #101515;
@@ -61,7 +61,7 @@
   --mo-ink: #ffffff;
   --mo-ink-2: #a8a8a8;
   --mo-card: #0d0d0d;
-  --mo-icon: #ffffff;
+  --mo-icon: #b5b5b5;
   --mo-accent: #aff36a;
   --mo-toggle-on: #aff36a;
   --mo-toggle-knob-on: #101515;

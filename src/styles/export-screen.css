@@ -22,8 +22,8 @@
   width: 100%;
   max-width: 560px;
   box-sizing: border-box;
-  padding: 10px 24px calc(env(safe-area-inset-bottom, 0px) + 10px);
-  background: linear-gradient(to bottom, transparent 0, var(--mo-bg) 22px);
+  padding: 28px 24px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: linear-gradient(to bottom, transparent 0, var(--mo-bg) 36px);
 }
 .export-bottom-bar .mo-cta {
   margin-top: 0;
