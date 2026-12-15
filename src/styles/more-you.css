@@ -49,7 +49,7 @@
     --mo-danger: #ff453a;
     --mo-field-edge: #ffffff;
     --mo-picker: #000000;
-    --mo-sheet: #111417;
+    --mo-sheet: #1c1c1e; /* raised grey, was blue-black #111417 */
     --mo-grabber: #262626;
     --mo-scrim: rgba(0, 0, 0, 0.6);
     --mo-cta: #ffffff;
@@ -70,7 +70,7 @@
   --mo-danger: #ff453a;
   --mo-field-edge: #ffffff;
   --mo-picker: #000000;
-  --mo-sheet: #111417;
+  --mo-sheet: #1c1c1e;
   --mo-grabber: #262626;
   --mo-scrim: rgba(0, 0, 0, 0.6);
   --mo-cta: #ffffff;

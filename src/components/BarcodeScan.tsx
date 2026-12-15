@@ -13,6 +13,7 @@ import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/barcode-scan.css";
+import { playExitGhost } from "./motion/exitGhost";
 
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
@@ -107,6 +108,8 @@ export function BarcodeScan({
     pending.current = null;
     camera.current?.abort();
     lookup.current?.abort();
+    // The dialog closes here, before React unmounts it, so its exit starts here (motion/exitGhost.ts).
+    if (dialog.current?.open) playExitGhost(dialog.current, "sheet");
     dialog.current?.close();
     afterClose();
   }, [onClose]);

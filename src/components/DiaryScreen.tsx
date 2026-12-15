@@ -77,6 +77,7 @@ import {
 } from "../lib/appleHealth";
 import "../styles/today-meals.css";
 import "../styles/today-v91.css";
+import { useExitGhost } from "./motion/exitGhost";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
@@ -651,6 +652,9 @@ export function MealGroup({
   const restoringHere = restoredRows.some((id) => entries.some((entry) => entry.id === id)) ? restoredRows : null;
   const [folded, setFolded] = useDisclosureState<boolean>(`diary-meal:${meal}`, false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const menuExitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
   const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
@@ -848,6 +852,7 @@ export function MealGroup({
 
       {menuOpen ? createPortal(
         <div
+          ref={menuExitRef}
           className="mike-add-sheet-backdrop is-open"
           role="presentation"
           onClick={(e) => {

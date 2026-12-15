@@ -9,6 +9,7 @@ import { haptic } from "../lib/haptics";
 import { kgToLb, lbToKg, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface WeightLogSheetProps {
   open: boolean;
@@ -32,6 +33,9 @@ function formatWeighInDate(dateKey: string): string {
 }
 
 export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightLogSheetProps) {
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-sheet" });
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
   const titleId = useId();
@@ -79,6 +83,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
 
   return (
     <div
+      ref={exitRef}
       className="mike-sheet-backdrop"
       role="presentation"
       onClick={(e) => {

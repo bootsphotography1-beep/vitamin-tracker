@@ -5,6 +5,7 @@ import { useAppState } from "../../state/AppStateContext";
 import { useBuddyPrefs } from "../../state/buddyStore";
 import { buddyById } from "../v7/buddies";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { usePresence } from "../motion/usePresence";
 import { getDayCutoffHour, todayKey } from "../../lib/dates";
 import { SvgRenderer } from "./renderers/svg/SvgRenderer";
 import type { BuddyRenderer } from "./renderers/types";
@@ -156,6 +157,12 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
   useEffect(() => { if (!hidden) setGoodbye(undefined); }, [hidden]);
   useEffect(() => { if (!presentation.hit) setActions(false); }, [presentation.hit]);
 
+  // The long-press menu rises out of the lane and settles back into it (popover.css .mike-pop), instead of
+  // switching class to a visually hidden group in one frame.
+  const menuOpen = Boolean(today && def && settings.show && presentation.hit && !blocked && foreground && !hidden
+    && (presentation.menu || actions));
+  const actionsMenu = usePresence<HTMLDivElement>(menuOpen);
+
   if (!today || !def || !settings.show) return null;
   const openItems = () => {
     controller.current?.skip();
@@ -193,8 +200,15 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
       ), perch)}
       <div className="mk-layer" data-mascot-layer data-reduced={reduced || undefined}>
         <div className="mk-lane">
-          {hit && (
-            <div className={menu ? "mk-message mk-actions" : "mk-action-shortcuts"} role="group" aria-label="Buddy actions">
+          {hit && !menu && !actionsMenu.mounted && (
+            <div className="mk-action-shortcuts" role="group" aria-label="Buddy actions">
+              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>Hide buddy</button>
+              <button type="button" data-haptic="off" onClick={openItems}>Open earned items</button>
+            </div>
+          )}
+          {actionsMenu.mounted && (
+            <div ref={actionsMenu.panelRef} className="mk-message mk-actions mike-pop" data-state={actionsMenu.phase}
+              role="group" aria-label="Buddy actions" aria-hidden={menu ? undefined : true}>
               <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>Hide buddy</button>
               <button type="button" data-haptic="off" onClick={openItems}>Open earned items</button>
             </div>

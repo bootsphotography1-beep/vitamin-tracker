@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { finishExits } from "./helpers/finishExits";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { PortionScreen } from "../src/components/PortionScreen";
 import type { DiaryEntry } from "../src/lib/storage";
@@ -132,6 +133,7 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
       act(() => {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       });
+      finishExits();
       expect(document.querySelector('[data-testid="custom-dd-listbox"]')).toBeNull();
 
       // Re-open and pick Beta

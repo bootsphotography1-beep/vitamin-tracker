@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import type { GuestSummary } from "../lib/sync/adoption";
 import { isNativeShell } from "../lib/webRoutes";
 import "../styles/adopt-device-diary.css";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** The one-time question on a signed-in account's first start with guest data on the device (R5-D1LEGACY).
  *
@@ -79,6 +80,11 @@ export interface AdoptDeviceDiarySheetProps {
 export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }: AdoptDeviceDiarySheetProps) {
   const where = place ?? diaryPlace();
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialogRef, exitRef);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const openerRef = useRef<Element | null>(null);
   const titleId = useId();
@@ -110,7 +116,7 @@ export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={dialogNodeRef}
       className="mike-adopt-sheet"
       aria-labelledby={titleId}
       aria-describedby={descId}

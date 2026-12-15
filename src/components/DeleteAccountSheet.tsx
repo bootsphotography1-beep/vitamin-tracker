@@ -7,6 +7,7 @@ import type { DeleteAccountOutcome } from "../lib/supabaseAuth";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import "../styles/delete-account.css";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** What a person types to arm the final button. */
 export const DELETE_CONFIRM_WORD = "DELETE";
@@ -100,6 +101,11 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
   const auth = useAuth();
   const { dispatch } = useAppState();
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialogRef, exitRef);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<Element | null>(null);
@@ -261,7 +267,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={dialogNodeRef}
       className="mike-delete-sheet"
       role="alertdialog"
       aria-labelledby={titleId}

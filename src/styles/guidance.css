@@ -7,7 +7,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: color-mix(in srgb, var(--mike-ink) 46%, transparent);
+  background: var(--mike-scrim-strong); /* was --mike-ink 46%: a light grey wash in dark */
   animation: mike-guide-backdrop-in var(--mike-duration-small, 160ms)
     var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
@@ -19,7 +19,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   color: var(--mike-text);
   border-top: 0;
   border-radius: 20px 20px 0 0;

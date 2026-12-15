@@ -100,7 +100,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mike-motion-sheet-root {
-    --mike-motion-sheet-fill: #101515;
+    --mike-motion-sheet-fill: #1c1c1e; /* raised grey, was teal-black #101515 */
     --mike-motion-sheet-ink: #ffffff;
     --mike-motion-sheet-grabber: #2a3333;
     --mike-motion-sheet-scrim: rgba(0, 0, 0, 0.5);
@@ -108,7 +108,7 @@
 }
 
 :root[data-theme="dark"] .mike-motion-sheet-root {
-  --mike-motion-sheet-fill: #101515;
+  --mike-motion-sheet-fill: #1c1c1e;
   --mike-motion-sheet-ink: #ffffff;
   --mike-motion-sheet-grabber: #2a3333;
   --mike-motion-sheet-scrim: rgba(0, 0, 0, 0.5);

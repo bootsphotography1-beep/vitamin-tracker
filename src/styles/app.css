@@ -8296,8 +8296,9 @@ html[data-mike-large-text] .mike-diary-streak-row {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: color-mix(in srgb, var(--mike-ink) 28%, transparent);
-  animation: search-filter-fade var(--mike-motion-scrim-open) var(--mike-motion-ease-out) both;
+  /* Always a black dim (popover.css). It was built from --mike-ink, which is near-white in dark, so opening a menu
+   * washed the whole sheet grey. Fades with data-state (.mike-pop-scrim). */
+  background: var(--mike-scrim);
 }
 .search-filter-popover {
   position: absolute;
@@ -8307,10 +8308,10 @@ html[data-mike-large-text] .mike-diary-streak-row {
   width: 216px;
   overflow: hidden;
   border-radius: 14px;
-  background: var(--mike-surface);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--mike-ink) 18%, transparent);
-  transform-origin: top right;
-  animation: search-filter-pop var(--mike-motion-sheet-fade) var(--mike-motion-ease-out) both;
+  background: var(--mike-popover-bg);
+  box-shadow: var(--mike-popover-shadow);
+  /* Grows from the trigger at its top right (.mike-pop). */
+  --mike-pop-origin: calc(100% - 20px) 0;
 }
 .search-filter-item {
   display: flex;
@@ -8328,11 +8329,9 @@ html[data-mike-large-text] .mike-diary-streak-row {
   cursor: pointer;
 }
 .search-filter-check { display: inline-flex; width: 16px; flex: none; }
-.search-filter-item + .search-filter-item { box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--mike-ink) 10%, transparent); }
-.search-filter-item:focus-visible { outline: none; background: color-mix(in srgb, var(--mike-ink) 6%, transparent); }
-@keyframes search-filter-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes search-filter-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .search-filter-scrim, .search-filter-popover { animation: none; } }
+.search-filter-item + .search-filter-item { box-shadow: inset 0 0.5px 0 var(--mike-popover-rule); }
+.search-filter-item:active,
+.search-filter-item:focus-visible { outline: none; background: var(--mike-popover-press); }
 
 .search-results-head {
   display: flex;
@@ -8716,6 +8715,11 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   background: transparent;
 }
 
+/* A closing menu never eats the next tap. */
+.mike-dropdown-layer[data-state="closing"] .mike-dropdown-backdrop {
+  pointer-events: none;
+}
+
 .mike-dropdown-menu {
   position: fixed;
   z-index: 1;
@@ -8726,18 +8730,12 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   padding: 6px;
   border-radius: 16px;
   border: 0;
-  background: var(--mike-surface);
-  box-shadow: 0 12px 32px rgba(10, 20, 26, 0.16), 0 2px 6px rgba(10, 20, 26, 0.08);
+  /* Raised surface tokens (popover.css): white / #1C1C1E, soft shadow in both themes. Motion is `.mike-pop`. */
+  background: var(--mike-popover-bg);
+  box-shadow: var(--mike-popover-shadow);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  transform-origin: top center;
-  animation: mike-dropdown-in-bottom 160ms var(--mike-ease) both;
-}
-
-.mike-dropdown-menu[data-placement="top"] {
-  transform-origin: bottom center;
-  animation: mike-dropdown-in-top 160ms var(--mike-ease) both;
 }
 
 /* Sticky quick-jump / clear header (effortless age picking on iPhone). */
@@ -8752,7 +8750,7 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   padding: 6px;
   border-bottom: 0;
   border-radius: 16px 16px 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-popover-bg);
 }
 
 .mike-dropdown-quick-jumps {
@@ -8811,19 +8809,6 @@ html.mike-search-focused .food-search-results { gap: 6px; }
 .mike-dropdown-clear:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .mike-dropdown-menu {
-    background: #1a2a32;
-    border-color: #2b4c5e;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);
-  }
-
-  .mike-dropdown-quick-header {
-    background: #1a2a32;
-    border-bottom-color: #2b4c5e;
-  }
 }
 
 .mike-dropdown-option {
@@ -9001,31 +8986,7 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   font-weight: 700;
 }
 
-@keyframes mike-dropdown-in-bottom {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes mike-dropdown-in-top {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .mike-dropdown-menu,
-  .mike-dropdown-menu[data-placement="top"],
   .mike-dropdown-chevron,
   .mike-dropdown-check,
   .mike-dropdown-trigger,
@@ -9896,7 +9857,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   position: fixed;
   inset: 0;
   z-index: 38;
-  background: rgba(8, 16, 22, 0.36);
+  background: var(--mike-scrim-strong); /* was a navy-tinted rgba(8, 16, 22, 0.36) from the pre-v7 palette */
   opacity: 0;
   pointer-events: none;
   transition: opacity 340ms ease;
@@ -14402,7 +14363,7 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgb(6 20 30 / 45%);
+  background: var(--mike-scrim-strong); /* was a navy-tinted rgb(6 20 30 / 45%) */
   animation: mike-chat-scrim-in 280ms ease-out both;
 }
 
@@ -15882,11 +15843,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
     animation-name: mike-pop-in;
   }
 
-  .mike-dropdown-menu {
-    animation-duration: 260ms;
-    animation-timing-function: var(--mike-ease-pop);
-  }
-
   /* The streak commitment content follows its layer up. */
   .mike-streak-commit-modal > * {
     animation: mike-rise-in 480ms var(--mike-ease) both;
@@ -17318,7 +17274,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   height: auto;
   max-height: calc(var(--vv-visible, 100dvh) - 48px);
   border-radius: var(--mike-radius-24) var(--mike-radius-24) 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
 }
 
@@ -17347,7 +17303,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   z-index: 38;
   display: flex;
   align-items: flex-end;
-  background: color-mix(in srgb, var(--mike-ink) 36%, transparent);
+  background: var(--mike-scrim-strong); /* was --mike-ink 36%: a light grey wash in dark */
   animation: mike-sheet-scrim-in 220ms var(--mike-ease-standard) both;
 }
 
@@ -17357,9 +17313,9 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   overflow-y: auto;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 18px);
   border-radius: var(--mike-radius-24) var(--mike-radius-24) 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   color: var(--mike-ink);
-  box-shadow: 0 -12px 36px color-mix(in srgb, var(--mike-ink) 22%, transparent);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.18);
   animation: mike-sheet-rise-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

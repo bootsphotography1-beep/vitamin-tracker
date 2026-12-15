@@ -10,6 +10,7 @@ import { clockLabel, dayName, timeInputOf, whenLabel, type LogWhen } from "../..
 import { mealIconSpec, mealTag, type MealId } from "../../lib/diaryMeals";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
 import "../../styles/meal-picker.css";
+import { useExitGhost } from "../motion/exitGhost";
 
 /** Up to four visible meals whose names all fit keep the segmented control; anything else is the vertical radio list. */
 const SEGMENT_MAX_MEALS = 4;
@@ -44,6 +45,9 @@ export function WhenControl({
   const opener = useRef<HTMLButtonElement | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".v7-when-sheet" });
   const titleId = useId();
   const diaryMeals = useDiaryMeals();
   const options = diaryMeals.visible.map((meal) => ({ id: meal.id, label: diaryMeals.nameOf(meal.id) }));
@@ -158,7 +162,7 @@ export function WhenControl({
       </>}
       {open && host
         ? createPortal(
-            <div className="v7 v7-when-layer" data-testid={`${testId}-sheet`}>
+            <div ref={exitRef} className="v7 v7-when-layer" data-testid={`${testId}-sheet`}>
               <div className="v7-scrim v7-when-scrim" data-open="true" onClick={close} aria-hidden="true" />
               <div ref={sheetRef} className="v7-when-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
                 <span className="v7-when-grab" aria-hidden="true" />

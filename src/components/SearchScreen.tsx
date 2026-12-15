@@ -26,6 +26,7 @@ import {
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { Icon } from "./ui/Icon";
+import { usePresence } from "./motion/usePresence";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
@@ -918,6 +919,8 @@ function SearchMealMenu({
   onChange: (meal: MealId) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Mounted through its exit; grows from the centred "Breakfast ⌄" title and shrinks back into it.
+  const presence = usePresence<HTMLDivElement>(open);
   return (
     <div className="ins-meal-menu" data-open={open ? "true" : "false"}>
       <button
@@ -932,10 +935,17 @@ function SearchMealMenu({
         <span>{nameOf(meal)}</span>
         <Icon name="chevronDown" size={16} />
       </button>
-      {open ? (
+      {presence.mounted ? (
         <>
-          <div className="search-filter-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
-          <div className="search-filter-popover ins-meal-popover" role="menu" aria-label="Meal">
+          <div className="search-filter-scrim mike-pop-scrim" data-state={presence.phase} aria-hidden="true" onClick={() => setOpen(false)} />
+          <div
+            ref={presence.panelRef}
+            className="search-filter-popover ins-meal-popover mike-pop"
+            data-state={presence.phase}
+            role="menu"
+            aria-label="Meal"
+            aria-hidden={open ? undefined : true}
+          >
             {meals.map((m) => (
               <button
                 key={m.id}

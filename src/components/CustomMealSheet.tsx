@@ -27,6 +27,7 @@ import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface CustomMealSheetProps {
   open: boolean;
@@ -235,6 +236,9 @@ export function CustomMealSheet({
   const displayedCalorieValue = calorieOverride !== null ? calorieOverride : (autoKcal != null ? String(autoKcal) : "");
   const isAutoCalories = calorieOverride === null;
 
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
+
   if (!open) return null;
 
   const addIngredient = (food: Food) => {
@@ -385,6 +389,7 @@ export function CustomMealSheet({
 
   return (
     <div
+      ref={exitRef}
       className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="custom-meal-backdrop"

@@ -15,7 +15,7 @@
   overflow-wrap: anywhere;
   border: 0;
   border-radius: 20px 20px 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   color: var(--mike-ink);
 }
 

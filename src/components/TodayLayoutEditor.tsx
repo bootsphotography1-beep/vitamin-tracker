@@ -13,6 +13,7 @@ import {
   type TodaySectionId,
 } from "../lib/todayLayout";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { usePresence } from "./motion/usePresence";
 import { Icon } from "./ui/Icon";
 import "../styles/today-layout.css";
 
@@ -41,6 +42,8 @@ export function TodayEditBar({ layout, onDone }: { readonly layout: TodayLayout;
   const [addOpen, setAddOpen] = useState(false);
   const hidden = layout.hidden;
   const addRef = useRef<HTMLButtonElement>(null);
+  // The menu stays mounted through its exit and scales out of (and back into) the + pill.
+  const addMenu = usePresence<HTMLDivElement>(addOpen);
 
   useEffect(() => {
     if (!addOpen) return undefined;
@@ -80,10 +83,18 @@ export function TodayEditBar({ layout, onDone }: { readonly layout: TodayLayout;
         >
           <Icon name="plus" size={20} />
         </button>
-        {addOpen ? (
+        {addMenu.mounted ? (
           <>
-            <div className="tle-pop-scrim" aria-hidden="true" onClick={() => setAddOpen(false)} />
-            <div className="tle-pop" role="menu" aria-label="Add to Today" data-testid="today-edit-add-menu">
+            <div className="tle-pop-scrim mike-pop-scrim" data-state={addMenu.phase} aria-hidden="true" onClick={() => setAddOpen(false)} />
+            <div
+              ref={addMenu.panelRef}
+              className="tle-pop mike-pop"
+              data-state={addMenu.phase}
+              role="menu"
+              aria-label="Add to Today"
+              aria-hidden={addOpen ? undefined : true}
+              data-testid={addOpen ? "today-edit-add-menu" : undefined}
+            >
               {hidden.length === 0 ? (
                 <p className="tle-pop-empty">Everything is already on Today.</p>
               ) : (

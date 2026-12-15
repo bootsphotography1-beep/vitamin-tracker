@@ -25,7 +25,9 @@
 .ins-search-head .ins-search-day {
   justify-self: end; white-space: nowrap; color: var(--ins-ink-2); font: 500 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
 }
-.ins-meal-popover.ins-meal-popover { left: 50%; transform: translateX(-50%); right: auto; top: 46px; min-width: 200px; }
+/* Centred under the title. The centring lives in --mike-pop-base so the menu's scale (.mike-pop) composes with it;
+ * the old keyframe ended on `transform: none` and left the menu off-centre and clipped at the right edge. */
+.ins-meal-popover.ins-meal-popover { left: 50%; right: auto; top: 46px; min-width: 200px; --mike-pop-base: translateX(-50%); --mike-pop-origin: 50% 0; }
 .ins-meal-popover .search-filter-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 
 /* Field: 52 pt, 15 pt corners, a flat fill; no focus ring colour change. */

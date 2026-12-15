@@ -1,0 +1,159 @@
+/*
+ * Popovers, menus, scrims and sheet exits: one surface, one scrim, one motion (build 154 fix, 2026-12-15).
+ *
+ * Colour. Menus used `--mike-surface` (#0D0D0D in dark, so a black card on a black page) and built their scrims and
+ * shadows from `--mike-ink`. Since the v7 skin `--mike-ink` is near-white in dark, so every scrim washed the screen
+ * grey and every shadow glowed. The dropdown also hard-coded a navy #1A2A32 dark fill that answered only the media
+ * query. These tokens are the raised surface instead: white in light, iOS raised grey #1C1C1E in dark (the coach
+ * sheets' fix), scrims that are always black, and shadows that stay soft in both.
+ *
+ * Motion. Menus mount in a `pre` pose for one flush, take `open`, and leave through `closing` before they unmount
+ * (usePresence). Every pose change is a transition, so a tap mid-open or mid-close turns around from where the menu
+ * is. They scale from the trigger (`--mike-pop-origin`), 220 ms in and 150 ms out on the shared settle curve.
+ * Reduce Motion keeps a short fade and drops the scale.
+ */
+
+:root {
+  --mike-popover-bg: #ffffff;
+  --mike-popover-rule: rgba(0, 0, 0, 0.08);
+  --mike-popover-press: rgba(0, 0, 0, 0.05);
+  --mike-popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --mike-scrim: rgba(0, 0, 0, 0.2);
+  --mike-scrim-strong: rgba(0, 0, 0, 0.36);
+  /* Small sheets and dialogs over the page: the page card colour in light, raised grey in dark. */
+  --mike-sheet-bg: var(--mike-surface);
+
+  --mike-popover-in: 220ms;
+  --mike-popover-out: 150ms;
+  --mike-popover-fade: 120ms;
+  --mike-ghost-ms: 280ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mike-popover-bg: #1c1c1e;
+    --mike-popover-rule: rgba(255, 255, 255, 0.08);
+    --mike-popover-press: rgba(255, 255, 255, 0.06);
+    --mike-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    --mike-scrim: rgba(0, 0, 0, 0.5);
+    --mike-scrim-strong: rgba(0, 0, 0, 0.6);
+    --mike-sheet-bg: #1c1c1e;
+  }
+}
+
+:root[data-theme="dark"] {
+  --mike-popover-bg: #1c1c1e;
+  --mike-popover-rule: rgba(255, 255, 255, 0.08);
+  --mike-popover-press: rgba(255, 255, 255, 0.06);
+  --mike-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --mike-scrim: rgba(0, 0, 0, 0.5);
+  --mike-scrim-strong: rgba(0, 0, 0, 0.6);
+  --mike-sheet-bg: #1c1c1e;
+}
+
+/* ---------- menu motion (usePresence: data-state pre / open / closing) ---------- */
+
+.mike-pop {
+  transform-origin: var(--mike-pop-origin, top center);
+  transform: var(--mike-pop-base, none);
+  opacity: 1;
+  transition:
+    transform var(--mike-popover-in) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity var(--mike-popover-fade) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.mike-pop[data-state="pre"],
+.mike-pop[data-state="closing"] {
+  opacity: 0;
+  transform: var(--mike-pop-base, ) translateY(var(--mike-pop-dy, -4px)) scale(0.96);
+}
+
+.mike-pop[data-state="closing"] {
+  pointer-events: none;
+  transition-duration: var(--mike-popover-out), var(--mike-popover-out);
+}
+
+.mike-pop-scrim {
+  opacity: 1;
+  transition: opacity 200ms var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.mike-pop-scrim[data-state="pre"],
+.mike-pop-scrim[data-state="closing"] {
+  opacity: 0;
+}
+
+.mike-pop-scrim[data-state="closing"] {
+  pointer-events: none;
+  transition-duration: var(--mike-popover-out);
+}
+
+/* Reduce Motion: no scale or travel, a short fade. `!important` and the class beat the global `* { transition: none
+ * !important }` in app.css, which would otherwise leave a closing menu invisible but still mounted. */
+@media (prefers-reduced-motion: reduce) {
+  .mike-pop,
+  .mike-pop[data-state] {
+    transform: var(--mike-pop-base, none) !important;
+    transition: opacity var(--mike-popover-fade) linear !important;
+  }
+
+  .mike-pop-scrim,
+  .mike-pop-scrim[data-state] {
+    transition: opacity var(--mike-popover-fade) linear !important;
+  }
+}
+
+/* ---------- exit ghosts (exitGhost.ts) ----------
+ * A closing sheet or dialog is unmounted by React in the same commit; a static copy of it plays the exit. The copy
+ * must not replay its own enter keyframes or transitions when it is re-inserted, and it never takes input. */
+.mike-exit-ghost,
+.mike-exit-ghost * {
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none !important;
+}
+
+.mike-exit-ghost-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- enter for the bottom-sheet dialogs that had none ----------
+ * Verification explainer and AI consent (.mike-ai-consent), adopt device diary, delete account. They rise from the
+ * bottom edge on the sheet curve while the backdrop fades; Reduce Motion fades them in. Exits are exit ghosts. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.mike-ai-consent, .mike-adopt-sheet, .mike-delete-sheet)[open] {
+    animation: mike-popover-sheet-in var(--mike-motion-sheet-open, 480ms) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
+  /* Above 768 px these are centred cards: settle in instead of rising from the edge. */
+  :is(.mike-ai-consent, .mike-adopt-sheet, .mike-delete-sheet)[open] {
+    animation-name: mike-popover-card-in;
+    animation-duration: 240ms;
+  }
+}
+
+:is(.mike-ai-consent, .mike-adopt-sheet, .mike-delete-sheet)[open]::backdrop {
+  animation: mike-popover-fade-in var(--mike-motion-scrim-open, 320ms) ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root :is(.mike-ai-consent, .mike-adopt-sheet, .mike-delete-sheet)[open] {
+    animation: mike-popover-fade-in var(--mike-popover-fade) linear both !important;
+  }
+}
+
+@keyframes mike-popover-sheet-in {
+  from { transform: translateY(100%); }
+}
+
+@keyframes mike-popover-card-in {
+  from { opacity: 0; transform: scale(0.97); }
+}
+
+@keyframes mike-popover-fade-in {
+  from { opacity: 0; }
+}

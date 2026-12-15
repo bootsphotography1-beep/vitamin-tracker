@@ -40,76 +40,20 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
   type KeyboardEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "./useReducedMotion";
-import { nextSheetPhase, sheetExitFallbackMs, type SheetPhase } from "./sheetPresence";
+import { usePresence, type Presence } from "./usePresence";
 import "../../styles/motion-tokens.css";
 import "../../styles/motion-sheet.css";
 
-export interface SheetPresence {
-  mounted: boolean;
-  phase: SheetPhase;
-  panelRef: RefObject<HTMLDivElement>;
-}
+export type SheetPresence = Presence<HTMLDivElement>;
 
+/** The sheet name for the shared presence hook (usePresence.ts). */
 export function useSheetPresence(open: boolean, onExited?: () => void): SheetPresence {
-  const reduced = useReducedMotion();
-  const [phase, dispatch] = useReducer(nextSheetPhase, open ? "pre" : "unmounted");
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onExitedRef = useRef(onExited);
-  onExitedRef.current = onExited;
-
-  // Follow `open` in the same commit (layout effect: before paint).
-  useLayoutEffect(() => {
-    dispatch(open ? "open" : "close");
-  }, [open]);
-
-  // pre → open: flush the off-screen pose, then take the resting pose before
-  // the first paint, so the browser runs the transition between them.
-  useLayoutEffect(() => {
-    if (phase !== "pre") return;
-    const el = panelRef.current;
-    if (el) void el.getBoundingClientRect();
-    dispatch("entered");
-  }, [phase]);
-
-  // closing → unmounted on the panel's own transitionend, with a fallback.
-  useEffect(() => {
-    if (phase !== "closing") return;
-    const el = panelRef.current;
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      dispatch("exited");
-    };
-    const onEnd = (event: TransitionEvent) => {
-      if (event.target !== el) return;
-      if (event.propertyName === "transform" || event.propertyName === "opacity") finish();
-    };
-    el?.addEventListener("transitionend", onEnd);
-    const timer = window.setTimeout(finish, sheetExitFallbackMs(reduced));
-    return () => {
-      done = true;
-      el?.removeEventListener("transitionend", onEnd);
-      window.clearTimeout(timer);
-    };
-  }, [phase, reduced]);
-
-  const prevPhase = useRef(phase);
-  useEffect(() => {
-    if (prevPhase.current === "closing" && phase === "unmounted") onExitedRef.current?.();
-    prevPhase.current = phase;
-  }, [phase]);
-
-  return { mounted: phase !== "unmounted", phase, panelRef };
+  return usePresence<HTMLDivElement>(open, onExited);
 }
 
 export interface MotionSheetProps {

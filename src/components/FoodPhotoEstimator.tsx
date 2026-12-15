@@ -40,6 +40,7 @@ import { gatePremiumFeature, recordSuccessfulFeatureUse } from "../lib/premiumGa
 import { usePremiumOptional } from "../state/PremiumContext";
 import { haptic } from "../lib/haptics";
 import { cue } from "../lib/sfx";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 export interface FoodPhotoEstimatorProps {
   open: boolean;
@@ -148,6 +149,11 @@ export function FoodPhotoEstimator({
   }, [open, pickerOpen, query]);
 
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("dialog");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const title = useRef<HTMLHeadingElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -491,7 +497,7 @@ export function FoodPhotoEstimator({
 
   const review = reviewOpen ? createPortal(
     <dialog
-      ref={dialog}
+      ref={dialogNodeRef}
       className="estimator-sheet calai-sheet"
       role="dialog"
       aria-modal="true"

@@ -5,6 +5,7 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { defaultState, STORAGE_KEY, type CustomFood, type PersistedState } from "../src/lib/storage";
+import { finishExits } from "./helpers/finishExits";
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
 
@@ -87,6 +88,7 @@ describe("Log food filter dropdown", () => {
     seed([FOOD, MEAL]);
     const host = render();
     pick(host, "My foods");
+    finishExits();
     expect(host.querySelector('[role="menu"]')).toBeNull();
     expect(trigger(host).textContent).toBe("My foods");
     expect([...host.querySelectorAll(".food-row.search-result .food-name")].map((e) => e.textContent)).toEqual(["Overnight oats"]);
@@ -120,6 +122,7 @@ describe("Log food filter dropdown", () => {
     const focused = document.activeElement as HTMLElement;
     expect(focused.getAttribute("role")).toBe("menuitemradio");
     key(focused, "Escape");
+    finishExits();
     expect(host.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(trigger(host));
   });
@@ -129,6 +132,7 @@ describe("Log food filter dropdown", () => {
     const host = render();
     click(trigger(host));
     click(host.querySelector('[data-testid="search-filter-scrim"]'));
+    finishExits();
     expect(host.querySelector('[role="menu"]')).toBeNull();
   });
 
