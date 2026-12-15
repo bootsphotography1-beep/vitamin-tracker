@@ -81,9 +81,13 @@
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   padding-bottom: 24px;
+}
+/* While an account deletion can still be undone, everything under the title dims (303:6619); the title and
+ * Back stay as they are. */
+.mo-page > * {
   transition: opacity 200ms ease-out;
 }
-.mo-page[data-dimmed="true"] {
+.mo-page[data-dimmed="true"] > :not(.mo-head) {
   opacity: 0.4;
   pointer-events: none;
 }
@@ -93,7 +97,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  margin: 8px 0 22px;
+  margin: 0 0 22px;
 }
 .mo-title {
   margin: 0;
@@ -123,7 +127,10 @@
 .mo-section {
   margin-top: 24px;
 }
-.mo-section:first-of-type {
+/* Only a section straight under the page head starts flush; one after a card (More's identity card,
+ * Apple Health's status card) keeps the 24 pt gap the frames show. */
+.mo-head + .mo-section,
+.mo-you-head + .mo-section {
   margin-top: 0;
 }
 .mo-label-row {
@@ -306,7 +313,7 @@ button.mo-row:disabled {
 @media (prefers-reduced-motion: reduce) {
   .mo-toggle,
   .mo-toggle::after,
-  .mo-page {
+  .mo-page > * {
     transition: none;
   }
 }
@@ -324,8 +331,9 @@ button.mo-row:disabled {
   font-weight: 600;
   box-sizing: border-box;
 }
+/* Drawn inside the circle: pages clip at the card gutter, which cut an outside ring. */
 .mo-avatar[data-premium="true"] {
-  box-shadow: 0 0 0 2px var(--mo-premium);
+  box-shadow: inset 0 0 0 2px var(--mo-premium);
 }
 
 /* ---------- More: identity card ---------- */
@@ -503,7 +511,8 @@ button.mo-row:disabled {
   font-variant-numeric: tabular-nums;
   padding: 0;
 }
-.mo-field input[type="text"] {
+/* Words (the name) are smaller than typed numbers. */
+.mo-field input.mo-field-text {
   font-size: 24px;
 }
 .mo-field-split {

@@ -26,7 +26,10 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
         setScrolled(false);
         return;
       }
-      setScrolled(rect.bottom <= scroller.getBoundingClientRect().top + 4);
+      // The top bar's bottom edge, or the scroller's top if the bar sits over it.
+      const bar = document.querySelector<HTMLElement>(".ms-header");
+      const edge = Math.max(scroller.getBoundingClientRect().top, bar?.getBoundingClientRect().bottom ?? 0);
+      setScrolled(rect.bottom <= edge + 4);
     };
     update();
     scroller.addEventListener("scroll", update, { passive: true });

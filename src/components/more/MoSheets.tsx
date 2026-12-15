@@ -278,7 +278,7 @@ export function MoTextSheet({ title, initial, placeholder, onSave, onClose }: {
         noValidate
       >
         <div className="mo-field">
-          <input ref={ref} aria-label={title} type="text" autoComplete="given-name" autoCapitalize="words" enterKeyHint="done"
+          <input ref={ref} className="mo-field-text" aria-label={title} type="text" autoComplete="given-name" autoCapitalize="words" enterKeyHint="done"
             placeholder={placeholder} value={value} data-testid="mo-field-input" onChange={(event) => setValue(event.target.value)} />
         </div>
         <button type="submit" className="mo-cta" data-testid="mo-sheet-save">Save</button>
