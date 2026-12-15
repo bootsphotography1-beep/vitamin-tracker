@@ -8,7 +8,7 @@
  *   - Numbers come from the person's own log; Coach never invents a figure.
  *  {placeholders} are filled from CoachFeedback.params. */
 
-import type { FeedbackKind } from "./types";
+import type { CoachSuggestionReason, FeedbackKind } from "./types";
 
 export const COACH_COPY: Record<FeedbackKind, string> = {
   pr: "New best on {exercise}: {load} × {reps}. That beats your last top set by {delta}.",
@@ -27,6 +27,26 @@ export const COACH_COPY: Record<FeedbackKind, string> = {
     "You flagged {exercise}. Skip it today and try {swap} instead. If pain keeps coming back, check in with a professional.",
 };
 
+/** Second line of a meal suggestion row: "Suggested by Mike · <reason>". Targets and training
+ *  only. Never a health outcome, a deficiency, a portion or an instruction to eat an amount. */
+export const COACH_SUGGESTION_SOURCE = "Suggested by Mike";
+
+export const COACH_SUGGESTION_REASON_COPY: Record<CoachSuggestionReason, string> = {
+  "training-day-protein": "protein for training day",
+  "remaining-protein": "fits your remaining protein",
+  "remaining-carbs": "fits your remaining carbs",
+};
+
+/** What free users see in place of Coach (spec §2a). One quiet line per surface, never on Today. */
+export const COACH_LOCKED_COPY = {
+  loggerTarget: "Mike's call is part of Coach",
+  summaryCard: "Want Mike to plan your next session? Coach sets your targets and spots plateaus.",
+  summaryButton: "See Coach",
+  progressState: "Coach tracks plateaus for you",
+  swapPicks: "Coach picks the best swaps for you",
+  paywallLine: "Mike plans every session, spots plateaus and suggests meals for training days.",
+} as const;
+
 /** Words Coach copy must never contain (case-insensitive, whole words). */
 export const BANNED_COACH_WORDS = [
   "tone",
@@ -40,4 +60,7 @@ export const BANNED_COACH_WORDS = [
   "dose",
   "dosing",
   "injection",
+  "lacking",
+  "supplement",
+  "supplements",
 ] as const;

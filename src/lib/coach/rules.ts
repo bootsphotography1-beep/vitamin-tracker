@@ -2,10 +2,13 @@
  *
  *  This file holds the tunable numbers and the contracts (function types) the build will
  *  implement. There is no runtime logic yet. Every number here is a product default from
- *  docs/coach-mode/SPEC.md §5 and can change after the Figma review. */
+ *  docs/coach-mode/SPEC.md §5 and §6.5 and can change after the Figma review. */
 
 import type {
   CoachFeedback,
+  CoachMealInput,
+  CoachMealSlot,
+  CoachMealSuggestion,
   CoachNutritionInput,
   CoachSettings,
   Exercise,
@@ -97,6 +100,20 @@ export const SWAP_WEIGHTS = {
 
 export const SWAP_RECENT_DAYS = 28;
 
+/** Meal suggestions (premium Coach, spec §6.5). */
+export const MEAL_SUGGESTION_RULES = {
+  maxPerMeal: 1,
+  maxPerDay: 3,
+  /** On a rest day, suggest only when protein is at least this far behind the day's pace. */
+  restDayProteinBehindG: 20,
+  /** No suggestion when less than this much of the energy target remains. */
+  minRemainingKcal: 150,
+  /** A dismissed food is not suggested again for this many days. */
+  dismissDays: 7,
+  /** Foods logged within this many days score higher, so picks feel familiar. */
+  recentFoodDays: 14,
+} as const;
+
 /** Protein floor while Coach mode is on, in g per kg body weight per day (spec §6). Applied inside
  *  estimateNutritionTargets as a floor on protein grams, never as a second target path. */
 export const COACH_PROTEIN_FLOOR_G_PER_KG = 1.6;
@@ -127,6 +144,22 @@ export type RankSwaps = (
   settings: CoachSettings,
   recentSessions: WorkoutSession[],
 ) => SwapCandidate[];
+
+/** Pure and deterministic: same input, same suggestions. Never writes to the diary. */
+export type SuggestCoachMeals = (input: CoachMealInput, catalogue: readonly CoachMealCandidate[]) => CoachMealSuggestion[];
+
+/** The slice of a catalogue food the suggestion function needs. The build maps the app's food
+ *  catalogue (meal roles, diet pattern and exclusion checks already applied) onto this. */
+export interface CoachMealCandidate {
+  foodId: string;
+  foodName: string;
+  searchTerm: string;
+  meals: CoachMealSlot[];
+  /** Per typical portion, for scoring only; never shown. */
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+}
 
 export type ReviewSession = (
   session: WorkoutSession,

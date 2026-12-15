@@ -1,12 +1,19 @@
 # Coach mode for Mike — scaffold spec
 
-- **Status:** scaffold for review. Nothing is implemented, and no UI code will be written until Fin approves the Figma PNGs.
-- **Date:** 2026-12-15
+- **Status:** scaffold, revision 2 (Fin's decisions of 2026-12-15 applied). Nothing is implemented, and no UI code will be written until Fin approves the Figma PNGs.
+- **Date:** 2026-12-15 (r1 `ac577aa6`; r2 is this revision)
 - **Branch:** `feat/mike-coach-mode`, branched from `feat/mike-inspicado-screens` at `32a5f05a`.
 - **Vault copy:** `AI agents brain/Agents/projects/native-apps/vitamin-tracker/coach-mode/`
 - **Code scaffold:** `src/lib/coach/types.ts`, `rules.ts` and `copy.ts`, plus `tests/coach-scaffold.test.ts`. These are types, constants and copy only. Nothing in the app imports them, and the test enforces that.
 
 > **Fin's brief:** "explore how to actually implement into Mike the coach mode of Mike. Potentially that could be a new tab that mimics what Hevy does except have pre loaded splits, workouts, and videos on how to perform each exercise. Coach mode would emphasize lifting heavy over 'toning' and push the user to get better each session. He would produce feedback on where the user could improve and if they are plateauing and recommend to switch out exercises."
+
+### Fin's decisions (2026-12-15, applied in this revision)
+1. **Train is a permanent tab** in the bottom bar, always there, not opt-in. Name: "Train".
+2. **Free vs premium:** workout tracking and the preloaded workouts and programs are **free for everyone**. **Coach is premium:** progression targets ("Mike's call"), feedback, stall and plateau detection, swap suggestions and diet recommendations.
+3. **Demos:** Hevy-style **looping figure animations** ("a bunch of skeletons doing the exercise… over and over"), not full-motion video.
+4. **Diet recommendations with Coach on:** suggested meals shown in the meal section, **never put in the diary for the user**. This revives the Blood Buddy suggestion idea.
+5. **Storage (confirmed):** Coach and Train data stay **on the device only**, with export. No sync for now and **no new Supabase table planned**. Whether to add sync later is decided from user feedback.
 
 ---
 
@@ -14,34 +21,73 @@
 
 | Question | Recommendation |
 |---|---|
-| Where it lives | Coach is an opt-in 4th destination in the floating pill, called **Train**: Today · Train · Trends · Mike. It only appears once Coach mode is switched on, so people who don't lift keep today's 3-item bar. While a session is running, a slim resume bar shows above the pill on every tab. |
+| Where it lives | **Train** is a permanent 4th destination in the floating pill for everyone: Today · Train · Trends · Mike. While a session runs, a slim resume bar shows above the pill on every tab. |
+| Free vs premium | **Free Train:** programs, logging, rest timer, demos, "last time" values, PRs, history, manual exercise replace. **Premium Coach:** Mike's call targets, session review and feedback, stall/plateau/regression detection, ranked swap picks, protein floor and nudges, meal suggestions. See §2a. |
 | Who coaches | **Mike.** Coach is Mike's voice, and the copy is rule-based and runs on the device. No AI model is involved, because Mike's cloud answers are switched off (`mikeAnswersEnabled() === false`) and workout data is health data. |
-| Programs | Six original templates. MVP ships three: **Foundation 2-day**, **Full body 3-day** and **Upper/lower 4-day**. |
-| Overload | **Double progression** by default: hold the load until every working set reaches the top of its rep range at 1–2 reps in reserve, then add the smallest real increment. Novice main lifts use linear progression. |
-| Plateau | **Stall:** 3 flat exposures, which triggers a 10% reset. **Plateau:** a stall after one reset, or 6 flat exposures, which triggers a swap suggestion. **Regression:** e1RM down 5% over 2 exposures, which triggers a recovery or nutrition check first. Coach checks nutrition before it blames the exercise. |
-| Nutrition tie-in | While Coach is on, a protein **floor of 1.6 g/kg/day** is applied inside `estimateNutritionTargets`, which stays the single path for macro targets. A protein nudge appears on training days. A "protein priority" flag from the appetite-support profile raises the default program to Foundation and keeps the nudge on. |
-| Exercise videos | **Buy files once and bundle them offline.** The pick is **MoveKit Gym Pack, $329 one-time, 474 exercises**, with Complete at $399 for 697. Prices were double-checked. Get written licence confirmation for in-app offline bundling before paying. Fallbacks are Exercise Animatic ($599 list, $300 sale) and Vital Animations ($49 / $149). Streaming APIs don't fit (see §8). |
-| Data | Stored on the device first (`mike:coach:v1`). Phase 2 syncs programs and settings as account documents, and sessions through a new `workout_sessions` table using the same insert-or-compare-and-set pattern as diary entries. That migration needs Fin's approval and must never be applied remotely before then. |
-| MVP | Train tab, three programs, about 100 exercises with demos, session logger, rest timer, "Mike's call" next-set targets, PRs, stall/plateau/swap feedback, session summary, on-device storage and export. |
+| Programs | Six original templates, all free. MVP ships three: **Foundation 2-day**, **Full body 3-day** and **Upper/lower 4-day**. |
+| Overload (premium) | **Double progression** by default: hold the load until every working set reaches the top of its rep range at 1–2 reps in reserve, then add the smallest real increment. Novice main lifts use linear progression. |
+| Plateau (premium) | **Stall:** 3 flat exposures, which triggers a 10% reset. **Plateau:** a stall after one reset, or 6 flat exposures, which triggers a swap suggestion. **Regression:** e1RM down 5% over 2 exposures, which triggers a recovery or nutrition check first. Coach checks nutrition before it blames the exercise. |
+| Nutrition (premium) | With Coach on, a protein **floor of 1.6 g/kg/day** is applied inside `estimateNutritionTargets`, which stays the single path for macro targets. A protein nudge appears on training days. **Meal suggestions** appear under each meal as "Suggested by Mike" rows, reusing the Blood Buddy shadow-food pattern. They are only ever added by the user's own tap through normal search (§6). |
+| Exercise demos | **Looping figure animations**, bought once and bundled offline. Pick: **MoveKit Gym Pack, $329 one-time, 474 exercises**; licence v1.3 explicitly allows offline playback in the app (re-verified). Loop the free sample in WKWebView before buying. Fallbacks: RepDB ($499, 2D) and Exercise Animatic ($300 sale / $599 list). See §8. |
+| Data (decided) | **On the device only** (`mike:coach:v1`), with export. No account sync for now and no new Supabase table planned; sync will be reconsidered later from user feedback (§9). |
+| MVP | Free Train (three programs, about 100 exercises with looping demos, logger, rest timer, PRs, history, on-device storage, export) plus premium Coach (Mike's call, review, stall/plateau/swap, protein floor, meal suggestions) behind one paywall touchpoint. |
 
 ---
 
-## 2. Where Coach lives in Mike's navigation
+## 2. Where Train lives in Mike's navigation (decided)
 
 **Today's bar** (`src/components/navItems.ts`) is a floating glass pill with three destinations, Today (`diary`), Trends (`nutrients`) and Mike (`recommendations`), plus a separate floating "+" for adding food. "You" opens from the avatar. Horizontal swipe moves between every tab (`usePageSwipe`).
 
-| Option | For | Against | Verdict |
-|---|---|---|---|
-| **A. 4th tab "Train", opt-in** | A workout is a dense, glanceable table used between sets, so it needs its own home. This matches Hevy and Fitbod, which both put the workout on its own tab. People who don't lift never see it. | Four items in the pill means the glass layout and the swipe order must be redesigned. | **Recommended** |
-| B. Inside the Mike tab (Chat / Coach switch) | "Coach is Mike" is literal, and the bar stays the same. | The Mike tab is a chat thread. Logging sets inside a chat is slow, the two modes fight for the keyboard, and a second level of navigation is hidden. | No |
-| C. A Today card that opens a full-screen session | Smallest change. | Program, history and library have no home, and Today is already full (Fin moved Weight and Sleep off it on 2026-12-12). | Only as the Today integration (§6.3) |
-
-**Details of the recommendation**
+**Decision (Fin, 2026-12-15):** **Train** is a permanent 4th destination, always in the bar for everyone. There is no opt-in and no switch to hide it. (Options B, Coach inside the Mike tab, and C, a Today card only, were rejected in r1 and stay rejected.)
 
 - **Order:** Today · Train · Trends · Mike. Train is a daily action like Today, while Trends and Mike are reflective. Swipe order follows the bar.
-- **Switching on:** from More > Coach, from a one-line "Want Mike to coach your lifting?" row on Trends, or from onboarding later (phase 2). Switching off hides the tab and keeps the data.
+- **Four-item pill:** the glass layout is redesigned for four items plus the separate "+". The Figma pass must check label fit at the largest Dynamic Type size (icons with short labels: Today, Train, Trends, Mike) and the 44 pt targets.
+- **Swipe:** `usePageSwipe` gains Train between Today and Trends. The logger's horizontal set gestures must not fight page swipe (risk 7): page swipe is disabled while a set row is being edited.
+- **First open:** Train opens on the program picker (§10, screen 1) with a "Just log a workout" option, so nobody has to answer a questionnaire before logging.
 - **During a session:** the "+" still logs food. A resume bar (exercise name, set count, rest countdown) sits above the pill on other tabs, as Hevy does. Tapping it returns to the logger.
-- **Mike tab:** Coach's latest note can appear as a Mike message (phase 2, Fin to decide), so Coach and chat stay one voice.
+- **Mike tab:** Coach's latest note can appear as a Mike message (phase 2, still open), so Coach and chat stay one voice.
+
+---
+
+## 2a. Free Train and premium Coach (decided)
+
+**Decision (Fin, 2026-12-15):** workout tracking and the preloaded workouts and programs are free for everyone. Coach, the part that thinks for you, is premium.
+
+| Capability | Free (everyone, guests included) | Premium Coach |
+|---|---|---|
+| Train tab, program picker, all preloaded programs (§3) | Yes | Yes |
+| Just log a workout, without a program | Yes | Yes |
+| Session logger: typed sets, warm-up / working / drop, notes, undo | Yes | Yes |
+| Rest timer, resume bar, background notification | Yes | Yes |
+| Exercise library with looping demos and cues | Yes | Yes |
+| "Last time" values per set (what you did, as typed) | Yes | Yes |
+| PRs (detected and shown), history, simple exercise progress chart | Yes | Yes |
+| Manual exercise replace from the library | Yes | Yes |
+| On-device storage and export | Yes | Yes |
+| **Mike's call:** next-session load and rep targets (§5.2) | Locked | Yes |
+| **Session review** and feedback lines (§5.7) | Locked | Yes |
+| **Stall, plateau and regression detection**, with reset advice (§5.4) | Locked | Yes |
+| **Nutrition-first check** before blaming the exercise (§5.5) | Locked | Yes |
+| **Ranked swap picks** with reasons (§5.6) | Locked (manual replace stays free) | Yes |
+| **Protein floor** and training-day protein nudge (§6.1) | No | Yes |
+| **Meal suggestions** in the meal section (§6.5) | No | Yes |
+
+**Pain stays free.** "This hurt" always offers the swap sheet and "check in with a professional" to everyone. A safety prompt is never put behind the paywall.
+
+**What free users see in place of Coach** (no nagging, at most one quiet upsell per surface):
+- **Logger:** the "last time" column shows the previous values as typed. Where premium shows the target line ("Mike's call: 62.5 kg × 8"), free shows one muted row, "Mike's call is part of Coach", with a small lock icon. It is tappable and shown on the first exercise of a session only, not on every card.
+- **Session summary:** PRs and totals show in full. Mike's review is replaced by one card: "Want Mike to plan your next session? Coach sets your targets and spots plateaus." It has one button, "See Coach".
+- **Exercise progress:** the chart and PR list are free. The state label ("Progressing" / "Stalled" / "Plateau") is replaced by "Coach tracks plateaus for you".
+- **Swap sheet:** free shows the library filtered by the same pattern and equipment. The top three ranked picks with reasons are a single locked row.
+- **Today and meal sections:** nothing extra for free users. No locked protein line and no locked meal suggestions, so Today stays calm.
+- **Before the hard paywall** (`paywallDateGate.ts`, at the end of the founding offer): everything is free, matching how `premiumGate.ts` treats Ask Mike and food scan today.
+
+**Paywall touchpoint (spec only, no code yet):**
+- **Feature id:** add `"coach"` to `PremiumFeature` in `src/lib/premiumGate.ts`, with placement `coach` in `PREMIUM_PLACEMENTS`. Coach is all-or-nothing, so it has **no free daily allowance**: `FREE_DAILY_LIMITS.coach = 0`. The gate result is the existing `FeatureGateResult`.
+- **Where it fires:** only from a tap on one of the locked rows or cards above, never on opening Train, starting or finishing a session, or opening a demo.
+- **Web:** no paywall surface. Message: "Coach is part of Premium in the iOS app."
+- **Superwall attributes:** the placement name only. **Never** send training data, weights, exercise names, protein targets or the protein-priority flag (privacy rule, §9).
+- **Copy on the paywall:** "Mike plans every session, spots plateaus and suggests meals for training days." No results promise, no body-shape claims.
 
 ---
 
@@ -95,6 +141,8 @@ Program data will be a bundled static file (`src/data/coachPrograms.ts`, phase 1
 ---
 
 ## 5. Progressive overload, PRs and plateaus
+
+**Free vs premium:** PR detection (§5.3) and "last time" values are free. Mike's call (§5.2), stall/plateau/regression (§5.4), the nutrition-first check (§5.5), ranked swaps (§5.6) and the review copy (§5.7) are premium Coach. The pain → swap path is free for everyone (§2a).
 
 All of this runs on the device as pure functions over the person's own log. The contracts are in `src/lib/coach/rules.ts`, and the numbers are product defaults.
 
@@ -155,8 +203,10 @@ Lines are short, use sentence case and the person's own numbers, and push heavie
 
 ## 6. Nutrition and appetite-support (GLP-1) mode
 
+Everything in this section except §6.3's training-day row and §6.4 is part of premium Coach (§2a).
+
 ### 6.1 Protein
-- While Coach is on, a **protein floor of 1.6 g per kg of body weight per day** applies, using the profile weight. It is applied **inside `estimateNutritionTargets`** as a floor on protein grams. Fin's 2026-12-12 rule keeps `macroSplit` and that function as the single source of macro grams, so Coach must not add a second target path. The basis is the protein meta-analysis of Morton et al., *Br J Sports Med* 2018;52:376–384 (a gains plateau around 1.6 g/kg/day). App copy never cites a health outcome, only "Muscle is built from protein."
+- **Premium.** While Coach is on (Premium plus the Coach switch), a **protein floor of 1.6 g per kg of body weight per day** applies, using the profile weight. It is applied **inside `estimateNutritionTargets`** as a floor on protein grams. Fin's 2026-12-12 rule keeps `macroSplit` and that function as the single source of macro grams, so Coach must not add a second target path. The basis is the protein meta-analysis of Morton et al., *Br J Sports Med* 2018;52:376–384 (a gains plateau around 1.6 g/kg/day). App copy never cites a health outcome, only "Muscle is built from protein."
 - **Training days** (a session planned or logged): a protein line on Today ("Training day · 130 g protein target") and a summary nudge when the day's protein is behind.
 - Protein uses Fin's protein colour **#5DBB3F** (carbs #4C7DF0, fat #F0604D). **Design conflict:** `PRODUCT.md` still lists older macro tokens (#4169D8 / #B8780E / #CF5F5F). The Figma pass should use Fin's colours, and the tokens file should be updated when the UI is built.
 
@@ -166,10 +216,42 @@ Lines are short, use sentence case and the person's own numbers, and push heavie
 - **Never:** dosing, drug or brand names, side-effect talk, medical claims, or the word "deficient". Nothing about this flag goes to analytics, Superwall, the account or any AI service.
 
 ### 6.3 Today integration
-One compact line under the summary on training days ("Upper A today · 5 exercises · 55 min"), which opens Train. Nothing else moves on Today.
+One compact line under the summary on training days ("Upper A today · 5 exercises · 55 min"), which opens Train, for everyone. Premium Coach adds the protein target to that line and the meal suggestion rows inside the meal cards (§6.5). Nothing else moves on Today.
 
 ### 6.4 Apple Health
 Mike already reads a workout **summary** (`appleHealth.ts`, 14 days). Phase 2 can **write** each finished session as an `HKWorkout` (traditional strength training), with permission, through the native plugin. Workout write is a new permission, so the consent copy changes.
+
+### 6.5 Meal suggestions with Coach on (premium, decided in principle)
+
+**Decision (Fin, 2026-12-15):** with Coach on, Mike makes diet recommendations as suggested meals in the meal section. They are never added to the diary for the user. This revives the Blood Buddy shadow-food idea (design log 2026-12-05; `docs/BLOOD_BUDDY_SYNC.md`).
+
+**Coach on** means Premium plus the Coach switch in Train settings (on by default once someone has Premium). Free users and guests never see these rows.
+
+**Where they show**
+- On Today, inside each meal card, after the logged entries, as **shadow rows** using the same component as Blood Buddy (`ShadowFoodRows` in `src/components/ShadowFoods.tsx`): dashed outline, the food name at 50% ink, a "×" to dismiss and a "+" to add. No grams, no kcal, no portion (the owner rule of 2026-12-05 for shadow foods applies here too).
+- The second line names the source and the reason: "Suggested by Mike · protein for training day" or "Suggested by Mike · fits your remaining carbs". Blood Buddy rows keep their own "Blood Buddy · instead of <food>" line and Tide colour. Mike's rows use the protein green #5DBB3F for the "+" ring, so the two sources are easy to tell apart.
+- **"+"** opens the normal Add food flow for that meal with search prefilled by the food name. The user picks the portion on the usual portion screen. Once a matching entry is logged in that meal, the row disappears. **"×"** dismisses it for the day, with no confirmation (undo toast).
+- **Limits:** at most **1 suggestion per meal and 3 per day**. When Blood Buddy also suggests something for a meal, Blood Buddy's row comes first and Mike's row is dropped if it names the same food.
+- **Window:** today only. No suggestions for past days, and none for future days in MVP.
+
+**How they are generated** (on the device, deterministic, no AI model, no network)
+- A pure function, `suggestCoachMeals(input)` in `src/lib/coach/` (contract stub only in this scaffold: `SuggestCoachMeals` in `rules.ts`).
+- **Inputs:** today's targets from `estimateNutritionTargets` (with the Coach protein floor), today's diary totals (`computeTotals`), the meals already logged, training-day status (a session planned for today or already logged today), the diet pattern and exclusions (`matchesPreferences` / `effectiveExclusionTags`), the person's recent foods, and today's dismissals.
+- **Candidates** come from the bundled food catalogue through the existing meal-role helpers (`foodsForRole`, `inferMealSlot` in `src/data/mealRoles.ts`) and the scoring idea already in `computeRecommendations` (`src/lib/recommendations.ts`): which food best covers what is left of today's targets without going over energy. Foods the person has logged in the last 14 days score higher, so suggestions feel familiar.
+- **Training day:** the meal after the session (or the next unlogged meal) prefers protein-dense foods, and carbohydrate-rich foods are allowed when carbs remain. **Rest day:** a suggestion appears only when protein is behind the day's pace by at least 20 g. Otherwise nothing shows.
+- **Protein priority** (the neutral flag from the appetite-support profile, §6.2): prefers smaller, protein-dense foods. The copy never says why.
+- **Guards:** no suggestion until at least one food is logged that day (the meal planner's "an empty diary produces no opportunities" rule); none when less than about 150 kcal of the energy target remains; never a food that fails an exclusion the catalogue can verify (unverifiable candidates are suppressed, as in `mealPlan.ts`); a dismissed food is not suggested again for 7 days.
+- **Storage:** suggestions are computed when Today renders and are not stored. Only dismissals are stored, on the device in `CoachStore.dismissedSuggestions`.
+- **Feature flag:** a separate flag, `coachMealSuggestionsEnabled()`, independent of `MEAL_IDEAS_ENABLED` (which stays off and governs the older meal-idea screen).
+
+**Limits (no medical advice)**
+- Food names only. No portions, grams, calories or "eat X g" instructions on the row.
+- Reasons are about targets and training only ("protein for training day", "fits your remaining carbs"). Never a health outcome, a disease, a blood value, a supplement, a medication or a deficiency. The words "deficient", "deficiency", "low in", "lacking" and "need" never appear (the planner's "no deficiency framing and no shortfall ranking" rule).
+- Never suggests eating below the energy target, skipping a meal, fasting or cutting a food group.
+- Nothing is logged automatically, ever.
+- Analytics: `coach_meal_suggestion_added` / `_dismissed` event names only, with no food name, macro or reason. Nothing goes to Superwall or any AI service.
+
+**Why the protein floor stays in premium Coach:** the floor (§6.1) exists to support training, and Coach is the training feature. Putting it behind Coach means free users' targets never change without warning, and one premium switch explains the change ("Coach raised your protein target for training"). The meal suggestions also rely on it: they aim at the floor on training days, so the floor and the suggestions must turn on and off together. If Premium lapses, the floor stops and targets go back to the usual calculation, with a one-time note on Today.
 
 ---
 
@@ -181,69 +263,77 @@ Mike already reads a workout **summary** (`appleHealth.ts`, 14 days). Phase 2 ca
 
 ---
 
-## 8. How-to videos: filming, licensing or animation
+## 8. Exercise demos: looping figure animations (style decided)
 
-The full sourced comparison is in [`exercise-media-research.md`](exercise-media-research.md). It was written by a helper on 2026-12-15, and every price there carries its URL. MoveKit's prices and terms were re-read independently the same day.
+**Decision (Fin, 2026-12-15):** demos are Hevy-style **looping figure animations**, "a bunch of skeletons doing the exercise… over and over": one simple, consistent figure repeating the rep on a plain background. No full-motion filmed video. Filming and filmed-person libraries (MuscleWiki, Fitness Visuals) are dropped from consideration.
 
-| Route | Cost as published | Offline in a paid app? | Notes |
-|---|---|---|---|
-| **MoveKit Gym Pack** (3D, one consistent faceless figure, MP4 + poster + JSON) | **$329** one-time, 474 exercises; Complete **$399** for 697; $4.99 per clip — movekit.com/pricing (re-verified) | The helper read explicit self-host and serve permission. The independent re-read found "use in mobile and web applications" and "commercial products that generate revenue" but **no explicit offline or bundling sentence** → **get written confirmation before buying** | 12 months of new releases included; bans resale, competing libraries and AI training |
-| Exercise Animatic (3D, up to 4K) | Ultimate Bundle **$599** list / **$300** sale as shown on 2026-12-15 | Paid and subscription iOS apps explicitly allowed; transcoding allowed (re-verified). Bundling not stated explicitly → confirm | 2,600+ clips; manual fulfilment; heavy files |
-| Vital Animations (1080p MP4) | Gym **$49** (400, male) / Gym Pro **$149** (800+, male + female) / Complete **$299** | EULA reportedly allows "Store the Assets offline inside your application" (not re-verified) | Cheapest. Check quality with the free pack |
-| RepDB Standard (2D illustrated) | **$499** (+$99 female add-on) | Explicitly allowed per the helper (not re-verified) | Different art style |
-| ExerciseDB.io dataset (GIFs) | **$199** / **$599** | Bundling allowed per its FAQ | GIF only; 1,394 exercises |
-| MuscleWiki API (filmed, front + side, male + female) | $10 → $199.99/month | **No**: media is streaming only, with mandatory attribution and branding | Best filmed coverage, wrong licence for offline use |
-| WorkoutX / YMove / AscendAPI V2 (hosted) | $19–$349/month | No, or Scale-tier cache only; rights end when the subscription ends | Monthly dependency |
-| **Film our own** | One published UK exercise-library package: **£2,500 + VAT** for up to 100 clips (half day), **£3,250 + VAT** for up to 300 (full day). A trainer or demonstrator buyout rate is **not published**. | Ours | Brand-specific; later investment |
-| Commission 3D | Freelancer listings **$20–$150 per clip**; studio custom work "from $7,000"; no standard price published | If contracted | Only for gaps or a proprietary character |
+The full sourced comparison (10 vendors, read 2026-12-15, every claim with its URL) is in [`exercise-media-research.md`](exercise-media-research.md), section "r2 · Looping figure animations". MoveKit's licence, prices and style were re-read independently the same day.
 
-**Recommendation:** buy MoveKit Gym ($329) once the licence is confirmed in writing for bundled offline playback in a paid iOS app. Bundle only the clips Mike uses, transcoded to phone size (roughly 720p H.264, 3–5 s loops). If MoveKit can't confirm, Vital Animations Gym Pro ($149) is the low-cost fallback after a quality check, and Exercise Animatic is the wide-catalogue fallback. Filming Mike's own demos becomes a later brand investment, if one is wanted.
+**Ranking for the looping-figure style, bundled offline in a paid iOS app**
 
-**Bundle size:** about 100 clips at around 0.5–1 MB each adds roughly 50–100 MB to the app (estimate; measure on the real files). Phase 2 option: ship about 30 and download the rest on first use into the app's container. That is still offline after the download, and still within the licence if it permits app storage.
+| # | Vendor | Look | Price as published | Offline bundling in a paid app | Watch-outs |
+|---|---|---|---|---|---|
+| **1** | **MoveKit** | One faceless grey anatomical figure, no clothing, the same model in all 697 clips, off-white background; loopable MP4 with neutral start and end | **Gym Pack $329** one-time (474 exercises incl. barbell, cable, machine); Starter $199 (175, bodyweight and dumbbell only); Home $269 (384); Complete $399 (697); $4.99 per clip. 12 months of new releases included | **Explicit.** Licence v1.3 (effective 14 Dec 2026) §3: delivering files "to end users' browsers and devices for playback or display within those products, also offline". Unlimited own projects; no attribution clause (re-verified). | No seamless-loop guarantee ("test the repeat in your own player"); pixel size not published ("HD"); users must not be able to download or extract the raw files; no competing clip library, no AI training |
+| 2 | RepDB Standard | Consistent **2D illustrated** character, working muscles highlighted, transparent looping WebP (plus MP4 and GIF on white) | **$499** one-time, 728 exercises (571 animated, 157 static holds); female character price not published | **Explicit:** "Bundle images directly into your app builds"; paid products and subscriptions allowed; attribution appreciated, not required | 2D, not a 3D figure; WebP masters are large (use its 512 px MP4s) |
+| 3 | Exercise Animatic | Detailed 3D anatomical male and female figures with muscle highlights; 5–30 s loops | Ultimate Bundle **$599** list / **$300 sale** shown 2026-12-15 (promotional); singles listed at $1.00 | Paid and subscription iOS apps expressly allowed; transcoding allowed; **no explicit offline-bundling sentence** | 30-day Dropbox download window; 4K/60 fps files need transcoding |
+| – | GymVisual | Grey anatomy figure, muscles highlighted; the closest archetype and the deepest catalogue | Videos $10 each ($6 each from 5); GIFs $3.60 ($0.90 each from 10); no bundle price published | One-person, non-transferable licence; app-bundling sentence **not verifiable** (site blocked automated reading) | Read the live licence by hand before considering |
+| – | Vital Animations | Distinctive clothed 3D-style character | Its own pages disagree: $49 / $99 / $149 for 200 male exercises vs $49 / $149 / $299 for 400 / 800+ / 1,500+ | Most explicit EULA sentence: "Store the Assets offline inside your application or system" | Counts and prices **not reliably published**; not the skeleton look |
+| – | VFE (Lottie) | 2D vector clothed characters, recolourable | $1.60 per animation; $699 single variation; $1,299 full library | "You may bundle files with an app"; attribution optional | Tiny files, but flat vector, not the Hevy look |
+| – | GIF catalogues (ExerciseDB.io, AscendAPI shop, FitExerciseDB) | Figure GIFs | $199–$600 | Varies: ExerciseDB.io allows bundling but only with its data; FitExerciseDB is one app per purchase; AscendAPI publishes no licence text | GIF quality and pacing are weaker for a paid app |
+
+**Recommendation:** **MoveKit Gym Pack, $329 one-time.** It is the only vendor whose figure is the requested style as described on its own site, and its licence now explicitly allows offline playback inside the app. Before paying:
+1. Download the free 2-clip sample (no signup) and test the repeat in WKWebView (`playsinline`, muted, `loop`), because MoveKit makes no seamless-loop claim. The sample clips run 7.5 s and 9.4 s, so check whether a whole clip loops cleanly or needs trimming to one rep. Whether trimming counts as an allowed modification was **not checked** in the licence. Ask before trimming.
+2. Save a PDF of licence v1.3 with the receipt, because the terms changed recently (the r1 read did not find the offline sentence that v1.3 now contains).
+3. Bundle only the clips Mike uses (about 100), transcoded to phone size (roughly 720p H.264), and never expose raw file URLs or a download option (§3 condition).
+
+**Fallbacks:** RepDB Standard ($499) if a 2D illustrated look is acceptable, which gives the cleanest bundling terms and transparent backgrounds. Exercise Animatic ($300 sale / $599 list) for a 3D anatomical look, after written confirmation that offline bundling is allowed.
+
+**Bundle size:** about 100 clips at around 0.5–1 MB each adds roughly 50–100 MB to the app (estimate; measure on the real files). Phase 2 option: ship about 30 and download the rest on first use into the app's container, which stays offline afterwards and is covered by MoveKit §3.
 
 ---
 
-## 9. Data model and on-device / sync plan
+## 9. Data model and on-device storage (decided)
 
-**Types:** `src/lib/coach/types.ts`: `Exercise`, `ExerciseMedia`, `Program`, `ProgramDay`, `ExerciseSlot`, `Enrollment`, `WorkoutSession`, `SessionExercise`, `LoggedSet`, `TypedLoad`, `PersonalRecord`, `Exposure`, `NextTarget`, `CoachFeedback`, `SwapCandidate`, `CoachSettings`, `CoachNutritionInput` and `CoachStore`.
+**Decision (Fin, 2026-12-15):** Coach and Train data stay **on the device only**. There is no account sync for now, and **no new Supabase table is planned**. Whether to add sync later will be decided from user feedback. Export stays.
+
+**Types:** `src/lib/coach/types.ts`: `Exercise`, `ExerciseMedia`, `Program`, `ProgramDay`, `ExerciseSlot`, `Enrollment`, `WorkoutSession`, `SessionExercise`, `LoggedSet`, `TypedLoad`, `PersonalRecord`, `Exposure`, `NextTarget`, `CoachFeedback`, `SwapCandidate`, `CoachSettings`, `CoachMealSuggestion`, `CoachNutritionInput` and `CoachStore`.
 
 **How it fits Mike's architecture**
-- **Phase 1 (on the device):** one `localStorage` envelope, `mike:coach:v1` (`CoachStore`). Guests get Coach too, with no account wall, matching Mike's guest-first rule. At about 2 KB per session, a year of 4 sessions a week is about 400 KB, well inside WKWebView's localStorage. If history grows past about 2 MB, move sessions to IndexedDB behind the same store API.
+- **Store:** one `localStorage` envelope, `mike:coach:v1` (`CoachStore`). Guests get Train too, with no account wall, matching Mike's guest-first rule. At about 2 KB per session, a year of 4 sessions a week is about 400 KB, well inside WKWebView's localStorage. If history grows past about 2 MB, move sessions to IndexedDB behind the same store API.
+- **Sync-ready shape, no sync:** sessions keep `updatedAt`, `editVersion` and `deletedAt` so a later sync can be added without migrating the store, but nothing reads or sends them now. No `account_documents` kinds and no tables are added.
 - **Units:** `TypedLoad { amount, unit }` is stored as typed and never converted for display (the diary's rule from 2026-12-14). kg is derived for maths only.
 - **Rest timer:** stored as an `endAt` timestamp, not a running JS interval (WKWebView pauses timers in the background), plus a local notification through the existing `nativeNotifications`, subject to the person's notification permission.
 - **Unfinished session recovery:** reuse the diary's durable draft pattern, so a session survives app kill or relaunch, with a resume bar.
-- **Export:** `dataExport.ts` gains sessions as CSV/JSON (phase 1). Delete-account erases them.
-- **Phase 2 (account sync, Fin's approval needed):**
-  - **Settings and enrollment** become new `account_documents` kinds (`coach_settings` object, `coach_programs` list) using the existing three-way item merge and provenance rules (`src/lib/sync/documents.ts`). No new table is needed.
-  - **Sessions** go in a new table, `workout_sessions` (`owner_id`, `client_session_id` unique, `local_date`, `body jsonb`, `updated_at`, `edit_version`, `deleted_at`), with owner-only RLS. Pushes use insert-if-absent plus a compare-and-set PATCH on `edit_version`, exactly like `diary_entries` (sync `types.ts` facts 1–2). Soft delete only.
-  - The migration file is written and held, **never applied remotely** without Fin. Per the standing rule, Grokius is told before it runs.
+- **Export (MVP):** `dataExport.ts` gains sessions, PRs and enrolment as CSV and JSON. "Erase data" and delete-account clear `mike:coach:v1`.
+- **Losing the phone:** with no sync, a lost phone or a reinstall loses workout history unless the device backup restores it. Whether WKWebView localStorage is included in the iOS device backup must be tested on a device before any copy mentions it. Train settings show a quiet "Export your workouts" row, and the copy never promises cloud safety.
 - **Privacy:** workout data never goes to PostHog (only screen-view and event names with no values, for example `coach_session_finished` with no weights, reps or exercise names), and never to Superwall attributes or any AI service. Add Coach's outbound-check files to a scan like `glp1-privacy.test.tsx` when the build starts.
 
 ---
 
 ## 10. Screen list for the Figma pass
 
-Design rules: sentence case (no all-caps labels), few pills, typed amounts instead of +/- steppers, no delete or discard confirmations (undo instead), macro colours protein #5DBB3F / carbs #4C7DF0 / fat #F0604D, fonts from Open Foundry (https://open-foundry.com), light and dark, Dynamic Type up to AX XL, 44 pt targets.
+Design rules: sentence case (no all-caps labels), few pills, typed amounts instead of +/- steppers, no delete or discard confirmations (undo instead), macro colours protein #5DBB3F / carbs #4C7DF0 / fat #F0604D, fonts from Open Foundry (https://open-foundry.com), light and dark, Dynamic Type up to AX XL, 44 pt targets. Each premium screen needs a free variant (§2a).
 
-1. **Coach opt-in:** "Want Mike to coach your lifting?" Goal (strength / muscle / just start), experience, days per week, session length, equipment.
-2. **Program picker:** Mike's pick on top with a one-line reason, then the others.
+1. **Tab bar with four items:** Today · Train · Trends · Mike plus the "+", light and dark, largest Dynamic Type. (The r1 Coach opt-in screen is removed: Train is always there.)
+2. **Train first open / program picker:** short setup (goal: strength / muscle / just start; days per week; session length; equipment), Mike's pick on top with a one-line reason, the others, and "Just log a workout".
 3. **Program detail:** week view, days, exercises, "Start this program".
-4. **Train home:** today's session card, Mike's latest note, this week's sessions, recent PRs, "Browse exercises".
-5. **Session preview:** exercises with Mike's call per exercise, Start.
-6. **Active logger** (key screen): exercise cards, set table (set · last time · weight · reps · ✓), target line, add set, notes, Finish. Also the keyboard-up state.
+4. **Train home:** today's session card, this week's sessions, recent PRs, "Browse exercises". Premium adds Mike's latest note; free shows nothing in that slot.
+5. **Session preview:** exercises, Start. Premium shows Mike's call per exercise.
+6. **Active logger** (key screen): exercise cards, set table (set · last time · weight · reps · ✓), add set, notes, Finish, and the keyboard-up state. **Premium:** the target line. **Free:** one muted locked row, "Mike's call is part of Coach", on the first exercise only.
 7. **Rest bar:** inline countdown, −15 / +15 / Skip; the background notification.
 8. **Resume bar** over other tabs.
-9. **How-to sheet:** looping demo, cues, muscles, "Swap exercise".
-10. **Swap sheet:** Coach's 3 picks with reasons, then the library filtered by equipment.
-11. **Set actions:** warm-up / working / drop, "This hurt" → swap, delete with undo.
-12. **Session summary:** PRs, Mike's review ("next time" calls), protein nudge, Done (share is secondary).
-13. **Exercise progress:** e1RM trend chart, PR list, state label ("Progressing" / "Stalled" / "Plateau"), history.
-14. **Plateau card / swap recommendation:** why, what to try, for how long, keep or come back.
+9. **How-to sheet:** looping figure demo, cues, muscles, "Swap exercise".
+10. **Swap sheet:** premium shows Coach's 3 picks with reasons, then the library filtered by equipment. Free shows the filtered library and one locked row.
+11. **Set actions:** warm-up / working / drop, "This hurt" → swap (free for everyone), delete with undo.
+12. **Session summary:** PRs and totals for everyone. Premium: Mike's review ("next time" calls) and the protein nudge. Free: one "See Coach" card.
+13. **Exercise progress:** e1RM trend chart, PR list and history for everyone. Premium adds the state label ("Progressing" / "Stalled" / "Plateau").
+14. **Plateau card / swap recommendation** (premium): why, what to try, for how long, keep or come back.
 15. **Exercise library:** search, filters (muscle, equipment).
-16. **Today line:** training-day row and protein target.
-17. **Coach settings:** on/off, unit, increments (plates, dumbbell steps, machine steps), equipment, excluded exercises, rest sound.
-18. **Empty and edge states:** no program, first session, offline media missing, no diary data for the nutrition check.
-19. **Paywall touchpoint** (only if Fin gates Coach).
+16. **Today line:** training-day row (everyone) and the protein target (premium).
+17. **Meal suggestion rows** (new, premium): a "Suggested by Mike" shadow row inside a meal card, beside a Blood Buddy row; the prefilled search after "+"; the dismissed state with undo toast. Light and dark.
+18. **Train settings:** unit, increments (plates, dumbbell steps, machine steps), equipment, excluded exercises, rest sound, "Export your workouts". Premium adds the Coach switch (covers targets, review, protein floor and meal suggestions).
+19. **Coach paywall touchpoint:** what a tap on a locked row opens (the `coach` placement), and the web message.
+20. **Empty and edge states:** no program, first session, offline media missing, no diary data for the nutrition check, no meal suggestion today.
 
 ---
 
@@ -252,41 +342,47 @@ Design rules: sentence case (no all-caps labels), few pills, typed amounts inste
 | Phase | Scope | Exit check |
 |---|---|---|
 | **0 · Scaffold** (this) | Spec, types, rules, copy, guard test | Fin reviews the spec; Figma PNGs approved |
-| **1 · MVP** | Opt-in Train tab + resume bar; programs 1–3; about 100-exercise catalogue with licensed bundled demos; logger with typed sets, warm-up/working types, undo; rest bar + notification; Mike's call (double/linear); PRs; stall → reset; plateau → swap; pain → swap; nutrition-first check; summary; exercise progress (simple); protein floor inside `estimateNutritionTargets`; Today line; on-device store, draft recovery, export; privacy scan test | Unit tests for every rule in §5 (fixtures for stall, plateau, regression, gaps, deloads, unit rounding); Release-simulator pass with the keyboard up; axe clean light and dark; no analytics values |
-| **2 · Depth** | Programs 4–6; custom routine editor; supersets; account sync (documents + `workout_sessions`, after migration approval); Apple Health workout write; Coach notes in the Mike chat thread; about 200 exercises; on-demand media download | Two-device sync tests; RLS tests |
-| **3 · Polish** | Live Activity / Dynamic Island rest timer; Watch logging; richer charts; filmed hero demos if wanted; AI coaching answers only if Mike's answers are switched on, with consent and with the privacy updates `mikeFeatures.ts` lists | Fin's call |
+| **1 · MVP** | **Free Train:** permanent 4th tab + resume bar; programs 1–3 and "just log"; about 100-exercise catalogue with licensed bundled looping demos; logger with typed sets, warm-up/working types, undo; rest bar + notification; "last time" values; PRs; history; simple exercise progress; pain → swap; on-device store, draft recovery, export. **Premium Coach:** `coach` premium feature + placement; Mike's call (double/linear); session review; stall → reset; plateau → swap; ranked swaps; nutrition-first check; protein floor inside `estimateNutritionTargets`; Today protein line; meal suggestion rows (§6.5). **Both:** privacy scan test | Unit tests for every rule in §5 and §6.5 (fixtures for stall, plateau, regression, gaps, deloads, unit rounding, suggestion caps, exclusions, empty diary); gate tests for free vs premium (every premium surface hidden or locked for free, pain → swap always free); Release-simulator pass with the keyboard up; axe clean light and dark; no analytics values |
+| **2 · Depth** | Programs 4–6; custom routine editor; supersets; Apple Health workout write; Coach notes in the Mike chat thread; about 200 exercises; on-demand media download; meal suggestions for tomorrow | Fin's review |
+| **3 · Polish** | Live Activity / Dynamic Island rest timer; Watch logging; richer charts; AI coaching answers only if Mike's answers are switched on, with consent and with the privacy updates `mikeFeatures.ts` lists | Fin's call |
+| **Later, only if user feedback asks for it** | Account sync of Train data. That would need a new design and Fin's approval of any Supabase change; none is planned (§9) | Fin's call |
 
-**MVP cut rationale:** progression, PRs and plateau/swap are cheap pure logic and are the reason Coach exists, so they ship in MVP even though plateau feedback only appears after weeks of data. Sync, the editor and integrations are what make workout apps large, so they wait.
+**MVP cut rationale:** progression, PRs and plateau/swap are cheap pure logic and are the reason Coach exists, so they ship in MVP even though plateau feedback only appears after weeks of data. Meal suggestions reuse the existing shadow-food rows and the catalogue scoring, so they are cheap too. The editor and integrations are what make workout apps large, so they wait. Sync is out of scope.
 
 ---
 
 ## 12. Risks
 
-1. **Scope creep.** Coach could turn Mike into a gym app. Mitigation: opt-in tab, three programs, no social feed, no leaderboard.
-2. **Media licence ambiguity.** MoveKit's offline wording was not confirmed in an independent read, so get written confirmation before purchase. Hosted APIs would break offline use and stop working if the subscription lapses.
-3. **Safety and liability.** Load advice can be read as instruction. Mitigation: conservative calibration sessions, pain → swap + "check in with a professional", no "push through", no injury promises, and a one-time "Lift within your limits" note at opt-in. Have Fin and legal review the copy.
-4. **App Store 1.4.1 / health claims.** No medical claims and no medication references in Coach; the appetite-support empty-state copy needs review.
+1. **Scope creep.** Train could turn Mike into a gym app. Mitigation: three programs, no social feed, no leaderboard, no custom editor in MVP.
+2. **Media licence drift.** MoveKit's licence changed on 14 Dec 2026 (v1.3). Keep the PDF of the version bought. Hosted APIs would break offline use and stop working if a subscription lapses.
+3. **Safety and liability.** Load advice can be read as instruction. Mitigation: conservative calibration sessions, pain → swap + "check in with a professional" for everyone, no "push through", no injury promises, and a one-time "Lift within your limits" note on Train's first open. Have Fin and legal review the copy.
+4. **App Store 1.4.1 / health claims.** No medical claims and no medication references in Coach or meal suggestions; the appetite-support empty-state copy needs review.
 5. **Health-data privacy.** Workout logs plus diet data are sensitive. Keep them out of analytics, Superwall and AI services, and extend the static privacy scan to Coach.
-6. **Nutrition target drift.** A second protein path would break Today's bars. Mitigation: floor applied inside `estimateNutritionTargets` only, with a test.
-7. **Tab bar and gestures.** A 4th pill item changes the glass layout and the all-tab swipe. The logger's horizontal set swipes must not fight page swipe.
-8. **WKWebView limits.** Background timers pause, the keyboard covers inputs (2026-12-11 feedback), and video autoplay or looping needs `playsinline` muted loops. Test on a device.
+6. **Nutrition target drift.** A second protein path would break Today's bars. Mitigation: floor applied inside `estimateNutritionTargets` only, with a test. Premium lapse must restore the usual targets cleanly.
+7. **Tab bar and gestures.** A 4th pill item changes the glass layout and the all-tab swipe for every user, lifters or not. The logger's horizontal set gestures must not fight page swipe.
+8. **WKWebView limits.** Background timers pause, the keyboard covers inputs (2026-12-11 feedback), and looping video needs `playsinline` muted loops. Test on a device.
 9. **Bundle size.** 50–100 MB of clips; measure, and consider on-demand download.
-10. **Paywall timing.** The hard paywall starts at the end of the founding offer (`paywallDateGate.ts`). Whether Coach is gated is Fin's call before the build.
+10. **Free vs premium feel.** Locked rows can read as nagging. Mitigation: one locked row per surface, none on Today, never on safety prompts.
 11. **Bad data.** Typos (800 kg) would poison PRs. Validate against plausible ranges per load kind, using the same idea as `nutritionPlausibility.ts`.
-12. **Naming.** "Hevy Coach" exists (a trainer tool). "Coach" is generic, but avoid "Hevy-like" in marketing.
-13. **Competitor research gap.** Strong was not verifiable on Inspicado and Mobbin needs a paid plan, and the Fitbod capture is from 2022. Re-check before final design if Fin wants Strong specifically.
+12. **Lost history.** With on-device storage only, a lost phone or reinstall can lose workouts. Mitigation: export, a quiet export row in settings, and a device test of backup behaviour before any copy mentions it.
+13. **Suggestion quality.** A poor or repeated meal suggestion feels spammy. Mitigation: caps (1 per meal, 3 per day), dismissals remembered for 7 days, preference and exclusion checks, nothing on an empty diary.
+14. **Naming.** "Hevy Coach" exists (a trainer tool). "Coach" is generic, but avoid "Hevy-like" in marketing.
+15. **Competitor research gap.** Strong was not verifiable on Inspicado and Mobbin needs a paid plan, and the Fitbod capture is from 2022. Re-check before final design if Fin wants Strong specifically.
 
 ---
 
 ## 13. Open decisions for Fin
 
-1. **Tab placement:** opt-in 4th tab "Train" (recommended), or Coach inside the Mike tab?
-2. **Name:** "Train" for the tab and "Coach mode" for the setting, or something else?
-3. **Paywall:** is Coach free, premium, or free logging with premium Coach feedback?
-4. **Video budget and pick:** approve MoveKit Gym ($329), pending written offline-licence confirmation, or a fallback (Vital Gym Pro $149 / Exercise Animatic $300–$599)?
-5. **Protein floor:** apply 1.6 g/kg/day while Coach is on? This changes existing targets for those users.
-6. **MVP programs:** Foundation, Full body 3 and Upper/lower 4?
-7. **Coach in chat:** should Coach notes also appear in the Mike chat thread (phase 2)?
-8. **Sync timing:** on the device only for MVP (recommended), or sync in MVP, which needs the `workout_sessions` migration approved?
+**Decided on 2026-12-15 (no longer open):** Train is a permanent tab named "Train"; tracking and preloaded programs are free and Coach is premium; demos are looping figure animations; meal suggestions appear in the meal section and are never auto-logged; storage is on-device only with export, with no sync and no new table (sync to be reconsidered from user feedback).
+
+**Still open**
+1. **Demo purchase:** approve MoveKit Gym Pack ($329 one-time) after the free sample passes the loop test in WKWebView? Fallbacks: RepDB Standard ($499, 2D) or Exercise Animatic ($300 sale / $599 list, 3D, offline wording to confirm).
+2. **Protein floor:** 1.6 g/kg/day for premium Coach users raises existing targets for those users. OK, and OK that targets go back to the usual ones if Premium lapses?
+3. **Meal suggestion shape:** single foods by name only (matching the Blood Buddy rule, recommended), or whole-meal combinations? And are the caps (1 per meal, 3 per day) right?
+4. **Coach switch:** should premium users have a Coach on/off switch (recommended, on by default), or is Coach always on with Premium?
+5. **Free locked previews:** is one locked "Mike's call" row in the logger plus one "See Coach" card on the summary the right amount, or should free users see no Coach hints at all?
+6. **Premium packaging:** Coach goes inside the existing Premium (assumed), not a separate tier or price?
+7. **MVP programs:** Foundation, Full body 3 and Upper/lower 4?
+8. **Coach in chat:** should Coach notes also appear in the Mike chat thread (phase 2)?
 9. **Appetite-support copy:** approve the empty-state line and that the protein-priority flag sets Foundation as the default program.
 10. **Strong research:** OK to skip, or provide another source (Inspicado doesn't index it; Mobbin needs a paid plan)?

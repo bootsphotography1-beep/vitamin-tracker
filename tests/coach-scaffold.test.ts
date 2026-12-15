@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
-import { BANNED_COACH_WORDS, COACH_COPY } from "../src/lib/coach/copy";
-import { DEFAULT_INCREMENTS, DEFAULT_REP_RANGES, PLATEAU_RULES } from "../src/lib/coach/rules";
+import {
+  BANNED_COACH_WORDS,
+  COACH_COPY,
+  COACH_LOCKED_COPY,
+  COACH_SUGGESTION_REASON_COPY,
+  COACH_SUGGESTION_SOURCE,
+} from "../src/lib/coach/copy";
+import { DEFAULT_INCREMENTS, DEFAULT_REP_RANGES, MEAL_SUGGESTION_RULES, PLATEAU_RULES } from "../src/lib/coach/rules";
+import { COACH_FREE_DAILY_LIMIT, COACH_PREMIUM_CAPABILITIES, FREE_TRAIN_CAPABILITIES } from "../src/lib/coach/tiers";
 
 /* Coach mode is a scaffold (docs/coach-mode/SPEC.md). Until Fin approves the Figma pass, nothing in
  * the app may import it, so app behaviour and UI cannot change. These checks also hold the copy rules. */
@@ -28,7 +35,13 @@ describe("Coach mode scaffold", () => {
   });
 
   it("keeps Coach copy free of banned words and all-caps", () => {
-    for (const [kind, line] of Object.entries(COACH_COPY)) {
+    const lines: [string, string][] = [
+      ...Object.entries(COACH_COPY),
+      ...Object.entries(COACH_SUGGESTION_REASON_COPY),
+      ...Object.entries(COACH_LOCKED_COPY),
+      ["source", COACH_SUGGESTION_SOURCE],
+    ];
+    for (const [kind, line] of lines) {
       for (const word of BANNED_COACH_WORDS) {
         expect(new RegExp(`\\b${word}\\b`, "i").test(line), `${kind}: "${word}"`).toBe(false);
       }
@@ -47,5 +60,23 @@ describe("Coach mode scaffold", () => {
     expect(PLATEAU_RULES.plateauExposures).toBeGreaterThan(PLATEAU_RULES.stallExposures);
     expect(PLATEAU_RULES.minExposures).toBeGreaterThanOrEqual(PLATEAU_RULES.stallExposures);
     expect(DEFAULT_INCREMENTS.kg.barbellLower).toBeGreaterThan(DEFAULT_INCREMENTS.kg.barbellUpper);
+  });
+
+  it("keeps tracking free and Coach premium, with safety always free", () => {
+    const overlap = FREE_TRAIN_CAPABILITIES.filter((c) => COACH_PREMIUM_CAPABILITIES.includes(c));
+    expect(overlap).toEqual([]);
+    expect(FREE_TRAIN_CAPABILITIES).toContain("pain-swap");
+    expect(FREE_TRAIN_CAPABILITIES).toContain("programs");
+    expect(FREE_TRAIN_CAPABILITIES).toContain("session-logger");
+    expect(COACH_PREMIUM_CAPABILITIES).toContain("protein-floor");
+    expect(COACH_PREMIUM_CAPABILITIES).toContain("meal-suggestions");
+    expect(COACH_FREE_DAILY_LIMIT).toBe(0);
+  });
+
+  it("keeps meal suggestions sparse and never on an exhausted energy target", () => {
+    expect(MEAL_SUGGESTION_RULES.maxPerMeal).toBe(1);
+    expect(MEAL_SUGGESTION_RULES.maxPerDay).toBeLessThanOrEqual(4);
+    expect(MEAL_SUGGESTION_RULES.minRemainingKcal).toBeGreaterThan(0);
+    expect(MEAL_SUGGESTION_RULES.dismissDays).toBeGreaterThanOrEqual(1);
   });
 });
