@@ -324,12 +324,14 @@ export function DiaryNutrientPreview({
             data-page-swipe-ignore
             data-protein-focus={proteinFocus ? "true" : undefined}
             data-testid="score-page-ring"
+            data-opens={ringOpensTrends ? "trends-micros" : undefined}
             onClick={(event) => {
-              // The ring runs its own tap. A tap anywhere else on the card opens the same
-              // nutrient map; the map is portalled, so React-bubbled clicks from it are ignored.
+              // The ring runs its own tap. A tap anywhere else on the card does the same thing: on the
+              // phone card it opens Trends with every micronutrient (/trends/micros), on the web the
+              // nutrient map. The map is portalled, so React-bubbled clicks from it are ignored.
               const target = event.target as Node;
               if (mapOpen || !event.currentTarget.contains(target) || stageElRef.current?.contains(target)) return;
-              setMapOpen(true);
+              openFromRing();
             }}
           >
             {titleRow}

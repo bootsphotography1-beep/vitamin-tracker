@@ -193,6 +193,7 @@ export function MoToggleRow({ title, detail, icon, on, onToggle, testId, disable
       aria-checked={on}
       className="mo-row"
       data-testid={testId}
+      data-toggle={detail ? undefined : "true"}
       aria-describedby={detail ? detailId : undefined}
       disabled={disabled}
       onClick={onToggle}

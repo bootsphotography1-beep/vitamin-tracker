@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
+import { PremiumPaywallContext } from "../src/state/PremiumPaywallContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { DiaryScreen } from "../src/components/DiaryScreen";
@@ -309,31 +310,58 @@ describe("Settings: the Connected agents row", () => {
     expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
   });
 
-  it("is hidden for a signed-in account without Premium (MCP is a paid feature)", () => {
+  // Figma 299:5875: the row is always listed under Help and extras, with the same copy. Where the
+  // feature can't work yet, the tap goes where it can be unlocked instead of hiding the row.
+  it("is listed for a signed-in account without Premium and opens Premium (MCP is a paid feature)", () => {
     seedSession(USER, "token-abc", false);
-    const host = mount(withProviders(createElement(PreferencesScreen)));
-    expect(host.querySelector(ROW)).toBeNull();
+    const openPaywall = vi.fn();
+    const host = mount(withProviders(createElement(PremiumPaywallContext.Provider,
+      { value: { isOfferOpen: false, showTodayBanner: false, openPaywall } }, createElement(PreferencesScreen))));
+    const row = host.querySelector(ROW);
+    expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
+    click(row);
+    expect(openPaywall).toHaveBeenCalledWith("account");
+    expect(host.querySelector('[data-testid="connected-agents-screen"]')).toBeNull();
   });
 
-  it("is hidden when signed out", () => {
-    const host = mount(withProviders(createElement(PreferencesScreen)));
-    expect(host.querySelector(ROW)).toBeNull();
+  it("is listed when signed out and goes to sign in", () => {
+    let view = "";
+    function ViewProbe() {
+      view = useAppState().state.view;
+      return null;
+    }
+    const host = mount(withProviders(createElement("div", null, createElement(PreferencesScreen), createElement(ViewProbe))));
+    const row = host.querySelector(ROW);
+    expect(row?.textContent).toContain("Connected agents");
+    click(row);
+    expect(view).toBe("account");
+    expect(host.querySelector('[data-testid="connected-agents-screen"]')).toBeNull();
   });
 
-  it("is hidden when VITE_AGENT_MCP_URL is not set", () => {
+  it("is listed when VITE_AGENT_MCP_URL is not set, and its page says the build has no agents", async () => {
     vi.stubEnv("VITE_AGENT_MCP_URL", "");
     seedSession();
     const host = mount(withProviders(createElement(PreferencesScreen)));
-    expect(host.querySelector(ROW)).toBeNull();
+    click(host.querySelector(ROW));
+    await flush();
+    const screen = host.querySelector('[data-testid="connected-agents-screen"]');
+    expect(screen).not.toBeNull();
+    expect(screen?.textContent).toContain("Connected agents aren’t available in this build.");
   });
 
-  it("is hidden for an on-device account, which has no server identity", () => {
+  it("is listed for an on-device account, which has no server identity, and goes to sign in", () => {
     seedSession("acct-local-1", "local-token");
-    const host = mount(withProviders(createElement(PreferencesScreen)));
-    // Signed in on this device (no "Sign in" row), but still no agents row.
+    let view = "";
+    function ViewProbe() {
+      view = useAppState().state.view;
+      return null;
+    }
+    const host = mount(withProviders(createElement("div", null, createElement(PreferencesScreen), createElement(ViewProbe))));
+    // Signed in on this device (no "Sign in" row), and the agents row is still listed.
     const signIn = Array.from(host.querySelectorAll("button.settings-row")).find((b) => b.textContent?.startsWith("Sign in"));
     expect(signIn).toBeUndefined();
-    expect(host.querySelector(ROW)).toBeNull();
+    click(host.querySelector(ROW));
+    expect(view).toBe("account");
   });
 
   it("opens the Connected agents screen from Settings", async () => {

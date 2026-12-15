@@ -242,15 +242,15 @@
 .mike-undo-toast[data-countdown="true"] {
   position: absolute;
   overflow: hidden;
-  min-height: 44px;
-  padding-bottom: 4px;
+  /* Figma 303:6746: the pill stays 40 pt with the message centred; the bar sits 2 pt off the bottom. */
+  min-height: 40px;
 }
 
 .mike-undo-toast__countdown {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: 5px;
+  bottom: 2px;
   height: 2px;
   border-radius: 1px;
   background: var(--mike-undo-toast-action);

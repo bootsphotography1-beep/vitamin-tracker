@@ -4,6 +4,7 @@ import { requestTodayEdit } from "../lib/todayLayout";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
+import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { restoreSuperwallPurchases } from "../lib/superwall";
 import { useSyncStatus } from "../state/SyncContext";
 import { syncProblem } from "./SyncStatus";
@@ -121,6 +122,7 @@ export function PreferencesScreen() {
   // Null outside a PremiumProvider (standalone tests): the Superwall bridge
   // fallback below keeps Restore purchases working without one.
   const premium = usePremiumOptional();
+  const paywall = usePremiumPaywallOptional();
   const plan = usePlan();
   const [restoringPurchases, setRestoringPurchases] = useState(false);
   const latestWeight = useLatestWeight();
@@ -293,11 +295,23 @@ export function PreferencesScreen() {
     setShowNotifications(false);
     setShowMeals(false);
   };
-  // Connected agents exist for a signed-in account with a real identity (not an on-device one) and only
-  // where the MCP server is configured for this build. Connecting your own AI over MCP is a Premium
-  // feature (owner, 2026-12-09); founding members count as Premium.
-  const showAgentsRow = auth.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null &&
-    premium?.isPremium === true;
+  // Connected agents (Figma 299:5875) is always listed under Help and extras. It works for a signed-in
+  // account with a real identity (not an on-device one) where the MCP server is configured for this
+  // build, and connecting your own AI over MCP is Premium (owner, 2026-12-09; founding members count).
+  // Where it can't work yet the row says so by where it goes: the agents page explains a build without
+  // the server, an account without a server identity goes to sign in, and a free account sees Premium.
+  const openConnectedAgents = () => {
+    haptic("light");
+    if (agentMcpBaseUrl() === null) {
+      setShowAgents(true);
+    } else if (auth.status !== "authenticated" || !isUuid(auth.user?.id)) {
+      dispatch({ type: "navigate", view: "account" });
+    } else if (premium?.isPremium !== true && paywall) {
+      paywall.openPaywall("account");
+    } else {
+      setShowAgents(true);
+    }
+  };
 
   const reminders = useRemindersOptional();
   const reminderAvailable = Boolean(reminders?.dailyReminderAvailable);
@@ -515,19 +529,14 @@ export function PreferencesScreen() {
 
           <MoSection label="Help and extras">
             <MoCard>
-              {showAgentsRow ? (
-                <MoRow
-                  icon="spark"
-                  title="Connected agents"
-                  detail="Log food from Claude, ChatGPT and more"
-                  arrow
-                  testId="open-connected-agents"
-                  onClick={() => {
-                    haptic("light");
-                    setShowAgents(true);
-                  }}
-                />
-              ) : null}
+              <MoRow
+                icon="spark"
+                title="Connected agents"
+                detail="Log food from Claude, ChatGPT and more"
+                arrow
+                testId="open-connected-agents"
+                onClick={openConnectedAgents}
+              />
               <MoRow icon="help" title="Help" detail="Food scale guide and answers" arrow testId="open-help-faq" onClick={() => dispatch({ type: "navigate", view: "help" })} />
               <MoRow id="first-meal-walkthrough" icon="play" title="Intro tour" detail={firstMealDetail} arrow testId="open-first-meal-walkthrough" onClick={() => firstMeal.replay()} />
             </MoCard>

@@ -70,7 +70,7 @@ describe("Today bento · hero render", () => {
     unmount();
   });
 
-  it("tapping the ring or anywhere on the score card opens the nutrient map; the legend shows the three groups", () => {
+  it("without a Trends route (no onOpenMicros) a tap on the card still opens the nutrient map; the legend shows the three groups", () => {
     const { host, unmount } = mountHero([]);
     const compact = host.querySelector('[data-testid="score-groups"]')?.textContent ?? "";
     expect(compact).toMatch(/Vitamins\s*0\/14/);

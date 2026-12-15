@@ -228,6 +228,43 @@ describe("the one glance card", () => {
     expect(onOpenMicros).toHaveBeenCalledTimes(2);
   });
 
+  it("a tap anywhere on the card opens Trends' micronutrients, once, and never the map", () => {
+    const onOpenMicros = vi.fn();
+    const host = mount(createElement(DiaryNutrientPreview, cardProps({ onOpenMicros, macros: [macro({})] }, 1037)));
+    const card = host.querySelector<HTMLElement>('[data-testid="score-page-ring"]')!;
+    expect(card.getAttribute("data-opens")).toBe("trends-micros");
+    const spots = [
+      card,
+      card.querySelector<HTMLElement>('[data-testid="today-kcal"]')!,
+      card.querySelector<HTMLElement>('[data-testid="score-groups"] li')!,
+      card.querySelector<HTMLElement>('[data-macro="protein"]')!,
+    ];
+    spots.forEach((spot, i) => {
+      expect(spot, `spot ${i}`).not.toBeNull();
+      act(() => spot.click());
+      expect(onOpenMicros).toHaveBeenCalledTimes(i + 1);
+    });
+    // The ring is inside the card and still counts once per tap.
+    act(() => card.querySelector<HTMLElement>('[data-testid="score-stage"]')!.click());
+    expect(onOpenMicros).toHaveBeenCalledTimes(spots.length + 1);
+    expect(document.querySelector('[data-testid="nutrient-map"]')).toBeNull();
+    expect(document.querySelector(".nm-root")).toBeNull();
+  });
+
+  it("for someone without their own targets keeps the grams and draws no bar or goal", () => {
+    const macros = [
+      macro({ personalized: false, targetGrams: null, targetText: "", grams: 41, fill: 0 }),
+      macro({ id: "carbohydrates", label: "Carbs", personalized: false, targetGrams: null, targetText: "", grams: 120, fill: 0 }),
+      macro({ id: "totalFat", label: "Fat", personalized: false, targetGrams: null, targetText: "", grams: 30, fill: 0 }),
+    ];
+    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macros }, 900)));
+    const nums = [...host.querySelectorAll('[data-testid="today-macros"] .today-macro-num')].map((n) => n.textContent);
+    expect(nums).toEqual(["41 g", "120 g", "30 g"]);
+    expect(host.querySelector(".today-macro-goal")).toBeNull();
+    expect(host.querySelector(".today-macro-track")).toBeNull();
+    expect(host.querySelector(".mike-score-of")?.textContent).toBe("of 100");
+  });
+
   it("never reads the GLP-1 answer itself or reports anything to analytics", () => {
     const root = join(__dirname, "..");
     for (const file of ["src/components/DiaryNutrientPreview.tsx", "src/components/todayGlanceModel.ts", "src/components/DiaryScreen.tsx"]) {

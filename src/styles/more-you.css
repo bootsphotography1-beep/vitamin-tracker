@@ -99,19 +99,28 @@
 
 .mo-head {
   display: flex;
-  align-items: baseline;
+  /* Figma 299:5726: Back is centred on the title line, not on its baseline. */
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 0 0 22px;
+  margin: -5px 0 22px;
 }
-.mo-title {
+/* Figma 299:5725: SF Pro Semibold 45, no tracking. The `:root` prefix lifts this over the Bone Mono
+ * screen-title rule (Inter, -0.02em), which set these titles about 5% wider than the design. */
+:root .mo-head > .mo-title.mike-page-title {
   margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
   font-size: 45px;
   line-height: 54px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   color: var(--mo-ink);
   min-width: 0;
+}
+/* Larger text keeps the shared heading scale, as before. */
+html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
+  font-size: clamp(26px, 7.2vw, 33px);
+  line-height: 1.14;
 }
 .mo-back {
   appearance: none;
@@ -198,6 +207,11 @@
   font: inherit;
   text-align: left;
   -webkit-tap-highlight-color: transparent;
+}
+/* Figma 303:6815: a one-line row with a 28 pt toggle stays 44 pt (8 pt above and below the toggle). */
+.mo-row[data-toggle="true"] {
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 .mo-row[data-kv="true"] {
   padding-top: 12px;
@@ -673,4 +687,16 @@ button.mo-row:disabled {
 }
 @media (prefers-reduced-motion: reduce) {
   .mike-header-back { transition: none; transform: none; }
+}
+
+/* ---------- dock (dark) ----------
+ * Figma Navigation / None / Dark (248:282) on the More and You pages: a solid #171717 pill with the
+ * #262626 rule. Scoped to these pages so the other tabs keep their own dock tone. */
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+    background: #171717;
+  }
+}
+:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+  background: #171717;
 }
