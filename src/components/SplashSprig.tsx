@@ -1,5 +1,5 @@
 import { SPRIG_BODY, SPRIG_GRID, SPRIG_STEM_BASE, type SprigLayer } from "../lib/sprigArtLayers";
-import { sprigArtLayers } from "./v7/sprigCoreArt";
+import { sprigArtLayers } from "./v7/sprigArt";
 import sprigLightInline from "../assets/v7/buddies/sprig-light.svg?inline";
 import sprigDarkInline from "../assets/v7/buddies/sprig-dark.svg?inline";
 import "../styles/splash-sprig.css";

@@ -674,7 +674,7 @@ describe("cold-start splash first run: Sprig flies onto his card on the buddy in
     intro.setAttribute("data-step", "buddy");
     intro.innerHTML = withSprig
       ? `<div class="v7-intro-cards"><button class="v7-buddy-card" data-buddy="cap"><span class="v7-art"><img class="v7-art-light v7-art-full"></span></button>` +
-        `<button class="v7-buddy-card" data-buddy="sprig"><span class="v7-art"><img class="v7-art-light v7-art-core"><img class="v7-art-dark v7-art-core">` +
+        `<button class="v7-buddy-card" data-buddy="sprig"><span class="v7-art">` +
         `<img class="v7-art-light v7-art-full"><img class="v7-art-dark v7-art-full"></span></button></div>`
       : `<div class="v7-intro-cards"></div>`;
     document.body.appendChild(intro);

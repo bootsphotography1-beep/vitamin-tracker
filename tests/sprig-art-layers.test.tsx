@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { splitSprigArt, SPRIG_BODY, SPRIG_GRID } from "../src/lib/sprigArtLayers";
-import { sprigArtLayers, sprigCoreArt } from "../src/components/v7/sprigCoreArt";
+import { splitSprigArt, SPRIG_BODY } from "../src/lib/sprigArtLayers";
+import { sprigArtLayers } from "../src/components/v7/sprigArt";
 import { MikeMascot } from "../src/components/motion/MikeMascot";
 import { rigSvg } from "../src/components/mascot/renderers/svg/rigSvg";
 
@@ -13,7 +13,7 @@ import { rigSvg } from "../src/components/mascot/renderers/svg/rigSvg";
 const asset = (name: string) => readFileSync(join(__dirname, "../src/assets/v7/buddies", name), "utf8");
 const ids = (markup: string) => Array.from(markup.matchAll(/\bid="([^"]+)"/g), (m) => m[1]);
 
-describe("Sprig's card art, split for the splash morph", () => {
+describe("Sprig's card art, split for the splash", () => {
   it.each(["sprig-light.svg", "sprig-dark.svg"])("%s splits into body, leaf, face, limbs and sparkles", (file) => {
     const layers = splitSprigArt(asset(file))!;
     expect(layers).not.toBeNull();
@@ -22,24 +22,18 @@ describe("Sprig's card art, split for the splash morph", () => {
     expect(ids(layers.parts.face)).toEqual(["Vector_11", "Vector_12", "Vector_13", "Vector_14", "Vector_15", "Vector_16"]);
     expect(ids(layers.parts.limbs)).toEqual(["Vector", "Vector_2", "Vector_3", "Vector_4", "Vector_5", "Vector_6"]);
     expect(ids(layers.parts.sparkles)).toEqual(["Vector_17", "Vector_18"]);
-    // The body the morph lands is the ellipse the geometry constants describe.
+    // The body is the ellipse the geometry constants describe.
     expect(layers.parts.body).toContain('fill="#34D399"');
     expect(layers.parts.body).toContain(`M${SPRIG_BODY.cx} ${(SPRIG_BODY.cy + SPRIG_BODY.h / 2).toFixed(3)}`);
-    // The core art (what shows under the limb fade) is the art minus limbs and sparkles, on the same grid.
-    expect(layers.coreSvg).toContain(`viewBox="0 0 ${SPRIG_GRID} ${SPRIG_GRID}"`);
-    expect(ids(layers.coreSvg)).toEqual([...ids(layers.parts.body), ...ids(layers.parts.leaf), ...ids(layers.parts.face)]);
   });
 
-  it("refuses an export it was not written for (the splash then crossfades)", () => {
+  it("refuses an export it was not written for (the splash then draws the whole image)", () => {
     expect(splitSprigArt(asset("cap-light.svg"))).toBeNull();
     expect(splitSprigArt("<svg/>")).toBeNull();
   });
 
-  it("serves the core art as image URLs for light and dark", () => {
-    const core = sprigCoreArt()!;
-    expect(core.light.startsWith("data:image/svg+xml,")).toBe(true);
-    expect(core.dark.startsWith("data:image/svg+xml,")).toBe(true);
-    expect(decodeURIComponent(core.dark)).not.toContain('id="Vector_5"');
+  it("splits both themes' card art for the splash", () => {
+    expect(sprigArtLayers().light).not.toBeNull();
     expect(sprigArtLayers().dark).not.toBeNull();
   });
 });
@@ -130,10 +124,10 @@ describe("the intro's side of the hand-off", () => {
     expect(intro).toMatch(/html\[data-sprig-morph\] \.v7-intro \.v7-buddy-card\[data-buddy="sprig"\] \.v7-art \{ transition: none; \}/);
   });
 
-  it("hides the card's Sprig while the splash owns him, then fades only his limbs in: 140 ms ease-out, opacity only", () => {
+  it("hides the card's Sprig while the splash owns him; no limb fade is left over from the old morph", () => {
     expect(intro).toContain('html[data-sprig-morph="owned"] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art img { visibility: hidden; }');
-    expect(intro).toMatch(/\.v7-art-full \{\s*animation: v7-sprig-limbs-in 140ms cubic-bezier\(0, 0, 0\.58, 1\) both;/);
-    expect(intro).toContain("@keyframes v7-sprig-limbs-in { from { opacity: 0; } }");
+    expect(intro).not.toContain('data-sprig-morph="limbs"');
+    expect(intro).not.toContain("v7-sprig-limbs-in");
   });
 
   it("the morph's CSS animates only transform and opacity (the splash rule)", () => {

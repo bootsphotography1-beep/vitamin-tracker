@@ -24,7 +24,6 @@
 }
 
 .cold-start-splash {
-  --cold-start-limb: #102B3F;
   /* The Welcome ring's covered tone (welcome-nutrient-ring.css): the track is it at 12%. */
   --cold-start-lit: #1F9254;
   /* Light: the track is the tone at 12% and the head is white. Dark (below):
@@ -55,7 +54,6 @@
 
 @media (prefers-color-scheme: dark) {
   .cold-start-splash {
-    --cold-start-limb: #D8FCE4;
     --cold-start-lit: #3DD68C;
     --cold-start-track: #FFFFFF;
     --cold-start-track-opacity: 1;
@@ -65,7 +63,6 @@
 }
 
 :root[data-theme="dark"] .cold-start-splash {
-  --cold-start-limb: #D8FCE4;
   --cold-start-lit: #3DD68C;
   --cold-start-track: #FFFFFF;
   --cold-start-track-opacity: 1;
@@ -74,7 +71,6 @@
 }
 
 :root[data-theme="light"] .cold-start-splash {
-  --cold-start-limb: #102B3F;
   --cold-start-lit: #1F9254;
   --cold-start-track: #1F9254;
   --cold-start-track-opacity: 0.12;
@@ -369,14 +365,13 @@
   opacity: 0;
 }
 
-/* The original M sits centred in the ring. */
+/* Sprig sits centred in the (hidden) ring box. */
 .cold-start-splash__mascot {
   position: absolute;
   left: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
   top: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
   width: var(--cold-start-mark);
   height: var(--cold-start-mark);
-  --mike-mascot-limb: var(--cold-start-limb);
   transform-origin: 50% 50%;
   will-change: opacity, transform;
 }

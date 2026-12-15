@@ -128,10 +128,9 @@ describe("V7Intro", () => {
     expect(host.querySelector(".v7-buddy-chip")?.textContent).toContain("Cap");
   });
 
-  it("only Sprig's card carries the limbless core art, hidden until the splash hands him over", () => {
+  it("every buddy card draws just its full art, light and dark (no leftover limbless core layer)", () => {
     const host = mount();
-    expect(host.querySelectorAll('[data-buddy="sprig"] img.v7-art-core')).toHaveLength(2);
-    expect(host.querySelectorAll('[data-buddy="cap"] img.v7-art-core, [data-buddy="ringo"] img.v7-art-core')).toHaveLength(0);
+    expect(host.querySelectorAll("img.v7-art-core")).toHaveLength(0);
     expect(host.querySelectorAll('[data-buddy="sprig"] img.v7-art-full')).toHaveLength(2);
   });
 });

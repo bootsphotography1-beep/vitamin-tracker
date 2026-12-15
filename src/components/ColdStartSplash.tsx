@@ -290,7 +290,7 @@ function welcomeRingTarget(): DOMRect | null {
 /** The selected buddy card's art is drawn at this scale (intro.css, `.v7-buddy-card[aria-checked="true"] .v7-art`). */
 export const SELECTED_ART_SCALE = 1.04;
 
-/** Set on <html> while the splash owns Sprig's card art ("owned": hidden) and while his limbs fade in after it ("limbs"). */
+/** Set on <html> ("owned") while the splash's Sprig flies onto his card: the card's own art stays hidden until he lands. */
 export const SPRIG_MORPH_ATTR = "data-sprig-morph";
 
 interface SprigMorphPlan {
@@ -329,14 +329,13 @@ function sprigCardTarget(): { art: DOMRect; img: DOMRect; theme: "light" | "dark
   return null;
 }
 
-function setSprigMorphAttr(value: "owned" | "limbs"): void {
+function setSprigMorphAttr(value: "owned"): void {
   document.documentElement.setAttribute(SPRIG_MORPH_ATTR, value);
 }
 
-/** Gives Sprig's card art back to the intro, unless his limbs are fading in (that clears itself). */
+/** Gives Sprig's card art back to the intro. */
 function releaseSprigCardArt(): void {
-  const html = document.documentElement;
-  if (html.getAttribute(SPRIG_MORPH_ATTR) === "owned") html.removeAttribute(SPRIG_MORPH_ATTR);
+  document.documentElement.removeAttribute(SPRIG_MORPH_ATTR);
 }
 
 /** First run: Sprig's flight from the splash onto his card on the buddy intro. */
