@@ -37,9 +37,10 @@ vi.mock("../src/lib/supabaseAuth", async (importOriginal) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const OFFER_OPEN_NOW = Date.parse("2026-12-07T12:00:00-06:00");
-const EARLIER_DAY_ISO = "2026-12-06T15:00:00.000Z";
-const SAME_DAY_ISO = "2026-12-07T09:00:00.000Z";
+// Dec 20: after NO_HARD_PAYWALL_BEFORE (src/lib/paywallDateGate.ts) and before the offer closes.
+const OFFER_OPEN_NOW = Date.parse("2026-12-20T12:00:00-06:00");
+const EARLIER_DAY_ISO = "2026-12-19T15:00:00.000Z";
+const SAME_DAY_ISO = "2026-12-20T09:00:00.000Z";
 
 function seedStoredSession(overrides?: {
   id?: string;

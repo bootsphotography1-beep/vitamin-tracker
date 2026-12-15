@@ -1,4 +1,5 @@
 import { registerSuperProperties, trackEvent } from "./analytics";
+import { hardPaywallInterruptionsAllowed } from "./paywallDateGate";
 import { localDateKey } from "./dates";
 
 export const PREMIUM_OFFER_DEADLINE = "2026-12-20T23:59:59-08:00";
@@ -431,6 +432,8 @@ export function shouldAutoShowPaywall(params: {
   hasBlockingOverlay: boolean;
 }): boolean {
   if (!isOfferOpen(params.now)) return false;
+  // No hard paywall interruptions on Home/Today before NO_HARD_PAYWALL_BEFORE.
+  if (!hardPaywallInterruptionsAllowed(params.now)) return false;
   if (!params.onboardingFinished) return false;
   if (params.hasBlockingOverlay) return false;
   if (params.accountClaimedAt) return false;

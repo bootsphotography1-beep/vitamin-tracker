@@ -291,7 +291,8 @@ describe("premiumOffer", () => {
   });
 
   describe("AC9 auto-show matrix & AC10 banner matrix", () => {
-    const openNow = Date.parse("2026-12-10T12:00:00.000Z");
+    // Dec 20: after NO_HARD_PAYWALL_BEFORE (src/lib/paywallDateGate.ts) and before the offer closes.
+    const openNow = Date.parse("2026-12-20T18:00:00.000Z");
     const closedNow = PREMIUM_OFFER_DEADLINE_MS + 1000;
     const freshRecord: PremiumPaywallRecord = {
       variant: "subscribe",
@@ -342,7 +343,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z", dismissedAt: "2026-12-09T10:00:00.000Z" },
+          record: { ...freshRecord, firstShownAt: "2026-12-19T10:00:00.000Z", dismissedAt: "2026-12-19T10:00:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(true);
@@ -351,7 +352,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z" },
+          record: { ...freshRecord, firstShownAt: "2026-12-19T10:00:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(true);
@@ -361,7 +362,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, firstShownAt: "2026-12-09T10:00:00.000Z", lastShownAt: "2026-12-10T09:00:00.000Z", dismissedAt: "2026-12-10T09:01:00.000Z" },
+          record: { ...freshRecord, firstShownAt: "2026-12-19T10:00:00.000Z", lastShownAt: "2026-12-20T09:00:00.000Z", dismissedAt: "2026-12-20T09:01:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
@@ -370,7 +371,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, dismissedAt: "2026-12-10T08:00:00.000Z" },
+          record: { ...freshRecord, dismissedAt: "2026-12-20T08:00:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
@@ -379,7 +380,7 @@ describe("premiumOffer", () => {
         shouldAutoShowPaywall({
           now: openNow,
           onboardingFinished: true,
-          record: { ...freshRecord, claimedAt: "2026-12-09T10:00:00.000Z" },
+          record: { ...freshRecord, claimedAt: "2026-12-19T10:00:00.000Z" },
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
@@ -389,7 +390,7 @@ describe("premiumOffer", () => {
           now: openNow,
           onboardingFinished: true,
           record: freshRecord,
-          accountClaimedAt: "2026-12-09T10:00:00.000Z",
+          accountClaimedAt: "2026-12-19T10:00:00.000Z",
           hasBlockingOverlay: false,
         }),
       ).toBe(false);
