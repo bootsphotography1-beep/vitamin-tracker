@@ -164,7 +164,7 @@
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals { padding: 0; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals { gap: 8px; margin-top: 6px; }
 
-/* ---------- Score card: the gauge on the left, the legend on the right ---------- */
+/* ---------- Score card: slot order comes from TODAY_SUMMARY_ORDER (src/components/todaySummaryOrder.ts) ---------- */
 
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento.is-score-only { grid-template-columns: minmax(0, 1fr); }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-hero.is-bento .mike-bento-score { min-height: 0; padding: 12px 14px; gap: 8px; }

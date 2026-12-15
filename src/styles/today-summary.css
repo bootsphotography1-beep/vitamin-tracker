@@ -1,6 +1,6 @@
 /* Today v9.1: calories and macros live inside the summary card (owner item
- * "Today v9.1 with macros, option A"). One card: gauge and legend on top, the
- * kcal block at the right of the legend, one hairline, then three equal macro
+ * "Today v9.1 with macros, option A"). One card: three top slots (calories,
+ * legend, gauge; order in todaySummaryOrder.ts), one hairline, then three equal macro
  * columns. Nothing here pins or follows the scroll.
  *
  * The hairline is a local ink tint (never the banned rule token). Macro colours
@@ -18,20 +18,17 @@
 
 :root[data-theme="dark"] .mike-bento-score { --ts-track: #364040; }
 
-/* Legend and kcal share one row; on a narrow card the kcal block wraps below. */
-.mike-bento-score .today-summary-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+/* Top row: three slots in TODAY_SUMMARY_ORDER (src/components/todaySummaryOrder.ts),
+ * spread across the card. The calories block reads from its own edge: left-aligned
+ * when it is the first slot, right-aligned when it is the last. */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-score-body {
   justify-content: space-between;
-  gap: 8px 12px;
-  min-width: 0;
+  gap: 12px;
 }
 
-.mike-bento-score .today-summary-row > .mike-bento-groups {
-  flex: 1 1 128px;
-  min-width: 0;
-}
+.mike-bento-score .mike-score-body > .mike-score-side { flex: 1 1 0; min-width: 0; }
+.mike-bento-score .mike-score-body > .today-kcal { flex: none; }
+.mike-bento-score .mike-score-body > .today-kcal:not(:last-child) { align-items: flex-start; text-align: left; }
 
 /* ---- Calories block ---- */
 
@@ -139,14 +136,14 @@
   .today-macro-fill { transition: none; }
 }
 
-/* ---- Legend inside the summary row: one line each, never wrapping, so "0 of 2" stays whole beside the kcal block. ---- */
-:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups > li {
+/* ---- Legend in the middle slot: one line each, never wrapping, so "0 of 2" stays whole. ---- */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-score-side .mike-bento-groups > li {
   white-space: nowrap;
   gap: 5px;
   font-size: 13px;
 }
-:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups .mike-group-label { font-size: 13px; }
-:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .today-summary-row .mike-bento-groups strong {
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-score-side .mike-bento-groups .mike-group-label { font-size: 13px; }
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score .mike-score-side .mike-bento-groups strong {
   font-size: 12px;
   white-space: nowrap;
   padding-left: 6px;

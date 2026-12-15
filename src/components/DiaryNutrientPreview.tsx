@@ -1,5 +1,5 @@
 import { MACRO_COLORS } from "../lib/macroColors";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
 import { TodaySleepStages } from "./TodaySleepStages";
@@ -19,6 +19,7 @@ import { MicronutrientGauge } from "./MicronutrientGauge";
 import type { NutrientId } from "../data/nutrients";
 import { EM_DASH } from "./macroTotalsModel";
 import { RollingNumber } from "./RollingNumber";
+import { TODAY_SUMMARY_ORDER } from "./todaySummaryOrder";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import "../styles/score-ring-3d.css";
@@ -310,23 +311,27 @@ export function DiaryNutrientPreview({
             }}
           >
             {titleRow}
-            <div className="mike-score-body">
-              {stageNode}
-              <div className="mike-score-side">
-                {captionNode}
-                <div className="today-summary-row">
-                <ul className="mike-bento-groups" data-testid="score-groups">
-                  {([["vitamins", "Vitamins", score.vitamins], ["minerals", "Minerals", score.minerals], ["electrolytes", "Electrolytes", score.electrolytes]] as const).map(([key, label, count]) => (
-                    <li key={key} data-group={key}>
-                      <i className="mike-group-dot" aria-hidden="true" />
-                      <span className="mike-group-label">{label}</span>
-                      <strong>{count.covered} of {count.total}</strong>
-                    </li>
-                  ))}
-                </ul>
-                {showCalories ? <SummaryCalories calories={calories} /> : null}
-                </div>
-              </div>
+            <div className="mike-score-body" data-order={TODAY_SUMMARY_ORDER.join(" ")}>
+              {TODAY_SUMMARY_ORDER.map((slot) => {
+                if (slot === "score") return <Fragment key={slot}>{stageNode}</Fragment>;
+                if (slot === "calories") {
+                  return showCalories ? <SummaryCalories key={slot} calories={calories} /> : null;
+                }
+                return (
+                  <div key={slot} className="mike-score-side" data-slot="micros">
+                    {captionNode}
+                    <ul className="mike-bento-groups" data-testid="score-groups">
+                      {([["vitamins", "Vitamins", score.vitamins], ["minerals", "Minerals", score.minerals], ["electrolytes", "Electrolytes", score.electrolytes]] as const).map(([key, label, count]) => (
+                        <li key={key} data-group={key}>
+                          <i className="mike-group-dot" aria-hidden="true" />
+                          <span className="mike-group-label">{label}</span>
+                          <strong>{count.covered} of {count.total}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
             {showCalories ? <SummaryMacros macros={macros} /> : null}
           </div> : null}
