@@ -28,6 +28,7 @@
   --mo-premium: #e09400;
   --mo-field-edge: #000000;
   --mo-picker: #ffffff;
+  --mo-sheet: #ffffff;
   --mo-grabber: #e2e2e2;
   --mo-scrim: rgba(0, 0, 0, 0.32);
   --mo-cta: #000000;
@@ -47,8 +48,9 @@
     --mo-toggle-knob-off: #ffffff;
     --mo-danger: #ff453a;
     --mo-field-edge: #ffffff;
-    --mo-picker: #1f1f1f;
-    --mo-grabber: #3a3a3a;
+    --mo-picker: #000000;
+    --mo-sheet: #111417;
+    --mo-grabber: #262626;
     --mo-scrim: rgba(0, 0, 0, 0.56);
     --mo-cta: #ffffff;
     --mo-on-cta: #000000;
@@ -67,8 +69,9 @@
   --mo-toggle-knob-off: #ffffff;
   --mo-danger: #ff453a;
   --mo-field-edge: #ffffff;
-  --mo-picker: #1f1f1f;
-  --mo-grabber: #3a3a3a;
+  --mo-picker: #000000;
+  --mo-sheet: #111417;
+  --mo-grabber: #262626;
   --mo-scrim: rgba(0, 0, 0, 0.56);
   --mo-cta: #ffffff;
   --mo-on-cta: #000000;
@@ -171,6 +174,11 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--mo-ink-2);
+  /* Figma wraps footnotes greedily; the app-wide `pretty` breaks them early in Safari. */
+  text-wrap: wrap;
+}
+.mo-footnote + .mo-footnote-next {
+  margin-top: 6px;
 }
 
 /* ---------- row ---------- */
@@ -462,7 +470,8 @@ button.mo-row:disabled {
   overflow: auto;
   padding: 8px 24px calc(env(safe-area-inset-bottom, 0px) + 24px);
   border-radius: 24px 24px 0 0;
-  background: var(--mo-bg);
+  /* Lifted off the page in dark (Figma 300:6652 sheet fill #111417). */
+  background: var(--mo-sheet);
   color: var(--mo-ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;

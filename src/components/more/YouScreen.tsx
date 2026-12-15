@@ -185,11 +185,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
           <MoRow keyValue title="Height" value={heightUnits === "imperial" ? "ft and in" : "cm"} testId="you-height-unit-row" onClick={() => setEditing("heightUnit")} />
           <MoRow keyValue title="Energy" value="kcal" testId="you-energy-unit-row" />
         </MoCard>
-        <p className="mo-footnote">
-          Foods keep the unit you logged them in, like 5.5 oz or ½ cup.
-          <br />
-          Always check food labels for allergies.
-        </p>
+        {/* Two short paragraphs, as in Figma 300:6158; amounts never break from their unit. */}
+        <p className="mo-footnote">Foods keep the unit you logged them in, like 5.5{"\u00a0"}oz or ½{"\u00a0"}cup.</p>
+        <p className="mo-footnote mo-footnote-next">Always check food labels for allergies.</p>
       </MoSection>
 
       {editing === "name" ? (
