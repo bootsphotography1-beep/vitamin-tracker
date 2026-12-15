@@ -1,0 +1,257 @@
+/* Sprig on the cold-start splash (src/components/SplashSprig.tsx).
+ *
+ * Each move lives on its own wrapper or its own individual transform property (scale, translate, rotate), so the pop, the
+ * idle loop and the exit hop compose instead of overriding one another:
+ *   .splash-sprig__hop   exit: squash, hop up, shrink into Today (when the iris opens)
+ *   .splash-sprig__bob   idle: a soft 5 px bob while Mike loads
+ *   .splash-sprig__pop   wake-up: a springy bounce at the reveal
+ *   leaf                 perks up from the stem, then sways
+ *   limbs                a little lift, then cheer (arms spread a touch)
+ *   sparkles             twinkle in turn
+ * Every animation's first frame is Sprig at rest, the picture the native launch screen and veil show
+ * (scripts/make-launch-sprig.mjs): under the veil they wait there, so the veil dissolves onto the same picture and he
+ * comes alive as it lifts. Under Reduce Motion he stands still. */
+
+.splash-sprig {
+  --splash-sprig-size: 132px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--splash-sprig-size);
+  height: var(--splash-sprig-size);
+  margin: calc(var(--splash-sprig-size) / -2) 0 0 calc(var(--splash-sprig-size) / -2);
+  pointer-events: none;
+}
+
+.splash-sprig__hop,
+.splash-sprig__bob,
+.splash-sprig__pop,
+.splash-sprig__art,
+.splash-sprig__layer {
+  position: absolute;
+  inset: 0;
+}
+
+.splash-sprig__hop,
+.splash-sprig__pop {
+  transform-origin: 50% 88%;
+}
+
+.splash-sprig__art svg,
+.splash-sprig__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Light and dark art, following the app's theme. */
+.splash-sprig__art--dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .splash-sprig__art--light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .splash-sprig__art--dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .splash-sprig__art--light {
+  display: none;
+}
+
+:root[data-theme="dark"] .splash-sprig__art--dark {
+  display: block;
+}
+
+/* ---- Entrance ---- */
+
+.splash-sprig__pop {
+  animation: splash-sprig-pop 560ms both;
+}
+
+@keyframes splash-sprig-pop {
+  0% {
+    scale: 1 1;
+    animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+  }
+  22% {
+    scale: 1.06 0.92;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  55% {
+    scale: 0.96 1.07;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  80% {
+    scale: 1.015 0.99;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    scale: 1 1;
+  }
+}
+
+.splash-sprig__leaf {
+  animation:
+    splash-sprig-leaf-grow 480ms 140ms both,
+    splash-sprig-leaf-sway 2400ms 620ms ease-in-out infinite;
+}
+
+@keyframes splash-sprig-leaf-grow {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  45% {
+    scale: 1.16;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes splash-sprig-leaf-sway {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -7deg;
+  }
+  75% {
+    rotate: 6deg;
+  }
+}
+
+.splash-sprig__limbs {
+  animation:
+    splash-sprig-limbs-in 420ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    splash-sprig-cheer 1200ms 560ms ease-in-out infinite alternate;
+}
+
+@keyframes splash-sprig-limbs-in {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -3%;
+  }
+}
+
+@keyframes splash-sprig-cheer {
+  from {
+    scale: 1 1;
+  }
+  to {
+    scale: 1.05 1.02;
+  }
+}
+
+.splash-sprig__sparkles path {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: splash-sprig-twinkle 900ms 260ms ease-in-out infinite alternate;
+}
+
+.splash-sprig__sparkles path:nth-child(2) {
+  animation-delay: 710ms;
+}
+
+@keyframes splash-sprig-twinkle {
+  from {
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    scale: 0.35;
+    opacity: 0.25;
+  }
+}
+
+/* ---- Idle: a soft bob while Mike loads (starts as the pop settles) ---- */
+
+.splash-sprig__bob {
+  animation: splash-sprig-bob 1200ms 560ms ease-in-out infinite alternate;
+}
+
+@keyframes splash-sprig-bob {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -5px;
+  }
+}
+
+/* ---- Exit: as the iris opens he squashes, hops up and shrinks into Today ---- */
+
+.cold-start-splash.is-iris-started .splash-sprig__hop {
+  animation: splash-sprig-hop 420ms forwards;
+}
+
+@keyframes splash-sprig-hop {
+  0% {
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  20% {
+    translate: 0 4px;
+    scale: 1.08 0.9;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  55% {
+    translate: 0 -30px;
+    scale: 0.94 1.06;
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  }
+  100% {
+    translate: 0 -52px;
+    scale: 0.45 0.45;
+    opacity: 0;
+  }
+}
+
+/* Under the native launch veil nothing moves: every animation waits at its first frame until the reveal. */
+.cold-start-splash.is-awaiting-reveal .splash-sprig,
+.cold-start-splash.is-awaiting-reveal .splash-sprig * {
+  animation-play-state: paused;
+}
+
+/* First run: while he flies onto his card on the intro (or leaves for the Welcome), the idle loops stop so he lands exactly
+ * on the card art. Entrance animations keep their names, so one still running finishes instead of restarting. */
+.cold-start-splash:is(.is-morph, .is-handoff) .splash-sprig__bob,
+.cold-start-splash:is(.is-morph, .is-handoff) .splash-sprig__sparkles path {
+  animation: none;
+}
+
+.cold-start-splash:is(.is-morph, .is-handoff) .splash-sprig__leaf {
+  animation: splash-sprig-leaf-grow 480ms 140ms both;
+}
+
+.cold-start-splash:is(.is-morph, .is-handoff) .splash-sprig__limbs {
+  animation: splash-sprig-limbs-in 420ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---- Reduce Motion: he stands still; the splash crossfades as before ---- */
+
+.cold-start-splash.is-still .splash-sprig,
+.cold-start-splash.is-still .splash-sprig * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-sprig,
+  .splash-sprig * {
+    animation: none !important;
+  }
+}
