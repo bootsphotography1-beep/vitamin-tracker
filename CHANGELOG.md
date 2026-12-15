@@ -2,6 +2,33 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 154 (marketing version 1.0), 2026-12-15
+
+Local release branch `release/mike-inspicado-testflight`, from the Inspicado branch `feat/mike-inspicado-screens` (`22153947`). Merged locally: `fix/mike-153-r2-apple-health` (`c8bfd88a`), `feat/search-learned-boost` (`7698e14d`) and `fix/oo13-serving-calories-usda-edge` (`fc270818`). `fix/mike-153-bug-batch` (`5dc2c219`) and `fix/oo13-label-ocr-serving` (`f0b48ad8`) were already in the tip. No database, edge function or flag changes: the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset.
+
+### What's new for people using Mike
+
+- Today has a calmer summary: calories left, micronutrients in the middle, score on the right. Tapping the Today card opens every micronutrient in Trends.
+- More and You have a new look, with a You page for your details, stats and export.
+- Height can come from Apple Health when you have not typed one.
+- Connecting Apple Health refreshes Trends straight away.
+- Food search learns your picks on this device: a food picked often for the same search is marked "Your usual" and leads next time.
+- Food search and food details have a new layout. Enter an amount and pick its unit; the logged unit is kept.
+- Label photos keep the printed amount and unit together; impossible calorie values are blocked, and online records with impossible energy are dropped.
+- Water barcodes no longer show impossible calories.
+- Swipe back from a food opened in search returns to the search.
+- Protein, carbs and fat keep the same colours on every screen; Trends no longer clips its top ring.
+- Home screen widgets update more reliably; custom foods stuck on "checking" are resolved.
+- Onboarding and the paywall have a refreshed layout.
+
+Full list: `docs/release/build-154/whats-new.md`.
+
+### Internal
+
+- Build number 153 to 154 (`CURRENT_PROJECT_VERSION` in `native/ios/App/App.xcodeproj/project.pbxproj`, app and widget, Debug and Release). Marketing version stays 1.0.
+- Serving fix: the tip's `f0b48ad8` version is kept. `fc270818`'s `labelOcr.ts` change was not taken because it removed the AI consent check (`consentedAiRoute`); its `CustomFoodScreen.tsx` change was not taken because it would remove the food verification discard dialog and share opt-out.
+- `FoodTile` and `iconForFood` untouched. Paywall date gate (`src/lib/paywallDateGate.ts`) untouched.
+
 ## Build 153 (marketing version 1.0), 2026-12-13
 
 Branch `fix/mike-v9-1-ui-restore`, built on build 152 (`62cae1cc`). The commits from `62cae1cc` to the release tip restore the v9.1 look from the Figma file. No database, edge function or flag changes: the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset.
