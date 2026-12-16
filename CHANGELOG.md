@@ -2,6 +2,29 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 156 (marketing version 1.0), 2026-12-16
+
+Local release branch `release/mike-156-testflight`, from the build 155 tip `release/mike-train-155-testflight` (`3f4c8599`, Sprig-only splash). Merged locally with `--no-ff`: `fix/mike-posthog-identity` (`1de9467e`, includes the blank workout commits `803e5538` and `49ffe4c7` from `feat/mike-coach-mode`) and `fix/mike-sign-in-google-apple` (`dba1cc5f`). Source branches are unchanged. No database, edge function or flag changes.
+
+### What's new for people using Mike
+
+- Sign in with Google and Sign in with Apple work again. Google now lets you pick which account to use after you sign out.
+- Start workout opens a blank workout. Add exercises as you go. Today's plan starts from the Start button on the Plans & programs card.
+- Steadier usage counts, so you are no longer counted twice after a reinstall.
+
+Full list: `docs/release/build-156/whats-new.md`.
+
+### Merge notes
+
+- `fix/mike-posthog-identity` merged cleanly onto 155.
+- `fix/mike-sign-in-google-apple` had three conflicts. `MikeAuthPlugin.swift`: kept `PluginCallResultData` for the diagnostics type (Capacitor 8 reject needs it). `AuthContext.tsx` `signOut`: kept both the `appleSuppressed` reset and the PostHog reset changes. `AuthContext.tsx` `signInWithOAuth`: kept both `verifiedCallbackToken` and `syncAnalyticsIdentity`.
+
+### Internal
+
+- Build number 155 to 156 (`CURRENT_PROJECT_VERSION`, app and widget, Debug and Release). Marketing version stays 1.0.
+- Analytics: identity and event dedupe fixes only, using opaque UUIDs already declared in `PrivacyInfo.xcprivacy`. No health, nutrition, weight, workout or GLP-1 values are sent.
+- `FoodTile`, `iconForFood` and the paywall date gate (`src/lib/paywallDateGate.ts`) untouched.
+
 ## Build 155 (marketing version 1.0), 2026-12-16
 
 Local release branch `release/mike-train-155-testflight`, from the build 154 tip `release/mike-inspicado-testflight` (`c40c4ad2`). Merged locally with `--no-ff`: `fix/mike-menu-animation-color` (`781ab95b`) and `feat/mike-coach-mode` (`893524d2`). Source branches are unchanged. No database, edge function or flag changes: no migration under `supabase/` changed since 154, the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset. Coach and Quick Log stay off behind `COACH_ENABLED` and `QUICK_LOG_ENABLED`.
