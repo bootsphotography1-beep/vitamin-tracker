@@ -117,12 +117,24 @@
 .tr-filter-btn > svg { transition: transform 180ms var(--tr-ease); }
 .tr-filter-btn[aria-expanded=true] > svg { transform: rotate(180deg); }
 .tr-menu {
-  position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 168px; max-height: 238px;
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 168px; max-height: 250px; /* 5.5 rows: the half row hints that it scrolls */
   overflow-y: auto; background: var(--tr-field); border: 1px solid var(--tr-line); border-radius: 16px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .16); padding: 6px; z-index: 40;
   transform-origin: top center; animation: wl-menu-in 180ms cubic-bezier(.23, 1, .32, 1);
 }
 @keyframes wl-menu-in { from { opacity: 0; transform: scale(.95) translateY(-4px); } to { opacity: 1; transform: none; } }
+/* Closing: plays the entrance in reverse (kept mounted ~150ms by useMenuPresence), never pops away. */
+.tr-menu[data-state=closed] { animation: wl-menu-out 140ms cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+@keyframes wl-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.96) translateY(-4px); } }
+.tr-menu button:active { background: var(--tr-card); }
+.tr-filter-btn:active { scale: .98; }
+.tr-filter-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-menu { animation-name: tr-menu-fade-in; }
+  .tr-menu[data-state=closed] { animation-name: tr-menu-fade-out; }
+}
+@keyframes tr-menu-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tr-menu-fade-out { from { opacity: 1; } to { opacity: 0; } }
 .tr-menu button {
   width: 100%; justify-content: space-between; min-height: 44px; padding: 0 10px;
   border-radius: 10px; font-size: 15px; text-align: left;

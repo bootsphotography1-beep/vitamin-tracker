@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTraining } from "./TrainingContext";
 import { addCustomExercise, allExercises, byId, customExercise, equipment } from "../../lib/train/workout";
 import { trend, toKg, epleyE1rm } from "../../lib/train/progress";
@@ -73,25 +73,40 @@ function prettify(s: string) {
   return s.replaceAll("-", " ").replace(/^\w/, c => c.toUpperCase());
 }
 
-/** Animated dropdown menu (never a native <select> pop). Opens with a scale/fade from its origin. */
-function FilterMenu({ label, allLabel, value, options, open, onToggle, onPick }:
-  { label: string; allLabel: string; value: string; options: string[]; open: boolean;
-    onToggle: () => void; onPick: (v: string) => void }) {
+/** Keeps a closing menu mounted long enough to play its exit animation. */
+const MENU_EXIT_MS = 150;
+function useMenuPresence(open: boolean) {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) { setMounted(true); return; }
+    const t = window.setTimeout(() => setMounted(false), MENU_EXIT_MS);
+    return () => window.clearTimeout(t);
+  }, [open]);
+  return open || mounted;
+}
+
+/** Animated dropdown menu (never a native <select> pop). Scales/fades in from its origin and back out on close.
+ * `allLabel` adds an "All …" first option (picker filters); omit it for a required single choice. */
+function FilterMenu({ label, allLabel, value, options, open, onToggle, onPick, display = prettify }:
+  { label: string; allLabel?: string; value: string; options: string[]; open: boolean;
+    onToggle: () => void; onPick: (v: string) => void; display?: (v: string) => string }) {
+  const shown = useMenuPresence(open);
   return <div className="tr-filter-wrap">
     <button type="button" className="tr-filter-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label}
-      onClick={onToggle}>{value ? prettify(value) : allLabel}<Icon name="chevronDown" size={16}/></button>
-    {open && <div className="tr-menu" role="menu" aria-label={label}>
-      <button type="button" role="menuitemradio" aria-checked={!value}
-        onClick={() => { haptic("selection"); onPick(""); }}>{allLabel}{!value && <Icon name="check" size={16}/>}</button>
-      {options.map(o => <button key={o} type="button" role="menuitemradio" aria-checked={value === o}
-        onClick={() => { haptic("selection"); onPick(o); }}>{prettify(o)}{value === o && <Icon name="check" size={16}/>}</button>)}
+      onClick={onToggle}><span className="tr-filter-value">{value ? display(value) : allLabel}</span><Icon name="chevronDown" size={16}/></button>
+    {shown && <div className="tr-menu" role={open ? "menu" : undefined} aria-label={label} aria-hidden={!open || undefined}
+      data-state={open ? "open" : "closed"}>
+      {allLabel !== undefined && <button type="button" role="menuitemradio" aria-checked={!value} tabIndex={open ? undefined : -1}
+        onClick={() => { haptic("selection"); onPick(""); }}>{allLabel}{!value && <Icon name="check" size={16}/>}</button>}
+      {options.map(o => <button key={o} type="button" role="menuitemradio" aria-checked={value === o} tabIndex={open ? undefined : -1}
+        onClick={() => { haptic("selection"); onPick(o); }}>{display(o)}{value === o && <Icon name="check" size={16}/>}</button>)}
     </div>}
   </div>;
 }
 
 const POPULAR_IDS = ["leg-press", "machine-chest-press", "dumbbell-rdl", "barbell-bench-press"];
 
-/* Friendly labels for the custom-exercise form (single-choice chips). */
+/* Friendly labels for the custom-exercise form (single-choice dropdowns). */
 const MUSCLE_OPTIONS: { value: MuscleGroup; label: string }[] = [
   { value: "chest", label: "Chest" }, { value: "upper-back", label: "Upper back" },
   { value: "lats", label: "Lats" }, { value: "shoulders", label: "Shoulders" },
@@ -135,6 +150,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   const [customName, setCustomName] = useState("");
   const [customMuscle, setCustomMuscle] = useState<MuscleGroup>("chest");
   const [customGear, setCustomGear] = useState<Equipment>("barbell");
+  const [customMenu, setCustomMenu] = useState<"muscle" | "gear" | null>(null);
   const multiple = !!confirmAdd;
   const source = byId.get(original ?? "");
   const painful = new Set(data.sessions.filter(s => s.date >= addDays(today, -13)).flatMap(s => s.exercises.filter(l => l.sets.some(r => r.pain)).map(l => l.exerciseId)));
@@ -146,6 +162,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     .sort((a, b) => score(b) - score(a));
   const subtitle = (e: Exercise) => `${e.primary.map(prettify).join(", ")} · ${e.equipment.map(prettify).join(", ")}`;
   const toggleMenu = (which: "muscle" | "gear") => { haptic("medium"); setMenu(m => m === which ? null : which); };
+  const toggleCustomMenu = (which: "muscle" | "gear") => { haptic("medium"); setCustomMenu(m => m === which ? null : which); };
 
   // Recent exercise ids, newest finished session first.
   const recentIds: string[] = [];
@@ -169,6 +186,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     setCustomName(q.trim());
     if (muscle && MUSCLE_OPTIONS.some(o => o.value === muscle)) setCustomMuscle(muscle as MuscleGroup);
     if (gear && EQUIPMENT_OPTIONS.some(o => o.value === gear)) setCustomGear(gear as Equipment);
+    setCustomMenu(null);
     setCustomOpen(true);
   };
 
@@ -208,7 +226,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   if (customOpen) return <div className="tr-picker">
     <div className="tr-picker-head">
       <button type="button" className="tr-picker-x" aria-label="Back to exercises"
-        onClick={() => { haptic("selection"); setCustomOpen(false); }}><Icon name="close" size={20}/></button>
+        onClick={() => { haptic("selection"); setCustomMenu(null); setCustomOpen(false); }}><Icon name="close" size={20}/></button>
       <h2>Custom exercise</h2>
       <span className="tr-picker-spacer" aria-hidden="true"/>
     </div>
@@ -216,19 +234,19 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
       <label className="tr-picker-custom-label" htmlFor="tr-custom-name">Name</label>
       <input id="tr-custom-name" className="tr-picker-custom-name" aria-label="Name" placeholder="Exercise name"
         value={customName} onChange={e => setCustomName(e.target.value)} />
-      <p className="tr-picker-custom-label">Main muscle</p>
-      <div className="tr-picker-chips" role="group" aria-label="Main muscle">
-        {MUSCLE_OPTIONS.map(o => (
-          <button key={o.value} type="button" className="tr-picker-chip" aria-pressed={customMuscle === o.value}
-            onClick={() => { haptic("selection"); setCustomMuscle(o.value); }}>{o.label}</button>
-        ))}
-      </div>
-      <p className="tr-picker-custom-label">Equipment</p>
-      <div className="tr-picker-chips" role="group" aria-label="Equipment">
-        {EQUIPMENT_OPTIONS.map(o => (
-          <button key={o.value} type="button" className="tr-picker-chip" aria-pressed={customGear === o.value}
-            onClick={() => { haptic("selection"); setCustomGear(o.value); }}>{o.label}</button>
-        ))}
+      <div className="tr-picker-custom-selects">
+        <div className="tr-picker-custom-field">
+          <p className="tr-picker-custom-label">Main muscle</p>
+          <FilterMenu label="Main muscle" value={customMuscle} options={MUSCLE_OPTIONS.map(o => o.value)}
+            display={muscleLabel} open={customMenu === "muscle"} onToggle={() => toggleCustomMenu("muscle")}
+            onPick={v => { setCustomMuscle(v as MuscleGroup); setCustomMenu(null); }}/>
+        </div>
+        <div className="tr-picker-custom-field">
+          <p className="tr-picker-custom-label">Equipment</p>
+          <FilterMenu label="Equipment" value={customGear} options={EQUIPMENT_OPTIONS.map(o => o.value)}
+            display={equipmentLabel} open={customMenu === "gear"} onToggle={() => toggleCustomMenu("gear")}
+            onPick={v => { setCustomGear(v as Equipment); setCustomMenu(null); }}/>
+        </div>
       </div>
       <button type="button" className="tr-primary tr-picker-custom-add" disabled={!customName.trim()} onClick={addCustom}>
         Add exercise</button>

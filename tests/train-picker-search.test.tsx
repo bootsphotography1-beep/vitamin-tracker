@@ -143,10 +143,36 @@ describe("Exercise picker search + custom exercise", () => {
       await flush();
       expect(addButton().disabled).toBe(false);
 
-      act(() => { buttonByText(view.host, "Quads").click(); });
+      // Muscle and equipment are two dropdowns (no chip walls), defaulting to Chest / Barbell.
+      expect(view.host.querySelector(".tr-picker-chip")).toBeNull();
+      const muscleBtn = view.host.querySelector<HTMLButtonElement>('button[aria-label="Main muscle"]')!;
+      const gearBtn = view.host.querySelector<HTMLButtonElement>('button[aria-label="Equipment"]')!;
+      expect(muscleBtn.textContent).toBe("Chest");
+      expect(gearBtn.textContent).toBe("Barbell");
+      expect(view.host.querySelector('[role="menu"]')).toBeNull();
+
+      act(() => { muscleBtn.click(); });
       await flush();
-      act(() => { buttonByText(view.host, "Machine").click(); });
+      expect(muscleBtn.getAttribute("aria-expanded")).toBe("true");
+      const muscleMenu = view.host.querySelector<HTMLElement>('[role="menu"][aria-label="Main muscle"]')!;
+      expect(muscleMenu.getAttribute("data-state")).toBe("open");
+      expect(muscleMenu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(14);
+      act(() => { [...muscleMenu.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Quads")!.click(); });
       await flush();
+      expect(muscleBtn.textContent).toBe("Quads");
+      expect(muscleBtn.getAttribute("aria-expanded")).toBe("false");
+      // The closing menu stays mounted briefly to animate out, then unmounts.
+      expect(view.host.querySelector('.tr-menu[data-state="closed"]')).toBeTruthy();
+      await flush(200);
+      expect(view.host.querySelector(".tr-menu")).toBeNull();
+
+      act(() => { gearBtn.click(); });
+      await flush();
+      const gearMenu = view.host.querySelector<HTMLElement>('[role="menu"][aria-label="Equipment"]')!;
+      expect(gearMenu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(12);
+      act(() => { [...gearMenu.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Machine")!.click(); });
+      await flush(200);
+      expect(gearBtn.textContent).toBe("Machine");
       act(() => { addButton().click(); });
       await flush();
 

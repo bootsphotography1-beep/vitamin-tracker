@@ -43,20 +43,19 @@
 }
 
 /* Inline custom-exercise panel (replaces the list while open). */
-.tr-picker-custom { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-bottom: 4px; animation: tr-picker-panel-in 200ms cubic-bezier(.23,1,.32,1) both; }
+.tr-picker-custom { display: flex; flex-direction: column; min-height: 0; padding-bottom: 4px; animation: tr-picker-panel-in 200ms cubic-bezier(.23,1,.32,1) both; }
 @keyframes tr-picker-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tr-picker-custom-label { font-size: 13px; font-weight: 600; color: var(--tr-muted); margin: 16px 2px 8px; }
 label.tr-picker-custom-label { display: block; }
 .tr-picker-custom-name { width: 100%; min-height: 52px; margin: 0; border-radius: 14px; font-size: 16px; }
-.tr-picker-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.tr .tr-picker-chip {
-  min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--tr-card);
-  font-size: 14.5px; font-weight: 550; color: var(--tr-ink);
-  transition: background-color 160ms ease-out, color 160ms ease-out, scale 100ms ease-out;
+/* Muscle + Equipment: two dropdowns styled like the picker filters ("fewer pills").
+ * The panel keeps room below them so an open menu (max 250px) never clips at the sheet edge. */
+.tr-picker-custom { min-height: min(470px, calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - 150px)); }
+.tr-picker-custom-selects {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px; position: relative; z-index: 6;
 }
-.tr .tr-picker-chip:active { scale: .95; }
-.tr .tr-picker-chip[aria-pressed="true"] { background: var(--tr-ink); color: var(--tr-bg); }
-.tr .tr-picker-custom-add { margin-top: 22px; }
+.tr-picker-custom-field { min-width: 0; display: flex; flex-direction: column; }
+.tr .tr-picker-custom-add { margin-top: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .tr-picker-custom, .tr .tr-picker-search-clear { animation: tr-fade 160ms linear both; }
