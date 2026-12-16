@@ -255,7 +255,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
       <FilterMenu label="Equipment" allLabel="All equipment" value={gear} options={equipment} open={menu === "gear"}
         onToggle={() => toggleMenu("gear")} onPick={v => { filter(v); setMenu(null); }}/>
     </div>
-    <p className="tr-picker-count">{list.length} exercises{multiple ? ` · ${picked.length} selected` : ""}</p>
+    <p className="tr-picker-count">{list.length} {list.length === 1 ? "exercise" : "exercises"}{multiple ? ` · ${picked.length} selected` : ""}</p>
     {coachEnabled() && source && !coaching && <small>Coach ranks three swaps for you with Premium.</small>}
     <div className="tr-picker-list">
       {multiple ? <>

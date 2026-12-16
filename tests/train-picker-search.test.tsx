@@ -90,12 +90,18 @@ describe("Exercise picker search + custom exercise", () => {
       await flush();
       expect(rowByName(view.host, "Leg press")).toBeTruthy();
       expect(rowByName(view.host, "Plank")).toBeNull();
+      expect(view.host.querySelector(".tr-picker-count")?.textContent).toMatch(/^\d+ exercises/);
       expect(view.host.querySelector('button[aria-label="Clear search"]')).toBeTruthy();
 
       act(() => { view.host.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!.click(); });
       await flush();
       expect(input!.value).toBe("");
       expect(rowByName(view.host, "Plank")).toBeTruthy();
+
+      // A single match reads "1 exercise", not "1 exercises".
+      setInputValue(input!, "bent-over");
+      await flush();
+      expect(view.host.querySelector(".tr-picker-count")?.textContent).toMatch(/^1 exercise(?!s)/);
 
       // Muscle search (friendly label values match catalog muscles).
       setInputValue(input!, "glutes");

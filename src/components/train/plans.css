@@ -80,14 +80,14 @@
 .tr-plan-handle:active { scale: .94; cursor: grabbing; }
 .tr-plan-grip { display: grid; grid-template-columns: repeat(2, 4px); gap: 3.5px; justify-content: center; }
 .tr-plan-grip i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
-.tr-plan-ex-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-plan-ex .tr-plan-more { margin: -6px -8px 0 0; }
+.tr-plan-ex-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tr-plan-ex .tr-plan-more { margin: 0 -8px 0 0; }
 /* Collapsed exercise cards: the header button toggles the set rows below it
  * (grid-rows reveal, chevron rotates 180°, content fades/slides ≤210ms). */
 .tr-plan-ex-toggle { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; text-align: left; padding: 2px 2px 2px 0; }
 .tr-plan-ex-toggle:active { scale: .99; }
 .tr-plan-ex-headtext { flex: 1; min-width: 0; }
-.tr-plan-ex-headtext .tr-plan-ex-name { display: block; }
+.tr-plan-ex-headtext .tr-plan-ex-name { display: -webkit-box; }
 .tr-plan-ex-summary { margin-top: 2px; font-size: 13.5px; line-height: 1.4; font-weight: 450; color: var(--tr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-plan-ex-chev { color: var(--tr-faint); flex: none; transition: transform 210ms cubic-bezier(.22,1,.36,1); }
 .tr-plan-ex-toggle[aria-expanded=true] .tr-plan-ex-chev { transform: rotate(180deg); }

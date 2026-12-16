@@ -28,7 +28,7 @@
 .tr .tr-picker-row { animation: tr-picker-row-in 150ms ease-out both; }
 @keyframes tr-picker-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.tr-picker-empty { padding: 20px 4px 4px; font-size: 15px; }
+.tr-picker-empty { padding: 20px 2px 4px; font-size: 15px; }
 
 /* "+ Custom exercise" row at the end of the results. */
 .tr .tr-picker-customrow {

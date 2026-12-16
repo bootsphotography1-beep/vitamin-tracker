@@ -6,7 +6,7 @@
   --tr-body:#d6dade; --tr-muscle:#c1c7cc; --tr-active:#24b978; --tr-mascot-shadow:rgba(0,0,0,.09);
   --tr-ease:cubic-bezier(.22,1,.36,1); --tr-pop:cubic-bezier(.34,1.56,.64,1);
   --tr-gutter:clamp(14px,6vw,24px);
-  font: 500 16px/1.35 Inter,-apple-system,sans-serif; font-variant-numeric:tabular-nums;
+  font: 500 16px/1.35 Inter,-apple-system,sans-serif;
   color:var(--tr-ink); text-align:left; letter-spacing:-.015em; color-scheme:light;
 }
 @media (prefers-color-scheme:dark) {
@@ -272,3 +272,6 @@ body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(205px + var
 .mike-undo-toast--train button:active {scale:.96}
 :root[data-theme=dark] .mike-undo-toast.mike-undo-toast--train button.mike-undo-toast__action {color:#08663b}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .mike-undo-toast.mike-undo-toast--train button.mike-undo-toast__action {color:#08663b}}
+
+/* Tabular figures only where numbers tick or line up (Inter's tnum also widens hyphens in names). */
+.tr :is(input[inputmode=decimal], input[inputmode=numeric], .tr-rest-chip, .tr-bubble-rest, .tr-rest-digits, .tr-header small, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }

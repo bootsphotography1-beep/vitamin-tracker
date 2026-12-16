@@ -28,8 +28,8 @@ export function AcknowledgementsPage() {
           <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
         </p>
         <div className="tr-ack-links">
-          <a href={DATASET_URL} target="_blank" rel="noopener noreferrer"><span>github.com/laurentwu/open-exercises-dataset</span><Icon name="external" size={16} /></a>
-          <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer"><span>creativecommons.org/licenses/by/4.0/</span><Icon name="external" size={16} /></a>
+          <a href={DATASET_URL} target="_blank" rel="noopener noreferrer"><span>View the dataset on GitHub</span><Icon name="external" size={16} /></a>
+          <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer"><span>Read the CC BY 4.0 license</span><Icon name="external" size={16} /></a>
         </div>
         <p className="tr-ack-changes">Changes made: animations resized and re-encoded for mobile, white backgrounds made transparent for dark mode, dark equipment lightened for dark mode, frame 1 extracted as thumbnails, and steps formatted for display.</p>
       </section>

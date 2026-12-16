@@ -173,6 +173,10 @@ describe("Train exercise detail, settings and acknowledgements", () => {
         expect(a.getAttribute("target")).toBe("_blank");
         expect(a.getAttribute("rel")).toContain("noopener");
       }
+      // No raw URLs anywhere on the page: every link is readable text.
+      expect(text).not.toMatch(/https?:\/\/|github\.com|creativecommons\.org/);
+      expect(text).toContain("View the dataset on GitHub");
+      expect(text).toContain("Read the CC BY 4.0 license");
       expect(text).toContain("Copyright (c) 2026 Hasan Emir Yıldırım.");
       expect(text).not.toMatch(/this iPhone|this device|on this device/i);
       expect(text).not.toContain("Your lifts stay");
