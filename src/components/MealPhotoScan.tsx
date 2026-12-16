@@ -62,13 +62,13 @@ const SLOT_LABEL: Record<MealSlot, string> = {
 };
 
 const PRIVACY_LINE =
-  "Your photo is read on this iPhone. It isn’t saved or uploaded. Mike guesses the foods and amounts, and nothing is logged until you check it.";
+  "Your photo is read right here on your iPhone. It isn’t saved or uploaded. Mike guesses the foods and amounts, and nothing is logged until you check it.";
 
 const MESSAGES: Record<Problem, string> = {
   denied: "Camera access is off for Mike. Turn it on in iOS Settings, or choose a photo from your library.",
-  camera_unavailable: "This device has no camera Mike can use. Choose a photo from your library instead.",
+  camera_unavailable: "No camera Mike can use was found. Choose a photo from your library instead.",
   web: "Photo scan works in the Mike iPhone app. Pick your foods by hand here.",
-  model_unavailable: "Photo scan isn’t available on this device. Pick your foods by hand instead.",
+  model_unavailable: "Photo scan isn’t available right now. Pick your foods by hand instead.",
   nothing: "I couldn’t spot a food in that photo. Try a closer, brighter shot, or pick your foods by hand.",
   limit: "You’ve used today’s free photo scans. Pick your foods by hand, or go Premium for unlimited scans.",
   error: "I couldn’t read that photo. Try again, or pick your foods by hand.",
@@ -245,7 +245,7 @@ export function MealPhotoScan({
           onLog={confirm}
           onPickManually={onCancel}
           subtitle="Mike’s guess · check every food and amount"
-          {...(offline ? { note: "You’re offline, so Mike matched against the foods saved on this phone." } : {})}
+          {...(offline ? { note: "You’re offline, so Mike matched against the foods saved here." } : {})}
         />
       </div>
     );

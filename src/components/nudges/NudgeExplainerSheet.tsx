@@ -10,7 +10,7 @@ export const EXPLAINER_COPY = {
   points: [
     "One short note when something has been low for a few days, with easy food ideas.",
     "A few times a week at most, and never during quiet hours.",
-    "Worked out on this iPhone from what you log. Nothing is sent anywhere.",
+    "Worked out on your iPhone from what you log. Nothing is sent anywhere.",
   ],
   turnOn: "Turn on nudges",
   notNow: "Not now",

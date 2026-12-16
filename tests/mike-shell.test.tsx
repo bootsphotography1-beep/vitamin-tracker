@@ -207,7 +207,7 @@ describe("the rendered dock", () => {
     const { host, unmount } = renderDock();
     expect(host.querySelectorAll("[data-testid='ms-dock-pill']")).toHaveLength(1);
     expect(host.querySelectorAll(".ms-dock .nav-item")).toHaveLength(3);
-    expect(Array.from(host.querySelectorAll(".ms-dock .nav-label")).map((el) => el.textContent)).toEqual(["Today", "Trends", "Mike"]);
+    expect(Array.from(host.querySelectorAll(".ms-dock .nav-label")).map((el) => el.textContent)).toEqual(["Today", "Trends", "Train"]);
     const pill = host.querySelector("[data-testid='ms-dock-pill']") as HTMLElement;
     expect(pill.style.width).toBe("66px");
     // Today is the current page.

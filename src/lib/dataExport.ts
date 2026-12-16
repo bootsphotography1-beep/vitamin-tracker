@@ -1,3 +1,4 @@
+import { newRecords } from "./train/progress";
 import type { Food } from "../data/foodTypes";
 import { loggedAmountOf } from "./loggedAmount";
 import { NUTRIENTS, type NutrientId } from "../data/nutrients";
@@ -524,4 +525,20 @@ export function parseBackupJson(rawText: string): ParseBackupOutcome {
   };
 
   return { ok: true, backup, counts };
+}
+
+/** Explicit local export only. Never include drafts, chats or food records. */
+export function buildWorkoutExport(data: import("./train/workout").Training, csv: boolean) {
+  const {sessions,planId,day}=data;
+  const records=sessions.flatMap((s,i)=>newRecords(s,sessions.slice(0,i)).map(r=>({...r,sessionId:s.id})));
+  if (!csv) return JSON.stringify({sessions,records,enrollment:{planId,day}},null,2);
+  const rows: (string|number|undefined)[][] = [
+    ["program","next_day","date","session","exercise","kind","weight","unit","reps","records","notes"]
+  ];
+  for (const s of sessions) for (const l of s.exercises) for (const r of l.sets) {
+    const bests=records.filter(b=>b.sessionId===s.id && b.set.id===r.id).map(b=>b.basis+"="+b.value+" kg");
+    rows.push([s.programId,undefined,s.date,s.id,l.exerciseId,r.kind,r.load?.amount,r.load?.unit,r.reps,bests.join(" "),l.note]);
+  }
+  rows.push([planId,day+1]);
+  return rows.map(row=>row.map(v=>csvCell(typeof v==="string" && /^[=+@\-\t\r]/.test(v)?"'"+v:v)).join(",")).join("\r\n");
 }

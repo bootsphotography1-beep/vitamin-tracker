@@ -152,7 +152,7 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
       </div>
 
       <p className="mike-sub">
-        Choose the age range and reference table you want to use. Both are optional and stored on this device.
+        Choose the age range and reference table you want to use. Both are optional and saved here.
       </p>
 
       <div className="mike-field">

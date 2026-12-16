@@ -7,6 +7,10 @@
  * daily allowance decides, and Superwall placements gate the excess on native
  * iOS. On the web there is no paywall surface, so exceeding the allowance
  * surfaces a plain message instead.
+ *
+ * Coach is the exception (SPEC §2a): it has no free allowance and no
+ * founding-offer bypass — only Premium (subscription, trial, or an earned
+ * reward week, all passed in as `isPremium`) unlocks it.
  */
 
 import { getDayCutoffHour, localDateKey } from "./dates";
@@ -15,26 +19,38 @@ import { hasNativeSuperwall, registerSuperwallPlacement, type SuperwallRegisterR
 
 export const FREE_ASK_MIKE_DAILY_LIMIT = 5;
 export const FREE_AI_FOOD_SCAN_DAILY_LIMIT = 3;
+export const FREE_COACH_DAILY_LIMIT = 0;
+/** PLACEHOLDER Coach product IDs (SPEC §14). These products do not exist yet in
+ *  App Store Connect and are not attached to any Superwall paywall. The Coach
+ *  paywall's purchase button shows "coming soon" and never starts a purchase
+ *  until Fin creates the real $5/mo and $30/yr products (7-day intro trial) and
+ *  these IDs are replaced. */
+export const COACH_PRODUCT_IDS_PLACEHOLDER = {
+  monthly: "PLACEHOLDER.mike.coach.monthly",
+  yearly: "PLACEHOLDER.mike.coach.yearly",
+} as const;
 export const PREMIUM_USAGE_STORAGE_KEY = "mike:premium-usage:v1";
-export const PREMIUM_PLACEMENTS = { ask_mike: "ask_mike", ai_food_scan: "ai_food_scan" } as const;
+export const PREMIUM_PLACEMENTS = { ask_mike: "ask_mike", ai_food_scan: "ai_food_scan", coach: "coach" } as const;
 
-export type PremiumFeature = "ask_mike" | "ai_food_scan";
+export type PremiumFeature = "ask_mike" | "ai_food_scan" | "coach";
 
 export const FREE_DAILY_LIMITS: Record<PremiumFeature, number> = {
   ask_mike: FREE_ASK_MIKE_DAILY_LIMIT,
   ai_food_scan: FREE_AI_FOOD_SCAN_DAILY_LIMIT,
+  coach: FREE_COACH_DAILY_LIMIT,
 };
 
 export const WEB_PREMIUM_MESSAGES: Record<PremiumFeature, string> = {
   ask_mike: "Unlimited Ask Mike is part of Premium in the iOS app.",
   ai_food_scan: "Unlimited AI food scanning is part of Premium in the iOS app.",
+  coach: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
 };
 
 export type FeatureGateResult =
   | { allowed: true; reason: "before_deadline" | "premium" | "within_allowance" | "unlocked" }
   | { allowed: false; reason: "paywall_declined" | "skipped" | "error" | "web_limit"; webMessage?: string };
 
-const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan"];
+const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach"];
 
 /** Feature gating is the hard paywall: on from HARD_PAYWALL_START_MS (paywallDateGate.ts), right after the founding offer ends. */
 export function isFeatureGatingActive(now?: number | Date): boolean {
@@ -153,7 +169,9 @@ export interface FeatureGateOptions {
 /** Decide whether `feature` may run, presenting a Superwall paywall on native
  *  iOS once the free daily allowance is exhausted. */
 export async function gatePremiumFeature(feature: PremiumFeature, opts: FeatureGateOptions): Promise<FeatureGateResult> {
-  if (!isFeatureGatingActive(opts.now)) {
+  // Coach never inherits the founding-offer bypass (SPEC §2a): before the
+  // deadline a non-Premium user still hits the paywall / web message.
+  if (feature !== "coach" && !isFeatureGatingActive(opts.now)) {
     return { allowed: true, reason: "before_deadline" };
   }
   if (opts.isPremium) {

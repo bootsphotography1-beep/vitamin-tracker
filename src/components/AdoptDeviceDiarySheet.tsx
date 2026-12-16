@@ -48,8 +48,8 @@ export function diaryPlace(): DiaryPlace {
   return deviceClass() ?? "device";
 }
 
-export const adoptTitle = (place: DiaryPlace): string => `Add this ${place}’s diary to your account?`;
-export const adoptKeepLabel = (place: DiaryPlace): string => (place === "browser" ? "Keep in this browser only" : `Keep on this ${place} only`);
+export const adoptTitle = (place: DiaryPlace): string => (place === "browser" ? "Add this browser’s diary to your account?" : "Add your diary to your account?");
+export const adoptKeepLabel = (place: DiaryPlace): string => (place === "browser" ? "Keep in this browser only" : "Keep here only");
 export const ADOPT_ADD_LABEL = "Add";
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -112,7 +112,7 @@ export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }
   }, []);
 
   const list = describeGuest(summary);
-  const here = where === "browser" ? "this browser" : `this ${where}`;
+  const here = where === "browser" ? "this browser" : "here";
 
   return (
     <dialog
@@ -135,7 +135,7 @@ export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }
       <div className="mike-adopt-body">
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>{adoptTitle(where)}</h2>
         <p id={descId} className="mike-adopt-lead">
-          On {here} and not on any account yet: {list}.
+          {where === "browser" ? `On ${here} and not on any account yet:` : "Saved here and not on any account yet:"} {list}.
         </p>
         <p className="mike-adopt-hint">
           Add backs this up to your account. Keep leaves it here: it is never sent, and you won’t be asked again.

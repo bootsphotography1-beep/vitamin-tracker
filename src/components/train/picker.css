@@ -1,0 +1,63 @@
+/* Exercise picker search + custom exercise (frame 13, R2). Loaded from
+ * Exercises.tsx; complements the .tr-picker-* rules in workout.css. */
+
+/* Search field: leading magnifier, 16px text, animated clear button. */
+.tr-picker-search {
+  position: relative; display: flex; align-items: center; flex: none;
+  margin-top: 10px; min-height: 50px; border-radius: 15px; background: var(--tr-card);
+  transition: box-shadow 160ms var(--tr-ease);
+}
+.tr-picker-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
+.tr-picker-search-icon { position: absolute; left: 13px; color: var(--tr-faint); pointer-events: none; }
+.tr .tr-picker-search input[type="search"] {
+  flex: 1; min-width: 0; width: 100%; margin: 0; padding: 12px 44px 12px 44px;
+  background: transparent; border-radius: 15px; font-size: 16px; font-weight: 450;
+}
+.tr-picker-search input[type="search"]:focus { box-shadow: none; }
+.tr-picker-search input[type="search"]::-webkit-search-cancel-button { display: none; }
+.tr-picker-search input::placeholder { color: var(--tr-faint); font-weight: 450; }
+.tr .tr-picker-search-clear {
+  width: 36px; height: 36px; min-height: 36px; flex: none; margin-right: 7px;
+  border-radius: 50%; color: var(--tr-muted); background: var(--tr-field);
+  animation: tr-picker-clear-in 180ms cubic-bezier(.23,1,.32,1) both;
+}
+.tr .tr-picker-search-clear:active { scale: .9; }
+@keyframes tr-picker-clear-in { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+
+/* Rows animate in on search (opacity + 6px rise, ≤150ms, capped stagger). */
+.tr .tr-picker-row { animation: tr-picker-row-in 150ms ease-out both; }
+@keyframes tr-picker-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.tr-picker-empty { padding: 20px 2px 4px; font-size: 15px; }
+
+/* "+ Custom exercise" row at the end of the results. */
+.tr .tr-picker-customrow {
+  width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left;
+  padding: 10px 12px; border-radius: 18px; background: var(--tr-card); margin-top: 8px; min-height: 64px;
+  transition: background-color 160ms ease-out;
+}
+.tr-picker-customrow:active { scale: .985; }
+.tr-picker-custom-plus {
+  width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--tr-tint); color: var(--tr-green);
+}
+
+/* Inline custom-exercise panel (replaces the list while open). */
+.tr-picker-custom { display: flex; flex-direction: column; min-height: 0; padding-bottom: 4px; animation: tr-picker-panel-in 200ms cubic-bezier(.23,1,.32,1) both; }
+@keyframes tr-picker-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tr-picker-custom-label { font-size: 13px; font-weight: 600; color: var(--tr-muted); margin: 16px 2px 8px; }
+label.tr-picker-custom-label { display: block; }
+.tr-picker-custom-name { width: 100%; min-height: 52px; margin: 0; border-radius: 14px; font-size: 16px; }
+/* Muscle + Equipment: two dropdowns styled like the picker filters ("fewer pills").
+ * The panel keeps room below them so an open menu (max 250px) never clips at the sheet edge. */
+.tr-picker-custom { min-height: min(470px, calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - 150px)); }
+.tr-picker-custom-selects {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px; position: relative; z-index: 6;
+}
+.tr-picker-custom-field { min-width: 0; display: flex; flex-direction: column; }
+.tr .tr-picker-custom-add { margin-top: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-picker-custom, .tr .tr-picker-search-clear { animation: tr-fade 160ms linear both; }
+  .tr .tr-picker-row { animation: tr-fade 160ms linear both; }
+}

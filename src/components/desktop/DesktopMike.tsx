@@ -57,7 +57,7 @@ const OFFLINE_NOTE = "You’re offline. Ask Mike needs a connection. The gap lis
 /** Web says "this browser"; the iPhone/iPad app says "this app". */
 function cloudUnavailableNote(): string {
   const where = thisPlace() === "this device" ? "in this app" : "in this browser";
-  return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from this device.`;
+  return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from here.`;
 }
 const REACH_ERROR = "Couldn’t reach Mike. Check your connection and try again.";
 const HISTORY_TURNS = 16;
@@ -227,7 +227,7 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
       <header className="dmk-head">
         <h1 id="dmk-page-title" className="dmk-title" tabIndex={-1}>Mike</h1>
         <p className="dmk-sub">Gaps in today’s log, measured against general daily values. Nothing is logged until you confirm it.</p>
-        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from {thisPlace() === "this device" ? "this device’s" : "this browser’s"} data.</p> : null}
+        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from your saved data.</p> : null}
       </header>
 
       <section aria-labelledby="dmk-gaps-title" className="dmk-block">
@@ -475,7 +475,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
               ? <MikeMessageText text={message.text} className="dmk-bubble-text" />
               : <p className="dmk-bubble-text">{message.text}</p>}
             {message.role === "mike" ? (
-              <span className="dmk-meta">{message.source === "cloud" ? "From cloud Mike" : "From this device"}</span>
+              <span className="dmk-meta">{message.source === "cloud" ? "From cloud Mike" : "From here"}</span>
             ) : null}
           </div>
         ))}

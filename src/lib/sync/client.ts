@@ -323,7 +323,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
   async function credentials(forceRefresh = false) {
     const creds = await config.getCredentials(forceRefresh ? { forceRefresh: true } : undefined);
     if (!creds) throw new SyncError("signed-out", "Not signed in.");
-    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "This account is only stored on this device.");
+    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "This account is only stored here.");
     if (creds.userId !== owner) throw new SyncError("owner-mismatch", "The signed-in account changed.");
     return creds;
   }

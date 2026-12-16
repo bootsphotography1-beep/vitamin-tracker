@@ -204,7 +204,7 @@ describe("DesktopMikeContext (docked Ask Mike)", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0][0].prompt).toBe("What covers iron?");
     expect(host.querySelector('[data-role="mike"]')?.textContent).toContain("Lentils are a good iron source.");
-    expect(host.textContent).toContain("From this device");
+    expect(host.textContent).toContain("From here");
     expect(askMikeSpy).not.toHaveBeenCalled();
   });
 
@@ -249,7 +249,7 @@ describe("DesktopMikeContext (docked Ask Mike)", () => {
     keyDown(input, { key: "Enter" });
     await flush();
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("From this device");
+    expect(host.textContent).toContain("From here");
   });
 
   it("a failed request shows a truthful error, keeps the question, and adds no reply", async () => {

@@ -57,7 +57,13 @@ export interface SyncNutrientNudgesResult {
   skipped: boolean;
 }
 
+export async function setRestEnd(endAt: number, sound: boolean) {
+  try { await nativePlugin()?.setRestEnd?.({ endAt, sound }); }
+  catch { /* The foreground clock still runs without notifications. */ }
+}
+
 interface MikeNotificationsPlugin {
+  setRestEnd?(options: { endAt: number; sound: boolean }): Promise<void>;
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;
   requestNotificationAccess(): Promise<MikeNotificationAccessResult>;
   syncMealCheckInReminders(

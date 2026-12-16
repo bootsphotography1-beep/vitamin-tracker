@@ -584,7 +584,7 @@ export function GlucoseDetailPage({
 
       <p className="glu-note glu-note--foot">
         For information only, not for medical decisions or dosing. Readings come from Apple Health and can arrive hours late
-        (Dexcom writes about 3 hours behind). Mike doesn't send glucose anywhere: it stays on this iPhone.
+        (Dexcom writes about 3 hours behind). Mike doesn't send glucose anywhere: it stays on your iPhone.
       </p>
     </ChartsDetailShell>
   );

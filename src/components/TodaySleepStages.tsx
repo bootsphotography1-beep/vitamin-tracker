@@ -143,7 +143,7 @@ export function TodaySleepStages({ date, connected, compact = false }: { date: s
 
   if (!connected || !result) return null;
   if (result.status === "unavailable") {
-    return <p className="mike-sleep-note" data-testid="sleep-stages-unavailable">Sleep stages aren’t available from Apple Health on this device.</p>;
+    return <p className="mike-sleep-note" data-testid="sleep-stages-unavailable">Sleep stages aren’t available from Apple Health right now.</p>;
   }
   if (!summary) return null;
   if (!summary.staged) {

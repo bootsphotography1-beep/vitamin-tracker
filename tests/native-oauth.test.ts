@@ -615,7 +615,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
 
     expect(mounted.host.querySelector(".signin-apple-hint")?.textContent).toContain(
-      "Sign in with Apple needs an Apple Account on this device (Settings).",
+      "Sign in with Apple needs an Apple Account signed in (Settings).",
     );
     expect(mounted.host.querySelector(".signin-apple-prompt")).not.toBeNull();
     expect(buttonByText(mounted.host, "Sign in another way")).toBeTruthy();

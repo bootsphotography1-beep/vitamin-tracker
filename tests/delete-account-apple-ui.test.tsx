@@ -225,11 +225,11 @@ describe("DeleteAccountSheet · on-device accounts", () => {
     auth.deleteAccount.mockResolvedValue(OK);
     await mount();
     const text = q("delete-account-sheet")!.textContent ?? "";
-    expect(text).toMatch(/deletes your account from this device/);
+    expect(text).toMatch(/deletes your account here/);
     expect(text).toMatch(/never stored on our servers/);
     expect(text).not.toMatch(/synced to our servers/);
     await toSubmit();
-    expect(q("delete-done")!.textContent).toMatch(/deleted from this device/);
+    expect(q("delete-done")!.textContent).toMatch(/deleted here/);
     expect(q("delete-done")!.textContent).not.toMatch(/synced/);
     expect(q("delete-apple-hint")).toBeNull();
   });

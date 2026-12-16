@@ -9,8 +9,7 @@ import type {
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
 import { haptic } from "../lib/haptics";
-import { useBuddyPrefs } from "../state/buddyStore";
-import { buddyById } from "./v7/buddies";
+
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
@@ -657,10 +656,10 @@ export function activeNavId(view: View): NavItemId | null {
   return item ? item.id : null;
 }
 
-const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "mike"> = {
+const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "train"> = {
   diary: "today",
   nutrients: "trends",
-  recommendations: "mike",
+  recommendations: "train",
 };
 
 function NavTab({
@@ -674,9 +673,7 @@ function NavTab({
   register: (el: HTMLButtonElement | null) => void;
   onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
-  // v7: the third tab carries the chosen buddy's name (Cap, Sprig or Ringo) in place of "Mike".
-  const buddy = buddyById(useBuddyPrefs().buddy);
-  const label = item.id === "recommendations" && buddy ? buddy.name : item.label;
+  const label = item.label;
   return (
     <button
       ref={register}

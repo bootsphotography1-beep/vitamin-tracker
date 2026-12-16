@@ -450,14 +450,14 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       // Exactly three destinations in the dock: Today, Trends, Mike.
       const dockLabels = Array.from(mounted.host.querySelectorAll<HTMLElement>(".ms-dock .nav-label"))
         .map((label) => label.textContent);
-      expect(dockLabels).toEqual(["Today", "Trends", "Mike"]);
+      expect(dockLabels).toEqual(["Today", "Trends", "Train"]);
 
       // The floating + sits beside the dock, outside it, and is the Spotlight anchor.
       const plus = mounted.host.querySelector<HTMLElement>('[data-tour="log-plus"]');
       expect(plus).not.toBeNull();
       expect(plus!.closest(".ms-dock")).toBeNull();
 
-      for (const [label, route] of [["Mike", "recommendations"], ["Trends", "nutrients"], ["Today", "diary"]] as const) {
+      for (const [label, route] of [["Train", "recommendations"], ["Trends", "nutrients"], ["Today", "diary"]] as const) {
         const tab = Array.from(mounted.host.querySelectorAll<HTMLButtonElement>(".ms-dock button"))
           .find((button) => button.querySelector(".nav-label")?.textContent === label);
         expect(tab).toBeDefined();

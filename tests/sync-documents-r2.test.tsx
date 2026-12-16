@@ -249,7 +249,7 @@ describe("D1-R2 · the account row only says what is true", () => {
 
   it("documents table missing → the row says the diary is synced and the goals & recipes are on this device only", () => {
     const text = describeSyncCompact(view({ documents: { state: "unavailable", pending: 0 } }), now);
-    expect(text).toMatch(/^Diary synced · 9:55\s?PM · goals & recipes on this device only$/);
+    expect(text).toMatch(/^Diary synced · 9:55\s?PM · goals & recipes saved here only$/);
     expect(text).not.toMatch(/^Synced/);
   });
 
@@ -267,10 +267,10 @@ describe("D1-R2 · the account row only says what is true", () => {
     const caveat = view({ documents: { state: "unavailable", pending: 0 } });
     const d = describeSync(caveat, now);
     expect(d.title).toMatch(/^Diary synced/);
-    expect(d.detail).toContain("goals & recipes on this device only");
-    expect(describeSyncData(caveat)).toContain("goals & recipes on this device only");
+    expect(d.detail).toContain("goals & recipes saved here only");
+    expect(describeSyncData(caveat)).toContain("goals & recipes saved here only");
     expect(describeSyncCompact(view({ roundTripConfirmed: false, documents: { state: "unavailable", pending: 0 } }), now)).toBe("First sync pending");
-    expect(describeSyncCompact(view({ phase: "offline", documents: { state: "unavailable", pending: 0 } }), now)).toBe("Offline · changes saved on this device");
+    expect(describeSyncCompact(view({ phase: "offline", documents: { state: "unavailable", pending: 0 } }), now)).toBe("Offline · changes saved here");
   });
 });
 

@@ -35,7 +35,7 @@ export interface SyncDescription {
 
 export const SYNCED_COPY = "Synced to your account";
 export const LOCAL_ONLY_TITLE = "Stored in this browser only";
-export const LOCAL_ONLY_TITLE_NATIVE = "Stored on this device only";
+export const LOCAL_ONLY_TITLE_NATIVE = "Stored here only";
 
 /** Where the diary lives: "this device" inside the iPhone/iPad app, "this browser" on the web. */
 export function thisPlace(): "this device" | "this browser" {
@@ -45,12 +45,12 @@ export function thisPlace(): "this device" | "this browser" {
 export function localOnlyTitle(): string {
   return isNativeShell() ? LOCAL_ONLY_TITLE_NATIVE : LOCAL_ONLY_TITLE;
 }
-export const DOCUMENTS_LOCAL_ONLY = "goals & recipes on this device only";
+export const DOCUMENTS_LOCAL_ONLY = "goals & recipes saved here only";
 export const DOCUMENTS_NOT_SYNCED = "goals & recipes not synced yet";
 export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
 
 const SIGN_IN_EXPIRED = "Your sign-in expired. Sign in again to sync.";
-export const OFFLINE_TITLE = "Offline · changes saved on this device";
+export const OFFLINE_TITLE = "Offline · changes saved here";
 
 /** The owner's copy for a stopped sync (2026-12-04): the app has no reload, so the native shell says close and reopen. */
 export function stalledCopy(): string {
@@ -98,7 +98,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
     return {
       key: "error",
       title: stalledCopy(),
-      detail: `Your changes are saved ${isNativeShell() ? "on this device" : "in this browser"} and will go out once sync starts again.`,
+      detail: `Your changes are saved ${isNativeShell() ? "here" : "in this browser"} and will go out once sync starts again.`,
       icon: "warning",
       spin: false,
       signInAgain: false,
@@ -126,7 +126,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       title: retryingTitle(view.retrying.attempt, view.retrying.of),
       detail: blocked > 0
         ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
-        : "Your changes are saved on this device. Mike tries again automatically.",
+        : "Your changes are saved here. Mike tries again automatically.",
       icon: "warning",
       spin: false,
       signInAgain: false,
@@ -136,7 +136,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   if (view.phase === "error" || blocked > 0) {
     const detail = blocked > 0
       ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
-      : "Sync didn't finish. Your changes are saved on this device and will try again.";
+      : "Sync didn't finish. Your changes are saved here and will try again.";
     return { key: "error", title: "Error", detail, icon: "warning", spin: false, signInAgain: false };
   }
 
@@ -173,7 +173,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   return {
     key: "pending",
     title: FIRST_SYNC_PENDING_TITLE,
-    detail: pending > 0 ? `Your diary is stored in ${thisPlace()} until the first sync finishes. ${pendingLine}` : `Your diary is stored in ${thisPlace()} until the first sync finishes.`,
+    detail: pending > 0 ? `Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until the first sync finishes. ${pendingLine}` : `Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until the first sync finishes.`,
     icon: "info",
     spin: false,
     signInAgain: false,
@@ -215,7 +215,7 @@ export function syncProblem(view: SyncViewState, now: number = Date.now()): stri
  *  whose diary is not backed up at all (on-device account or demo data) still says so, because that is about where the
  *  diary lives, not a sync in progress. A failed sync shows as the row's warning notice (`syncProblem`) instead. */
 export function accountDetail(email: string | null | undefined, view: SyncViewState): string {
-  const who = email || "Signed in on this device";
+  const who = email || "Signed in here";
   return view.phase === "disabled" ? `${who} · ${describeSyncCompact(view)}` : who;
 }
 
@@ -225,17 +225,17 @@ export function describeSyncData(view: SyncViewState): string {
   if (view.phase === "disabled") return `${localOnlyTitle()}. Sign in to sync your diary to your account.`;
   if (d.key === "synced") {
     return d.documentsCaveat
-      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays ${isNativeShell() ? "on this device" : "in this browser"}.`
-      : `${SYNCED_COPY}. A copy also stays ${isNativeShell() ? "on this device" : "in this browser"}.`;
+      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays ${isNativeShell() ? "here" : "in this browser"}.`
+      : `${SYNCED_COPY}. A copy also stays ${isNativeShell() ? "here" : "in this browser"}.`;
   }
-  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is stored in ${thisPlace()} until it syncs.`;
+  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until it syncs.`;
 }
 
 /** R5-D1LEGACY: the short line for guest data still on the device ("This iPhone's diary isn't on your account yet"), or null. */
 export function describeAdoptionLine(view: SyncViewState): string | null {
   if (!view.adoption) return null;
   const place = diaryPlace();
-  return `${place === "browser" ? "This browser" : `This ${place}`}\u2019s diary isn\u2019t on your account yet.`;
+  return place === "browser" ? "This browser’s diary isn’t on your account yet." : "Your diary isn’t on your account yet.";
 }
 
 /** Owner (2026-12-04, "set aside is best"): changes the server kept refusing after every automatic attempt are kept on this
@@ -244,8 +244,8 @@ export function describeSetAside(view: SyncViewState): string | null {
   const count = view.setAsideCount ?? 0;
   if (count <= 0 || view.phase === "disabled") return null;
   return count === 1
-    ? "1 change couldn't be saved to your account. It's kept on this device."
-    : `${count} changes couldn't be saved to your account. They're kept on this device.`;
+    ? "1 change couldn't be saved to your account. It's kept here."
+    : `${count} changes couldn't be saved to your account. They're kept here.`;
 }
 
 /** R5-S02: "1 change kept as a copy" (the changes another device beat; nothing was dropped), or null. */
@@ -259,7 +259,7 @@ export function describeKeptCopies(view: SyncViewState): string | null {
 export function keptNote(records: readonly ConflictRecord[], count: number = records.length): string {
   const these = count === 1 ? "this" : "these";
   const replaced = records.filter((record) => record.replaced).length;
-  if (replaced === 0) return `Another device changed ${these} first, so your version from this device is kept here, not sent.`;
+  if (replaced === 0) return `Another device changed ${these} first, so your version is kept here, not sent.`;
   if (replaced === records.length) return `Your edit replaced ${count === 1 ? "a version" : "versions"} from another device. ${count === 1 ? "It is" : "They are"} kept here as ${count === 1 ? "a copy" : "copies"}.`;
   return "Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.";
 }
@@ -284,8 +284,8 @@ export function describeKeptRecord(
 }
 
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {
-  error: "Sync problem. Your changes are kept on this device.",
-  offline: "Offline. Changes are saved on this device and sync when you're back online.",
+  error: "Sync problem. Your changes are kept here.",
+  offline: "Offline. Changes are saved here and sync when you're back online.",
 };
 
 /** Polite announcements on status CHANGES only. Syncing and ordinary successful runs are silent, so the

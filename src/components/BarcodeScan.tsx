@@ -124,7 +124,7 @@ export function BarcodeScan({
   const openFood = (food: Food): boolean => {
     if (delivered.current) return true;
     if (!rememberBarcodeFood(food)) {
-      setError("This food could not be saved on this device. Try again or enter it from the label.");
+      setError("This food could not be saved. Try again or enter it from the label.");
       return false;
     }
     delivered.current = true;

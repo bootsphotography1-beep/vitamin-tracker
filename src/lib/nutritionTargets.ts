@@ -314,6 +314,33 @@ export interface NutritionTargets {
   manual?: true;
 }
 
+/** Optional Coach protein floor input (docs/coach-mode/SPEC.md §6.1). This is
+ *  an input to `estimateNutritionTargets`, never a second target path: the
+ *  floor raises protein grams only, and only while Coach is enabled (Premium
+ *  plus the Coach switch, decided by the caller). Absent, disabled, or an
+ *  unusable weight leaves the targets exactly as they were. */
+export interface CoachProteinFloorInput {
+  coachEnabled: boolean;
+  /** Body weight in kilograms for the floor; falls back to the profile weight. */
+  weightKg?: number;
+}
+
+/** Coach protein floor in g per kg body weight per day (spec §6.1). Mirrors
+ *  `COACH_PROTEIN_FLOOR_G_PER_KG` in `src/lib/coach/rules.ts`; keep in sync. */
+export const COACH_PROTEIN_FLOOR_G_PER_KG = 1.6;
+
+function withCoachProteinFloor(
+  protein: number,
+  profile: NutritionProfile,
+  coach?: CoachProteinFloorInput | null,
+): number {
+  if (!coach?.coachEnabled) return protein;
+  const weightKg = coach.weightKg ?? profile.weightKg;
+  if (typeof weightKg !== "number" || !Number.isFinite(weightKg)) return protein;
+  if (weightKg < WEIGHT_MIN_KG || weightKg > WEIGHT_MAX_KG) return protein;
+  return Math.max(protein, round(COACH_PROTEIN_FLOOR_G_PER_KG * weightKg, 1));
+}
+
 /** The sex constant of Mifflin–St Jeor: +5 for men, −161 for women. */
 export const MIFFLIN_SEX_OFFSET = { male: 5, female: -161 } as const;
 
@@ -355,7 +382,10 @@ function energySexFor(value: unknown): EnergySex | null | undefined {
  *  constants (see `MIFFLIN_UNKNOWN_SEX_OFFSET`). The result is only
  *  returned when every input is inside its bounds and every derived number
  *  is positive and finite — otherwise the honest answer is "no suggestion". */
-export function estimateNutritionTargets(profile: NutritionProfile): NutritionTargets | null {
+export function estimateNutritionTargets(
+  profile: NutritionProfile,
+  coach?: CoachProteinFloorInput | null,
+): NutritionTargets | null {
   if (profile.goal === "track-only") return null;
 
   // A manual calorie goal is the person's own number: it needs none of the
@@ -366,7 +396,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
     const manualSplit = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
     return {
       energy: manual,
-      protein: (manual * manualSplit.protein) / 4,
+      protein: withCoachProteinFloor((manual * manualSplit.protein) / 4, profile, coach),
       carbohydrates: (manual * manualSplit.carbohydrates) / 4,
       totalFat: (manual * manualSplit.totalFat) / 9,
       manual: true,
@@ -430,7 +460,7 @@ export function estimateNutritionTargets(profile: NutritionProfile): NutritionTa
   // The general adult split: 20% protein, 50% carbohydrate, 30% fat. These
   // percentages sit inside the adult Acceptable Macronutrient Distribution
   // Ranges. The grams are exact; the display layer rounds them.
-  const protein = (energy * split.protein) / 4;
+  const protein = withCoachProteinFloor((energy * split.protein) / 4, profile, coach);
   const carbohydrates = (energy * split.carbohydrates) / 4;
   const totalFat = (energy * split.totalFat) / 9;
   if (![protein, carbohydrates, totalFat].every((value) => Number.isFinite(value) && value > 0)) {

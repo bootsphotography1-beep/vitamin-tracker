@@ -23,7 +23,7 @@ import {
   UNDO_TOAST_RESUME_FLOOR_MS,
 } from "./motionTokens";
 
-export type UndoToastVariant = "compact" | "wide";
+export type UndoToastVariant = "compact" | "wide" | "train";
 export type UndoToastDismissReason = "timeout" | "undo" | "replaced" | "dismissed";
 export type UndoToastHold = "hover" | "press" | "focus" | "hidden";
 
@@ -254,7 +254,7 @@ export class UndoToastController {
     // Only one toast animates out at a time: a still-leaving older one goes now.
     if (this.leaving && this.leaving !== entry) this.removeNow(this.leaving);
     this.leaving = entry;
-    entry.removeTimer = this.scheduler.setTimeout(() => this.removeNow(entry), this.exitDurationMs());
+    entry.removeTimer = this.scheduler.setTimeout(() => this.removeNow(entry), entry.item.variant === "train" ? 400 : this.exitDurationMs());
     this.emit();
 
     try {

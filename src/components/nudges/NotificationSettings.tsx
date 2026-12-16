@@ -19,7 +19,7 @@ export const SETTINGS_COPY = {
   title: "Notifications",
   intro: "Gentle notes about nutrients that have been low for a few days.",
   master: "Nutrient nudges",
-  masterSub: "Worked out on this iPhone.",
+  masterSub: "Worked out on your iPhone.",
   deniedTitle: "Notifications are off for Mike",
   deniedBody: "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.",
   openSettings: "Open Settings",

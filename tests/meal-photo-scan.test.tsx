@@ -309,8 +309,8 @@ describe("<MealPhotoScan /> estimate → review → confirm", () => {
 describe("<MealPhotoScan /> states", () => {
   it.each([
     ["permission denied", { status: "permission_denied" } as RecogniseOutcome, "denied", "iOS Settings"],
-    ["camera unavailable", { status: "camera_unavailable" } as RecogniseOutcome, "camera_unavailable", "no camera"],
-    ["model unavailable", { status: "unsupported", reason: "model_unavailable" } as RecogniseOutcome, "model_unavailable", "isn’t available on this device"],
+    ["camera unavailable", { status: "camera_unavailable" } as RecogniseOutcome, "camera_unavailable", "No camera"],
+    ["model unavailable", { status: "unsupported", reason: "model_unavailable" } as RecogniseOutcome, "model_unavailable", "isn’t available right now"],
     ["nothing recognised", { status: "nothing" } as RecogniseOutcome, "nothing", "couldn’t spot a food"],
     ["error", { status: "error" } as RecogniseOutcome, "error", "couldn’t read that photo"],
   ])("%s", async (_name, outcome, problem, text) => {

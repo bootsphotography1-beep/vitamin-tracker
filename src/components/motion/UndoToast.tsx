@@ -168,6 +168,7 @@ function UndoToastViewport({
 function UndoToastView({ item, controller }: { item: UndoToastItem; controller: UndoToastController }) {
   const ref = useRef<HTMLDivElement>(null);
   const messageId = useId();
+  const swipeStart = useRef(0);
   const [entered, setEntered] = useState(false);
 
   /* Mount in the "pre" pose, flush that style, then switch to "open" before
@@ -207,6 +208,10 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") release("hover");
         release("press");
+      }}
+      onTouchStart={e => { swipeStart.current = e.touches[0].clientY; }}
+      onTouchEnd={e => {
+        if (item.variant === "train" && e.changedTouches[0].clientY - swipeStart.current > 28) controller.dismiss(id);
       }}
       onPointerDown={() => hold("press")}
       onPointerUp={() => release("press")}

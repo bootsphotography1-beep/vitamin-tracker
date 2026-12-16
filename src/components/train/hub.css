@@ -1,0 +1,29 @@
+/* Train hub (frame 01): weekly stats summary card. */
+.tr .tr-hub-stats {display:flex;flex-direction:column;gap:10px}
+.tr .tr-hub-stats b {font-size:17px;font-weight:650}
+.tr .tr-hub-stats .tr-between small {display:inline;font-size:14px}
+.tr .tr-hub-stats .tr-between>svg {color:var(--tr-faint)}
+.tr .tr-hub-row {display:flex;align-items:flex-end;gap:22px;width:100%}
+.tr .tr-hub-row>span:not(.tr-hub-bars) {display:flex;flex-direction:column}
+.tr .tr-hub-row strong {font-size:19px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.tr .tr-hub-row strong.tr-accent {color:var(--tr-green)}
+.tr .tr-hub-bars {margin-left:auto;display:flex;align-items:flex-end;gap:7px;height:34px}
+.tr .tr-hub-bars i {width:5px;height:100%;border-radius:3px;background:var(--tr-green);transform-origin:bottom;
+  animation:tr-hub-bar 420ms cubic-bezier(.23,1,.32,1) both}
+.tr .tr-hub-bars i[data-empty=true] {background:var(--tr-line)}
+@keyframes tr-hub-bar {from {transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce) {.tr .tr-hub-bars i {animation:tr-fade 160ms ease-out both}}
+@keyframes tr-fade {from {opacity:0}}
+
+/* Pushed Train pages (plans, stats, past lifts, exercise, settings) flow in the tab's own scroller,
+   like the hub, rather than as fixed overlays; the floating dock stays put above them. */
+.tr.tr-page { display: flex; flex-direction: column; padding: 10px var(--tr-gutter) 0; animation: tr-in 240ms var(--tr-ease); }
+.tr-page > header { flex: none; }
+.tr-page .tr-scroll { flex: none; overflow: visible; margin-inline: 0; padding-inline: 0; }
+.tr-page .tr-hist-sticky { position: sticky; bottom: 0; z-index: 2; padding: 24px 0 10px; background: linear-gradient(to bottom, transparent, var(--tr-bg) 24px); pointer-events: none; }
+.tr-page .tr-hist-sticky > * { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .tr.tr-page { animation: tr-fade 160ms linear both !important; } }
+/* Prose uses proportional figures: Inter's tabular set also widens hyphens. */
+.tr-page :is(p, li) { font-variant-numeric: normal; }
+/* With a workout minimized, its bubble floats above the dock: keep the sticky action clear of it. */
+body:has(.tr-bubble) .tr-page .tr-hist-sticky { bottom: 76px; }

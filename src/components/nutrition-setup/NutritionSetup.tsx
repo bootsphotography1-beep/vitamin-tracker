@@ -175,7 +175,7 @@ const WEIGHT_LB_BOUNDS = [round(WEIGHT_MIN_KG / KG_PER_LB, 0), round(WEIGHT_MAX_
 const HEALTH_WAITING_NOTE = `Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. As soon as it is, your level updates on its own.`;
 /** How long the Apple Health result stays on screen before the setup moves on. */
 const HEALTH_CONFIRM_MS = 1400;
-const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available on this device, so pick a level below.";
+const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available right now, so pick a level below.";
 const HEALTH_DENIED_NOTE =
   "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
 const HEALTH_ACCESS_ERROR =
@@ -780,7 +780,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       setActivityNote(
         result.persisted
           ? `Apple Health sets your activity level: ${activityLabel(result.activity)}.`
-          : "Mike couldn’t save that on this device, so nothing was changed.",
+          : "Mike couldn’t save that, so nothing was changed.",
       );
       // Apple Health answered the question, so there is nothing left to ask
       // here: show the result for a moment, then move on by itself.
@@ -824,7 +824,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivityNote(null);
     setActivityError(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
-      setActivityError("Mike couldn’t turn off the Apple Health activity on this device. Nothing was changed.");
+      setActivityError("Mike couldn’t turn off the Apple Health activity. Nothing was changed.");
     }
   };
 

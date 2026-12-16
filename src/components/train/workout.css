@@ -1,0 +1,172 @@
+/* Workout logger (frames 12/13/14/21/23 + Fin's changes 3-6, 8). Loaded after
+   train.css via Workout.tsx; scoped under .tr / .tr-logger so it wins there. */
+
+/* Set rows: Set · Weight · Reps · Rest · ✓ (no "Last time" column). */
+.tr.tr-logger .tr-set {
+  grid-template-columns: 32px minmax(62px, 1fr) minmax(46px, .72fr) 60px 42px;
+  transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+}
+.tr.tr-logger .tr-set.tr-label { justify-items: center; }
+.tr .tr-set input::placeholder { transition: opacity 120ms ease-out; }
+.tr .tr-set input:focus::placeholder { opacity: .4; }
+.tr .tr-set label:focus-within, .tr .tr-set > input:focus,
+.tr .tr-set .tr-rest-chip:focus-visible { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
+.tr .tr-rest-chip {
+  position: relative; background: var(--tr-field); border-radius: 9px; height: 40px; min-height: 40px;
+  font-size: 13px; font-weight: 550; gap: 3px; padding: 0 2px; overflow: hidden;
+}
+.tr-rest-chip i {
+  position: absolute; height: 3px; border-radius: 4px; left: 9px; right: 8px; bottom: 4px;
+  background: currentColor; transform-origin: left; transition: transform 500ms linear;
+}
+.tr .tr-check-btn {
+  background: var(--tr-field); border-radius: 9px; height: 40px; min-height: 40px; color: var(--tr-faint);
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+.tr .tr-set[data-done=true] { background: light-dark(#E3F4E9, #143125); }
+.tr .tr-set[data-done=true] .tr-rest-chip,
+.tr .tr-set[data-done=true] .tr-check-btn { background: var(--tr-green); color: var(--tr-bg); }
+.tr .tr-set[data-done=true] .tr-check-btn path {
+  stroke-dasharray: 25; animation: wl-check 220ms cubic-bezier(.34, 1.56, .64, 1);
+}
+.tr .tr-set[data-just-accepted=true] { animation: wl-accept-pop 180ms cubic-bezier(.23, 1, .32, 1); }
+.tr.tr-logger .tr-set[data-invalid=true] label { box-shadow: inset 0 0 0 1.5px var(--tr-red); }
+@keyframes wl-check { from { stroke-dashoffset: 25; } to { stroke-dashoffset: 0; } }
+@keyframes wl-accept-pop { from { transform: scale(1.04); } to { transform: scale(1); } }
+
+/* Exercise cards: round thumbnail left of the name, "Added to this workout" line. */
+.tr.tr-logger .tr-lift { animation: wl-card-in 240ms ease-out; }
+.tr-lift-head { display: flex; align-items: center; gap: 10px; padding: 2px 8px 0; }
+.tr-lift-head .tr-lift-head-text { flex: 1; min-width: 0; }
+.tr-lift-head .tr-title { justify-content: flex-start; text-align: left; }
+.tr-lift-head > button:last-child { width: 44px; margin-right: -8px; flex: none; }
+.tr-added { color: var(--tr-green); font-size: 12.5px; font-weight: 600; padding-top: 1px; }
+@keyframes wl-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+.tr-ready { text-align: center; padding: 28px 20px; margin: 8px 0 16px; animation: wl-card-in 240ms ease-out; }
+.tr-ready h3 { margin: 0 0 6px; }
+.tr-ready p { font-size: 15px; }
+
+/* Minimized bubble: main tap opens the logger; rest pill opens the countdown;
+   the X on the right discards (change 4) with its own 44pt hit target. */
+.tr.tr-bubble { padding: 8px 8px 8px 12px; }
+.tr-bubble-main { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; gap: 12px; }
+.tr-bubble-main > span:nth-child(2) { flex: 1; min-width: 0; text-align: left; }
+.tr-bubble-rest {
+  flex: none; min-height: 36px; padding: 0 11px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: rgba(255, 255, 255, .18); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); gap: 4px;
+}
+.tr-bubble-x { flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; margin-right: -4px; }
+
+/* Glass bottom bar (change 6): frosted capsule pinned to the logger bottom. */
+.tr.tr-logger .tr-scroll { padding-bottom: calc(102px + var(--safe-bottom, 0px)); }
+.tr-glassbar {
+  position: absolute; left: calc(var(--tr-gutter) + 2px); right: calc(var(--tr-gutter) + 2px);
+  bottom: calc(var(--safe-bottom, 0px) + 10px); z-index: 5;
+  display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 28px;
+  background: light-dark(rgba(255, 255, 255, .62), rgba(40, 40, 44, .52));
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid light-dark(rgba(255, 255, 255, .75), rgba(255, 255, 255, .12));
+  box-shadow: light-dark(0 12px 32px rgba(16, 17, 19, .16), 0 10px 30px rgba(0, 0, 0, .45)),
+    light-dark(0 2px 6px rgba(16, 17, 19, .06), 0 2px 6px rgba(0, 0, 0, .2)),
+    light-dark(0 0 0 .5px rgba(16, 17, 19, .12), 0 0 0 .5px rgba(0, 0, 0, .25)),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .08));
+}
+.tr.tr-logger[data-open=true] .tr-glassbar { animation: wl-glass-in 200ms ease-out; }
+@keyframes wl-glass-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.tr-glassbar-add { flex: 1; min-height: 48px; border-radius: 20px; font-weight: 600; font-size: 16px; background: transparent; }
+.tr-glassbar-rest {
+  flex: none; min-height: 48px; padding: 0 14px; border-radius: 20px; gap: 5px;
+  background: light-dark(rgba(13, 118, 69, .12), rgba(57, 203, 134, .18)); color: var(--tr-green);
+  font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* Rest countdown view (change 5). */
+.tr-rest-count { display: flex; flex-direction: column; gap: 6px; }
+.tr-rest-count .tr-rest-top h2 { margin: 0; }
+.tr-rest-ring { position: relative; width: 190px; height: 190px; margin: 12px auto 4px; flex: none; }
+.tr-rest-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+.tr-rest-ring .tr-rest-track { fill: none; stroke: var(--tr-line); stroke-width: 7; }
+.tr-rest-ring .tr-rest-prog {
+  fill: none; stroke: var(--tr-green); stroke-width: 7; stroke-linecap: round;
+  transition: stroke-dashoffset 120ms linear;
+}
+.tr-rest-digits {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 52px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.tr-rest-count[data-ended=true] .tr-rest-digits { color: var(--tr-green); animation: wl-pulse 600ms ease-out; }
+.tr-rest-count[data-ended=true] .tr-rest-prog { stroke-dashoffset: 0 !important; }
+@keyframes wl-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.tr-rest-len-label { font-size: 13px; color: var(--tr-muted); margin-top: 10px; }
+
+/* Add-exercise picker (frame 13). */
+.tr-picker { display: flex; flex-direction: column; min-height: 0;
+  max-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - 64px); }
+.tr-picker-head { display: flex; align-items: center; gap: 8px; }
+.tr-picker-head h2 { flex: 1; text-align: center; margin: 0; }
+.tr-picker-x { width: 44px; height: 44px; margin-left: -10px; flex: none; }
+.tr-picker-spacer { width: 44px; flex: none; }
+.tr-picker input[type=search] { margin: 10px 0 0; width: 100%; }
+.tr-picker-filters { display: flex; gap: 8px; margin-top: 10px; position: relative; z-index: 6; }
+.tr-filter-wrap { position: relative; flex: 1; min-width: 0; }
+.tr-filter-btn {
+  width: 100%; justify-content: space-between; background: var(--tr-card); border-radius: 13px;
+  padding: 0 12px; min-height: 46px; font-size: 14.5px; font-weight: 550; gap: 6px;
+}
+.tr-filter-btn > svg { transition: transform 180ms var(--tr-ease); }
+.tr-filter-btn[aria-expanded=true] > svg { transform: rotate(180deg); }
+.tr-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 168px; max-height: 250px; /* 5.5 rows: the half row hints that it scrolls */
+  overflow-y: auto; background: var(--tr-field); border: 1px solid var(--tr-line); border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .16); padding: 6px; z-index: 40;
+  transform-origin: top center; animation: wl-menu-in 180ms cubic-bezier(.23, 1, .32, 1);
+}
+@keyframes wl-menu-in { from { opacity: 0; transform: scale(.95) translateY(-4px); } to { opacity: 1; transform: none; } }
+/* Closing: plays the entrance in reverse (kept mounted ~150ms by useMenuPresence), never pops away. */
+.tr-menu[data-state=closed] { animation: wl-menu-out 140ms cubic-bezier(.4, 0, 1, 1) forwards; pointer-events: none; }
+@keyframes wl-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.96) translateY(-4px); } }
+.tr-menu button:active { background: var(--tr-card); }
+.tr-filter-btn:active { scale: .98; }
+.tr-filter-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-menu { animation-name: tr-menu-fade-in; }
+  .tr-menu[data-state=closed] { animation-name: tr-menu-fade-out; }
+}
+@keyframes tr-menu-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tr-menu-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.tr-menu button {
+  width: 100%; justify-content: space-between; min-height: 44px; padding: 0 10px;
+  border-radius: 10px; font-size: 15px; text-align: left;
+}
+.tr-menu button[aria-checked=true] { color: var(--tr-green); font-weight: 600; }
+.tr-picker-count { font-size: 13px; color: var(--tr-muted); font-weight: 450; margin: 12px 2px 0; }
+.tr-picker-list { overflow-y: auto; min-height: 140px; flex: 1; padding-bottom: 10px; -webkit-overflow-scrolling: touch; }
+.tr-picker-section { font-size: 15px; font-weight: 650; margin: 16px 2px 2px; }
+.tr .tr-picker-row {
+  width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left;
+  padding: 10px 12px; border-radius: 18px; background: var(--tr-card); margin-top: 8px; min-height: 64px;
+  transition: background-color 160ms ease-out;
+}
+.tr .tr-picker-row[data-selected=true] { background: light-dark(#E3F4E9, #143125); }
+.tr-picker-name { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; }
+.tr-pick-circle {
+  width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  color: transparent; background: transparent; box-shadow: inset 0 0 0 1.5px var(--tr-faint);
+  transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+}
+.tr-pick-circle.tr-pick-plus { color: var(--tr-muted); }
+.tr-picker-row[data-selected=true] .tr-pick-circle { background: var(--tr-green); color: #fff; box-shadow: none; }
+.tr-picker-row[data-selected=true] .tr-pick-circle svg { animation: wl-pop 220ms cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes wl-pop { from { transform: scale(.6); } to { transform: scale(1); } }
+.tr-picker-foot { flex: none; padding: 10px 0 2px; animation: wl-foot-in 200ms ease-out; }
+@keyframes wl-foot-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Rest sheet: a compact typed length; the end state keeps the button's slot so nothing jumps. */
+.tr.tr-sheet .tr-rest-count input.tr-rest-input { height: 64px; font-size: 30px; font-weight: 650; letter-spacing: -.01em; }
+.tr-rest-slot { display: block; min-height: 56px; flex: none; }
+/* The bubble's title stays on one line beside the rest chip. */
+.tr-bubble-main > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The unit reads as part of the grey placeholder until a weight is typed or accepted. */
+.tr .tr-set label:has(input:placeholder-shown) > span { color: var(--tr-faint); }
+.tr .tr-set[data-done=true] label > span { color: inherit; }

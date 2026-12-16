@@ -1,0 +1,235 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { AppStateProvider } from "../src/state/AppStateContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { TrainingProvider } from "../src/components/train/TrainingContext";
+import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
+import {
+  equipment,
+  initialTraining,
+  newLift,
+  type Draft,
+  type Training,
+} from "../src/lib/train/workout";
+import { withHints } from "../src/lib/train/suggestions";
+import type { ExerciseSlot, WorkoutSession } from "../src/lib/train/types";
+
+const BENCH = "barbell-bench-press";
+
+function prevSession(): WorkoutSession {
+  return {
+    id: "prev-1",
+    startedAt: "2026-12-01T09:00:00Z",
+    endedAt: "2026-12-01T10:00:00Z",
+    date: "2026-12-01",
+    exercises: [{
+      exerciseId: BENCH,
+      sets: [
+        { id: "ps1", kind: "working", load: { amount: 30, unit: "kg" }, reps: 10, completedAt: "2026-12-01T09:10:00Z" },
+        { id: "ps2", kind: "working", load: { amount: 28, unit: "kg" }, reps: 8, completedAt: "2026-12-01T09:20:00Z" },
+      ],
+    }],
+    deload: false,
+    updatedAt: "2026-12-01T10:00:00Z",
+    editVersion: 1,
+    deletedAt: null,
+  };
+}
+
+function makeDraft(timer?: Draft["timer"]): Draft {
+  const slot: ExerciseSlot = {
+    id: "slot-bench", exerciseId: BENCH, role: "main", sets: 2,
+    reps: { min: 8, max: 12 }, restSeconds: 90, targetRir: 2, progression: "double",
+  };
+  const lift = withHints(newLift(BENCH, slot), [prevSession()], "kg");
+  return {
+    id: "draft-1", name: "Full body A", unit: "kg", start: Date.now() - 60_000,
+    lifts: [lift], timer,
+  };
+}
+
+function seed(restSeconds?: number) {
+  const draft = makeDraft();
+  if (restSeconds) {
+    const rowId = draft.lifts[0].rows[0].id;
+    draft.timer = { id: rowId, seconds: restSeconds, endAt: Date.now() + restSeconds * 1000 };
+  }
+  const training: Training = {
+    ...initialTraining(),
+    sessions: [prevSession()],
+    draft,
+    settings: { ...initialTraining().settings, unit: "kg", equipment: [...equipment], excludedExercises: [], restTimerSound: true },
+  };
+  localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(training));
+  return draft;
+}
+
+function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } {
+  const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  env.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => {
+    root.render(createElement(PremiumProvider, null,
+      createElement(AppStateProvider, null,
+        createElement(UndoToastProvider, null,
+          createElement(TrainingProvider, { suspended: false }, createElement("div"))))));
+  });
+  return {
+    host, root,
+    unmount: () => { act(() => root.unmount()); host.remove(); },
+  };
+}
+
+function byLabel<T extends Element = HTMLElement>(label: string): T | null {
+  return document.querySelector<T>(`[aria-label="${label}"]`);
+}
+
+function typeInto(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function openLogger() {
+  const main = document.querySelector<HTMLButtonElement>(".tr-bubble-main");
+  expect(main, "minimized bubble should be showing").toBeTruthy();
+  act(() => main!.click());
+}
+
+describe("workout logger", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    if (typeof proto.animate !== "function") {
+      proto.animate = () => ({ cancel() {}, finish() {}, onfinish: null });
+    }
+    if (typeof proto.getAnimations !== "function") proto.getAnimations = () => [];
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    localStorage.clear();
+  });
+
+  it("shows hints as grey placeholders, does not count them, and has no Last time column or Discard button in the logger", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const logger = document.querySelector(".tr-logger");
+      expect(logger?.getAttribute("data-open")).toBe("true");
+      const weight = byLabel<HTMLInputElement>(`${"Barbell bench press"} weight 1`)!;
+      const reps = byLabel<HTMLInputElement>("Barbell bench press reps 1")!;
+      expect(weight.placeholder).toBe("30");
+      expect(reps.placeholder).toBe("10");
+      expect(weight.value).toBe("");
+      expect(reps.value).toBe("");
+      // Placeholders never count toward the header tally.
+      expect(logger!.textContent).toContain("0 of 2 sets");
+      expect(document.body.textContent).not.toContain("Last time");
+      const discardButtons = [...document.querySelectorAll("button")].filter(b => b.textContent?.trim() === "Discard workout");
+      expect(discardButtons).toHaveLength(0);
+    } finally { view.unmount(); }
+  });
+
+  it("tapping ✓ on an empty row fills both fields from the hint and completes it", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => byLabel("Complete set 1")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!;
+      const reps = byLabel<HTMLInputElement>("Barbell bench press reps 1")!;
+      expect(weight.value).toBe("30");
+      expect(reps.value).toBe("10");
+      expect(document.querySelector('.tr-set[data-done="true"]')).toBeTruthy();
+      expect(document.querySelector(".tr-logger")!.textContent).toContain("1 of 2 sets");
+    } finally { view.unmount(); }
+  });
+
+  it("typed weight wins over the hint while hinted reps are accepted on ✓", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!;
+      typeInto(weight, "32.5");
+      expect(weight.value).toBe("32.5");
+      act(() => byLabel("Complete set 1")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("32.5");
+      expect(byLabel<HTMLInputElement>("Barbell bench press reps 1")!.value).toBe("10");
+      expect(document.querySelector('.tr-set[data-done="true"]')).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+
+  it("bubble X discards instantly and Undo restores the draft and reopens the logger", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      expect(document.querySelector(".tr-bubble")).toBeTruthy();
+      const x = document.querySelector<HTMLButtonElement>(".tr-bubble-x");
+      expect(x?.getAttribute("aria-label")).toBe("Discard workout");
+      act(() => x!.click());
+      expect(document.querySelector(".tr-bubble")).toBeNull();
+      expect(document.body.textContent).toContain("Workout discarded");
+      const undo = document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]');
+      expect(undo).toBeTruthy();
+      act(() => undo!.click());
+      const logger = document.querySelector(".tr-logger");
+      expect(logger).toBeTruthy();
+      expect(logger!.getAttribute("data-open")).toBe("true");
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.placeholder).toBe("30");
+    } finally { view.unmount(); }
+  });
+
+  it("rest chip opens a countdown showing the seconds left", () => {
+    seed(90);
+    const view = renderLogger();
+    try {
+      openLogger();
+      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      expect(chip).toBeTruthy();
+      act(() => chip!.click());
+      const count = document.querySelector(".tr-rest-count");
+      expect(count).toBeTruthy();
+      expect(count!.textContent).toContain("Barbell bench press");
+      expect(count!.textContent).toContain("Skip rest");
+      expect(count!.querySelector(".tr-rest-digits")!.textContent).toMatch(/^1:(3[01]|2\d)$/);
+    } finally { view.unmount(); }
+  });
+
+  it("add picker multi-selects and the added exercise shows planned rows with an Added line", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".tr-glassbar-add button, button.tr-glassbar-add")]
+        .find(b => b.textContent?.includes("Add exercise"))
+        ?? [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Add exercise" && b.closest(".tr-glassbar"));
+      expect(addBtn).toBeTruthy();
+      act(() => addBtn!.click());
+      const picker = document.querySelector(".tr-picker");
+      expect(picker).toBeTruthy();
+      expect(picker!.textContent).toMatch(/\d+ exercises · 0 selected/);
+      const rowBtn = [...document.querySelectorAll<HTMLButtonElement>(".tr-picker-row")]
+        .find(b => b.getAttribute("aria-label") === "Cable chest fly");
+      expect(rowBtn).toBeTruthy();
+      act(() => rowBtn!.click());
+      const confirm = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find(b => b.textContent?.trim() === "Add 1 exercise");
+      expect(confirm).toBeTruthy();
+      act(() => confirm!.click());
+      expect(document.body.textContent).toContain("Cable chest fly");
+      expect(document.body.textContent).toContain("Added to this workout");
+      expect(byLabel("Cable chest fly weight 1")).toBeTruthy();
+      expect(byLabel("Cable chest fly reps 1")).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+});

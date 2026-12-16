@@ -127,7 +127,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
             <MoRow
               icon="user"
               title="Sign up or sign in"
-              detail="Everything already saves on this device"
+              detail="Everything already saves privately"
               arrow
               testId="account-sign-in"
               onClick={() => dispatch({ type: "navigate", view: "signin" })}

@@ -19,7 +19,7 @@ const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 402, height: 874 };
 const SHOTS = "test-results/auto-sync-r3";
 const STALLED = "Sync stopped";
-const QUIET = "1 change couldn't be saved to your account. It's kept on this device.";
+const QUIET = "1 change couldn't be saved to your account. It's kept here.";
 
 async function seedSignedIn(page: Page) {
   await page.addInitScript(

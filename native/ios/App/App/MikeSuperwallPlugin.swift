@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import struct StoreKit.Transaction
 import SuperwallKit
 
 /// Mike — native iOS bridge for SuperwallKit (`window.Capacitor.Plugins.MikeSuperwall`).
@@ -10,6 +11,7 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MikeSuperwallPlugin"
     public let jsName = "MikeSuperwall"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "coachOffer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "identify", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise),
@@ -38,6 +40,23 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
         let bridge = SuperwallDelegateBridge(plugin: self)
         self.delegateBridge = bridge
         Superwall.shared.delegate = bridge
+    }
+
+    // Read verified StoreKit history locally, including expired introductory periods.
+    // No receipt, product identifier or transaction leaves this bridge.
+    @objc func coachOffer(_ call: CAPPluginCall) {
+        Task {
+            var periods: [[String: Double]] = []
+            var usedIntro = false
+            for await result in StoreKit.Transaction.all {
+                guard case .verified(let tx) = result, tx.productType == .autoRenewable,
+                      tx.offerType == .introductory, let end = tx.expirationDate else { continue }
+                usedIntro = true
+                periods.append(["start": tx.purchaseDate.timeIntervalSince1970 * 1000,
+                                "end": min(end, tx.revocationDate ?? end).timeIntervalSince1970 * 1000])
+            }
+            call.resolve(["usedIntro": usedIntro, "periods": periods])
+        }
     }
 
     // MARK: - Identity
