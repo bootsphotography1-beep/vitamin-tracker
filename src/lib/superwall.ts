@@ -106,9 +106,60 @@ function isNativeRuntime(): boolean {
   }
 }
 
+/** Persisted last identified Superwall user UUID so repeated launches,
+ *  StrictMode double-mounts and token refreshes do not re-identify the same user. */
+export const SUPERWALL_IDENTIFIED_ID_KEY = "mike:superwall-identified-id:v1";
+
 /** The `MikeSuperwall` plugin registered on demand (when `Plugins` injection
  *  is absent); cleared by `resetSuperwallForTests()`. */
 let registeredPlugin: MikeSuperwallPlugin | null = null;
+let identifiedUserId: string | null = null;
+let identifyingUserId: string | null = null;
+let identifiedHydrated = false;
+let persistedSuperwallInStorage = false;
+
+function readStoredSuperwallId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SUPERWALL_IDENTIFIED_ID_KEY);
+    return raw && isUuid(raw.trim()) ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSuperwallId(userId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(SUPERWALL_IDENTIFIED_ID_KEY, userId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeStoredSuperwallId(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(SUPERWALL_IDENTIFIED_ID_KEY);
+  } catch {
+    // Restricted storage context.
+  }
+}
+
+function hydrateSuperwallIdentityOnce(): void {
+  if (identifiedHydrated) return;
+  identifiedHydrated = true;
+  const stored = readStoredSuperwallId();
+  identifiedUserId = stored;
+  persistedSuperwallInStorage = stored !== null;
+}
+
+/** Return the last Superwall user UUID identified on this device, if any. */
+export function getIdentifiedSuperwallUserId(): string | null {
+  hydrateSuperwallIdentityOnce();
+  return identifiedUserId;
+}
 
 /** Typed `MikeSuperwall` plugin handle on native iOS, or null on web. */
 export function getNativeSuperwallPlugin(): MikeSuperwallPlugin | null {
@@ -145,22 +196,43 @@ export function isValidSuperwallUserId(userId: string): boolean {
   return isUuid(userId);
 }
 
-/** Alias the signed-in user's UUID with their Superwall profile. Returns false
- *  (and sends nothing) for invalid ids, on web, or on a bridge error. */
+/** Alias the signed-in user's UUID with their Superwall profile once per user
+ *  (deduped across launches, StrictMode double-mounts and token refreshes).
+ *  Returns false (and sends nothing) for invalid ids, on web, or on a bridge error. */
 export async function identifySuperwallUser(userId: string): Promise<boolean> {
-  if (!isValidSuperwallUserId(userId)) return false;
+  const cleanId = typeof userId === "string" ? userId.trim() : "";
+  if (!isValidSuperwallUserId(cleanId)) return false;
   const plugin = getNativeSuperwallPlugin();
   if (!plugin) return false;
+
+  hydrateSuperwallIdentityOnce();
+  if (persistedSuperwallInStorage && readStoredSuperwallId() === null) {
+    identifiedUserId = null;
+    persistedSuperwallInStorage = false;
+  }
+  if (identifiedUserId === cleanId || identifyingUserId === cleanId) {
+    return true;
+  }
+
+  identifyingUserId = cleanId;
   try {
-    await plugin.identify({ userId });
+    await plugin.identify({ userId: cleanId });
+    identifiedUserId = cleanId;
+    persistedSuperwallInStorage = writeStoredSuperwallId(cleanId);
     return true;
   } catch {
     return false;
+  } finally {
+    if (identifyingUserId === cleanId) identifyingUserId = null;
   }
 }
 
-/** Reset Superwall to an anonymous user on sign-out; no-op on web. */
+/** Reset Superwall to an anonymous user on real sign-out; no-op on web. */
 export async function resetSuperwall(): Promise<void> {
+  identifiedUserId = null;
+  identifyingUserId = null;
+  persistedSuperwallInStorage = false;
+  removeStoredSuperwallId();
   const plugin = getNativeSuperwallPlugin();
   if (!plugin) return;
   try {
@@ -395,7 +467,18 @@ export function subscribeSuperwallAnalyticsEvents(): () => void {
   return () => cleanup.dispose();
 }
 
-/** Clear the cached registered plugin reference for deterministic Vitest runs. */
-export function resetSuperwallForTests(): void {
+/** Reset ONLY in-memory Superwall state (keeping localStorage intact) to
+ *  simulate a fresh app launch in tests. */
+export function resetSuperwallRuntimeForTests(): void {
   registeredPlugin = null;
+  identifiedUserId = null;
+  identifyingUserId = null;
+  identifiedHydrated = false;
+  persistedSuperwallInStorage = false;
+}
+
+/** Clear the cached registered plugin reference and persisted identity for deterministic Vitest runs. */
+export function resetSuperwallForTests(): void {
+  resetSuperwallRuntimeForTests();
+  removeStoredSuperwallId();
 }

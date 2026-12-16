@@ -1,5 +1,5 @@
 import { MealStepProgress } from "./MealStepProgress";
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
@@ -41,6 +41,7 @@ export interface FirstMealReviewProps {
 export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress, fromApp, onSaved }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const committedRef = useRef(false);
   // An exact repeat is a CONFIRMATION, never a block: the person either
   // acknowledges it ("Save anyway") or goes back to add a different portion.
   const [acknowledged, setAcknowledged] = useState(false);
@@ -82,11 +83,12 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
   );
 
   const save = () => {
-    if (busy) return;
+    if (busy || committedRef.current) return;
     setBusy(true);
     const outcome = api.commit({ fromApp });
     setBusy(false);
     if (outcome.ok) {
+      committedRef.current = true;
       setError(null);
       trackEvent("onboarding_first_meal_logged", {
         meal_slot: meal,

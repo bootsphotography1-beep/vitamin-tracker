@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { trackEvent } from "../lib/analytics";
-import { pushOverlayScreen } from "../lib/screenTracking";
+import { useOverlayScreen } from "../lib/useScreenAnalytics";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
 import { buildDiaryHistory, computeTotals } from "../lib/nutrition";
@@ -122,11 +122,8 @@ export function NutrientsScreen() {
     lastChartsCard.current?.focus({ preventScroll: true });
     lastChartsCard.current = null;
   };
-  // Each pushed Charts page is its own screen in analytics.
-  useEffect(() => {
-    if (!openPage) return undefined;
-    return pushOverlayScreen(`charts_${openPage}`);
-  }, [openPage]);
+  // Each pushed Charts page is its own screen in analytics (StrictMode-safe).
+  useOverlayScreen(openPage ? `charts_${openPage}` : null);
 
   const openDetail = (page: ChartsPageId, card: HTMLButtonElement) => {
     trackEvent("chart_detail_opened", { chart: page });

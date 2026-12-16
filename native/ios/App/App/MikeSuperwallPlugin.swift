@@ -71,7 +71,10 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Superwall is not configured.", "NOT_CONFIGURED")
             return
         }
-        Superwall.shared.identify(userId: userId)
+        MikeAnalyticsInstallId.writeIdentifiedUserId(userId)
+        if !Superwall.shared.isLoggedIn || Superwall.shared.userId != userId {
+            Superwall.shared.identify(userId: userId)
+        }
         call.resolve([:])
     }
 
@@ -80,6 +83,7 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Superwall is not configured.", "NOT_CONFIGURED")
             return
         }
+        MikeAnalyticsInstallId.clearIdentifiedUserId()
         Superwall.shared.reset()
         call.resolve([:])
     }

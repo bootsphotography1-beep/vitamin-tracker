@@ -12,9 +12,37 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             let apiKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
             if !apiKey.isEmpty {
                 Superwall.configure(apiKey: apiKey)
+                restoreSuperwallIdentity()
             }
         }
         return true
+    }
+
+    /// Keep Superwall's identity consistent with PostHog across reinstalls and
+    /// first launch, using only the already-declared `UserID` / `DeviceID` UUIDs:
+    ///  1. If Keychain holds a signed-in Supabase account UUID (survives reinstall),
+    ///     restore it immediately before any placement runs so Superwall does not
+    ///     mint a duplicate anonymous user on reinstall.
+    ///  2. On a brand-new anonymous install (no Keychain install ID yet), adopt
+    ///     Superwall's anonymous UUID so PostHog and Superwall share the same
+    ///     opaque anonymous ID until sign-in aliases both to the account UUID.
+    private func restoreSuperwallIdentity() {
+        guard Superwall.isInitialized else { return }
+        if let savedUserId = MikeAnalyticsInstallId.readIdentifiedUserId() {
+            if !Superwall.shared.isLoggedIn || Superwall.shared.userId != savedUserId {
+                Superwall.shared.identify(
+                    userId: savedUserId,
+                    options: IdentityOptions(restorePaywallAssignments: true)
+                )
+            }
+            return
+        }
+        if MikeAnalyticsInstallId.read() == nil, !Superwall.shared.isLoggedIn {
+            let raw = Superwall.shared.userId.replacingOccurrences(of: "$SuperwallAlias:", with: "")
+            if UUID(uuidString: raw) != nil {
+                MikeAnalyticsInstallId.write(raw)
+            }
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

@@ -164,18 +164,22 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
             <FirstMealWelcome
               onExit={() => {}}
               onGetStarted={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
                 queue("get-started");
               }}
               onSignIn={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
                 queue("sign-in");
               }}
               onStartMeal={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
                 queue("get-started");
               }}
               onPersonalize={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
                 queue("get-started");
               }}

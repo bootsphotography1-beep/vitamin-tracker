@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import Capacitor
+import Security
 import UserNotifications
 import SuperwallKit
 import WidgetKit
@@ -90,6 +91,99 @@ private final class MikeScrollLock: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Keychain-backed anonymous install identifier and signed-in account UUID.
+/// Persists across app launches, WKWebView storage eviction and reinstalls on
+/// the same device. Holds only opaque UUIDs already declared in PrivacyInfo
+/// (`DeviceID` / `UserID`, never PII or health data); rotated/cleared on an
+/// explicit user sign-out or account deletion.
+final class MikeAnalyticsInstallId: NSObject, WKScriptMessageHandler {
+    private static let service = "com.bootsphotography.Mike.analytics"
+    private static let account = "anonymous_install_id"
+    private static let identifiedUserAccount = "identified_user_id"
+    private static let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:-")
+
+    static func read() -> String? {
+        readKeychainValue(account: account)
+    }
+
+    static func write(_ id: String) {
+        writeKeychainValue(id, account: account)
+    }
+
+    static func readIdentifiedUserId() -> String? {
+        guard let value = readKeychainValue(account: identifiedUserAccount),
+              UUID(uuidString: value) != nil else {
+            return nil
+        }
+        return value
+    }
+
+    static func writeIdentifiedUserId(_ id: String) {
+        let clean = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard UUID(uuidString: clean) != nil else { return }
+        writeKeychainValue(clean, account: identifiedUserAccount)
+    }
+
+    static func clearIdentifiedUserId() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: identifiedUserAccount,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    private static func readKeychainValue(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess,
+              let data = item as? Data,
+              let value = String(data: data, encoding: .utf8),
+              isValid(value) else {
+            return nil
+        }
+        return value
+    }
+
+    private static func writeKeychainValue(_ id: String, account: String) {
+        guard isValid(id), let data = id.data(using: .utf8) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecItemNotFound {
+            var addQuery = query
+            for (k, v) in attributes { addQuery[k] = v }
+            SecItemAdd(addQuery as CFDictionary, nil)
+        }
+    }
+
+    private static func isValid(_ value: String) -> Bool {
+        guard value.count >= 4 && value.count <= 128 else { return false }
+        return value.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+              let body = message.body as? [String: Any],
+              let id = body["id"] as? String else { return }
+        Self.write(id.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
 final class MikeBridgeViewController: CAPBridgeViewController {
     var onAppReady: (() -> Void)?
 
@@ -103,6 +197,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 
     private let safeAreaHandler = MikeSafeArea()
     private let firstPaintHandler = MikeFirstPaint()
+    private let analyticsInstallIdHandler = MikeAnalyticsInstallId()
     private var launchVeilView: UIView?
     private var launchMarkView: UIImageView?
     private var launchVeilFallback: DispatchWorkItem?
@@ -356,6 +451,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             firstPaintHandler.controller = self
             webView.configuration.userContentController.add(firstPaintHandler, name: "mikeFirstPaint")
             installAccessibilitySettings(in: webView)
+            installAnalyticsInstallId(in: webView)
             installKeyboardVisibility(in: webView)
             installBuddyEnvironment(in: webView)
             installScrollLock(in: webView)
@@ -536,6 +632,32 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 
     func refreshSafeAreaInsets() {
         pushSafeAreaInsets(immediate: true, force: true)
+    }
+
+    private func installAnalyticsInstallId(in webView: WKWebView) {
+        let content = webView.configuration.userContentController
+        content.add(analyticsInstallIdHandler, name: "mikeAnalyticsId")
+        let storedLiteral: String
+        if let existing = MikeAnalyticsInstallId.read(),
+           let encoded = try? JSONSerialization.data(withJSONObject: [existing]),
+           let json = String(data: encoded, encoding: .utf8) {
+            storedLiteral = "\(json)[0]"
+        } else {
+            storedLiteral = "null"
+        }
+        content.addUserScript(WKUserScript(
+            source: "window.__mikeAnalyticsInstallId = \(storedLiteral);",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+    }
+
+    func publishAppLifecycle(state: String) {
+        guard state == "foreground" || state == "background" else { return }
+        webView?.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('mike:app-lifecycle', { detail: { state: '\(state)' } }));",
+            completionHandler: nil
+        )
     }
 
     private func installBuddyEnvironment(in webView: WKWebView) {
@@ -800,8 +922,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         controller?.resetKeyboardState(notifyWeb: false)
     }
 
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        (window?.rootViewController as? MikeBridgeViewController)?.publishAppLifecycle(state: "foreground")
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
-        (window?.rootViewController as? MikeBridgeViewController)?.resetKeyboardState(notifyWeb: true)
+        let controller = window?.rootViewController as? MikeBridgeViewController
+        controller?.publishAppLifecycle(state: "background")
+        controller?.resetKeyboardState(notifyWeb: true)
         WidgetCenter.shared.reloadAllTimelines()
     }
 

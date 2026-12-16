@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDisclosureState } from "../../lib/disclosureState";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
+import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
@@ -398,12 +399,17 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     (stepHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
+  const lastTrackedStep = useRef<OnboardingStepName | null>(null);
+  const mappedStep: OnboardingStepName = step === "profile" ? "about" : step;
+  useOverlayScreen(`onboarding_${mappedStep}`);
+
   useEffect(() => {
-    const mapped: OnboardingStepName = step === "profile" ? "about" : step;
-    trackOnboardingStep(mapped, { step_index: stepNum || undefined, unit_system: units });
-    // Track once per step entry, not on unit toggle inside the step
+    if (lastTrackedStep.current === mappedStep) return;
+    lastTrackedStep.current = mappedStep;
+    trackOnboardingStep(mappedStep, { step_index: stepNum || undefined, unit_system: units });
+    // Track once per step entry (StrictMode-deduped), not on unit toggle inside the step
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [mappedStep]);
 
   const goTo = (next: NutritionSetupStep, dir: "forward" | "back") => {
     if (healthAdvance.current != null) {
