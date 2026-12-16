@@ -124,15 +124,25 @@ export function layoutWeeklyChart(
 
   let averageLabel: ChartBox | null = null;
   if (averageLineY !== null) {
-    // Above whichever is higher: the value label or the average line.
-    const ceiling = valueLabel ? Math.min(valueLabel.y, averageLineY) : averageLineY;
-    averageLabel = {
-      x: 0,
-      y: ceiling - gap - avgLabelHeight,
-      width: avgLabelWidthFraction,
-      height: avgLabelHeight,
-    };
+    // Above the tallest bar and the average line, and clear of any bar or value label beneath it.
+    const span = { x: 0, width: avgLabelWidthFraction };
+    const under = (box: ChartBox) => box.x < span.x + span.width && span.x < box.x + box.width;
+    let ceiling = Math.min(averageLineY, bars[tallestIndex]!.y);
+    for (const bar of bars) if (under(bar)) ceiling = Math.min(ceiling, bar.y);
+    if (valueLabel && under(valueLabel)) ceiling = Math.min(ceiling, valueLabel.y);
+    averageLabel = { x: 0, y: ceiling - gap - avgLabelHeight, width: span.width, height: avgLabelHeight };
   }
 
-  return { height, plotTop, plotBottom, bars, tallestIndex, valueLabel, averageLineY, averageLabel };
+  // Trim headroom nothing uses, so the chart hugs its labels.
+  const top = Math.max(0, Math.min(
+    ...bars.map(b => b.y),
+    valueLabel ? valueLabel.y : Infinity,
+    averageLabel ? averageLabel.y : Infinity,
+  ));
+  const up = <T extends ChartBox | null>(box: T): T => (box ? { ...box, y: box.y - top } : box);
+  return {
+    height: height - top, plotTop: plotTop - top, plotBottom: plotBottom - top,
+    bars: bars.map(b => up(b)), tallestIndex, valueLabel: up(valueLabel),
+    averageLineY: averageLineY === null ? null : averageLineY - top, averageLabel: up(averageLabel),
+  };
 }

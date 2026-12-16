@@ -185,6 +185,16 @@ describe("weekStats PRs compare in kg", () => {
     expect(stats.prs).toHaveLength(2);
   });
 
+  it("an exercise with PRs in two sessions of the week shows once", () => {
+    const prior = session("p", "2026-12-07", [bench([set(90, 5)])]);
+    const a = session("a", "2026-12-14", [bench([set(95, 5)])]);
+    const b = session("b", "2026-12-16", [bench([set(100, 5)])]);
+    const prs = weekStats([prior, a, b], "2026-12-14", "kg").prs;
+    expect(prs).toHaveLength(1);
+    expect(prs[0].sessionId).toBe("b");
+    expect(prs[0].value).toBe(100);
+  });
+
   it("a session-volume PR shows when weight and best set are not records", () => {
     const prior = session("p", "2026-12-07", [squat([set(100, 5)])]); // 500 kg
     const now = session("n", "2026-12-14", [

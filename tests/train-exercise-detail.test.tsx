@@ -101,7 +101,7 @@ describe("Train exercise detail, settings and acknowledgements", () => {
       const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip");
       expect(strip).toBeTruthy();
       expect(strip!.style.backgroundSize).toBe(`${media.frames * 100}% 100%`);
-      expect(strip!.style.animation).toContain(`steps(${media.frames})`);
+      expect(strip!.style.animation).toContain(`steps(${media.frames}, jump-none)`);
       expect(view.host.querySelector(".tr-ex-media")).toBeTruthy();
     } finally { view.unmount(); }
   });

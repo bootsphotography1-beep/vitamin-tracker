@@ -124,7 +124,7 @@ export function PlansPage() {
     setExpanded(open => open === i ? null : i);
   };
 
-  return <div className="tr tr-full tr-plans-page">
+  return <div className="tr tr-page tr-plans-page">
     <header className="tr-plans-head">
       <button type="button" className="tr-plans-back" onClick={() => back()}>
         <Icon name="chevronLeft" size={20} /> Train
@@ -388,7 +388,7 @@ export function PlanEditorPage() {
   };
 
   if (missing) {
-    return <div className="tr tr-full tr-plan-editor">
+    return <div className="tr tr-page tr-plan-editor">
       <header className="tr-plan-edit-head">
         <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
         <h2>Edit plan</h2>
@@ -400,7 +400,7 @@ export function PlanEditorPage() {
 
   const dragging = drag && !drag.settling ? drag : null;
 
-  return <div className="tr tr-full tr-plan-editor">
+  return <div className="tr tr-page tr-plan-editor">
     <header className="tr-plan-edit-head">
       <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
       <h2>{existing ? "Edit plan" : "New plan"}</h2>

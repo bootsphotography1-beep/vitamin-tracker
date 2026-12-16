@@ -42,9 +42,11 @@ EXPECTED_DURATION_MS = 2880
 WHITE_T = 238            # candidate background when min(R,G,B) >= WHITE_T
 ENCLOSED_T = 246         # enclosed pockets must also pass this stricter level:
                          # figure interiors sit at ~242-245, true background at 248-255
-FEATHER_T = 238          # white threshold t for colour-to-alpha feathering
 ENCLOSED_FRAC = 0.004    # enclosed candidate regions larger than this are background
-FEATHER_PX = 2           # feather opaque pixels within this distance of background
+FEATHER_PX = 2           # unblend opaque pixels within this (Chebyshev) distance
+                         # of background against white, using the nearest more-
+                         # interior pixel as the local foreground colour
+FG_SEARCH_PX = 4         # ring search radius for that foreground colour
 
 SAMPLE_IDS = [
     "leg-press",
@@ -83,6 +85,7 @@ def probe(path):
     }
 
 
+_OPAQUE_TABLE = bytes(0 if i == 0 else 1 for i in range(256))
 _CAND_TABLE = bytes(1 if i >= WHITE_T else 0 for i in range(256))
 _ENCLOSED_TABLE = bytes(1 if i >= ENCLOSED_T else 0 for i in range(256))
 
@@ -224,8 +227,14 @@ def key_frame(frame):
     kit) sit around 242-245 and form large enclosed >=WHITE_T regions, while
     true background pockets sit at the frame's background level (248-255).
     Keying enclosed regions at WHITE_T alone eats torsos and legs.
-    Opaque pixels within FEATHER_PX of the background are colour-to-alpha
-    feathered against white so no white fringe shows on a dark surface.
+    Opaque pixels within FEATHER_PX of the background are blends of the
+    true edge colour with white (source antialiasing, widened by the
+    downscale). They are unblended locally: the nearest pixel strictly
+    further from the background supplies the foreground colour fg, and
+    coverage follows from obs = fg*a + 255*(1-a) on fg's darkest channel
+    (the largest 255-fg signal). A flat threshold cannot do this: blend
+    pixels below it stay opaque and light, which is exactly the dotted
+    halo seen on dark surfaces.
     """
     W, H = FRAME_W, FRAME_H
     n = W * H
@@ -253,71 +262,140 @@ def key_frame(frame):
 
     bg_rows = [_merge(row) for row in bg_rows]
 
-    # Feather: opaque pixels within FEATHER_PX (Chebyshev) of background.
-    horiz = [
-        _merge([(max(0, a - FEATHER_PX), min(W, b + FEATHER_PX)) for a, b in bg_rows[y]])
-        for y in range(H)
-    ]
-    denom = 255 - FEATHER_T
+    def dilate(px):
+        horiz = [
+            _merge([(max(0, a - px), min(W, b + px)) for a, b in bg_rows[y]])
+            for y in range(H)
+        ]
+        return [
+            _merge([iv for yy in range(max(0, y - px), min(H, y + px + 1))
+                    for iv in horiz[yy]])
+            for y in range(H)
+        ]
+
+    # Chebyshev distance to background, capped at FEATHER_PX + 1 (the
+    # "core" sentinel: pixels at this distance are untouched foreground).
+    core = FEATHER_PX + 1
+    dist = bytearray([core]) * n
+    band_rows = dilate(FEATHER_PX)
+    for d in range(FEATHER_PX, 0, -1):
+        for y, row in enumerate(dilate(d)):
+            base = y * W
+            for a, b in row:
+                for x in range(a, b):
+                    if dist[base + x] > d:
+                        dist[base + x] = d
     for y in range(H):
-        dilated = _merge(
-            [iv for yy in range(max(0, y - FEATHER_PX), min(H, y + FEATHER_PX + 1))
-             for iv in horiz[yy]]
-        )
-        if not dilated:
-            continue
-        # dilated minus this row's background runs = feather band segments
-        segments = []
-        bg = bg_rows[y]
-        bi = 0
-        for a, b in dilated:
-            cur = a
-            while bi < len(bg) and bg[bi][1] <= a:
-                bi += 1
-            k = bi
-            while k < len(bg) and bg[k][0] < b:
-                if bg[k][0] > cur:
-                    segments.append((cur, min(bg[k][0], b)))
-                cur = max(cur, bg[k][1])
-                if cur >= b:
-                    break
-                k += 1
-            if cur < b:
-                segments.append((cur, b))
-        for a, b in segments:
+        base = y * W
+        for a, b in bg_rows[y]:
             for x in range(a, b):
-                p = (y * W + x) * 4
-                r, g, bl = out[p], out[p + 1], out[p + 2]
-                alpha = (255 - min(r, g, bl)) / denom
+                dist[base + x] = 0
+
+    # Local colour-to-alpha unblend. `orig` is the pre-feather frame, so
+    # foreground candidates keep their true colours.
+    orig = bytes(out)
+    for y in range(H):
+        for a, b in band_rows[y]:
+            for x in range(a, b):
+                idx = y * W + x
+                d = dist[idx]
+                if d == 0:
+                    continue
+                # Foreground: nearest ring holding a pixel strictly further
+                # from the background; darkest such pixel (by min channel)
+                # wins, so a blend sitting on a dark outline unblends
+                # against the outline, not the pale fill behind it.
+                fg = -1
+                fg_min = 256
+                for r in range(1, FG_SEARCH_PX + 1):
+                    for yy in range(max(0, y - r), min(H, y + r + 1)):
+                        edge_row = yy == y - r or yy == y + r
+                        xs = range(max(0, x - r), min(W, x + r + 1)) if edge_row \
+                            else (x - r, x + r)
+                        for xx in xs:
+                            if xx < 0 or xx >= W:
+                                continue
+                            j = yy * W + xx
+                            if dist[j] <= d:
+                                continue
+                            p = j * 4
+                            mn = orig[p]
+                            if orig[p + 1] < mn:
+                                mn = orig[p + 1]
+                            if orig[p + 2] < mn:
+                                mn = orig[p + 2]
+                            if mn < fg_min:
+                                fg_min = mn
+                                fg = p
+                    if fg >= 0:
+                        break
+                if fg < 0 or fg_min > 250:
+                    continue
+                p = idx * 4
+                ch = 0 if orig[fg] == fg_min else (1 if orig[fg + 1] == fg_min else 2)
+                alpha = (255 - orig[p + ch]) / (255 - fg_min)
                 if alpha >= 1.0:
                     continue
-                if alpha <= 0.0:
+                # Snap to the 50% coverage contour: below it the pixel is
+                # mostly background (transparent); above it the pixel takes
+                # its unblended foreground colour at full opacity. Keeping
+                # graded alpha instead would reintroduce a soft light seam
+                # on dark surfaces and inflate the WebP alpha plane.
+                if alpha < 0.5:
                     out[p:p + 4] = b"\x00\x00\x00\x00"
                     continue
-                out[p] = max(0, min(255, round(255 - (255 - r) / alpha)))
-                out[p + 1] = max(0, min(255, round(255 - (255 - g) / alpha)))
-                out[p + 2] = max(0, min(255, round(255 - (255 - bl) / alpha)))
-                out[p + 3] = round(alpha * 255)
+                for c in range(3):
+                    out[p + c] = max(0, min(255, round(255 - (255 - orig[p + c]) / alpha)))
+                out[p + 3] = 255
+
+    # Speck cleanup: dither/antialias remnants can survive as tiny opaque
+    # components detached from the figure (no core pixel among them).
+    # Real features (thin cables, handles) form far larger components.
+    alpha_mask = bytes(out[3::4]).translate(_OPAQUE_TABLE)
+    runs, roots, stats = _label_runs(alpha_mask, W, H)
+    has_core = set()
+    for (y, x0, x1), root in zip(runs, roots):
+        base = y * W
+        for x in range(x0, x1):
+            if dist[base + x] > FEATHER_PX:
+                has_core.add(root)
+                break
+    bad = {r for r, (size, _) in stats.items() if size <= 6 and r not in has_core}
+    if bad:
+        for (y, x0, x1), root in zip(runs, roots):
+            if root in bad:
+                p0, p1 = (y * W + x0) * 4, (y * W + x1) * 4
+                out[p0:p1] = b"\x00" * (p1 - p0)
     return out
 
 
 def downscale_half(rgba):
-    """320x240 RGBA -> 160x120 RGBA by exact 2x2 box average."""
+    """320x240 RGBA -> 160x120 RGBA by exact 2x2 premultiplied box average.
+
+    Straight-channel averaging mixes the (0,0,0) RGB of transparent pixels
+    into edges, darkening them (a grey fringe on light surfaces);
+    premultiplied averaging weights each colour by its alpha.
+    """
     W = FRAME_W
     out = bytearray(THUMB_W * THUMB_H * 4)
     for y in range(THUMB_H):
         for x in range(THUMB_W):
-            s = 0
-            acc = [0, 0, 0, 0]
+            acc = [0, 0, 0, 0]  # premultiplied R,G,B sums and alpha sum
             for dy in (0, 1):
                 row = ((2 * y + dy) * W + 2 * x) * 4
                 for dx in (0, 1):
                     p = row + dx * 4
-                    for c in range(4):
-                        acc[c] += rgba[p + c]
+                    a = rgba[p + 3]
+                    acc[0] += rgba[p] * a
+                    acc[1] += rgba[p + 1] * a
+                    acc[2] += rgba[p + 2] * a
+                    acc[3] += a
             q = (y * THUMB_W + x) * 4
-            for c in range(4):
-                out[q + c] = (acc[c] + 2) // 4
+            a_sum = acc[3]
+            out[q + 3] = (a_sum + 2) // 4
+            if a_sum:
+                for c in range(3):
+                    out[q + c] = (acc[c] + a_sum // 2) // a_sum
     return out
 
 
@@ -344,8 +422,11 @@ def decode_frames(gif_path):
 
 
 def encode_webp(png_path, out_path, quality):
+    # -alpha_q 100: lossy alpha at 80 dot-smooths the unblended edge.
+    # -exact: keep RGB intact through semi-transparent edge pixels instead
+    # of letting the encoder rewrite colours near transparency.
     proc = subprocess.run(
-        ["cwebp", "-q", str(quality), "-alpha_q", "80",
+        ["cwebp", "-q", str(quality), "-alpha_q", "100", "-exact",
          "-m", "4", str(png_path), "-o", str(out_path)],
         capture_output=True, text=True,
     )

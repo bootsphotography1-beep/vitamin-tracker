@@ -145,12 +145,14 @@ function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string
     : {
         backgroundImage: `url("${mediaUrl(media.strip)}")`,
         backgroundSize: `${frames * 100}% 100%`,
-        animation: `tr-ex-strip ${durationMs}ms steps(${frames}) infinite`,
+        // jump-none lands on every frame exactly, first to last (0%..100% spans frames - 1 widths).
+        animation: frames > 1 ? `tr-ex-strip ${durationMs}ms steps(${frames}, jump-none) infinite` : "none",
         animationPlayState: playing ? "running" : "paused",
         animationDelay: `${delayMs}ms`,
       };
 
-  const timeText = (progress * durationMs / 1000).toFixed(1) + " / " + (durationMs / 1000).toFixed(2) + " s";
+  // Floor, so the elapsed time never reads past the total (2.879 s shows 2.8, not 2.9).
+  const timeText = (Math.floor(progress * durationMs / 100) / 10).toFixed(1) + " / " + (durationMs / 1000).toFixed(2) + " s";
 
   return <div className="tr-ex-demo-card tr-card">
     <div className="tr-ex-media" aria-label={name + " demo"} role="img">
@@ -241,7 +243,7 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
 export function ExerciseDetailPage() {
   const nav = useTrainNav();
   const id = nav.route.name === "exercise" ? nav.route.id : "";
-  return <div className="tr tr-full tr-detail-page">
+  return <div className="tr tr-page tr-detail-page">
     <button type="button" className="tr-detail-back" onClick={() => nav.back()}>
       <Icon name="chevronLeft" size={20} /> Back
     </button>

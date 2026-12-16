@@ -120,24 +120,24 @@ describe("withHints", () => {
   it("last session values become hints; typed fields stay empty", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(100, 5), set(100, 6)]) });
     const out = withHints(lift([row(), row()]), [s], "kg");
-    expect(out.rows[0]).toMatchObject({ weight: "", reps: "", hint: { weight: "100", reps: "5", approx: false } });
-    expect(out.rows[1].hint).toEqual({ weight: "100", reps: "6", approx: false });
+    expect(out.rows[0]).toMatchObject({ weight: "", reps: "", hint: { weight: "100", reps: "5", unit: "kg" } });
+    expect(out.rows[1].hint).toEqual({ weight: "100", reps: "6", unit: "kg" });
   });
 
   it("fewer previous sets than rows: the last set repeats", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(100, 5)]) });
     const out = withHints(lift([row(), row(), row()]), [s], "kg");
     expect(out.rows.map((r) => r.hint)).toEqual([
-      { weight: "100", reps: "5", approx: false },
-      { weight: "100", reps: "5", approx: false },
-      { weight: "100", reps: "5", approx: false },
+      { weight: "100", reps: "5", unit: "kg" },
+      { weight: "100", reps: "5", unit: "kg" },
+      { weight: "100", reps: "5", unit: "kg" },
     ]);
   });
 
-  it("converted hint is rounded to 0.5 and marked approx (28 kg -> 61.5 lbs)", () => {
+  it("a hint keeps the unit it was logged in, never converted (28 kg in an lbs workout)", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(28, 8)]) });
     const out = withHints(lift([row()]), [s], "lb");
-    expect(out.rows[0].hint).toEqual({ weight: "61.5", reps: "8", approx: true });
+    expect(out.rows[0].hint).toEqual({ weight: "28", reps: "8", unit: "kg" });
   });
 
   it("plan hints are used when there is no history; rows stay empty", () => {
@@ -149,23 +149,23 @@ describe("withHints", () => {
       planUnit: "kg",
     });
     expect(out.rows[0]).toMatchObject({ weight: "", reps: "" });
-    expect(out.rows[0].hint).toEqual({ weight: "60", reps: "10", approx: false });
-    expect(out.rows[1].hint).toEqual({ weight: "62.5", reps: "8", approx: false });
+    expect(out.rows[0].hint).toEqual({ weight: "60", reps: "10", unit: "kg" });
+    expect(out.rows[1].hint).toEqual({ weight: "62.5", reps: "8", unit: "kg" });
   });
 
-  it("plan hints typed in another unit are converted and approx; history beats plan hints", () => {
+  it("plan hints keep the plan's unit; history beats plan hints", () => {
     const fromPlan = withHints(lift([row()]), [], "lb", {
       planned: [{ id: "p1", weight: "30", reps: "8", rest: 90 }],
       planUnit: "kg",
     });
-    expect(fromPlan.rows[0].hint).toEqual({ weight: "66", reps: "8", approx: true });
+    expect(fromPlan.rows[0].hint).toEqual({ weight: "30", reps: "8", unit: "kg" });
 
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(100, 5)]) });
     const both = withHints(lift([row()]), [s], "kg", {
       planned: [{ id: "p1", weight: "60", reps: "10", rest: 90 }],
       planUnit: "kg",
     });
-    expect(both.rows[0].hint).toEqual({ weight: "100", reps: "5", approx: false });
+    expect(both.rows[0].hint).toEqual({ weight: "100", reps: "5", unit: "kg" });
   });
 
   it("no history and no plan: no hint attached", () => {
@@ -178,24 +178,30 @@ describe("hintForNewRow", () => {
   it("uses the next set from last time when there is one", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(100, 5), set(90, 6)]) });
     const l = lift([row({ weight: "100", reps: "5", done: "2026-12-08T10:00:00.000Z" })]);
-    expect(hintForNewRow(l, [s], "kg")).toEqual({ weight: "90", reps: "6", approx: false });
+    expect(hintForNewRow(l, [s], "kg")).toEqual({ weight: "90", reps: "6", unit: "kg" });
   });
 
   it("past the previous sets it falls back to the row above's values", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(100, 5)]) });
     const l = lift([row({ weight: "100", reps: "5" }), row({ weight: "95", reps: "4" })]);
-    expect(hintForNewRow(l, [s], "kg")).toEqual({ weight: "95", reps: "4", approx: false });
+    expect(hintForNewRow(l, [s], "kg")).toEqual({ weight: "95", reps: "4", unit: "kg" });
   });
 });
 
 describe("acceptHint", () => {
-  const hint = { weight: "100", reps: "5", approx: false };
+  const hint = { weight: "100", reps: "5", unit: "kg" };
 
   it("fills only empty fields and keeps typed values", () => {
     expect(acceptHint(row({ hint }))).toMatchObject({ weight: "100", reps: "5" });
     expect(acceptHint(row({ weight: "90", hint }))).toMatchObject({ weight: "90", reps: "5" });
     expect(acceptHint(row({ reps: "7", hint }))).toMatchObject({ weight: "100", reps: "7" });
     expect(acceptHint(row({ weight: "90", reps: "7", hint }))).toMatchObject({ weight: "90", reps: "7" });
+  });
+
+  it("a typed weight keeps the workout's unit; only an accepted hint weight carries its own", () => {
+    const lbHint = { weight: "185", reps: "6", unit: "lb" as const };
+    expect(acceptHint(row({ hint: lbHint }))).toMatchObject({ weight: "185", unit: "lb", reps: "6" });
+    expect(acceptHint(row({ weight: "84", hint: lbHint })).unit).toBeUndefined();
   });
 
   it("a row without a hint is returned unchanged", () => {
@@ -205,7 +211,7 @@ describe("acceptHint", () => {
 });
 
 describe("a hint alone never counts", () => {
-  const hint = { weight: "66", reps: "8", approx: true };
+  const hint = { weight: "66", reps: "8", unit: "lb" as const };
 
   it("rowCounts is false for a hint-only row, even if marked done", () => {
     expect(rowCounts(row({ hint }))).toBe(false);
@@ -241,13 +247,14 @@ describe("a hint alone never counts", () => {
     expect(finished!.exercises[0].sets[0].reps).toBe(8);
   });
 
-  it("stored units are never rewritten: a kg session stays kg after an lb draft is built from it", () => {
+  it("stored units are never rewritten: ✓ on a kg hint in an lbs workout stores 30 kg", () => {
     const s = session("s", "2026-12-01T10:00:00.000Z", { exercises: bench([set(30, 8)]) });
     const snapshot = JSON.stringify(s);
     const hinted = withHints(lift([row({ hint: undefined })]), [s], "lb");
     const accepted = { ...acceptHint(hinted.rows[0]), done: "2026-12-08T10:00:00.000Z" };
+    expect(accepted).toMatchObject({ weight: "30", unit: "kg" });
     const finished = finishDraft(draftOf([lift([accepted])], "lb"));
-    expect(finished!.exercises[0].sets[0].load).toEqual({ amount: 66, unit: "lb" });
+    expect(finished!.exercises[0].sets[0].load).toEqual({ amount: 30, unit: "kg" });
     expect(JSON.stringify(s)).toBe(snapshot);
     expect(s.exercises[0].sets[0].load).toEqual({ amount: 30, unit: "kg" });
   });

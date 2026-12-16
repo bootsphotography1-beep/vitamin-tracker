@@ -124,7 +124,10 @@ export function weekStats(all: readonly WorkoutSession[], start: string, unit: W
     const region = REGION[ex.primary[0]];
     regionSets.set(region, (regionSets.get(region) ?? 0) + n);
   }
-  const prs: WeekPR[] = [];
+  // One row per exercise for the week: heaviest beats set volume beats session volume,
+  // and a later session replaces an earlier one of the same kind.
+  const rank = (p: WeekPR) => (p.kind === "heaviest" ? 0 : p.basis === "set" ? 1 : 2);
+  const perExercise = new Map<string, WeekPR>();
   for (const s of week) {
     const history = sessions.filter(h => h.endedAt! < s.endedAt!);
     for (const r of sessionPRs(s, history)) {
@@ -135,10 +138,13 @@ export function weekStats(all: readonly WorkoutSession[], start: string, unit: W
       const detail = weight ? r.set.reps + " reps"
         : r.basis === "session" ? countedSets(s.exercises.find(e => e.exerciseId === r.exerciseId)?.sets ?? []).length + " sets"
         : (load ? load.amount + " " + (load.unit === "kg" ? "kg" : "lbs") + " × " : "") + r.set.reps;
-      prs.push({ exerciseId: r.exerciseId, label: prLabel(r), kind: r.kind, basis: r.basis, value,
-        gain: Math.max(0, roundHalfOrWhole(value - before, weight)), detail, sessionId: s.id, date: s.date });
+      const pr: WeekPR = { exerciseId: r.exerciseId, label: prLabel(r), kind: r.kind, basis: r.basis, value,
+        gain: Math.max(0, roundHalfOrWhole(value - before, weight)), detail, sessionId: s.id, date: s.date };
+      const kept = perExercise.get(r.exerciseId);
+      if (!kept || rank(pr) <= rank(kept)) perExercise.set(r.exerciseId, pr);
     }
   }
+  const prs = [...perExercise.values()];
   return {
     start, end, unit,
     volume: roundWhole(total),

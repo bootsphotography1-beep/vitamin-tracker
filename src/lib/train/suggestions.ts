@@ -1,5 +1,4 @@
 import type { LoggedSet, SetKind, TypedLoad, WeightUnit, WorkoutSession } from "./types";
-import { convert, roundHalf } from "./units";
 import type { Draft, Hint, Lift, Row } from "./workout";
 import type { PlanSet } from "./plans";
 
@@ -8,8 +7,8 @@ import type { PlanSet } from "./plans";
  *
  * Each set row shows last session's weight and reps as grey placeholders. They
  * are hints only: a row counts once the person types values or taps ✓, which
- * accepts the placeholders as typed values. Converted hints (logged in the
- * other unit) round to the nearest 0.5 and are marked approx.
+ * accepts the placeholders as typed values. A hint keeps the unit it was logged
+ * in (board 21): 185 lbs last time shows as 185 lbs, and ✓ stores 185 lbs.
  */
 
 /** The sets of the newest finished, not-deleted session that has this exercise. */
@@ -26,10 +25,10 @@ export function lastSets(exerciseId: string, sessions: readonly WorkoutSession[]
   return null;
 }
 
-function hintAmount(load: TypedLoad | null, unit: WeightUnit): { weight: string; approx: boolean } {
-  if (!load || !(load.amount > 0)) return { weight: "", approx: false };
-  if (load.unit === unit) return { weight: String(load.amount), approx: false };
-  return { weight: String(roundHalf(convert(load.amount, load.unit, unit))), approx: true };
+/** The hint's amount in the unit it was logged in, never converted. */
+function hintAmount(load: TypedLoad | null, unit: WeightUnit): { weight: string; unit: WeightUnit } {
+  if (!load || !(load.amount > 0)) return { weight: "", unit };
+  return { weight: String(load.amount), unit: load.unit };
 }
 
 /** Hint for set `index` from a previous session's sets (the last set repeats when there were fewer). */
@@ -40,8 +39,8 @@ export function hintFromSets(sets: readonly LoggedSet[], index: number, unit: We
   const pool = same.length ? same : kind === "warmup" ? [] : sets;
   if (!pool.length) return undefined;
   const set = pool[Math.min(index, pool.length - 1)];
-  const { weight, approx } = hintAmount(set.load, unit);
-  return { weight, reps: set.reps > 0 ? String(set.reps) : "", approx };
+  const amount = hintAmount(set.load, unit);
+  return { weight: amount.weight, reps: set.reps > 0 ? String(set.reps) : "", unit: amount.unit };
 }
 
 /** Hint from a custom plan's planned set, typed in the plan's unit. */
@@ -49,9 +48,9 @@ export function hintFromPlan(set: PlanSet | undefined, planUnit: WeightUnit, uni
   if (!set) return undefined;
   const amount = Number(set.weight.replace(",", "."));
   const reps = /^\d+$/.test(set.reps.trim()) ? set.reps.trim() : "";
-  const { weight, approx } = hintAmount(amount > 0 ? { amount, unit: planUnit } : null, unit);
+  const { weight, unit: hintUnit } = hintAmount(amount > 0 ? { amount, unit: planUnit } : null, unit);
   if (!weight && !reps) return undefined;
-  return { weight, reps, approx };
+  return { weight, reps, unit: hintUnit };
 }
 
 /** Attach hints to every row of a lift: last session first, then the plan's planned sets. */
@@ -81,13 +80,15 @@ export function hintForNewRow(lift: Lift, sessions: readonly WorkoutSession[], u
   const weight = above.weight || above.hint?.weight || "";
   const reps = above.reps || above.hint?.reps || "";
   if (!weight && !reps) return undefined;
-  return { weight, reps, approx: !above.weight && !!above.hint?.approx };
+  const from = above.weight ? above.unit : above.hint?.unit;
+  return { weight, reps, unit: from ?? unit };
 }
 
 /** What ✓ commits: typed values win; empty fields take the hint. */
 export function acceptHint(row: Row): Row {
   if (!row.hint) return row;
-  return { ...row, weight: row.weight || row.hint.weight, reps: row.reps || row.hint.reps };
+  if (row.weight || !row.hint.weight) return { ...row, reps: row.reps || row.hint.reps };
+  return { ...row, weight: row.hint.weight, unit: row.hint.unit, reps: row.reps || row.hint.reps };
 }
 
 /** A row counts toward the workout only once it was typed or accepted, and ticked. */

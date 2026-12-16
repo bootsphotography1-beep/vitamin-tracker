@@ -47,9 +47,12 @@ export const groups = [
 ] as const;
 export const plans = groups.flatMap(g => g.plans);
 /** Last session's values (or the plan's), shown as grey placeholders. Never counted until accepted with ✓ or typed over. */
-export interface Hint { weight: string; reps: string; approx: boolean }
+/** Last time's values as placeholders, in the unit they were logged in. */
+export interface Hint { weight: string; reps: string; unit: WeightUnit }
 export interface Row {
   id: string; kind: SetKind; weight: string; reps: string; rest: number; done?: string; pain?: boolean; hint?: Hint;
+  /** Unit of `weight` when it differs from the workout's (an accepted lbs hint in a kg workout). */
+  unit?: WeightUnit;
 }
 export interface Lift { id: string; slot: ExerciseSlot; rows: Row[]; note?: string; added?: boolean }
 export interface Draft {
@@ -115,13 +118,13 @@ export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
   return (kg > 0 || (exercise.loadKind === "bodyweight-plus" && !row.weight)) && kg <= limit;
 }
 export function finishDraft(d: Draft): WorkoutSession | null {
-  if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => !r.done || !canComplete(r, byId.get(l.slot.exerciseId)!, d.unit)))) return null;
+  if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => !r.done || !canComplete(r, byId.get(l.slot.exerciseId)!, r.unit ?? d.unit)))) return null;
   const now = new Date().toISOString();
   return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
     endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
     exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, note: l.note,
       sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,
-        load: +r.weight ? { amount: +r.weight, unit: d.unit } : null, completedAt: r.done! })) })) };
+        load: +r.weight ? { amount: +r.weight, unit: r.unit ?? d.unit } : null, completedAt: r.done! })) })) };
 }
 export function clock(seconds: number) {
   const n = Math.max(0, Math.ceil(seconds));

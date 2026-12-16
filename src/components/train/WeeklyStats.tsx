@@ -140,7 +140,7 @@ export function WeeklyStatsPage() {
 
   const prevWeek = addDays(week, -7);
 
-  return <div className="tr tr-full tr-stats">
+  return <div className="tr tr-page tr-stats">
     <header className="tr-stats-head">
       <button type="button" className="tr-stats-back" onClick={() => back()}>
         <Icon name="chevronLeft" size={20} /> Train
@@ -268,10 +268,8 @@ export function WeeklyStatsPage() {
               <span className="tr-tile tr-green tr-stats-pr-tile" aria-hidden="true"><Icon name="trophy" size={20} /></span>
               <span className="tr-stats-pr-main">
                 <span className="tr-stats-pr-name">{byId.get(pr.exerciseId)?.name ?? "Exercise"}</span>
-                <span className="tr-stats-pr-detail">
-                  {pr.label} · {pr.detail}
-                  {note ? <span className="tr-stats-pr-note"> · {note}</span> : null}
-                </span>
+                <span className="tr-stats-pr-detail">{pr.label} · {pr.detail}</span>
+                {note ? <span className="tr-stats-pr-note">{note}</span> : null}
               </span>
               <span className="tr-stats-pr-value">
                 <span className="tr-stats-pr-amount">{approx ? "≈" : ""}{formatAmount(pr.value)} {unitLabel(unit)}</span>

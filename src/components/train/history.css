@@ -1,5 +1,5 @@
 /* Past lifts (frames 08–11, motion board 15): list, detail, menu, undo delete. */
-.tr-history.tr-full { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
+.tr-history.tr-page { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
 .tr-hist-head { padding-top: 2px; margin-bottom: 6px; }
 .tr-hist-headrow { display: flex; align-items: center; justify-content: space-between; }
 .tr-hist-back { min-height: 44px; justify-content: flex-start; gap: 2px; padding: 0 8px 0 0; margin-left: -4px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
@@ -19,6 +19,7 @@
 .tr-hist-meta { margin-top: 3px; font-size: 13.5px; font-weight: 450; color: var(--tr-muted); line-height: 1.4; }
 .tr-hist-pr { color: var(--tr-green); font-weight: 600; }
 .tr-hist-more { width: 36px; height: 36px; min-height: 36px; border-radius: 50%; flex: none; color: var(--tr-muted); margin: -6px -8px 0 0; }
+.tr-session .tr-hist-more { background: var(--tr-card); color: var(--tr-ink); margin: 0; }
 .tr-hist-more:active { scale: .92; background: var(--tr-field); }
 .tr-hist-exercises { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
 .tr-hist-exercises li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
@@ -66,7 +67,7 @@
 .tr-hist-exname:active { scale: .97; }
 .tr-hist-prtag { flex: none; font-size: 12.5px; font-weight: 650; color: var(--tr-green); }
 .tr-hist-table { margin-top: 12px; display: grid; gap: 2px; }
-.tr-hist-trow { display: grid; grid-template-columns: 34px 1.15fr .75fr 1.1fr; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; border-radius: 10px; font-size: 15px; font-weight: 500; }
+.tr-hist-trow { display: grid; grid-template-columns: 34px 1.15fr .75fr 1.1fr; justify-items: start; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; border-radius: 10px; font-size: 15px; font-weight: 500; }
 .tr-hist-thead { min-height: 26px; font-size: 12.5px; font-weight: 550; color: var(--tr-muted); }
 .tr-hist-prrow { background: var(--tr-tint); color: var(--tr-green); font-weight: 650; }
 .tr-hist-vol { display: flex; align-items: center; gap: 5px; }
@@ -75,5 +76,8 @@
 @media (prefers-color-scheme: light) { .tr-hist-menu { box-shadow: 0 16px 40px rgba(16,17,19,.16), 0 3px 10px rgba(16,17,19,.08), inset 0 0 0 1px rgba(16,17,19,.05); } }
 @media (prefers-reduced-motion: reduce) {
   .tr-hist-menu, .tr-hist-menu-out { animation: tr-fade 160ms linear both; transform: none; }
-  .tr-hist-card, .tr-hist-detail-card, .tr-hist-empty, .tr-history.tr-full { animation: tr-fade 160ms linear both; }
+  .tr-hist-card, .tr-hist-detail-card, .tr-hist-empty, .tr-history.tr-page { animation: tr-fade 160ms linear both; }
 }
+/* Volume reads right-aligned, like the frame (09). */
+.tr-hist-trow > :last-child { justify-self: end; }
+.tr-hist-meta > span { white-space: nowrap; }

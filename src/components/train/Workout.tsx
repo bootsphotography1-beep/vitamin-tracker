@@ -30,11 +30,18 @@ function addedSlot(exerciseId: string): ExerciseSlot {
 function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onApply }:
   { lift: Lift; row: Row; timer?: { id: string; endAt: number; seconds: number }; ended: boolean;
     onClose: () => void; onStart: (seconds: number, all: boolean) => void;
-    onSkip: () => void; onApply: (seconds: number, all: boolean) => void }) {
+    onSkip: () => void; onApply: (seconds: number, all: boolean, keepOpen?: boolean) => void }) {
   const exercise = byId.get(lift.slot.exerciseId);
   const [value, type] = useState(() => clock(timer?.seconds ?? row.rest));
   const [same, toggle] = useState(true);
   const seconds = restInput(value);
+  // A typed length applies on Done, Enter, or when the field loses focus (the keyboard's ✓).
+  const applied = useRef(timer?.seconds ?? row.rest);
+  const apply = (keepOpen: boolean) => {
+    if (seconds === null || seconds === applied.current) return;
+    applied.current = seconds;
+    onApply(seconds, same, keepOpen);
+  };
   const [localNow, setLocalNow] = useState(Date.now);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -67,14 +74,14 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
       </svg>
       <div className="tr-rest-digits">{clock(display)}</div>
     </div>
-    {ended ? <p className="tr-rest-up">Rest is up</p>
+    {ended ? <span className="tr-rest-slot" aria-hidden="true"/>
       : running ? <button type="button" className="tr-secondary" onClick={onSkip}>Skip rest</button>
         : <button type="button" className="tr-primary" disabled={seconds === null || seconds <= 0}
             onClick={() => { if (seconds !== null) onStart(seconds, same); }}>Start rest</button>}
-    <form onSubmit={e => { e.preventDefault(); if (seconds !== null) onApply(seconds, same); }}>
+    <form onSubmit={e => { e.preventDefault(); apply(true); onClose(); }}>
       <p className="tr-rest-len-label">Rest length</p>
       <input aria-label="Rest length, minutes and seconds" inputMode="numeric" className="tr-rest-input" value={value}
-        onFocus={e => e.currentTarget.select()} onChange={e => {
+        onFocus={e => e.currentTarget.select()} onBlur={() => apply(true)} onChange={e => {
           const digits = e.target.value.replace(/\D/g, "").slice(-4);
           type(digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2));
         }}/>
@@ -321,7 +328,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const index = l.rows.findIndex(b => b.id === r.id);
     const effective: Row = r.hint ? r : (sets ? { ...r, hint: hintFromSets(sets, Math.max(0, index), d.unit) } : r);
     const acceptedRow = acceptHint(effective);
-    if (!canComplete(acceptedRow, exercise, d.unit)) { highlight(r); return; }
+    if (!canComplete(acceptedRow, exercise, acceptedRow.unit ?? d.unit)) { highlight(r); return; }
     const at = Date.now(); tick(at); mark("");
     const done = new Date(at).toISOString();
     const nextTimer = startRest(r.id, r.rest, at) ?? (timer?.id === r.id ? undefined : timer);
@@ -350,7 +357,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       if (r) { openPanel({ type: "rest", lift: l, row: r }); return; }
     }
   };
-  const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean, start: boolean) => {
+  const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean, start: boolean, keepOpen = false) => {
     const rows = lift.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
     const lifts = d.lifts.map(l => l.id === lift.id ? { ...l, rows } : l);
     if (start) {
@@ -363,7 +370,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const affected = timer && lift.rows.some(r => r.id === timer.id) && (all || timer.id === row.id);
     save({ ...d, lifts, timer: affected ? startRest(timer.id, seconds, Date.now()) : timer });
     tick(Date.now());
-    if (!affected) close();
+    if (!affected && !keepOpen) close();
   };
   return <>
     {!page && !sheet && <div className="tr tr-bubble">
@@ -416,9 +423,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 onTouchEnd={e => { if (swipe.current.x - e.changedTouches[0].clientX > 95 && Math.abs(swipe.current.y - e.changedTouches[0].clientY) < 40) remove(l, r); }}>
                 <button aria-label={"Set " + (i + 1) + " actions"} onClick={() => openPanel({ type: "set", lift: l, row: r })}>{r.kind === "working" ? i + 1 : r.kind === "warmup" ? "W" : "D"}</button>
                 {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={exercise.name + " weight " + (i + 1)}
-                  placeholder={hint?.weight ? (hint.approx ? "≈" : "") + hint.weight : ""} value={r.weight}
-                  onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(l, r, { weight }); }}/>
-                  {(!r.weight || r.weight.length <= 4) && <span>{unitLabel(d.unit)}</span>}</label>}
+                  placeholder={hint?.weight ?? ""} value={r.weight}
+                  onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(l, r, { weight, unit: undefined }); }}/>
+                  {(!r.weight || r.weight.length <= 4) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
                 <input inputMode="numeric" aria-label={exercise.name + " reps " + (i + 1)} placeholder={hint?.reps || "–"} value={r.reps}
                   onChange={e => edit(l, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: l, row: r })}
@@ -428,8 +435,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 </button>
                 <button type="button" className="tr-check-btn" aria-label={"Complete set " + (i + 1)} aria-pressed={!!r.done}
                   onClick={() => check(l, r, exercise)}><Icon name="check" size={20}/></button>
-                {hint?.approx && hint.weight && !r.weight && !r.done &&
-                  <span className="tr-hint-note">logged in {unitLabel(d.unit === "kg" ? "lb" : "kg")}</span>}
               </div>
               </div></div>;
             })}
@@ -459,7 +464,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClose={close}
           onStart={(seconds, all) => applyRestLength(freshLift, row, seconds, all, true)}
           onSkip={() => { haptic("light"); save({ ...d, timer: undefined }); close(); }}
-          onApply={(seconds, all) => applyRestLength(freshLift, row, seconds, all, false)}/>;
+          onApply={(seconds, all, keepOpen) => applyRestLength(freshLift, row, seconds, all, false, keepOpen)}/>;
       })()}
       {panel?.type === "set" && <>
         <h2>Set type</h2>

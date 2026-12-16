@@ -238,7 +238,7 @@ export function PastLiftsPage() {
   };
 
   if (!sessions.length) {
-    return <div className="tr tr-full tr-history">
+    return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
           <Icon name="chevronLeft" size={20} /> Train
@@ -258,7 +258,7 @@ export function PastLiftsPage() {
 
   let remaining = visibleCount;
 
-  return <div className="tr tr-full tr-history">
+  return <div className="tr tr-page tr-history">
     <header className="tr-hist-head">
       <button type="button" className="tr-hist-back" onClick={() => back()}>
         <Icon name="chevronLeft" size={20} /> Train
@@ -292,8 +292,9 @@ export function PastLiftsPage() {
                 <div className="tr-hist-card-top">
                   <div className="tr-hist-card-title">
                     <h2>{name}</h2>
+                    {/* Each fact stays on one line; the line wraps only between facts. */}
                     <p className="tr-hist-meta">
-                      {formatShort(session.date)} · {sessionMinutes(session)} min · {setCount(session)} {setCount(session) === 1 ? "set" : "sets"} · {sessionVolumeText(session, unit)}
+                      <span>{formatShort(session.date)}</span> · <span>{sessionMinutes(session)} min</span> · <span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
                       {records.length ? <> · <span className="tr-hist-pr">{records.length} PR{records.length === 1 ? "" : "s"}</span></> : null}
                     </p>
                     {note ? <p className="tr-hist-note">{note}</p> : null}
@@ -358,7 +359,7 @@ export function SessionPage() {
   }, [session, data.sessions]);
 
   if (!session || session.deletedAt || !session.endedAt) {
-    return <div className="tr tr-full tr-history">
+    return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
           <Icon name="chevronLeft" size={20} /> Past lifts
@@ -415,7 +416,7 @@ export function SessionPage() {
     });
   };
 
-  return <div className="tr tr-full tr-history tr-session">
+  return <div className="tr tr-page tr-history tr-session">
     <header className="tr-hist-head">
       <div className="tr-hist-headrow">
         <button type="button" className="tr-hist-back" onClick={() => back()}>

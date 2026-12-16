@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
 import { plans, startHintedDraft } from "../../lib/train/workout";
-import { liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
+import { countedSets, liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
 import { formatAmount, unitLabel } from "../../lib/train/units";
 import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
@@ -23,11 +23,49 @@ export function TrainScreen() {
   const route = stack[stack.length - 1];
   const nav = useMemo<TrainNav>(() => ({ route, push, back, replace, home }), [route, push, back, replace, home]);
   const Page = route.name === "home" ? Hub : PAGES[route.name];
+
+  // A pushed page starts at the top; going back returns to where that page was.
+  const anchor = useRef<HTMLDivElement>(null);
+  const offsets = useRef<number[]>([]);
+  const depth = useRef(stack.length);
+  const lastTop = useRef(0); // the current page's scroll, kept up to date by the listener below
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(anchor.current);
+    const before = depth.current;
+    depth.current = stack.length;
+    if (!scroller || before === stack.length) return;
+    if (stack.length > before) {
+      offsets.current[before - 1] = lastTop.current;
+      scroller.scrollTop = 0;
+    } else {
+      scroller.scrollTop = offsets.current[stack.length - 1] ?? 0;
+    }
+  }, [stack.length]);
+  useLayoutEffect(() => {
+    const scroller = scrollerOf(anchor.current);
+    if (!scroller) return;
+    const onScroll = () => { lastTop.current = scroller.scrollTop; };
+    onScroll();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, []);
+
   return <TrainNavContext.Provider value={nav}>
-    <SlideStackView viewKey={routeKey(route)} isChild={stack.length > 1} onBack={back}>
-      <Page/>
-    </SlideStackView>
+    <div ref={anchor} style={{ display: "contents" }}>
+      <SlideStackView viewKey={routeKey(route)} isChild={stack.length > 1} onBack={back}>
+        <Page/>
+      </SlideStackView>
+    </div>
   </TrainNavContext.Provider>;
+}
+
+/** The nearest scrolling ancestor (the app's main scroller), or the document. */
+function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+  for (let n = el?.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if (o === "auto" || o === "scroll") return n;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null;
 }
 
 function shortDate(day: string) {
@@ -63,6 +101,9 @@ function Hub() {
     const now = weekStats(data.sessions, thisWeek, unit);
     return now.workouts ? now : weekStats(data.sessions, addDays(thisWeek, -7), unit);
   }, [data.sessions, thisWeek, unit]);
+  // Converted volume reads as approximate, like the stats page.
+  const mixedUnits = live.some(s => s.date >= stats.start && s.date <= stats.end &&
+    s.exercises.some(e => countedSets(e.sets).some(set => set.load && set.load.unit !== unit)));
   const last = live.slice().sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : -1))[0];
   const lastName = last && (last.name ?? data.plans.find(p => p.id === last.customPlanId)?.name ??
     plans.find(p => p.id === last.programId)?.days.find(d => d.id === last.dayId)?.name ?? "Workout");
@@ -101,7 +142,7 @@ function Hub() {
     <button className="tr-card tr-hub-stats" onClick={() => push({ name: "stats", week: stats.start })} aria-label={"Weekly stats, " + weekRange(stats.start)}>
       <span className="tr-between"><span><b>Weekly stats</b> <small>· {weekRange(stats.start)}</small></span><Icon name="chevronRight"/></span>
       <span className="tr-hub-row">
-        <span><strong>{formatAmount(stats.volume)} {unitLabel(unit)}</strong><small>Volume</small></span>
+        <span><strong>{mixedUnits ? "≈" : ""}{formatAmount(stats.volume)} {unitLabel(unit)}</strong><small>Volume</small></span>
         <span><strong>{stats.workouts}</strong><small>Lifts</small></span>
         <span><strong className="tr-accent">{stats.prs.length}</strong><small>PRs</small></span>
         <span className="tr-hub-bars" aria-hidden="true">{stats.days.map((v, i) =>

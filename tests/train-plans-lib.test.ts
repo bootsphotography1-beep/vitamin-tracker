@@ -182,14 +182,15 @@ describe("draftFromPlan", () => {
     const rows = draft.lifts[0].rows;
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ weight: "", reps: "", rest: 120, kind: "working" });
-    expect(rows[0].hint).toEqual({ weight: "66", reps: "8", approx: true }); // 30 kg -> 66 lbs
-    expect(rows[1].hint).toEqual({ weight: "61.5", reps: "8", approx: true }); // 28 kg -> 61.5 lbs
+    // A kg plan in an lbs workout: hints keep the plan's unit, never converted.
+    expect(rows[0].hint).toEqual({ weight: "30", reps: "8", unit: "kg" });
+    expect(rows[1].hint).toEqual({ weight: "28", reps: "8", unit: "kg" });
   });
 
-  it("same unit plan hints are exact and not approx", () => {
+  it("same unit plan hints are exact", () => {
     const plan = makePlan({ unit: "kg" });
     const draft = draftFromPlan(plan, "kg", [], Date.now());
-    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", approx: false });
+    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", unit: "kg" });
   });
 
   it("an unnamed plan drafts as 'Workout'", () => {
@@ -217,15 +218,14 @@ describe("draftFromSession", () => {
     expect(draft.name).toBe("Copy");
     expect(draft.lifts[0].slot.id).toBe("slot-1");
     expect(draft.lifts[0].rows[0]).toMatchObject({ weight: "", reps: "" });
-    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", approx: false });
-    expect(draft.lifts[0].rows[1].hint).toEqual({ weight: "90", reps: "6", approx: false });
+    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", unit: "kg" });
+    expect(draft.lifts[0].rows[1].hint).toEqual({ weight: "90", reps: "6", unit: "kg" });
   });
 
-  it("converts hints into the draft unit", () => {
+  it("keeps hints in the unit they were logged in, even in an lbs workout", () => {
     const draft = draftFromSession(source, "Copy", "lb", [source], Date.now());
-    // 100 kg -> 220.5 lbs, 90 kg -> 198.5 lbs
-    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "220.5", reps: "5", approx: true });
-    expect(draft.lifts[0].rows[1].hint).toEqual({ weight: "198.5", reps: "6", approx: true });
+    expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", unit: "kg" });
+    expect(draft.lifts[0].rows[1].hint).toEqual({ weight: "90", reps: "6", unit: "kg" });
   });
 
   it("skips exercises with no sets", () => {

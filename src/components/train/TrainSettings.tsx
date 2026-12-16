@@ -71,7 +71,7 @@ export function TrainSettingsPage() {
     setMsg(result.status === "authorized" ? "Rest alerts are on." : "Allow notifications in Settings for rest alerts.");
   }
 
-  return <div className="tr tr-full tr-detail-page tr-tset-page">
+  return <div className="tr tr-page tr-detail-page tr-tset-page">
     <button type="button" className="tr-detail-back" onClick={() => nav.back()}>
       <Icon name="chevronLeft" size={20} /> Train
     </button>

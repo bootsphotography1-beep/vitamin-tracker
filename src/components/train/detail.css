@@ -13,11 +13,13 @@
 .tr-ex-body { padding-top: 2px; }
 .tr-ex-subtitle { margin-top: 5px; font-size: 15px; font-weight: 450; color: var(--tr-muted); }
 .tr-ex-demo-card { margin-top: 14px; padding: 14px; border-radius: 24px; animation: tr-ex-in 240ms var(--tr-ease) both; }
+/* A short, wide stage (frame 17) with the 4:3 animation centred in it; no hairline on dark. */
 .tr-ex-media {
-  background:var(--tr-media); border-radius: 18px; aspect-ratio: 4 / 3; overflow: hidden;
-  box-shadow: inset 0 0 0 1px light-dark(rgba(16,17,19,.05), rgba(255,255,255,.06));
+  display: flex; justify-content: center;
+  background:var(--tr-media); border-radius: 18px; aspect-ratio: 16 / 9; overflow: hidden;
+  box-shadow: inset 0 0 0 1px light-dark(rgba(16,17,19,.05), transparent);
 }
-.tr-ex-strip { width: 100%; height: 100%; background-repeat: no-repeat; }
+.tr-ex-strip { height: 100%; aspect-ratio: 4 / 3; background-repeat: no-repeat; }
 @keyframes tr-ex-strip { from { background-position-x: 0%; } to { background-position-x: 100%; } }
 .tr-ex-media-empty { display: grid; place-items: center; color: var(--tr-muted); font: 700 34px/1 Inter, sans-serif; }
 .tr-ex-controls { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
@@ -92,10 +94,10 @@ button.tr-ex-footer:active { scale: .975; }
 .tr-ack-titleline h2 { font-size: 17px; font-weight: 650; line-height: 1.25; }
 .tr-ack-licence-green { flex: none; font-size: 13px; font-weight: 600; color: var(--tr-green); }
 .tr-ack-licence { flex: none; font-size: 13px; font-weight: 500; color: var(--tr-muted); }
-.tr-ack-body { margin-top: 10px; font-size: 15px; font-weight: 450; line-height: 1.5; color: var(--tr-ink); overflow-wrap: anywhere; }
-.tr-ack-body a { display: inline-flex; align-items: center; gap: 3px; min-height: 0; color: var(--tr-green); font-weight: 550; text-decoration: none; overflow-wrap: anywhere; }
+.tr-ack-body { margin-top: 10px; font-size: 14px; font-weight: 450; line-height: 1.5; color: var(--tr-ink); overflow-wrap: anywhere; }
+.tr-ack-body a { display: inline; min-height: 0; color: var(--tr-green); font-weight: 550; text-decoration: none; overflow-wrap: anywhere; }
 .tr-ack-body a:active { scale: .98; }
-.tr-ack-body a svg { flex: none; }
+.tr-ack-body a svg { display: inline; vertical-align: -3px; margin-left: 3px; }
 .tr-ack-changes { margin-top: 12px; font-size: 13.5px; font-weight: 450; line-height: 1.5; color: var(--tr-muted); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -105,3 +107,8 @@ button.tr-ex-footer:active { scale: .975; }
   .tr-tset-thumb { transition: none; }
   .tr-tset-seg button { transition: color 160ms linear; }
 }
+/* Credit: exact attribution as quiet legal text, links as short rows (frame 20). */
+.tr .tr-ack-credit { font-size: 13.5px; line-height: 1.45; color: var(--tr-muted); overflow-wrap: anywhere; }
+.tr-ack-links { display: grid; gap: 2px; margin-top: 8px; }
+.tr .tr-ack-links a { display: flex; align-items: center; gap: 4px; min-height: 30px; font-size: 14px; font-weight: 550; color: var(--tr-green); text-decoration: none; overflow-wrap: anywhere; }
+.tr .tr-ack-links a:active { scale: .98; }

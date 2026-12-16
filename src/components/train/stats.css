@@ -1,5 +1,5 @@
 /* Weekly stats (frames 06, 07, 25; motion board 15): volume chart, muscles, PRs. */
-.tr-stats.tr-full { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
+.tr-stats.tr-page { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
 .tr-stats-head { padding-top: 2px; margin-bottom: 6px; }
 .tr-stats-back { min-height: 44px; justify-content: flex-start; gap: 2px; padding: 0 8px 0 0; margin-left: -4px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
 .tr-stats-back:active { scale: .96; }
@@ -40,15 +40,15 @@
 .tr-stats-empty-line { margin-top: 14px; font-size: 14.5px; font-weight: 450; color: var(--tr-muted); }
 
 /* Muscles worked: labels flexible, counts right-aligned, >=20px gap, figure fixed 132px. */
-.tr-stats-muscles-body { display: grid; grid-template-columns: 1fr auto 132px; column-gap: 20px; row-gap: 13px; align-items: center; margin-top: 14px; }
-.tr-stats-muscles-body .tr-stats-figure { grid-column: 3; grid-row: 1 / span 4; }
+.tr-stats-muscles-body { display: grid; grid-template-columns: minmax(0, 1fr) auto 112px; column-gap: 12px; row-gap: 13px; align-items: start; margin-top: 14px; }
+.tr-stats-muscles-body .tr-stats-figure { grid-column: 3; grid-row: 1 / span 4; align-self: center; }
 .tr-stats-regions { display: contents; }
 .tr-stats-region { display: contents; }
-.tr-stats-region-name { font-size: 14.5px; font-weight: 500; color: var(--tr-ink); min-width: 0; }
-.tr-stats-region-count { font-size: 14.5px; font-weight: 500; color: var(--tr-muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tr-stats-region-name { font-size: 14px; line-height: 1.3; font-weight: 500; color: var(--tr-ink); min-width: 0; }
+.tr-stats-region-count { font-size: 14px; padding-right: 4px; font-weight: 500; color: var(--tr-muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tr-stats-region[data-zero="true"] .tr-stats-region-name,
 .tr-stats-region[data-zero="true"] .tr-stats-region-count { color: var(--tr-faint); }
-.tr-stats-figure { width: 132px; }
+.tr-stats-figure { width: 112px; }
 .tr-stats-figure .tr-figures { margin: 0; gap: 8px; }
 .tr-stats-figure .tr-figures > div { width: auto; flex: 1; }
 .tr-stats-figure .tr-figures svg { width: 100%; height: auto; }
@@ -59,14 +59,14 @@
 
 /* Personal records */
 .tr-stats-prs-count { font-size: 14.5px; font-weight: 650; color: var(--tr-green); white-space: nowrap; }
-.tr-stats-pr { width: 100%; min-height: 64px; justify-content: flex-start; gap: 12px; padding: 10px 0; text-align: left; }
+.tr-stats-pr { width: 100%; min-height: 72px; justify-content: flex-start; gap: 12px; padding: 14px 0; text-align: left; }
 .tr-stats-pr + .tr-stats-pr { border-top: 1px solid var(--tr-line); }
 .tr-stats-pr:active { scale: .98; }
 .tr-stats-pr-tile { width: 40px; height: 40px; border-radius: 50%; flex: none; }
 .tr-stats-pr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tr-stats-pr-name { font-size: 16.5px; font-weight: 650; color: var(--tr-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-stats-pr-detail { font-size: 13.5px; font-weight: 450; color: var(--tr-muted); line-height: 1.35; }
-.tr-stats-pr-note { color: var(--tr-faint); }
+.tr-stats-pr-note { font-size: 12.5px; font-weight: 450; color: var(--tr-faint); line-height: 1.3; }
 .tr-stats-pr-value { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
 .tr-stats-pr-amount { font-size: 16.5px; font-weight: 700; color: var(--tr-ink); font-variant-numeric: tabular-nums; }
 .tr-stats-pr-gain { font-size: 13px; font-weight: 650; color: var(--tr-green); font-variant-numeric: tabular-nums; }
@@ -78,7 +78,7 @@
 .tr-stats-last-week:active { scale: .97; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-stats.tr-full, .tr-stats-card { animation: tr-fade 160ms linear both; }
+  .tr-stats.tr-page, .tr-stats-card { animation: tr-fade 160ms linear both; }
   .tr .tr-stats-bar { animation: tr-stats-fade 160ms linear both !important; transform: none; }
 }
 @keyframes tr-stats-fade { from { opacity: 0; } }

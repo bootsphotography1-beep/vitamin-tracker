@@ -31,10 +31,6 @@
 }
 .tr .tr-set[data-just-accepted=true] { animation: wl-accept-pop 180ms cubic-bezier(.23, 1, .32, 1); }
 .tr.tr-logger .tr-set[data-invalid=true] label { box-shadow: inset 0 0 0 1.5px var(--tr-red); }
-.tr-hint-note {
-  grid-column: 1 / -1; justify-self: start; font-size: 11px; font-weight: 500;
-  color: var(--tr-faint); padding: 0 0 2px 36px; text-align: left;
-}
 @keyframes wl-check { from { stroke-dashoffset: 25; } to { stroke-dashoffset: 0; } }
 @keyframes wl-accept-pop { from { transform: scale(1.04); } to { transform: scale(1); } }
 
@@ -71,8 +67,10 @@
   background: light-dark(rgba(255, 255, 255, .62), rgba(40, 40, 44, .52));
   -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
   border: 1px solid light-dark(rgba(255, 255, 255, .75), rgba(255, 255, 255, .12));
-  box-shadow: light-dark(0 10px 30px rgba(0, 0, 0, .12), 0 10px 30px rgba(0, 0, 0, .45)),
-    light-dark(0 0 0 .5px rgba(16, 17, 19, .06), 0 0 0 .5px rgba(0, 0, 0, .25));
+  box-shadow: light-dark(0 12px 32px rgba(16, 17, 19, .16), 0 10px 30px rgba(0, 0, 0, .45)),
+    light-dark(0 2px 6px rgba(16, 17, 19, .06), 0 2px 6px rgba(0, 0, 0, .2)),
+    light-dark(0 0 0 .5px rgba(16, 17, 19, .12), 0 0 0 .5px rgba(0, 0, 0, .25)),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .08));
 }
 .tr.tr-logger[data-open=true] .tr-glassbar { animation: wl-glass-in 200ms ease-out; }
 @keyframes wl-glass-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -100,7 +98,6 @@
 .tr-rest-count[data-ended=true] .tr-rest-digits { color: var(--tr-green); animation: wl-pulse 600ms ease-out; }
 .tr-rest-count[data-ended=true] .tr-rest-prog { stroke-dashoffset: 0 !important; }
 @keyframes wl-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
-.tr-rest-up { text-align: center; color: var(--tr-green); font-weight: 600; font-size: 16px; }
 .tr-rest-len-label { font-size: 13px; color: var(--tr-muted); margin-top: 10px; }
 
 /* Add-exercise picker (frame 13). */
@@ -152,3 +149,12 @@
 @keyframes wl-pop { from { transform: scale(.6); } to { transform: scale(1); } }
 .tr-picker-foot { flex: none; padding: 10px 0 2px; animation: wl-foot-in 200ms ease-out; }
 @keyframes wl-foot-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Rest sheet: a compact typed length; the end state keeps the button's slot so nothing jumps. */
+.tr.tr-sheet .tr-rest-count input.tr-rest-input { height: 64px; font-size: 30px; font-weight: 650; letter-spacing: -.01em; }
+.tr-rest-slot { display: block; min-height: 56px; flex: none; }
+/* The bubble's title stays on one line beside the rest chip. */
+.tr-bubble-main > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The unit reads as part of the grey placeholder until a weight is typed or accepted. */
+.tr .tr-set label:has(input:placeholder-shown) > span { color: var(--tr-faint); }
+.tr .tr-set[data-done=true] label > span { color: inherit; }

@@ -162,12 +162,14 @@ describe("Weekly stats page", () => {
       expect(text).toContain("5 sets");
       expect(text).toContain("Front");
       expect(text).toContain("Back");
-      // PRs: Monday's 95 kg leg press beats the prior 90 kg by 5 kg.
+      // PRs, one row per exercise: Wednesday's 210 lb (95.25 kg) leg press replaces
+      // Monday's 95 kg record, shown in kg rounded to 0.5.
       expect(text).toContain("Personal records");
       expect(text).toContain("this week");
       expect(text).toContain("Leg press");
-      expect(text).toContain("95 kg");
-      expect(text).toContain("+5 kg");
+      expect(text).toContain("≈95.5 kg");
+      expect(text).toContain("+0.5 kg");
+      expect(text.match(/Leg press/g)?.length).toBe(1);
       expect(text).toContain("Heaviest weight · 6 reps");
       // Wednesday's leg press was logged in lb while display is kg.
       expect(text).toContain("logged in lbs");
@@ -274,10 +276,12 @@ describe("layoutWeeklyChart (Fin's change 2: the avg label never covers a bar)",
     expect(label.x).toBe(0); // left-aligned
     expect(label.y).toBeGreaterThanOrEqual(0); // inside the chart
     for (const bar of layout.bars) expect(intersects(label, bar)).toBe(false);
+    // Above the tallest bar and the average line (Fin's change 2).
+    expect(label.y + label.height).toBeLessThanOrEqual(layout.bars[layout.tallestIndex]!.y);
+    expect(label.y + label.height).toBeLessThanOrEqual(layout.averageLineY!);
     if (layout.valueLabel) {
       expect(intersects(label, layout.valueLabel)).toBe(false);
-      // The label sits above the value label, which sits above the tallest bar.
-      expect(label.y + label.height).toBeLessThanOrEqual(layout.valueLabel.y);
+      // The value label sits above the tallest bar.
       expect(layout.valueLabel.y + layout.valueLabel.height)
         .toBeLessThanOrEqual(layout.bars[layout.tallestIndex]!.y);
     }

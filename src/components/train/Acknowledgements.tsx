@@ -4,9 +4,9 @@ import "./detail.css";
 
 export function AcknowledgementsPage() {
   const nav = useTrainNav();
-  return <div className="tr tr-full tr-detail-page">
+  return <div className="tr tr-page tr-detail-page">
     <button type="button" className="tr-detail-back" onClick={() => nav.back()}>
-      <Icon name="chevronLeft" size={20} /> Train settings
+      <Icon name="chevronLeft" size={20} /> Back
     </button>
     <header className="tr-detail-head">
       <h1>Acknowledgements</h1>
@@ -19,7 +19,12 @@ export function AcknowledgementsPage() {
           <h2>Open Exercises Dataset</h2>
           <span className="tr-ack-licence-green">CC BY 4.0</span>
         </div>
-        <p className="tr-ack-body">Open Exercises Dataset (<a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noopener noreferrer">https://github.com/laurentwu/open-exercises-dataset<Icon name="external" size={16} /></a>) by Laurent Wu, licensed under CC BY 4.0 (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">https://creativecommons.org/licenses/by/4.0/<Icon name="external" size={16} /></a>)</p>
+        {/* The exact attribution text, then the two links as short rows (frame 20). */}
+        <p className="tr-ack-body tr-ack-credit">Open Exercises Dataset (https://github.com/laurentwu/open-exercises-dataset) by Laurent Wu, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)</p>
+        <div className="tr-ack-links">
+          <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noopener noreferrer">github.com/laurentwu/open-exercises-dataset<Icon name="external" size={16} /></a>
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">creativecommons.org/licenses/by/4.0/<Icon name="external" size={16} /></a>
+        </div>
         <p className="tr-ack-changes">Changes made: animations resized and re-encoded for mobile, white backgrounds made transparent for dark mode, frame 1 extracted as thumbnails, and steps formatted for display.</p>
       </section>
 

@@ -24,15 +24,15 @@
   --tr-mascot-shadow:light-dark(rgba(0,0,0,.09),rgba(0,0,0,.38));
 }
 .tr *, .tr, .tr *::before, .tr *::after {box-sizing:border-box}
-.tr :is(h1,h2,h3,p,small), .tr.tr-card :is(small,span) {margin:0; font-family:inherit; letter-spacing:inherit}
+:where(.tr) :is(h1,h2,h3,p,small), .tr.tr-card :is(small,span) {margin:0; font-family:inherit; letter-spacing:inherit}
 .tr h1, .tr.tr-home h1.mike-page-title {font:700 30px/1.18 Inter,sans-serif; color:var(--tr-ink); letter-spacing:-.028em; margin:0}
-.tr h2 {font-size:22px;line-height:1.24}
+:where(.tr) h2 {font-size:22px;line-height:1.24}
 .tr h3,.tr .tr-title {font-size:18px; font-weight:650}
-.tr p {color:var(--tr-muted);font-size:15px;line-height:1.45;font-weight:400;overflow-wrap:anywhere}
-.tr small {display:block; font-size:13px; color:var(--tr-muted);font-weight:450;line-height:1.45}
+:where(.tr) p {color:var(--tr-muted);font-size:15px;line-height:1.45;font-weight:400;overflow-wrap:anywhere}
+:where(.tr) small {display:block; font-size:13px; color:var(--tr-muted);font-weight:450;line-height:1.45}
 .tr button,.tr a,button.tr,.tr select {touch-action:manipulation; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
   transition:scale 175ms var(--tr-ease),color 160ms var(--tr-ease),background-color 180ms var(--tr-ease),box-shadow 180ms var(--tr-ease)}
-.tr button, button.tr {margin:0; padding:0; background:none; border:0; appearance:none; min-height:44px; color:inherit; cursor:pointer;
+:where(.tr) button, button:where(.tr) {margin:0; padding:0; background:none; border:0; appearance:none; min-height:44px; color:inherit; cursor:pointer;
   font:inherit;letter-spacing:inherit; display:flex; align-items:center; justify-content:center;gap:7px}
 .tr button:active,button.tr:active,.tr a:active,.tr select:active {scale:.975;transition-duration:90ms}
 .tr button:disabled {opacity:.48}
@@ -55,7 +55,7 @@
 .tr .tr-coach img {height:100%;width:100%;object-fit:contain}
 .tr .tr-avatar {width:56px;height:56px;border-radius:50%;background:var(--tr-card)}
 .phone-shell[data-route=recommendations] .app-header {display:none;pointer-events:none}
-.phone-shell[data-route=recommendations] .page-content:has(.tr-home) {padding:0 0 calc(135px + var(--safe-bottom))}
+.phone-shell[data-route=recommendations] .page-content:has(.tr-home,.tr-page) {padding:0 0 calc(135px + var(--safe-bottom))}
 .tr-home {padding:10px var(--tr-gutter) 0;animation:tr-in 240ms var(--tr-ease)}
 .tr-home>header {min-height:58px;margin-bottom:14px}
 .tr-home>.tr-card+.tr-card,.tr-home>.tr-primary+.tr-card {margin-top:12px}
