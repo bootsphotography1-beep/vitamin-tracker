@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
-import { plans, startHintedDraft } from "../../lib/train/workout";
+import { plans, startDraft, startHintedDraft } from "../../lib/train/workout";
 import { countedSets, liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
 import { formatAmount, unitLabel } from "../../lib/train/units";
 import { haptic } from "../../lib/haptics";
@@ -135,6 +135,12 @@ function Hub() {
     haptic("medium");
     show("logger");
   };
+  // A blank workout has no program, exercises or hints: the person adds exercises as they go.
+  const justLog = () => {
+    if (!data.draft) setData(old => old.draft ? old : { ...old, draft: startDraft(unit) });
+    haptic("medium");
+    show("logger");
+  };
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
       <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
@@ -153,6 +159,7 @@ function Hub() {
       </span>
     </button>
     <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
+    {!data.draft && <button className="tr-secondary" onClick={justLog}>Just log a workout</button>}
     <button className="tr-line tr-card" onClick={() => push({ name: "plans" })}>
       <span className="tr-tile"><Icon name="library"/></span>
       <span>Plans &amp; programs<small>{data.plans.length ? data.plans.length + " custom · " : ""}{plan.name} · {current.name.replace("Full body ", "Day ")} today</small></span>
