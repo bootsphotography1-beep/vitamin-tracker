@@ -209,11 +209,16 @@ describe("nativeAuth crypto, PKCE, and Capacitor bridge", () => {
 });
 
 describe("supabaseAuth native OAuth URLs, callback parser, and token exchanges", () => {
-  it("builds nativeOAuthUrl with mike://auth-callback and PKCE S256 params", () => {
+  it("builds nativeOAuthUrl with mike://auth-callback, PKCE S256 params, and Google select_account prompt", () => {
     const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     const built = nativeOAuthUrl("google", challenge);
     expect(built).toBe(
-      `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=mike%3A%2F%2Fauth-callback&code_challenge=${challenge}&code_challenge_method=s256`,
+      `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=mike%3A%2F%2Fauth-callback&code_challenge=${challenge}&code_challenge_method=s256&prompt=select_account`,
+    );
+
+    const appleBuilt = nativeOAuthUrl("apple", challenge);
+    expect(appleBuilt).toBe(
+      `${SUPABASE_URL}/auth/v1/authorize?provider=apple&redirect_to=mike%3A%2F%2Fauth-callback&code_challenge=${challenge}&code_challenge_method=s256`,
     );
 
     vi.stubEnv("VITE_SUPABASE_URL", "");
@@ -688,6 +693,7 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
     expect(alert).not.toContain("Apple");
     expect(mounted.host.querySelector('[data-testid="signin-continue-without-account"]')).toBeNull();
     expect(mounted.host.querySelector('[data-testid="signin-another-way"]')).toBeNull();
+    expect(mounted.host.querySelector(".signin-apple-hint")).toBeNull();
   });
 
   it("offers a non-Apple error (Google) no Apple prompt and no guest button", async () => {
@@ -1015,5 +1021,251 @@ describe("SigninScreen + AuthContext OAuth integration", () => {
         value: originalLocation,
       });
     }
+  });
+
+  it("shows Mike's Google failure message when Supabase rejects the PKCE code exchange", async () => {
+    const events: AnalyticsRecord[] = [];
+    const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(async () => ({ callbackUrl: "mike://auth-callback?code=expired-pkce-code" })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "invalid_grant", error_description: "invalid flow state" }), { status: 400 }),
+      ),
+    );
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    expect(readStoredSession()).toBeNull();
+    expect(mounted.host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn't sign in with Google. Try again or use email.",
+    );
+    expect(events.find((e) => e.event === "auth_oauth_failed")?.properties).toMatchObject({
+      provider: "google",
+      platform: "ios",
+      reason: "token_exchange_failed",
+    });
+    unsubscribe();
+  });
+
+  it("clears stale Apple error prompt and helper when a later Google attempt is canceled", async () => {
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+      }),
+      startWebAuth: vi.fn(async () => ({ canceled: true })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    mounted = renderInto(
+      withProviders(createElement("div", null, createElement(SigninScreen, { onboarding: true, onContinueAsGuest: vi.fn() }), createElement(AuthProbe))),
+    );
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector(".signin-apple-prompt") !== null && !readAuthProbe(mounted!.host).busy);
+    expect(mounted.host.querySelector(".signin-apple-hint")).not.toBeNull();
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls.length === 1 && !readAuthProbe(mounted!.host).busy);
+
+    expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
+    expect(mounted.host.querySelector(".signin-apple-prompt")).toBeNull();
+    expect(mounted.host.querySelector(".signin-apple-hint")).toBeNull();
+  });
+
+  it("supports Google sign-in, sign-out, and signing back in to an existing account with select_account", async () => {
+    let attempt = 0;
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => ({ canceled: true })),
+      startWebAuth: vi.fn(async () => ({ callbackUrl: `mike://auth-callback?code=google-code-${++attempt}` })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/auth/v1/logout")) {
+          return new Response(null, { status: 204 });
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: `google-access-${attempt}`,
+            refresh_token: `google-refresh-${attempt}`,
+            expires_in: 3600,
+            user: {
+              id: "existing-google-uid",
+              email: "existing@gmail.com",
+              user_metadata: { full_name: "Fin Boots", founding_premium_claimed_at: "2026-12-01T00:00:00Z" },
+            },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    function SignOutButton() {
+      const auth = useAuth();
+      return createElement("button", { type: "button", onClick: () => void auth.signOut() }, "Sign out now");
+    }
+
+    const onSuccess = vi.fn();
+    mounted = renderInto(
+      withProviders(
+        createElement("div", null, createElement(SigninScreen, { onSuccess }), createElement(SignOutButton), createElement(AuthProbe)),
+      ),
+    );
+
+    // 1. First Google sign-in
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "authenticated" && !readAuthProbe(mounted!.host).busy);
+    expect(readAuthProbe(mounted.host).user).toMatchObject({ id: "existing-google-uid", email: "existing@gmail.com", firstName: "Fin" });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+
+    // 2. Sign out
+    await act(async () => {
+      buttonByText(mounted!.host, "Sign out now").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "guest" && !readAuthProbe(mounted!.host).busy);
+    expect(readStoredSession()).toBeNull();
+
+    // 3. Sign back in with Google: prompts account chooser and uses a fresh PKCE challenge
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "authenticated" && !readAuthProbe(mounted!.host).busy);
+    expect(onSuccess).toHaveBeenCalledTimes(2);
+    expect(readStoredSession()?.accessToken).toBe("google-access-2");
+
+    const calls = (plugin.startWebAuth as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(2);
+    const firstUrl = new URL(calls[0][0].url);
+    const secondUrl = new URL(calls[1][0].url);
+    expect(firstUrl.searchParams.get("prompt")).toBe("select_account");
+    expect(secondUrl.searchParams.get("prompt")).toBe("select_account");
+    expect(firstUrl.searchParams.get("code_challenge")).not.toBe(secondUrl.searchParams.get("code_challenge"));
+  });
+
+  it("supports Apple sign-in, sign-out, and re-signing in to an existing Apple account (omitted email/name) and re-arms Apple on sign-out", async () => {
+    let appleCalls = 0;
+    const plugin: MikeAuthPlugin = {
+      signInWithApple: vi.fn(async () => {
+        appleCalls += 1;
+        if (appleCalls === 1) {
+          throw Object.assign(new Error("unavailable"), { code: "APPLE_ACCOUNT_UNAVAILABLE" });
+        }
+        // Returning Apple user: native credential omits email and fullName.
+        return {
+          identityToken: `apple.existing.jwt.${appleCalls}`,
+          authorizationCode: `apple-code-${appleCalls}`,
+          user: "001122.existingapple",
+        };
+      }),
+      startWebAuth: vi.fn(async () => ({ callbackUrl: "mike://auth-callback?code=google-fallback" })),
+    };
+    installCapacitor({ platform: "ios", plugin });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/auth/v1/logout")) {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes("grant_type=pkce")) {
+          return new Response(
+            JSON.stringify({
+              access_token: "google-access-temp",
+              refresh_token: "google-refresh-temp",
+              expires_in: 3600,
+              user: { id: "google-uid-temp", email: "temp@gmail.com" },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            access_token: `apple-access-${appleCalls}`,
+            refresh_token: `apple-refresh-${appleCalls}`,
+            expires_in: 3600,
+            user: { id: "existing-apple-uid", email: "returning@privaterelay.appleid.com" },
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    function SignOutButton() {
+      const auth = useAuth();
+      return createElement("button", { type: "button", onClick: () => void auth.signOut() }, "Sign out now");
+    }
+
+    const onSuccess = vi.fn();
+    mounted = renderInto(
+      withProviders(
+        createElement("div", null, createElement(SigninScreen, { onSuccess }), createElement(SignOutButton), createElement(AuthProbe)),
+      ),
+    );
+
+    // 1. Apple error 1000 suppresses Apple until foreground or sign-out
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => mounted!.host.querySelector('[role="alert"]') !== null && !readAuthProbe(mounted!.host).busy);
+
+    // 2. User signs in with Google, then signs out -> Apple suppression resets
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Google").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "authenticated" && !readAuthProbe(mounted!.host).busy);
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Sign out now").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "guest" && !readAuthProbe(mounted!.host).busy);
+
+    // 3. Sign in with Apple (existing account without email/name in native credential)
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "authenticated" && !readAuthProbe(mounted!.host).busy);
+    expect(readAuthProbe(mounted.host).user).toEqual({
+      id: "existing-apple-uid",
+      email: "returning@privaterelay.appleid.com",
+    });
+
+    // 4. Sign out and sign back in with Apple with a fresh nonce
+    await act(async () => {
+      buttonByText(mounted!.host, "Sign out now").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "guest" && !readAuthProbe(mounted!.host).busy);
+
+    await act(async () => {
+      buttonByText(mounted!.host, "Continue with Apple").click();
+    });
+    await flushUi(() => readAuthProbe(mounted!.host).status === "authenticated" && !readAuthProbe(mounted!.host).busy);
+    expect(readStoredSession()?.accessToken).toBe("apple-access-3");
+    const nonces = (plugin.signInWithApple as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].nonce);
+    expect(nonces).toHaveLength(3);
+    expect(nonces[1]).not.toBe(nonces[2]);
   });
 });

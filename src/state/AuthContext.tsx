@@ -361,6 +361,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const outcome = await authSignOut();
       clearStoredSession();
+      appleSuppressed.current = false;
       eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
       resetAnalytics();
@@ -561,6 +562,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (!outcome.ok || !outcome.session) return failIos("token_exchange_failed");
+      verifiedCallbackToken.current = outcome.session.accessToken;
       setSession(outcome.session);
       trackEvent("auth_oauth_succeeded", { provider, platform: "ios" });
       return { ...outcome, canceled: false };

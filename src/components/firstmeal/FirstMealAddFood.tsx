@@ -175,6 +175,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         {mealChip}
         <SigninScreen
           onBack={() => setSigninOpen(false)}
+          onSuccess={() => setSigninOpen(false)}
           onContinueAsGuest={() => setSigninOpen(false)}
         />
       </div>

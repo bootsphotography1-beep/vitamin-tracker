@@ -130,6 +130,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     event.preventDefault();
     setLocalError(null);
     setAppleFailed(false);
+    setAppleAccountMissing(false);
     auth.clearError();
     const outcome = mode === "signup"
       ? await auth.signUpWithEmail(email, password)
@@ -155,6 +156,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     // A repeat Apple tap after "no Apple Account" makes no iOS call, so keep the explanation on screen.
     if (provider === "apple" && auth.appleSignInBlocked()) return;
     setLocalError(null);
+    setAppleFailed(false);
+    setAppleAccountMissing(false);
     auth.clearError();
     if (!isNativeIOS()) {
       const url = auth.oauthUrl(provider);
@@ -219,6 +222,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     setMode(next);
     onModeChange?.(next);
     setLocalError(null);
+    setAppleFailed(false);
+    setAppleAccountMissing(false);
     setVerifyEmail(null);
     setVerifyCode("");
     setVerifyFeedback(null);
