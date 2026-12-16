@@ -17,6 +17,7 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import "../../styles/onboarding-motion.css";
 import { deferLabel, deferMessage } from "./firstMealFormat";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
+import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
 import { loadProfile } from "../../lib/nutrientReference";
 import { manualCalorieGoal } from "../../lib/nutritionTargets";
@@ -245,8 +246,30 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // PostHog onboarding funnel tracking: started once per mount + each viewed step.
+  // PostHog onboarding funnel tracking: started once per mount + each viewed step
+  // (ref-guarded so React StrictMode double-effects never duplicate events).
+  const startedTrackedRef = useRef(false);
+  const lastTrackedStepKeyRef = useRef<string | null>(null);
+  const completedTrackedRef = useRef(false);
+  const firstMealLoggedRef = useRef(false);
+
+  const overlayScreenName: string | null =
+    screen === "account"
+      ? "onboarding_account"
+      : screen === "name"
+        ? "onboarding_name"
+        : screen === "journey"
+          ? "onboarding_journey_starts"
+          : screen === "targets"
+            ? "onboarding_targets_reveal"
+            : screen === "connect-agent"
+              ? "onboarding_connect_agent"
+              : null;
+  useOverlayScreen(overlayScreenName);
+
   useEffect(() => {
+    if (startedTrackedRef.current) return;
+    startedTrackedRef.current = true;
     trackEvent("onboarding_started", {
       launch_type: fromYou ? "replay" : api.view.kind === "draft-resume" ? "draft_resume" : "first_run",
       from_you: fromYou,
@@ -256,7 +279,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   }, []);
 
   useEffect(() => {
-    if (screen === "nutrition") return; // NutritionSetup tracks its own granular micro-steps
+    if (screen === "nutrition") {
+      // Clear last step key so returning from NutritionSetup tracks the next step cleanly.
+      lastTrackedStepKeyRef.current = null;
+      return; // NutritionSetup tracks its own granular micro-steps
+    }
+    // Skip transient initial "welcome" render when FreshLaunchShell's "Get started"
+    // tap is immediately transitioning straight into "add-food".
+    if (initialWelcomeAction === "get-started" && !hadSavedProfile && !fromYou && screen === "none" && step === "welcome") {
+      return;
+    }
     const trackedStep: OnboardingStepName | null =
       screen === "account"
         ? "account"
@@ -280,11 +312,14 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
                         ? (fromApp ? null : "result")
                         : "welcome";
     if (!trackedStep) return;
+    const dedupeKey = `${trackedStep}:${trackedStep === "account" ? accountMode : ""}`;
+    if (lastTrackedStepKeyRef.current === dedupeKey) return;
+    lastTrackedStepKeyRef.current = dedupeKey;
     trackOnboardingStep(trackedStep, {
       from_you: fromYou,
       ...(trackedStep === "account" ? { account_mode: accountMode } : {}),
     });
-  }, [screen, step, fromApp, fromYou, accountMode]);
+  }, [screen, step, fromApp, fromYou, accountMode, initialWelcomeAction, hadSavedProfile]);
 
   useEffect(() => {
     if (isWelcomeBleed) {
@@ -473,12 +508,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
     }
     const result = api.result();
     if (!fromYou) markPostOnboardingHelpPending();
-    trackEvent("onboarding_completed", {
-      had_first_meal: Boolean(result),
-      did_save_profile: profileSaved,
-      auth_mode: "guest_skipped",
-      from_you: fromYou,
-    });
+    if (!completedTrackedRef.current) {
+      completedTrackedRef.current = true;
+      trackEvent("onboarding_step_completed", { step: "account", skipped: true });
+      trackEvent("onboarding_completed", {
+        had_first_meal: Boolean(result),
+        did_save_profile: profileSaved,
+        auth_mode: "guest_skipped",
+        from_you: fromYou,
+      });
+    }
     if (shouldShowJourney) {
       transitionOnboarding("forward", () => setScreen("journey"));
       return null;
@@ -499,12 +538,16 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   const finishAccount = () => {
     const result = api.result();
     if (!fromYou) markPostOnboardingHelpPending();
-    trackEvent("onboarding_completed", {
-      had_first_meal: Boolean(result),
-      did_save_profile: profileSaved,
-      auth_mode: accountMode,
-      from_you: fromYou,
-    });
+    if (!completedTrackedRef.current) {
+      completedTrackedRef.current = true;
+      trackEvent("onboarding_step_completed", { step: "account", skipped: false });
+      trackEvent("onboarding_completed", {
+        had_first_meal: Boolean(result),
+        did_save_profile: profileSaved,
+        auth_mode: accountMode,
+        from_you: fromYou,
+      });
+    }
     if (shouldShowJourney) {
       transitionOnboarding("forward", () => setScreen("journey"));
       return;
@@ -529,12 +572,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   const finishAfterTargets = (hasProfileNow: boolean) => {
     if (auth.status === "authenticated") {
       markPostOnboardingHelpPending();
-      trackEvent("onboarding_completed", {
-        had_first_meal: true,
-        did_save_profile: hasProfileNow,
-        auth_mode: "existing_session",
-        from_you: false,
-      });
+      if (!completedTrackedRef.current) {
+        completedTrackedRef.current = true;
+        trackEvent("onboarding_completed", {
+          had_first_meal: true,
+          did_save_profile: hasProfileNow,
+          auth_mode: "existing_session",
+          from_you: false,
+        });
+      }
       if (offerConnectAgent()) {
         transitionOnboarding("forward", () => setScreen("connect-agent"));
         return;
@@ -566,7 +612,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
       const outcome = api.commit();
       if (outcome.ok) {
         setExitError(null);
-        trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
+        if (!firstMealLoggedRef.current) {
+          firstMealLoggedRef.current = true;
+          trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
+        }
         return;
       }
       if (/previous day/i.test(outcome.error ?? "")) {
@@ -726,7 +775,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
           <FirstMealTargetsReveal
             result={api.result()}
             continueLabel="Continue"
-            onContinue={() => transitionOnboarding("forward", () => finishAfterTargets(true), "journey", { toToday: true })}
+            onContinue={() => {
+              trackEvent("onboarding_step_completed", { step: "targets_reveal", skipped: false });
+              transitionOnboarding("forward", () => finishAfterTargets(true), "journey", { toToday: true });
+            }}
           />
         ) : screen === "connect-agent" ? (
           <FirstMealConnectAgent
@@ -812,11 +864,15 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
             <FirstMealResult
               api={api}
               onExit={leaveResult}
-              onSetTargets={() => transitionOnboarding("forward", () => {
-                setNutritionStep("profile");
-                setScreen("nutrition");
-              })}
+              onSetTargets={() => {
+                trackEvent("onboarding_step_completed", { step: "result", skipped: false });
+                transitionOnboarding("forward", () => {
+                  setNutritionStep("profile");
+                  setScreen("nutrition");
+                });
+              }}
               onSkipTargets={() => {
+                trackEvent("onboarding_step_completed", { step: "result", skipped: true });
                 if (auth.status === "authenticated") transitionOnboarding("forward", () => finishAfterTargets(hasTargetsProfile), "journey", { toToday: true });
                 else openAccount("signup");
               }}

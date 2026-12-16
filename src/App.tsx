@@ -315,7 +315,7 @@ function FirstMealHost({
   const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
   const cameFromIntro = useRef(false);
   if (showsIntro) cameFromIntro.current = true;
-  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
+  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: showsIntro, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
   useEffect(() => {

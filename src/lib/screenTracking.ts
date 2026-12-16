@@ -10,11 +10,17 @@
  * Events
  *  - `$pageview`        each screen change. `$pathname` is `/app/<screen>`, so
  *                       PostHog Paths, Web analytics and funnels work on it.
+ *  - `tab_viewed`       each primary tab switch with stable tab name (`today`,
+ *                       `trends`, `train`, `mike`, `settings`).
  *  - `screen_exited`    the screen just left, with `seconds` on it and
  *                       `next_screen` ("background" when the app was closed).
  *  - `app_opened`       cold start or return from the background.
+ *  - `app_foregrounded` foreground session start (cold start or resume from
+ *                       background) with `away_seconds` on resume.
  *  - `app_backgrounded` the app left the foreground: `last_screen`,
- *                       `foreground_seconds` and `screens_viewed` this visit.
+ *                       `foreground_seconds`, `duration_seconds` (active
+ *                       in-app time only, excluding backgrounded time), and
+ *                       `screens_viewed` this visit.
  */
 import { trackEvent } from "./analytics";
 import { recordAppOpenHour } from "./dailyReminder";
@@ -37,11 +43,14 @@ let overlaySeq = 0;
 
 let current: string | null = null;
 let currentProps: ScreenProps = {};
+let activeTab: string | null = null;
+let pendingTab: { tab: string; layout?: "phone" | "desktop" } | null = null;
 let enteredAt = 0;
 let foregroundAt = 0;
 let screensThisVisit = 0;
 let backgroundedAt: number | null = null;
 let started = false;
+let removeLifecycleListeners: (() => void) | null = null;
 
 function now(): number {
   return Date.now();
@@ -116,6 +125,26 @@ export function setBaseScreen(screen: string | null, props: ScreenProps = {}): v
   sync();
 }
 
+/** Report the active primary tab with a stable name (`today`, `trends`,
+ *  `train`, `mike`, `settings`). Deduplicated so re-renders, StrictMode and
+ *  opening/closing modals on the same tab never double-count. */
+export function setActiveTab(tab: string | null, layout?: "phone" | "desktop"): void {
+  if (!tab) return;
+  if (backgroundedAt != null) {
+    pendingTab = { tab, layout };
+    return;
+  }
+  pendingTab = null;
+  if (tab === activeTab) return;
+  const previousTab = activeTab;
+  activeTab = tab;
+  trackEvent("tab_viewed", {
+    tab,
+    previous_tab: previousTab,
+    layout,
+  });
+}
+
 /** A pushed page or sheet on top of the base screen. Returns its remover. */
 export function pushOverlayScreen(screen: string, props: ScreenProps = {}): () => void {
   const id = ++overlaySeq;
@@ -156,53 +185,92 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
     days_since_first_open: Math.floor((now() - next.firstAt) / 86_400_000),
     ...(awayMs != null ? { away_minutes: Math.round(awayMs / 60_000) } : {}),
   });
+  trackEvent("app_foregrounded", {
+    cold_start: cold,
+    open_count: next.count,
+    ...(awayMs != null ? { away_seconds: seconds(Math.max(0, awayMs)) } : {}),
+  });
 }
 
 function onHidden(): void {
   if (backgroundedAt != null) return;
+  const hiddenAt = now();
+  const activeMs = foregroundAt > 0 ? Math.max(0, hiddenAt - foregroundAt) : 0;
+  const activeSeconds = seconds(activeMs);
   exitCurrent("background");
   trackEvent("app_backgrounded", {
     last_screen: current,
     layout: currentProps.layout,
-    foreground_seconds: seconds(now() - foregroundAt),
+    foreground_seconds: activeSeconds,
+    duration_seconds: activeSeconds,
     screens_viewed: screensThisVisit,
   });
-  backgroundedAt = now();
+  backgroundedAt = hiddenAt;
+  foregroundAt = 0;
   current = null;
 }
 
 function onVisible(): void {
   if (backgroundedAt == null) return;
-  const away = now() - backgroundedAt;
+  const away = Math.max(0, now() - backgroundedAt);
   backgroundedAt = null;
   recordOpen(false, away);
   sync();
+  if (pendingTab) {
+    const next = pendingTab;
+    pendingTab = null;
+    setActiveTab(next.tab, next.layout);
+  }
 }
 
 /** Start lifecycle tracking once, at boot. Safe to call more than once. */
 export function startScreenTracking(): void {
   if (started || typeof document === "undefined") return;
   started = true;
-  recordOpen(true, null);
-  document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    // Launched while hidden: don't accrue foreground time until visible.
+    backgroundedAt = now();
+  } else {
+    recordOpen(true, null);
+  }
+  const onVisibilityChange = () => {
     if (document.visibilityState === "hidden") onHidden();
     else onVisible();
-  });
+  };
+  const onPageShow = () => {
+    if (document.visibilityState !== "hidden") onVisible();
+  };
+  const onNativeLifecycle = (event: Event) => {
+    const state = (event as CustomEvent<{ state?: unknown }>).detail?.state;
+    if (state === "background") onHidden();
+    else if (state === "foreground") onVisible();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
   // Safari/WKWebView may skip visibilitychange when the page is torn down.
   window.addEventListener("pagehide", onHidden);
-  window.addEventListener("pageshow", () => {
-    if (document.visibilityState !== "hidden") onVisible();
-  });
+  window.addEventListener("pageshow", onPageShow);
+  // Native iOS SceneDelegate lifecycle bridge (deduped via backgroundedAt guard).
+  window.addEventListener("mike:app-lifecycle", onNativeLifecycle);
+  removeLifecycleListeners = () => {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("pagehide", onHidden);
+    window.removeEventListener("pageshow", onPageShow);
+    window.removeEventListener("mike:app-lifecycle", onNativeLifecycle);
+  };
 }
 
 /** Test-only reset of module state. */
 export function resetScreenTrackingForTests(): void {
+  removeLifecycleListeners?.();
+  removeLifecycleListeners = null;
   baseScreen = null;
   baseProps = {};
   overlays.length = 0;
   overlaySeq = 0;
   current = null;
   currentProps = {};
+  activeTab = null;
+  pendingTab = null;
   enteredAt = 0;
   foregroundAt = 0;
   screensThisVisit = 0;

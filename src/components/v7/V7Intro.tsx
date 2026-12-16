@@ -1,8 +1,10 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { motionIsStill, transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { trackEvent, trackOnboardingStep } from "../../lib/analytics";
+import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import "../../styles/v7/v7.css";
 import "../../styles/v7/intro.css";
 import { BUDDIES, buddyById } from "./buddies";
@@ -24,6 +26,18 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
   // in the same render the store reports it.
   const pick = tapped ?? prefs.buddy;
   const buddy = buddyById(pick);
+  const lastTrackedStep = useRef<string | null>(null);
+  const finishedRef = useRef(false);
+
+  const analyticsStep = step === "buddy" ? "buddy" : "intro_reminders";
+
+  // Track only neutral step names/indices (never selections or answers), StrictMode-deduped.
+  useOverlayScreen(`onboarding_${analyticsStep}`);
+  useEffect(() => {
+    if (lastTrackedStep.current === analyticsStep) return;
+    lastTrackedStep.current = analyticsStep;
+    trackOnboardingStep(analyticsStep, { step_index: step === "buddy" ? 1 : 2 });
+  }, [analyticsStep, step]);
 
   const back = () => transitionOnboarding("back", () => {
     dragged.current = false;
@@ -78,10 +92,15 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
     host.style.removeProperty("opacity");
   };
 
-  const finish = () => transitionOnboarding("forward", () => {
-    setBuddyPrefs({ introDone: true });
-    onDone?.();
-  }, "intro");
+  const finish = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    trackEvent("onboarding_step_completed", { step: "intro_reminders", skipped: false });
+    transitionOnboarding("forward", () => {
+      setBuddyPrefs({ introDone: true });
+      onDone?.();
+    }, "intro");
+  };
 
   return (
     <div
@@ -156,10 +175,13 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
           className="v7-primary"
           data-onb-cta
           disabled={step === "buddy" && !pick}
-          onClick={step === "buddy" ? () => transitionOnboarding("forward", () => {
-            setDir("forward");
-            setStep("glp1");
-          }, "intro") : finish}
+          onClick={step === "buddy" ? () => {
+            trackEvent("onboarding_step_completed", { step: "buddy", skipped: false });
+            transitionOnboarding("forward", () => {
+              setDir("forward");
+              setStep("glp1");
+            }, "intro");
+          } : finish}
         >
           Continue
         </button>

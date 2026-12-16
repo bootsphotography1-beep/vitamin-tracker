@@ -137,8 +137,12 @@ export function HelpFaqScreen() {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const reportedOpenRef = useRef(false);
   useEffect(() => {
-    trackEvent("help_faq_opened", { surface: "you" });
+    if (!reportedOpenRef.current) {
+      reportedOpenRef.current = true;
+      trackEvent("help_faq_opened", { surface: "you" });
+    }
 
     const anchor = resolvedAnchorRef.current;
     if (!anchor) return;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
-import { plans, startHintedDraft } from "../../lib/train/workout";
+import { plans, startDraft, startHintedDraft } from "../../lib/train/workout";
 import { countedSets, liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
 import { formatAmount, unitLabel } from "../../lib/train/units";
 import { haptic } from "../../lib/haptics";
@@ -106,6 +106,7 @@ function Hub() {
   const coachOn = coachEnabled();
   const plan = plans.find(p => p.id === data.planId) ?? plans[3];
   const current = plan.days[data.day] ?? plan.days[0];
+  const dayName = current.name.replace("Full body ", "Day ");
   const date = new Date(today + "T12:00");
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const offset = (first.getDay() + 6) % 7;
@@ -127,10 +128,17 @@ function Hub() {
   const lastName = last && (last.name ?? data.plans.find(p => p.id === last.customPlanId)?.name ??
     plans.find(p => p.id === last.programId)?.days.find(d => d.id === last.dayId)?.name ?? "Workout");
   const max = Math.max(1, ...stats.days);
+  // Start workout is always blank: no program, exercises, sets or hints. The person adds exercises as they go.
   const start = () => {
+    if (!data.draft) setData(old => old.draft ? old : { ...old, draft: startDraft(unit) });
+    haptic("medium");
+    show("logger");
+  };
+  // Today's program day starts from the plans card, with last session's values as hints.
+  const startPlan = () => {
     if (!data.draft) {
       const draft = startHintedDraft(unit, data.sessions, plan, data.day);
-      setData(old => ({ ...old, draft, planId: plan.id, day: data.day }));
+      setData(old => old.draft ? old : { ...old, draft, planId: plan.id, day: data.day });
     }
     haptic("medium");
     show("logger");
@@ -153,11 +161,14 @@ function Hub() {
       </span>
     </button>
     <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
-    <button className="tr-line tr-card" onClick={() => push({ name: "plans" })}>
-      <span className="tr-tile"><Icon name="library"/></span>
-      <span>Plans &amp; programs<small>{data.plans.length ? data.plans.length + " custom · " : ""}{plan.name} · {current.name.replace("Full body ", "Day ")} today</small></span>
-      <Icon name="chevronRight"/>
-    </button>
+    <div className="tr-line tr-card tr-plan-today">
+      <button type="button" className="tr-plan-open" onClick={() => { haptic("selection"); push({ name: "plans" }); }}>
+        <span className="tr-tile"><Icon name="library"/></span>
+        <span>Plans &amp; programs<small>{data.plans.length ? data.plans.length + " custom · " : ""}{plan.name} · {dayName} today</small></span>
+        <Icon name="chevronRight"/>
+      </button>
+      {!data.draft && <button type="button" className="tr-today-start" onClick={startPlan}>Start {dayName}</button>}
+    </div>
     <button className="tr-card tr-hub-stats" onClick={() => push({ name: "stats", week: stats.start })} aria-label={"Weekly stats, " + weekRange(stats.start)}>
       <span className="tr-between"><span><b>Weekly stats</b> <small>· {weekRange(stats.start)}</small></span><Icon name="chevronRight"/></span>
       <span className="tr-hub-row">

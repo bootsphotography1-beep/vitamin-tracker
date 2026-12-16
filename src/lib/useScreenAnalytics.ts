@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AppState, View } from "../state/AppStateContext";
 import { trackEvent } from "./analytics";
-import { setBaseScreen } from "./screenTracking";
+import { pushOverlayScreen, setActiveTab, setBaseScreen, type ScreenProps } from "./screenTracking";
 
 const VIEW_SCREENS: Record<View, string> = {
   diary: "today",
@@ -25,11 +25,30 @@ export interface ScreenInputs {
   onboarding: boolean;
   /** The onboarding step on screen, when known. */
   onboardingStep?: string | null;
+  /** The v7 intro covers the app (buddy + initial reminder setup steps). */
+  intro?: boolean;
   desktop: boolean;
+}
+
+/** Stable analytics name for primary navigation tabs, or null for non-tab routes. */
+export function tabNameFor(view: View, desktop: boolean): string | null {
+  switch (view) {
+    case "diary":
+      return "today";
+    case "nutrients":
+      return "trends";
+    case "recommendations":
+      return desktop ? "mike" : "train";
+    case "preferences":
+      return desktop ? "settings" : null;
+    default:
+      return null;
+  }
 }
 
 /** The analytics name of what the person is looking at. Topmost layer wins. */
 export function screenNameFor(state: AppState, inputs: ScreenInputs): string {
+  if (inputs.intro) return "onboarding_intro";
   if (inputs.onboarding) return inputs.onboardingStep ? `onboarding_${inputs.onboardingStep}` : "onboarding";
   if (state.portion) return "portion";
   if (state.customOpen) return "custom_food";
@@ -40,15 +59,58 @@ export function screenNameFor(state: AppState, inputs: ScreenInputs): string {
   return VIEW_SCREENS[state.view] ?? state.view;
 }
 
-/** Reports the current screen and every new food log. Mount once. */
+/** StrictMode-safe React hook for pushed overlay screens. Defers overlay removal
+ *  to a microtask so React 18 StrictMode's synchronous mount -> cleanup -> remount
+ *  reuses the active overlay instead of emitting 3 duplicate `$pageview` events. */
+const pendingOverlayRemovals = new Map<string, Array<{ cancelled: boolean; remove: () => void }>>();
+
+export function useOverlayScreen(screen: string | null, props?: ScreenProps): void {
+  const layout = props?.layout;
+  useEffect(() => {
+    if (!screen) return undefined;
+    const key = `${screen}:${layout ?? ""}`;
+    const pending = pendingOverlayRemovals.get(key);
+    let remove: () => void;
+    if (pending && pending.length > 0) {
+      const reused = pending.pop()!;
+      reused.cancelled = true;
+      if (pending.length === 0) pendingOverlayRemovals.delete(key);
+      remove = reused.remove;
+    } else {
+      remove = pushOverlayScreen(screen, layout ? { layout } : {});
+    }
+    return () => {
+      const token = { cancelled: false, remove };
+      const list = pendingOverlayRemovals.get(key) ?? [];
+      list.push(token);
+      pendingOverlayRemovals.set(key, list);
+      queueMicrotask(() => {
+        const currentList = pendingOverlayRemovals.get(key);
+        if (currentList) {
+          const idx = currentList.indexOf(token);
+          if (idx >= 0) currentList.splice(idx, 1);
+          if (currentList.length === 0) pendingOverlayRemovals.delete(key);
+        }
+        if (!token.cancelled) token.remove();
+      });
+    };
+  }, [screen, layout]);
+}
+
+/** Reports the current screen, active primary tab and every new food log. Mount once. */
 export function useScreenAnalytics(state: AppState, inputs: ScreenInputs): void {
   const screen = screenNameFor(state, inputs);
   const layout = inputs.desktop ? "desktop" : "phone";
+  const tab = inputs.onboarding || inputs.intro ? null : tabNameFor(state.view, inputs.desktop);
   const previousScreen = useRef(screen);
 
   useEffect(() => {
     setBaseScreen(screen, { layout });
   }, [screen, layout]);
+
+  useEffect(() => {
+    setActiveTab(tab, layout);
+  }, [tab, layout]);
 
   const rewardId = state.logReward?.id ?? null;
   const lastReward = useRef(rewardId);
