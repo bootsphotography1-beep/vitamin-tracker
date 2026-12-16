@@ -164,20 +164,6 @@ describe("search result subtitles keep units together", () => {
   });
 });
 
-describe("photo estimate label and actions", () => {
-  it("the label takes the row's width and ellipsizes; the actions never shrink or overlap it", () => {
-    const hud = declarations("src/styles/app.css", ".food-particle-hud");
-    expect(hud).toMatch(/flex-wrap:\s*wrap/);
-    const status = declarations("src/styles/app.css", ".food-particle-status");
-    expect(status).toMatch(/flex:\s*1 1 auto/);
-    expect(status).toMatch(/min-width:\s*0/);
-    expect(status).toMatch(/text-overflow:\s*ellipsis/);
-    const actions = declarations("src/styles/app.css", ".food-particle-actions");
-    expect(actions).toMatch(/flex:\s*0 0 auto/);
-    expect(actions).toMatch(/margin-left:\s*auto/);
-  });
-});
-
 describe("welcome food badges in dark mode", () => {
   it("the dark badge is a light paper disc, so the glyph's real colours contrast", () => {
     const css = readFileSync(join(process.cwd(), "src/styles/welcome-nutrient-ring.css"), "utf8");

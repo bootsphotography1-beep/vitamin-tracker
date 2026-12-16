@@ -1,6 +1,6 @@
 import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../coach/types";
 import { DEFAULT_INCREMENTS } from "../coach/rules";
-import { todayKey } from "../dates";
+import { localDateKey, todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
@@ -71,10 +71,18 @@ export interface Training {
   plans: CustomPlan[];
   /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
   customExercises?: Exercise[];
+  /** Storage schema marker: 1 means Start workout opens blank (drops stale pre-156 untouched program drafts). */
+  blankStartVersion?: number;
+}
+/** True when the person has entered or completed anything in a workout draft. */
+export function hasLoggedDraftWork(draft: Draft): boolean {
+  return draft.lifts.some(
+    (l) => Boolean(l.added || l.note?.trim()) || l.rows.some((r) => Boolean(r.done || r.weight.trim() || r.reps.trim())),
+  );
 }
 export function initialTraining(): Training {
   const unit = deviceDefaultUnit();
-  return { v: 1, planId: "full-body", day: 0, sessions: [], dismissed: [], resets: {}, plans: [],
+  return { v: 1, blankStartVersion: 1, planId: "full-body", day: 0, sessions: [], dismissed: [], resets: {}, plans: [],
     settings: { enabled: true, unit, increments: DEFAULT_INCREMENTS[unit], equipment,
       excludedExercises: [], restTimerSound: true } };
 }
@@ -87,7 +95,19 @@ export function readTraining(): Training {
       if (value.v === 1 && Array.isArray(value.sessions) && value.settings &&
          (!value.draft || (Array.isArray(value.draft.lifts) && value.draft.lifts.every((l: Lift) => byId.has(l.slot.exerciseId) && Array.isArray(l.rows))))) {
         const base = initialTraining();
-        return { ...base, ...value, plans: Array.isArray(value.plans) ? value.plans : [],
+        let draft: Draft | undefined = value.draft;
+        // Pre-156 builds prefilled "Full body A" on Start workout and persisted it immediately.
+        // Drop untouched legacy drafts (and abandoned untouched drafts from earlier days) so
+        // upgrading users start blank while preserving any workout with real logged progress.
+        if (draft && !hasLoggedDraftWork(draft)) {
+          const isLegacyPreBlank = value.blankStartVersion !== 1;
+          const startedDay = typeof draft.start === "number" && Number.isFinite(draft.start)
+            ? localDateKey(new Date(draft.start))
+            : null;
+          const isStaleDay = startedDay !== null && startedDay !== todayKey();
+          if (isLegacyPreBlank || isStaleDay) draft = undefined;
+        }
+        return { ...base, ...value, draft, blankStartVersion: 1, plans: Array.isArray(value.plans) ? value.plans : [],
           customExercises: Array.isArray(value.customExercises) ? value.customExercises.filter(isCustomExercise) : [] };
       }
     }

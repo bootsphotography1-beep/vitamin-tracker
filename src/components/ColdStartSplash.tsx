@@ -9,7 +9,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { RING_SIZE } from "./micronutrientRingGeometry";
 import { SplashSprig } from "./SplashSprig";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { readSplashFigure, splashFliesToPerch } from "../lib/splashFigure";
@@ -43,13 +42,6 @@ import {
   handOffToMascot,
   releaseSplashBuddy,
 } from "../lib/splashMascotHandoff";
-import {
-  WELCOME_HEAD_ARC_PATHS,
-  WELCOME_HEAD_GLOW_BLUR,
-  WELCOME_HEAD_GLOW_OPACITY,
-  WELCOME_HEAD_GLOW_PATH,
-  WELCOME_RING_SEGMENT_PATHS,
-} from "./firstmeal/welcomeRingGeometry";
 import { markSplashDetail, markSplashEvent, markSplashExitReason } from "../lib/startupMarks";
 import { preselectBuddy } from "../state/buddyStore";
 import "../styles/cold-start-splash.css";
@@ -481,8 +473,8 @@ function runWhenIdle(dueMs: number, run: () => void): () => void {
   };
 }
 
-/** The hole bitmap's start scale (its CSS rest scale too): a 20 pt hole on the farthest-corner tile, hidden behind the buddy. */
-const HOLE_START_SCALE = 0.04;
+/** The hole bitmap's start scale: pinpoint 0px behind Sprig's body so nothing peeks through while he squats. */
+const HOLE_START_SCALE = 0.001;
 
 export function ColdStartSplash({
   ready,
@@ -542,7 +534,6 @@ export function ColdStartSplash({
   const held = hold ?? isColdStartSplashHeld();
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const ringRef = useRef<SVGSVGElement>(null);
   const irisCircleRef = useRef<SVGCircleElement>(null);
   const irisAnimRef = useRef<Animation | null>(null);
   const seqTimersRef = useRef<number[]>([]);
@@ -812,6 +803,7 @@ export function ColdStartSplash({
       const hiddenMs = durationMs * (easing === "linear" ? 0.24 : 0.32);
       rafA = window.requestAnimationFrame((ts) => {
         if (stopped) return;
+        backdrop.classList.add("is-iris-opening");
         let startAt = timelineNow() + COLD_START_IRIS_PRESENT_LATENCY_MS;
         for (const a of anims) {
           a.currentTime = 0;
@@ -884,16 +876,14 @@ export function ColdStartSplash({
 
     const rootEl = rootRef.current;
     if (rootEl) {
-      // The CSS iris is five transform animations (see the backdrop rules): the hole radius ends at --iris-end, centred on the ring.
+      // The CSS iris is five transform animations (see the backdrop rules): the hole opens from Sprig's body centre.
       rootEl.style.setProperty("--iris-end", `${irisEndPx}px`);
       rootEl.style.setProperty("--iris-r0", `${HOLE_START_SCALE * irisEndPx}px`);
       rootEl.style.setProperty("--iris-cx", `${vw / 2}px`);
-      rootEl.style.setProperty("--iris-cy", `${vh / 2 - 27}px`);
+      rootEl.style.setProperty("--iris-cy", `${vh / 2 + 10}px`);
       rootEl.style.setProperty("--splash-squash-ms", `${schedule.squashMs}ms`);
       rootEl.style.setProperty("--splash-iris-ms", `${schedule.irisMs}ms`);
       rootEl.style.setProperty("--splash-iris-ease", schedule.irisEase);
-      rootEl.style.setProperty("--splash-ring-exit-ms", `${schedule.ringExitMs}ms`);
-      rootEl.style.setProperty("--splash-wordmark-exit-ms", `${schedule.wordmarkExitMs}ms`);
       rootEl.style.setProperty("--splash-land-down-ms", `${schedule.landSquashMs}ms`);
       rootEl.style.setProperty("--splash-land-up-ms", `${schedule.landReboundMs}ms`);
       rootEl.style.setProperty("--splash-spring-land", springStyles.land);
@@ -1063,10 +1053,9 @@ export function ColdStartSplash({
     const startedAt = Date.now();
     const look = () => {
       markSplashDetail("first-look", welcomeRingDiag);
-      const ring = ringRef.current;
       // True first run: the buddy intro has replaced the Welcome. The splash's Sprig flies onto his own card.
-      const sprig = ring && introReplacedWelcome() ? sprigCardTarget() : null;
-      if (sprig && ring) {
+      const sprig = introReplacedWelcome() ? sprigCardTarget() : null;
+      if (sprig) {
         if (reduced) {
           // Reduce Motion: the plain crossfade, onto Sprig already picked.
           markSplashEvent("intro-up");
@@ -1092,31 +1081,14 @@ export function ColdStartSplash({
         setPhase("morph");
         return;
       }
-      // The "What's in your meal?" welcome has no ring to land on: the ring cross-fades into it (a 160 ms fade under Reduce Motion).
-      if (ring && inspicadoWelcomeUp()) {
+      // The "What's in your meal?" welcome (or a legacy Welcome ring): cross-fade Sprig cleanly into it.
+      if (inspicadoWelcomeUp() || welcomeRingTarget()) {
         markSplashEvent("welcome-up");
         setArmed(false);
         startCrossfade(reduced ? "reduced" : "handoff-fallback", reduced ? COLD_START_REDUCED_FADE_MS : fadeMs);
         return;
       }
-      const target = welcomeRingTarget();
-      if (target && ring && reduced) {
-        setArmed(false);
-        startCrossfade("reduced", COLD_START_REDUCED_FADE_MS);
-        return;
-      }
-      if (target && ring) {
-        markSplashEvent("target-found");
-        const from = ring.getBoundingClientRect();
-        const style = ring.style;
-        style.setProperty("--cold-start-dx", `${target.left + target.width / 2 - (from.left + from.width / 2)}px`);
-        style.setProperty("--cold-start-dy", `${target.top + target.height / 2 - (from.top + from.height / 2)}px`);
-        style.setProperty("--cold-start-scale", String(target.width / from.width));
-        setPhase("handoff");
-        return;
-      }
-      // No Welcome ring to land on: the intro has taken its place, or the wait ran out. Either way the existing fallback
-      // crossfade runs now; waiting longer cannot make a ring appear.
+      // No Welcome target yet: if the intro has taken its place or the wait ran out, crossfade now.
       const introUp = introReplacedWelcome();
       if (introUp || Date.now() - startedAt >= HANDOFF_TARGET_WAIT_MS) {
         markSplashEvent(introUp ? "intro-up" : "target-wait-timeout");
@@ -1440,7 +1412,7 @@ export function ColdStartSplash({
                   ref={irisCircleRef}
                   data-testid="cold-start-iris-circle"
                   cx={viewport.w / 2}
-                  cy={viewport.h / 2 - 27}
+                  cy={viewport.h / 2 + 10}
                   r="0"
                   fill="#000000"
                 />
@@ -1458,45 +1430,9 @@ export function ColdStartSplash({
         )}
       </div>
 
-      {/* Layer 3: 28-segment ring (opening edge), original M, and Satoshi 700 wordmark */}
+      {/* Layer 3: Sprig alone (no ring, no wordmark) */}
       <div className="cold-start-splash__stack" aria-hidden="true">
         <div className="cold-start-splash__figure">
-          <svg
-            ref={ringRef}
-            className="cold-start-splash__ring"
-            data-testid="cold-start-ring"
-            viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-            focusable="false"
-            onTransitionEnd={(event) => {
-              if (isHanding && event.target === event.currentTarget && event.propertyName === "transform") finishVia("handoff-transitionend")();
-            }}
-          >
-            <g className="cold-start-splash__track">
-              {WELCOME_RING_SEGMENT_PATHS.map((d, index) => (
-                <path key={index} className="cold-start-splash__seg" d={d} />
-              ))}
-            </g>
-            {reduced ? null : (
-              <g className="cold-start-splash__head" data-testid="cold-start-head">
-                <defs>
-                  <filter id="cold-start-head-glow-blur" filterUnits="userSpaceOnUse" x="-40" y="-40" width="254" height="254">
-                    <feGaussianBlur stdDeviation={WELCOME_HEAD_GLOW_BLUR} />
-                  </filter>
-                </defs>
-                <g className="cold-start-splash__head-turn" style={{ animationDuration: `${COLD_START_HEAD_TURN_MS}ms` }}>
-                  <path
-                    className="cold-start-splash__head-glow"
-                    d={WELCOME_HEAD_GLOW_PATH}
-                    filter="url(#cold-start-head-glow-blur)"
-                    style={{ opacity: WELCOME_HEAD_GLOW_OPACITY }}
-                  />
-                  {WELCOME_HEAD_ARC_PATHS.map((arc) => (
-                    <path key={arc.d} className="cold-start-splash__head-arc" d={arc.d} style={{ opacity: arc.opacity }} />
-                  ))}
-                </g>
-              </g>
-            )}
-          </svg>
           <div className="cold-start-splash__mascot" data-testid="cold-start-mascot">
             <div className="cold-start-splash__m" data-testid="cold-start-m">
               <SplashSprig />

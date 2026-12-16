@@ -90,13 +90,13 @@ describe("cold-start splash", () => {
     expect(COLD_START_HEAD_TURN_MS).toBe(1100);
   });
 
-  it("shows Sprig alone: his layered art in both themes, no wordmark, the ring kept only for timing", () => {
+  it("shows Sprig alone: his layered art in both themes, with no ring, sweep head, or wordmark behind him", () => {
     render(false);
     expect(splash()).not.toBeNull();
-    // No glow and no loading dots any more.
+    // No glow, no loading dots, no ring, no sweep head, no wordmark.
     expect(host.querySelector(".cold-start-splash__glow")).toBeNull();
     expect(host.querySelectorAll(".cold-start-splash__dot")).toHaveLength(0);
-    // Sprig (Dec 15 2026, replacing the M and the "Mike" wordmark): limbs, body, leaf, face and sparkles, light and dark.
+    // Sprig: limbs, body, leaf, face and sparkles, light and dark.
     const sprig = host.querySelector('[data-testid="cold-start-mascot"] [data-testid="cold-start-sprig-figure"]');
     expect(sprig).not.toBeNull();
     for (const theme of ["light", "dark"]) {
@@ -112,8 +112,9 @@ describe("cold-start splash", () => {
     }
     expect(host.querySelector(".cold-start-splash__wordmark")).toBeNull();
     expect(splash()?.textContent ?? "").not.toContain("Mike");
-    // The ring stays mounted (hidden in CSS): the first-launch hand-off measures and times against it.
-    expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(28);
+    expect(host.querySelector('[data-testid="cold-start-ring"]')).toBeNull();
+    expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(0);
+    expect(host.querySelector('[data-testid="cold-start-head"]')).toBeNull();
     expect(host.querySelector(".cold-start-splash__buddy-overlay")).toBeNull();
   });
 
@@ -181,7 +182,7 @@ describe("cold-start splash", () => {
     expect(splash()?.getAttribute("data-motion")).toBe("still");
     expect(splash()?.classList.contains("is-still")).toBe(true);
     expect(host.querySelector('[data-testid="cold-start-head"]')).toBeNull();
-    expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(28);
+    expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(0);
     render(true);
     advance(COLD_START_REDUCED_MIN_HOLD_MS - 1);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
@@ -207,29 +208,19 @@ describe("cold-start splash styles", () => {
     expect(css).not.toMatch(/border(?:-(?:top|bottom|left|right))?\s*:\s*(?!0|none)/);
   });
 
-  it("has no canvas glow (the head's own soft glow is dark-only), and stills the hop, head and letters under prefers-reduced-motion", () => {
+  it("has no canvas glow, ring or wordmark, keeps a solid backdrop until iris opens, and stills motion under prefers-reduced-motion", () => {
     expect(css).not.toContain("blur(40px)");
     expect(css).not.toContain("__glow");
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*cold-start-splash__head-turn[\s\S]*animation: none/);
-    expect(css).toMatch(/\.is-still \.cold-start-splash__head-turn[\s\S]*animation: none/);
-  });
-
-  it("uses the Welcome's track tone at 12% and the spec's sizes", () => {
-    expect(css).toContain("--cold-start-lit: #1F9254");
-    expect(css).toContain("--cold-start-lit: #3DD68C");
-    // Light: the tone at 12% and a white head.
-    expect(css).toMatch(/\.cold-start-splash__seg \{[^}]*stroke: var\(--cold-start-track\)[^}]*opacity: var\(--cold-start-track-opacity\)/);
-    expect(css).toContain("--cold-start-track-opacity: 0.12;");
-    expect(css).toMatch(/:root\[data-theme="light"\] \.cold-start-splash \{[^}]*--cold-start-head: #FFFFFF/);
-    // Dark: a solid white track (opacity 1, never lit) and a bright Mike green head with a glow.
-    expect(css).toMatch(/:root\[data-theme="dark"\] \.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1;[^}]*--cold-start-head: #2BEE8F;[^}]*--cold-start-glow-display: inline/);
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*\.cold-start-splash \{[^}]*--cold-start-track: #FFFFFF;[^}]*--cold-start-track-opacity: 1/);
+    expect(css).not.toContain("cold-start-splash__ring");
+    expect(css).not.toContain("cold-start-splash__seg");
+    expect(css).not.toContain("cold-start-splash__head");
+    expect(css).not.toContain("cold-start-splash__wordmark");
     expect(css).toContain("--cold-start-ring: 176px");
     expect(css).toContain("--cold-start-mark: 104px");
-    // Sprig alone: the ring is hidden and he sits at the centre of the screen.
-    expect(css).toMatch(/\.cold-start-splash__ring \{[^}]*visibility: hidden;/);
     expect(css).toContain("--cold-start-group: var(--cold-start-ring);");
-    expect(css).not.toContain("cold-start-splash__wordmark");
+    expect(css).toMatch(/\.cold-start-splash__backdrop\.is-iris-css:not\(\.is-iris-opening\):not\(\.is-iris-active\)/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*cold-start-splash__m[\s\S]*animation: none/);
+    expect(css).toMatch(/\.is-still \.cold-start-splash__m[\s\S]*animation: none/);
   });
 });
 
@@ -355,49 +346,18 @@ describe("cold-start splash first-launch hand-off", () => {
 
   const ring = () => host.querySelector('[data-testid="cold-start-ring"]') as unknown as SVGElement;
 
-  it("starts at once with no minimum hold, measuring the live Welcome ring", () => {
-    const onLanded = vi.fn();
-    render(true, undefined, { handoff: true, onLanded });
-    expect(splash()?.getAttribute("data-phase")).toBe("handoff");
-    expect(splash()?.classList.contains("is-handoff")).toBe(true);
-    // From the splash ring's centre (195, 340) to the Welcome ring's (195, 328), 276 / 176 the size.
-    expect(ring().style.getPropertyValue("--cold-start-dx")).toBe("0px");
-    expect(ring().style.getPropertyValue("--cold-start-dy")).toBe("-12px");
-    expect(Number(ring().style.getPropertyValue("--cold-start-scale"))).toBeCloseTo(276 / 176, 5);
-    expect(onLanded).not.toHaveBeenCalled();
-  });
-
-  it("measures live: a different Welcome ring gives different numbers", () => {
-    target = { left: 80, top: 100, width: 240, height: 240 };
-    render(true, undefined, { handoff: true });
-    expect(ring().style.getPropertyValue("--cold-start-dx")).toBe("5px");
-    expect(ring().style.getPropertyValue("--cold-start-dy")).toBe("-120px");
-    expect(Number(ring().style.getPropertyValue("--cold-start-scale"))).toBeCloseTo(240 / 176, 5);
-  });
-
-  it("lands when the ring's transition ends: releases the Welcome and unmounts in one go", () => {
+  it("crossfades cleanly into the Welcome once ready without rendering a hidden ring", () => {
     const onLanded = vi.fn();
     const onDone = vi.fn();
     render(true, onDone, { handoff: true, onLanded });
-    advance(HANDOFF_RING_MS - 1);
-    expect(splash()).not.toBeNull();
-    act(() => {
-      const end = new Event("transitionend", { bubbles: true });
-      Object.assign(end, { propertyName: "transform" });
-      ring().dispatchEvent(end);
-    });
+    expect(host.querySelector('[data-testid="cold-start-ring"]')).toBeNull();
+    expect(splash()?.getAttribute("data-phase")).toBe("fading");
+    expect(onLanded).not.toHaveBeenCalled();
+    advance(COLD_START_FADE_MS);
     expect(splash()).toBeNull();
     expect(onLanded).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(shouldShowColdStartSplash()).toBe(false);
-  });
-
-  it("lands on its own timer when the transition never reports, once", () => {
-    const onLanded = vi.fn();
-    render(true, undefined, { handoff: true, onLanded });
-    advance(HANDOFF_RING_MS + 200);
-    expect(splash()).toBeNull();
-    expect(onLanded).toHaveBeenCalledTimes(1);
   });
 
   it("waits only for the native veil's own dissolve, not a new minimum, and only when a veil is up", () => {
@@ -415,7 +375,7 @@ describe("cold-start splash first-launch hand-off", () => {
       advance(NATIVE_VEIL_DISSOLVE_MS - 1);
       expect(splash()?.getAttribute("data-phase")).toBe("hold");
       advance(1);
-      expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+      expect(splash()?.getAttribute("data-phase")).toBe("fading");
     } finally {
       delete (window as unknown as { webkit?: unknown }).webkit;
     }
@@ -451,30 +411,28 @@ describe("cold-start splash first-launch hand-off", () => {
     }
   });
 
-  it("finds a Welcome ring that appears a moment late (shell swapped for the app)", () => {
+  it("finds a Welcome target that appears a moment late (shell swapped for the app)", () => {
     welcomeRing.remove();
     render(true, undefined, { handoff: true });
     advance(100);
     document.body.appendChild(welcomeRing);
     advance(20);
-    expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+    expect(splash()?.getAttribute("data-phase")).toBe("fading");
   });
 
-  it("keeps circling, never fading to an empty canvas, while a cold-launch Welcome takes over a second to paint its ring", () => {
+  it("holds cleanly while a cold-launch Welcome takes over a second to paint", () => {
     welcomeRing.remove();
     const onLanded = vi.fn();
     render(true, undefined, { handoff: true, onLanded });
     advance(1900);
-    // Past the old 600 ms bound: still up, still waiting, head still there.
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
-    expect(splash()?.querySelector('[data-testid="cold-start-head"]')).not.toBeNull();
     expect(onLanded).not.toHaveBeenCalled();
     document.body.appendChild(welcomeRing);
     advance(20);
-    expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+    expect(splash()?.getAttribute("data-phase")).toBe("fading");
   });
 
-  it("under Reduce Motion waits for the Welcome's ring before the crossfade (no empty canvas in between)", () => {
+  it("under Reduce Motion waits for the Welcome before the crossfade (no empty canvas in between)", () => {
     mockReducedMotion(true);
     welcomeRing.remove();
     render(true, undefined, { handoff: true });
@@ -483,15 +441,13 @@ describe("cold-start splash first-launch hand-off", () => {
     document.body.appendChild(welcomeRing);
     advance(20);
     expect(splash()?.getAttribute("data-phase")).toBe("fading");
-    expect(ring().style.getPropertyValue("--cold-start-scale")).toBe("");
   });
 
-  it("under Reduce Motion is a plain crossfade: no glide, no head", () => {
+  it("under Reduce Motion is a plain crossfade", () => {
     mockReducedMotion(true);
     const onLanded = vi.fn();
     render(true, undefined, { handoff: true, onLanded });
     expect(splash()?.getAttribute("data-phase")).toBe("fading");
-    expect(ring().style.getPropertyValue("--cold-start-scale")).toBe("");
     advance(COLD_START_FADE_MS);
     expect(splash()).toBeNull();
     expect(onLanded).toHaveBeenCalledTimes(1);
@@ -508,7 +464,7 @@ describe("cold-start splash first-launch hand-off", () => {
     advance(2000);
     expect(splash()?.getAttribute("data-phase")).toBe("hold");
     render(true, undefined, { handoff: true });
-    expect(splash()?.getAttribute("data-phase")).toBe("handoff");
+    expect(splash()?.getAttribute("data-phase")).toBe("fading");
   });
 });
 

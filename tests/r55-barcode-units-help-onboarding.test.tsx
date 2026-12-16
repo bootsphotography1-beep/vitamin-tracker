@@ -122,7 +122,7 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
     try {
       await act(async () => {});
       expect(onClose).toHaveBeenCalledOnce();
-      expect(mounted.host.querySelector<HTMLDialogElement>("dialog")?.open).toBe(false);
+      expect(mounted.host.querySelector<HTMLDialogElement>("dialog")).toBeNull();
       expect(mounted.host.querySelector('input[aria-label="Barcode number"]')).toBeNull();
     } finally {
       mounted.unmount();

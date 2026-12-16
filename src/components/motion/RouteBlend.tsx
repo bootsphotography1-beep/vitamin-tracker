@@ -244,7 +244,7 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const inDuration = release?.durationMs ?? 460;
     const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 440;
     this.incoming = pane.animate([enter, restingFrame], { duration: inDuration, easing: routeEase });
-    this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing: routeEase });
+    this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing: routeEase, fill: "forwards" });
     const remove = () => {
       overlay.remove();
       if (this.overlay === overlay) this.overlay = null;

@@ -11,7 +11,6 @@ import { ReminderProvider } from "./state/ReminderContext";
 import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
 import { NudgeHost } from "./components/nudges/NudgeHost";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
-import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
   AppHeader,
   BottomNav,
@@ -224,17 +223,15 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
       <AppPremiumProvider>
         <SyncProvider>
           <MikeCustomizationProvider>
-            <WeeklyMealPlanProvider>
-              <ReminderProvider>
-                <NutrientNudgeProvider>
-                  <FirstMealHost
-                    desktop={desktop}
-                    initialWelcomeAction={initialWelcomeAction}
-                    welcomeHandoff={welcomeHandoff}
-                  />
-                </NutrientNudgeProvider>
-              </ReminderProvider>
-            </WeeklyMealPlanProvider>
+            <ReminderProvider>
+              <NutrientNudgeProvider>
+                <FirstMealHost
+                  desktop={desktop}
+                  initialWelcomeAction={initialWelcomeAction}
+                  welcomeHandoff={welcomeHandoff}
+                />
+              </NutrientNudgeProvider>
+            </ReminderProvider>
           </MikeCustomizationProvider>
         </SyncProvider>
       </AppPremiumProvider>
@@ -407,7 +404,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   // The allocated route footer (Save changes on edited entries) is a real flex
   // child of the phone shell, between the scroller and the dock. New-food adds
   // live inside the full-screen slide-up AddFoodSheet with its own footer.
@@ -579,30 +575,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     setPeekDir(null);
   }, [state.view, baseRoute, isAddFoodSheetOpen]);
 
-  // Toggle a single discrete scrolled state on the fixed-height header once
-  // across the 12 px threshold — zero per-frame layout reflow and zero
-  // inherited CSS variable storms during 120 Hz iOS momentum scrolling.
-  useEffect(() => {
-    if (!scroller || !headerEl) return;
-    let raf = 0;
-    let lastScrolled: boolean | null = null;
-    const sync = () => {
-      raf = 0;
-      const scrolled = scroller.scrollTop > 12;
-      if (scrolled === lastScrolled) return;
-      lastScrolled = scrolled;
-      headerEl.dataset.scrolled = scrolled ? "true" : "false";
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
-    };
-    sync();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [scroller, headerEl, baseRoute, state.view]);
+  // AppHeader owns data-scrolled directly via compactHeaderTitle so scroll
+  // listeners never fight over the collapsing title state.
 
   useEffect(registerNutrientHopHost, []);
 
@@ -982,7 +956,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined} {...behindSheetInert}>
         <AppHeader
           minimal
-          headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
           onNavigate={navigateTab}
           scroller={scroller}

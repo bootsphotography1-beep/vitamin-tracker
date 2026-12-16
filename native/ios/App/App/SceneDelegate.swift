@@ -269,16 +269,16 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         // the centre of the screen; he starts to move once the veil lifts.
         // Images: scripts/make-launch-sprig.mjs.
         //
-        // Two images, one picture: "LaunchRingMarkVeil" holds the sRGB pixels
+        // Two images, one picture: "LaunchSprigVeil" holds the sRGB pixels
         // (tagged sRGB; UIKit and the web view colour-manage them identically).
-        // "LaunchRingMark", which the system LaunchScreen.storyboard draws,
+        // "LaunchSprig", which the system LaunchScreen.storyboard draws,
         // holds the same picture with its pixels converted sRGB -> Display P3:
         // the launch-screen renderer draws image pixels as Display P3 without
         // colour matching, so it needs P3 numbers to land on the same colours
         // (measured on a signed Release build: mascot (65,224,172) in the web
         // view; the sRGB pixels came out (0,227,168) in the launch screen, the
         // P3 pixels come out (63,223,171)).
-        let markView = UIImageView(image: UIImage(named: "LaunchRingMarkVeil"))
+        let markView = UIImageView(image: UIImage(named: "LaunchSprigVeil"))
         markView.contentMode = .scaleAspectFit
         markView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -353,7 +353,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         let side: CGFloat = 176
         configuration.rect = CGRect(
             x: webView.bounds.midX - side / 2,
-            y: webView.bounds.midY - 27 - side / 2,
+            y: webView.bounds.midY - side / 2,
             width: side,
             height: side
         )
@@ -460,7 +460,6 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         }
         bridge?.registerPluginInstance(MikeHealthPlugin())
         bridge?.registerPluginInstance(MikeBarcodePlugin())
-        bridge?.registerPluginInstance(MikeFoodVisionPlugin())
         bridge?.registerPluginInstance(MikeFoundationModelsPlugin())
         bridge?.registerPluginInstance(MikeNotificationsPlugin())
         bridge?.registerPluginInstance(MikeAuthPlugin())
