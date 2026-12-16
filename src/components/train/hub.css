@@ -27,3 +27,10 @@
 .tr-page :is(p, li) { font-variant-numeric: normal; }
 /* With a workout minimized, its bubble floats above the dock: keep the sticky action clear of it. */
 body:has(.tr-bubble) .tr-page .tr-hist-sticky { bottom: 76px; }
+
+/* Hub plans card: opens Plans & programs, and starts today's program day from its own button. */
+.tr .tr-plan-today { animation: tr-in 240ms var(--tr-ease) 80ms both; }
+.tr .tr-plan-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.tr .tr-plan-open > span:not(.tr-tile) { flex: 1; min-width: 0; }
+.tr .tr-plan-open > svg:last-child { color: var(--tr-faint); }
+.tr .tr-today-start { flex: none; min-height: 40px; padding: 0 14px; border-radius: 14px; background: var(--tr-ink); color: var(--tr-bg); font-size: 15px; font-weight: 600; white-space: nowrap; animation: tr-pop 200ms var(--tr-ease) both; }
