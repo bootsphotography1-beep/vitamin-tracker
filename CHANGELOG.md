@@ -2,6 +2,37 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 155 (marketing version 1.0), 2026-12-16
+
+Local release branch `release/mike-train-155-testflight`, from the build 154 tip `release/mike-inspicado-testflight` (`c40c4ad2`). Merged locally with `--no-ff`: `fix/mike-menu-animation-color` (`781ab95b`) and `feat/mike-coach-mode` (`893524d2`). Source branches are unchanged. No database, edge function or flag changes: no migration under `supabase/` changed since 154, the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset. Coach and Quick Log stay off behind `COACH_ENABLED` and `QUICK_LOG_ENABLED`.
+
+### What's new for people using Mike
+
+- Train is a new tab, in place of Mike.
+- Start a workout from a free program or from your own plan.
+- Log each set as you go. The rest timer counts to a set end time, so it stays right when you switch apps.
+- Minimise a workout to a bubble. Discard it with the X on the bubble; Undo brings it back.
+- See your personal records, weekly stats and past lifts. Copy or delete a past lift, with Undo.
+- Exercise pages show the steps and a short animation. Acknowledgements in Train settings credits the Open Exercises Dataset (CC BY 4.0).
+- Edit a workout in progress, add an exercise mid-workout, and make custom exercises with muscle and equipment menus.
+- Pick pounds or kilograms for lifts.
+- Menus and popups animate in and out, and keep their colours in light and dark mode.
+- The launch screen shows Sprig, animated.
+
+Full list: `docs/release/build-155/whats-new.md`.
+
+### Merge notes
+
+- `fix/mike-menu-animation-color` merged cleanly onto 154.
+- `feat/mike-coach-mode` does not contain build 154: 154 has 20 commits that feat lacks, and feat has 14 that 154 lacks. The merge had one conflict, `src/components/AccountScreen.tsx`. Resolved to the 154 More/You account screen (it has the in-app account deletion flow), with the guest copy now "Everything already saves privately" (feat's wording) instead of "on this device".
+
+### Internal
+
+- Build number 154 to 155 (`CURRENT_PROJECT_VERSION` in `native/ios/App/App.xcodeproj/project.pbxproj`, app and widget, Debug and Release). Marketing version stays 1.0. 155 is the next number after the highest in App Store Connect (154).
+- Copy: the four user-visible "on this device" strings left in 154 are changed (`src/components/more/accountModel.ts`, `src/components/more/AppleHealthSettings.tsx`, `src/lib/appleHealth.ts` x2). Their tests are updated (`tests/more-you-model.test.ts`, `tests/mike-153-r2-quiet-sync.test.tsx`, `tests/r35-onboarding-and-nutrients-tutorial.test.tsx`). `tests/copy-no-on-this-device.test.ts` passes.
+- Known issues, not changed in this build: Ask Mike links (Help, and the food-scale sheet) now open Train, because the Mike tab is gone; the mobile tab reads Train while the section label reads Mike. See `docs/release/build-155/remote-steps.md`.
+- `FoodTile` and `iconForFood` untouched. Paywall date gate (`src/lib/paywallDateGate.ts`) untouched. Logged-unit rules and the Today order are unchanged.
+
 ## Build 154 (marketing version 1.0), 2026-12-15
 
 Local release branch `release/mike-inspicado-testflight`, from the Inspicado branch `feat/mike-inspicado-screens` (`22153947`). Merged locally: `fix/mike-153-r2-apple-health` (`c8bfd88a`), `feat/search-learned-boost` (`7698e14d`) and `fix/oo13-serving-calories-usda-edge` (`fc270818`). `fix/mike-153-bug-batch` (`5dc2c219`) and `fix/oo13-label-ocr-serving` (`f0b48ad8`) were already in the tip. No database, edge function or flag changes: the Blood Buddy migration `202612060001` stays held and `VITE_BLOOD_BUDDY_SUGGESTIONS` stays unset.
