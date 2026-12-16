@@ -24,7 +24,7 @@
 .tr-hist-exercises { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
 .tr-hist-exercises li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
 .tr-hist-ex-left { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 15px; font-weight: 550; }
-.tr-hist-ex-left > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-hist-ex-left > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
 .tr-hist-best { flex: none; font-size: 14px; font-weight: 450; color: var(--tr-muted); }
 .tr-hist-more-line { margin-top: 9px; font-size: 13px; color: var(--tr-muted); }
 .tr-hist-rule { height: 1px; background: var(--tr-line); margin: 14px 0 4px; }

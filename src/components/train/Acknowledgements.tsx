@@ -22,8 +22,8 @@ export function AcknowledgementsPage() {
         {/* The exact attribution text, then the two links as short rows (frame 20). */}
         <p className="tr-ack-body tr-ack-credit">Open Exercises Dataset (https://github.com/laurentwu/open-exercises-dataset) by Laurent Wu, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)</p>
         <div className="tr-ack-links">
-          <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noopener noreferrer">github.com/laurentwu/open-exercises-dataset<Icon name="external" size={16} /></a>
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">creativecommons.org/licenses/by/4.0/<Icon name="external" size={16} /></a>
+          <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noopener noreferrer"><span>github.com/laurentwu/open-exercises-dataset</span><Icon name="external" size={16} /></a>
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer"><span>creativecommons.org/licenses/by/4.0/</span><Icon name="external" size={16} /></a>
         </div>
         <p className="tr-ack-changes">Changes made: animations resized and re-encoded for mobile, white backgrounds made transparent for dark mode, frame 1 extracted as thumbnails, and steps formatted for display.</p>
       </section>
