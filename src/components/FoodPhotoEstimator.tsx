@@ -691,7 +691,7 @@ export function FoodPhotoEstimator({
             ) : null}
 
             <p className="estimator-photo-note">
-              On-device estimate, about ±15%. To weigh it exactly, adjust the portion.
+              Estimate, about ±15%. To weigh it exactly, adjust the portion.
             </p>
           </section>
         ) : null}

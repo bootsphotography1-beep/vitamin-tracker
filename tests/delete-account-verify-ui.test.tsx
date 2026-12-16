@@ -236,9 +236,9 @@ describe("DeleteAccountSheet · copy", () => {
 
   it("the device-erase hint changes with the choice so the person knows what happens to the diary", async () => {
     await mount();
-    expect(q("delete-account-sheet")!.textContent).toMatch(/diary, custom foods and settings on this device are erased too/);
+    expect(q("delete-account-sheet")!.textContent).toMatch(/diary, custom foods and settings saved here are erased too/);
     await click("delete-erase-device");
-    expect(q("delete-account-sheet")!.textContent).toMatch(/Your diary on this device is kept/);
+    expect(q("delete-account-sheet")!.textContent).toMatch(/Your diary saved here is kept/);
   });
 });
 

@@ -115,7 +115,7 @@ export function hasAnySpeechSupport(): boolean {
 
 export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promise<SpeechCaptureSession> {
   const native = capacitorSpeechPlugin();
-  if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "On-device dictation unavailable.");
+  if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "Dictation unavailable.");
   if (native && native.startListening && native.stopListening) {
     const avail = native.availability ? await native.availability(handlers.locale ? { locale: handlers.locale } : undefined) : null;
     if ((handlers.requireOnDevice && !avail?.onDeviceSupported) || (avail && avail.available === false)) {

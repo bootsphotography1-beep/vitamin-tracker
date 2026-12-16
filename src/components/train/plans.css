@@ -82,6 +82,19 @@
 .tr-plan-grip i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .tr-plan-ex-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-plan-ex .tr-plan-more { margin: -6px -8px 0 0; }
+/* Collapsed exercise cards: the header button toggles the set rows below it
+ * (grid-rows reveal, chevron rotates 180°, content fades/slides ≤210ms). */
+.tr-plan-ex-toggle { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; text-align: left; padding: 2px 2px 2px 0; }
+.tr-plan-ex-toggle:active { scale: .99; }
+.tr-plan-ex-headtext { flex: 1; min-width: 0; }
+.tr-plan-ex-headtext .tr-plan-ex-name { display: block; }
+.tr-plan-ex-summary { margin-top: 2px; font-size: 13.5px; line-height: 1.4; font-weight: 450; color: var(--tr-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-plan-ex-chev { color: var(--tr-faint); flex: none; transition: transform 210ms cubic-bezier(.22,1,.36,1); }
+.tr-plan-ex-toggle[aria-expanded=true] .tr-plan-ex-chev { transform: rotate(180deg); }
+.tr .tr-plan-ex-collapse { transition: grid-template-rows 210ms cubic-bezier(.22,1,.36,1), visibility 0s 210ms; }
+.tr .tr-plan-ex-collapse[data-open=true] { transition-delay: 0s; }
+.tr .tr-plan-ex-collapse > div { transform: translateY(-8px); transition: opacity 150ms var(--tr-ease), transform 210ms cubic-bezier(.22,1,.36,1); }
+.tr .tr-plan-ex-collapse[data-open=true] > div { opacity: 1; transform: none; }
 
 .tr-plan-setrow { display: grid; grid-template-columns: 34px 1.2fr .8fr 1fr; gap: 8px; align-items: center; margin-top: 8px; }
 .tr-plan-sethead { margin-top: 12px; font-size: 12.5px; font-weight: 550; color: var(--tr-muted); }
@@ -110,4 +123,6 @@
   .tr-plans-page, .tr-plan-editor, .tr-plan-card, .tr-plan-emptycard, .tr-plan-first, .tr-plan-ex, .tr-plan-ex-note { animation: tr-fade 160ms linear both; }
   .tr-plan-ex-drag, .tr-plan-ex-shift, .tr-plan-ex-settle { transition: opacity 160ms linear; }
   .tr .tr-plan-groups .tr-collapse > div { transform: none; }
+  .tr .tr-plan-ex-collapse > div { transform: none; }
+  .tr-plan-ex-chev { transition: none; }
 }

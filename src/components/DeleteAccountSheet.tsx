@@ -287,7 +287,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
             <h2 id={titleId} ref={headingRef} tabIndex={-1}>Delete your account?</h2>
             <p id={descId} className="mike-delete-lead">
               {onDevice
-                ? "This permanently deletes your account from this device. It was never stored on our servers, so nothing is removed there. It can’t be undone."
+                ? "This permanently deletes your account here. It was never stored on our servers, so nothing is removed there. It can’t be undone."
                 : "This permanently deletes your account and all the diary data synced to our servers: your logged foods, custom foods, preferences and saved settings. It can’t be undone."}
             </p>
             <div className="mike-delete-option">
@@ -299,11 +299,11 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                 data-testid="delete-erase-device"
                 onChange={(event) => setEraseDevice(event.target.checked)}
               />
-              <label htmlFor={eraseId}>Also erase this device’s data</label>
+              <label htmlFor={eraseId}>Also erase the data saved here</label>
               <p id={eraseHintId} className="mike-delete-hint">
                 {eraseDevice
-                  ? "Your diary, custom foods and settings on this device are erased too."
-                  : "Your diary on this device is kept. You can still use the app signed out."}
+                  ? "Your diary, custom foods and settings saved here are erased too."
+                  : "Your diary saved here is kept. You can still use the app signed out."}
               </p>
             </div>
             {onExport ? (
@@ -328,7 +328,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
             <p id={descId} className="mike-delete-lead">
               {working
                 ? "Keep this screen open. This can take a few seconds."
-                : `This permanently deletes your account${eraseDevice ? " and erases this device’s data" : ""}. It can’t be undone.`}
+                : `This permanently deletes your account${eraseDevice ? " and erases the data saved here" : ""}. It can’t be undone.`}
             </p>
             {working ? (
               <div className="mike-delete-progress" role="status" aria-live="polite" data-testid="delete-progress">
@@ -439,9 +439,9 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
               {alreadyDeleted
                 ? "This account was already deleted on our servers, so nothing new was removed there."
                 : onDevice
-                  ? "Your account was deleted from this device."
+                  ? "Your account was deleted here."
                   : "Your account and the diary data synced to it were deleted."}{" "}
-              {erased ? "Data on this device was erased too." : "Your diary on this device was kept."}
+              {erased ? "Data saved here was erased too." : "Your diary saved here was kept."}
             </p>
             {appleRevoked ? (
               <p className="mike-delete-hint" data-testid="delete-apple-revoked">

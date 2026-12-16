@@ -56,6 +56,7 @@ import { StorageBanner, Toast } from "./components/Toast";
 import { UndoToastProvider } from "./components/motion/UndoToast";
 import { RemovalUndoBridge } from "./components/RemovalUndoBridge";
 import { todayKey } from "./lib/dates";
+import { haptic } from "./lib/haptics";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
@@ -90,6 +91,12 @@ const AccountScreen = deferredScreen(async () => (await import("./components/Acc
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("./components/SigninScreen")).SigninScreen);
 const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
 const HelpFaqScreen = deferredScreen(async () => (await import("./components/HelpFaqScreen")).HelpFaqScreen);
+
+/** Tapping the already-active tab: announce the reselect (Train pops to its hub). */
+function dispatchTabReselect(view: View) {
+  haptic("selection");
+  window.dispatchEvent(new CustomEvent("mike:tab-reselect", { detail: { view } }));
+}
 
 export type WelcomeAction = "get-started" | "sign-in";
 
@@ -451,10 +458,13 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const swipeRelease = useRef<SwipeRelease>();
 
   const navigateTab = useCallback((view: View, animate = true) => {
+    // Tapping the tab that is already showing: announce the reselect (Train
+    // listens for this and pops its pushed pages), then navigate as before.
+    if (view === state.view) dispatchTabReselect(view);
     dockScrubTarget.current = animate ? null : view;
     swipeRelease.current = undefined;
     dispatch({ type: "navigate", view, immediate: PRIMARY_TABS.includes(view) });
-  }, [dispatch]);
+  }, [dispatch, state.view]);
 
   const openDockAdd = (trigger: HTMLButtonElement) => {
     // Safari can leave a tapped button unfocused. Record it for focus return.
@@ -1392,7 +1402,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
   addRef: RefObject<HTMLButtonElement>;
   onAdd: () => void;
 }) {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
   const tabs: { section: ShellSection; view: View; label: string; glyph: "today" | "trends" | "mike" | "you" }[] = [
     { section: "today", view: "diary", label: "Today", glyph: "today" },
     { section: "trends", view: "nutrients", label: "Trends", glyph: "trends" },
@@ -1411,7 +1421,10 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
               type="button"
               className={`rail-item${active ? " rail-item-active" : ""}`}
               aria-current={active ? "page" : undefined}
-              onClick={() => dispatch({ type: "navigate", view: t.view })}
+              onClick={() => {
+                if (t.view === state.view) dispatchTabReselect(t.view);
+                dispatch({ type: "navigate", view: t.view });
+              }}
             >
               <Icon className="rail-glyph" name={t.glyph} size={24} /><span className="rail-label">{t.label}</span>
             </button>

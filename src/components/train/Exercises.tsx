@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useTraining } from "./TrainingContext";
-import { exercises } from "../../lib/train/catalog";
-import { byId, equipment } from "../../lib/train/workout";
+import { addCustomExercise, allExercises, byId, customExercise, equipment } from "../../lib/train/workout";
 import { trend, toKg, epleyE1rm } from "../../lib/train/progress";
-import type { Exercise, MovementPattern } from "../../lib/train/types";
+import type { Equipment, Exercise, MovementPattern, MuscleGroup } from "../../lib/train/types";
+import "./picker.css";
 import { addDays } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
 import { coachEnabled } from "../../lib/mikeFeatures";
@@ -91,22 +91,58 @@ function FilterMenu({ label, allLabel, value, options, open, onToggle, onPick }:
 
 const POPULAR_IDS = ["leg-press", "machine-chest-press", "dumbbell-rdl", "barbell-bench-press"];
 
+/* Friendly labels for the custom-exercise form (single-choice chips). */
+const MUSCLE_OPTIONS: { value: MuscleGroup; label: string }[] = [
+  { value: "chest", label: "Chest" }, { value: "upper-back", label: "Upper back" },
+  { value: "lats", label: "Lats" }, { value: "shoulders", label: "Shoulders" },
+  { value: "rear-delts", label: "Rear delts" }, { value: "biceps", label: "Biceps" },
+  { value: "triceps", label: "Triceps" }, { value: "forearms", label: "Forearms" },
+  { value: "quads", label: "Quads" }, { value: "hamstrings", label: "Hamstrings" },
+  { value: "glutes", label: "Glutes" }, { value: "calves", label: "Calves" },
+  { value: "adductors", label: "Adductors" }, { value: "core", label: "Core" },
+];
+const EQUIPMENT_OPTIONS: { value: Equipment; label: string }[] = [
+  { value: "barbell", label: "Barbell" }, { value: "dumbbell", label: "Dumbbell" },
+  { value: "kettlebell", label: "Kettlebell" }, { value: "cable", label: "Cable" },
+  { value: "machine", label: "Machine" }, { value: "smith-machine", label: "Smith machine" },
+  { value: "ez-bar", label: "EZ bar" }, { value: "trap-bar", label: "Trap bar" },
+  { value: "bench", label: "Bench" }, { value: "pull-up-bar", label: "Pull-up bar" },
+  { value: "band", label: "Band" }, { value: "bodyweight", label: "Bodyweight" },
+];
+const muscleLabel = (m: string) => MUSCLE_OPTIONS.find(o => o.value === m)?.label ?? prettify(m);
+const equipmentLabel = (g: string) => EQUIPMENT_OPTIONS.find(o => o.value === g)?.label ?? prettify(g);
+
+/** Case- and diacritic-insensitive text for picker search ("cafe" finds "Café"). */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function matchesSearch(e: Exercise, query: string) {
+  const needle = fold(query.trim());
+  if (!needle) return true;
+  const haystack = fold([e.name, ...e.primary.map(muscleLabel), ...e.primary,
+    ...e.equipment.map(equipmentLabel), ...e.equipment].join(" "));
+  return needle.split(/\s+/).every(token => haystack.includes(token));
+}
+
 export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   { original?: string; choose?: (id: string) => void; confirmAdd?: (ids: string[]) => void;
     pain?: boolean; onClose?: () => void }) {
-  const { data, coaching, today } = useTraining();
+  const { data, coaching, today, setData } = useTraining();
   const [q, query] = useState("");
   const [gear, filter] = useState("");
   const [muscle, focus] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [menu, setMenu] = useState<"muscle" | "gear" | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customName, setCustomName] = useState("");
+  const [customMuscle, setCustomMuscle] = useState<MuscleGroup>("chest");
+  const [customGear, setCustomGear] = useState<Equipment>("barbell");
   const multiple = !!confirmAdd;
   const source = byId.get(original ?? "");
   const painful = new Set(data.sessions.filter(s => s.date >= addDays(today, -13)).flatMap(s => s.exercises.filter(l => l.sets.some(r => r.pain)).map(l => l.exerciseId)));
   const score = (e: Exercise) => source ? (e.pattern === source.pattern ? 40 : 0) + (e.primary.some(m => source.primary.includes(m)) ? 30 : 0) + (e.equipment[0] !== source.equipment[0] ? 10 : 0) : 0;
-  const list = exercises.filter(e => e !== source && !painful.has(e.id) && !data.settings.excludedExercises.includes(e.id)
+  const catalog = allExercises(data);
+  const list = catalog.filter(e => e !== source && !painful.has(e.id) && !data.settings.excludedExercises.includes(e.id)
     && e.equipment.every(g => data.settings.equipment.includes(g)) && (!gear || e.equipment.some(g => g === gear))
-    && (!muscle || e.primary.some(m => m === muscle)) && e.name.toLowerCase().includes(q.toLowerCase()))
+    && (!muscle || e.primary.some(m => m === muscle)) && matchesSearch(e, q))
     .sort((a, b) => score(b) - score(a));
   const subtitle = (e: Exercise) => `${e.primary.map(prettify).join(", ")} · ${e.equipment.map(prettify).join(", ")}`;
   const toggleMenu = (which: "muscle" | "gear") => { haptic("medium"); setMenu(m => m === which ? null : which); };
@@ -128,19 +164,76 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
   };
 
-  const row = (e: Exercise, rank?: number) => (
+  const openCustom = () => {
+    haptic("medium");
+    setCustomName(q.trim());
+    if (muscle && MUSCLE_OPTIONS.some(o => o.value === muscle)) setCustomMuscle(muscle as MuscleGroup);
+    if (gear && EQUIPMENT_OPTIONS.some(o => o.value === gear)) setCustomGear(gear as Equipment);
+    setCustomOpen(true);
+  };
+
+  const addCustom = () => {
+    const e = customExercise({ name: customName, primary: customMuscle, equipment: customGear });
+    if (!e) return;
+    haptic("success");
+    setData(d => addCustomExercise(d, e));
+    setCustomOpen(false);
+    setCustomName("");
+    if (multiple) setPicked(p => p.includes(e.id) ? p : [...p, e.id]);
+    else choose?.(e.id);
+  };
+
+  const row = (e: Exercise, rank?: number, animIndex = 0) => (
     <button key={e.id} type="button" className="tr-picker-row"
       data-selected={multiple ? picked.includes(e.id) : undefined}
+      style={{ animationDelay: Math.min(animIndex * 8, 48) + "ms" }}
       aria-pressed={multiple ? picked.includes(e.id) : undefined} aria-label={e.name}
       onClick={() => multiple ? togglePick(e.id) : choose?.(e.id)}>
       <ExerciseThumb exerciseId={e.id} size={44}/>
       <span className="tr-picker-name">{e.name}
-        <small>{!multiple && coaching && rank !== undefined && rank < 3 && score(e) >= 40 ? "Mike’s pick · similar movement · " : ""}{subtitle(e)}</small></span>
+        <small>{e.id.startsWith("custom-") ? "Custom · " : ""}{!multiple && coaching && rank !== undefined && rank < 3 && score(e) >= 40 ? "Mike’s pick · similar movement · " : ""}{subtitle(e)}</small></span>
       {multiple
         ? <span className="tr-pick-circle" aria-hidden="true"><Icon name="check" size={16}/></span>
         : <span className="tr-pick-circle tr-pick-plus" aria-hidden="true"><Icon name="plus" size={16}/></span>}
     </button>
   );
+
+  const customRow = (
+    <button type="button" className="tr-picker-customrow" aria-label="+ Custom exercise" onClick={openCustom}>
+      <span className="tr-picker-custom-plus" aria-hidden="true"><Icon name="plus" size={16}/></span>
+      <span className="tr-picker-name">Custom exercise<small>Create your own exercise</small></span>
+    </button>
+  );
+
+  if (customOpen) return <div className="tr-picker">
+    <div className="tr-picker-head">
+      <button type="button" className="tr-picker-x" aria-label="Back to exercises"
+        onClick={() => { haptic("selection"); setCustomOpen(false); }}><Icon name="close" size={20}/></button>
+      <h2>Custom exercise</h2>
+      <span className="tr-picker-spacer" aria-hidden="true"/>
+    </div>
+    <div className="tr-picker-custom">
+      <label className="tr-picker-custom-label" htmlFor="tr-custom-name">Name</label>
+      <input id="tr-custom-name" className="tr-picker-custom-name" aria-label="Name" placeholder="Exercise name"
+        value={customName} onChange={e => setCustomName(e.target.value)} />
+      <p className="tr-picker-custom-label">Main muscle</p>
+      <div className="tr-picker-chips" role="group" aria-label="Main muscle">
+        {MUSCLE_OPTIONS.map(o => (
+          <button key={o.value} type="button" className="tr-picker-chip" aria-pressed={customMuscle === o.value}
+            onClick={() => { haptic("selection"); setCustomMuscle(o.value); }}>{o.label}</button>
+        ))}
+      </div>
+      <p className="tr-picker-custom-label">Equipment</p>
+      <div className="tr-picker-chips" role="group" aria-label="Equipment">
+        {EQUIPMENT_OPTIONS.map(o => (
+          <button key={o.value} type="button" className="tr-picker-chip" aria-pressed={customGear === o.value}
+            onClick={() => { haptic("selection"); setCustomGear(o.value); }}>{o.label}</button>
+        ))}
+      </div>
+      <button type="button" className="tr-primary tr-picker-custom-add" disabled={!customName.trim()} onClick={addCustom}>
+        Add exercise</button>
+    </div>
+  </div>;
 
   return <div className="tr-picker">
     <div className="tr-picker-head">
@@ -149,23 +242,29 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
       <span className="tr-picker-spacer" aria-hidden="true"/>
     </div>
     {pain && <p>Stop this movement. If it hurts, check in with a professional.</p>}
-    <input type="search" placeholder="Search exercises" value={q} onChange={e => query(e.target.value)} aria-label="Search exercises"/>
+    <div className="tr-picker-search">
+      <Icon name="search" size={20} className="tr-picker-search-icon"/>
+      <input type="search" placeholder="Search exercises" value={q} onChange={e => query(e.target.value)} aria-label="Search exercises"/>
+      {q && <button type="button" className="tr-picker-search-clear" aria-label="Clear search"
+        onClick={() => { haptic("light"); query(""); }}><Icon name="close" size={16}/></button>}
+    </div>
     <div className="tr-picker-filters">
       <FilterMenu label="Muscles" allLabel="All muscles" value={muscle}
-        options={[...new Set(exercises.flatMap(e => e.primary))]} open={menu === "muscle"}
+        options={[...new Set(catalog.flatMap(e => e.primary))]} open={menu === "muscle"}
         onToggle={() => toggleMenu("muscle")} onPick={v => { focus(v); setMenu(null); }}/>
       <FilterMenu label="Equipment" allLabel="All equipment" value={gear} options={equipment} open={menu === "gear"}
         onToggle={() => toggleMenu("gear")} onPick={v => { filter(v); setMenu(null); }}/>
     </div>
     <p className="tr-picker-count">{list.length} exercises{multiple ? ` · ${picked.length} selected` : ""}</p>
     {coachEnabled() && source && !coaching && <small>Coach ranks three swaps for you with Premium.</small>}
-    {!list.length && <p>No exercises match. Check your filters and Train settings.</p>}
     <div className="tr-picker-list">
       {multiple ? <>
-        {recent.length > 0 && <><h3 className="tr-picker-section">Recent</h3>{recent.map(e => row(e))}</>}
-        {popular.length > 0 && <><h3 className="tr-picker-section">Popular</h3>{popular.map(e => row(e))}</>}
-        {rest.length > 0 && <><h3 className="tr-picker-section">All exercises</h3>{rest.map(e => row(e))}</>}
-      </> : list.map((e, i) => row(e, i))}
+        {recent.length > 0 && <><h3 className="tr-picker-section">Recent</h3>{recent.map((e, i) => row(e, undefined, i))}</>}
+        {popular.length > 0 && <><h3 className="tr-picker-section">Popular</h3>{popular.map((e, i) => row(e, undefined, i))}</>}
+        {rest.length > 0 && <><h3 className="tr-picker-section">All exercises</h3>{rest.map((e, i) => row(e, undefined, i))}</>}
+      </> : list.map((e, i) => row(e, i, i))}
+      {!list.length && <p className="tr-picker-empty">No exercises match{q.trim() ? " \u201C" + q.trim() + "\u201D" : ""}. Check your filters and Train settings.</p>}
+      {customRow}
     </div>
     {multiple && picked.length > 0 && <div className="tr-picker-foot">
       <button type="button" className="tr-primary" onClick={() => { haptic("light"); confirmAdd(picked); }}>

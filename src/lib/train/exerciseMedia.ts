@@ -6,7 +6,10 @@
  * Changes made: resized and re-encoded to 320x240 sprite strips (all source
  * frames left to right; usually 16, i.e. 5120x240) plus 160x120 frame-1 thumbnails; white
  * background keyed to transparent so figures sit correctly on dark surfaces;
- * steps reformatted for display. See public/exercises/media/LICENSE-NOTICE.md.
+ * very dark, low-saturation equipment pixels (plates, bar ends) lightened
+ * to a mid charcoal so they read on both light and dark surfaces (dark
+ * equipment lightened for dark mode); steps reformatted for display.
+ * See public/exercises/media/LICENSE-NOTICE.md.
  */
 
 export interface ExerciseMediaEntry {
@@ -36,7 +39,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your hips and knees to lower the sled, stopping before your pelvis rolls off the pad.",
       "Press through both feet to straighten your legs, then engage the catches before stepping off."
     ],
-    "bytes": 118284
+    "bytes": 96226
   },
   "goblet-squat": {
     "datasetId": "dumbbell-goblet-squat",
@@ -51,7 +54,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Brace your abdomen and bend your hips and knees, lowering between your feet as far as you can keep your heels grounded.",
       "Drive through your whole feet to stand tall, keeping your chest upright."
     ],
-    "bytes": 46850
+    "bytes": 45468
   },
   "barbell-back-squat": {
     "datasetId": "barbell-back-squat",
@@ -66,7 +69,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your hips and knees together and descend as far as you can with your feet planted and your trunk steady.",
       "Drive evenly through your midfoot and heels to stand tall with the bar balanced over your center of foot."
     ],
-    "bytes": 56370
+    "bytes": 55282
   },
   "barbell-front-squat": {
     "datasetId": "barbell-front-squat",
@@ -81,7 +84,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your knees and hips to descend as far as you can while keeping your elbows lifted and your feet flat.",
       "Drive evenly through your midfoot and heels to stand tall while keeping your elbows elevated."
     ],
-    "bytes": 56788
+    "bytes": 55540
   },
   "hack-squat": {
     "datasetId": "hack-squat",
@@ -96,7 +99,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your hips and knees until you reach a depth you can control with your heels and back supported.",
       "Drive evenly through your full feet to extend your legs and press the sled back up to the starting position."
     ],
-    "bytes": 96028
+    "bytes": 85192
   },
   "smith-machine-squat": {
     "datasetId": "smith-machine-squat",
@@ -111,7 +114,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Descend as far as you can keep your feet flat and your pelvis steady.",
       "Drive evenly through your midfoot and heels to extend your legs smoothly back to standing."
     ],
-    "bytes": 82934
+    "bytes": 77568
   },
   "kettlebell-front-squat": {
     "datasetId": "kettlebell-front-squat",
@@ -126,7 +129,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Descend only as far as you can keep your heels down, the bells steady and your back braced.",
       "Drive forcefully through your midfoot and heels to stand straight back up to the starting position."
     ],
-    "bytes": 44190
+    "bytes": 43782
   },
   "bodyweight-squat": {
     "datasetId": "bodyweight-squat",
@@ -141,7 +144,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your hips and knees together and sit between your feet as far as you can keep your heels down and torso steady.",
       "Drive evenly through your midfoot and heels to extend your hips and knees back to standing."
     ],
-    "bytes": 45386
+    "bytes": 45978
   },
   "dumbbell-rdl": {
     "datasetId": "dumbbell-romanian-deadlift",
@@ -156,7 +159,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Guide the dumbbells close to your legs until your hamstrings feel taut and you can still keep your back neutral.",
       "Drive your hips forward and squeeze your glutes to stand tall again."
     ],
-    "bytes": 40106
+    "bytes": 39518
   },
   "barbell-rdl": {
     "datasetId": "barbell-romanian-deadlift",
@@ -171,7 +174,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push your hips straight back as you slide the bar down close to your legs until you feel a firm hamstring stretch.",
       "Drive your hips powerfully forward and squeeze your glutes to stand tall again."
     ],
-    "bytes": 39734
+    "bytes": 39196
   },
   "barbell-deadlift": {
     "datasetId": "barbell-deadlift",
@@ -186,7 +189,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push the floor away smoothly through your feet, extending your hips and knees together until you stand tall.",
       "Hinge back at your hips first, then bend your knees once the bar clears them to return it gently to the floor."
     ],
-    "bytes": 61508
+    "bytes": 58608
   },
   "sumo-deadlift": {
     "datasetId": "barbell-sumo-deadlift",
@@ -201,7 +204,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push the floor apart smoothly through both feet to extend your hips and knees until standing tall.",
       "Hinge back at your hips and bend your knees to lower the bar smoothly back to the floor."
     ],
-    "bytes": 69660
+    "bytes": 66004
   },
   "trap-bar-deadlift": {
     "datasetId": "trap-bar-deadlift",
@@ -217,7 +220,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive forcefully through your midfoot and heels to extend your hips and knees together until you stand tall with shoulders aligned over your hips.",
       "Hinge back at your hips and bend your knees smoothly to lower the trap bar back to the floor under control."
     ],
-    "bytes": 55138
+    "bytes": 52898
   },
   "good-morning": {
     "datasetId": "barbell-good-morning",
@@ -232,7 +235,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Hinge smoothly back at your hips to incline your torso forward until you feel a clear hamstring stretch.",
       "Drive your hips powerfully forward and squeeze your glutes to return upright."
     ],
-    "bytes": 45646
+    "bytes": 45206
   },
   "kettlebell-swing": {
     "datasetId": "kettlebell-swing",
@@ -248,7 +251,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Let the bell fall and hinge as it reaches your thighs.",
       "To finish, guide the bell forward onto the floor after the backswing."
     ],
-    "bytes": 44904
+    "bytes": 44646
   },
   "single-leg-dumbbell-rdl": {
     "datasetId": "dumbbell-single-leg-deadlift",
@@ -263,7 +266,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Stop when your torso is nearly parallel to the floor or you feel a firm stretch in your standing hamstring with a flat back.",
       "Drive your hips forward and squeeze your glute to return upright, and switch legs after completing one side."
     ],
-    "bytes": 41774
+    "bytes": 42776
   },
   "bulgarian-split-squat": {
     "datasetId": "dumbbell-bulgarian-split-squat",
@@ -278,7 +281,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push through your front foot to straighten that leg and rise.",
       "Complete the working leg, then switch sides and repeat."
     ],
-    "bytes": 48970
+    "bytes": 48806
   },
   "walking-lunge": {
     "datasetId": "dumbbell-walking-lunge",
@@ -293,7 +296,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push through your front foot to stand up and smoothly step your rear foot forward into the next lunge.",
       "Continue alternating legs with each step while maintaining an upright torso and steady rhythm."
     ],
-    "bytes": 40616
+    "bytes": 40688
   },
   "reverse-lunge": {
     "datasetId": "dumbbell-reverse-lunge",
@@ -308,7 +311,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend both knees to lower your hips until your rear knee approaches the floor.",
       "Drive through your front foot to stand tall again and alternate the stepping leg."
     ],
-    "bytes": 44028
+    "bytes": 43724
   },
   "split-squat": {
     "datasetId": "dumbbell-split-squat",
@@ -323,7 +326,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Descend until your front thigh is roughly parallel to the floor and your back knee hovers just above the ground.",
       "Press through your front foot to rise, then switch legs."
     ],
-    "bytes": 47428
+    "bytes": 47574
   },
   "step-up": {
     "datasetId": "dumbbell-step-up",
@@ -338,7 +341,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive through the heel and midfoot of your elevated leg to lift your body straight up until that hip and knee are fully extended.",
       "Lower your trailing foot slowly back to the floor under control, and switch legs after completing one side."
     ],
-    "bytes": 44020
+    "bytes": 42902
   },
   "lateral-lunge": {
     "datasetId": "dumbbell-lateral-lunge",
@@ -353,7 +356,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Sit your hips back over the stepping foot, bending that knee while keeping the trailing leg straight.",
       "Drive off the bent leg to return to standing and alternate sides."
     ],
-    "bytes": 45428
+    "bytes": 44904
   },
   "machine-chest-press": {
     "datasetId": "machine-chest-press",
@@ -368,7 +371,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press the handles forward smoothly until your arms are extended without locking your elbows hard.",
       "Bring the handles slowly back toward your chest until you feel a comfortable stretch across your pecs."
     ],
-    "bytes": 102298
+    "bytes": 93060
   },
   "barbell-bench-press": {
     "datasetId": "barbell-bench-press",
@@ -383,7 +386,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower the bar smoothly to your mid-to-lower chest with your elbows angled roughly 45 degrees from your torso.",
       "Drive the bar up and slightly back over your shoulders until your arms extend fully."
     ],
-    "bytes": 77890
+    "bytes": 73796
   },
   "incline-barbell-bench-press": {
     "datasetId": "barbell-incline-bench-press",
@@ -398,7 +401,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower the bar smoothly to your upper chest while keeping your wrists stacked over your elbows.",
       "Press the bar straight back up over your shoulders until your arms extend fully."
     ],
-    "bytes": 91534
+    "bytes": 89206
   },
   "dumbbell-bench-press": {
     "datasetId": "dumbbell-bench-press",
@@ -413,7 +416,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows at a slight angle from your ribs to lower the dumbbells beside your chest.",
       "Press both dumbbells smoothly back above your shoulders until your arms straighten."
     ],
-    "bytes": 69908
+    "bytes": 65952
   },
   "incline-dumbbell-press": {
     "datasetId": "dumbbell-incline-bench-press",
@@ -428,7 +431,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press both dumbbells upward until your arms straighten above your shoulders.",
       "Lower the dumbbells slowly under control back to the sides of your upper chest."
     ],
-    "bytes": 76222
+    "bytes": 73716
   },
   "smith-machine-incline-press": {
     "datasetId": "smith-machine-incline-bench-press",
@@ -444,7 +447,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower the bar smoothly down toward your upper chest while keeping your elbows angled roughly 45 degrees from your torso.",
       "Press the bar straight back up along the rails to full arm extension."
     ],
-    "bytes": 108626
+    "bytes": 102116
   },
   "push-up": {
     "datasetId": "push-up",
@@ -459,7 +462,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows at roughly a 45-degree angle from your ribs to lower your chest smoothly until it hovers just above the floor.",
       "Press firmly through your palms to extend your elbows back to the starting plank position."
     ],
-    "bytes": 60010
+    "bytes": 60036
   },
   "parallel-bar-dip": {
     "datasetId": "chest-dip",
@@ -474,7 +477,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows to lower your chest between the bars until you feel a comfortable chest stretch.",
       "Press firmly through the bars to straighten your arms while maintaining your slight forward lean."
     ],
-    "bytes": 50734
+    "bytes": 49308
   },
   "close-grip-bench-press": {
     "datasetId": "barbell-close-grip-bench-press",
@@ -489,7 +492,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower the bar slowly to your lower chest while keeping your elbows tucked close to your ribs.",
       "Press the bar straight back up until your elbows are fully extended."
     ],
-    "bytes": 83626
+    "bytes": 79446
   },
   "seated-dumbbell-shoulder-press": {
     "datasetId": "dumbbell-seated-shoulder-press",
@@ -504,7 +507,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press both dumbbells overhead until your arms extend without clanking them together.",
       "Lower both dumbbells slowly under control back to shoulder level."
     ],
-    "bytes": 66288
+    "bytes": 64464
   },
   "barbell-overhead-press": {
     "datasetId": "barbell-overhead-press",
@@ -519,7 +522,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press the bar straight overhead until your elbows lock out and the bar balances directly over your midfoot.",
       "Lower the bar smoothly down in front of your face back to your front shoulders."
     ],
-    "bytes": 47702
+    "bytes": 47806
   },
   "machine-shoulder-press": {
     "datasetId": "machine-shoulder-press",
@@ -534,7 +537,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press the handles smoothly overhead until your arms are extended without forcefully locking your elbows.",
       "Lower the handles slowly back down to shoulder level without letting the weight stack touch down."
     ],
-    "bytes": 103388
+    "bytes": 98844
   },
   "arnold-press": {
     "datasetId": "dumbbell-arnold-press",
@@ -549,7 +552,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Rotate your palms forward and open your elbows as you press both dumbbells smoothly overhead.",
       "Lower the dumbbells under control, rotating your palms back toward your face at shoulder level."
     ],
-    "bytes": 56526
+    "bytes": 56136
   },
   "landmine-press": {
     "datasetId": "barbell-single-arm-landmine-press",
@@ -564,7 +567,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Return the end of the bar to your shoulder.",
       "Switch sides after finishing this side."
     ],
-    "bytes": 68926
+    "bytes": 66726
   },
   "kettlebell-overhead-press": {
     "datasetId": "kettlebell-single-arm-overhead-press",
@@ -579,7 +582,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press the bell overhead until your elbow straightens and your wrist is stacked above your shoulder.",
       "Lower the bell smoothly back into the front rack position, and switch arms after completing one side."
     ],
-    "bytes": 40050
+    "bytes": 40612
   },
   "seated-cable-row": {
     "datasetId": "cable-seated-row",
@@ -594,7 +597,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the handle toward your lower ribs by driving your elbows straight back beside your torso.",
       "Squeeze your shoulder blades together briefly, then extend your arms forward under control."
     ],
-    "bytes": 103662
+    "bytes": 96288
   },
   "barbell-bent-over-row": {
     "datasetId": "barbell-bent-over-row",
@@ -609,7 +612,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive your elbows smoothly behind you to pull the bar toward your lower ribs while squeezing your shoulder blades together.",
       "Lower the bar slowly back to full arm extension without changing your torso angle."
     ],
-    "bytes": 71718
+    "bytes": 70150
   },
   "chest-supported-dumbbell-row": {
     "datasetId": "dumbbell-incline-row",
@@ -624,7 +627,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive your elbows back toward your hips until the dumbbells reach the sides of your ribs.",
       "Squeeze your shoulder blades briefly, then lower the dumbbells fully under control."
     ],
-    "bytes": 81450
+    "bytes": 79202
   },
   "chest-supported-machine-row": {
     "datasetId": "machine-seated-row",
@@ -639,7 +642,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive your elbows back to pull the handles toward your torso while squeezing your shoulder blades firmly together.",
       "Control the handles slowly back to full arm extension before starting the next repetition."
     ],
-    "bytes": 88598
+    "bytes": 82242
   },
   "one-arm-dumbbell-row": {
     "datasetId": "dumbbell-single-arm-row",
@@ -654,7 +657,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the dumbbell back toward your hip by driving your elbow close to your ribs and squeezing your lat and upper back.",
       "Lower the dumbbell smoothly to full arm extension, and switch sides after completing one arm."
     ],
-    "bytes": 73674
+    "bytes": 72212
   },
   "t-bar-row": {
     "datasetId": "machine-t-bar-row",
@@ -669,7 +672,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the handles smoothly up toward your chest by driving your elbows back and squeezing your shoulder blades tightly together.",
       "Straighten your arms under control and return the lever to its rest when you finish."
     ],
-    "bytes": 105420
+    "bytes": 95418
   },
   "inverted-row": {
     "datasetId": "inverted-row",
@@ -684,7 +687,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Draw your elbows behind your ribs until your chest approaches the underside of the bar.",
       "Pause briefly at the top, then lower your body slowly back to full arm extension."
     ],
-    "bytes": 82938
+    "bytes": 80196
   },
   "face-pull": {
     "datasetId": "cable-face-pull",
@@ -699,7 +702,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the rope toward your face while driving your elbows wide and rotating your hands beside your ears.",
       "Pause briefly with your shoulder blades squeezed, then extend your arms forward under control."
     ],
-    "bytes": 76896
+    "bytes": 72302
   },
   "lat-pulldown": {
     "datasetId": "lat-pulldown",
@@ -714,7 +717,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the bar smoothly down toward your upper chest by driving your elbows downward and squeezing your lats and shoulder blades together.",
       "Control the bar slowly back overhead until your arms are fully extended and your lats feel stretched."
     ],
-    "bytes": 74260
+    "bytes": 70970
   },
   "neutral-grip-lat-pulldown": {
     "datasetId": "neutral-grip-lat-pulldown",
@@ -729,7 +732,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull the handles smoothly down toward your upper chest by driving your elbows straight downward beside your ribs.",
       "Control the handles slowly back overhead to full arm extension without letting the stack slam."
     ],
-    "bytes": 77504
+    "bytes": 72752
   },
   "pull-up": {
     "datasetId": "pull-up",
@@ -744,7 +747,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull your chest smoothly upward toward the bar by driving your elbows down and back until your chin clears the bar.",
       "Lower yourself slowly back down to a full straight-arm hang."
     ],
-    "bytes": 46272
+    "bytes": 46208
   },
   "chin-up": {
     "datasetId": "chin-up",
@@ -759,7 +762,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull your elbows down toward your ribs until your chin clears the top of the bar.",
       "Lower yourself under control until your arms straighten back into a full hang."
     ],
-    "bytes": 47550
+    "bytes": 48468
   },
   "assisted-pull-up": {
     "datasetId": "assisted-pull-up",
@@ -774,7 +777,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pull your elbows down and back toward your sides until your chin clears handle height.",
       "Lower yourself with control until your arms return to full extension without bouncing the pad."
     ],
-    "bytes": 72384
+    "bytes": 68530
   },
   "straight-arm-pulldown": {
     "datasetId": "cable-straight-arm-pulldown",
@@ -789,7 +792,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Sweep the bar down in a wide arc toward your thighs while holding a slight bend in your elbows.",
       "Squeeze your lats briefly at the bottom, then raise the bar back overhead under control."
     ],
-    "bytes": 67690
+    "bytes": 69282
   },
   "dumbbell-bicep-curl": {
     "datasetId": "dumbbell-curl",
@@ -803,7 +806,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend both elbows to lift the dumbbells toward the fronts of your shoulders.",
       "Extend your elbows slowly until your hands return to your thighs."
     ],
-    "bytes": 46666
+    "bytes": 46190
   },
   "hammer-curl": {
     "datasetId": "dumbbell-hammer-curl",
@@ -817,7 +820,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Curl both dumbbells toward your shoulders while keeping your palms facing each other.",
       "Lower the dumbbells until your elbows straighten."
     ],
-    "bytes": 45044
+    "bytes": 44408
   },
   "incline-dumbbell-curl": {
     "datasetId": "dumbbell-incline-curl",
@@ -832,7 +835,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows to curl both dumbbells toward your shoulders without swinging your upper arms forward.",
       "Lower the dumbbells slowly until your arms hang straight at your sides again."
     ],
-    "bytes": 76068
+    "bytes": 71180
   },
   "ez-bar-curl": {
     "datasetId": "ez-bar-curl",
@@ -847,7 +850,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Curl the bar smoothly up toward your shoulders by flexing at the elbows without shifting your upper arms forward.",
       "Pause briefly to contract your biceps at the top, then lower the bar with control back to the start."
     ],
-    "bytes": 48344
+    "bytes": 48024
   },
   "preacher-curl": {
     "datasetId": "ez-bar-preacher-curl",
@@ -862,7 +865,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Curl the EZ bar smoothly upward toward your shoulders while keeping your upper arms pressed into the pad.",
       "Lower the bar slowly back down to the bottom stretch under full control."
     ],
-    "bytes": 75606
+    "bytes": 72216
   },
   "cable-bicep-curl": {
     "datasetId": "cable-curl",
@@ -876,7 +879,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows to draw the bar toward your shoulders.",
       "Unbend your elbows slowly to return the bar to thigh level."
     ],
-    "bytes": 74168
+    "bytes": 68478
   },
   "reverse-ez-bar-curl": {
     "datasetId": "ez-bar-reverse-curl",
@@ -891,7 +894,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Curl the bar upward toward your shoulders while keeping your palms facing down and wrists neutral.",
       "Lower the bar slowly back to arm's length with full control."
     ],
-    "bytes": 66502
+    "bytes": 64004
   },
   "cable-triceps-pushdown": {
     "datasetId": "cable-triceps-pushdown",
@@ -905,7 +908,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Straighten both elbows to bring the bar down in front of your thighs.",
       "Let the bar rise until your forearms return near horizontal."
     ],
-    "bytes": 60080
+    "bytes": 59078
   },
   "rope-triceps-pushdown": {
     "datasetId": "cable-rope-triceps-pushdown",
@@ -919,7 +922,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Extend both elbows and let the ends separate beside your thighs.",
       "Bring your hands back up with control."
     ],
-    "bytes": 63414
+    "bytes": 60176
   },
   "overhead-cable-triceps-extension": {
     "datasetId": "cable-overhead-triceps-extension",
@@ -934,7 +937,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Straighten both elbows to press the rope forward and overhead until your arms extend.",
       "Bend your elbows under control to return your hands behind your head."
     ],
-    "bytes": 81620
+    "bytes": 75966
   },
   "ez-bar-skullcrusher": {
     "datasetId": "ez-bar-lying-behind-the-head-triceps-extension",
@@ -949,7 +952,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend your elbows to guide the bar just behind the crown of your head.",
       "Extend your elbows to press the bar back up to the starting position while keeping your upper arms fixed."
     ],
-    "bytes": 56480
+    "bytes": 53594
   },
   "dumbbell-overhead-triceps-extension": {
     "datasetId": "dumbbell-seated-overhead-triceps-extension",
@@ -964,7 +967,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Bend both elbows under control to lower the dumbbell behind your head.",
       "Extend your elbows smoothly to lift the dumbbell back overhead."
     ],
-    "bytes": 48540
+    "bytes": 47150
   },
   "machine-triceps-dip": {
     "datasetId": "machine-triceps-dip",
@@ -979,7 +982,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press both handles straight downward until your arms are extended and your triceps are firmly contracted.",
       "Allow the handles to rise slowly back to the starting position without letting your shoulders shrug upward."
     ],
-    "bytes": 87760
+    "bytes": 80218
   },
   "seated-leg-curl": {
     "datasetId": "seated-leg-curl",
@@ -994,7 +997,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Flex your knees smoothly to pull the roller down and back underneath the seat as far as comfortable, squeezing your hamstrings strongly.",
       "Control the lever slowly back to near full leg extension without letting the weight stack bang."
     ],
-    "bytes": 85606
+    "bytes": 75912
   },
   "lying-leg-curl": {
     "datasetId": "lying-leg-curl",
@@ -1009,7 +1012,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Flex your knees smoothly to curl the roller up toward your glutes, squeezing your hamstrings firmly at the top.",
       "Lower the pad slowly back toward full leg extension without letting the weight stack drop abruptly."
     ],
-    "bytes": 88632
+    "bytes": 77074
   },
   "nordic-hamstring-curl": {
     "datasetId": "nordic-hamstring-curl",
@@ -1025,7 +1028,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Reach your hands toward the floor and bend your elbows to cushion the landing.",
       "Push gently with your hands and draw yourself upright with your hamstrings."
     ],
-    "bytes": 74864
+    "bytes": 73006
   },
   "banded-leg-curl": {
     "datasetId": "bodyweight-standing-leg-curl",
@@ -1040,7 +1043,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Contract your hamstring smoothly to curl your working heel straight up toward your glute while keeping your working knee pointing straight down.",
       "Lower your foot slowly back down just short of the floor, and switch legs after completing one side."
     ],
-    "bytes": 38720
+    "bytes": 37822
   },
   "leg-extension": {
     "datasetId": "leg-extension",
@@ -1055,7 +1058,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Extend both knees smoothly until your legs are nearly straight, squeezing your quadriceps firmly at the top.",
       "Lower the roller slowly back to the starting bend without letting the weight stack bang down."
     ],
-    "bytes": 83712
+    "bytes": 77486
   },
   "single-leg-extension": {
     "datasetId": "single-leg-extension",
@@ -1070,7 +1073,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Pause briefly at the top to contract your quadriceps hard while keeping the opposite leg relaxed.",
       "Lower the pad slowly back to the start without letting the stack slam, then switch legs after completing one side."
     ],
-    "bytes": 74810
+    "bytes": 70094
   },
   "reverse-nordic": {
     "datasetId": "reverse-nordic-curl",
@@ -1085,7 +1088,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lean smoothly backward from your knees under strict control as far as your quadriceps and knees allow without pain.",
       "Contract your quadriceps powerfully to pull your straight body cleanly back to the tall kneeling start."
     ],
-    "bytes": 47144
+    "bytes": 47198
   },
   "hip-thrust": {
     "datasetId": "dumbbell-hip-thrust",
@@ -1100,7 +1103,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive through your heels to lift your hips until your torso and thighs form a straight line.",
       "Squeeze your glutes briefly at the top, then lower your hips back down under control."
     ],
-    "bytes": 60302
+    "bytes": 58726
   },
   "barbell-hip-thrust": {
     "datasetId": "barbell-hip-thrust",
@@ -1115,7 +1118,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Drive through your heels to raise your hips until your torso and thighs form a horizontal line with shins vertical.",
       "Squeeze your glutes firmly at the top, then hinge at your hips to lower your pelvis smoothly back down."
     ],
-    "bytes": 56162
+    "bytes": 54586
   },
   "machine-hip-thrust": {
     "datasetId": "machine-hip-thrust",
@@ -1130,7 +1133,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Stop when your hips are extended and your torso lines up with your thighs.",
       "Lower your hips smoothly and settle the machine into its resting position before releasing the pad."
     ],
-    "bytes": 75420
+    "bytes": 68754
   },
   "back-extension": {
     "datasetId": "back-extension",
@@ -1145,7 +1148,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Hinge smoothly forward at your hips to lower your torso down toward the floor while keeping your back flat.",
       "Squeeze your glutes and lower back to raise your torso back until it forms a straight line with your legs."
     ],
-    "bytes": 61054
+    "bytes": 58864
   },
   "cable-pull-through": {
     "datasetId": "cable-pull-through",
@@ -1160,7 +1163,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Push your hips straight back with soft knees and a flat back as your hands travel between your thighs.",
       "Drive your hips forward and squeeze your glutes to stand tall while keeping your arms straight."
     ],
-    "bytes": 73798
+    "bytes": 66998
   },
   "standing-calf-raise": {
     "datasetId": "machine-standing-calf-raise",
@@ -1175,7 +1178,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower your heels until you feel comfortable tension through both calves.",
       "Push through the balls of both feet to lift your heels, then lower them under control."
     ],
-    "bytes": 81004
+    "bytes": 76904
   },
   "seated-calf-raise": {
     "datasetId": "seated-calf-raise",
@@ -1190,7 +1193,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower your heels until you feel a comfortable stretch through your calves.",
       "Raise your heels smoothly and reengage the catch before removing your legs when finished."
     ],
-    "bytes": 49556
+    "bytes": 46196
   },
   "leg-press-calf-raise": {
     "datasetId": "leg-press-calf-raise",
@@ -1205,7 +1208,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Lower your heels gradually until you feel a comfortable calf stretch without losing contact through your forefeet.",
       "Press through the balls of your feet to raise your heels, then lower them under control and secure the sled to finish."
     ],
-    "bytes": 86260
+    "bytes": 76484
   },
   "single-leg-dumbbell-calf-raise": {
     "datasetId": "dumbbell-single-leg-calf-raise",
@@ -1220,7 +1223,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press through the ball of your standing foot to raise your heel as high as possible, squeezing your calf at the top.",
       "Lower your heel slowly back to the floor, and switch legs and hands after finishing one side."
     ],
-    "bytes": 51112
+    "bytes": 50104
   },
   "farmers-walk": {
     "datasetId": "dumbbell-farmers-walk",
@@ -1235,7 +1238,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Walk forward with crisp, steady steps while holding the dumbbells calmly beside your thighs.",
       "Come to a controlled stop and hinge with bent knees to set both dumbbells down safely."
     ],
-    "bytes": 42834
+    "bytes": 42486
   },
   "suitcase-carry": {
     "datasetId": "kettlebell-suitcase-carry",
@@ -1250,7 +1253,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Walk forward with steady, controlled steps while resisting any side lean toward or away from the kettlebell.",
       "Set the bell down safely with a hip hinge after covering the target distance, then switch hands."
     ],
-    "bytes": 47032
+    "bytes": 46448
   },
   "trap-bar-carry": {
     "datasetId": "trap-bar-farmers-walk",
@@ -1265,7 +1268,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Walk forward with quick, controlled steps while keeping your torso upright and preventing the bar from swaying.",
       "Come to a controlled stop and hinge down with a flat spine to set the bar back on the floor."
     ],
-    "bytes": 36194
+    "bytes": 33232
   },
   "plank": {
     "datasetId": "plank",
@@ -1280,7 +1283,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Brace your abs firmly, squeeze your glutes, and gently pull your elbows toward your toes without moving them to create full-body tension.",
       "Hold the position steadily while breathing evenly for the target duration, then lower your knees gently to finish."
     ],
-    "bytes": 46552
+    "bytes": 47728
   },
   "cable-crunch": {
     "datasetId": "cable-kneeling-crunch",
@@ -1295,7 +1298,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Exhale and curl your ribs down toward your pelvis, rounding your upper and middle back.",
       "Pause briefly at peak contraction, then uncurl slowly back to the starting position."
     ],
-    "bytes": 74792
+    "bytes": 70604
   },
   "hanging-leg-raise": {
     "datasetId": "hanging-leg-raise",
@@ -1310,7 +1313,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Raise both legs together toward horizontal, curling your pelvis upward only as far as you can control without swinging.",
       "Lower your legs slowly back to the starting hang with full control."
     ],
-    "bytes": 60386
+    "bytes": 56684
   },
   "ab-wheel-rollout": {
     "datasetId": "ab-wheel-rollout",
@@ -1325,7 +1328,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Roll the wheel slowly forward while letting your hips and shoulders move together as far as you can hold a flat lower back.",
       "Press downward through the handles and contract your abs and lats to pull the wheel smoothly back beneath your shoulders."
     ],
-    "bytes": 54226
+    "bytes": 53706
   },
   "dead-bug": {
     "datasetId": "dead-bug",
@@ -1340,7 +1343,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Slowly reach one arm behind you while extending the opposite leg toward the floor.",
       "Draw both limbs back to center with control and alternate sides."
     ],
-    "bytes": 51910
+    "bytes": 52102
   },
   "copenhagen-plank": {
     "datasetId": "copenhagen-plank",
@@ -1355,7 +1358,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Raise your lower leg slightly off the floor to hover beneath the bench while keeping your pelvis stacked.",
       "Hold steadily for the target duration, lower your hips gently, and switch sides."
     ],
-    "bytes": 72280
+    "bytes": 71624
   },
   "cable-woodchop": {
     "datasetId": "cable-high-to-low-woodchop",
@@ -1370,7 +1373,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Reverse the turn to guide your hands back up.",
       "Switch sides and repeat the movement."
     ],
-    "bytes": 69250
+    "bytes": 66018
   },
   "pallof-press": {
     "datasetId": "cable-pallof-press",
@@ -1385,7 +1388,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Draw your hands back to your sternum.",
       "Switch sides and repeat the movement."
     ],
-    "bytes": 65478
+    "bytes": 62262
   },
   "banded-pallof-press": {
     "datasetId": "band-pallof-press",
@@ -1400,7 +1403,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Press your hands straight out in front of your chest until your arms extend fully while resisting the sideways pull.",
       "Draw your hands slowly back to your chest, then turn around and switch sides after completing one side."
     ],
-    "bytes": 50724
+    "bytes": 49668
   },
   "dumbbell-lateral-raise": {
     "datasetId": "dumbbell-lateral-raise",
@@ -1414,7 +1417,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Raise the dumbbells out to the sides and slightly forward until your upper arms approach horizontal.",
       "Lower them along the same path."
     ],
-    "bytes": 43024
+    "bytes": 44056
   },
   "cable-lateral-raise": {
     "datasetId": "cable-lateral-raise",
@@ -1429,7 +1432,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Sweep your arms out and slightly forward until they reach shoulder height.",
       "Guide your hands down along the same arcs."
     ],
-    "bytes": 103664
+    "bytes": 97370
   },
   "machine-lateral-raise": {
     "datasetId": "machine-lateral-raise",
@@ -1444,7 +1447,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Raise both arms smoothly out to the sides until your elbows reach roughly shoulder height.",
       "Lower the pads slowly back to your sides under control without letting the weight stack bang."
     ],
-    "bytes": 95014
+    "bytes": 88410
   },
   "cable-chest-fly": {
     "datasetId": "cable-standing-chest-fly",
@@ -1459,7 +1462,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Sweep both handles forward in wide arcs until your hands meet in front of your chest.",
       "Squeeze your chest briefly, then open your arms back under control until your elbows align with your torso."
     ],
-    "bytes": 97464
+    "bytes": 88800
   },
   "pec-deck-fly": {
     "datasetId": "pec-deck-fly",
@@ -1474,7 +1477,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Squeeze your chest muscles to sweep both arms smoothly forward in a wide arc until the handles nearly meet in front of your sternum.",
       "Return the arms slowly back to a comfortable chest stretch without letting the weight stack bang."
     ],
-    "bytes": 94010
+    "bytes": 85494
   },
   "dumbbell-chest-fly": {
     "datasetId": "dumbbell-fly",
@@ -1489,7 +1492,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Open your arms in wide arcs until your upper arms are roughly level with your torso.",
       "Sweep both dumbbells back together above your chest along the same arc."
     ],
-    "bytes": 67160
+    "bytes": 63434
   },
   "reverse-pec-deck": {
     "datasetId": "reverse-pec-deck-fly",
@@ -1504,7 +1507,7 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Sweep your arms smoothly backward in a wide arc until they align with your torso, squeezing your rear delts and upper back.",
       "Control the handles slowly back to the starting position without letting the weight stack touch down."
     ],
-    "bytes": 88292
+    "bytes": 82684
   },
   "band-pull-apart": {
     "datasetId": "band-pull-apart",
@@ -1518,6 +1521,6 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
       "Spread your hands until your arms open to either side and the band approaches your chest.",
       "Bring your hands forward without letting the band snap back."
     ],
-    "bytes": 47578
+    "bytes": 46842
   }
 };

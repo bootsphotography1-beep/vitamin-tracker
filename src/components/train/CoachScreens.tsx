@@ -104,7 +104,7 @@ export function PremiumDraft({quick}:{quick:boolean}) {
         if(active.current) type((value?value+" ":"")+text);
       },onError:()=>{report("Dictation stopped. You can still type."); listen(false);}});
       if(active.current) mic.current=capture; else await capture.cancel();
-    } catch {report("On-device dictation is unavailable. You can still type.");listen(false);}
+    } catch {report("Dictation is unavailable right now. You can still type.");listen(false);}
   }
   const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/>{quick && (listening?"Stop":"Dictate")}</button>;
   async function send() {

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
 import { plans, startHintedDraft } from "../../lib/train/workout";
 import { countedSets, liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
@@ -7,6 +7,7 @@ import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { SlideStackView } from "../motion/SlideStackView";
+import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
 import { Coach, Progress } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
@@ -23,9 +24,27 @@ export function TrainScreen() {
   const route = stack[stack.length - 1];
   const nav = useMemo<TrainNav>(() => ({ route, push, back, replace, home }), [route, push, back, replace, home]);
   const Page = route.name === "home" ? Hub : PAGES[route.name];
+  const reduced = useReducedMotion();
+  const anchor = useRef<HTMLDivElement>(null);
+
+  // Tapping the Train tab while already on it pops back to the hub (iOS
+  // behaviour); at the hub it scrolls to the top instead. App dispatches
+  // `mike:tab-reselect` with the Train view id ("recommendations").
+  useEffect(() => {
+    const onReselect = (event: Event) => {
+      const view = (event as CustomEvent<{ view?: string }>).detail?.view;
+      if (view !== "recommendations") return;
+      if (stack.length > 1) {
+        home();
+      } else {
+        scrollerOf(anchor.current)?.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+      }
+    };
+    window.addEventListener("mike:tab-reselect", onReselect);
+    return () => window.removeEventListener("mike:tab-reselect", onReselect);
+  }, [stack.length, home, reduced]);
 
   // A pushed page starts at the top; going back returns to where that page was.
-  const anchor = useRef<HTMLDivElement>(null);
   const offsets = useRef<number[]>([]);
   const depth = useRef(stack.length);
   const lastTop = useRef(0); // the current page's scroll, kept up to date by the listener below

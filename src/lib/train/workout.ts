@@ -2,7 +2,7 @@ import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../c
 import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
-import type { Exercise, ExerciseSlot, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
+import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
 import { withHints } from "./suggestions";
 import type { CustomPlan } from "./plans";
@@ -69,6 +69,8 @@ export interface Training {
   resets: Record<string, number>; quick?: string; chat?: string;
   /** Custom plans the person built. Stored with the rest of Train, never synced. */
   plans: CustomPlan[];
+  /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
+  customExercises?: Exercise[];
 }
 export function initialTraining(): Training {
   const unit = deviceDefaultUnit();
@@ -81,10 +83,12 @@ export function readTraining(): Training {
     const raw = localStorage.getItem(COACH_STORAGE_KEY);
     if (raw) {
       const value = JSON.parse(raw);
+      if (value && Array.isArray(value.customExercises)) registerCustomExercises(value.customExercises);
       if (value.v === 1 && Array.isArray(value.sessions) && value.settings &&
          (!value.draft || (Array.isArray(value.draft.lifts) && value.draft.lifts.every((l: Lift) => byId.has(l.slot.exerciseId) && Array.isArray(l.rows))))) {
         const base = initialTraining();
-        return { ...base, ...value, plans: Array.isArray(value.plans) ? value.plans : [] };
+        return { ...base, ...value, plans: Array.isArray(value.plans) ? value.plans : [],
+          customExercises: Array.isArray(value.customExercises) ? value.customExercises.filter(isCustomExercise) : [] };
       }
     }
   } catch { /* Storage can be unavailable in private browsing. */ }
@@ -140,4 +144,57 @@ export function jump(e: Exercise, settings: CoachSettings) {
   if (e.loadKind.startsWith("dumbbell")) return i.dumbbell;
   if (e.loadKind === "machine-stack") return i.machine;
   return e.primary.some(m => ["quads","hamstrings","glutes"].includes(m)) ? i.barbellLower : i.barbellUpper;
+}
+
+/* ── Custom exercises ─────────────────────────────────────────────────── */
+const isCustomExercise = (e: unknown): e is Exercise => {
+  const x = e as Partial<Exercise> | null;
+  return !!x && typeof x.id === "string" && x.id.startsWith("custom-") && typeof x.name === "string"
+    && Array.isArray(x.primary) && Array.isArray(x.equipment);
+};
+/** Makes custom exercises resolvable everywhere `byId` is used. Catalog ids are never overwritten. */
+export function registerCustomExercises(list: readonly unknown[] = []) {
+  for (const e of list) if (isCustomExercise(e) && !exercises.some(c => c.id === e.id)) byId.set(e.id, e);
+}
+const PATTERN_FOR: Record<MuscleGroup, MovementPattern> = {
+  chest: "horizontal-push", "upper-back": "horizontal-pull", lats: "vertical-pull", shoulders: "vertical-push",
+  "rear-delts": "horizontal-pull", biceps: "elbow-flexion", triceps: "elbow-extension", forearms: "carry",
+  quads: "squat", hamstrings: "hinge", glutes: "hip-extension", calves: "calf-raise", adductors: "lunge",
+  core: "core-anti-extension"
+};
+const LOAD_FOR: Record<Equipment, LoadKind> = {
+  barbell: "barbell", "ez-bar": "barbell", "trap-bar": "barbell", "smith-machine": "barbell",
+  dumbbell: "dumbbell-pair", kettlebell: "dumbbell-single", cable: "machine-stack", machine: "machine-stack",
+  bench: "bodyweight-plus", "pull-up-bar": "bodyweight-plus", band: "bodyweight", bodyweight: "bodyweight"
+};
+/** A custom exercise from a typed name, one main muscle and one piece of equipment. Returns null for a blank name. */
+export function customExercise(input: { name: string; primary: MuscleGroup; equipment: Equipment },
+  id = "custom-" + Math.random().toString(36).slice(2, 10)): Exercise | null {
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (!name) return null;
+  return { id, name: name[0].toUpperCase() + name.slice(1), pattern: PATTERN_FOR[input.primary],
+    primary: [input.primary], secondary: [], equipment: [input.equipment], loadKind: LOAD_FOR[input.equipment],
+    difficulty: "beginner", compound: false, cues: [], media: null };
+}
+/** Adds a custom exercise to Train and registers it for lookups. */
+export function addCustomExercise(t: Training, e: Exercise): Training {
+  registerCustomExercises([e]);
+  return { ...t, customExercises: [...(t.customExercises ?? []).filter(x => x.id !== e.id), e] };
+}
+/** Every exercise the picker can offer: the catalog, then the person's own, newest last. */
+export function allExercises(t: Pick<Training, "customExercises">): Exercise[] {
+  return [...exercises, ...(t.customExercises ?? [])];
+}
+
+/* ── Edit workout ─────────────────────────────────────────────────────── */
+/** Replaces a finished session with an edited copy. Keeps id, dates and start; bumps editVersion.
+ *  Sets left with no reps are dropped, then exercises left with no sets. */
+export function replaceSession(sessions: readonly WorkoutSession[], edited: WorkoutSession, now = new Date().toISOString()): WorkoutSession[] {
+  return sessions.map(s => s.id !== edited.id ? s : {
+    ...edited, id: s.id, date: s.date, startedAt: s.startedAt, endedAt: s.endedAt, deletedAt: s.deletedAt,
+    updatedAt: now, editVersion: (s.editVersion ?? 1) + 1,
+    exercises: edited.exercises
+      .map(x => ({ ...x, sets: x.sets.filter(set => set.reps > 0) }))
+      .filter(x => x.sets.length > 0)
+  });
 }

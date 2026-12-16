@@ -150,7 +150,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
 
     setPendingRestore(null);
     setConfirmReplaceStep(false);
-    setStatusMessage(mode === "merge" ? "Backup merged with your diary." : "Device restored from backup.");
+    setStatusMessage(mode === "merge" ? "Backup merged with your diary." : "Restored from backup.");
   };
 
   return (
@@ -262,7 +262,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
             {confirmReplaceStep
               ? syncsToAccount
                 ? "Replace everything in your account?"
-                : "Replace everything on this device?"
+                : "Replace everything here?"
               : "Restore backup?"}
           </h2>
           <p id={dialogDescId}>

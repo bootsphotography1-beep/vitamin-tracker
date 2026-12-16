@@ -616,7 +616,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     try {
       await config.applyRemote(batch);
     } catch (error) {
-      throw new SyncError("apply", error instanceof Error ? `Couldn’t save synced entries on this device: ${error.message}` : "Couldn’t save synced entries on this device.");
+      throw new SyncError("apply", error instanceof Error ? `Couldn’t save synced entries here: ${error.message}` : "Couldn’t save synced entries here.");
     }
   }
 

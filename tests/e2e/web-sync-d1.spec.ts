@@ -142,6 +142,6 @@ test("signed in, documents table not applied yet: the diary syncs (no error) and
   await page.getByTestId("adopt-add").click(); // the guest goals profile is the account's only after Add (R5-D1LEGACY)
   await openMore(page);
   const account = page.getByRole("button", { name: "Account, Open account" });
-  await expect(account).toContainText(/Diary synced · \d{1,2}:\d{2}\s?[AP]M · goals & recipes on this device only/, { timeout: 20_000 });
+  await expect(account).toContainText(/Diary synced · \d{1,2}:\d{2}\s?[AP]M · goals & recipes saved here only/, { timeout: 20_000 });
   await expect(account).not.toContainText("error");
 });

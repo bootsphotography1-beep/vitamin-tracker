@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { formatShort } from "../../lib/dates";
+import { haptic } from "../../lib/haptics";
+import { sessionMinutes } from "../../lib/train/stats";
+import type { LoggedSet, SessionExercise, WeightUnit, WorkoutSession } from "../../lib/train/types";
+import { unitLabel } from "../../lib/train/units";
+import { byId, replaceSession } from "../../lib/train/workout";
+import { Icon } from "../ui/Icon";
+import { useUndoToast } from "../motion/UndoToast";
+import { useReducedMotion } from "../motion/useReducedMotion";
+import { ExerciseThumb } from "./ExerciseThumb";
+import { sessionName } from "./PastLifts";
+import { useTrainNav } from "./nav";
+import { useTraining } from "./TrainingContext";
+import "./edit.css";
+
+/** A set being edited: weight/reps as typed strings, kept in the unit it was logged in. */
+interface DraftSet {
+  id: string;
+  kind: LoggedSet["kind"];
+  weight: string;
+  unit: WeightUnit;
+  reps: string;
+  completedAt: string;
+  pain?: boolean;
+  rir?: number;
+}
+
+interface DraftExercise {
+  exerciseId: string;
+  slotId?: string;
+  swappedFrom?: string;
+  note?: string;
+  sets: DraftSet[];
+}
+
+function toDraft(session: WorkoutSession, displayUnit: WeightUnit): DraftExercise[] {
+  return session.exercises.map(exercise => ({
+    exerciseId: exercise.exerciseId,
+    slotId: exercise.slotId,
+    swappedFrom: exercise.swappedFrom,
+    note: exercise.note,
+    sets: exercise.sets.map(set => ({
+      id: set.id,
+      kind: set.kind,
+      weight: set.load ? String(set.load.amount) : "",
+      unit: set.load?.unit ?? displayUnit,
+      reps: set.reps > 0 ? String(set.reps) : "",
+      completedAt: set.completedAt,
+      pain: set.pain,
+      rir: set.rir,
+    })),
+  }));
+}
+
+function newSetId(): string {
+  try { return crypto.randomUUID(); } catch { return "set-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10); }
+}
+
+export function EditSessionPage() {
+  const { data, setData } = useTraining();
+  const { route, back } = useTrainNav();
+  const { showUndoToast } = useUndoToast();
+  const reduced = useReducedMotion();
+  const unit = data.settings.unit;
+  const id = route.name === "edit-session" ? route.id : "";
+  const session = data.sessions.find(s => s.id === id);
+
+  const [draft, setDraft] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
+  const [initial] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [entering, setEntering] = useState<ReadonlySet<string>>(new Set());
+  const leaveTimers = useRef(new Map<string, number>());
+  const enterTimers = useRef(new Map<string, number>());
+
+  useEffect(() => () => {
+    leaveTimers.current.forEach(t => window.clearTimeout(t));
+    enterTimers.current.forEach(t => window.clearTimeout(t));
+  }, []);
+
+  const changed = useMemo(() => {
+    const live = draft.map(ex => ({ ...ex, sets: ex.sets.filter(s => !leaving.has(s.id)) }));
+    return JSON.stringify(live) !== JSON.stringify(initial);
+  }, [draft, initial, leaving]);
+
+  if (!session || session.deletedAt || !session.endedAt) {
+    return <div className="tr tr-page tr-edit">
+      <header className="tr-edit-head">
+        <button type="button" className="tr-edit-back" onClick={() => back()}>
+          <Icon name="chevronLeft" size={20} /> Back
+        </button>
+      </header>
+      <div className="tr-scroll"><p className="tr-edit-missing">This workout is no longer here.</p></div>
+    </div>;
+  }
+
+  const name = sessionName(session, data.plans);
+
+  const updateSet = (exerciseId: string, setId: string, patch: Partial<DraftSet>) => {
+    setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+      ...ex,
+      sets: ex.sets.map(s => s.id === setId ? { ...s, ...patch } : s),
+    }));
+  };
+
+  const commitLeave = (exerciseId: string, setId: string) => {
+    leaveTimers.current.delete(setId);
+    setLeaving(old => { const next = new Set(old); next.delete(setId); return next; });
+    setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+      ...ex, sets: ex.sets.filter(s => s.id !== setId),
+    }));
+  };
+
+  const deleteSet = (exercise: DraftExercise, set: DraftSet, index: number) => {
+    haptic("warning");
+    const exerciseId = exercise.exerciseId;
+    const restore = () => {
+      haptic("light");
+      const timer = leaveTimers.current.get(set.id);
+      if (timer != null) {
+        window.clearTimeout(timer);
+        leaveTimers.current.delete(set.id);
+        setLeaving(old => { const next = new Set(old); next.delete(set.id); return next; });
+        return;
+      }
+      setDraft(d => d.map(ex => {
+        if (ex.exerciseId !== exerciseId || ex.sets.some(s => s.id === set.id)) return ex;
+        const sets = [...ex.sets];
+        sets.splice(Math.min(index, sets.length), 0, set);
+        return { ...ex, sets };
+      }));
+    };
+    showUndoToast({
+      variant: "train", message: "Set deleted", durationMs: 6000,
+      onUndo: restore,
+    });
+    if (reduced) {
+      setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+        ...ex, sets: ex.sets.filter(s => s.id !== set.id),
+      }));
+      return;
+    }
+    setLeaving(old => new Set(old).add(set.id));
+    const timer = window.setTimeout(() => commitLeave(exerciseId, set.id), 190);
+    leaveTimers.current.set(set.id, timer);
+  };
+
+  const addSet = (exercise: DraftExercise) => {
+    haptic("light");
+    const previous = [...exercise.sets].reverse().find(s => !leaving.has(s.id))
+      ?? [...exercise.sets].reverse()[0];
+    const next: DraftSet = previous ? {
+      id: newSetId(),
+      kind: previous.kind,
+      weight: previous.weight,
+      unit: previous.unit,
+      reps: previous.reps,
+      completedAt: previous.completedAt,
+      pain: previous.pain,
+      rir: previous.rir,
+    } : {
+      id: newSetId(),
+      kind: "working",
+      weight: "",
+      unit,
+      reps: "",
+      completedAt: session.endedAt ?? session.startedAt,
+    };
+    setDraft(d => d.map(ex => ex.exerciseId !== exercise.exerciseId ? ex : {
+      ...ex, sets: [...ex.sets, next],
+    }));
+    setEntering(old => new Set(old).add(next.id));
+    const timer = window.setTimeout(() => {
+      enterTimers.current.delete(next.id);
+      setEntering(old => { const copy = new Set(old); copy.delete(next.id); return copy; });
+    }, 230);
+    enterTimers.current.set(next.id, timer);
+  };
+
+  const save = () => {
+    const exercises: SessionExercise[] = draft
+        .map(ex => ({
+          exerciseId: ex.exerciseId,
+          slotId: ex.slotId,
+          swappedFrom: ex.swappedFrom,
+          note: ex.note,
+          sets: ex.sets.filter(s => !leaving.has(s.id)).map((s): LoggedSet => {
+            const amount = Number(s.weight.replace(",", "."));
+            return {
+              id: s.id,
+              kind: s.kind,
+              load: Number.isFinite(amount) && amount > 0 ? { amount, unit: s.unit } : null,
+              reps: /^\d+$/.test(s.reps) ? Number(s.reps) : 0,
+              ...(s.rir != null ? { rir: s.rir } : {}),
+              completedAt: s.completedAt,
+              ...(s.pain ? { pain: true } : {}),
+            };
+          })}));
+    const edited: WorkoutSession = { ...session, exercises };
+    haptic("success");
+    setData(d => ({ ...d, sessions: replaceSession(d.sessions, edited) }));
+    back();
+    showUndoToast({
+      variant: "train", message: "Workout updated", durationMs: 4000,
+      onUndo: () => {
+        haptic("light");
+        setData(d => ({ ...d, sessions: replaceSession(d.sessions, session) }));
+      },
+    });
+  };
+
+  return <div className="tr tr-page tr-edit">
+    <header className="tr-edit-head">
+      <button type="button" className="tr-edit-back" onClick={() => back()}>
+        <Icon name="chevronLeft" size={20} /> Back
+      </button>
+      <h1>{name}</h1>
+      <p className="tr-edit-sub">{formatShort(session.date)} · {sessionMinutes(session)} min</p>
+    </header>
+    <div className="tr-scroll">
+      {draft.map((exercise, exerciseIndex) => {
+        const exName = byId.get(exercise.exerciseId)?.name ?? "Exercise";
+        return <section key={exercise.exerciseId + exerciseIndex} className="tr-card tr-edit-card">
+          <div className="tr-edit-exhead">
+            <ExerciseThumb exerciseId={exercise.exerciseId} size={34} />
+            <span className="tr-edit-exname">{exName}</span>
+          </div>
+          <div className="tr-edit-row tr-edit-rowhead" aria-hidden="true">
+            <span>Set</span><span>Weight</span><span>Reps</span><span />
+          </div>
+          {exercise.sets.map((set, setIndex) => {
+            const isLeaving = leaving.has(set.id);
+            const displayIndex = isLeaving ? setIndex : exercise.sets.filter(s => !leaving.has(s.id)).indexOf(set) + 1;
+            return <div key={set.id} className={"tr-edit-rowwrap" + (entering.has(set.id) ? " tr-edit-row-enter" : "")}
+              data-leaving={isLeaving || undefined}>
+              <div className="tr-edit-rowwrap-in">
+                <div className="tr-edit-row">
+                  <span className="tr-edit-setno">{displayIndex}</span>
+                  <label className="tr-edit-field">
+                    <input aria-label={"Weight for " + exName + " set " + displayIndex} inputMode="decimal"
+                      value={set.weight} placeholder="—"
+                      disabled={isLeaving}
+                      onChange={e => updateSet(exercise.exerciseId, set.id, {
+                        weight: /^\d{0,4}([.,]\d{0,2})?$/.test(e.target.value) ? e.target.value.replace(",", ".") : set.weight,
+                      })} />
+                    <span>{unitLabel(set.unit)}</span>
+                  </label>
+                  <label className="tr-edit-field">
+                    <input aria-label={"Reps for " + exName + " set " + displayIndex} inputMode="numeric"
+                      value={set.reps} placeholder="0"
+                      disabled={isLeaving}
+                      onChange={e => updateSet(exercise.exerciseId, set.id, {
+                        reps: e.target.value.replace(/\D/g, "").slice(0, 3),
+                      })} />
+                  </label>
+                  <button type="button" className="tr-edit-delset"
+                    aria-label={"Delete set " + displayIndex + " for " + exName}
+                    disabled={isLeaving}
+                    onClick={() => deleteSet(exercise, set, setIndex)}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>;
+          })}
+          <button type="button" className="tr-edit-addset" onClick={() => addSet(exercise)}>
+            <Icon name="plus" size={16} /> Add set
+          </button>
+        </section>;
+      })}
+    </div>
+    <footer className="tr-edit-sticky">
+      <button type="button" className="tr-primary" disabled={!changed} onClick={save}>
+        Save changes
+      </button>
+    </footer>
+  </div>;
+}

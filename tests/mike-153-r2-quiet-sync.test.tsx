@@ -129,7 +129,7 @@ describe("the phone's Account row", () => {
   it("shows who is signed in, no sync status, and a warning notice only on failure", () => {
     expect(accountDetail("fin@example.com", view({ phase: "syncing" }))).toBe("fin@example.com");
     expect(accountDetail("fin@example.com", view({ phase: "idle", lastSyncedAt: NOW }))).toBe("fin@example.com");
-    expect(accountDetail(null, view({ phase: "offline" }))).toBe("Signed in on this device");
+    expect(accountDetail(null, view({ phase: "offline" }))).toBe("Signed in here");
     // Not backed up at all is about where the diary lives, so it stays.
     expect(accountDetail("fin@example.com", view({ phase: "disabled" }))).toBe("fin@example.com · Not backed up");
 

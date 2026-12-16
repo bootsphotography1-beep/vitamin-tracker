@@ -267,7 +267,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       </Button>
       {appleAccountMissing ? (
         <p className="signin-apple-hint">
-          Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.
+          Sign in with Apple needs an Apple Account signed in (Settings). You can use Google or email instead.
         </p>
       ) : null}
       <Button
@@ -333,7 +333,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <ul className="signin-skip-list">
               <li>
                 <Icon name="close" size={20} />
-                <span><strong>Your diary is saved only on this device.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
+                <span><strong>Your diary is saved only here.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
               </li>
               <li>
                 <Icon name="close" size={20} />
@@ -499,7 +499,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 Skip for now
               </button>
               {!onboarding ? (
-                <p className="signin-skip-note">Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings.</p>
+                <p className="signin-skip-note">Signing up is optional. You can use Mike privately here and create an account anytime in Settings.</p>
               ) : null}
             </div>
           ) : null}

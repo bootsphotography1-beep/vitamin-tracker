@@ -592,7 +592,7 @@ export function FoodParticleReveal({
         ? "Isolating your food…"
         : matchedName
           ? `Identified · ${matchedName}`
-          : "Food isolated on-device";
+          : "Food isolated";
 
   return (
     <section

@@ -883,11 +883,11 @@ describe("R5-D1LEGACY · the confirm sheet", () => {
   }
 
   it("copy: the question per place, the counts, Add and Keep", () => {
-    expect(adoptTitle("iPhone")).toBe("Add this iPhone’s diary to your account?");
-    expect(adoptTitle("iPad")).toBe("Add this iPad’s diary to your account?");
+    expect(adoptTitle("iPhone")).toBe("Add your diary to your account?");
+    expect(adoptTitle("iPad")).toBe("Add your diary to your account?");
     expect(adoptTitle("browser")).toBe("Add this browser’s diary to your account?");
-    expect(adoptKeepLabel("iPhone")).toBe("Keep on this iPhone only");
-    expect(adoptKeepLabel("iPad")).toBe("Keep on this iPad only");
+    expect(adoptKeepLabel("iPhone")).toBe("Keep here only");
+    expect(adoptKeepLabel("iPad")).toBe("Keep here only");
     expect(adoptKeepLabel("browser")).toBe("Keep in this browser only");
     expect(describeGuest(summary)).toBe("42 entries, 3 recipes and your goals");
     expect(describeGuest({ ...summary, entries: 1, recipes: 0, goals: false })).toBe("1 entry");
@@ -895,10 +895,10 @@ describe("R5-D1LEGACY · the confirm sheet", () => {
     show();
     const dialog = document.querySelector("dialog")!;
     expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
-    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Add this iPhone’s diary to your account?");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent).toBe("Add your diary to your account?");
     expect(dialog.textContent).toContain("42 entries, 3 recipes and your goals");
     expect(document.querySelector('[data-testid="adopt-add"]')?.textContent).toBe("Add");
-    expect(document.querySelector('[data-testid="adopt-keep"]')?.textContent).toBe("Keep on this iPhone only");
+    expect(document.querySelector('[data-testid="adopt-keep"]')?.textContent).toBe("Keep here only");
   });
 
   it("Add and Keep call their own handler only; Escape closes WITHOUT deciding (neither Add nor Keep)", () => {

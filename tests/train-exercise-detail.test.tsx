@@ -153,14 +153,19 @@ describe("Train exercise detail, settings and acknowledgements", () => {
     } finally { view.unmount(); }
   });
 
-  it("shows the exact dataset credit and no stored-on-device copy", () => {
+  it("shows the dataset credit as linked text and no stored-on-device copy", () => {
     seed({ sessions: [] });
     const view = renderPage(createElement(AcknowledgementsPage), { name: "acknowledgements" });
     try {
       const text = view.host.textContent ?? "";
-      expect(text).toContain(
-        "Open Exercises Dataset (https://github.com/laurentwu/open-exercises-dataset) by Laurent Wu, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
-      );
+      expect(text).toContain("Open Exercises Dataset by Laurent Wu, licensed under CC BY 4.0.");
+      const credit = view.host.querySelector(".tr-ack-credit")!;
+      expect(credit.textContent).not.toMatch(/https?:\/\//);
+      const linked = Array.from(credit.querySelectorAll("a")).map(a => [a.textContent, a.getAttribute("href")]);
+      expect(linked).toEqual([
+        ["Open Exercises Dataset", "https://github.com/laurentwu/open-exercises-dataset"],
+        ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+      ]);
       const hrefs = Array.from(view.host.querySelectorAll("a")).map(a => a.getAttribute("href"));
       expect(hrefs).toContain("https://github.com/laurentwu/open-exercises-dataset");
       expect(hrefs).toContain("https://creativecommons.org/licenses/by/4.0/");

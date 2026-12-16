@@ -477,14 +477,14 @@ export function createCoachHaikuClient(
     async sendFreeformMessage(_draft: unknown): Promise<never> {
       throw new CoachHaikuError(
         "freeform-not-allowlisted",
-        "Coach messages cannot be sent with the current privacy allowlist. Your draft stays on this device.",
+        "Coach messages cannot be sent with the current privacy allowlist. Your draft stays here.",
       );
     },
 
     async submitQuickLogLine(_line: unknown): Promise<never> {
       throw new CoachHaikuError(
         "quick-log-not-representable",
-        "Quick Log lines cannot be sent with the current privacy allowlist. Your draft stays on this device and nothing was logged.",
+        "Quick Log lines cannot be sent with the current privacy allowlist. Your draft stays here and nothing was logged.",
       );
     },
   };

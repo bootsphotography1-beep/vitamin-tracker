@@ -80,7 +80,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
       </div>
 
       <p className="mike-sub">
-        Optional. Your details stay on this device and are used for suggestions only.
+        Optional. Your details stay here and are used for suggestions only.
       </p>
 
       <NutritionProfileForm
@@ -96,7 +96,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
 
       <section className="ns-namefield" aria-labelledby="ns-first-name-label">
         <h2 className="ns-label" id="ns-first-name-label">What should Mike call you?</h2>
-        <p className="ns-disclaimer">Optional. Your first name stays on this device.</p>
+        <p className="ns-disclaimer">Optional. Your first name stays here.</p>
         <div className="ns-field">
           <label className="ns-sr-only" htmlFor="ns-first-name">
             First name

@@ -421,7 +421,7 @@ test("settings profile has one clear Close and pickers with visible labels and n
   const editor = page.getByTestId("nutrition-profile-editor");
   await expect(editor.getByTestId("ns-profile-close")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Back" })).toHaveCount(0);
-  await expect(editor.getByText("Optional. Your details stay on this device and are used for suggestions only.", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Optional. Your details stay here and are used for suggestions only.", { exact: true })).toBeVisible();
 
   const sex = editor.getByLabel("Gender (for references)");
   const activity = editor.getByRole("radiogroup", { name: "Activity level" });

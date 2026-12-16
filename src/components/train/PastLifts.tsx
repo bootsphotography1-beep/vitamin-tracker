@@ -20,7 +20,7 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "Ju
 const EASE = "cubic-bezier(.23,1,.32,1)";
 const PAGE_SIZE = 30;
 
-function sessionName(session: WorkoutSession, customPlans: readonly CustomPlan[]): string {
+export function sessionName(session: WorkoutSession, customPlans: readonly CustomPlan[]): string {
   const extra = session as unknown as { name?: unknown; customPlanId?: unknown; planId?: unknown };
   if (typeof extra.name === "string" && extra.name.trim()) return extra.name;
   const wantedPlan = typeof extra.customPlanId === "string" ? extra.customPlanId : typeof extra.planId === "string" ? extra.planId : null;
@@ -89,6 +89,7 @@ function prTag(records: LiftRecord[]): string {
 interface MenuActions {
   onCopy: () => void;
   onSavePlan: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }
 
@@ -113,6 +114,14 @@ function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: () => voi
 
   const run = (fn: () => void) => () => { onClose(); fn(); };
 
+  // Edit pushes a new page, so let the menu play its exit first (130ms, board 15).
+  const runEdit = () => {
+    haptic("selection");
+    setClosing(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { onCloseRef.current(); actions.onEdit(); }, 130);
+  };
+
   return <>
     <button type="button" className="tr-hist-menu-backdrop" aria-label="Close menu" onClick={requestClose} />
     <div role="menu" aria-label="Workout options" className={"tr-hist-menu" + (closing ? " tr-hist-menu-out" : "")}>
@@ -121,6 +130,9 @@ function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: () => voi
       </button>
       <button type="button" role="menuitem" className="tr-hist-menu-item" onClick={run(actions.onSavePlan)}>
         <Icon name="library" size={20} /> Save as custom plan
+      </button>
+      <button type="button" role="menuitem" className="tr-hist-menu-item" onClick={runEdit}>
+        <Icon name="edit" size={20} /> Edit workout
       </button>
       <div className="tr-hist-menu-line" role="separator" />
       <button type="button" role="menuitem" className="tr-hist-menu-item tr-hist-menu-danger" onClick={run(actions.onDelete)}>
@@ -307,6 +319,7 @@ export function PastLiftsPage() {
                     onClose={() => setOpenMenuId(null)}
                     onCopy={() => copyAndStart(session, name)}
                     onSavePlan={() => saveAsPlan(session, name)}
+                    onEdit={() => push({ name: "edit-session", id: session.id })}
                     onDelete={() => deleteSession(session)}
                   /> : null}
                 </div>
@@ -427,7 +440,7 @@ export function SessionPage() {
             onClick={() => { if (!menuOpen) haptic("medium"); setMenuOpen(v => !v); }}>
             <Icon name="more" size={20} />
           </button>
-          {menuOpen ? <SessionMenu onClose={() => setMenuOpen(false)} onCopy={copyAndStart} onSavePlan={saveAsPlan} onDelete={deleteSession} /> : null}
+          {menuOpen ? <SessionMenu onClose={() => setMenuOpen(false)} onCopy={copyAndStart} onSavePlan={saveAsPlan} onEdit={() => push({ name: "edit-session", id: session.id })} onDelete={deleteSession} /> : null}
         </span>
       </div>
       <h1>{name}</h1>

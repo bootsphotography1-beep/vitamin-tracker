@@ -57,7 +57,7 @@ export function AccountScreen({ onOpenPremium }: AccountScreenProps = {}) {
           Back
         </button>
       </div>
-      <p className="screen-sub">Manage your account on this device.</p>
+      <p className="screen-sub">Manage your account.</p>
 
       {auth.status === "authenticated" ? (
         <section className="card info-card" data-testid="account-signed-in">
@@ -80,7 +80,7 @@ export function AccountScreen({ onOpenPremium }: AccountScreenProps = {}) {
       ) : (
         <section className="card info-card" data-testid="account-guest">
           <p className="strong">Sign up / Sign in</p>
-          <p className="card-body">Everything already saves privately on this device. Create a free account or sign in anytime.</p>
+          <p className="card-body">Everything already saves privately. Create a free account or sign in anytime.</p>
           <Button onClick={() => dispatch({ type: "navigate", view: "signin" })}>
             Sign up / Sign in
           </Button>

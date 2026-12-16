@@ -1,9 +1,9 @@
 import type { ExerciseSlot, WeightUnit, WorkoutSession } from "./types";
-import type { Draft, Lift } from "./workout";
+import { byId, type Draft, type Lift } from "./workout";
 import { withHints } from "./suggestions";
-import { exercises } from "./catalog";
 
-const names = new Map(exercises.map(e => [e.id, e.name]));
+/** Catalog and registered custom exercises (custom ones register when Train loads or one is added). */
+const names = { get: (id: string) => byId.get(id)?.name, has: (id: string) => byId.has(id) };
 
 /** One planned set. Amounts are typed strings in the plan's unit, never steppers. */
 export interface PlanSet { id: string; weight: string; reps: string; rest: number }

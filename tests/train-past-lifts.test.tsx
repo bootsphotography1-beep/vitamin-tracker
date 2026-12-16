@@ -221,7 +221,7 @@ describe("Past lifts", () => {
     } finally { view.unmount(); }
   });
 
-  it("menu offers copy, save as plan and delete, with no Edit item", async () => {
+  it("menu offers copy, save as plan, edit and delete", async () => {
     const view = renderPage(dataWith([legSession("s-menu", "2026-12-13", 95)]));
     try {
       await flush();
@@ -233,7 +233,15 @@ describe("Past lifts", () => {
       expect(menu!.textContent).toContain("Copy and start");
       expect(menu!.textContent).toContain("Save as custom plan");
       expect(menu!.textContent).toContain("Delete workout");
-      expect(menu!.textContent).not.toContain("Edit workout");
+      expect(menu!.textContent).toContain("Edit workout");
+      // Frame order: Copy and start, Save as custom plan, Edit workout, Delete workout.
+      const labels = [...document.body.querySelectorAll('[role="menuitem"]')].map(b => b.textContent?.trim());
+      expect(labels).toEqual([
+        expect.stringContaining("Copy and start"),
+        expect.stringContaining("Save as custom plan"),
+        expect.stringContaining("Edit workout"),
+        expect.stringContaining("Delete workout"),
+      ]);
     } finally { view.unmount(); }
   });
 });

@@ -579,7 +579,7 @@ describe("R6-V3 · rows the creation stamp does not reach stay guest (no silent 
     expect(src).toContain("Replace everything in your account?");
     expect(src).toMatch(/removed from your account and from every device you’re signed in on/);
     // guests and on-device accounts keep the device-only wording
-    expect(src).toContain("Replace everything on this device?");
+    expect(src).toContain("Replace everything here?");
   });
 });
 

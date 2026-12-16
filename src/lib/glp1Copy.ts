@@ -157,7 +157,7 @@ export const FREQUENCY_TITLES: Record<Glp1Frequency, string> = {
 
 /** The line under the Settings title: who the answer helps, and that it stays on this device. */
 export function glp1SettingsIntro(buddy: BuddyId | null): string {
-  return `This helps ${voiceFor(buddy).title} tailor your reminders. It stays on this device.`;
+  return `This helps ${voiceFor(buddy).title} tailor your reminders. It stays here.`;
 }
 
 /** The value shown on the More list row. */

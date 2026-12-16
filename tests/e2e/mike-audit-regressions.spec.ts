@@ -949,7 +949,7 @@ async function assertAxNutritionProfileLayout(page: Page, width: number) {
 
   // The disclosure copy and the first form control remain reachable by scroll.
   const disclosure = editor.getByText(
-    "Optional. Your details stay on this device and are used for suggestions only.",
+    "Optional. Your details stay here and are used for suggestions only.",
     { exact: true },
   );
   await disclosure.scrollIntoViewIfNeeded();
@@ -983,7 +983,7 @@ test("R9 fixer: standard text keeps the Nutrition profile title and Close side b
   // Base display clamp (>= 40px at 390px), not the accessibility-size clamp.
   expect(parseFloat(await heading.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(40);
   await expect(editor.getByText(
-    "Optional. Your details stay on this device and are used for suggestions only.",
+    "Optional. Your details stay here and are used for suggestions only.",
     { exact: true },
   )).toBeVisible();
 });

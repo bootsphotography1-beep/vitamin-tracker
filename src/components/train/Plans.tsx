@@ -234,6 +234,16 @@ function formatRest(raw: string): string {
   return digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2);
 }
 
+/** Collapsed-card summary, e.g. "3 sets · 8–12 reps" (typed reps only). */
+function exerciseSummary(exercise: PlanExercise): string {
+  const count = exercise.sets.length;
+  const sets = count === 1 ? "1 set" : count + " sets";
+  const reps = exercise.sets.map(s => parseInt(s.reps, 10)).filter(n => Number.isFinite(n) && n > 0);
+  if (!reps.length) return sets;
+  const min = Math.min(...reps), max = Math.max(...reps);
+  return sets + " · " + (min === max ? min + (min === 1 ? " rep" : " reps") : min + "–" + max + " reps");
+}
+
 export function PlanEditorPage() {
   const { data, setData } = useTraining();
   const { route, back } = useTrainNav();
@@ -253,6 +263,10 @@ export function PlanEditorPage() {
   const [restDraft, setRestDraft] = useState<Record<string, string>>({});
   const [drag, setDrag] = useState<DragState | null>(null);
   const [settleId, setSettleId] = useState<string | null>(null);
+  // Exercise cards start collapsed; only the last one added in this edit
+  // session opens expanded (see addExercises). Manual toggles are kept here.
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const dragInfoRef = useRef<DragInfo | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
@@ -266,17 +280,41 @@ export function PlanEditorPage() {
   const openPicker = () => { haptic("medium"); setPickerOpen(true); };
 
   const addExercises = (ids: string[]) => {
-    if (ids.length) setPlan(p => ({ ...p, exercises: [...p.exercises, ...ids.map(exerciseId => newPlanExercise(exerciseId))] }));
+    if (ids.length) {
+      const added = ids.map(exerciseId => newPlanExercise(exerciseId));
+      const last = added[added.length - 1]!;
+      setPlan(p => ({ ...p, exercises: [...p.exercises, ...added] }));
+      // Just added: the last one opens (the only card open), scrolls into view.
+      setExpandedIds({ [last.id]: true });
+      setPendingScrollId(last.id);
+    }
     setPickerOpen(false);
   };
 
+  useEffect(() => {
+    if (!pendingScrollId) return;
+    const target = pendingScrollId;
+    setPendingScrollId(null);
+    try {
+      cardRefs.current.get(target)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    } catch { /* scrolling is best effort */ }
+  }, [pendingScrollId, plan.exercises, reduced]);
+
+  const toggleExercise = (exerciseId: string) => {
+    haptic("selection");
+    setExpandedIds(s => ({ ...s, [exerciseId]: !s[exerciseId] }));
+  };
+
   const removeExercise = (exercise: PlanExercise, index: number) => {
+    const wasExpanded = !!expandedIds[exercise.id];
     setPlan(p => ({ ...p, exercises: p.exercises.filter(e => e.id !== exercise.id) }));
+    setExpandedIds(s => { const next = { ...s }; delete next[exercise.id]; return next; });
     editorToast.current = true;
     showUndoToast({
       variant: "train", message: "Exercise removed", durationMs: 6000,
       onUndo: () => {
         haptic("light");
+        if (wasExpanded) setExpandedIds(s => ({ ...s, [exercise.id]: true }));
         setPlan(p => {
           const exercises = [...p.exercises];
           exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, exercise);
@@ -434,6 +472,7 @@ export function PlanEditorPage() {
             if (shift) style = { transform: "translateY(" + shift + "px)" };
           }
           const notesShown = !!openNotes[exercise.id] || !!exercise.note;
+          const isOpen = !!expandedIds[exercise.id];
           return (
             <article key={exercise.id}
               ref={el => { if (el) cardRefs.current.set(exercise.id, el); else cardRefs.current.delete(exercise.id); }}
@@ -448,8 +487,15 @@ export function PlanEditorPage() {
                   onKeyDown={e => onHandleKey(e, index)}>
                   <span className="tr-plan-grip" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
                 </button>
-                <ExerciseThumb exerciseId={exercise.exerciseId} size={36} />
-                <h3 className="tr-plan-ex-name">{name}</h3>
+                <button type="button" className="tr-plan-ex-toggle" aria-expanded={isOpen}
+                  onClick={() => toggleExercise(exercise.id)}>
+                  <ExerciseThumb exerciseId={exercise.exerciseId} size={36} />
+                  <span className="tr-plan-ex-headtext">
+                    <h3 className="tr-plan-ex-name">{name}</h3>
+                    {!isOpen && <small className="tr-plan-ex-summary">{exerciseSummary(exercise)}</small>}
+                  </span>
+                  <Icon name="chevronDown" size={20} className="tr-plan-ex-chev" />
+                </button>
                 <span className="tr-plan-menu-anchor">
                   <button type="button" className="tr-plan-more" aria-label={name + " options"} aria-haspopup="menu"
                     aria-expanded={openMenuId === exercise.id}
@@ -467,6 +513,7 @@ export function PlanEditorPage() {
                 </span>
               </div>
 
+              <div className="tr-collapse tr-plan-ex-collapse" data-open={isOpen} {...(isOpen ? {} : { inert: "" })}><div>
               <div className="tr-plan-setrow tr-plan-sethead" aria-hidden="true">
                 <span>Set</span><span>Weight</span><span>Reps</span><span>Rest</span>
               </div>
@@ -537,6 +584,7 @@ export function PlanEditorPage() {
                   value={exercise.note ?? ""}
                   onChange={e => updateExercise(exercise.id, ex => ({ ...ex, note: e.target.value }))} />
               )}
+              </div></div>
             </article>
           );
         })}

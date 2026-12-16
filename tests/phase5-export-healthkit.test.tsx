@@ -238,7 +238,7 @@ describe("Phase 5 WS 10: Data Export (CSV RFC-4180 + JSON backup/restore)", () =
 
     // Step 1 -> Replace requires second confirmation
     click(dialog.querySelector('[data-testid="restore-replace-btn"]'));
-    expect(dialog.textContent).toContain("Replace everything on this device?");
+    expect(dialog.textContent).toContain("Replace everything here?");
 
     // Go back and test Merge (preserves existing-1 + adds backup-1)
     click(dialog.querySelector('[data-testid="restore-cancel-replace"]'));

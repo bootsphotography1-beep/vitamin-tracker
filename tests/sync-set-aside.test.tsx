@@ -314,7 +314,7 @@ describe("set aside · only when refused changes are the only problem", () => {
     expect(c.getView().retrying).toBeUndefined();
     expect(posts(w, "e4")).toBe(6);
     expect(posts(w, "e1")).toBe(e1Posts); // the first one was never reopened by the second sequence
-    expect(describeSetAside(c.getView())).toBe("2 changes couldn't be saved to your account. They're kept on this device.");
+    expect(describeSetAside(c.getView())).toBe("2 changes couldn't be saved to your account. They're kept here.");
     c.stop();
   });
 
@@ -364,9 +364,9 @@ describe("set aside · the quiet line", () => {
   };
 
   it("singular and plural copy", () => {
-    expect(describeSetAside({ ...BASE, setAsideCount: 1 })).toBe("1 change couldn't be saved to your account. It's kept on this device.");
-    expect(describeSetAside({ ...BASE, setAsideCount: 2 })).toBe("2 changes couldn't be saved to your account. They're kept on this device.");
-    expect(describeSetAside({ ...BASE, setAsideCount: 7 })).toBe("7 changes couldn't be saved to your account. They're kept on this device.");
+    expect(describeSetAside({ ...BASE, setAsideCount: 1 })).toBe("1 change couldn't be saved to your account. It's kept here.");
+    expect(describeSetAside({ ...BASE, setAsideCount: 2 })).toBe("2 changes couldn't be saved to your account. They're kept here.");
+    expect(describeSetAside({ ...BASE, setAsideCount: 7 })).toBe("7 changes couldn't be saved to your account. They're kept here.");
   });
 
   it("there is nothing to say when nothing is set aside, and a guest never sees it", () => {

@@ -112,7 +112,7 @@ describe("DeleteAccountSheet · first step", () => {
     expect(host.textContent).toMatch(/permanently deletes your account and all the diary data synced to our servers/);
     const erase = q<HTMLInputElement>("delete-erase-device")!;
     expect(erase.checked).toBe(true);
-    expect(host.textContent).toContain("Also erase this device’s data");
+    expect(host.textContent).toContain("Also erase the data saved here");
     await click("delete-export-first");
     expect(onExport).toHaveBeenCalledTimes(1);
     expect(authFake.deleteAccount).not.toHaveBeenCalled();
@@ -132,7 +132,7 @@ describe("DeleteAccountSheet · first step", () => {
     expect(title?.textContent).toBe("Delete your account?");
     expect(desc?.textContent).toMatch(/can’t be undone/);
     const erase = q<HTMLInputElement>("delete-erase-device")!;
-    expect(host.querySelector(`label[for="${erase.id}"]`)?.textContent).toBe("Also erase this device’s data");
+    expect(host.querySelector(`label[for="${erase.id}"]`)?.textContent).toBe("Also erase the data saved here");
     expect(document.getElementById(erase.getAttribute("aria-describedby")!)?.textContent).toMatch(/erased too/);
     for (const b of host.querySelectorAll("button")) expect((b.textContent ?? "").trim().length).toBeGreaterThan(0);
   });
@@ -229,7 +229,7 @@ describe("DeleteAccountSheet · deleting", () => {
     await arm();
     await click("delete-submit");
     expect(q("delete-account-sheet")!.getAttribute("data-step")).toBe("done");
-    expect(q("delete-done")?.textContent).toMatch(/diary on this device was kept/);
+    expect(q("delete-done")?.textContent).toMatch(/diary saved here was kept/);
     expect(localStorage.getItem("mike:notes:v1")).toBe("[]");
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
     expect(localStorage.getItem(LAST_SYNCED_KEY)).toBeNull();

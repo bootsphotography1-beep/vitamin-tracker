@@ -392,7 +392,7 @@ describe("status copy", () => {
   });
 
   it("offline reads \"Offline · changes saved on this device\", even when a sequence is paused", () => {
-    expect(describeSync({ ...BASE, phase: "offline", retrying: { attempt: 2, of: 5 } }).title).toBe("Offline · changes saved on this device");
+    expect(describeSync({ ...BASE, phase: "offline", retrying: { attempt: 2, of: 5 } }).title).toBe("Offline · changes saved here");
   });
 });
 

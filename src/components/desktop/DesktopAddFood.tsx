@@ -341,7 +341,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
       }}>
       <div className="desktop-add-food" data-testid="desktop-add-food">
         <header className="desktop-add-header">
-          <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved on this device · no account required</p></div>
+          <div><h1 id="desktop-add-title" ref={titleRef} tabIndex={-1}>Add food</h1><p>Saved here · no account required</p></div>
           <div className="desktop-add-header-actions">
             <AddModeMenu current={activeMode} dialogOpen={open} triggerRef={modeTriggerRef} onSelect={selectMode} />
             <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={20} /></button>

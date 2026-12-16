@@ -14,6 +14,8 @@ export type TrainRoute =
   | { name: "stats"; week?: string }
   | { name: "history" }
   | { name: "session"; id: string }
+  /** Edit a finished session (past-session menu, "Edit workout"). */
+  | { name: "edit-session"; id: string }
   | { name: "exercise"; id: string }
   | { name: "settings" }
   | { name: "acknowledgements" };
@@ -44,6 +46,7 @@ export function routeKey(route: TrainRoute): string {
     case "plan": return "plan:" + (route.id ?? "new");
     case "stats": return "stats";
     case "session": return "session:" + route.id;
+    case "edit-session": return "edit-session:" + route.id;
     case "exercise": return "exercise:" + route.id;
     default: return route.name;
   }

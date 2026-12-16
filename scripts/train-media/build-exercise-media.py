@@ -3,7 +3,8 @@
 
 Pipeline (stdlib + ffmpeg/cwebp only):
   download GIF -> decode frames (scale/pad to 320x240) -> white-background
-  keying to alpha (pure Python over raw RGBA) -> 5120x240 sprite strip
+  keying to alpha (pure Python over raw RGBA) -> dark-equipment lift
+  (see lift_dark_equipment) -> 5120x240 sprite strip
   WebP (16 frames) + 160x120 frame-1 thumbnail -> TypeScript manifest.
 
 Source: Open Exercises Dataset (https://github.com/laurentwu/open-exercises-dataset)
@@ -48,6 +49,19 @@ FEATHER_PX = 2           # unblend opaque pixels within this (Chebyshev) distanc
                          # interior pixel as the local foreground colour
 FG_SEARCH_PX = 4         # ring search radius for that foreground colour
 
+# Dark-equipment lift (see lift_dark_equipment): very dark, low-saturation
+# foreground (weight plates, bar ends, dark equipment) is tone-mapped up to
+# a mid charcoal so the same asset reads on light (#fff) and dark (#000 /
+# #1c1c1e) surfaces. The curve never exceeds its input above LIFT_MAX_Y,
+# so midtones and highlights are untouched.
+LIFT_MAX_Y = 135         # luma at/above this is left alone
+LIFT_CAND_MAX = 142      # prefilter: all channels below this are candidates
+CHROMA_FULL = 22         # chroma at/below this gets the full lift
+CHROMA_NONE = 48         # chroma at/above this gets no lift (muscle colour)
+LIFT_POINTS = (          # (input luma -> output luma), piecewise linear
+    (0, 104), (40, 114), (75, 122), (105, 128), (120, 132), (135, 135),
+)
+
 SAMPLE_IDS = [
     "leg-press",
     "barbell-back-squat",
@@ -86,6 +100,8 @@ def probe(path):
 
 
 _OPAQUE_TABLE = bytes(0 if i == 0 else 1 for i in range(256))
+_LOW_TABLE = bytes(1 if i < LIFT_CAND_MAX else 0 for i in range(256))
+_ZERO_TABLE = bytes(1 if i == 0 else 0 for i in range(256))
 _CAND_TABLE = bytes(1 if i >= WHITE_T else 0 for i in range(256))
 _ENCLOSED_TABLE = bytes(1 if i >= ENCLOSED_T else 0 for i in range(256))
 
@@ -400,6 +416,121 @@ def downscale_half(rgba):
 
 
 # --------------------------------------------------------------------------- #
+# dark-equipment lift
+# --------------------------------------------------------------------------- #
+def _build_lift_lut():
+    lut = list(range(256))
+    for (x0, y0), (x1, y1) in zip(LIFT_POINTS, LIFT_POINTS[1:]):
+        for y in range(x0, x1 + 1):
+            lut[y] = round(y0 + (y1 - y0) * (y - x0) / (x1 - x0))
+    return lut
+
+
+_LIFT_LUT = _build_lift_lut()
+# Rim target for the outer pixel of a lifted region: a mid-dark charcoal
+# (~100-115) that still reads on white. The lifted interior (104-132) reads
+# on both, the rim keeps the silhouette defined on white.
+def _rim_target(y):
+    return 100 + (15 * y) // 100
+
+
+def _not_edge_cols_int():
+    mask = bytearray(b"\x01") * (FRAME_W * FRAME_H)
+    for y in range(FRAME_H):
+        base = y * FRAME_W
+        mask[base] = 0
+        mask[base + FRAME_W - 1] = 0
+    return int.from_bytes(bytes(mask), "little")
+
+
+_NOT_EDGE_COLS = _not_edge_cols_int()
+
+
+def _dilate4(mask_int):
+    """4-neighbour dilation of a per-pixel 0/1 mask packed as a little-endian
+    big int (one byte per pixel). Horizontal shifts wrap at row ends; the
+    edge columns are masked out of the result."""
+    wbits = FRAME_W * 8
+    out = (
+        mask_int
+        | (mask_int << 8) | (mask_int >> 8)
+        | (mask_int << wbits) | (mask_int >> wbits)
+    )
+    return out & _NOT_EDGE_COLS
+
+
+def lift_dark_equipment(frame):
+    """Tone-map very dark, low-saturation opaque pixels (plates, dumbbell
+    heads, bar ends) up to a mid charcoal, preserving relative shading.
+
+    The lift is a pure luma shift: each channel moves by the same delta,
+    so hue/chroma differences are kept. The delta fades out as chroma
+    rises to CHROMA_NONE, leaving coloured muscle highlights, skin tones
+    and coloured kit intact; it also fades to zero at LIFT_MAX_Y. A pixel
+    on the outer edge of a thick lifted region (adjacent to transparency
+    with lifted interior behind it) is lifted only to the darker rim
+    target, so plates keep a defined edge on white backgrounds. Thin
+    features (cables, handles) have no lifted interior behind them and
+    keep the full lift. Alpha and geometry are unchanged, and this runs
+    after key_frame so the halo unblending is unaffected.
+    """
+    W, H = FRAME_W, FRAME_H
+    n = W * H
+    out = bytearray(frame)
+    lut = _LIFT_LUT
+
+    opaque = bytes(frame[3::4]).translate(_OPAQUE_TABLE)
+    cand = (
+        int.from_bytes(_candidate_mask(frame, _LOW_TABLE), "little")
+        & int.from_bytes(opaque, "little")
+    ).to_bytes(n, "little")
+
+    strong = bytearray(n)  # eligible pixels with weight >= ~0.5 (rim input)
+    for m in _RUN_RE.finditer(cand):
+        for idx in range(m.start(), m.end()):
+            p = idx * 4
+            r, g, b = frame[p], frame[p + 1], frame[p + 2]
+            chroma = max(r, g, b) - min(r, g, b)
+            if chroma >= CHROMA_NONE:
+                continue
+            y = (299 * r + 587 * g + 114 * b) // 1000
+            if y >= LIFT_MAX_Y:
+                continue
+            if chroma <= CHROMA_FULL:
+                w_num = 26  # full weight, in 26ths
+            else:
+                w_num = CHROMA_NONE - chroma
+            delta = (w_num * (lut[y] - y) + 13) // 26
+            if delta <= 0:
+                continue
+            out[p] = min(255, r + delta)
+            out[p + 1] = min(255, g + delta)
+            out[p + 2] = min(255, b + delta)
+            if w_num >= 13:
+                strong[idx] = 1
+
+    if not any(strong):
+        return out
+    trans = bytes(frame[3::4]).translate(_ZERO_TABLE)
+    strong_int = int.from_bytes(bytes(strong), "little")
+    adj_trans = _dilate4(int.from_bytes(trans, "little")) & int.from_bytes(opaque, "little")
+    interior = strong_int & ~adj_trans
+    rim = (strong_int & adj_trans & _dilate4(interior)).to_bytes(n, "little")
+    for m in _RUN_RE.finditer(rim):
+        for idx in range(m.start(), m.end()):
+            p = idx * 4
+            r, g, b = frame[p], frame[p + 1], frame[p + 2]
+            chroma = max(r, g, b) - min(r, g, b)
+            y = (299 * r + 587 * g + 114 * b) // 1000
+            w_num = 26 if chroma <= CHROMA_FULL else CHROMA_NONE - chroma
+            delta = (w_num * (_rim_target(y) - y) + 13) // 26
+            out[p] = max(0, min(255, r + delta))
+            out[p + 1] = max(0, min(255, g + delta))
+            out[p + 2] = max(0, min(255, b + delta))
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # decode / encode
 # --------------------------------------------------------------------------- #
 def decode_frames(gif_path):
@@ -604,7 +735,7 @@ def main(argv=None):
         if not frames:
             raise RuntimeError(f"no frames decoded for {ds}")
 
-        keyed = [key_frame(f) for f in frames]
+        keyed = [lift_dark_equipment(key_frame(f)) for f in frames]
         duration_ms = (
             round(info["duration_s"] * 1000) if info["duration_s"]
             else len(keyed) * (EXPECTED_DURATION_MS // EXPECTED_FRAMES)
@@ -667,7 +798,10 @@ def main(argv=None):
  * Changes made: resized and re-encoded to 320x240 sprite strips (all source
  * frames left to right; usually 16, i.e. 5120x240) plus 160x120 frame-1 thumbnails; white
  * background keyed to transparent so figures sit correctly on dark surfaces;
- * steps reformatted for display. See public/exercises/media/LICENSE-NOTICE.md.
+ * very dark, low-saturation equipment pixels (plates, bar ends) lightened
+ * to a mid charcoal so they read on both light and dark surfaces (dark
+ * equipment lightened for dark mode); steps reformatted for display.
+ * See public/exercises/media/LICENSE-NOTICE.md.
  */
 
 export interface ExerciseMediaEntry {{
@@ -694,7 +828,10 @@ strips (all source frames left to right - usually 16, i.e. 5120x240 WebP,
 lossy) plus 160x120
 frame-1 thumbnails; the near-white background was keyed to transparent
 (with a colour-to-alpha feathered edge) so the figures sit correctly on
-both light and dark surfaces; step text was reformatted for display
+both light and dark surfaces; very dark, low-saturation equipment pixels
+(plates, bar ends, dark equipment parts) were lightened to a mid charcoal
+so the same images read on both light and dark surfaces (dark equipment
+lightened for dark mode); step text was reformatted for display
 (trimmed, sentence case, single trailing period, numbering removed).
 
 No other third-party exercise media is bundled. This folder contains only
