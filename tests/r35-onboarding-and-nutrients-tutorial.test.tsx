@@ -184,7 +184,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     mounted = mount(createElement(PreferencesScreen));
     const text = mounted.host.textContent ?? "";
     // The Account row says how you signed in; the address itself is shown (masked) on Account.
-    expect(mounted.host.querySelector('[data-testid="open-account"]')?.textContent).toMatch(/Signed in (with email|on this device)/);
+    expect(mounted.host.querySelector('[data-testid="open-account"]')?.textContent).toMatch(/Signed in (with email|· Not backed up)/);
     const signInRow = Array.from(mounted.host.querySelectorAll("button.mo-row")).find((b) =>
       b.textContent?.startsWith("Sign in"),
     );

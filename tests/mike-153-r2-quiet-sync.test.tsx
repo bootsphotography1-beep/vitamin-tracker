@@ -137,7 +137,7 @@ describe("the phone's Account row", () => {
     // More's Account row (More/You pass): how you signed in, quiet about routine sync, a notice only on failure.
     expect(moreAccountDetail(true, true, view({ phase: "syncing" }))).toBe("Signed in with Apple");
     expect(moreAccountDetail(false, true, view({ phase: "idle", lastSyncedAt: NOW }))).toBe("Signed in with email");
-    expect(moreAccountDetail(false, false, view({ phase: "disabled" }))).toBe("Signed in on this device · Not backed up");
+    expect(moreAccountDetail(false, false, view({ phase: "disabled" }))).toBe("Signed in · Not backed up");
     const src = readFileSync(resolve(__dirname, "../src/components/PreferencesScreen.tsx"), "utf8");
     expect(src).toContain("notice={signedIn ? syncProblem(sync) : null}");
     const ui = readFileSync(resolve(__dirname, "../src/components/more/MoreUi.tsx"), "utf8");

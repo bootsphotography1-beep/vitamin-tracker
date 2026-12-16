@@ -331,11 +331,11 @@ export function appleHealthConnectErrorMessage(outcome: AppleHealthConnectOutcom
     case "connected":
       return null;
     case "unavailable":
-      return "Apple Health isn’t available on this device.";
+      return "Apple Health isn’t available on iPhone.";
     case "request_failed":
       return "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
     case "not_saved":
-      return "Mike couldn’t update the Apple Health connection on this device. Nothing was changed — try again.";
+      return "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.";
   }
 }
 

@@ -15,7 +15,7 @@ export function accountEmailLabel(email: string | null | undefined): string {
 }
 
 export function signInTitle(apple: boolean, hosted: boolean): string {
-  if (!hosted) return "Signed in on this device";
+  if (!hosted) return "Signed in";
   return apple ? "Signed in with Apple" : "Signed in with email";
 }
 

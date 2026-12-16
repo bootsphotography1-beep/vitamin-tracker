@@ -178,10 +178,10 @@ describe("Account copy", () => {
   it("how you signed in, and quiet about routine sync", () => {
     expect(signInTitle(true, true)).toBe("Signed in with Apple");
     expect(signInTitle(false, true)).toBe("Signed in with email");
-    expect(signInTitle(true, false)).toBe("Signed in on this device");
+    expect(signInTitle(true, false)).toBe("Signed in");
     expect(moreAccountDetail(true, true, view("idle"))).toBe("Signed in with Apple");
     expect(moreAccountDetail(true, true, view("syncing"))).toBe("Signed in with Apple");
-    expect(moreAccountDetail(false, false, view("disabled"))).toBe("Signed in on this device · Not backed up");
+    expect(moreAccountDetail(false, false, view("disabled"))).toBe("Signed in · Not backed up");
     expect(syncRowValue({ key: "synced" })).toBe("Up to date");
     expect(syncRowValue({ key: "error" })).toBe("");
   });

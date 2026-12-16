@@ -23,7 +23,7 @@ import { MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./MoreUi";
 import { clockLabel } from "./moreModel";
 
 const ACCESS_ERROR = "Mike couldn’t ask Apple Health for access. Try again, or check Health › Profile › Apps › Mike.";
-const SAVE_ERROR = "Mike couldn’t save that setting on this device. Nothing was changed.";
+const SAVE_ERROR = "Mike couldn’t save that setting. Nothing was changed.";
 
 /** Apple Health (Figma 303:6752 / 304:7041): connection status, what Mike reads, what Mike writes.
  *  Mike never prompts on its own: access is asked for only when the person connects or turns writing on. */
