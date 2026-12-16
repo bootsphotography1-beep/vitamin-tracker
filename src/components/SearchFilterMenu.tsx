@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { FoodSearchTab } from "../lib/search";
 import { Icon } from "./ui/Icon";
 import "../styles/motion-tokens.css";
+import { usePresence } from "./motion/usePresence";
 
 const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
   { value: "all", label: "All foods" },
@@ -21,12 +22,14 @@ export function SearchFilterMenu({ value, onChange, className = "" }: { value: F
   const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const current = OPTIONS.find((o) => o.value === value) ?? OPTIONS[0]!;
+  // Mounted through its exit; the popover grows from the trigger (top right) and shrinks back into it.
+  const presence = usePresence<HTMLDivElement>(open);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !presence.mounted) return;
     const idx = Math.max(0, OPTIONS.findIndex((o) => o.value === value));
-    itemRefs.current[idx]?.focus();
-  }, [open, value]);
+    itemRefs.current[idx]?.focus({ preventScroll: true });
+  }, [open, presence.mounted, value]);
 
   function close(returnFocus: boolean) {
     setOpen(false);
@@ -64,10 +67,19 @@ export function SearchFilterMenu({ value, onChange, className = "" }: { value: F
         <span>{current.label}</span>
         <Icon name="chevronDown" size={16} />
       </button>
-      {open ? (
+      {presence.mounted ? (
         <>
-          <div className="search-filter-scrim" data-testid="search-filter-scrim" aria-hidden="true" onClick={() => close(true)} />
-          <div id={menuId} className="search-filter-popover" role="menu" aria-label="Food catalogue" onKeyDown={onMenuKey}>
+          <div className="search-filter-scrim mike-pop-scrim" data-state={presence.phase} data-testid={open ? "search-filter-scrim" : undefined} aria-hidden="true" onClick={() => close(true)} />
+          <div
+            ref={presence.panelRef}
+            id={open ? menuId : undefined}
+            className="search-filter-popover mike-pop"
+            data-state={presence.phase}
+            role="menu"
+            aria-label="Food catalogue"
+            aria-hidden={open ? undefined : true}
+            onKeyDown={onMenuKey}
+          >
             {OPTIONS.map((o, i) => (
               <button
                 key={o.value}

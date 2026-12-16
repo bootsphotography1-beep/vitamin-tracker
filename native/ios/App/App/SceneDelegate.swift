@@ -166,13 +166,13 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        // "Mike in the ring": the veil shows the static first frame of the web
-        // cold-start splash (theme canvas, the unlit 28-segment track and the
-        // 104 pt mascot, one 176 x 176 image) and nothing else,
-        // so the system LaunchScreen.storyboard, this veil and the first
-        // WKWebView frame are the same picture. The ring's centre sits at
-        // centerY - 27: the ring + 20 pt + wordmark line group is centred, and
-        // the wordmark and the sweep head only appear once the veil lifts.
+        // Sprig at rest (Dec 15 2026, replacing "Mike in the ring"): the veil
+        // shows the static first frame of the web cold-start splash (theme
+        // canvas and Sprig's card art at 132 pt in one transparent 176 x 176
+        // image) and nothing else, so the system LaunchScreen.storyboard, this
+        // veil and the first WKWebView frame are the same picture. He sits at
+        // the centre of the screen; he starts to move once the veil lifts.
+        // Images: scripts/make-launch-sprig.mjs.
         //
         // Two images, one picture: "LaunchRingMarkVeil" holds the sRGB pixels
         // (tagged sRGB; UIKit and the web view colour-manage them identically).
@@ -197,7 +197,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             veil.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             markView.centerXAnchor.constraint(equalTo: veil.centerXAnchor),
-            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor, constant: -27),
+            markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor),
             markView.widthAnchor.constraint(equalToConstant: 176),
             markView.heightAnchor.constraint(equalToConstant: 176),
         ])

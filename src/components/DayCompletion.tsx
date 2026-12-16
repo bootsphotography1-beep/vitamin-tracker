@@ -10,6 +10,7 @@ import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useAppState, useDayCompletion } from "../state/AppStateContext";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { MikeStage } from "./motion/MikeStage";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; energy: NutrientTotal }) {
   const preview = useContext(RoutePreviewContext);
@@ -65,6 +66,11 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
 
 function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; meals: string[]; energy: NutrientTotal; streak: number; onDismiss: () => void; }) {
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("dialog");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -79,7 +85,7 @@ function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; m
 
   return createPortal(
     <dialog
-      ref={dialog}
+      ref={dialogNodeRef}
       className="day-reward"
       role="dialog"
       aria-modal="true"

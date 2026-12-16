@@ -17,6 +17,7 @@ import {
   type WeeklyPlanChatSelection,
 } from "../lib/weeklyMealPlan";
 import { Icon } from "./ui/Icon";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 interface Props {
   onAskMike(selection: WeeklyPlanChatSelection): void;
@@ -34,6 +35,11 @@ function shortDate(key: string) {
 
 function PlannerSheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const titleId = useId();
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -48,7 +54,7 @@ function PlannerSheet({ title, children, onClose }: { title: string; children: R
   }, []);
 
   return createPortal(
-    <dialog ref={dialog} className="mmp-sheet" aria-labelledby={titleId} aria-modal="true"
+    <dialog ref={dialogNodeRef} className="mmp-sheet" aria-labelledby={titleId} aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
     >
       <header>

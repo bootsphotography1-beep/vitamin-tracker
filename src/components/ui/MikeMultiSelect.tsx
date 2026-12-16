@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { usePresence } from "../motion/usePresence";
 
 export interface MikeMultiSelectOption {
   value: string;
@@ -36,6 +37,8 @@ interface MenuCoords {
   width: number;
   maxHeight: number;
   placement: "bottom" | "top";
+  /** Horizontal transform origin, in px from the menu's left edge: the trigger's centre, so the menu grows out of it. */
+  originX: number;
 }
 
 /**
@@ -64,7 +67,9 @@ export function MikeMultiSelect({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu stays mounted through its exit (usePresence); menuRef is the animated panel.
+  const presence = usePresence<HTMLDivElement>(open);
+  const menuRef = presence.panelRef;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const openedAtRef = useRef(0);
 
@@ -99,11 +104,12 @@ export function MikeMultiSelect({
 
     const clampedWidth = Math.min(rect.width, viewportW - 24);
     const left = Math.max(12, Math.min(rect.left, viewportW - clampedWidth - 12));
+    const originX = Math.max(16, Math.min(clampedWidth - 16, rect.left + rect.width / 2 - left));
 
     if (placement === "bottom") {
       const top = rect.bottom + gap;
       const maxHeight = Math.max(140, Math.min(340, spaceBelow));
-      return { top, left, width: clampedWidth, maxHeight, placement };
+      return { top, left, width: clampedWidth, maxHeight, placement, originX };
     }
 
     // Use layout-native `bottom` positioning instead of `transform: translateY(-100%)`
@@ -111,7 +117,7 @@ export function MikeMultiSelect({
     const bottom = Math.max(12, viewportH - rect.top + gap);
     const availableAbove = Math.max(140, viewportH - bottom - topReserve);
     const maxHeight = Math.min(340, availableAbove);
-    return { bottom, left, width: clampedWidth, maxHeight, placement };
+    return { bottom, left, width: clampedWidth, maxHeight, placement, originX };
   }, [options.length]);
 
   const closeMenu = useCallback((returnFocus = false) => {
@@ -291,9 +297,9 @@ export function MikeMultiSelect({
         </span>
       </button>
 
-      {open && portalHost
+      {presence.mounted && portalHost
         ? createPortal(
-            <div className="mike-dropdown-layer" data-placement={coords?.placement ?? "bottom"}>
+            <div className="mike-dropdown-layer" data-placement={coords?.placement ?? "bottom"} data-state={presence.phase}>
               <div
                 className="mike-dropdown-backdrop"
                 aria-hidden="true"
@@ -312,7 +318,9 @@ export function MikeMultiSelect({
                 aria-labelledby={ariaLabelledBy}
                 data-testid={testId ? `${testId}-listbox` : undefined}
                 data-placement={coords?.placement ?? "bottom"}
-                className="mike-dropdown-menu mike-dropdown-menu--multi"
+                className="mike-dropdown-menu mike-dropdown-menu--multi mike-pop"
+                data-state={presence.phase}
+                aria-hidden={presence.phase === "closing" ? true : undefined}
                 style={
                   coords
                     ? {
@@ -322,6 +330,8 @@ export function MikeMultiSelect({
                         left: `${coords.left}px`,
                         width: `${coords.width}px`,
                         maxHeight: `${coords.maxHeight}px`,
+                        ["--mike-pop-origin" as string]: `${coords.originX}px ${coords.placement === "bottom" ? "0px" : "100%"}`,
+                        ["--mike-pop-dy" as string]: coords.placement === "bottom" ? "-4px" : "4px",
                       }
                     : undefined
                 }

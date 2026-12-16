@@ -81,6 +81,7 @@ import { MikeMascot } from "./motion/MikeMascot";
 import { MikeBrainThinking, MikeBrainIcon } from "./motion/MikeBrainThinking";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { recordChatSent } from "../lib/gettingStartedModel";
+import { useExitGhost } from "./motion/exitGhost";
 
 interface PlanChatActions {
   day: NonNullable<MikeChatContext["weeklyPlanDay"]>;
@@ -731,10 +732,15 @@ interface HistoryDrawerProps {
 
 function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClose }: HistoryDrawerProps) {
   const visible = sessions.filter((session) => session.messages.length > 0);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const scrimExitRef = useExitGhost<HTMLDivElement>("fade");
+  const drawerExitRef = useExitGhost<HTMLElement>("drawer");
   return (
     <>
-      <div className="mike-chat-drawer-scrim" onClick={onClose} aria-hidden="true" />
+      <div ref={scrimExitRef} className="mike-chat-drawer-scrim" onClick={onClose} aria-hidden="true" />
       <aside
+        ref={drawerExitRef}
         id={id}
         className="mike-chat-history-drawer"
         data-testid="mike-chat-history-drawer"

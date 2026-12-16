@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../ui/Icon";
 import { MoCard, MoRow } from "./MoreUi";
 import "../../styles/more-you.css";
+import { useExitGhost } from "../motion/exitGhost";
 
 /** Bottom sheet from the Edit weight frame (300:6270): grabber, title on the left, Cancel on the right.
  *  X/Cancel only closes: nothing typed is ever confirmed or discarded with a prompt. */
@@ -13,6 +14,8 @@ export function MoSheet({ title, onClose, children, testId }: {
   testId?: string;
 }) {
   const titleId = useId();
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mo-sheet" });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -23,6 +26,7 @@ export function MoSheet({ title, onClose, children, testId }: {
 
   const sheet = (
     <div
+      ref={exitRef}
       className="mo-sheet-scrim"
       data-testid="mo-sheet-scrim"
       onClick={(event) => {

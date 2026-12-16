@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { usePresence } from "../motion/usePresence";
 
 export interface MikeSelectOption {
   value: string;
@@ -44,6 +45,8 @@ interface MenuCoords {
   width: number;
   maxHeight: number;
   placement: "bottom" | "top";
+  /** Horizontal transform origin, in px from the menu's left edge: the trigger's centre, so the menu grows out of it. */
+  originX: number;
 }
 
 /**
@@ -80,7 +83,9 @@ export function MikeSelect({
   });
 
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu stays mounted through its exit (usePresence); menuRef is the animated panel.
+  const presence = usePresence<HTMLDivElement>(open);
+  const menuRef = presence.panelRef;
   const quickHeaderRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const openedAtRef = useRef(0);
@@ -107,11 +112,12 @@ export function MikeSelect({
     const width = Math.max(rect.width, compact ? 156 : rect.width);
     const clampedWidth = Math.min(width, viewportW - 24);
     const left = Math.max(12, Math.min(rect.left, viewportW - clampedWidth - 12));
+    const originX = Math.max(16, Math.min(clampedWidth - 16, rect.left + rect.width / 2 - left));
 
     if (placement === "bottom") {
       const top = rect.bottom + gap;
       const maxHeight = Math.max(120, Math.min(300, spaceBelow));
-      return { top, left, width: clampedWidth, maxHeight, placement };
+      return { top, left, width: clampedWidth, maxHeight, placement, originX };
     }
 
     // Use layout-native `bottom` positioning instead of `transform: translateY(-100%)`
@@ -119,7 +125,7 @@ export function MikeSelect({
     const bottom = Math.max(12, viewportH - rect.top + gap);
     const availableAbove = Math.max(120, viewportH - bottom - topReserve);
     const maxHeight = Math.min(300, availableAbove);
-    return { bottom, left, width: clampedWidth, maxHeight, placement };
+    return { bottom, left, width: clampedWidth, maxHeight, placement, originX };
   }, [options.length, compact]);
 
   const closeMenu = useCallback((returnFocus = false) => {
@@ -171,13 +177,14 @@ export function MikeSelect({
     [options],
   );
 
+  // Runs again once the menu is in the DOM (it mounts a commit after `open`, in its starting pose).
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || !presence.mounted) return;
     setCoords(computeCoords());
     const idx = options.findIndex((o) => o.value === value);
     const target = optionRefs.current[idx >= 0 ? idx : 0];
     target?.scrollIntoView?.({ block: "nearest" });
-  }, [open, computeCoords, options, value]);
+  }, [open, presence.mounted, computeCoords, options, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -306,9 +313,9 @@ export function MikeSelect({
         </span>
       </button>
 
-      {open && portalHost
+      {presence.mounted && portalHost
         ? createPortal(
-            <div className="mike-dropdown-layer" data-placement={coords?.placement ?? "bottom"}>
+            <div className="mike-dropdown-layer" data-placement={coords?.placement ?? "bottom"} data-state={presence.phase}>
               <div
                 className="mike-dropdown-backdrop"
                 aria-hidden="true"
@@ -326,7 +333,9 @@ export function MikeSelect({
                 aria-labelledby={ariaLabelledBy}
                 data-testid={testId ? `${testId}-listbox` : undefined}
                 data-placement={coords?.placement ?? "bottom"}
-                className="mike-dropdown-menu"
+                className="mike-dropdown-menu mike-pop"
+                data-state={presence.phase}
+                aria-hidden={presence.phase === "closing" ? true : undefined}
                 style={
                   coords
                     ? {
@@ -336,6 +345,8 @@ export function MikeSelect({
                         left: `${coords.left}px`,
                         width: `${coords.width}px`,
                         maxHeight: `${coords.maxHeight}px`,
+                        ["--mike-pop-origin" as string]: `${coords.originX}px ${coords.placement === "bottom" ? "0px" : "100%"}`,
+                        ["--mike-pop-dy" as string]: coords.placement === "bottom" ? "-4px" : "4px",
                       }
                     : undefined
                 }

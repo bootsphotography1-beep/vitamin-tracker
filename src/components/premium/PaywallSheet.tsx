@@ -14,6 +14,7 @@ import {
   type PremiumBenefit,
 } from "../../lib/premiumOffer";
 import "../../styles/premium-paywall.css";
+import { useExitGhost, useMergedRefs } from "../motion/exitGhost";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -135,6 +136,10 @@ export function PaywallSheet({
   children,
 }: PaywallSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet");
+  const sheetNodeRef = useMergedRefs<HTMLDivElement>(sheetRef, exitRef);
   const scrollRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
@@ -259,7 +264,7 @@ export function PaywallSheet({
 
   return (
     <div
-      ref={sheetRef}
+      ref={sheetNodeRef}
       className={`pw-sheet${showCloseButton ? "" : " pw-sheet-bare"}${className ? ` ${className}` : ""}`}
       data-variant={variant}
       role="dialog"

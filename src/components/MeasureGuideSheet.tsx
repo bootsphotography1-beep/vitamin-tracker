@@ -10,6 +10,7 @@ import { useAppState } from "../state/AppStateContext";
 import { recordMeasuringGuideOpened } from "../lib/gettingStartedModel";
 import { Icon } from "./ui/Icon";
 import "../styles/guidance.css";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface MeasureGuideSheetProps {
   /** Kept for callers; the sheet now always shows cups and spoons. */
@@ -30,6 +31,9 @@ export function MeasureGuideSheet({
 }: MeasureGuideSheetProps) {
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-guide-sheet" });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -76,6 +80,7 @@ export function MeasureGuideSheet({
 
   const content = (
     <div
+      ref={exitRef}
       className="mike-guide-sheet-backdrop"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

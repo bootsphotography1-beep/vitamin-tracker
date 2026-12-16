@@ -157,8 +157,6 @@
   border-radius: 24%;
 }
 .v7-art img { position: absolute; width: 105%; height: 105%; left: -2.5%; top: 0; max-width: none; }
-/* Sprig's art without limbs (BuddyArt `coreLayer`): only shown while the first-run splash hands him over (intro.css). */
-.v7-art .v7-art-core { visibility: hidden; }
 
 /* top-left chosen-buddy pill (onboarding) */
 .v7-buddy-chip {

@@ -1,6 +1,7 @@
 import { Icon } from "./ui/Icon";
 import { useEffect, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
+import { useExitGhost } from "./motion/exitGhost";
 
 /** Feedback toast (design: feedback states). Success/info auto-dismiss;
  *  storage-failure toasts stay sticky with a Try again action. */
@@ -18,6 +19,9 @@ export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean
     return () => window.clearTimeout(timer);
   }, [toast, dispatch]);
 
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("fade");
+
   if (!toast) return null;
 
   // The dominant action stack lives in the same corner as the toast, so the
@@ -31,6 +35,7 @@ export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean
 
   return (
     <div
+      ref={exitRef}
       className={`toast toast-${toast.kind}${inline ? " toast-inline" : hasActions ? " toast-above-actions" : ""}`}
       role="status"
       aria-live="polite"

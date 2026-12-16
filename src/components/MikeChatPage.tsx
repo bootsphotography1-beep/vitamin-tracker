@@ -71,6 +71,7 @@ import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import "../styles/mike-chat.css";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** The composer prompt: while Mike only logs food it asks for food. */
 const placeholder = () => (mikeAnswersEnabled() ? "Message Mike" : "What did you eat?");
@@ -348,6 +349,11 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
 }) {
   const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("recipe-detail-steps", false);
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -382,7 +388,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   ] as const;
   const meal = recipe.meal === "snacks" ? "snack" : recipe.meal;
   return (
-    <dialog ref={dialog} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
+    <dialog ref={dialogNodeRef} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="mc-detail-scroll">
         <header className="mc-detail-hero" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}>

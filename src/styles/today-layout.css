@@ -75,21 +75,13 @@
   gap: 2px;
   width: min(320px, calc(100vw - 36px));
   padding: 8px;
-  border: 1px solid color-mix(in srgb, var(--mike-ink) 8%, transparent);
+  border: 0;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--mike-surface) 92%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  backdrop-filter: blur(20px) saturate(140%);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.18);
-  transform-origin: 34px -8px;
-  animation: tle-pop-in 180ms var(--mike-ease-pop, cubic-bezier(0.2, 0.9, 0.3, 1.2)) both;
-}
-
-@keyframes tle-pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
+  /* Solid raised surface (popover.css). The translucent blurred fill took on the colour of whatever was behind it,
+   * and its --mike-ink border turned into a light rim in dark. Motion: .mike-pop, out of the + pill. */
+  background: var(--mike-popover-bg);
+  box-shadow: var(--mike-popover-shadow);
+  --mike-pop-origin: 22px -6px;
 }
 
 .tle-pop-item {

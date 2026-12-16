@@ -12,6 +12,7 @@ import { labelMeal, useAppState } from "../state/AppStateContext";
 import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface CopyMealSheetProps {
   open: boolean;
@@ -41,6 +42,9 @@ const RECENT_DAY_LIMIT = 14;
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
 export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose }: CopyMealSheetProps) {
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
   const { state, dispatch } = useAppState();
   // Where and when the copies are logged: the meal and day the sheet opened for, "now" for the time.
   const [when, setWhen] = useState<LogWhen>({ meal: openedMeal, date: openedDate, time: "" });
@@ -174,6 +178,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
 
   return (
     <div
+      ref={exitRef}
       className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="copy-meal-backdrop"

@@ -136,7 +136,6 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
                 <BuddyCard
                   key={b.id}
                   buddy={b}
-                  coreLayer={b.id === "sprig"}
                   selected={pick === b.id}
                   onSelect={() => {
                     setPick(b.id);

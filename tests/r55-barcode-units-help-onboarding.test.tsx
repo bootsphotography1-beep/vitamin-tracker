@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { finishExits } from "./helpers/finishExits";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AuthProvider } from "../src/state/AuthContext";
@@ -479,6 +480,7 @@ describe("R55 · GPT-6.2 Sol review fixes & intent-first search optimization", (
       act(() => {
         outside.focus();
       });
+      finishExits();
       expect(document.querySelector('[data-testid="test-multi-listbox"]')).toBeNull();
     } finally {
       mounted.unmount();

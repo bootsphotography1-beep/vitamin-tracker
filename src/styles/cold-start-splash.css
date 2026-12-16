@@ -1,15 +1,14 @@
-/* Cold-start splash: "Mike in the ring" -> buddy opening into Today.
+/* Cold-start splash: Sprig while Mike loads, then an opening into Today (Sprig himself: splash-sprig.css).
  *
- * Source spec: qa/splash-v1/motion-handoff.md and
- * /Users/fin/Desktop/mike-designs/splash/spec.md (sections 3, 5, 6, 7, 12, 13).
+ * Dec 15 2026 (Fin): Sprig alone replaced "Mike in the ring" (the M, the visible ring, the "Mike" wordmark and the buddy
+ * overlay). Earlier spec: qa/splash-v1/motion-handoff.md, /Users/fin/Desktop/mike-designs/splash/spec.md.
  *
  * Layer order (top to bottom):
  *   1. Native UIKit launch veil (until it dissolves over 240 ms)
- *   2. .cold-start-splash__buddy-overlay (z-index: 3, pointer-events: none)
- *   3. .cold-start-splash__stack (z-index: 2, ring + M + wordmark, pointer-events: none)
- *   4. .cold-start-splash__backdrop (z-index: 1, v7 ground #FFFFFF/#000000: four solid veil panels and a circular
+ *   2. .cold-start-splash__stack (z-index: 2, Sprig over the hidden ring, pointer-events: none)
+ *   3. .cold-start-splash__backdrop (z-index: 1, v7 ground #FFFFFF/#000000: four solid veil panels and a circular
  *      hole, all moved by transform animations on the compositor)
- *   5. Today underneath (MascotLayer hidden via html[data-splash-owns-buddy="true"] until hand-off)
+ *   4. Today underneath (MascotLayer hidden via html[data-splash-owns-buddy="true"] until hand-off)
  *
  * Rules: only transform and opacity animate. No filter: blur on
  * exit, no glow, no rules or borders, no all caps. */
@@ -25,7 +24,6 @@
 }
 
 .cold-start-splash {
-  --cold-start-limb: #102B3F;
   /* The Welcome ring's covered tone (welcome-nutrient-ring.css): the track is it at 12%. */
   --cold-start-lit: #1F9254;
   /* Light: the track is the tone at 12% and the head is white. Dark (below):
@@ -36,10 +34,8 @@
   --cold-start-glow-display: none;
   --cold-start-ring: 176px;
   --cold-start-mark: 104px;
-  --cold-start-wordmark-gap: 20px;
-  --cold-start-wordmark-line: 34px;
-  /* ring + gap + wordmark line, centred: 230 pt */
-  --cold-start-group: calc(var(--cold-start-ring) + var(--cold-start-wordmark-gap) + var(--cold-start-wordmark-line));
+  /* Sprig alone, centred on the screen (the wordmark that sat under him is gone). */
+  --cold-start-group: var(--cold-start-ring);
   --cold-start-ease: var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
   --cold-start-fade-ms: 200ms;
   position: fixed;
@@ -58,7 +54,6 @@
 
 @media (prefers-color-scheme: dark) {
   .cold-start-splash {
-    --cold-start-limb: #D8FCE4;
     --cold-start-lit: #3DD68C;
     --cold-start-track: #FFFFFF;
     --cold-start-track-opacity: 1;
@@ -68,7 +63,6 @@
 }
 
 :root[data-theme="dark"] .cold-start-splash {
-  --cold-start-limb: #D8FCE4;
   --cold-start-lit: #3DD68C;
   --cold-start-track: #FFFFFF;
   --cold-start-track-opacity: 1;
@@ -77,7 +71,6 @@
 }
 
 :root[data-theme="light"] .cold-start-splash {
-  --cold-start-limb: #102B3F;
   --cold-start-lit: #1F9254;
   --cold-start-track: #1F9254;
   --cold-start-track-opacity: 0.12;
@@ -296,7 +289,7 @@
   opacity: 0;
 }
 
-/* ---- Ring, original M, and Satoshi 700 wordmark ---- */
+/* ---- Sprig over the ring (the ring stays mounted but hidden: the first-launch hand-off still times against it) ---- */
 
 .cold-start-splash__stack {
   position: absolute;
@@ -327,6 +320,7 @@
   transform-origin: 50% 50%;
   /* Promote layers before beat 2 to avoid the 60-70 ms layer-creation stall. */
   will-change: transform, opacity;
+  visibility: hidden;
 }
 
 .cold-start-splash__seg {
@@ -371,14 +365,13 @@
   opacity: 0;
 }
 
-/* The original M sits centred in the ring. */
+/* Sprig sits centred in the (hidden) ring box. */
 .cold-start-splash__mascot {
   position: absolute;
   left: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
   top: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
   width: var(--cold-start-mark);
   height: var(--cold-start-mark);
-  --mike-mascot-limb: var(--cold-start-limb);
   transform-origin: 50% 50%;
   will-change: opacity, transform;
 }
@@ -390,213 +383,15 @@
   will-change: opacity;
 }
 
-.cold-start-splash__m > * {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Beat 0 (240 ms ease-out at t = 0): when a buddy is picked, the web M fades out
- * while the native veil dissolves so one dissolve reads as M turning into buddy. */
-.cold-start-splash.has-buddy:not(.is-awaiting-reveal) .cold-start-splash__m {
-  animation: cold-start-swap-out 240ms ease-out both;
-}
-
-/* Buddy turned off in Settings (`figure === "mark"`, returning launch): M fades
- * cleanly as the iris opens (no perch flight). */
-.cold-start-splash.is-mark-exit .cold-start-splash__m {
-  animation: cold-start-swap-out 200ms ease-out forwards;
-}
-
-/* Wordmark: Satoshi 700, sentence case "Mike". */
-.cold-start-splash__wordmark {
-  margin: var(--cold-start-wordmark-gap) 0 0;
-  font-family: var(--font-display, "Mike Display", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif);
-  font-size: 28px;
-  line-height: var(--cold-start-wordmark-line);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--mike-ink, #000000);
-  opacity: 1;
-  transition: opacity var(--splash-wordmark-exit-ms, 160ms) ease-out;
-  will-change: opacity;
-}
-
-.cold-start-splash.is-iris-started .cold-start-splash__wordmark {
-  opacity: 0;
-}
-
-/* Letter-by-letter reveal starting at t = 0 (~400 ms total), transform + opacity only. */
-.cold-start-splash__letter {
-  display: inline-block;
-  animation: cold-start-letter 250ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(30ms + var(--cold-start-letter, 0) * 40ms);
-}
-
-/* Under the native launch veil nothing moves and only the native frame (canvas,
- * track, original M) is visible: sweep, wordmark and M-to-buddy swap all pause
- * at their 0% keyframe until `mike:launch-reveal` (t = 0). */
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__head-turn,
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__letter,
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__m,
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__buddy,
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__buddy-body {
+/* Under the native launch veil nothing moves: the sweep and Sprig (splash-sprig.css) wait at their first frame until
+ * `mike:launch-reveal` (t = 0). */
+.cold-start-splash.is-awaiting-reveal .cold-start-splash__head-turn {
   animation-play-state: paused;
-}
-
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__m {
-  opacity: 1;
-}
-
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__buddy {
-  opacity: 0;
 }
 
 .cold-start-splash.is-awaiting-reveal .cold-start-splash__head {
   opacity: 0;
   transition: none;
-}
-
-/* ---- Fixed buddy overlay (z-index 3, above the iris mask, pointer-events: none) ---- */
-
-.cold-start-splash__buddy-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.cold-start-splash__buddy-anchor {
-  position: absolute;
-  left: calc(50% - var(--cold-start-mark) / 2);
-  top: calc(50% - 27px - var(--cold-start-mark) / 2);
-  width: var(--cold-start-mark);
-  height: var(--cold-start-mark);
-  pointer-events: none;
-}
-
-.cold-start-splash__flight-move,
-.cold-start-splash__flight-arc,
-.cold-start-splash__flight-scale,
-.cold-start-splash__flight-rot {
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 50%;
-  will-change: transform;
-}
-
-/* The buddy sits in the exact 104 pt box of the original M, invisible until the
- * 240 ms swap at t = 0. First web frame is the original M, matching the native frame. */
-.cold-start-splash__buddy {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-  transform-origin: 50% 100%;
-  will-change: opacity, transform;
-}
-
-.cold-start-splash.has-buddy .cold-start-splash__buddy {
-  animation: cold-start-swap-in 240ms ease-out both;
-}
-
-.cold-start-splash.is-awaiting-reveal .cold-start-splash__buddy {
-  animation-play-state: paused;
-}
-
-.cold-start-splash__buddy.is-flight-fadeout {
-  opacity: 0;
-  animation: none;
-  transition: opacity 200ms ease-out;
-}
-
-.cold-start-splash__buddy-body {
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 100%;
-  will-change: transform;
-}
-
-.cold-start-splash__buddy img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.cold-start-splash__buddy .v7-art-dark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  .cold-start-splash__buddy .v7-art-light {
-    display: none;
-  }
-  .cold-start-splash__buddy .v7-art-dark {
-    display: block;
-  }
-}
-
-:root[data-theme="dark"] .cold-start-splash__buddy .v7-art-light {
-  display: none;
-}
-
-:root[data-theme="dark"] .cold-start-splash__buddy .v7-art-dark {
-  display: block;
-}
-
-:root[data-theme="light"] .cold-start-splash__buddy .v7-art-light {
-  display: block;
-}
-
-:root[data-theme="light"] .cold-start-splash__buddy .v7-art-dark {
-  display: none;
-}
-
-/* ---- Per-buddy beats (hold, squash, stretch/release, flight, land) ---- */
-
-/* Sprig hold breathe: scale 1 -> 1.015 -> 1, ease-in-out */
-.cold-start-splash[data-figure="sprig"][data-phase="hold"]:not(.is-still):not(.is-awaiting-reveal) .cold-start-splash__buddy-body {
-  animation: cold-start-sprig-breathe 360ms ease-in-out infinite;
-}
-
-/* Beat 2: anticipation squash (feet origin 50% 100%, rotate origin 50% 50%) */
-.cold-start-splash[data-figure="cap"][data-phase="squash"] .cold-start-splash__buddy-body {
-  animation: cold-start-cap-squash var(--splash-squash-ms, 120ms) cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-.cold-start-splash[data-figure="sprig"][data-phase="squash"] .cold-start-splash__buddy-body {
-  animation: cold-start-sprig-squash var(--splash-squash-ms, 140ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="sprig"][data-phase="squash"] .cold-start-splash__flight-rot {
-  animation: cold-start-sprig-squash-rot var(--splash-squash-ms, 140ms) ease-in-out forwards;
-}
-
-.cold-start-splash[data-figure="ringo"][data-phase="squash"] .cold-start-splash__buddy-body {
-  animation: cold-start-ringo-squash var(--splash-squash-ms, 90ms) cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-/* Beat 3 release stretch (Cap) / squash recovery (Sprig, Ringo) once iris starts */
-.cold-start-splash[data-figure="cap"].is-iris-started:not(.is-deep-link):not(.is-land-started) .cold-start-splash__buddy-body {
-  animation: cold-start-cap-release 260ms forwards;
-}
-
-.cold-start-splash[data-figure="sprig"].is-iris-started:not(.is-deep-link):not(.is-land-started) .cold-start-splash__buddy-body {
-  animation: cold-start-sprig-release 140ms ease-out forwards;
-}
-
-.cold-start-splash[data-figure="sprig"].is-iris-started:not(.is-deep-link):not(.is-flight-started) .cold-start-splash__flight-rot {
-  transform: rotate(-2deg);
-}
-
-.cold-start-splash[data-figure="ringo"].is-iris-started:not(.is-deep-link):not(.is-land-started) .cold-start-splash__buddy-body {
-  animation: cold-start-ringo-release 120ms ease-out forwards;
-}
-
-/* Beats 4 and 5: nothing flies. The buddy leaves in place with the ring as the iris opens (opacity only), and at the
- * landing beat the mascot takes over in the header and fades in (`data-splash-fade`, above). */
-.cold-start-splash.is-iris-started .cold-start-splash__buddy {
-  animation: cold-start-buddy-exit var(--splash-ring-exit-ms, 240ms) ease-out forwards;
 }
 
 /* ---- First native launch: hand the ring to the Welcome ---- */
@@ -613,31 +408,12 @@
   transition: opacity 200ms var(--cold-start-ease), transform 200ms var(--cold-start-ease);
 }
 
-.cold-start-splash.is-handoff .cold-start-splash__wordmark {
-  opacity: 0;
-  transition: opacity 200ms var(--cold-start-ease);
-}
-
 .cold-start-splash.is-handoff .cold-start-splash__head {
   opacity: 0;
 }
 
-/* ---- First run with the buddy intro showing: the ring becomes Sprig (docs/motion/splash-sprig-morph.md) ----
- * From the end of the hold (240 ms): the M fades and shrinks to 0.9 and the wordmark fades (200 ms), the sweep head goes at
- * once, and the ground fades with the ring's 350 ms glide. The ring itself, its light track going solid, and Sprig's body,
- * face and leaf are Web Animations sampled from one timeline (src/lib/splashSprigMorph.ts). Taps are swallowed until the
- * card art takes over (1080 ms), so nothing on the intro is picked under a moving ring. */
-.cold-start-splash.is-morph .cold-start-splash__mascot {
-  opacity: 0;
-  transform: scale(0.9);
-  transition: opacity 200ms var(--cold-start-ease), transform 200ms var(--cold-start-ease);
-}
-
-.cold-start-splash.is-morph .cold-start-splash__wordmark {
-  opacity: 0;
-  transition: opacity 200ms var(--cold-start-ease);
-}
-
+/* ---- First run with the buddy intro showing: Sprig flies onto his own card (ColdStartSplash, phase `morph`) ----
+ * He stays whole and visible; the flight is one Web Animation on .cold-start-splash__mascot while the ground fades. */
 .cold-start-splash.is-morph .cold-start-splash__head {
   opacity: 0;
   transition: none;
@@ -654,74 +430,6 @@
   visibility: hidden;
 }
 
-/* The light track's 12% moves from each segment to the track group, which goes solid #1F9254 on the glide's progress
- * (dark: already solid white, nothing changes). */
-.cold-start-splash.is-morph .cold-start-splash__seg {
-  opacity: 1;
-}
-
-.cold-start-splash.is-morph .cold-start-splash__track {
-  opacity: var(--cold-start-track-opacity);
-}
-
-.cold-start-splash__sprig {
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.cold-start-splash__sprig-pop,
-.cold-start-splash__sprig-layer {
-  position: absolute;
-  inset: 0;
-}
-
-.cold-start-splash__sprig-pop,
-.cold-start-splash__sprig-leaf {
-  will-change: transform;
-}
-
-.cold-start-splash__sprig-body,
-.cold-start-splash__sprig-face {
-  will-change: opacity;
-}
-
-.cold-start-splash__sprig svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-/* Before the first sampled frame applies: nothing of Sprig shows until the tighten. */
-.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-body,
-.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-face {
-  opacity: 0;
-}
-
-.cold-start-splash.is-morph-waapi .cold-start-splash__sprig-leaf {
-  transform: scale(0);
-}
-
-/* Without Web Animations: a straight glide, then Sprig fades in whole over the ring as it fades out. */
-.cold-start-splash.is-morph:not(.is-morph-waapi) .cold-start-splash__ring {
-  transform: translate3d(var(--cold-start-dx, 0px), var(--cold-start-dy, 0px), 0) scale(var(--cold-start-scale, 1));
-  transition: transform 350ms var(--cold-start-ease), opacity 120ms cubic-bezier(0.4, 0, 1, 1);
-}
-
-.cold-start-splash.is-morph:not(.is-morph-waapi) .cold-start-splash__sprig {
-  opacity: 0;
-  transition: opacity 120ms cubic-bezier(0.4, 0, 1, 1);
-}
-
-.cold-start-splash.is-morph-landed:not(.is-morph-waapi) .cold-start-splash__ring {
-  opacity: 0;
-}
-
-.cold-start-splash.is-morph-landed:not(.is-morph-waapi) .cold-start-splash__sprig {
-  opacity: 1;
-}
-
 /* ---- Reduce Motion: static hold, then one 200 ms opacity crossfade ---- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -731,15 +439,8 @@
   }
 
   .cold-start-splash__head-turn,
-  .cold-start-splash__letter,
   .cold-start-splash__m,
-  .cold-start-splash__buddy,
-  .cold-start-splash__buddy-body,
-  .cold-start-splash__ring,
-  .cold-start-splash__flight-move,
-  .cold-start-splash__flight-arc,
-  .cold-start-splash__flight-scale,
-  .cold-start-splash__flight-rot {
+  .cold-start-splash__ring {
     animation: none !important;
     transform: none !important;
     filter: none !important;
@@ -755,18 +456,6 @@
   .cold-start-splash {
     transition: opacity var(--cold-start-fade-ms, 200ms) ease-out !important;
   }
-
-  .cold-start-splash__wordmark {
-    transition: opacity 200ms ease-out !important;
-  }
-
-  .cold-start-splash.has-buddy:not(.is-awaiting-reveal) .cold-start-splash__m {
-    opacity: 0;
-  }
-
-  .cold-start-splash.has-buddy:not(.is-awaiting-reveal) .cold-start-splash__buddy {
-    opacity: 1;
-  }
 }
 
 .cold-start-splash.is-still .cold-start-splash__veil,
@@ -775,15 +464,8 @@
 }
 
 .cold-start-splash.is-still .cold-start-splash__head-turn,
-.cold-start-splash.is-still .cold-start-splash__letter,
 .cold-start-splash.is-still .cold-start-splash__m,
-.cold-start-splash.is-still .cold-start-splash__buddy,
-.cold-start-splash.is-still .cold-start-splash__buddy-body,
-.cold-start-splash.is-still .cold-start-splash__ring,
-.cold-start-splash.is-still .cold-start-splash__flight-move,
-.cold-start-splash.is-still .cold-start-splash__flight-arc,
-.cold-start-splash.is-still .cold-start-splash__flight-scale,
-.cold-start-splash.is-still .cold-start-splash__flight-rot {
+.cold-start-splash.is-still .cold-start-splash__ring {
   animation: none !important;
   transform: none !important;
   filter: none !important;
@@ -800,56 +482,11 @@
   transition: opacity var(--cold-start-fade-ms, 200ms) ease-out !important;
 }
 
-.cold-start-splash.is-still .cold-start-splash__wordmark {
-  transition: opacity 200ms ease-out !important;
-}
-
-.cold-start-splash.is-still.is-awaiting-reveal .cold-start-splash__wordmark {
-  opacity: 0;
-}
-
-.cold-start-splash.is-still.has-buddy:not(.is-awaiting-reveal) .cold-start-splash__m {
-  opacity: 0;
-}
-
-.cold-start-splash.is-still.has-buddy:not(.is-awaiting-reveal) .cold-start-splash__buddy {
-  opacity: 1;
-}
-
 /* ---- Keyframes (transform and opacity only) ---- */
 
 @keyframes cold-start-turn {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes cold-start-letter {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes cold-start-swap-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes cold-start-swap-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
@@ -878,15 +515,6 @@
   to { transform: scale(1) translateZ(0); }
 }
 
-@keyframes cold-start-buddy-exit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 @keyframes cold-start-ring-open {
   from {
     transform: scale(1);
@@ -897,98 +525,4 @@
     opacity: 0;
   }
 }
-
-
-
-/* Cap: upbeat bounce */
-@keyframes cold-start-cap-squash {
-  from {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-  to {
-    transform: translate3d(0, 5px, 0) scale(1.1, 0.86);
-  }
-}
-
-@keyframes cold-start-cap-release {
-  0% {
-    transform: translate3d(0, 5px, 0) scale(1.1, 0.86);
-    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  38.5% {
-    transform: translate3d(0, -6px, 0) scale(0.96, 1.06);
-    animation-timing-function: ease-out;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-}
-
-
-
-
-
-
-/* Sprig: gentle float */
-@keyframes cold-start-sprig-breathe {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.015);
-  }
-}
-
-@keyframes cold-start-sprig-squash {
-  from {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-  to {
-    transform: translate3d(0, 2px, 0) scale(1.03, 0.94);
-  }
-}
-
-@keyframes cold-start-sprig-squash-rot {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(-2deg);
-  }
-}
-
-@keyframes cold-start-sprig-release {
-  from {
-    transform: translate3d(0, 2px, 0) scale(1.03, 0.94);
-  }
-  to {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-}
-
-
-
-
-
-
-/* Ringo: focused snap */
-@keyframes cold-start-ringo-squash {
-  from {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-  to {
-    transform: translate3d(0, 3px, 0) scale(1.04, 0.93);
-  }
-}
-
-@keyframes cold-start-ringo-release {
-  from {
-    transform: translate3d(0, 3px, 0) scale(1.04, 0.93);
-  }
-  to {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-  }
-}
-
-
 
