@@ -16,6 +16,7 @@ import type { CustomFood } from "../src/lib/storage";
 // stalled request cannot hang the screen. No live provider calls anywhere.
 
 const CODE = "077034085228";
+const OTHER_CODE = "036000291452";
 const VERIFIED_URL = "https://verified.test/rest/v1/verified_barcode_foods";
 
 const json = (body: unknown, status = 200) => ({
@@ -333,17 +334,48 @@ describe("repeat codes need no request", () => {
     expect(padded.status).toBe("match");
   });
 
-  it("never caches not-found or unavailable, so a retry asks again", async () => {
+  it("answers a repeat miss from the session without a request, and Retry (fresh) asks again", async () => {
     const miss = stubFetch((call) => (isUsda(call) ? usdaEmpty() : offMissing()));
     expect((await lookupBarcode(CODE)).status).toBe("not-found");
     const callsAfterMiss = miss.fetcher.mock.calls.length;
+    expect(callsAfterMiss).toBeGreaterThan(0);
+    // The same unknown product scanned again: "Barcode not found" at once, zero requests.
     expect((await lookupBarcode(CODE)).status).toBe("not-found");
+    expect(miss.fetcher.mock.calls.length).toBe(callsAfterMiss);
+    // "Retry lookup" always asks the databases again.
+    expect((await lookupBarcode(CODE, undefined, undefined, { fresh: true })).status).toBe("not-found");
     expect(miss.fetcher.mock.calls.length).toBeGreaterThan(callsAfterMiss);
+  });
 
-    stubFetch(() => { throw new Error("offline"); });
-    expect((await lookupBarcode(CODE)).status).toBe("unavailable");
+  it("forgets a miss after two minutes, and never caches unavailable", async () => {
+    vi.useFakeTimers();
+    const miss = stubFetch((call) => (isUsda(call) ? usdaEmpty() : offMissing()));
+    await lookupBarcode(CODE);
+    const afterMiss = miss.fetcher.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000 + 1);
     stubFetch((call) => (isUsda(call) ? usdaEmpty() : offHit()));
     expect((await lookupBarcode(CODE)).status).toBe("match");
+    expect(afterMiss).toBeGreaterThan(0);
+
+    clearBarcodeLookupCache();
+    stubFetch(() => { throw new Error("offline"); });
+    expect((await lookupBarcode(OTHER_CODE)).status).toBe("unavailable");
+    stubFetch((call) => (isUsda(call) ? usdaEmpty() : offHit(OTHER_CODE)));
+    expect((await lookupBarcode(OTHER_CODE)).status).toBe("match");
+  });
+
+  it("finds a custom food saved for a missed code before the miss cache", async () => {
+    stubFetch((call) => (isUsda(call) ? usdaEmpty() : offMissing()));
+    expect((await lookupBarcode(CODE)).status).toBe("not-found");
+    const custom: CustomFood = {
+      id: "custom-miss", name: "Corner shop granola", gtinUpc: CODE, servingGrams: 40, servingLabel: "1 serving",
+      perServing: { energy: 180 }, createdAt: 0,
+    };
+    const result = await lookupBarcode(CODE, undefined, undefined, { customFoods: [custom] });
+    expect(result.status).toBe("match");
+    // A deleted (archived) custom food is not offered.
+    const archived = await lookupBarcode(CODE, undefined, undefined, { customFoods: [{ ...custom, archived: true }] });
+    expect(archived.status).toBe("not-found");
   });
 
   it("expires cached matches", async () => {

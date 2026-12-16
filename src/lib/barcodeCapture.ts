@@ -424,3 +424,28 @@ export function startBarcodeCapture(
     void setup();
   });
 }
+
+/** The live camera track behind a web scanner preview, when it can switch a torch on (Chrome on Android; not
+ *  Safari). Null otherwise, so the torch button only shows where it works. */
+export function torchTrackOf(video: HTMLVideoElement | null): MediaStreamTrack | null {
+  const stream = video?.srcObject as MediaStream | null | undefined;
+  if (!stream || typeof stream.getVideoTracks !== "function") return null;
+  const track = stream.getVideoTracks()[0];
+  if (!track || typeof track.getCapabilities !== "function") return null;
+  try {
+    const capabilities = track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean };
+    return capabilities.torch ? track : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Switch the web preview's torch. Resolves false when the camera refused. */
+export async function setTorch(track: MediaStreamTrack, on: boolean): Promise<boolean> {
+  try {
+    await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+    return true;
+  } catch {
+    return false;
+  }
+}

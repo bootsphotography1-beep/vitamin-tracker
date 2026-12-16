@@ -42,6 +42,9 @@ export interface CustomFood {
   quickMacro?: boolean;
   /** Per-food opt-out from shared custom-food verification (typed foods; default false/absent). */
   shareOptOut?: boolean;
+  /** Deleted by the person while diary entries still use it: kept so those entries keep their nutrients, but hidden
+   *  from My foods, Custom meals, search and barcode lookup. */
+  archived?: boolean;
   /** Amounts PER SERVING as entered (null = left blank = unknown). */
   perServing: {
     energy?: number | null;

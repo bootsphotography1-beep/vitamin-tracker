@@ -261,7 +261,7 @@ describe("create custom food", () => {
 
   it("saving with the toggle left off does not set shareOptOut", () => {
     const host = mount(createElement(Providers, null, createElement(CreateHarness, { draft: typed })));
-    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
     const saved = loadState().state.customFoods.find((f) => f.name === "Overnight oats");
     expect(saved).toBeTruthy();
     expect(saved?.shareOptOut).toBeUndefined();
@@ -271,7 +271,7 @@ describe("create custom food", () => {
     const host = mount(createElement(Providers, null, createElement(CreateHarness, { draft: typed })));
     click(host.querySelector('[data-testid="custom-food-share-opt-out"]'));
     expect(host.querySelector('[data-testid="custom-food-share-opt-out"]')?.getAttribute("aria-checked")).toBe("true");
-    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
     const saved = loadState().state.customFoods.find((f) => f.name === "Overnight oats");
     expect(saved?.shareOptOut).toBe(true);
     const outbox = JSON.parse(window.localStorage.getItem(FOOD_VERIFY_STORAGE_KEY) ?? "{}") as { items?: Record<string, unknown> };
@@ -293,7 +293,7 @@ describe("create custom food", () => {
     const host = mount(
       createElement(Providers, null, createElement(CreateHarness, { draft: { ...typed, gtinUpc: "012345678905", shareOptOut: true } })),
     );
-    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
     const saved = loadState().state.customFoods.find((f) => f.name === "Overnight oats");
     expect(saved?.gtinUpc).toBe("012345678905");
     expect(saved?.shareOptOut).toBeUndefined();

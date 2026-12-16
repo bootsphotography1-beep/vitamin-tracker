@@ -87,6 +87,11 @@ export function useUndoToast(): UndoToastApi {
   return api;
 }
 
+/** The Undo toast when a provider is mounted, or null (standalone tests and previews). */
+export function useUndoToastOptional(): UndoToastApi | null {
+  return useContext(UndoToastContext);
+}
+
 export interface UndoToastProviderProps {
   children?: ReactNode;
   /** Extra px above the safe-area inset, for both variants. Defaults come from CSS. */

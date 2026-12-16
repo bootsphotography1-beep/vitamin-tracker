@@ -329,7 +329,7 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     );
 
     // Switch to manual entry and look up unknown barcode
-    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Enter barcode")) ?? null);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Type barcode")) ?? null);
     const numInput = host.querySelector<HTMLInputElement>("input[inputmode='numeric']")!;
     changeInput(numInput, "012345678905");
     act(() => {
@@ -340,14 +340,15 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     });
 
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
-    expect(host.textContent).toContain("We don’t have this barcode yet. You can add it from its nutrition label.");
+    expect(host.querySelector("h1")?.textContent).toBe("Barcode not found");
+    expect(host.textContent).not.toContain("We don’t have this barcode yet");
     // Photo recognition is removed: no label-photo button and no file input.
     expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).toBeNull();
     expect(host.querySelector('[data-testid="barcode-label-photo-input"]')).toBeNull();
     expect(host.querySelector('input[type="file"]')).toBeNull();
     expect(host.textContent).not.toMatch(/photo/i);
 
-    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Enter label manually")) ?? null);
+    click([...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Add custom food")) ?? null);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 400));
     });
@@ -385,7 +386,7 @@ describe("Phase 3 WS 8: Barcode lookup priority & BarcodeScan -> CustomFoodScree
     changeInput(customHost.querySelector<HTMLInputElement>('#custom-name')!, "Typed Almond Bar");
     changeInput(customHost.querySelector<HTMLInputElement>('#custom-serving')!, "45");
     changeInput(customHost.querySelector<HTMLInputElement>('#custom-energy')!, "210");
-    click([...customHost.querySelectorAll("button")].find((b) => b.textContent?.includes("Save food")) ?? null);
+    click([...customHost.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
     const savedFood = loadState().state.customFoods.find((f) => f.name === "Typed Almond Bar");
     expect(savedFood).toBeTruthy();
     expect(savedFood?.gtinUpc).toBe("012345678905");

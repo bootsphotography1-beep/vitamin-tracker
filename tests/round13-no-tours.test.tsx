@@ -126,11 +126,10 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(mounted.host.querySelector('[data-testid="view"]')?.textContent).toBe("recommendations");
   });
 
-  it("AC4: Preferences still renders the Intro Tour row", () => {
+  it("AC4: Profile no longer lists the Intro tour row (a deferred draft resumes from Today's card)", () => {
     mounted = mount(withProviders(createElement(PreferencesScreen)));
-    const intro = mounted.host.querySelector('[data-testid="open-first-meal-walkthrough"]');
-    expect(intro).not.toBeNull();
-    expect(intro?.textContent).toContain("Intro tour");
+    expect(mounted.host.querySelector('[data-testid="open-first-meal-walkthrough"]')).toBeNull();
+    expect(mounted.host.textContent).not.toContain("Intro tour");
   });
 
   it("AC5: paywall auto-shows after onboarding finishes and on first launch after update (no tour gating)", async () => {

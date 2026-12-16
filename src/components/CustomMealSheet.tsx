@@ -87,6 +87,13 @@ function parseNonNeg(raw: string): number | null {
 /** Custom meal sheet offering two fast paths for any meal slot:
  *  - Step 2A: Combine multiple ingredients (with optional recipe saving)
  *  - Step 2B: Quick P/C/F macro log (also reopened when tapping a Quick row) */
+/** Typed servings: a number above 0 (decimals allowed, "1,5" reads as 1.5), at most 100; anything else is null. */
+export function parseServings(raw: string): number | null {
+  const value = Number(raw.trim().replace(",", "."));
+  if (!raw.trim() || !Number.isFinite(value) || value <= 0 || value > 100) return null;
+  return Math.round(value * 100) / 100;
+}
+
 export function CustomMealSheet({
   open,
   meal,
@@ -106,6 +113,8 @@ export function CustomMealSheet({
   const [mealName, setMealName] = useState("");
   const [ingredients, setIngredients] = useState<CustomRecipeIngredient[]>([]);
   const [servings, setServings] = useState(1);
+  /** Servings as typed; `servings` keeps the last usable number while the field is mid-edit. */
+  const [servingsText, setServingsText] = useState("1");
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [pickingIngredient, setPickingIngredient] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -152,6 +161,7 @@ export function CustomMealSheet({
     setMealName("");
     setIngredients([]);
     setServings(1);
+    setServingsText("1");
     setSaveRecipe(false);
     setPickingIngredient(false);
     setSearchQuery("");
@@ -188,7 +198,7 @@ export function CustomMealSheet({
   }, [open, onClose]);
 
   const searchableFoods = useMemo<Food[]>(() => {
-    const custom = state.customFoods.filter((c) => !c.quickMacro).map(customToFood);
+    const custom = state.customFoods.filter((c) => !c.quickMacro && !c.archived).map(customToFood);
     return [...custom, ...(catalogFoods ?? FOODS)];
   }, [state.customFoods, catalogFoods]);
 
@@ -280,6 +290,7 @@ export function CustomMealSheet({
   const applySavedRecipe = (recipe: CustomRecipe) => {
     setMealName(recipe.name);
     setServings(recipe.servings);
+    setServingsText(String(recipe.servings));
     setIngredients(recipe.ingredients.map(migrateRowUnits));
   };
 
@@ -594,26 +605,22 @@ export function CustomMealSheet({
               </div>
 
               <div className="mike-servings-row">
-                <span className="field-label">Servings</span>
-                <div className="mike-stepper-inline">
-                  <button
-                    type="button"
-                    className="portion-step"
-                    aria-label="Fewer servings"
-                    onClick={() => setServings((s) => Math.max(1, s - 1))}
-                  >
-                    −
-                  </button>
-                  <span className="mike-stepper-val" data-testid="custom-meal-servings">{servings}</span>
-                  <button
-                    type="button"
-                    className="portion-step"
-                    aria-label="More servings"
-                    onClick={() => setServings((s) => s + 1)}
-                  >
-                    +
-                  </button>
-                </div>
+                <label className="field-label" htmlFor="custom-meal-servings-input">Servings</label>
+                <input
+                  id="custom-meal-servings-input"
+                  className="mike-servings-input"
+                  data-testid="custom-meal-servings"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={servingsText}
+                  aria-invalid={servingsText.trim() !== "" && parseServings(servingsText) === null ? true : undefined}
+                  onChange={(event) => {
+                    setServingsText(event.target.value);
+                    const typed = parseServings(event.target.value);
+                    if (typed !== null) setServings(typed);
+                  }}
+                  onBlur={() => setServingsText(String(servings))}
+                />
               </div>
 
               <button
@@ -625,7 +632,7 @@ export function CustomMealSheet({
                 onClick={() => setSaveRecipe((v) => !v)}
               >
                 <span className="settings-row-copy">
-                  <strong>Save to My meals</strong>
+                  <strong>Save as custom meal</strong>
                   <span>Reuse these ingredients quickly next time</span>
                 </span>
                 <span className="settings-row-state" data-on={saveRecipe ? "true" : undefined} aria-hidden="true">

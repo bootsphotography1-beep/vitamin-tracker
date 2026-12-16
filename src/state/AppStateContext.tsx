@@ -327,6 +327,11 @@ export type Action =
   | { type: "dismissToast" }
   | { type: "saveCustomFood"; food: CustomFood; fromFirstMeal?: boolean }
   | { type: "updateCustomFood"; food: CustomFood; entryId?: string; entryName?: string }
+  /** Delete a custom food or custom meal at once (Undo is the caller's toast). A food logged in the diary is archived
+   *  instead, so those entries keep their nutrients. */
+  | { type: "deleteCustomFood"; id: string }
+  /** Undo of deleteCustomFood: put back the exact record that was there. */
+  | { type: "restoreCustomFood"; food: CustomFood }
   | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
@@ -1049,7 +1054,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         customOpen: false,
         // Land back in search with My foods selected so the new food is findable.
         search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
-        toast: { kind: "success", message: "Saved to My foods" },
+        toast: { kind: "success", message: "Custom food saved" },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1067,6 +1072,24 @@ function reduceCore(state: AppState, action: Action): AppState {
         diary,
         toast: { kind: "info", message: "Saved changes" },
       });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "deleteCustomFood": {
+      const target = state.customFoods.find((c) => c.id === action.id);
+      if (!target || target.archived) return state;
+      const used = state.diary.some((entry) => entry.foodId === action.id);
+      const customFoods = used
+        ? state.customFoods.map((c) => (c.id === action.id ? { ...c, archived: true } : c))
+        : state.customFoods.filter((c) => c.id !== action.id);
+      const next = withSave(state, { customFoods });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "restoreCustomFood": {
+      const exists = state.customFoods.some((c) => c.id === action.food.id);
+      const customFoods = exists
+        ? state.customFoods.map((c) => (c.id === action.food.id ? action.food : c))
+        : [...state.customFoods, action.food];
+      const next = withSave(state, { customFoods });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "saveQuickMacroEntry": {

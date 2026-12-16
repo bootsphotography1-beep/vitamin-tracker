@@ -13,11 +13,13 @@ import VisionKit
 ///
 /// Web contract: `src/lib/nativeBarcode.ts`
 ///   - `startScan()` -> `{ status: "matched", digits, format? }`
-///                   | `{ status: "cancelled" | "unavailable" }`
+///                   | `{ status: "cancelled" | "manual" | "unavailable" }`
+///     ("manual": the person tapped Type barcode; the web shows the typed-barcode page.)
 ///   - `cancelScan()` -> void
 /// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017); viewfinder is a single
 /// black 55% scrim with one clear 280x150 cutout and a teal scan line
-/// (MikeBarcodeScrimView); the torch is automatic (MikeAutoTorch), no button. All titles,
+/// (MikeBarcodeScrimView). Under the cutout sit two controls, Cronometer style: a Flashlight
+/// toggle (MikeTorch, only where the camera has a torch) and Type barcode. All titles,
 /// permission failures, manual fallback and confirmation stay in the web
 /// overlay; this file only owns the live platform preview and its Cancel.
 ///
@@ -48,6 +50,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
     fileprivate enum ScanResult {
         case matched(digits: String, format: String?)
         case cancelled
+        case manual
         case unavailable(reason: String? = nil)
 
         var payload: [String: Any] {
@@ -58,6 +61,8 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
                 return value
             case .cancelled:
                 return ["status": "cancelled"]
+            case .manual:
+                return ["status": "manual"]
             case .unavailable(let reason):
                 var value: [String: Any] = ["status": "unavailable"]
                 if let reason { value["reason"] = reason }
@@ -319,72 +324,44 @@ private final class MikeBarcodeScrimView: UIView {
     }
 }
 
-// MARK: - Automatic torch
+// MARK: - Torch
 
-/// Low-light torch with no UI. Every AVCaptureDevice call (lockForConfiguration
-/// can block while the scanner's capture session reconfigures) runs on a private
-/// serial queue, never on the main thread.
-///   1. Prefer the hardware's own `torchMode = .auto` where supported.
-///   2. Otherwise sample the device's auto-exposure ISO twice a second; two
-///      consecutive dim samples switch the torch on, and it then stays on until
-///      `stop()` (a latch, so the torch's own light cannot make it flicker).
-/// `stop()` always forces the torch off.
-private final class MikeAutoTorch {
-    private let queue = DispatchQueue(label: "mike.barcode.torch", qos: .utility)
-    private var timer: DispatchSourceTimer?
-    private var latchedOn = false
-    private var dimSamples = 0
-    private var stopped = false
+/// The scanner's flashlight, switched by the person (Flashlight button). Every AVCaptureDevice call
+/// (lockForConfiguration can block while the scanner's capture session reconfigures) runs on a private
+/// serial queue, never on the main thread. `stop()` always forces the torch off.
+private final class MikeTorch {
+    private let queue = DispatchQueue(label: "mike.barcode.torch", qos: .userInitiated)
 
-    /// ISO above this fraction of the active format's maximum counts as dim.
-    private static let dimISOFraction: Float = 0.4
+    /// True when the back camera has a torch the scanner can switch.
+    static var isAvailable: Bool {
+        guard let device = AVCaptureDevice.default(for: .video) else { return false }
+        return device.hasTorch && device.isTorchModeSupported(.on)
+    }
 
-    func start() {
+    /// Switch the torch; `completion` gets the state the hardware actually reached, on the main queue.
+    func set(_ on: Bool, completion: @escaping (Bool) -> Void) {
         queue.async { [self] in
-            guard !stopped,
-                  let device = AVCaptureDevice.default(for: .video),
-                  device.hasTorch else { return }
-            if device.isTorchModeSupported(.auto) {
-                setMode(.auto, on: device)
-                return
-            }
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + 1.0, repeating: 0.5)
-            timer.setEventHandler { [weak self] in self?.sample(device) }
-            self.timer = timer
-            timer.resume()
+            let reached = apply(on ? .on : .off)
+            DispatchQueue.main.async { completion(reached == .on) }
         }
     }
 
     func stop() {
-        queue.async { [self] in
-            stopped = true
-            timer?.cancel()
-            timer = nil
-            if let device = AVCaptureDevice.default(for: .video), device.hasTorch {
-                setMode(.off, on: device)
-            }
-        }
+        queue.async { [self] in _ = apply(.off) }
     }
 
-    private func sample(_ device: AVCaptureDevice) {
-        guard !stopped, !latchedOn else { return }
-        let dim = device.iso >= device.activeFormat.maxISO * Self.dimISOFraction
-        dimSamples = dim ? dimSamples + 1 : 0
-        guard dimSamples >= 2, device.isTorchAvailable, device.isTorchModeSupported(.on) else { return }
-        latchedOn = true
-        timer?.cancel()
-        timer = nil
-        setMode(.on, on: device)
-    }
-
-    private func setMode(_ mode: AVCaptureDevice.TorchMode, on device: AVCaptureDevice) {
-        guard device.isTorchModeSupported(mode) else { return }
+    private func apply(_ mode: AVCaptureDevice.TorchMode) -> AVCaptureDevice.TorchMode {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch,
+              device.isTorchModeSupported(mode) else { return .off }
+        if mode == .on && !device.isTorchAvailable { return .off }
         do {
             try device.lockForConfiguration()
             device.torchMode = mode
             device.unlockForConfiguration()
-        } catch { }
+            return mode
+        } catch {
+            return device.torchMode
+        }
     }
 }
 
@@ -400,8 +377,12 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     private var container: MikeBarcodeScannerContainerViewController?
     private var finished = false
     private var starting = false
-    private let torch = MikeAutoTorch()
+    private let torch = MikeTorch()
+    private var torchOn = false
+    private weak var torchButton: UIButton?
     private var pendingRead: (value: String, at: Date)?
+    /// How long a single valid read waits for a confirming second read before it is accepted.
+    static let singleReadConfirmDelay: TimeInterval = 0.12
     private var fallbackWork: DispatchWorkItem?
 
     init(completion: @escaping (MikeBarcodePlugin.ScanResult) -> Void) {
@@ -495,6 +476,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         scanner.didMove(toParent: container)
         addScrim(to: container)
         addCancelButton(to: container)
+        addToolButtons(to: container)
         self.container = container
 
         presenter.present(container, animated: true) { [weak self] in
@@ -515,8 +497,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                     self.finish(.unavailable())
                     return
                 }
-                // Camera is running (permission already granted): torch is automatic.
-                self.torch.start()
+                // Camera is running: the Flashlight button can now switch the torch.
+                self.torchButton?.isEnabled = true
             }
         }
     }
@@ -545,6 +527,105 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
 
     @objc private func cancelTapped() {
         finish(.cancelled)
+    }
+
+    /// Flashlight and Type barcode, side by side under the cutout: quiet translucent capsules with an SF Symbol
+    /// over a short label, a light haptic and a press scale on touch. Flashlight only shows when the camera has a torch.
+    private func addToolButtons(to container: UIViewController) {
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.spacing = 12
+        stack.alignment = .center
+        stack.distribution = .fillEqually
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        if MikeTorch.isAvailable {
+            let flashlight = Self.toolButton(symbol: "flashlight.off.fill", title: "Flashlight")
+            flashlight.accessibilityLabel = "Turn flashlight on"
+            flashlight.accessibilityTraits.insert(.button)
+            // Enabled once the camera is running (see present).
+            flashlight.isEnabled = false
+            flashlight.addTarget(self, action: #selector(torchTapped), for: .touchUpInside)
+            Self.addPressFeedback(to: flashlight)
+            stack.addArrangedSubview(flashlight)
+            torchButton = flashlight
+        }
+
+        let manual = Self.toolButton(symbol: "keyboard", title: "Type barcode")
+        manual.accessibilityLabel = "Type barcode"
+        manual.addTarget(self, action: #selector(manualTapped), for: .touchUpInside)
+        Self.addPressFeedback(to: manual)
+        stack.addArrangedSubview(manual)
+
+        container.view.addSubview(stack)
+        let below = MikeBarcodeScrimView.cutoutSize.height / 2 + 28
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
+            stack.topAnchor.constraint(equalTo: container.view.centerYAnchor, constant: below),
+            stack.widthAnchor.constraint(equalToConstant: stack.arrangedSubviews.count > 1 ? 252 : 120)
+        ])
+    }
+
+    private static func toolButton(symbol: String, title: String) -> UIButton {
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold))
+        config.imagePlacement = .top
+        config.imagePadding = 6
+        var label = AttributedString(title)
+        label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        config.attributedTitle = label
+        config.baseForegroundColor = .white
+        config.background.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        config.background.cornerRadius = 18
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
+        let button = UIButton(configuration: config)
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+        return button
+    }
+
+    /// Press: scale to 0.96 on touch down, spring back on release (no instant state flips).
+    private static func addPressFeedback(to button: UIButton) {
+        button.addAction(UIAction { action in
+            guard let view = action.sender as? UIView else { return }
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                view.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+            }
+        }, for: .touchDown)
+        let release = UIAction { action in
+            guard let view = action.sender as? UIView else { return }
+            UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+                view.transform = .identity
+            }
+        }
+        button.addAction(release, for: .touchUpInside)
+        button.addAction(release, for: .touchUpOutside)
+        button.addAction(release, for: .touchCancel)
+    }
+
+    @objc private func torchTapped() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let next = !torchOn
+        torch.set(next) { [weak self] reached in
+            guard let self, !self.finished else { return }
+            self.torchOn = reached
+            guard let button = self.torchButton else { return }
+            var config = button.configuration
+            config?.image = UIImage(
+                systemName: reached ? "flashlight.on.fill" : "flashlight.off.fill",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+            )
+            config?.baseForegroundColor = reached ? .black : .white
+            config?.background.backgroundColor = reached ? UIColor.white : UIColor.white.withAlphaComponent(0.16)
+            UIView.transition(with: button, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                button.configuration = config
+            }
+            button.accessibilityLabel = reached ? "Turn flashlight off" : "Turn flashlight on"
+        }
+    }
+
+    @objc private func manualTapped() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        finish(.manual)
     }
 
     /// Full-bleed scrim with the single clear cutout; sits above the camera and
@@ -602,7 +683,9 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             self.finish(.matched(digits: match.digits, format: match.format))
         }
         fallbackWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        // A second identical read (high-frame-rate tracking sends one within a frame or two) answers at once; a
+        // lone read with a valid GS1 check digit is accepted after this short wait (was 0.25 s).
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.singleReadConfirmDelay, execute: work)
     }
 
     private static func hasValidCheckDigit(_ digits: String, format: String?) -> Bool {

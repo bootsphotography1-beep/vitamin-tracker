@@ -57,20 +57,25 @@ afterEach(() => {
 });
 
 describe("More", () => {
-  it("shows the identity card and the designed groups in order, with Diet and Foods to avoid moved to You", () => {
+  it("Profile is minimal: the identity card, five groups in order, and none of the removed rows", () => {
     mount(createElement(PreferencesScreen));
-    expect(document.querySelector("h1")?.textContent).toBe("More");
+    expect(document.querySelector("h1")?.textContent).toBe("Profile");
     expect(q("more-identity-name")?.textContent).toBe("Alex");
-    expect(q("more-stat-kcal")?.textContent).toBe("2,000kcal goal");
-    expect(q("more-stat-weight")?.textContent).toBe("172 lbWeight");
+    // The stats strip (streak, kcal goal, weight) repeated the header streak, Daily targets and You: gone.
+    expect(q("more-stat-kcal")).toBeNull();
+    expect(q("more-stat-weight")).toBeNull();
     const labels = Array.from(document.querySelectorAll(".mo-label")).map((n) => n.textContent);
-    expect(labels).toEqual(["Goals and health", "App", "Account and data", "Help and extras", "Other settings"]);
+    expect(labels).toEqual(["Goals and health", "Reminders and streaks", "App", "Account and data", "Help"]);
+    const titles = Array.from(document.querySelectorAll(".mo-row-title")).map((n) => n.textContent);
+    for (const removed of ["Today page", "Intro tour", "Nutrient references"]) expect(titles).not.toContain(removed);
+    expect(q("more-other-settings")).toBeNull();
+    expect(q("open-today-layout")).toBeNull();
     expect(document.body.textContent).not.toContain("Foods to avoid");
     expect(document.body.textContent).not.toMatch(/\bDiet\b/);
     // Macro colours stay Mike's: protein, carbs, fat.
     expect(Array.from(document.querySelectorAll(".mo-dot")).map((d) => d.getAttribute("data-macro"))).toEqual(["protein", "carbs", "fat"]);
     expect(q("more-version")?.textContent).toMatch(/^Mike/);
-    expect(q("more-footer")?.textContent).toContain("Thanks for logging with Mike.");
+    expect(q("more-footer")?.textContent).not.toContain("Thanks for logging with Mike.");
     // No all-caps labels.
     for (const label of labels) expect(label).not.toBe(label?.toUpperCase());
   });

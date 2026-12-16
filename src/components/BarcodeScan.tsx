@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Food } from "../data/foodTypes";
-import { startBarcodeCapture, type CapturedBarcode } from "../lib/barcodeCapture";
+import { setTorch, startBarcodeCapture, torchTrackOf, type CapturedBarcode } from "../lib/barcodeCapture";
 import { lookupBarcode, rememberBarcodeFood, warmBarcodeLookup } from "../lib/barcodeLookup";
 import type { CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
 import { scanMark } from "../lib/scanPerf";
+import { haptic } from "../lib/haptics";
 import type { CustomFood } from "../lib/storage";
 import { scaleFood } from "../lib/nutrition";
 import { databaseName } from "./FoodSourceLine";
@@ -20,11 +21,11 @@ type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-
 
 const TITLES: Record<ScanPage, string> = {
   camera: "Scan a barcode",
-  manual: "Enter barcode",
+  manual: "Type barcode",
   "no-camera": "Use the barcode number",
   checking: "Checking barcode…",
   match: "Scan a barcode",
-  "not-found": "We don’t have this barcode yet",
+  "not-found": "Barcode not found",
   unavailable: "Barcode lookup unavailable",
 };
 
@@ -74,6 +75,9 @@ export function BarcodeScan({
   const pending = useRef<string | null>(null);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
   const [barcodeImageError, setBarcodeImageError] = useState("");
+  /** The web preview's torch track, when this camera has one; the native scanner has its own button. */
+  const [torch, setTorchTrack] = useState<MediaStreamTrack | null>(null);
+  const [torchOn, setTorchOn] = useState(false);
 
   const handleBarcodeImage = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -145,7 +149,7 @@ export function BarcodeScan({
     return true;
   };
 
-  const search = useCallback((code: CapturedBarcode) => {
+  const search = useCallback((code: CapturedBarcode, options?: { fresh?: boolean }) => {
     if (delivered.current) return;
     scanMark("ui:search-called");
     const key = `${code.digits}|${code.format ?? ""}`;
@@ -162,7 +166,7 @@ export function BarcodeScan({
     setShortFormat(code.format === "ean8" || code.format === "upc_e" ? code.format : "");
     setError("");
     setPage("checking");
-    void lookupBarcode(code.digits, code.format, request.signal, { customFoods }).then((result) => {
+    void lookupBarcode(code.digits, code.format, request.signal, { customFoods, fresh: options?.fresh }).then((result) => {
       if (!current()) return;
       scanMark("ui:lookup-resolved");
       settle();
@@ -173,7 +177,8 @@ export function BarcodeScan({
         setPage("match");
         return;
       }
-      setError(result.message);
+      setError(result.status === "invalid" ? barcodeEntryError(result.reason) : result.message);
+      if (result.status === "not-found" || result.status === "invalid") haptic("warning");
       setPage(result.status === "invalid" ? "manual" : result.status);
     }).catch(() => {
       if (!current()) return;
@@ -211,6 +216,7 @@ export function BarcodeScan({
           if (capture.signal.aborted) return;
           if (result.status === "matched") search(result);
           else if (result.status === "cancelled") close();
+          else if (result.status === "manual") setPage("manual");
           else {
             setCameraPermissionDenied(result.status === "unavailable" && result.reason === "permission_denied");
             setPage("no-camera");
@@ -224,6 +230,29 @@ export function BarcodeScan({
     };
   }, [desktop, page, search, close]);
 
+  // Web preview only: once the stream plays, offer the torch if this camera has one. Leaving the camera page
+  // stops the stream (and with it the torch), so the button state resets with it.
+  useEffect(() => {
+    if (desktop || page !== "camera" || hasNativeCamera) return undefined;
+    const el = video.current;
+    if (!el) return undefined;
+    const check = () => setTorchTrack(torchTrackOf(el));
+    el.addEventListener("playing", check);
+    check();
+    return () => {
+      el.removeEventListener("playing", check);
+      setTorchTrack(null);
+      setTorchOn(false);
+    };
+  }, [desktop, page, hasNativeCamera]);
+
+  const toggleTorch = async () => {
+    if (!torch) return;
+    const next = !torchOn;
+    haptic("selection");
+    if (await setTorch(torch, next)) setTorchOn(next);
+  };
+
   const show = (next: ScanPage) => {
     camera.current?.abort();
     lookup.current?.abort();
@@ -234,6 +263,11 @@ export function BarcodeScan({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!digits.replace(/\D/g, "")) {
+      haptic("warning");
+      setError(barcodeEntryError("empty"));
+      return;
+    }
     search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined });
   };
 
@@ -272,11 +306,29 @@ export function BarcodeScan({
               <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => barcodeImageInput.current?.click()}>Choose barcode image</button>
               {barcodeImageError ? <p role="alert" className="fm-error">{barcodeImageError}</p> : null}
             </> : null}
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("manual")}>Enter barcode manually</button>
+            <div className="barcode-camera-actions">
+              {torch ? (
+                <button
+                  type="button"
+                  className="barcode-tool"
+                  data-testid="barcode-torch"
+                  aria-pressed={torchOn}
+                  aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+                  onClick={() => void toggleTorch()}
+                >
+                  <Icon name="flashlight" size={20} />
+                  <span>{torchOn ? "Flashlight on" : "Flashlight"}</span>
+                </button>
+              ) : null}
+              <button type="button" className="barcode-tool" data-testid="barcode-type" onClick={() => { haptic("selection"); show("manual"); }}>
+                <Icon name="keypad" size={20} />
+                <span>Type barcode</span>
+              </button>
+            </div>
           </>
         ) : page === "manual" ? (
           <form className="barcode-form" onSubmit={submit}>
-            <p className="fm-body">Type the digits printed under the barcode.</p>
+            <p className="fm-body">Type the numbers printed under the barcode.</p>
             <label className="barcode-field">
               Barcode number
               <input
@@ -313,7 +365,7 @@ export function BarcodeScan({
               </div>
             ) : null}
             {error ? <p id="barcode-error" className="fm-error" role="alert">{error}</p> : null}
-            <button type="submit" className="mike-button mike-button-full">Find food</button>
+            <button type="submit" className="mike-button mike-button-full" onClick={() => haptic("selection")}>Find food</button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("camera")}>Scan barcode</button>
           </form>
         ) : page === "checking" ? (
@@ -358,37 +410,46 @@ export function BarcodeScan({
               })}
             </div>
             {error ? <p className="fm-error" role="alert">{error}</p> : null}
-            <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>None of these · create food</button>
+            <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>None of these · add custom food</button>
           </section>
         ) : page === "no-camera" ? (
           <>
             <p className="fm-body">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>
-            <button type="button" className="mike-button mike-button-full" onClick={() => show("manual")}>Enter barcode manually</button>
+            <button type="button" className="mike-button mike-button-full" onClick={() => show("manual")}>Type barcode</button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Search foods</button>
           </>
         ) : page === "not-found" || page === "unavailable" ? (
-          <div className="mike-barcode-not-found" data-testid="barcode-not-found">
-            {digits ? <p className="barcode-digits mike-barcode-pill">{digits}</p> : null}
-            {(
-              <>
-                <p className="fm-body">{page === "unavailable" ? "We couldn’t reach barcode lookup. You can still add this food from its nutrition label." : "We don’t have this barcode yet. You can add it from its nutrition label."}</p>
-                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => { lookup.current?.abort(); setPage("checking"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }); }}>Retry lookup</button>
-                <button
-                  type="button"
-                  className="mike-button mike-button-full mike-button-quiet"
-                  data-testid="barcode-enter-manual-label"
-                  onClick={openManualWithBarcode}
-                >
-                  Enter label manually
-                </button>
-                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>
-                  Search foods
-                </button>
-                <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("camera")}>
-                  Scan again
-                </button>
-              </>
-            )}
+          <div className="mike-barcode-not-found" data-testid="barcode-not-found" data-state={page}>
+            {digits ? <p className="barcode-code" data-testid="barcode-not-found-digits">{formatBarcodeDigits(digits)}</p> : null}
+            <p className="fm-body">
+              {page === "unavailable"
+                ? "We couldn’t reach the food databases. Try again, or add this food yourself."
+                : "This product isn’t in the food databases yet. Add it once and it comes up every time you scan it."}
+            </p>
+            {page === "unavailable" ? (
+              <button
+                type="button"
+                className="mike-button mike-button-full"
+                data-testid="barcode-retry"
+                onClick={() => { haptic("selection"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }, { fresh: true }); }}
+              >
+                Try again
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={`mike-button mike-button-full${page === "unavailable" ? " mike-button-quiet" : ""}`}
+              data-testid="barcode-add-custom-food"
+              onClick={() => { haptic("selection"); openManualWithBarcode(); }}
+            >
+              Add custom food
+            </button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet" data-testid="barcode-scan-again" onClick={() => { haptic("selection"); show("camera"); }}>
+              Scan again
+            </button>
+            <button type="button" className="barcode-text-action" data-testid="barcode-search-by-name" onClick={() => close()}>
+              Search by name
+            </button>
           </div>
         ) : (
           <>
@@ -398,4 +459,14 @@ export function BarcodeScan({
       </div>
     </dialog>
   );
+}
+
+/** What a person reads when a typed barcode can't be looked up: plain words, never the validator's own text. */
+export function barcodeEntryError(reason: string): string {
+  if (reason === "empty") return "Type the barcode number first.";
+  if (reason === "non_digit_characters") return "Use numbers only.";
+  if (reason === "check_digit_invalid" || reason === "upc_e_check_digit_invalid") {
+    return "That number doesn’t look right. Check the digits and try again.";
+  }
+  return "Barcodes have 8, 12, 13 or 14 digits. Check the number and try again.";
 }

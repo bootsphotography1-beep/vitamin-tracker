@@ -6,8 +6,8 @@ import { usePresence } from "./motion/usePresence";
 
 const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
   { value: "all", label: "All foods" },
-  { value: "my", label: "My foods" },
-  { value: "meals", label: "Meals" },
+  { value: "my", label: "Custom foods" },
+  { value: "meals", label: "Custom meals" },
 ];
 
 /**

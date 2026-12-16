@@ -113,6 +113,12 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-sea
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star svg { width: 21px; height: 21px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star.is-on { color: var(--ins-ink); }
 
+/* Delete (custom foods and meals in their own tab): under the star, at the macros line. */
+.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-delete {
+  position: absolute; top: 41px; right: -11px; color: var(--ins-ink-2);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap[data-deletable="true"] .ins-result-macros { padding-inline-end: 35px; }
+
 /* Create food: a quiet centered action under the list's bottom hairline. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-create-food {
   display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; margin: 0; padding: 12px 0 0;

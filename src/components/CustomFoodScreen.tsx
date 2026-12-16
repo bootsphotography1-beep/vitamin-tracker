@@ -207,7 +207,7 @@ export function CustomFoodScreen({
         >
           <Icon name="close" size={20} />
         </button>
-        <h1 className="heading cf-title" tabIndex={-1}>Create a food</h1>
+        <h1 className="heading cf-title" tabIndex={-1}>Custom food</h1>
         <span className="cf-head-spacer" aria-hidden="true" />
       </div>
 
@@ -284,7 +284,7 @@ export function CustomFoodScreen({
           </div>
           <div className="cf-row-wrap">
             <div className="cf-row" data-serving="true">
-              <span className="cf-label"><label htmlFor="custom-serving">Serving size</label></span>
+              <span className="cf-label"><label htmlFor="custom-serving">Amount</label></span>
               <input
                 id="custom-serving"
                 className="cf-value"
@@ -296,14 +296,14 @@ export function CustomFoodScreen({
                   clearError("serving");
                 }}
                 autoComplete="off"
-                aria-label="Serving size amount"
+                aria-label="Serving amount"
                 aria-invalid={errors.serving ? true : undefined}
                 aria-describedby={errors.serving ? "custom-serving-error" : undefined}
               />
               <span className="cf-unit cf-unit-select">
                 <MikeSelect
                   id="custom-serving-unit"
-                  ariaLabel="Serving unit"
+                  ariaLabel="Unit"
                   compact
                   value={servingUnitId}
                   // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
@@ -361,7 +361,7 @@ export function CustomFoodScreen({
             Saving…
           </>
         ) : (
-          "Save food"
+          "Save custom food"
         )}
       </button>
     </div>

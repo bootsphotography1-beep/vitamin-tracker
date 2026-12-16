@@ -128,7 +128,7 @@ function useTodayRecommendations() {
   const { diet, exclusions } = state.preferences;
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === today), [state.diary, today]);
   const recs = useMemo(
-    () => computeRecommendations(entries, getFood, state.customFoods.map(customToFood), diet, exclusions),
+    () => computeRecommendations(entries, getFood, state.customFoods.filter((c) => !c.archived).map(customToFood), diet, exclusions),
     [entries, getFood, state.customFoods, diet, exclusions],
   );
   const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);

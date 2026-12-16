@@ -17,11 +17,9 @@ import {
   DEFAULT_TODAY_LAYOUT,
   TODAY_LAYOUT_KEY,
   loadTodayLayout,
-  consumeTodayEditRequest,
   moveTodaySection,
   normalizeTodayLayout,
   reorderVisibleTodaySections,
-  requestTodayEdit,
   saveTodayLayout,
   setTodaySectionVisible,
   visibleTodaySections,
@@ -226,13 +224,6 @@ describe("configurable Today layout", () => {
     expect(next.order).toEqual(["meals", "week", "score", "glucose", "summary"]);
     expect(next.hidden).toEqual(layout.hidden);
     expect(reorderVisibleTodaySections(layout, ["week"])).toBe(layout);
-  });
-
-  it("an edit request from Preferences is consumed exactly once", () => {
-    expect(consumeTodayEditRequest()).toBe(false);
-    requestTodayEdit();
-    expect(consumeTodayEditRequest()).toBe(true);
-    expect(consumeTodayEditRequest()).toBe(false);
   });
 
   it("draws the score once, on its own row", () => {

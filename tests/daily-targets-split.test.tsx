@@ -72,12 +72,14 @@ afterEach(() => {
 });
 
 describe("More rows", () => {
-  it("Daily targets opens the new screen and Nutrient references opens the old one", () => {
+  it("Daily targets opens the new screen; Nutrient references is no longer on Profile", () => {
     mount(createElement(PreferencesScreen));
     const rows = Array.from(document.querySelectorAll("button.mo-row"));
     const titles = rows.map((row) => row.querySelector(".mo-row-title")?.textContent);
     expect(titles).toContain("Daily targets");
-    expect(titles).toContain("Nutrient references");
+    // The old-UI Nutrient references page stays reachable from Nutrients and Charts, not from Profile.
+    expect(titles).not.toContain("Nutrient references");
+    expect(q("open-reference-settings")).toBeNull();
     expect(titles).not.toContain("Daily Targets");
     // More's Daily targets row shows the macro split with its colour dots and the calorie goal.
     expect(q("more-targets-line")?.textContent).toContain("· 2,000 kcal");
@@ -85,10 +87,6 @@ describe("More rows", () => {
     click(q("open-daily-targets"));
     expect(document.querySelector("h1")?.textContent).toBe("Daily targets");
     expect(q("dt-calorie-goal")?.textContent).toContain("2,000 kcal");
-    click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Back"));
-
-    click(q("open-reference-settings"));
-    expect(document.querySelector("h1")?.textContent).toBe("Nutrient references");
   });
 });
 

@@ -73,3 +73,71 @@
 .barcode-match-end strong { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .barcode-match-end small { font-size: 11px; color: var(--mike-text-2, #777); }
 .barcode-matches-none { margin: 4px 0 0; padding: 12px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--mike-text-2, #666); cursor: pointer; text-align: center; }
+
+/* Camera tools under the viewfinder: Flashlight (where the camera has one) and Type barcode. Two quiet,
+ * equal buttons, icon over label, like Cronometer's scanner controls. */
+.barcode-camera-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.barcode-tool {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 96px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 590;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease-out, color 160ms ease-out;
+}
+.barcode-tool:active { transform: scale(0.96); }
+.barcode-tool[aria-pressed="true"] { background: var(--mike-ink); color: var(--mike-surface); }
+.barcode-tool:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
+
+/* Barcode not found: the code as plain text (no pill), then the actions. */
+.mike-barcode-not-found .barcode-code {
+  margin: 0;
+  color: var(--mike-ink-2);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.mike-barcode-not-found .fm-body { margin: 0; }
+.barcode-text-action {
+  align-self: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: opacity 140ms ease-out;
+}
+.barcode-text-action:active { opacity: 0.6; }
+
+/* The not-found page settles in rather than popping (the dialog's page swaps in place). */
+.mike-barcode-not-found {
+  animation: mike-barcode-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes mike-barcode-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barcode-tool { transition: none; }
+  .mike-barcode-not-found { animation: mike-barcode-page-fade 160ms ease-out both; }
+  @keyframes mike-barcode-page-fade { from { opacity: 0; } to { opacity: 1; } }
+}

@@ -260,9 +260,38 @@ function writeLookupCache(scan: ProductBarcode, foods: Food[]): void {
   lookupCache.set(lookupCacheKey(scan), { at: Date.now(), foods });
 }
 
-/** Test/maintenance helper: forget the session's cached network matches. */
+// A code every database just answered "not found" for is not asked again for a
+// short while: scanning the same unknown product twice (a second try, a wobbly
+// camera) shows "Barcode not found" at once instead of repeating two network
+// round trips. "Retry lookup" passes `fresh` and always asks again, and a custom
+// food saved for the code is found locally before this cache is read.
+const MISS_CACHE_TTL_MS = 2 * 60 * 1000;
+const MISS_CACHE_MAX = 40;
+const missCache = new Map<string, number>();
+
+function readMissCache(scan: ProductBarcode): boolean {
+  const key = lookupCacheKey(scan);
+  const at = missCache.get(key);
+  if (at === undefined) return false;
+  if (Date.now() - at > MISS_CACHE_TTL_MS) {
+    missCache.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function writeMissCache(scan: ProductBarcode): void {
+  if (missCache.size >= MISS_CACHE_MAX) {
+    const oldest = missCache.keys().next().value;
+    if (oldest !== undefined) missCache.delete(oldest);
+  }
+  missCache.set(lookupCacheKey(scan), Date.now());
+}
+
+/** Test/maintenance helper: forget the session's cached network matches and misses. */
 export function clearBarcodeLookupCache(): void {
   lookupCache.clear();
+  missCache.clear();
 }
 
 function readEnvVar(key: string): string | undefined {
@@ -373,7 +402,7 @@ export async function lookupBarcode(
   raw: string,
   format?: BarcodeFormat,
   signal?: AbortSignal,
-  options?: { customFoods?: CustomFood[] },
+  options?: BarcodeLookupOptions,
 ): Promise<BarcodeResult> {
   const result = await lookupBarcodeSources(raw, format, signal, options);
   if (result.status !== "match" || result.foods.length < 2) return result;
@@ -382,11 +411,20 @@ export async function lookupBarcode(
   return { status: "match", foods: merged.foods, ...(merged.fallbacks.length > 0 ? { fallbacks: merged.fallbacks } : {}) };
 }
 
+export interface BarcodeLookupOptions {
+  /** The person's own foods; archived ones are skipped. */
+  customFoods?: CustomFood[];
+  /** Ask the databases again even for a code that was just not found ("Retry lookup"). */
+  fresh?: boolean;
+}
+
+const NOT_FOUND_MESSAGE = "no product matched this barcode";
+
 async function lookupBarcodeSources(
   raw: string,
   format?: BarcodeFormat,
   signal?: AbortSignal,
-  options?: { customFoods?: CustomFood[] },
+  options?: BarcodeLookupOptions,
 ): Promise<BarcodeResult> {
   scanMark("lookup:start");
   const scan = canonicalizeProductBarcode(raw, format ? { format } : {});
@@ -397,6 +435,7 @@ async function lookupBarcodeSources(
   // 1. User's own local custom foods matching this GTIN/UPC work 100% offline.
   const localMatches: Food[] = [];
   for (const cf of options?.customFoods ?? []) {
+    if (cf.archived) continue;
     if (cf.gtinUpc && matchesProductBarcode(scan, cf.gtinUpc)) {
       localMatches.push(customToFood(cf));
     }
@@ -422,6 +461,10 @@ async function lookupBarcodeSources(
   if (cached) {
     scanMark("lookup:cache-hit");
     return { status: "match", foods: [...cached] };
+  }
+  if (!options?.fresh && readMissCache(scan)) {
+    scanMark("lookup:miss-cache-hit");
+    return { status: "not-found", message: NOT_FOUND_MESSAGE };
   }
 
   // The shared verified table and the online providers are asked AT THE SAME
@@ -470,6 +513,7 @@ async function lookupBarcodeSources(
   providers.release();
   scanMark("lookup:online-done");
   if (result.status === "match") writeLookupCache(scan, result.foods);
+  else if (result.status === "not-found" && !signal?.aborted) writeMissCache(scan);
   return result;
 }
 

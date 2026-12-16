@@ -412,31 +412,6 @@ button.mo-row:disabled {
   line-height: 16px;
   color: var(--mo-ink-2);
 }
-/* Figma 299:5727: stats start 18 pt under the avatar (y 82) in 116 pt columns (x 16, 132, 248); card 128 tall. */
-.mo-identity-stats {
-  display: grid;
-  grid-template-columns: 116px 116px minmax(0, 1fr);
-  gap: 0;
-  margin-top: 4px;
-}
-.mo-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.mo-stat-value {
-  font-size: 17px;
-  line-height: 20px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.mo-stat-label {
-  font-size: 12px;
-  line-height: 14px;
-  color: var(--mo-ink-2);
-}
-
 /* ---------- More: footer ---------- */
 
 .mo-footer {
@@ -722,7 +697,7 @@ button.mo-row:disabled {
 /* ---------- SF tracking ----------
  * iOS draws the system font with SF Pro's size-specific tracking (-0.43 pt at 17, -0.24 at 15, -0.08 at 13);
  * Figma sets SF Pro with none, so set copy here came out 3 to 5% narrower than the frames. These cancel it. */
-.mo-label, .mo-identity-name, .mo-stat-value, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
+.mo-label, .mo-identity-name, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
   letter-spacing: 0.43px;
 }
 .mo-row-title, .mo-row-value, .mo-sheet-cancel {

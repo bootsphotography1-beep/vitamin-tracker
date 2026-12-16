@@ -1563,6 +1563,44 @@ export function filterFoods(
 }
 
 /**
+ * Build the search index for these foods before the first query, in short
+ * slices that yield to the page between them. The first keystroke after the
+ * catalogue loads used to pay for indexing every food at once (about 100 ms on
+ * a laptop for the ~8,300 catalogue foods, several times that on a phone); once
+ * warmed it only scores. Already-indexed foods cost one map lookup, so calling
+ * this again, or typing while it runs, is safe. Resolves when done or aborted.
+ */
+export async function warmSearchIndex(
+  foods: readonly Food[],
+  options: { signal?: AbortSignal; sliceMs?: number; yieldTo?: () => Promise<void> } = {},
+): Promise<number> {
+  const sliceMs = options.sliceMs ?? 8;
+  const pause = options.yieldTo ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  let indexed = 0;
+  let sliceStart = now();
+  for (const food of foods) {
+    if (options.signal?.aborted) return indexed;
+    if (!INDEX_CACHE.has(food)) {
+      indexOf(food);
+      indexed += 1;
+    }
+    if (now() - sliceStart >= sliceMs) {
+      await pause();
+      sliceStart = now();
+    }
+  }
+  // Sort the vocabulary now too, so the first query only looks words up.
+  if (!options.signal?.aborted) refreshVocabularyViews();
+  return indexed;
+}
+
+/** True when every one of these foods is already in the search index (tests and diagnostics). */
+export function isSearchIndexWarm(foods: readonly Food[]): boolean {
+  return foods.every((food) => INDEX_CACHE.has(food));
+}
+
+/**
  * The query names the food exactly: the same complete words as its name, or
  * as its brand and name, in any order. "ground beef" is exactly "Beef,
  * ground"; "guac" (still being typed) is not "Guacamole", and "93 lean" is

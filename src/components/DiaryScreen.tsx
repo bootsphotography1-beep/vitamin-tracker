@@ -22,8 +22,6 @@ import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import {
-  TODAY_EDIT_REQUEST_EVENT,
-  consumeTodayEditRequest,
   useTodayLayout,
   visibleTodaySections,
   type TodaySectionId,
@@ -315,14 +313,7 @@ export function DiaryScreen() {
   const todayLayout = useTodayLayout();
   const sections = visibleTodaySections(todayLayout);
   /** Edit mode: Today's sections wiggle in place, iPhone home-screen style. */
-  const [editing, setEditing] = useState(() => consumeTodayEditRequest());
-  useEffect(() => {
-    const onRequest = () => {
-      if (consumeTodayEditRequest()) setEditing(true);
-    };
-    window.addEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
-    return () => window.removeEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
-  }, []);
+  const [editing, setEditing] = useState(false);
   const startEditing = () => {
     haptic("medium");
     setEditing(true);

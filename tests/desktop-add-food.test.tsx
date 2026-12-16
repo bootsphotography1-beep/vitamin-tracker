@@ -58,7 +58,7 @@ describe("DesktopAddFood", () => {
     const items = [...host.querySelectorAll('[role="menu"][aria-label="Add food method"] [role="menuitemradio"]')];
     expect(items.map((item) => item.textContent)).toEqual(["Search", "Barcode", "Voice", "Quick log", "Custom"]);
     expect(items.map((item) => item.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
-    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Mine", "Meals"]);
+    expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["Results", "Recent", "Saved portions", "Custom foods", "Custom meals"]);
     expect(host.querySelector('[role="complementary"][aria-label="Portion details"]')).not.toBeNull();
   });
 

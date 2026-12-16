@@ -15,7 +15,6 @@ import {
   isStaleDraft,
   markSkippedAccount,
   removeDraftRow,
-  replayOnboarding,
   resolveStaleDate,
   resumeOnboarding,
   resumeView,
@@ -102,9 +101,6 @@ export interface FirstMealApi {
   resumeDraft(): WriteOutcome;
   /** EXPLICIT draft discard. */
   discard(): WriteOutcome;
-  /** Settings → reopen the walkthrough (non-destructive: the draft and a
-   *  previous batch's save marker are kept). */
-  replay(): WriteOutcome;
   resolveStale(choice: StaleChoice): WriteOutcome;
 
   /* draft editing */
@@ -246,7 +242,6 @@ export function useFirstMeal(): FirstMealApi {
     resumeDraft: () => apply((fm) => (fm ? resumeOnboarding(fm) : null)),
     discard: () => apply((fm) => (fm ? discardDraft(fm) : null)),
     // Reopen an ACTIVE draft directly; only a draftless tour starts fresh.
-    replay: () => apply((fm) => replayOnboarding(fm, Date.now())),
     resolveStale: (choice) => apply((fm) => (fm ? resolveStaleDate(fm, choice, todayKey(), Date.now()) : null)),
 
     addRow: (row) =>

@@ -79,7 +79,7 @@ describe("Log food filter dropdown", () => {
     const host = render();
     click(trigger(host));
     expect(host.querySelector('[role="menu"]')).not.toBeNull();
-    expect(items(host).map((i) => i.textContent)).toEqual(["All foods", "My foods", "Meals"]);
+    expect(items(host).map((i) => i.textContent)).toEqual(["All foods", "Custom foods", "Custom meals"]);
     expect(items(host).map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(items(host).map((i) => i.querySelector("svg") !== null)).toEqual([true, false, false]);
   });
@@ -87,10 +87,10 @@ describe("Log food filter dropdown", () => {
   it("My foods lists custom foods only, with the Custom food label", () => {
     seed([FOOD, MEAL]);
     const host = render();
-    pick(host, "My foods");
+    pick(host, "Custom foods");
     finishExits();
     expect(host.querySelector('[role="menu"]')).toBeNull();
-    expect(trigger(host).textContent).toBe("My foods");
+    expect(trigger(host).textContent).toBe("Custom foods");
     expect([...host.querySelectorAll(".food-row.search-result .food-name")].map((e) => e.textContent)).toEqual(["Overnight oats"]);
     expect([...host.querySelectorAll(".mike-vrow-label")].map((e) => e.textContent)).toEqual(["Custom food"]);
   });
@@ -98,20 +98,19 @@ describe("Log food filter dropdown", () => {
   it("Meals lists meals with the Custom meal label", () => {
     seed([FOOD, MEAL]);
     const host = render();
-    pick(host, "Meals");
-    expect(trigger(host).textContent).toBe("Meals");
+    pick(host, "Custom meals");
+    expect(trigger(host).textContent).toBe("Custom meals");
     expect([...host.querySelectorAll(".food-row.search-result .food-name")].map((e) => e.textContent)).toEqual(["Chicken rice bowl"]);
     expect([...host.querySelectorAll(".mike-vrow-label")].map((e) => e.textContent)).toEqual(["Custom meal"]);
   });
 
-  it("Meals empty state reads No meals yet with Create a meal", () => {
+  it("Custom meals empty state reads No custom meals yet with Create custom meal", () => {
     seed([FOOD]);
     const host = render();
-    pick(host, "Meals");
+    pick(host, "Custom meals");
     const empty = host.querySelector('[data-testid="custom-meals-empty"]');
-    expect(empty?.textContent).toContain("No meals yet");
-    expect(empty?.textContent).toContain("Create a meal");
-    expect(host.textContent).not.toMatch(/custom meal/i);
+    expect(empty?.textContent).toContain("No custom meals yet");
+    expect(empty?.textContent).toContain("Create custom meal");
   });
 
   it("Escape closes the menu and returns focus to the trigger", () => {
@@ -154,7 +153,7 @@ describe("Log food filter dropdown", () => {
     expect(document.activeElement).toBe(items(host)[2]);
     // A native button turns Enter into a click.
     click(document.activeElement);
-    expect(trigger(host).textContent).toBe("Meals");
+    expect(trigger(host).textContent).toBe("Custom meals");
   });
 
   it("is hidden while typing with the keyboard up (search-secondary) and absent on desktop", async () => {

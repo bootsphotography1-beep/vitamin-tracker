@@ -166,9 +166,9 @@ describe("Custom Food local access", () => {
   it("renders the label-entry form for signed-out guests and reassures local privacy", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(StateProbe))));
     expect(mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]')).toBeNull();
-    expect(text(mounted!.host, ".cf-head h1")).toBe("Create a food");
+    expect(text(mounted!.host, ".cf-head h1")).toBe("Custom food");
     expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
-    expect(buttonByText(mounted!.host, "Save food")).toBeTruthy();
+    expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
   });
 
   it("renders the full label-entry form when authenticated", () => {
@@ -183,9 +183,9 @@ describe("Custom Food local access", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(AuthProbe))));
     expect(JSON.parse(text(mounted!.host, '[data-testid="auth-probe"]')).status).toBe("authenticated");
     expect(mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]')).toBeNull();
-    expect(text(mounted!.host, ".cf-head h1")).toBe("Create a food");
+    expect(text(mounted!.host, ".cf-head h1")).toBe("Custom food");
     expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
-    expect(buttonByText(mounted!.host, "Save food")).toBeTruthy();
+    expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
   });
 });
 

@@ -1079,7 +1079,7 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
 function headerScrollTitle(route: string, view: View): string {
   if (route === "search") return "Add food";
   if (route === "portion") return "Portion";
-  if (route === "custom") return "Create food";
+  if (route === "custom") return "Custom food";
   if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Stats";
   switch (view) {
     case "nutrients":

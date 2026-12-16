@@ -295,7 +295,9 @@ describe("lookupBarcode — status contract", () => {
     expect(notFound.status).toBe("not-found");
     expect(nativePromise).toHaveBeenCalled();
 
-    // Verify abort settles immediately even when nativePromise hangs.
+    // Verify abort settles immediately even when nativePromise hangs. The miss above is remembered for the
+    // session, so forget it to reach the network again.
+    clearBarcodeLookupCache();
     const hanging = vi.fn(() => new Promise(() => {}));
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, nativePromise: hanging });
     const controller = new AbortController();

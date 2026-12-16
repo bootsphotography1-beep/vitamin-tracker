@@ -105,7 +105,7 @@ export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDa
     const recs = computeRecommendations(
       todayEntries,
       getFood,
-      state.customFoods.map(customToFood),
+      state.customFoods.filter((c) => !c.archived).map(customToFood),
       state.preferences.diet,
       state.preferences.exclusions,
     );

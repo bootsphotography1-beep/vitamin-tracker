@@ -207,7 +207,7 @@ describe("flag off: no verification UI", () => {
     expect(host.querySelector('[data-testid="custom-food-share-opt-out"]')).toBeNull();
     expect(host.textContent).not.toMatch(/public database|verification/i);
     // The form itself is still there.
-    expect(host.textContent).toContain("Save food");
+    expect(host.textContent).toContain("Save custom food");
   });
 
   it("no chip on the food detail or in a row, even with a stored status", () => {
@@ -243,7 +243,7 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     expect(stored.customFoods?.map((f) => f.id)).toContain(OATS.id);
 
     click(host.querySelector('[data-testid="search-filter-trigger"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')].find((t) => t.textContent === "My foods") ?? null);
+    click([...host.querySelectorAll('[role="menuitemradio"]')].find((t) => t.textContent === "Custom foods") ?? null);
     const labels = [...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent);
     expect(labels).toContain("Custom food");
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
@@ -254,14 +254,14 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     const host = mount(createElement(Providers, null, createElement(SearchScreen), createElement(Probe)));
     click(host.querySelector('[data-testid="search-filter-trigger"]'));
     const tabs = [...host.querySelectorAll('[role="menuitemradio"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "My foods", "Meals"]);
-    click(tabs.find((t) => t.textContent === "Meals") ?? null);
+    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "Custom foods", "Custom meals"]);
+    click(tabs.find((t) => t.textContent === "Custom meals") ?? null);
     const names = [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
     expect(names).toEqual(["Chicken rice bowl"]);
     expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal"]);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
 
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzz");
-    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No meals match this search.");
+    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals match this search.");
   });
 });

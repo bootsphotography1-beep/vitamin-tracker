@@ -69,10 +69,10 @@ afterEach(() => {
 describe("custom food form", () => {
   it("shows the header, tile, total and groups, and none of the removed copy", () => {
     const host = mountForm();
-    expect(host.querySelector("h1")?.textContent).toBe("Create a food");
+    expect(host.querySelector("h1")?.textContent).toBe("Custom food");
     expect(host.querySelector('[data-testid="custom-food-tile"]')?.textContent).toContain("Name your food");
     expect(host.querySelector('[data-testid="custom-food-tile"]')?.textContent).toContain("Custom food · per serving");
-    expect(saveBtn(host).textContent).toBe("Save food");
+    expect(saveBtn(host).textContent).toBe("Save custom food");
     expect(host.textContent).not.toMatch(/Per serving$|Saved on this device|Leave unlisted|Energy uses kcal|Servings per container/);
     expect(host.textContent).toContain("Brand");
     expect(group(host, "vitamins").textContent).toContain("Vitamins · 0 of 13");

@@ -12,7 +12,6 @@ import {
   formatShortWeight,
   formatYouHeight,
   goalLabel,
-  identityStats,
   memberSinceLabel,
   parseTypedNumber,
   planLabel,
@@ -62,16 +61,6 @@ describe("More identity card", () => {
     expect(planLabel({ premium: false, founding: false })).toBe("Free plan");
     expect(shortPlanLabel({ premium: false, founding: true })).toBe("Mike Premium");
     expect(shortPlanLabel({ premium: false, founding: false })).toBe("Free plan");
-  });
-
-  it("shows streak, calorie goal and weight; missing values are a dash, track-only has no goal", () => {
-    expect(identityStats({ streakDays: 12, kcalGoal: 2000, weightKg: 78.02, units: "imperial" })).toEqual([
-      { id: "streak", value: "12 days", label: "Streak" },
-      { id: "kcal", value: "2,000", label: "kcal goal" },
-      { id: "weight", value: "172 lb", label: "Weight" },
-    ]);
-    const empty = identityStats({ streakDays: 1, kcalGoal: 1800, weightKg: null, units: "metric", trackOnly: true });
-    expect(empty.map((s) => s.value)).toEqual(["1 day", "—", "—"]);
   });
 
   it("member since comes from the first real food logged, not the sample diary", () => {

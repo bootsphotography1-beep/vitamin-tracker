@@ -135,9 +135,9 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain("scanner.regionOfInterest");
     // Close button: labelled for VoiceOver and wired to the same cancel path.
     expect(swift).toContain('button.accessibilityLabel = "Close barcode scanner"');
-    // No torch button: the torch is automatic (see the torch contract below).
-    expect(swift).not.toMatch(/flashlight/i);
-    expect(swift).not.toContain("addTorchButton");
+    // Cronometer-style tools under the cutout: Flashlight and Type barcode (see the torch contract below).
+    expect(swift).toContain("addToolButtons(to: container)");
+    expect(swift).toContain('Self.toolButton(symbol: "keyboard", title: "Type barcode")');
   });
 
   it("draws one dark scrim with a single cutout that is also the capture area, and no inner square", () => {
@@ -180,21 +180,35 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain('keyPath: "opacity"');
   });
 
-  it("torch is automatic: no button, auto mode where supported, off on close, never on the main thread", () => {
-    expect(swift).not.toMatch(/flashlight/i);
-    expect(swift).toContain("private final class MikeAutoTorch");
-    // Hardware auto torch first; a timer-driven fallback sampler otherwise.
-    // (The fallback's exact metric is not asserted here; see the report.)
-    expect(swift).toMatch(/isTorchModeSupported\(\.auto\)[\s\S]*?setMode\(\.auto, on: device\)/);
-    expect(swift).toContain("DispatchSource.makeTimerSource");
+  it("torch is a Flashlight toggle: only with a torch, after the camera runs, off on close, never on the main thread", () => {
+    expect(swift).toContain("private final class MikeTorch");
+    expect(swift).not.toContain("MikeAutoTorch");
+    expect(swift).not.toContain("DispatchSource.makeTimerSource");
+    // The button only exists where the back camera has a torch, and is enabled once scanning starts.
+    expect(swift).toMatch(/if MikeTorch\.isAvailable \{[\s\S]*?toolButton\(symbol: "flashlight\.off\.fill", title: "Flashlight"\)/);
+    expect(swift).toContain("flashlight.isEnabled = false");
+    expect(swift).toContain("self.torchButton?.isEnabled = true");
+    // Tapping flips it with a light haptic; the icon follows what the hardware actually reached.
+    expect(swift).toMatch(/@objc private func torchTapped\(\) \{\s+UIImpactFeedbackGenerator\(style: \.light\)\.impactOccurred\(\)/);
+    expect(swift).toContain('reached ? "flashlight.on.fill" : "flashlight.off.fill"');
+    expect(swift).toContain('reached ? "Turn flashlight off" : "Turn flashlight on"');
     // Every AVCaptureDevice call runs on the torch's private queue, not the main thread.
-    expect(swift).toContain('DispatchQueue(label: "mike.barcode.torch", qos: .utility)');
-    expect(swift).toMatch(/func start\(\) \{\s+queue\.async/);
+    expect(swift).toContain('DispatchQueue(label: "mike.barcode.torch", qos: .userInitiated)');
+    expect(swift).toMatch(/func set\(_ on: Bool, completion: @escaping \(Bool\) -> Void\) \{\s+queue\.async/);
     expect(swift).toMatch(/func stop\(\) \{\s+queue\.async/);
-    // Torch starts once the camera runs and is forced off on every teardown path.
-    expect(swift).toContain("torch.start()");
-    expect(swift).toMatch(/setMode\(\.off, on: device\)/);
+    // Forced off on every teardown path.
     expect(swift).toMatch(/private func finish\([\s\S]*?torch\.stop\(\)/);
+  });
+
+  it("Type barcode ends the native scan as manual, and the web opens the typed-barcode page", () => {
+    expect(swift).toContain("case manual");
+    expect(swift).toContain('return ["status": "manual"]');
+    expect(swift).toMatch(/@objc private func manualTapped\(\) \{[\s\S]*?finish\(\.manual\)/);
+  });
+
+  it("a single valid read waits 0.12 s for a confirming read (was 0.25 s)", () => {
+    expect(swift).toContain("static let singleReadConfirmDelay: TimeInterval = 0.12");
+    expect(swift).toContain("asyncAfter(deadline: .now() + Self.singleReadConfirmDelay, execute: work)");
   });
 });
 
@@ -274,7 +288,8 @@ describe("barcode scanner routes a found food straight to its portion page", () 
   it("manual entry also opens the food directly, once", async () => {
     seams.lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-2")] }));
     await mount();
-    await click("Enter barcode manually");
+    await click("Type barcode");
+    expect(host.querySelector("h1")?.textContent).toBe("Type barcode");
     const input = host.querySelector("input")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "016000275287");
@@ -285,6 +300,26 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     expect(seams.lookup).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0][0].id).toBe("usda-2");
+  });
+
+  it("an empty or invalid typed barcode reads in plain words, never the validator's text", async () => {
+    seams.lookup = vi.fn(async () => ({ status: "invalid", reason: "check_digit_invalid", message: "the check digit does not match" }));
+    await mount();
+    await click("Type barcode");
+    await act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(seams.lookup).not.toHaveBeenCalled();
+    expect(host.querySelector("#barcode-error")?.textContent).toBe("Type the barcode number first.");
+    const input = host.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "016000275288");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(host.querySelector("h1")?.textContent).toBe("Type barcode");
+    expect(host.querySelector("#barcode-error")?.textContent).toBe("That number doesn’t look right. Check the digits and try again.");
+    expect(text()).not.toMatch(/check digit does not match|barcode is empty/);
   });
 
   it("a lookup that resolves after the scanner closed never selects (stale promise)", async () => {
@@ -310,21 +345,33 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     expect(seams.lookup).not.toHaveBeenCalled();
   });
 
-  it("a no-hit scan shows the manual label / create fallback and does not select", async () => {
+  it("a no-hit scan says Barcode not found and offers Add custom food with the barcode filled in", async () => {
     seams.lookup = vi.fn(async () => ({ status: "not-found", message: "no product matched this barcode" }));
     seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
     await mount();
     expect(onSelect).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
-    expect(text()).toContain("You can add it from its nutrition label");
+    expect(host.querySelector("h1")?.textContent).toBe("Barcode not found");
+    expect(text()).not.toContain("We don’t have this barcode yet");
+    // The code reads as printed, as plain text (no pill).
+    expect(host.querySelector('[data-testid="barcode-not-found-digits"]')?.textContent).toBe("0 16000 27528 7");
+    expect(host.querySelector(".mike-barcode-pill")).toBeNull();
     expect(host.querySelector('[data-testid="barcode-take-label-photo"]')).toBeNull();
     expect(host.querySelector('input[type="file"]')).toBeNull();
-    await click("Enter label manually");
+    // A clear primary action first; no Retry on a clean miss.
+    const add = host.querySelector<HTMLButtonElement>('[data-testid="barcode-add-custom-food"]')!;
+    expect(add.textContent).toBe("Add custom food");
+    expect(add.className).not.toContain("mike-button-quiet");
+    expect(host.querySelector('[data-testid="barcode-retry"]')).toBeNull();
+    expect(host.querySelector('[data-testid="barcode-scan-again"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="barcode-search-by-name"]')).not.toBeNull();
+    await click("Add custom food");
     expect(onCreateWithDraft).toHaveBeenCalledTimes(1);
     expect(onCreateWithDraft.mock.calls[0][0].gtinUpc).toBe("016000275287");
+    expect(onCreateWithDraft.mock.calls[0][0].submitToDb).toBe(true);
   });
 
-  it("a failed lookup shows the unavailable fallback, and Retry can then select once", async () => {
+  it("a failed lookup shows the unavailable fallback, and Try again asks fresh and can then select once", async () => {
     const lookup = vi.fn()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ status: "match", foods: [food("usda-3")] });
@@ -332,10 +379,29 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
     await mount();
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
+    expect(host.querySelector("h1")?.textContent).toBe("Barcode lookup unavailable");
     expect(onSelect).not.toHaveBeenCalled();
-    await click("Retry lookup");
+    await click("Try again");
     expect(lookup).toHaveBeenCalledTimes(2);
+    expect((lookup.mock.calls[1] as unknown[])[3]).toMatchObject({ fresh: true });
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("Type barcode on the native scanner opens the typed-barcode page instead of closing", async () => {
+    seams.lookup = vi.fn();
+    seams.native = { startScan: vi.fn(async () => ({ status: "manual" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.querySelector("h1")?.textContent).toBe("Type barcode");
+    expect(host.querySelector('input[inputmode="numeric"]')).not.toBeNull();
+    expect(seams.lookup).not.toHaveBeenCalled();
+  });
+
+  it("the web camera page offers Type barcode, and Flashlight only when the camera has a torch", async () => {
+    await mount();
+    expect(host.querySelector('[data-testid="barcode-type"]')?.textContent).toContain("Type barcode");
+    // happy-dom's preview has no stream, so no torch: the button is not shown rather than shown disabled.
+    expect(host.querySelector('[data-testid="barcode-torch"]')).toBeNull();
   });
 
   it("keeps a chooser only when several different foods share the code", async () => {

@@ -15815,18 +15815,29 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   min-height: 44px;
 }
 
-.mike-stepper-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.mike-stepper-val {
-  min-width: 28px;
-  text-align: center;
-  font-size: 15px;
+/* Servings: a typed amount, no +/- steppers (Fin, Dec 16 2026). */
+.mike-servings-input {
+  width: 76px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: outline-color 160ms ease-out;
+}
+.mike-servings-input:focus-visible {
+  outline-color: var(--mike-accent);
+}
+.mike-servings-input[aria-invalid="true"] {
+  outline-color: var(--v7-red-text, #c4473a);
 }
 
 .mike-quick-macro-grid {

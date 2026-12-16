@@ -274,9 +274,10 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(pickBtn).not.toBeNull();
     click(pickBtn);
 
-    // Increase servings to 2 and toggle Save to My meals
-    click(document.body.querySelector('[aria-label="More servings"]'));
-    expect(document.body.querySelector('[data-testid="custom-meal-servings"]')?.textContent).toBe("2");
+    // Type 2 servings (a typed amount, no +/- steppers) and toggle Save as custom meal
+    expect(document.body.querySelector('[aria-label="More servings"]')).toBeNull();
+    changeInput(document.body.querySelector<HTMLInputElement>('[data-testid="custom-meal-servings"]')!, "2");
+    expect(document.body.querySelector<HTMLInputElement>('[data-testid="custom-meal-servings"]')?.value).toBe("2");
     click(document.body.querySelector('[data-testid="custom-meal-save-recipe"]'));
     click(document.body.querySelector('[data-testid="custom-meal-log-ingredients"]'));
 

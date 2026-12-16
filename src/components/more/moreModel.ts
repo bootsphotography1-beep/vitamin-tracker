@@ -43,27 +43,6 @@ export function firstLoggedDay(entries: ReadonlyArray<{ id: string; date: string
   return first;
 }
 
-export interface IdentityStat {
-  id: "streak" | "kcal" | "weight";
-  value: string;
-  label: string;
-}
-
-/** The three numbers under the name: streak, calorie goal, weight. A missing value shows an em dash. */
-export function identityStats({ streakDays, kcalGoal, weightKg, units, trackOnly }: {
-  streakDays: number;
-  kcalGoal: number | null;
-  weightKg: number | null | undefined;
-  units: UnitSystem;
-  trackOnly?: boolean;
-}): IdentityStat[] {
-  return [
-    { id: "streak", value: `${formatCount(streakDays)} ${streakDays === 1 ? "day" : "days"}`, label: "Streak" },
-    { id: "kcal", value: trackOnly || kcalGoal == null ? "—" : formatCount(kcalGoal), label: "kcal goal" },
-    { id: "weight", value: weightKg == null ? "—" : formatShortWeight(weightKg, units), label: "Weight" },
-  ];
-}
-
 /** "172 lb" / "78 kg": whole numbers for the identity card. */
 export function formatShortWeight(kg: number, units: UnitSystem): string {
   return units === "imperial" ? `${Math.round(kgToLb(kg))} lb` : `${Math.round(kg)} kg`;

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./ui/Icon";
-import { requestTodayEdit } from "../lib/todayLayout";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -8,11 +7,8 @@ import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { restoreSuperwallPurchases } from "../lib/superwall";
 import { useSyncStatus } from "../state/SyncContext";
 import { syncProblem } from "./SyncStatus";
-import { ReferenceSettings } from "./reference/ReferenceSettings";
 import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
-import { activeTableLabel } from "./reference/referenceState";
-import { useFirstMeal } from "../state/useFirstMeal";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
   APPLE_HEALTH_ENABLED_KEY,
@@ -26,7 +22,6 @@ import { APPLE_HEALTH_READS_EVENT, appleHealthReadsSummary, loadAppleHealthReadP
 import { DataExportPanel } from "./DataExportPanel";
 import { consumeGoalsEditorRequest } from "../lib/goalsEditorRequest";
 import { DAY_CUTOFF_EVENT, getDayCutoffHour, normalizeCutoffHour, setDayCutoffHour } from "../lib/dates";
-import { loadUnitSystem, type UnitSystem } from "./nutrition-setup/units";
 import { SlideStackView } from "./motion/SlideStackView";
 import { SFX_ENABLED_EVENT, cue, isSfxEnabled, setSfxEnabled } from "../lib/sfx";
 import {
@@ -58,11 +53,10 @@ import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { useRemindersOptional } from "../state/ReminderContext";
 import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
-import { getTrackingStreaks } from "../lib/trackingStreaks";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { MoAvatar, MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
 import { MoChoiceSheet } from "./more/MoSheets";
-import { YouScreen, useLatestWeight } from "./more/YouScreen";
+import { YouScreen } from "./more/YouScreen";
 import { AppleHealthSettings } from "./more/AppleHealthSettings";
 import { usePlan } from "./more/identity";
 import { moreAccountDetail } from "./more/accountModel";
@@ -71,7 +65,6 @@ import {
   clockLabel,
   dayCutoffLabel,
   formatCount,
-  identityStats,
   planLabel,
   reminderDetail,
   targetsLine,
@@ -92,12 +85,10 @@ const APP_VERSION = appVersionLabel(
 
 /** More (Figma 299:5710 / 299:5824): who you are, then goals and health, app settings, account and help. */
 export function PreferencesScreen() {
-  const { state, dispatch } = useAppState();
+  const { dispatch } = useAppState();
   const auth = useAuth();
   const sync = useSyncStatus();
-  const firstMeal = useFirstMeal();
   const { profile, update, targets: profileTargets } = useNutritionProfile();
-  const [showReference, setShowReference] = useState(false);
   const [showDaily, setShowDaily] = useState(false);
   const dailyFromYou = useRef(false);
   // An old "edit goals" request (Today's prompts, onboarding) now opens You, where the body details and goal live.
@@ -125,9 +116,6 @@ export function PreferencesScreen() {
   const paywall = usePremiumPaywallOptional();
   const plan = usePlan();
   const [restoringPurchases, setRestoringPurchases] = useState(false);
-  const latestWeight = useLatestWeight();
-  // You (where the unit is chosen) replaces this page, so reading it on mount is enough.
-  const [units] = useState<UnitSystem>(loadUnitSystem);
 
   const handleRestorePurchases = async () => {
     if (restoringPurchases) return;
@@ -215,22 +203,9 @@ export function PreferencesScreen() {
     writesMeals: mealWriteEnabled,
   });
 
-  const firstMealDraft = firstMeal.draft;
-  const firstMealDetail = firstMealDraft && firstMeal.firstMeal?.onboarding.deferred
-    ? `Resume draft · ${firstMealDraft.rows.length} food${firstMealDraft.rows.length === 1 ? "" : "s"}`
-    : "Replay the first-meal walkthrough";
-
   const trackOnly = profile.goal === "track-only";
   const diaryTargets = selectDiaryTargets(profile, profileTargets);
   const macros = targetsLine(diaryTargets, trackOnly);
-  const streakDays = useMemo(() => getTrackingStreaks(state.diary, new Date()).days, [state.diary]);
-  const stats = identityStats({
-    streakDays,
-    kcalGoal: trackOnly ? null : diaryTargets.energy,
-    weightKg: latestWeight?.kg ?? profile.weightKg ?? null,
-    units,
-    trackOnly,
-  });
   const name = profile.firstName?.trim() || auth.user?.firstName?.trim() || "";
 
   const signedIn = auth.status === "authenticated";
@@ -240,8 +215,6 @@ export function PreferencesScreen() {
 
   const subKey = showItems ? "mascotItems" : showDaily
     ? "dailyTargets"
-    : showReference
-    ? "reference"
     : showYou
       ? "you"
       : showHealth
@@ -284,7 +257,6 @@ export function PreferencesScreen() {
   const closeSub = () => {
     if (showItems) { setShowItems(false); return; }
     if (showDaily) { closeDaily(); return; }
-    setShowReference(false);
     setShowYou(false);
     setShowHealth(false);
     setShowExport(false);
@@ -368,12 +340,6 @@ export function PreferencesScreen() {
             setShowYou(true);
           }}
         />
-      ) : showReference ? (
-        <ReferenceSettings
-          profile={profile}
-          onSave={update}
-          onClose={() => setShowReference(false)}
-        />
       ) : showYou ? (
         <YouScreen
           onBack={() => setShowYou(false)}
@@ -401,14 +367,14 @@ export function PreferencesScreen() {
         <PrivacyPanel onBack={() => setShowPrivacy(false)} />
       ) : (
         <div className="mo-page" data-testid="more-screen">
-          <MoPageHead title="More" onBack={() => dispatch({ type: "navigate", view: "diary" })} />
+          <MoPageHead title="Profile" onBack={() => dispatch({ type: "navigate", view: "diary" })} />
 
           <button
             type="button"
             className="mo-identity"
             data-testid="more-identity"
             aria-label={`${name || "You"}, ${planLabel(plan)}. Open your details`}
-            onClick={() => setShowYou(true)}
+            onClick={() => { haptic("light"); setShowYou(true); }}
           >
             <span className="mo-identity-top">
               <MoAvatar name={name} size={48} premium={plan.premium || plan.founding} />
@@ -417,14 +383,6 @@ export function PreferencesScreen() {
                 <span className="mo-identity-sub">{planLabel(plan)}</span>
               </span>
               <span className="mo-row-arrow" aria-hidden="true"><MoArrow /></span>
-            </span>
-            <span className="mo-identity-stats">
-              {stats.map((stat) => (
-                <span key={stat.id} className="mo-stat" data-testid={`more-stat-${stat.id}`}>
-                  <span className="mo-stat-value">{stat.value}</span>
-                  <span className="mo-stat-label">{stat.label}</span>
-                </span>
-              ))}
             </span>
           </button>
 
@@ -450,33 +408,13 @@ export function PreferencesScreen() {
                 }}
               />
               <MoRow icon="heart" title="Apple Health" detail={healthDetail} arrow testId="open-apple-health" onClick={() => setShowHealth(true)} />
-              <MoRow
-                icon="today"
-                title="Today page"
-                detail="Cards, meals and their order"
-                arrow
-                testId="open-today-layout"
-                onClick={() => {
-                  // Today opens straight into its in-place edit mode.
-                  requestTodayEdit();
-                  dispatch({ type: "navigate", view: "diary" });
-                }}
-              />
+              <MoRow icon="reminders" title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} arrow testId="open-glp1-settings" onClick={() => setShowGlp1(true)} />
+              <MoRow icon="mealGeneric" title="Meals" detail={mealCountLabel(mealCount)} arrow testId="open-meals" onClick={() => setShowMeals(true)} />
             </MoCard>
           </MoSection>
 
-          <MoSection label="App">
+          <MoSection label="Reminders and streaks" testId="more-reminders">
             <MoCard>
-              <MoRow
-                icon="timing"
-                title="Day resets at"
-                detail="For late nights"
-                value={dayCutoffLabel(cutoffHour)}
-                arrow
-                testId="pref-day-cutoff-row"
-                onClick={() => setSheet("cutoff")}
-              />
-              <SoundEffectsRow />
               {reminderAvailable && reminderTime ? (
                 <>
                   <MoToggleRow
@@ -500,6 +438,33 @@ export function PreferencesScreen() {
                   ) : null}
                 </>
               ) : null}
+              {nudges ? (
+                <MoRow
+                  icon="reminders"
+                  title="Nutrient nudges"
+                  detail={nudges.effectiveEnabled ? "On" : nudges.access === "denied" ? "Off in iOS Settings" : "Off"}
+                  arrow
+                  testId="open-notification-settings"
+                  onClick={() => setShowNotifications(true)}
+                />
+              ) : null}
+              <StreaksSettingsRows />
+            </MoCard>
+          </MoSection>
+
+          <MoSection label="App">
+            <MoCard>
+              <MoRow
+                icon="timing"
+                title="Day resets at"
+                detail="For late nights"
+                value={dayCutoffLabel(cutoffHour)}
+                arrow
+                testId="pref-day-cutoff-row"
+                onClick={() => setSheet("cutoff")}
+              />
+              <MoRow icon="spark" title="Buddy" detail={buddyName} arrow testId="open-buddy-picker" onClick={() => setShowBuddy(true)} />
+              <SoundEffectsRow />
             </MoCard>
           </MoSection>
 
@@ -516,6 +481,7 @@ export function PreferencesScreen() {
                 onClick={() => dispatch({ type: "navigate", view: "account" })}
               />
               <MoRow icon="download" title="Export and backup" detail="Spreadsheet or full backup file" arrow testId="open-data-export" onClick={() => setShowExport(true)} />
+              <MoRow icon="lock" title="Privacy" detail="Cloud AI, your data and the privacy policy" arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
               <MoRow
                 icon="syncing"
                 title="Restore purchases"
@@ -527,8 +493,9 @@ export function PreferencesScreen() {
             </MoCard>
           </MoSection>
 
-          <MoSection label="Help and extras">
+          <MoSection label="Help">
             <MoCard>
+              <MoRow icon="help" title="Help" detail="Food scale guide and answers" arrow testId="open-help-faq" onClick={() => dispatch({ type: "navigate", view: "help" })} />
               <MoRow
                 icon="spark"
                 title="Connected agents"
@@ -537,37 +504,12 @@ export function PreferencesScreen() {
                 testId="open-connected-agents"
                 onClick={openConnectedAgents}
               />
-              <MoRow icon="help" title="Help" detail="Food scale guide and answers" arrow testId="open-help-faq" onClick={() => dispatch({ type: "navigate", view: "help" })} />
-              <MoRow id="first-meal-walkthrough" icon="play" title="Intro tour" detail={firstMealDetail} arrow testId="open-first-meal-walkthrough" onClick={() => firstMeal.replay()} />
-            </MoCard>
-          </MoSection>
-
-          {/* Settings Mike already had that the More frames do not show: kept, below the designed groups. */}
-          <MoSection label="Other settings" testId="more-other-settings">
-            <MoCard>
-              <MoRow icon="spark" title="Buddy" detail={buddyName} arrow testId="open-buddy-picker" onClick={() => setShowBuddy(true)} />
-              <MoRow icon="reminders" title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} arrow testId="open-glp1-settings" onClick={() => setShowGlp1(true)} />
-              {nudges ? (
-                <MoRow
-                  icon="reminders"
-                  title="Notifications"
-                  detail={nudges.effectiveEnabled ? "Nutrient nudges on" : nudges.access === "denied" ? "Off in iOS Settings" : "Nutrient nudges off"}
-                  arrow
-                  testId="open-notification-settings"
-                  onClick={() => setShowNotifications(true)}
-                />
-              ) : null}
-              <MoRow icon="mealGeneric" title="Meals" detail={mealCountLabel(mealCount)} arrow testId="open-meals" onClick={() => setShowMeals(true)} />
-              <MoRow icon="book" title="Nutrient references" detail={activeTableLabel(profile)} arrow testId="open-reference-settings" onClick={() => setShowReference(true)} />
-              <StreaksSettingsRows />
-              <MoRow icon="lock" title="Privacy" detail="Cloud AI, your data and the privacy policy" arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
             </MoCard>
           </MoSection>
 
           <footer className="mo-footer" data-testid="more-footer">
             <BuddyAvatar buddy="sprig" size={40} />
             <p data-testid="more-version">{APP_VERSION}</p>
-            <p>Thanks for logging with Mike.</p>
           </footer>
 
           {sheet === "cutoff" ? (

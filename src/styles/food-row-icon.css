@@ -131,3 +131,45 @@ html.mike-search-focused .food-search-results .search-result-wrap:not(:first-chi
     transform: none;
   }
 }
+
+/* Delete for a custom food or custom meal row: the star's 44 px target, quiet until pressed. */
+.food-delete {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mike-ink-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.food-delete svg {
+  display: block;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), color 120ms ease-out;
+}
+.food-delete:active svg {
+  transform: scale(0.88);
+  color: var(--v7-red-text, #c4473a);
+}
+.food-delete:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 0;
+}
+
+/* A row brought back by Undo settles in from a slight scale instead of popping in. */
+.search-result-wrap[data-restored="true"] {
+  animation: mike-row-restore 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes mike-row-restore {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-result-wrap[data-restored="true"] { animation: mike-row-restore-fade 160ms ease-out both; }
+  @keyframes mike-row-restore-fade { from { opacity: 0; } to { opacity: 1; } }
+}

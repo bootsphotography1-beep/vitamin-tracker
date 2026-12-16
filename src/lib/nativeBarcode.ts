@@ -2,7 +2,13 @@ import type { CapturedBarcode } from "./barcodeCapture";
 import { scanMark } from "./scanPerf";
 
 interface NativeBarcodePlugin {
-  startScan(): Promise<({ status: "matched" } & CapturedBarcode) | { status: "cancelled" } | { status: "unavailable"; reason?: "permission_denied" | string }>;
+  /** "manual": the person tapped "Type barcode" on the native scanner; the web shows the typed-barcode page. */
+  startScan(): Promise<
+    | ({ status: "matched" } & CapturedBarcode)
+    | { status: "cancelled" }
+    | { status: "manual" }
+    | { status: "unavailable"; reason?: "permission_denied" | string }
+  >;
   cancelScan(): Promise<void>;
 }
 

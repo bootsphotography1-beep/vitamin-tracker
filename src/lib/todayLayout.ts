@@ -158,28 +158,6 @@ export function reorderVisibleTodaySections(layout: TodayLayout, nextVisible: re
   return { order, hidden: layout.hidden };
 }
 
-/* ---- Asking Today to open in edit mode (from Preferences) ---- */
-
-export const TODAY_EDIT_REQUEST_EVENT = "mike:today-edit-request";
-let editRequested = false;
-
-/** Ask Today to open in edit mode, now or the next time it mounts. */
-export function requestTodayEdit(): void {
-  editRequested = true;
-  try {
-    window.dispatchEvent(new CustomEvent(TODAY_EDIT_REQUEST_EVENT));
-  } catch {
-    /* no window */
-  }
-}
-
-/** True once per request: Today calls this when it mounts or hears the event. */
-export function consumeTodayEditRequest(): boolean {
-  const was = editRequested;
-  editRequested = false;
-  return was;
-}
-
 /** The sections to draw, top to bottom. */
 export function visibleTodaySections(layout: TodayLayout): TodaySectionId[] {
   return layout.order.filter((id) => !layout.hidden.includes(id));

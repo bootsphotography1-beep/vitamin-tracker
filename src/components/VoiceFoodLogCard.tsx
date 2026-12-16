@@ -80,7 +80,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
   const checkedMatched = resolvedRows.filter((row, index) => row.item.checked && row.food !== null && !implausible[index]);
 
   const swapPool = useMemo(() => {
-    const custom = state.customFoods.filter((c) => !c.quickMacro).map(customToFood);
+    const custom = state.customFoods.filter((c) => !c.quickMacro && !c.archived).map(customToFood);
     const catalog = catalogFoods ?? FOODS;
     return [...custom, ...catalog];
   }, [state.customFoods, catalogFoods]);

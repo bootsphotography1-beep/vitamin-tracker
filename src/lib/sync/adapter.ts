@@ -827,7 +827,7 @@ const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
 const COLUMN_KEYS: ReadonlySet<string> = new Set(CUSTOM_KEYS);
 /** `extra` entries that are NOT per-serving amounts. Every other `extra` key is an amount outside the 10 columns, kept
  *  locally for as long as the server has no `per_serving` column (see SyncCustomFood.fullPerServing). */
-const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro", "shareOptOut"]);
+const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro", "shareOptOut", "archived"]);
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -854,6 +854,7 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
   if (food.sourceLabelPhotoScanned) extra.sourceLabelPhotoScanned = true;
   if (food.quickMacro) extra.quickMacro = true;
   if (food.shareOptOut) extra.shareOptOut = true;
+  if (food.archived) extra.archived = true;
   for (const [key, value] of Object.entries(amounts)) {
     if (finite(value)) fullPerServing[key] = value;
     if (!COLUMN_KEYS.has(key) && value !== undefined && (value === null || finite(value))) extra[key] = value;
@@ -900,6 +901,7 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     servingLabel: food.servingLabel,
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),
     ...(extra.shareOptOut === true ? { shareOptOut: true } : {}),
+    ...(extra.archived === true ? { archived: true } : {}),
     perServing: perServing as CustomFood["perServing"],
     createdAt: Number.isFinite(created) ? created : 0,
   };
@@ -1024,6 +1026,16 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
     const before = prevFoods?.get(food.id);
     if (before && sameJson(before, food)) continue;
     const known = shadow.customs[food.id];
+    if (food.archived) {
+      // An archived food was deleted by the person but is kept here because diary entries use it: on the account it is a
+      // delete, so other devices hide it too. Never created remotely, and a tombstone already sent is left alone.
+      if (known && known.deletedAt == null) {
+        const archived = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+        shadow.customs[food.id] = archived;
+        changes.customFoods.push(archived);
+      }
+      continue;
+    }
     if (!known) {
       if (!admitted(shadow, ctx, `custom:${food.id}`)) continue;
       const created = customToSync(food, { editVersion: 1, updatedAt: toIso(now), deletedAt: null });
@@ -1032,8 +1044,10 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
       continue;
     }
     if (known.deletedAt != null) {
-      // A food kept locally after a remote delete (entries still use it) is not a local edit.
-      if (!prev || !before) continue;
+      // A food kept locally after a remote delete (entries still use it) is not a local edit, and a start-up read
+      // proves nothing. A food that comes back during a session (Undo of a delete, before or after its tombstone
+      // was sent) is a restore; one that changed while kept is an edit. Both bring the food back on the account.
+      if (!prev) continue;
       const restored = customToSync(food, { editVersion: known.editVersion + 1, updatedAt: toIso(now), deletedAt: null, createdAt: known.createdAt });
       shadow.customs[food.id] = restored;
       changes.customFoods.push(restored);
@@ -1225,7 +1239,16 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
     if (result.value.deletedAt != null) {
       // Entries that still use the food keep it: a deleted food must not blank their nutrients.
       const used = [...diary.values()].some((entry) => entry.foodId === remote.clientId);
-      if (!used && foods.delete(remote.clientId)) changed = true;
+      if (!used) {
+        if (foods.delete(remote.clientId)) changed = true;
+      } else {
+        // Kept for those entries, but hidden from lists and barcode matches like a food deleted here.
+        const kept = foods.get(remote.clientId);
+        if (kept && !kept.archived) {
+          foods.set(remote.clientId, { ...kept, archived: true });
+          changed = true;
+        }
+      }
     } else {
       foods.set(remote.clientId, customFromSync(result.value));
       changed = true;

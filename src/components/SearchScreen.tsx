@@ -16,7 +16,7 @@ import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { SearchFilterMenu } from "./SearchFilterMenu";
 import { databaseName } from "./FoodSourceLine";
-import { filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, type FoodSearchTab } from "../lib/search";
+import { filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
   learnedStandingsForQuery,
@@ -27,6 +27,10 @@ import {
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { Icon } from "./ui/Icon";
 import { usePresence } from "./motion/usePresence";
+import { useUndoToastOptional } from "./motion/UndoToast";
+import { useReducedMotion } from "./motion/useReducedMotion";
+import { collapseRow } from "./motion/rowCollapse";
+import type { CustomFood } from "../lib/storage";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
@@ -74,6 +78,8 @@ const REVEAL_EVENT = "mike:reveal-focused";
 const TOUCH_CLICK_TIMEOUT_MS = 500;
 /** How long typing must pause before the online databases are asked. */
 const ONLINE_SEARCH_DEBOUNCE_MS = 250;
+/** How long after the search sheet mounts the catalogue and its index are readied (after the open motion). */
+const SEARCH_PREWARM_DELAY_MS = 120;
 
 /** A result's subtitle line: its source, then "per 100 g". The spaces between
  *  a number and its unit are non-breaking, so "100 g" never splits across two
@@ -150,6 +156,30 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     return () => { active = false; };
   }, [catalogFoods, catalogRetry, needsCatalog]);
 
+  // Ready the catalogue and its search index while the sheet opens, so the first
+  // keystroke only scores foods instead of downloading the catalogue and indexing
+  // ~8,300 foods. Runs once, a beat after mount (after the open motion), in short
+  // slices; a failure is ignored here and the load above still reports it.
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      loadCatalog().then(
+        (foods) => {
+          if (controller.signal.aborted) return;
+          setCatalogFoods((current) => current ?? foods);
+          void warmSearchIndex([...FOODS, ...foods], { signal: controller.signal });
+        },
+        () => undefined,
+      );
+    }, SEARCH_PREWARM_DELAY_MS);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+    // Mount only: the warm index is module-wide and outlives this sheet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Live search across USDA FoodData Central and Open Food Facts. Every
   // keystroke restarts it: the previous request is cancelled, a short pause
   // lets a burst of typing settle into one request, and the last answer stays
@@ -202,12 +232,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   };
 
   const custom = useMemo<Food[]>(
-    () => state.customFoods.filter((c) => !c.quickMacro).map(customToFood),
+    () => state.customFoods.filter((c) => !c.quickMacro && !c.archived).map(customToFood),
     [state.customFoods],
   );
   /** Custom meals: the quick-macro foods My foods leaves out. Their own tab only. */
   const mealFoods = useMemo<Food[]>(
-    () => state.customFoods.filter((c) => c.quickMacro).map((c) => ({ ...customToFood(c), customMeal: true })),
+    () => state.customFoods.filter((c) => c.quickMacro && !c.archived).map((c) => ({ ...customToFood(c), customMeal: true })),
     [state.customFoods],
   );
   const getFood = useFoodResolver(state.customFoods);
@@ -318,6 +348,34 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     return undefined;
   }, [usualStandings, results, query]);
+  /* Custom foods and custom meals delete at once, with Undo; nothing asks to confirm. The row folds away first,
+   * then the food goes. A food the diary still uses is archived instead (AppStateContext), so logged days keep
+   * their nutrients. Undo puts back the exact record. */
+  const undoToast = useUndoToastOptional();
+  const reducedMotion = useReducedMotion();
+  const [restoredId, setRestoredId] = useState<string | null>(null);
+  const deleting = useRef(new Set<string>());
+  const deleteCustom = (food: Food, row: HTMLElement | null) => {
+    const record: CustomFood | undefined = state.customFoods.find((c) => c.id === food.id);
+    if (!record || deleting.current.has(food.id)) return;
+    deleting.current.add(food.id);
+    haptic("medium");
+    void collapseRow(row, reducedMotion).then(() => {
+      deleting.current.delete(food.id);
+      dispatch({ type: "deleteCustomFood", id: food.id });
+      undoToast?.showUndoToast({
+        message: record.quickMacro ? "Custom meal deleted" : "Custom food deleted",
+        variant: "compact",
+        onUndo: () => {
+          haptic("selection");
+          dispatch({ type: "restoreCustomFood", food: record });
+          setRestoredId(record.id);
+        },
+      });
+    });
+  };
+  const canDelete = (food: Food) => food.custom === true && (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals");
+
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
     // Remember what this query was resolved to: typing it again ranks this food first.
     if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
@@ -566,11 +624,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       ) : null}
       </DeferredScreen>
 
-      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create a custom food</button> : null}
+      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create custom food</button> : null}
 
       {desktop ? (
         <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
-          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Mine"], ["meals", "Meals"] ] as const).map(([value, label]) => (
+          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Custom foods"], ["meals", "Custom meals"] ] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
           ))}
         </div>
@@ -596,7 +654,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       ) : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
         <p className="search-section-label search-secondary" data-testid="search-basis-label">
-          {basis ? `Results for ${formatLoggedAmount(basis)}` : desktopTab === "mine" ? "My foods" : desktopTab === "meals" ? "Meals" : "Food results"}
+          {basis ? `Results for ${formatLoggedAmount(basis)}` : desktopTab === "mine" ? "Custom foods" : desktopTab === "meals" ? "Custom meals" : "Food results"}
         </p>
         {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
@@ -618,6 +676,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 focusFirst={index === 0}
                 onKeyDown={desktopRowKeyDown}
                 getCatalogFood={getCatalogFood}
+                onDelete={canDelete(f) ? (row) => deleteCustom(f, row) : undefined}
+                restored={restoredId === f.id}
               />
             );
           }
@@ -641,7 +701,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 ) : null}
                 {f.custom ? (
                   <>
-                    <span className="mike-vrow-label">{f.customMeal ? "Meal" : "Custom food"}</span>
+                    <span className="mike-vrow-label">{f.customMeal ? "Custom meal" : "Custom food"}</span>
                     {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
                     <span className="food-sub">
                       <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
@@ -682,6 +742,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 if (!f.custom && !getCatalogFood(f.id)) rememberBarcodeFood(f);
               }}
             />
+            {canDelete(f) ? <CustomDeleteButton food={f} onDelete={(row) => deleteCustom(f, row)} /> : null}
             </div>
           );
         })}
@@ -735,13 +796,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               className="btn btn-primary btn-full search-secondary"
               onClick={() => dispatch({ type: "openCustom" })}
             >
-              Create a custom food
+              Create custom food
             </button>
           ) : null}
         </section>
       ) : results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
-          <p className="strong">{mealFoods.length === 0 ? "No meals yet" : "No meals match this search."}</p>
+          <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
           {!draft ? (
             <button
               type="button"
@@ -749,23 +810,32 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               data-testid="custom-meals-create"
               onClick={() => setMealSheetOpen(true)}
             >
-              Create a meal
+              Create custom meal
             </button>
           ) : null}
         </section>
       ) : results.length === 0 ? (
-        <section className="food-search-empty">
-          <p className="strong">No foods match this search.</p>
-          <p className="card-body">
-            Try a different name or enter the label from your package.
-          </p>
+        <section className="food-search-empty" data-testid="search-empty">
+          {tab === "my" && custom.length === 0 ? (
+            <>
+              <p className="strong">No custom foods yet</p>
+              <p className="card-body">Add a food from its nutrition label and it shows up here.</p>
+            </>
+          ) : (
+            <>
+              <p className="strong">No foods match this search.</p>
+              <p className="card-body">
+                Try a different name or enter the label from your package.
+              </p>
+            </>
+          )}
           {!draft ? (
             <button
               type="button"
               className="btn btn-primary btn-full search-secondary"
               onClick={() => dispatch({ type: "openCustom" })}
             >
-              Create a custom food
+              Create custom food
             </button>
           ) : null}
         </section>
@@ -779,7 +849,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
             >
               {desktop ? null : <Icon name="plus" size={20} />}
-              <span>{tab === "meals" ? "Create a meal" : desktop ? "Create a custom food" : "Create food"}</span>
+              <span>{tab === "meals" ? "Create custom meal" : "Create custom food"}</span>
             </button>
           ) : null}
         </>
@@ -834,6 +904,8 @@ function InspicadoResultRow({
   focusFirst,
   onKeyDown,
   getCatalogFood: catalogFood,
+  onDelete,
+  restored = false,
 }: {
   food: Food;
   grams: number;
@@ -843,6 +915,10 @@ function InspicadoResultRow({
   focusFirst: boolean;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   getCatalogFood: (id: string) => Food | undefined;
+  /** Custom foods and meals in their own tab: delete at once, with Undo. */
+  onDelete?: (row: HTMLElement | null) => void;
+  /** Just brought back by Undo: settles in. */
+  restored?: boolean;
 }) {
   const scale = (id: (typeof ROW_MACROS)[number]["id"] | "energy") => {
     const per = food.per100g[id];
@@ -854,7 +930,7 @@ function InspicadoResultRow({
     ? <span className="mike-vrow-label">{food.customMeal ? "Custom meal" : "Custom food"}</span>
     : [variant, resultSourceName(food)].filter(Boolean).join(" · ");
   return (
-    <div className="search-result-wrap ins-result-wrap">
+    <div className="search-result-wrap ins-result-wrap" data-restored={restored ? "true" : undefined} data-deletable={onDelete ? "true" : undefined}>
       <button
         type="button"
         className={`food-row search-result ins-result${usual ? " is-usual" : ""}`}
@@ -902,7 +978,27 @@ function InspicadoResultRow({
           if (!food.custom && !catalogFood(food.id)) rememberBarcodeFood(food);
         }}
       />
+      {onDelete ? <CustomDeleteButton food={food} onDelete={onDelete} /> : null}
     </div>
+  );
+}
+
+/** Delete for a custom food or custom meal row: no confirm, the shared Undo toast follows. */
+function CustomDeleteButton({ food, onDelete }: { food: Food; onDelete: (row: HTMLElement | null) => void }) {
+  const kind = food.customMeal ? "custom meal" : "custom food";
+  return (
+    <button
+      type="button"
+      className="food-delete"
+      data-testid="custom-food-delete"
+      aria-label={`Delete ${kind} ${food.name}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onDelete(event.currentTarget.closest<HTMLElement>(".search-result-wrap"));
+      }}
+    >
+      <Icon name="trash" size={20} />
+    </button>
   );
 }
 
