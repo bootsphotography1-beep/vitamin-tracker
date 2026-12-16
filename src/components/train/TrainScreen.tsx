@@ -1,104 +1,126 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { addDays } from "../../lib/dates";
-import { byId, groups, plans, startDraft, jump } from "../../lib/train/workout";
-import { nextTarget } from "../../lib/train/progress";
-import type { Program } from "../../lib/train/types";
+import { plans, startHintedDraft } from "../../lib/train/workout";
+import { liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
+import { formatAmount, unitLabel } from "../../lib/train/units";
+import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
 import { coachEnabled } from "../../lib/mikeFeatures";
+import { SlideStackView } from "../motion/SlideStackView";
 import { useTraining } from "./TrainingContext";
-import { Coach, Progress, Sheet } from "./shared";
+import { Coach, Progress } from "./shared";
+import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
+import { PAGES } from "./pages";
+import "./hub.css";
 
+/** Train tab: the hub plus its pushed pages (plans, stats, past lifts, exercise, settings). */
 export function TrainScreen() {
-  const { data, setData, premium, coaching, today, show, present } = useTraining();
+  const [stack, setStack] = useState<TrainRoute[]>([{ name: "home" }]);
+  const push = useCallback((route: TrainRoute) => setStack(s => [...s, route]), []);
+  const back = useCallback(() => setStack(s => (s.length > 1 ? s.slice(0, -1) : s)), []);
+  const replace = useCallback((route: TrainRoute) => setStack(s => [...s.slice(0, -1), route]), []);
+  const home = useCallback(() => setStack([{ name: "home" }]), []);
+  const route = stack[stack.length - 1];
+  const nav = useMemo<TrainNav>(() => ({ route, push, back, replace, home }), [route, push, back, replace, home]);
+  const Page = route.name === "home" ? Hub : PAGES[route.name];
+  return <TrainNavContext.Provider value={nav}>
+    <SlideStackView viewKey={routeKey(route)} isChild={stack.length > 1} onBack={back}>
+      <Page/>
+    </SlideStackView>
+  </TrainNavContext.Provider>;
+}
+
+function shortDate(day: string) {
+  return new Date(day + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function weekday(day: string) {
+  return new Date(day + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+/** "Dec 7 – 13" or "Nov 30 – Dec 6". */
+export function weekRange(start: string) {
+  const end = addDays(start, 6);
+  const a = new Date(start + "T12:00"), b = new Date(end + "T12:00");
+  return shortDate(start) + " – " + (a.getMonth() === b.getMonth() ? String(b.getDate()) : shortDate(end));
+}
+
+function Hub() {
+  const { data, setData, premium, today, show, present } = useTraining();
+  const { push } = useTrainNav();
   const coachOn = coachEnabled();
-  const [library, browse] = useState(false);
-  const [preview, select] = useState<Program>();
-  const [day, setDay] = useState(0);
-  const [expanded, expand] = useState<number | null>(0);
   const plan = plans.find(p => p.id === data.planId) ?? plans[3];
   const current = plan.days[data.day] ?? plan.days[0];
   const date = new Date(today + "T12:00");
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
-  const offset = (first.getDay()+6)%7;
-  const month = today.slice(0,7);
-  const dates = data.sessions.filter(s => s.date.startsWith(month) && !s.deletedAt).map(s => s.date);
-  const days = new Date(date.getFullYear(), date.getMonth()+1, 0).getDate();
-  const start = (p?: Program, index = 0) => {
+  const offset = (first.getDay() + 6) % 7;
+  const month = today.slice(0, 7);
+  const live = liveSessions(data.sessions);
+  const dates = live.filter(s => s.date.startsWith(month)).map(s => s.date);
+  const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  const thisWeek = weekStart(today);
+  const unit = data.settings.unit;
+  // Early in a week with nothing logged yet, the card shows last week.
+  const stats = useMemo(() => {
+    const now = weekStats(data.sessions, thisWeek, unit);
+    return now.workouts ? now : weekStats(data.sessions, addDays(thisWeek, -7), unit);
+  }, [data.sessions, thisWeek, unit]);
+  const last = live.slice().sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : -1))[0];
+  const lastName = last && (last.name ?? data.plans.find(p => p.id === last.customPlanId)?.name ??
+    plans.find(p => p.id === last.programId)?.days.find(d => d.id === last.dayId)?.name ?? "Workout");
+  const max = Math.max(1, ...stats.days);
+  const start = () => {
     if (!data.draft) {
-      const draft = startDraft(data.settings.unit, p, index);
-      setData(old => ({...old, draft, ...(p ? {planId:p.id,day:index} : {})}));
+      const draft = startHintedDraft(unit, data.sessions, plan, data.day);
+      setData(old => ({ ...old, draft, planId: plan.id, day: data.day }));
     }
-    select(undefined); browse(false); show("logger");
+    haptic("medium");
+    show("logger");
   };
-  const slot = current.slots[0];
-  const lift = byId.get(slot.exerciseId)!;
-  const target = nextTarget(slot,data.sessions,jump(lift,data.settings),data.settings.unit,data.resets[lift.id] ?? 0);
-  const note = target.reason === "hold-after-pain" ? "Try a comfortable swap today. Check in with a professional if the pain continues." :
-    target.load ? lift.name + " today: " + target.load.amount + " " + target.load.unit + " × " + target.reps.min + ". Leave 1 or 2 reps in the tank." :
-    "Start with a challenging set of " + slot.reps.min + ". Stop with 1 or 2 good reps left.";
-  if (library) return <div className="tr tr-home" key="library">
-    <button className="tr-back" onClick={() => browse(false)}><Icon name="chevronLeft"/> Train</button>
-    <h1 className="mike-page-title">Choose a program</h1>
-    <p>All free, written in Mike’s own words.</p>
-    <div className="tr-groups">{groups.map((g,i) => <section className="tr-card" key={g.name}>
-      <button className="tr-line" aria-expanded={i === expanded} onClick={() => expand(i === expanded ? null : i)}>
-        <span className="tr-tile"><Icon name={g.icon}/></span>
-        <span>{g.name}<small>{g.plans.length} programs{g.plans.includes(plan) ? " · you’re on " + plan.name+" "+plan.days.length+"-day" : ""}</small></span>
-        <Icon name="chevronDown" className="tr-caret"/>
-      </button>
-      <div className="tr-collapse" data-open={expanded===i} {...(expanded!==i ? {inert:""}:{})}><div>
-        {g.plans.map(p => <button key={p.id} className="tr-line" onClick={() => {setDay(p.id === plan.id ? data.day : 0); select(p);}}>
-          <span>{p.name}<small>{p.days.length>1 ? p.daysPerWeek+" days a week · "+p.sessionMinutes+" min" : p.summary}</small></span><Icon name="chevronRight"/>
-        </button>)}
-      </div></div>
-    </section>)}</div>
-    <button className="tr-secondary" onClick={() => start()}>{data.draft ? "Resume workout" : "Just log a workout"}</button>
-    <Sheet open={!!preview} close={() => select(undefined)} label="Program detail">
-      {preview && <>
-        <h2>{preview.name}</h2><p>{preview.summary}</p>
-        <div className="tr-tabs">{preview.days.map((d,i) => <button key={d.id} aria-pressed={day===i} onClick={() => setDay(i)}>{d.name}</button>)}</div>
-        {preview.days[day].slots.map(s => <div className="tr-detail" key={s.id}>{byId.get(s.exerciseId)?.name} <span>{s.sets} × {s.reps.min}–{s.reps.max}</span></div>)}
-        <button className="tr-primary" onClick={() => start(preview,day)}>{data.draft ? "Resume workout" : "Start this program"}</button>
-      </>}
-    </Sheet>
-  </div>;
-  return <div className="tr tr-home" key="train">
+  return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
-      <div><small>{date.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
+      <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
       <button className="tr-avatar" aria-label="Coach" onClick={() => show(coachOn ? (premium ? "chat" : "intro") : "chat")}><Coach size={46}/></button>
     </header>
-    <button className="tr-card tr-calendar" aria-label="Workout history" onClick={() => present("history")}>
-      <span className="tr-between">{date.toLocaleDateString("en-US",{month:"long"})}<small>{dates.length} workout{dates.length===1 ? "" : "s"}</small></span>
+    <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
+      <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>
       <span className="tr-days">
-        {Array.from("MTWTFSS").map((s,i) => <small key={i}>{s}</small>)}
-        {Array.from({length: Math.ceil((days+offset)/7)*7},(_,i) => {
-          const d = new Date(first.getFullYear(),first.getMonth(),i+1-offset);
-          const dayKey = month + "-" + String(d.getDate()).padStart(2,"0");
-          const inside = d.getMonth()===first.getMonth();
-          return <span key={dayKey+i} data-done={inside && dates.includes(dayKey)} data-today={inside && today===dayKey} data-muted={!inside || dayKey>today}>{d.getDate()}</span>;
+        {Array.from("MTWTFSS").map((s, i) => <small key={i}>{s}</small>)}
+        {Array.from({ length: Math.ceil((days + offset) / 7) * 7 }, (_, i) => {
+          const d = new Date(first.getFullYear(), first.getMonth(), i + 1 - offset);
+          const dayKey = month + "-" + String(d.getDate()).padStart(2, "0");
+          const inside = d.getMonth() === first.getMonth();
+          return <span key={dayKey + i} data-done={inside && dates.includes(dayKey)} data-today={inside && today === dayKey} data-muted={!inside || dayKey > today}>{d.getDate()}</span>;
         })}
       </span>
     </button>
-    <button className="tr-primary" onClick={() => start(plan,data.day)}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
-    <button className="tr-line tr-card" onClick={() => browse(true)}>
+    <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
+    <button className="tr-line tr-card" onClick={() => push({ name: "plans" })}>
       <span className="tr-tile"><Icon name="library"/></span>
-      <span>Choose a program<small>{plan.name} {plan.days.length>1 && plan.days.length+"-day"} · {current.name.replace("Full body ","Day ")} today</small></span><Icon name="chevronRight"/>
+      <span>Plans &amp; programs<small>{data.plans.length ? data.plans.length + " custom · " : ""}{plan.name} · {current.name.replace("Full body ", "Day ")} today</small></span>
+      <Icon name="chevronRight"/>
+    </button>
+    <button className="tr-card tr-hub-stats" onClick={() => push({ name: "stats", week: stats.start })} aria-label={"Weekly stats, " + weekRange(stats.start)}>
+      <span className="tr-between"><span><b>Weekly stats</b> <small>· {weekRange(stats.start)}</small></span><Icon name="chevronRight"/></span>
+      <span className="tr-hub-row">
+        <span><strong>{formatAmount(stats.volume)} {unitLabel(unit)}</strong><small>Volume</small></span>
+        <span><strong>{stats.workouts}</strong><small>Lifts</small></span>
+        <span><strong className="tr-accent">{stats.prs.length}</strong><small>PRs</small></span>
+        <span className="tr-hub-bars" aria-hidden="true">{stats.days.map((v, i) =>
+          <i key={i} data-empty={!v} style={{ transform: "scaleY(" + (v ? Math.max(.18, v / max) : .12) + ")", animationDelay: i * 30 + "ms" }}/>)}</span>
+      </span>
+    </button>
+    <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
+      <span className="tr-tile"><Icon name="history"/></span>
+      <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionMinutes(last) + " min" : "Finish a workout to see it here"}</small></span>
+      <Icon name="chevronRight"/>
     </button>
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
       <Coach size={40}/>
       <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
-    </button> : premium ? <button className="tr-card tr-reward" onClick={() => show("chat")}>
-      <span className="tr-line"><Coach size={40}/><span>Coach<small>Mike’s note for today</small></span><Icon name="chevronRight"/></span>
-      <span className="tr-note">{coaching ? note : "Turn on coaching in Train settings for workout targets."}</span>
-    </button> : <button className="tr-card tr-reward" onClick={() => present("progress")}>
-      <span className="tr-line"><span className="tr-tile tr-green"><Icon name="gift"/></span><span>Free week of Premium<small>Last 14 days · {shortDate(addDays(today,-13))} – {shortDate(today)}</small></span><Icon name="chevronRight"/></span>
+    </button> : (premium ? null : <button className="tr-card tr-reward" onClick={() => present("progress")}>
+      <span className="tr-line"><span className="tr-tile tr-green"><Icon name="gift"/></span><span>Free week of Premium<small>Last 14 days · {shortDate(addDays(today, -13))} – {shortDate(today)}</small></span><Icon name="chevronRight"/></span>
       <Progress/>
-    </button>}
-    {!data.sessions.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
-    <div className="tr-links"><button onClick={() => present("history")}>History</button><button onClick={() => present("settings")}>Train settings</button></div>
+    </button>)}
+    {!live.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
+    <div className="tr-links"><button onClick={() => push({ name: "settings" })}>Train settings</button></div>
   </div>;
-}
-
-function shortDate(day: string) {
-  return new Date(day+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
 }

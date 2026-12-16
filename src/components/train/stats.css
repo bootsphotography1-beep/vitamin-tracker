@@ -1,0 +1,84 @@
+/* Weekly stats (frames 06, 07, 25; motion board 15): volume chart, muscles, PRs. */
+.tr-stats.tr-full { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
+.tr-stats-head { padding-top: 2px; margin-bottom: 6px; }
+.tr-stats-back { min-height: 44px; justify-content: flex-start; gap: 2px; padding: 0 8px 0 0; margin-left: -4px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
+.tr-stats-back:active { scale: .96; }
+.tr-stats h1 { font-size: 30px; }
+.tr-stats-switcher { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.tr-stats-step { width: 38px; height: 38px; min-height: 38px; border-radius: 50%; background: var(--tr-card); color: var(--tr-ink); flex: none; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+.tr-stats-step:active { scale: .93; }
+.tr-stats-step:disabled { opacity: .4; color: var(--tr-faint); }
+.tr-stats-range-text { margin: 0; font-size: 16px; text-align: center; color: var(--tr-ink); }
+.tr-stats-range { font-weight: 650; }
+.tr-stats-rel { color: var(--tr-muted); font-weight: 450; }
+
+.tr-stats .tr-scroll { padding-bottom: 28px; }
+.tr-stats-card { padding: 18px 18px 16px; margin-top: 12px; animation: tr-in 240ms var(--tr-ease); }
+.tr-stats-card:first-child { margin-top: 14px; }
+.tr-stats-volume-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tr-stats-card-title { font-size: 15px; font-weight: 600; color: var(--tr-muted); }
+.tr-stats-card-title-strong { font-size: 17px; font-weight: 650; line-height: 1.25; }
+.tr-stats-delta { font-size: 13.5px; font-weight: 600; color: var(--tr-muted); white-space: nowrap; }
+.tr-stats-delta-pos { color: var(--tr-green); }
+.tr-stats-big { margin-top: 8px; font-size: 36px; font-weight: 750; letter-spacing: -.03em; line-height: 1.12; color: var(--tr-ink); font-variant-numeric: tabular-nums; }
+.tr-stats-meta { margin-top: 5px; font-size: 14.5px; font-weight: 450; color: var(--tr-muted); }
+
+/* Chart: bars animate scaleY from the bottom (240ms, 30ms stagger, transform only). */
+.tr-stats-chart { position: relative; margin-top: 20px; }
+.tr-stats-bar { position: absolute; border-radius: 7px 7px 5px 5px; background: var(--tr-green); transform-origin: bottom;
+  animation: tr-stats-bar-in 240ms cubic-bezier(.23,1,.32,1) both; }
+.tr-stats-bar[data-empty="true"] { background: var(--tr-line); border-radius: 3px; }
+@keyframes tr-stats-bar-in { from { transform: scaleY(0); } }
+.tr-stats-value-label { position: absolute; font-size: 12.5px; font-weight: 650; line-height: 15px; text-align: center; color: var(--tr-ink); font-variant-numeric: tabular-nums; }
+.tr-stats-avg-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--tr-faint); opacity: .75; }
+.tr-stats-avg-label { position: absolute; font-size: 12.5px; font-weight: 500; line-height: 15px; white-space: nowrap; color: var(--tr-muted); font-variant-numeric: tabular-nums; }
+.tr-stats-days { display: flex; margin-top: 9px; }
+.tr-stats-day-cell { flex: 1; display: flex; justify-content: center; }
+.tr-stats-day { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  font-size: 13px; font-weight: 500; color: var(--tr-muted); }
+.tr-stats-day[data-today="true"] { font-weight: 750; color: var(--tr-ink); box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
+.tr-stats-empty-line { margin-top: 14px; font-size: 14.5px; font-weight: 450; color: var(--tr-muted); }
+
+/* Muscles worked: labels flexible, counts right-aligned, >=20px gap, figure fixed 132px. */
+.tr-stats-muscles-body { display: grid; grid-template-columns: 1fr auto 132px; column-gap: 20px; row-gap: 13px; align-items: center; margin-top: 14px; }
+.tr-stats-muscles-body .tr-stats-figure { grid-column: 3; grid-row: 1 / span 4; }
+.tr-stats-regions { display: contents; }
+.tr-stats-region { display: contents; }
+.tr-stats-region-name { font-size: 14.5px; font-weight: 500; color: var(--tr-ink); min-width: 0; }
+.tr-stats-region-count { font-size: 14.5px; font-weight: 500; color: var(--tr-muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tr-stats-region[data-zero="true"] .tr-stats-region-name,
+.tr-stats-region[data-zero="true"] .tr-stats-region-count { color: var(--tr-faint); }
+.tr-stats-figure { width: 132px; }
+.tr-stats-figure .tr-figures { margin: 0; gap: 8px; }
+.tr-stats-figure .tr-figures > div { width: auto; flex: 1; }
+.tr-stats-figure .tr-figures svg { width: 100%; height: auto; }
+.tr-stats-figure .tr-figures small { margin-top: 5px; font-size: 11.5px; color: var(--tr-faint); }
+.tr-stats-muscles-empty { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+.tr-stats-figure-empty { flex: none; opacity: .8; }
+.tr-stats-muscles-empty-text { font-size: 14.5px; font-weight: 450; line-height: 1.45; color: var(--tr-muted); }
+
+/* Personal records */
+.tr-stats-prs-count { font-size: 14.5px; font-weight: 650; color: var(--tr-green); white-space: nowrap; }
+.tr-stats-pr { width: 100%; min-height: 64px; justify-content: flex-start; gap: 12px; padding: 10px 0; text-align: left; }
+.tr-stats-pr + .tr-stats-pr { border-top: 1px solid var(--tr-line); }
+.tr-stats-pr:active { scale: .98; }
+.tr-stats-pr-tile { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.tr-stats-pr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tr-stats-pr-name { font-size: 16.5px; font-weight: 650; color: var(--tr-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-stats-pr-detail { font-size: 13.5px; font-weight: 450; color: var(--tr-muted); line-height: 1.35; }
+.tr-stats-pr-note { color: var(--tr-faint); }
+.tr-stats-pr-value { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.tr-stats-pr-amount { font-size: 16.5px; font-weight: 700; color: var(--tr-ink); font-variant-numeric: tabular-nums; }
+.tr-stats-pr-gain { font-size: 13px; font-weight: 650; color: var(--tr-green); font-variant-numeric: tabular-nums; }
+
+/* Empty week actions (frame 07) */
+.tr-stats-start { margin-top: 16px; }
+.tr-stats-last-week { display: flex; width: 100%; min-height: 48px; justify-content: center; margin-top: 6px;
+  font-size: 15.5px; font-weight: 650; color: var(--tr-green); }
+.tr-stats-last-week:active { scale: .97; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-stats.tr-full, .tr-stats-card { animation: tr-fade 160ms linear both; }
+  .tr .tr-stats-bar { animation: tr-stats-fade 160ms linear both !important; transform: none; }
+}
+@keyframes tr-stats-fade { from { opacity: 0; } }

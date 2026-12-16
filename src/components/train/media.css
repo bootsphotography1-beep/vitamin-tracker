@@ -1,0 +1,9 @@
+/* Exercise media surfaces. Light: clean white. Dark: the art's transparent
+   background shows the raised dark surface, so there is never a white box. */
+.tr { --tr-media:light-dark(#fff,#1c1c1e); }
+.tr-thumb {
+  display:inline-grid; place-items:center; flex:none; overflow:hidden; border-radius:50%;
+  background:var(--tr-media); box-shadow:0 0 0 1px light-dark(rgba(16,17,19,.06),rgba(255,255,255,.06));
+}
+.tr-thumb img {width:130%; height:130%; object-fit:contain; margin:-15%; display:block}
+.tr-thumb span {font:600 15px/1 Inter,sans-serif; color:var(--tr-muted)}

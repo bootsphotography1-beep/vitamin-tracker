@@ -3,6 +3,9 @@ import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
 import type { Exercise, ExerciseSlot, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
+import { deviceDefaultUnit } from "./units";
+import { withHints } from "./suggestions";
+import type { CustomPlan } from "./plans";
 
 export const byId = new Map(exercises.map(e => [e.id, e]));
 export const equipment = [...new Set(exercises.flatMap(e => e.equipment))];
@@ -43,22 +46,31 @@ export const groups = [
   ] }
 ] as const;
 export const plans = groups.flatMap(g => g.plans);
+/** Last session's values (or the plan's), shown as grey placeholders. Never counted until accepted with ✓ or typed over. */
+export interface Hint { weight: string; reps: string; approx: boolean }
 export interface Row {
-  id: string; kind: SetKind; weight: string; reps: string; rest: number; done?: string; pain?: boolean;
+  id: string; kind: SetKind; weight: string; reps: string; rest: number; done?: string; pain?: boolean; hint?: Hint;
 }
-export interface Lift { id: string; slot: ExerciseSlot; rows: Row[]; note?: string }
+export interface Lift { id: string; slot: ExerciseSlot; rows: Row[]; note?: string; added?: boolean }
 export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
+  /** The custom plan this workout started from. */
+  customPlanId?: string;
+  /** The past session this workout was copied from ("Copy and start"). */
+  sourceSessionId?: string;
 }
 export interface Training {
   v: 1; settings: CoachSettings; planId: string; day: number; sessions: WorkoutSession[];
   draft?: Draft; earnedOn?: string; rewardPending?: boolean; dismissed: CoachDismissal[];
   resets: Record<string, number>; quick?: string; chat?: string;
+  /** Custom plans the person built. Stored with the rest of Train, never synced. */
+  plans: CustomPlan[];
 }
 export function initialTraining(): Training {
-  return { v: 1, planId: "full-body", day: 0, sessions: [], dismissed: [], resets: {},
-    settings: { enabled: true, unit: "kg", increments: DEFAULT_INCREMENTS.kg, equipment,
+  const unit = deviceDefaultUnit();
+  return { v: 1, planId: "full-body", day: 0, sessions: [], dismissed: [], resets: {}, plans: [],
+    settings: { enabled: true, unit, increments: DEFAULT_INCREMENTS[unit], equipment,
       excludedExercises: [], restTimerSound: true } };
 }
 export function readTraining(): Training {
@@ -68,7 +80,8 @@ export function readTraining(): Training {
       const value = JSON.parse(raw);
       if (value.v === 1 && Array.isArray(value.sessions) && value.settings &&
          (!value.draft || (Array.isArray(value.draft.lifts) && value.draft.lifts.every((l: Lift) => byId.has(l.slot.exerciseId) && Array.isArray(l.rows))))) {
-        return { ...initialTraining(), ...value };
+        const base = initialTraining();
+        return { ...base, ...value, plans: Array.isArray(value.plans) ? value.plans : [] };
       }
     }
   } catch { /* Storage can be unavailable in private browsing. */ }
@@ -89,6 +102,11 @@ export function startDraft(unit: WeightUnit, plan?: Program, index = 0): Draft {
   return { id: crypto.randomUUID(), unit, name: day?.name ?? "Workout", start: Date.now(),
     programId: plan?.id, dayId: day?.id, lifts: day?.slots.map(s => newLift(s.exerciseId, s)) ?? [] };
 }
+/** A program workout whose rows start empty, with last session's values as hints. */
+export function startHintedDraft(unit: WeightUnit, sessions: readonly WorkoutSession[], plan?: Program, index = 0): Draft {
+  const draft = startDraft(unit, plan, index);
+  return { ...draft, lifts: draft.lifts.map(l => withHints(l, sessions, unit)) };
+}
 export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
   if (!/^\d+$/.test(row.reps) || +row.reps < 1 || +row.reps > 999) return false;
   if (exercise.loadKind === "bodyweight") return true;
@@ -99,7 +117,7 @@ export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
 export function finishDraft(d: Draft): WorkoutSession | null {
   if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => !r.done || !canComplete(r, byId.get(l.slot.exerciseId)!, d.unit)))) return null;
   const now = new Date().toISOString();
-  return { id: d.id, programId: d.programId, dayId: d.dayId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
+  return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
     endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
     exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, note: l.note,
       sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,

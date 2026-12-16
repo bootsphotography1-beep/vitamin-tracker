@@ -39,7 +39,7 @@ export function Offer() {
       <div className="tr-between"><h1>Lift with Coach</h1><Coach size={82}/></div>
       <p>Chat with Mike about lifting and meals. Get Quick Log on Today, too.</p>
       <div className="tr-card tr-example"><Coach size={38}/><div><b>Coach</b><p>Try a heavier set of 6 to 8 reps. Leave 1 or 2 reps in the tank.</p></div></div>
-      <p>Workout logging, programs, demos and records stay free. Your workouts stay on this device.</p>
+      <p>Workout logging, programs, demos and records stay free.</p>
       <div className="tr-plans">
         {[true,false].map(y=><button key={String(y)} aria-pressed={y===yearly} onClick={()=>choose(y)}>
           <i><Icon name="check" size={16}/></i>
@@ -110,7 +110,7 @@ export function PremiumDraft({quick}:{quick:boolean}) {
   async function send() {
     if (!coachEnabled()) return;
     try { await client.sendFreeformMessage(value); }
-    catch { report("Chat is coming soon. Your draft is saved on this device."); }
+    catch { report("Chat is coming soon. Your draft is saved."); }
   }
   return <div className="tr tr-full tr-editor">
     <div className="tr-between">
@@ -118,7 +118,7 @@ export function PremiumDraft({quick}:{quick:boolean}) {
       {quick && <button className="tr-accent" onClick={()=>show(null)}>Done</button>}
     </div>
     {quick && <><h1>Quick Log</h1><p>Name the meal or Mike uses the time of day.</p></>}
-    <div role="status" className="tr-draft-status">{error || (quick ? "Automatic logging is coming soon. Notes stay on this device. Use Add food to log a meal." : "Coach chat is coming soon. Your draft stays on this device.")}</div>
+    <div role="status" className="tr-draft-status">{error || (quick ? "Automatic logging is coming soon. Your notes are saved. Use Add food to log a meal." : "Coach chat is coming soon. Your draft is saved.")}</div>
     <div className={quick?"tr-writing":"tr-message"}>
       <textarea aria-label={quick?"What you ate":"Message Coach"} value={value} onChange={e=>type(e.target.value)} placeholder={quick?"Type or say what you ate":"Message Coach"}/>
       {!quick && <>{action}<button aria-label="Send" className="tr-send" disabled={!value.trim()} onClick={send}><Icon name="arrowUp"/></button></>}

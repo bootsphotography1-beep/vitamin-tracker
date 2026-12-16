@@ -116,8 +116,8 @@ function load(file: string): Promise<Loaded> {
 }
 
 /** Start loading the given cues so their first play is on time. */
-export function preloadSfx(cues: readonly SfxCue[]): void {
-  if (!isSfxEnabled()) return;
+export function preloadSfx(cues: readonly SfxCue[], force = false): void {
+  if (!isSfxEnabled() && !force) return;
   for (const name of cues) void load(SFX_KIT[name].file);
 }
 
@@ -143,10 +143,16 @@ export interface CueOptions {
   delayMs?: number;
   /** False plays the sound alone. */
   haptics?: boolean;
+  /** Play even when You › Sound effects is off: for a sound the person turned on
+   *  separately (Train › Rest timer sound). Still ambient and silent-switch aware. */
+  force?: boolean;
+  /** False plays the haptics alone, with no sound. */
+  sound?: boolean;
 }
 
 function playSound(name: SfxCue, options: CueOptions): void {
-  if (!isSfxEnabled()) return;
+  if (options.sound === false) return;
+  if (!isSfxEnabled() && !options.force) return;
   if (typeof document !== "undefined" && document.hidden) return;
   const entry = SFX_KIT[name];
   const ctx = audioContext();

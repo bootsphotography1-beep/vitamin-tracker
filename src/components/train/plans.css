@@ -1,0 +1,113 @@
+/* Plans & programs (frames 02–05, motion board 15 "Custom plans & drag reorder"). */
+
+/* ── Shared bits: section heads, tiles, popover menus ─────────────────────── */
+.tr-plans-page h1, .tr-plan-editor .tr-scroll h1 { font-size: 30px; }
+.tr-plans-head p { margin-top: 4px; font-size: 15px; font-weight: 450; }
+.tr-plans-back { min-height: 44px; justify-content: flex-start; gap: 2px; padding: 0 8px 0 0; margin-left: -4px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
+.tr-plans-back:active { scale: .96; }
+.tr-plan-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; margin-bottom: 10px; }
+.tr-plan-section-head h2 { font-size: 18px; font-weight: 650; }
+.tr-plan-section-head > span { font-size: 13px; font-weight: 500; color: var(--tr-muted); }
+.tr-plan-new { min-height: 44px; padding: 0 6px; font-size: 15.5px; font-weight: 650; color: var(--tr-green); }
+.tr-plan-new:active { scale: .95; }
+.tr-plan-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; flex: none; background: var(--tr-tint); color: var(--tr-green); }
+.tr-plan-more { width: 36px; height: 36px; min-height: 36px; border-radius: 50%; flex: none; color: var(--tr-muted); margin: -6px -6px 0 0; }
+.tr-plan-more:active { scale: .92; background: var(--tr-field); }
+.tr-plan-menu-anchor { position: relative; flex: none; }
+.tr-plan-menu-backdrop { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; min-height: 0; background: transparent; cursor: default; }
+.tr-plan-menu-backdrop:active { scale: none; }
+.tr-plan-menu { position: absolute; top: calc(100% + 2px); right: 0; z-index: 41; width: 232px; max-width: calc(100vw - 32px);
+  padding: 8px; border-radius: 18px; background: light-dark(#fff, #262628); color: var(--tr-ink);
+  box-shadow: 0 16px 40px rgba(0,0,0,.18), 0 3px 10px rgba(0,0,0,.10), inset 0 0 0 1px var(--tr-line);
+  transform-origin: top right; animation: tr-plan-menu-in 180ms cubic-bezier(.23,1,.32,1) both; }
+.tr-plan-menu-out { animation: tr-plan-menu-out 130ms cubic-bezier(.23,1,.32,1) both; }
+@keyframes tr-plan-menu-in { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
+@keyframes tr-plan-menu-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.95); } }
+.tr-plan-menu-item { width: 100%; min-height: 48px; justify-content: flex-start; gap: 11px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 550; text-align: left; }
+.tr-plan-menu-item:active { scale: .98; background: var(--tr-card); }
+.tr-plan-menu-danger { color: var(--tr-red); }
+.tr-plan-menu-line { height: 1px; background: var(--tr-line); margin: 6px 12px; }
+@media (prefers-color-scheme: light) { .tr-plan-menu { box-shadow: 0 16px 40px rgba(16,17,19,.16), 0 3px 10px rgba(16,17,19,.08), inset 0 0 0 1px rgba(16,17,19,.05); } }
+
+/* ── Plans page (02/03) ────────────────────────────────────────────────────── */
+.tr-plans-page { animation: tr-in 240ms var(--tr-ease); }
+.tr-plan-card { position: relative; display: flex; align-items: center; gap: 4px; padding: 10px 14px 10px 16px; margin-top: 10px; animation: tr-in 240ms var(--tr-ease); }
+.tr-plan-card-main { flex: 1; min-width: 0; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 4px 0; text-align: left; }
+.tr-plan-card-main:active { scale: .985; }
+.tr-plan-card-text { flex: 1; min-width: 0; }
+.tr-plan-card-text strong { display: block; font-size: 17px; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-plan-card-text small { margin-top: 2px; font-size: 13.5px; line-height: 1.4; }
+.tr-plan-card-chev { color: var(--tr-faint); flex: none; margin-right: -2px; }
+.tr-plan-emptycard { margin-top: 10px; padding: 18px 16px 16px; animation: tr-in 240ms var(--tr-ease); }
+.tr-plan-empty-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--tr-field); color: var(--tr-muted); margin-bottom: 12px; }
+.tr-plan-empty-text strong { display: block; font-size: 17px; font-weight: 650; }
+.tr-plan-empty-text small { margin-top: 3px; font-size: 14.5px; line-height: 1.45; max-width: 320px; }
+.tr-plan-create { margin-top: 16px; }
+.tr-plan-library-head { margin-top: 26px; }
+
+/* Library accordion (board 15): grid-rows reveal + 12px slide, 210ms. */
+.tr-plan-groups { margin: 0; }
+.tr .tr-plan-groups .tr-collapse { transition: grid-template-rows 210ms cubic-bezier(.22,1,.36,1), visibility 0s 210ms; }
+.tr .tr-plan-groups .tr-collapse[data-open=true] { transition-delay: 0s; }
+.tr .tr-plan-groups .tr-collapse > div { transform: translateY(-12px) scale(.98); transition: opacity 150ms var(--tr-ease), transform 210ms cubic-bezier(.22,1,.36,1); }
+.tr .tr-plan-groups .tr-collapse[data-open=true] > div { opacity: 1; transform: none; }
+
+/* ── Plan editor (04/05) ───────────────────────────────────────────────────── */
+.tr-plan-editor { animation: tr-in 240ms var(--tr-ease); }
+.tr-plan-edit-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px; margin-bottom: 8px; }
+.tr-plan-edit-head h2 { flex: 1; text-align: center; font-size: 18px; font-weight: 650; }
+.tr-plan-x { width: 44px; min-height: 44px; flex: none; margin-left: -6px; color: var(--tr-ink); }
+.tr-plan-x:active { scale: .92; }
+.tr-plan-head-spacer { width: 44px; flex: none; }
+.tr-plan-save { min-width: 76px; min-height: 44px; padding-inline: 18px; border-radius: 14px; background: var(--tr-ink); color: var(--tr-bg); font-size: 16px; font-weight: 650; flex: none; }
+.tr-plan-save:active { scale: .96; }
+.tr-plan-save:disabled { background: var(--tr-card); color: var(--tr-faint); opacity: 1; }
+.tr-plan-name-input { width: 100%; margin-top: 12px; min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 550; }
+.tr-plan-name-input::placeholder { color: var(--tr-faint); font-weight: 450; }
+.tr-plan-first { margin-top: 18px; padding: 28px 20px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; animation: tr-in 260ms var(--tr-ease); }
+.tr-plan-first-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--tr-field); color: var(--tr-ink); margin-bottom: 16px; }
+.tr-plan-first h3 { font-size: 19px; font-weight: 650; }
+.tr-plan-first p { margin-top: 6px; font-size: 15px; line-height: 1.45; max-width: 300px; }
+.tr-plan-first .tr-primary { margin-top: 20px; }
+.tr-plan-missing { padding-top: 16px; }
+
+.tr-plan-ex { position: relative; padding: 14px 16px 10px; margin-top: 12px; animation: tr-in 240ms var(--tr-ease); }
+.tr-plan-ex-drag { transition: box-shadow 160ms ease-out; box-shadow: 0 18px 42px rgba(0,0,0,.20), 0 4px 12px rgba(0,0,0,.10); }
+.tr-plan-ex-shift { transition: transform 200ms cubic-bezier(.23,1,.32,1); }
+.tr-plan-ex-settle { transition: transform 350ms cubic-bezier(.34,1.4,.64,1), box-shadow 160ms ease-out; }
+.tr-plan-ex-head { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.tr-plan-handle { width: 30px; min-height: 44px; flex: none; margin-left: -6px; touch-action: none; color: var(--tr-faint); cursor: grab; }
+.tr-plan-handle:active { scale: .94; cursor: grabbing; }
+.tr-plan-grip { display: grid; grid-template-columns: repeat(2, 4px); gap: 3.5px; justify-content: center; }
+.tr-plan-grip i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.tr-plan-ex-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-plan-ex .tr-plan-more { margin: -6px -8px 0 0; }
+
+.tr-plan-setrow { display: grid; grid-template-columns: 34px 1.2fr .8fr 1fr; gap: 8px; align-items: center; margin-top: 8px; }
+.tr-plan-sethead { margin-top: 12px; font-size: 12.5px; font-weight: 550; color: var(--tr-muted); }
+.tr-plan-sethead span:nth-child(2) { padding-left: 2px; }
+.tr-plan-setno { text-align: center; font-size: 15px; font-weight: 550; color: var(--tr-muted); }
+.tr-plan-field { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px; border-radius: 12px; background: var(--tr-field); color: var(--tr-muted); transition: box-shadow 160ms var(--tr-ease); min-width: 0; }
+.tr-plan-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
+.tr-plan-field input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; background: transparent; border-radius: 0; font: 600 16px Inter,sans-serif; text-align: left; color: var(--tr-ink); }
+.tr-plan-field input:focus { box-shadow: none; }
+.tr-plan-field input::placeholder { color: var(--tr-faint); font-weight: 500; }
+.tr-plan-field > span { font-size: 13px; font-weight: 550; flex: none; }
+.tr-plan-field svg { flex: none; color: var(--tr-muted); }
+
+.tr-plan-ex-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.tr-plan-addset { min-height: 40px; justify-content: flex-start; gap: 5px; padding: 0 6px 0 2px; font-size: 15px; font-weight: 600; color: var(--tr-ink); }
+.tr-plan-addset:active { scale: .96; }
+.tr-plan-notesbtn { min-height: 40px; justify-content: flex-end; gap: 6px; padding: 0 2px 0 6px; font-size: 15px; font-weight: 550; color: var(--tr-muted); }
+.tr-plan-notesbtn:active { scale: .96; }
+.tr-plan-ex-note { width: 100%; margin-top: 8px; min-height: 64px; border-radius: 12px; background: var(--tr-field); font-size: 16px; resize: vertical; animation: tr-in 200ms var(--tr-ease); }
+.tr-plan-add-ex { margin-top: 14px; }
+.tr-plan-delete { width: 100%; min-height: 48px; margin-top: 18px; font-size: 16px; font-weight: 600; color: var(--tr-red); }
+.tr-plan-delete:active { scale: .97; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-plan-menu, .tr-plan-menu-out { animation: tr-fade 160ms linear both; transform: none; }
+  .tr-plans-page, .tr-plan-editor, .tr-plan-card, .tr-plan-emptycard, .tr-plan-first, .tr-plan-ex, .tr-plan-ex-note { animation: tr-fade 160ms linear both; }
+  .tr-plan-ex-drag, .tr-plan-ex-shift, .tr-plan-ex-settle { transition: opacity 160ms linear; }
+  .tr .tr-plan-groups .tr-collapse > div { transform: none; }
+}

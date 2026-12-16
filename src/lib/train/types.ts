@@ -189,6 +189,10 @@ export interface WorkoutSession {
   date: string;
   programId?: string;
   dayId?: string;
+  /** The workout's name as shown in the logger ("Upper push", "Full body A"). */
+  name?: string;
+  /** The custom plan this session was started from. */
+  customPlanId?: string;
   exercises: SessionExercise[];
   /** True when Coach planned this as a lighter week. Deload sessions never count toward a stall. */
   deload: boolean;

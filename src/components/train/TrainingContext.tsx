@@ -11,7 +11,7 @@ import { TrainOverlays } from "./TrainOverlays";
 import "./train.css";
 
 type Page = "logger" | "intro" | "offer" | "chat" | "quick" | "reward" | "summary" | "records" | null;
-type Sheet = "progress" | "settings" | "history" | null;
+type Sheet = "progress" | null;
 interface Offer { usedIntro: boolean; periods: { start: number; end: number }[] }
 interface Value {
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
