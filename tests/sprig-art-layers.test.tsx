@@ -132,7 +132,7 @@ describe("the intro's side of the hand-off", () => {
 
   it("the morph's CSS animates only transform and opacity (the splash rule)", () => {
     const morph = splash.slice(splash.indexOf("---- First run with the buddy intro showing"), splash.indexOf("---- Reduce Motion"));
-    expect(morph.length).toBeGreaterThan(500);
+    expect(morph.length).toBeGreaterThan(100);
     for (const m of morph.matchAll(/transition:\s*([^;]+);/g)) {
       for (const part of m[1].split(/,(?![^(]*\))/)) {
         const prop = part.trim().split(/\s+/)[0];

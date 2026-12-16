@@ -7,7 +7,6 @@
 :root:root[data-surface="today-v7"] .mike-today .mike-today-heading { flex: 1; min-width: 0; }
 :root:root[data-surface="today-v7"] .mike-today .mike-today-date { font-size: 12px; line-height: 16px; color: var(--mike-ink-3); margin: 0; }
 :root:root[data-surface="today-v7"] .mike-today .mike-today-title { font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; margin: 0; }
-.today-micros-line { flex: none; margin-inline-start: auto; align-self: center; }
 
 /* ---- summary card: no heading, no "covered" caption (the header line carries the count) ---- */
 :root:root[data-surface="today-v7"] .mike-today .mike-today-hero .mike-today-row:has(> .mike-today-section-title) { display: none; }
@@ -25,7 +24,8 @@
   padding: 0 14px; border: 1px solid var(--v91-rule); border-radius: 18px; background: var(--v91-card); box-shadow: none; overflow: hidden;
 }
 :root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-head { min-height: 56px; gap: 8px; padding-inline: 0; }
-:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead { min-height: 56px; gap: 10px; margin-inline-end: 0; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead { min-height: 56px; gap: 10px; margin-inline-end: 0; outline: none; -webkit-tap-highlight-color: transparent; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead:focus-visible { outline: 2px solid var(--mike-ink); outline-offset: -2px; border-radius: 12px; }
 :root:root[data-surface="today-v7"] .mike-today .mike-meal-tile { width: 32px; height: 32px; }
 :root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-name {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-items: center; flex: 1; min-width: 0;

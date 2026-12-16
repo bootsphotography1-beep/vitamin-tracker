@@ -7,7 +7,6 @@ import { PortionScreen } from "../src/components/PortionScreen";
 import type { DiaryEntry } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import { MikeSelect } from "../src/components/ui/MikeSelect";
-import { FoodParticleReveal } from "../src/components/FoodParticleReveal";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import {
   DEFAULT_POSTHOG_HOST,
@@ -141,40 +140,6 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
       const beta = document.querySelector<HTMLButtonElement>('[data-testid="custom-dd-listbox"] [data-value="b"]')!;
       click(beta);
       expect(onChange).toHaveBeenCalledWith("b");
-    } finally {
-      mounted.unmount();
-    }
-  });
-});
-
-describe("R53 · Food photo particle dispersion reveal", () => {
-  afterEach(() => {
-    document.body.innerHTML = "";
-  });
-
-  it("renders the photo hero, particle canvas, cutout layer, status pill, and Retake trigger", () => {
-    const onRetake = vi.fn();
-    const mounted = mount(
-      createElement(FoodParticleReveal, {
-        photoUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
-        cutoutUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
-        backdropColor: "#5c4a3c",
-        analyzing: false,
-        matchedName: "Avocado sourdough",
-        onRetake,
-      }),
-    );
-    try {
-      const hero = mounted.host.querySelector<HTMLElement>('[data-testid="food-particle-hero"]');
-      expect(hero).not.toBeNull();
-      expect(hero?.querySelector("canvas.food-particle-canvas")).not.toBeNull();
-      expect(hero?.querySelector("img.food-particle-subject")).not.toBeNull();
-      expect(mounted.host.querySelector('[data-testid="food-particle-status"]')).not.toBeNull();
-
-      const retake = mounted.host.querySelector<HTMLButtonElement>('[data-testid="estimator-photo-trigger"]')!;
-      expect(retake).not.toBeNull();
-      click(retake);
-      expect(onRetake).toHaveBeenCalledTimes(1);
     } finally {
       mounted.unmount();
     }

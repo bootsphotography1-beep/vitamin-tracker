@@ -234,6 +234,15 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     expect(host.querySelector(".barcode-preview svg")).toBeNull();
   });
 
+  it("never renders or opens the web camera dialog while the native iOS scanner is launching", async () => {
+    seams.native = { startScan: vi.fn(() => new Promise(() => undefined)), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(seams.native.startScan).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(host.querySelector(".barcode-preview")).toBeNull();
+    expect(host.querySelector('[data-testid="barcode-cutout"]')).toBeNull();
+  });
+
   it("a native scan opens the food with onSelect once, with no intermediate confirm screen", async () => {
     const lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-1")] }));
     seams.lookup = lookup;

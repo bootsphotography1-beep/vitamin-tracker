@@ -1,7 +1,7 @@
 // Renders the iOS launch picture: Sprig at rest, exactly as the web cold-start splash draws him before the veil lifts
 // (his card art at 132 pt, centred in a 176 pt transparent square; src/styles/splash-sprig.css). Writes both image sets:
-//   LaunchRingMarkVeil  sRGB pixels, tagged sRGB (SceneDelegate's veil; UIKit colour-manages it like the web view)
-//   LaunchRingMark      the same picture with its pixels converted to Display P3 numbers, untagged (the system
+//   LaunchSprigVeil     sRGB pixels, tagged sRGB (SceneDelegate's veil; UIKit colour-manages it like the web view)
+//   LaunchSprig         the same picture with its pixels converted to Display P3 numbers, untagged (the system
 //                       LaunchScreen.storyboard draws image pixels as P3 without colour matching)
 // Usage: node scripts/make-launch-sprig.mjs   (macOS: needs sips; Playwright WebKit from devDependencies)
 import { webkit } from "playwright";
@@ -44,8 +44,8 @@ try {
         )}</div></body></html>`,
       );
       const suffix = scale === 1 ? "" : `@${scale}x`;
-      const veil = path.join(ASSETS, "LaunchRingMarkVeil.imageset", `launch-ring-veil-${theme}${suffix}.png`);
-      const mark = path.join(ASSETS, "LaunchRingMark.imageset", `launch-ring-mark-${theme}${suffix}.png`);
+      const veil = path.join(ASSETS, "LaunchSprigVeil.imageset", `launch-sprig-veil-${theme}${suffix}.png`);
+      const mark = path.join(ASSETS, "LaunchSprig.imageset", `launch-sprig-${theme}${suffix}.png`);
       await page.screenshot({ path: veil, omitBackground: true, clip: { x: 0, y: 0, width: BOX, height: BOX } });
       await page.close();
       execFileSync("sips", ["--embedProfile", SRGB, veil], { stdio: "ignore" });

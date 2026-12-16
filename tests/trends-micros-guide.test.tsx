@@ -8,7 +8,6 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
-import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
 import { addDays, todayKey } from "../src/lib/dates";
 import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
 import {

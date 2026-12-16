@@ -37,12 +37,13 @@ describe("Today v7 surface tokens", () => {
     for (const hex of warm) expect(css.toLowerCase(), hex).not.toContain(hex.toLowerCase());
   });
 
-  it("is scoped to Today: other screens keep tokens.css, and the attribute is set only while Today is mounted", () => {
+  it("is scoped to Today: other screens keep tokens.css, and data-surface stays set so route transitions never flash Bone Mono", () => {
     expect(css.match(/^:root\[data-skin="bone-mono"\]\[data-surface="today-v7"\]/gm)?.length).toBeGreaterThan(0);
     expect(css).not.toMatch(/^:root\[data-skin="bone-mono"\] \{/m);
     const diary = read("src/components/DiaryScreen.tsx");
     expect(diary).toContain('setAttribute("data-surface", "today-v7")');
-    expect(diary).toContain('removeAttribute("data-surface")');
+    expect(diary).not.toContain('removeAttribute("data-surface")');
+    expect(read("index.html")).toContain('data-surface="today-v7"');
   });
 
   it("sets numbers in the system sans with tabular figures, and uses no gradient, sheen or shadow", () => {

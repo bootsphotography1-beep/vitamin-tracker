@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Training } from "../src/lib/train/workout";
-import { initialTraining, plans } from "../src/lib/train/workout";
+import { initialTraining, plans, readTraining, startHintedDraft } from "../src/lib/train/workout";
+import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 
 const training = vi.hoisted(() => ({ current: null as unknown as Record<string, unknown> }));
 
@@ -139,5 +140,40 @@ describe("Train blank workout", () => {
       expect(view.host.textContent).toContain("Your custom plans and Mike’s free library.");
       expect(view.data().draft).toBeUndefined();
     } finally { view.unmount(); }
+  });
+
+  it("clears an untouched pre-156 Full body A draft for existing users on hydration", () => {
+    const program = plans.find(p => p.id === "full-body")!;
+    const legacyDraft = startHintedDraft("lb", [], program, 0);
+    const { blankStartVersion: _drop, ...legacyState } = initialTraining();
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...legacyState, draft: legacyDraft }));
+    try {
+      const hydrated = readTraining();
+      expect(hydrated.draft).toBeUndefined();
+      expect(hydrated.blankStartVersion).toBe(1);
+    } finally {
+      localStorage.removeItem(COACH_STORAGE_KEY);
+    }
+  });
+
+  it("clears an untouched draft abandoned on a previous day, but keeps a draft with logged sets", () => {
+    const program = plans.find(p => p.id === "full-body")!;
+    const yesterday = Date.now() - 48 * 60 * 60 * 1000;
+    const staleDraft = { ...startHintedDraft("lb", [], program, 0), start: yesterday };
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft: staleDraft }));
+    try {
+      expect(readTraining().draft).toBeUndefined();
+
+      // With a completed set, even a pre-156 draft is preserved so real work is never lost.
+      const activeDraft = startHintedDraft("lb", [], program, 0);
+      activeDraft.lifts[0].rows[0].weight = "135";
+      activeDraft.lifts[0].rows[0].reps = "8";
+      activeDraft.lifts[0].rows[0].done = new Date().toISOString();
+      const { blankStartVersion: _drop, ...legacyState } = initialTraining();
+      localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...legacyState, draft: activeDraft }));
+      expect(readTraining().draft?.id).toBe(activeDraft.id);
+    } finally {
+      localStorage.removeItem(COACH_STORAGE_KEY);
+    }
   });
 });

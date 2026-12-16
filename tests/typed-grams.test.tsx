@@ -3,8 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { PortionScreen } from "../src/components/PortionScreen";
-import { FoodPhotoEstimator, type FoodPhotoEstimatorProps } from "../src/components/FoodPhotoEstimator";
-import { FOOD_MAP, FOODS } from "../src/data/foods";
+import { FOOD_MAP } from "../src/data/foods";
 import { scaleFood } from "../src/lib/nutrition";
 import { haptic } from "../src/lib/haptics";
 
@@ -160,70 +159,5 @@ describe("typed grams on the portion screen", () => {
     const app = mountPortion(undefined, { desktop: true });
     app.commit();
     expect(haptic).not.toHaveBeenCalled();
-  });
-});
-
-describe("photo estimate result view", () => {
-  const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-
-  function mountEstimator(overrides: Partial<FoodPhotoEstimatorProps> = {}) {
-    const props: FoodPhotoEstimatorProps = {
-      open: true,
-      desktop: true,
-      mealLabel: "Lunch",
-      foods: FOODS,
-      onClose: vi.fn(),
-      onApplyEstimate: vi.fn(),
-      onDirectLog: vi.fn(),
-      ...overrides,
-    };
-    const container = render(createElement(FoodPhotoEstimator, props));
-    return { container, props };
-  }
-
-  it("states the estimated grams as text, with no ruler or slider, and logs that same amount", async () => {
-    const { props } = mountEstimator();
-    const input = document.querySelector<HTMLInputElement>('[data-testid="estimator-photo-input"]')!;
-    Object.defineProperty(input, "files", { value: [new File(["photo"], "meal.png", { type: "image/png" })] });
-    act(() => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    await flush();
-    await flush();
-
-    // Pick a common food to reach the result view (no Apple Vision in this environment).
-    const chip = document.querySelector<HTMLButtonElement>('[data-testid^="estimator-quick-"]');
-    expect(chip, "a quick-pick food").not.toBeNull();
-    act(() => chip!.click());
-    await flush();
-
-    const grams = document.querySelector('[data-testid="estimator-grams"]');
-    expect(grams?.textContent).toMatch(/^~\d+ g$/);
-    const amount = Number(grams!.textContent!.replace(/[^\d]/g, ""));
-
-    const dialog = document.querySelector('[data-testid="food-photo-estimator"]')!;
-    expect(dialog.querySelector('input[role="spinbutton"]')).toBeNull();
-    expect(dialog.querySelector('input[type="range"]')).toBeNull();
-    expect(dialog.querySelector(".gram-ruler")).toBeNull();
-
-    const log = document.querySelector<HTMLButtonElement>('[data-testid="estimator-direct-log"]')!;
-    expect(log.textContent).toBe(`Log to Lunch (~${amount} g)`);
-    act(() => log.click());
-    expect(props.onDirectLog).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }), amount);
-  });
-
-  it("keeps the 'Adjust exact portion' link, which opens the typed-grams portion at the estimate", async () => {
-    const { props } = mountEstimator();
-    const input = document.querySelector<HTMLInputElement>('[data-testid="estimator-photo-input"]')!;
-    Object.defineProperty(input, "files", { value: [new File(["photo"], "meal.png", { type: "image/png" })] });
-    act(() => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    await flush();
-    await flush();
-    act(() => document.querySelector<HTMLButtonElement>('[data-testid^="estimator-quick-"]')!.click());
-    await flush();
-
-    const adjust = document.querySelector<HTMLButtonElement>('[data-testid="estimator-apply"]');
-    expect(adjust?.textContent).toBe("Adjust exact portion");
-    const amount = Number(document.querySelector('[data-testid="estimator-grams"]')!.textContent!.replace(/[^\d]/g, ""));
-    act(() => adjust!.click());
-    expect(props.onApplyEstimate).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String) }), amount);
   });
 });

@@ -74,8 +74,8 @@ describe("Today scroll: compact title (G5), no pinned strip", () => {
 
   it("the large title hands over to the compact one at the scroller's top edge, sliced never", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    // The hand-over runs in the scroll event (an observer and a render lagged behind a bounce to the top).
-    expect(diary).toMatch(/const next = scroller\.scrollTop > \(scrolled \? top \+ REVEAL_AHEAD : top\);/);
+    // Monotonic hysteresis in the scroll listener so momentum scrolling never oscillates.
+    expect(diary).toMatch(/const next = scrolled \? y > Math\.max\(0, hideAt - HYSTERESIS\) : y >= hideAt;/);
     expect(diary).toMatch(/head\.setAttribute\("data-title-scrolled", "true"\)/);
     expect(diary).toMatch(/setCompactHeaderTitle\(\{ text: titleLabel, scrolled: titleScrolled \}\)/);
     expect(diary).toMatch(/return \(\) => setCompactHeaderTitle\(null\);/);

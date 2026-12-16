@@ -52,6 +52,8 @@ export function BarcodeScan({
   desktop?: boolean;
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
+  const hasNativeCamera = !desktop && Boolean(nativeBarcodePlugin());
+  const hideForNativeCamera = hasNativeCamera && page === "camera";
   const [digits, setDigits] = useState("");
   const [shortFormat, setShortFormat] = useState<"ean8" | "upc_e" | "">("");
   const [error, setError] = useState("");
@@ -98,27 +100,37 @@ export function BarcodeScan({
     scanMark("ui:scanner-mounted");
     // The camera takes a moment to start; open the lookup connections meanwhile.
     warmBarcodeLookup();
-    dialog.current?.showModal();
     return () => {
       lookup.current?.abort();
     };
   }, []);
+
+  // Only open the modal dialog when web UI is actually shown; on native iOS, the
+  // native VisionKit scanner presents directly so the web viewfinder never flashes.
+  useEffect(() => {
+    if (!hideForNativeCamera && dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+    }
+  }, [hideForNativeCamera]);
 
   const close = useCallback((afterClose = onClose) => {
     pending.current = null;
     camera.current?.abort();
     lookup.current?.abort();
     // The dialog closes here, before React unmounts it, so its exit starts here (motion/exitGhost.ts).
-    if (dialog.current?.open) playExitGhost(dialog.current, "sheet");
-    dialog.current?.close();
+    if (dialog.current?.open) {
+      playExitGhost(dialog.current, "sheet");
+      dialog.current.close();
+    }
     afterClose();
   }, [onClose]);
 
   useEffect(() => {
     scanMark(`ui:page-${page}`);
+    if (hideForNativeCamera) return;
     if (page === "manual") input.current?.focus();
     else title.current?.focus({ preventScroll: true });
-  }, [page]);
+  }, [page, hideForNativeCamera]);
 
   /** Save the food on this device and hand it to onSelect exactly once. */
   const openFood = (food: Food): boolean => {
@@ -189,10 +201,11 @@ export function BarcodeScan({
   };
 
   useEffect(() => {
-    if (desktop || page !== "camera" || !video.current) return;
+    if (desktop || page !== "camera") return;
+    const native = nativeBarcodePlugin();
+    if (!native && !video.current) return;
     const capture = new AbortController();
     camera.current = capture;
-    const native = nativeBarcodePlugin();
     const started = native
       ? scanWithNativeCamera(native, capture.signal).then((result) => {
           if (capture.signal.aborted) return;
@@ -203,13 +216,13 @@ export function BarcodeScan({
             setPage("no-camera");
           }
         })
-      : startBarcodeCapture(video.current, search, capture.signal);
+      : startBarcodeCapture(video.current!, search, capture.signal);
     void started.catch(() => { if (!capture.signal.aborted) { setCameraPermissionDenied(false); setPage("no-camera"); } });
     return () => {
       capture.abort();
       if (camera.current === capture) camera.current = null;
     };
-  }, [page, search, close]);
+  }, [desktop, page, search, close]);
 
   const show = (next: ScanPage) => {
     camera.current?.abort();
@@ -225,6 +238,8 @@ export function BarcodeScan({
   };
 
   const select = (food: Food) => { openFood(food); };
+
+  if (hideForNativeCamera) return null;
 
   return (
     <dialog

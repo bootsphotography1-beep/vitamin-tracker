@@ -141,8 +141,8 @@
 
 /* Shared Bone Mono motion primitives. Components opt in with these classes. */
 @keyframes bm-reveal {
-  from { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(0.985); }
-  to { opacity: 1; filter: blur(0); transform: none; }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes bm-pop {
@@ -253,26 +253,10 @@
   --fam-coral-soft: #33241A;
 }
 
-:root[data-skin="bone-mono"] .cold-start-splash {
-  --cold-start-lit: #A4572C;
-  --cold-start-track: #A4572C;
-}
-
 @media (prefers-color-scheme: dark) {
-  :root[data-skin="bone-mono"]:not([data-theme="light"]) .cold-start-splash {
-    --cold-start-lit: #E8A87C;
-    --cold-start-track: #FFFFFF;
-    --cold-start-head: #F4C4A0;
-  }
   :root[data-skin="bone-mono"]:not([data-theme="light"]) .wnr {
     --wnr-head: #F4C4A0;
   }
-}
-
-:root[data-skin="bone-mono"][data-theme="dark"] .cold-start-splash {
-  --cold-start-lit: #E8A87C;
-  --cold-start-track: #FFFFFF;
-  --cold-start-head: #F4C4A0;
 }
 
 :root[data-skin="bone-mono"][data-theme="dark"] .wnr {

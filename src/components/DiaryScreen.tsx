@@ -349,20 +349,20 @@ export function DiaryScreen() {
     const scroller = node?.closest<HTMLElement>(".scroll-viewport");
     const head = node?.closest<HTMLElement>(".mike-today-head");
     if (!node || !scroller || !head) return;
-    // The large title is hidden once its top passes the scroller's top edge. This runs in the scroll event
-    // itself (an IntersectionObserver plus a React render lagged a few frames behind a bounce back to the top,
-    // so the greeting was missing, then fading in, after the header had returned). The attribute is set on
-    // the DOM at once; the state only feeds the compact header title. The page's scroll offset reaches
-    // script a frame behind what is on screen, and a fast fling covers about 150 pt in a frame, so the title
-    // comes back that far early: it is already there when the header returns, and the hide is not delayed.
-    const REVEAL_AHEAD = 150;
-    let top = 0;
+    // Collapse the large "Today" title once it scrolls past the top edge, with
+    // small monotonic hysteresis (8 px) so momentum scrolling never oscillates.
+    const HYSTERESIS = 8;
+    let hideAt = 0;
     let scrolled = false;
     const measure = () => {
-      top = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      const rect = node.getBoundingClientRect();
+      const sRect = scroller.getBoundingClientRect();
+      const titleTop = rect.top - sRect.top + scroller.scrollTop;
+      hideAt = Math.max(12, titleTop + rect.height * 0.65);
     };
     const update = () => {
-      const next = scroller.scrollTop > (scrolled ? top + REVEAL_AHEAD : top);
+      const y = scroller.scrollTop;
+      const next = scrolled ? y > Math.max(0, hideAt - HYSTERESIS) : y >= hideAt;
       if (next === scrolled) return;
       scrolled = next;
       if (next) head.setAttribute("data-title-scrolled", "true");
@@ -405,13 +405,12 @@ export function DiaryScreen() {
    * keyframes are skipped under Reduce Motion in tokens.css. */
   const stackRef = useRef<HTMLDivElement | null>(null);
   const revealedDateRef = useRef<string | null>(null);
-  // Today wears the v7 surface tokens (src/styles/v7/today-surface.css) only while it is mounted.
+  // Keep data-surface="today-v7" on <html> (also set statically in index.html) without
+  // stripping it on unmount, so outgoing RouteBlend clones and TabPeek previews of Today
+  // never flash back to legacy Bone Mono styling during transitions.
   useLayoutEffect(() => {
-    if (preview) return;
-    const root = document.documentElement;
-    root.setAttribute("data-surface", "today-v7");
-    return () => { if (root.getAttribute("data-surface") === "today-v7") root.removeAttribute("data-surface"); };
-  }, [preview]);
+    document.documentElement.setAttribute("data-surface", "today-v7");
+  }, []);
   useLayoutEffect(() => {
     if (preview) return;
     const stack = stackRef.current;
@@ -458,16 +457,6 @@ export function DiaryScreen() {
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
-        {/* v9.1 (Figma 183:458): a plain dot and "13 of 28 micros" at the right of the title, the same count as the
-         *  Log food header and the ring. */}
-        <span
-          className="v7-micros-line today-micros-line"
-          data-testid="today-micros-line"
-          aria-label={`${score.covered} of ${score.total} micronutrients at their daily value`}
-        >
-          <i className="v7-micros-dot" aria-hidden="true" />
-          <span aria-hidden="true"><span className="v7-num">{score.covered}</span> of <span className="v7-num">{score.total}</span> micros</span>
-        </span>
       </header>
 
       {editing ? <TodayEditBar layout={todayLayout} onDone={stopEditing} /> : null}
