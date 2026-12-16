@@ -2,6 +2,7 @@ import { NutritionReview } from "./Nutrition";
 import { newRecords, LB_TO_KG } from "../../lib/train/progress";
 import { byId, plans } from "../../lib/train/workout";
 import { useTraining } from "./TrainingContext";
+import { coachEnabled } from "../../lib/mikeFeatures";
 import { Burst } from "./shared";
 import { Muscles } from "./Muscles";
 import { Icon } from "../ui/Icon";
@@ -11,7 +12,7 @@ export function Completion() {
   // Label the workout by the plan it was logged on: a week earned by this very
   // workout is revealed on the reward screen next, not here.
   const premium=subscribed || (reward.active && !data.rewardPending);
-  const coaching=premium && data.settings.enabled;
+  const coaching=coachEnabled() && premium && data.settings.enabled;
   const session=data.sessions.at(-1)!;
   const lifts=session.exercises.map(x=>byId.get(x.exerciseId)!);
   const worked=new Set(lifts.flatMap(e=>[...e.primary,...e.secondary]));

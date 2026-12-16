@@ -60,3 +60,37 @@ export function mealIdeasEnabled(): boolean {
 export function setMealIdeasEnabled(enabled: boolean): void {
   mealIdeasOn = enabled;
 }
+
+/** Coach (the paid lifting coach inside the Train tab). While off, opening
+ *  Coach shows the "Under construction" screen, never triggers Coach's
+ *  paywall/trial, and makes no LLM calls. Flip to `true` to re-enable Coach. */
+export const COACH_ENABLED = false;
+
+let coachOn = COACH_ENABLED;
+
+/** Whether Coach chat, paywall/trial, and Coach guidance are enabled. */
+export function coachEnabled(): boolean {
+  return coachOn;
+}
+
+/** Tests and previews only. */
+export function setCoachEnabled(enabled: boolean): void {
+  coachOn = enabled;
+}
+
+/** Quick Log (the premium notes-page logger on Today). While off, opening
+ *  Quick Log shows the "Under construction" screen, never triggers its
+ *  paywall/trial, and makes no LLM calls. Flip to `true` to re-enable Quick Log. */
+export const QUICK_LOG_ENABLED = false;
+
+let quickLogOn = QUICK_LOG_ENABLED;
+
+/** Whether Quick Log on Today is enabled. */
+export function quickLogEnabled(): boolean {
+  return quickLogOn;
+}
+
+/** Tests and previews only. */
+export function setQuickLogEnabled(enabled: boolean): void {
+  quickLogOn = enabled;
+}

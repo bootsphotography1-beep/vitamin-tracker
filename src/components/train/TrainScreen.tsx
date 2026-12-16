@@ -4,11 +4,13 @@ import { byId, groups, plans, startDraft, jump } from "../../lib/train/workout";
 import { nextTarget } from "../../lib/train/progress";
 import type { Program } from "../../lib/train/types";
 import { Icon } from "../ui/Icon";
+import { coachEnabled } from "../../lib/mikeFeatures";
 import { useTraining } from "./TrainingContext";
 import { Coach, Progress, Sheet } from "./shared";
 
 export function TrainScreen() {
   const { data, setData, premium, coaching, today, show, present } = useTraining();
+  const coachOn = coachEnabled();
   const [library, browse] = useState(false);
   const [preview, select] = useState<Program>();
   const [day, setDay] = useState(0);
@@ -63,7 +65,7 @@ export function TrainScreen() {
   return <div className="tr tr-home" key="train">
     <header className="tr-between">
       <div><small>{date.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
-      <button className="tr-avatar" aria-label="Coach" onClick={() => show(premium ? "chat" : "intro")}><Coach size={46}/></button>
+      <button className="tr-avatar" aria-label="Coach" onClick={() => show(coachOn ? (premium ? "chat" : "intro") : "chat")}><Coach size={46}/></button>
     </header>
     <button className="tr-card tr-calendar" aria-label="Workout history" onClick={() => present("history")}>
       <span className="tr-between">{date.toLocaleDateString("en-US",{month:"long"})}<small>{dates.length} workout{dates.length===1 ? "" : "s"}</small></span>
@@ -82,7 +84,10 @@ export function TrainScreen() {
       <span className="tr-tile"><Icon name="library"/></span>
       <span>Choose a program<small>{plan.name} {plan.days.length>1 && plan.days.length+"-day"} · {current.name.replace("Full body ","Day ")} today</small></span><Icon name="chevronRight"/>
     </button>
-    {premium ? <button className="tr-card tr-reward" onClick={() => show("chat")}>
+    {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
+      <Coach size={40}/>
+      <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
+    </button> : premium ? <button className="tr-card tr-reward" onClick={() => show("chat")}>
       <span className="tr-line"><Coach size={40}/><span>Coach<small>Mike’s note for today</small></span><Icon name="chevronRight"/></span>
       <span className="tr-note">{coaching ? note : "Turn on coaching in Train settings for workout targets."}</span>
     </button> : <button className="tr-card tr-reward" onClick={() => present("progress")}>

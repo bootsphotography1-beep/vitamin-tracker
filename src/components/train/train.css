@@ -3,7 +3,7 @@
   --tr-bg:#fff; --tr-card:#f6f6f6; --tr-field:white; --tr-ink:#101113;
   --tr-muted:#626870; --tr-faint:#9198a1; --tr-line:#e1e3e6;
   --tr-green:#0d7645; --tr-tint:#e2f4e9; --tr-red:#ca2727; --tr-error:#ffe9e8;
-  --tr-body:#d6dade; --tr-muscle:#c1c7cc; --tr-active:#24b978;
+  --tr-body:#d6dade; --tr-muscle:#c1c7cc; --tr-active:#24b978; --tr-mascot-shadow:rgba(0,0,0,.09);
   --tr-ease:cubic-bezier(.22,1,.36,1); --tr-pop:cubic-bezier(.34,1.56,.64,1);
   --tr-gutter:clamp(14px,6vw,24px);
   font: 500 16px/1.35 Inter,-apple-system,sans-serif; font-variant-numeric:tabular-nums;
@@ -21,6 +21,7 @@
   --tr-tint:light-dark(#e2f4e9,#133326); --tr-red:light-dark(#ca2727,#ff786f);
   --tr-error:light-dark(#ffe9e8,#3e1b1b); --tr-body:light-dark(#d6dade,#545b61);
   --tr-muscle:light-dark(#c1c7cc,#41494e); --tr-active:light-dark(#24b978,#42d492);
+  --tr-mascot-shadow:light-dark(rgba(0,0,0,.09),rgba(0,0,0,.38));
 }
 .tr *, .tr, .tr *::before, .tr *::after {box-sizing:border-box}
 .tr :is(h1,h2,h3,p,small), .tr.tr-card :is(small,span) {margin:0; font-family:inherit; letter-spacing:inherit}
@@ -206,6 +207,12 @@ body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(205px + var
 .tr-intro .tr-scroll>strong {font-size:15px;display:block;margin-bottom:10px}
 .tr-intro .tr-center button {margin:auto}
 .tr-intro .tr-scroll>:not(.tr-coach) {animation:tr-in 420ms var(--tr-ease) 80ms both}
+.tr.tr-construction {animation:tr-push 240ms var(--tr-ease)}
+.tr-construction-body {display:flex;flex-direction:column;justify-content:center;align-items:center;padding-block:24px 32px}
+.tr-construction-hero {display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:320px;margin:auto 0}
+.tr-construction .tr-coach {margin-bottom:4px;filter:drop-shadow(0 10px 22px var(--tr-mascot-shadow));animation:tr-mascot-settle 280ms var(--tr-ease) both}
+.tr-construction h1 {text-wrap:balance}
+.tr-construction p {max-width:300px;font-size:16px;text-wrap:pretty}
 .tr-offer .tr-scroll>p {font-size:16px;margin:12px 0 22px}
 .tr .tr-example {display:flex;gap:10px;align-items:flex-start;padding:16px;margin:24px 0}
 .tr-example p {margin-top:6px;font-size:14px}
@@ -230,6 +237,8 @@ body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(205px + var
 .tr-editor [aria-pressed=true] {color:var(--tr-red)}
 .tr-storage {position:fixed;inset:var(--safe-top) 15px auto;z-index:250;background:var(--mike-canvas);color:var(--mike-validation)}
 @keyframes tr-in {from{opacity:0;transform:translateY(9px) scale(.985)}}
+@keyframes tr-push {from{opacity:0;transform:translate3d(18px,0,0) scale(.99)}}
+@keyframes tr-mascot-settle {from{opacity:0;transform:translate3d(0,6px,0) scale(.94)}}
 @keyframes tr-pop {from{opacity:0;transform:scale(.9)}}
 
 @keyframes tr-bubble {from{opacity:0;transform:translateY(-10px) scale(.94)}}

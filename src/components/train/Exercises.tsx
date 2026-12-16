@@ -6,6 +6,7 @@ import { trend, toKg, epleyE1rm } from "../../lib/train/progress";
 import type { Exercise, MovementPattern } from "../../lib/train/types";
 import { addDays } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
+import { coachEnabled } from "../../lib/mikeFeatures";
 import { useReducedMotion } from "../motion/useReducedMotion";
 
 // Side-view movement guides. Joint pairs are hip, shoulder, elbow, wrist, knee and ankle.
@@ -86,7 +87,7 @@ export function ExercisePicker({original,choose,pain}:{original?:string;choose:(
       <select aria-label="Equipment" value={gear} onChange={e=>filter(e.target.value)}><option value="">Equipment</option>{equipment.map(g=><option key={g}>{g}</option>)}</select>
       <select aria-label="Muscle" value={muscle} onChange={e=>focus(e.target.value)}><option value="">Muscles</option>{[...new Set(exercises.flatMap(e=>e.primary))].map(m=><option key={m}>{m}</option>)}</select>
     </div>
-    {source && !coaching && <small>Coach ranks three swaps for you with Premium.</small>}
+    {coachEnabled() && source && !coaching && <small>Coach ranks three swaps for you with Premium.</small>}
     {!list.length && <p>No exercises match. Check your filters and Train settings.</p>}
     {list.map((e,i)=><button key={e.id} className="tr-line" onClick={()=>choose(e.id)}><span>{e.name}
       <small>{coaching && i<3 && score(e)>=40 ? "Mike’s pick · similar movement · ":""}{e.primary.join(", ")}</small></span><Icon name="plus"/></button>)}

@@ -13,8 +13,9 @@ import { useTraining } from "./TrainingContext";
 import { Sheet, Progress } from "./shared";
 import { Workout } from "./Workout";
 import { Completion } from "./Completion";
-import { Introduction, Offer, PremiumDraft } from "./CoachScreens";
+import { Introduction, Offer, PremiumDraft, UnderConstruction } from "./CoachScreens";
 import { HowTo } from "./Exercises";
+import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
 
 function Settings() {
   const {data,setData,premium}=useTraining();
@@ -30,7 +31,7 @@ function Settings() {
   }
   return <>
     <h2>Train settings</h2>
-    {premium && <button className="tr-toggle" role="switch" aria-checked={s.enabled} onClick={()=>patch({enabled:!s.enabled})}>Coach targets and suggestions<i/></button>}
+    {coachEnabled() && premium && <button className="tr-toggle" role="switch" aria-checked={s.enabled} onClick={()=>patch({enabled:!s.enabled})}>Coach targets and suggestions<i/></button>}
     <div className="tr-tabs">{(["kg","lb"] as const).map(unit=><button key={unit} aria-pressed={s.unit===unit} onClick={()=>patch({unit,increments:DEFAULT_INCREMENTS[unit]})}>{unit}</button>)}</div>
     <small>New workouts use this unit. Past entries stay as typed.</small>
     {(Object.keys(s.increments) as (keyof typeof s.increments)[]).map((key,i)=>
@@ -79,12 +80,18 @@ export function TrainOverlays() {
     document.addEventListener("keydown",escape);
     return ()=>{shell.inert=false;document.removeEventListener("keydown",escape);};
   },[page,sheet,show]);
+  const coachOn=coachEnabled();
+  const quickLogOn=quickLogEnabled();
   return createPortal(<>
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
-    {(page==="intro" || page==="reward") && <Introduction/>}
-    {(page==="offer" || (!premium && (page==="chat" || page==="quick"))) && <Offer/>}
-    {premium && (page==="chat" || page==="quick") && <PremiumDraft quick={page==="quick"}/>}
+    {page==="quick"
+      ? (quickLogOn ? (premium ? <PremiumDraft quick/> : <Offer/>) : <UnderConstruction source="quick"/>)
+      : (page==="intro" || page==="reward" || page==="offer" || page==="chat")
+        ? (coachOn
+          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : <PremiumDraft quick={false}/>)
+          : <UnderConstruction source="coach"/>)
+        : null}
     <Sheet open={!!sheet} close={()=>present(null)} label={sheet==="progress"?"Reward progress":sheet==="history"?"Workout history":"Train settings"}>
       {sheet==="settings" ? <Settings/> : sheet==="history" ? <History/> : <>
         <span className="tr-green tr-tile"><Icon name="gift"/></span>

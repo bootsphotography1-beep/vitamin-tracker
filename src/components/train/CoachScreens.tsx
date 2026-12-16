@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { useTraining } from "./TrainingContext";
 import { usePremium } from "../../state/PremiumContext";
 import { useAppState } from "../../state/AppStateContext";
@@ -7,10 +7,12 @@ import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeS
 import { TERMS_URL } from "../../lib/legalLinks";
 import { PRIVACY_POLICY_URL } from "../../lib/aiConsent";
 import { WEB_PREMIUM_MESSAGES } from "../../lib/premiumGate";
+import { coachEnabled } from "../../lib/mikeFeatures";
 import { createCoachHaikuClient } from "../../lib/coach/haiku";
 import { quickLogMeal } from "../../lib/coach/quickLog";
 import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
+import { useReducedMotion } from "../motion/useReducedMotion";
 import { Burst, Coach } from "./shared";
 import { Icon } from "../ui/Icon";
 
@@ -106,6 +108,7 @@ export function PremiumDraft({quick}:{quick:boolean}) {
   }
   const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/>{quick && (listening?"Stop":"Dictate")}</button>;
   async function send() {
+    if (!coachEnabled()) return;
     try { await client.sendFreeformMessage(value); }
     catch { report("Chat is coming soon. Your draft is saved on this device."); }
   }
@@ -124,4 +127,158 @@ export function PremiumDraft({quick}:{quick:boolean}) {
       show(null);dispatch({type:"openSearch",meal:quickLogMeal(value,new Date().getHours())??undefined});
     }}>Add food</button></div>}
   </div>;
+}
+
+export function UnderConstruction({ source }: { source: "coach" | "quick" }) {
+  const { show } = useTraining();
+  const reduced = useReducedMotion();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const settle = useRef<Animation>();
+  const drag = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    vx: number;
+    dx: number;
+    active: boolean;
+  } | null>(null);
+
+  useEffect(() => () => settle.current?.cancel(), []);
+
+  const isQuick = source === "quick";
+  const backLabel = isQuick ? "Today" : "Train";
+  const close = () => show(null);
+
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (reduced || event.touches.length !== 1) return;
+    if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
+    const t = event.touches[0];
+    if (t.clientX > 36) return;
+    settle.current?.cancel();
+    const el = rootRef.current;
+    if (el) {
+      el.style.removeProperty("transform");
+      el.style.removeProperty("opacity");
+    }
+    drag.current = {
+      id: t.identifier,
+      startX: t.clientX,
+      startY: t.clientY,
+      lastX: t.clientX,
+      lastTime: performance.now(),
+      vx: 0,
+      dx: 0,
+      active: false,
+    };
+  };
+
+  const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || event.touches.length !== 1) return;
+    const t = event.touches[0];
+    if (t.identifier !== d.id) return;
+    const dx = t.clientX - d.startX;
+    const dy = t.clientY - d.startY;
+    if (!d.active) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+        drag.current = null;
+        return;
+      }
+      if (dx > 8 && dx > Math.abs(dy) * 1.15) {
+        d.active = true;
+      } else {
+        return;
+      }
+    }
+    event.stopPropagation();
+    const now = performance.now();
+    d.vx = (t.clientX - d.lastX) / Math.max(1, now - d.lastTime);
+    d.lastX = t.clientX;
+    d.lastTime = now;
+    d.dx = Math.max(0, dx);
+    const el = rootRef.current;
+    if (el) {
+      const width = el.clientWidth || window.innerWidth || 390;
+      const progress = Math.min(1, d.dx / width);
+      el.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0)`;
+      el.style.opacity = String(1 - progress * 0.25);
+    }
+  };
+
+  const finishSwipe = (event: TouchEvent<HTMLDivElement>, cancelled = false) => {
+    const d = drag.current;
+    drag.current = null;
+    const el = rootRef.current;
+    if (!d?.active || !el) return;
+    event.stopPropagation();
+    const width = el.clientWidth || window.innerWidth || 390;
+    const commit = !cancelled && (d.dx >= width * 0.28 || (d.vx > 0.45 && d.dx >= 36));
+    if (commit) {
+      if (typeof el.animate === "function") {
+        const currentTransform = el.style.transform || `translate3d(${d.dx.toFixed(1)}px, 0, 0)`;
+        const currentOpacity = el.style.opacity || "1";
+        const anim = el.animate(
+          [
+            { transform: currentTransform, opacity: currentOpacity },
+            { transform: `translate3d(${width}px, 0, 0)`, opacity: "0" },
+          ],
+          { duration: 210, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "forwards" },
+        );
+        settle.current = anim;
+        anim.onfinish = close;
+        anim.oncancel = close;
+      } else {
+        close();
+      }
+      return;
+    }
+    const fromTransform = el.style.transform || `translate3d(${d.dx.toFixed(1)}px, 0, 0)`;
+    const fromOpacity = el.style.opacity || "1";
+    el.style.removeProperty("transform");
+    el.style.removeProperty("opacity");
+    if (!reduced && typeof el.animate === "function") {
+      settle.current = el.animate(
+        [
+          { transform: fromTransform, opacity: fromOpacity },
+          { transform: "translate3d(0, 0, 0)", opacity: "1" },
+        ],
+        { duration: 240, easing: "cubic-bezier(.22, 1, .36, 1)" },
+      );
+    }
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className="tr tr-full tr-construction"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isQuick ? "Quick Log under construction" : "Coach under construction"}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={(event) => finishSwipe(event)}
+      onTouchCancel={(event) => finishSwipe(event, true)}
+    >
+      <button className="tr-back" onClick={close} aria-label={`Back to ${backLabel}`}>
+        <Icon name="chevronLeft" />
+        {backLabel}
+      </button>
+      <div className="tr-scroll tr-center tr-construction-body">
+        <div className="tr-construction-hero">
+          <Coach size={156} />
+          <h1>Under construction</h1>
+          <p>
+            {isQuick
+              ? "Quick Log is still being built. You can log meals anytime with Add food on Today."
+              : "Coach is still being built. Free workouts, programs, demos, and personal records are ready in Train."}
+          </p>
+        </div>
+      </div>
+      <button className="tr-primary" onClick={close}>
+        Back to {backLabel}
+      </button>
+    </div>
+  );
 }
