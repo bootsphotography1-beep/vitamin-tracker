@@ -2,6 +2,25 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 157 (marketing version 1.0), 2026-12-16
+
+Local release branch `release/mike-157-testflight`, from the build 156 tip `release/mike-156-testflight` (`98d78e28`). Merged locally with `--no-ff`: `fix/mike-156-glitches` (`90a6477d`). The source branch is unchanged. No database, edge function or flag changes.
+
+### What's new for people using Mike
+
+- Smoother splash.
+- Blank workouts open blank, every time.
+- Fewer glitches on Today and when moving between screens.
+- Faster app.
+
+Full list: `docs/release/build-157/whats-new.md`.
+
+### Internal
+
+- Build number 156 to 157 (`CURRENT_PROJECT_VERSION`, app and widget, Debug and Release). Marketing version stays 1.0.
+- The meal photo scan code removed by `fix/mike-156-glitches` stays deleted (Fin's decision).
+- `FoodTile`, `iconForFood` and the paywall date gate untouched.
+
 ## Build 156 (marketing version 1.0), 2026-12-16
 
 Local release branch `release/mike-156-testflight`, from the build 155 tip `release/mike-train-155-testflight` (`3f4c8599`, Sprig-only splash). Merged locally with `--no-ff`: `fix/mike-posthog-identity` (`1de9467e`, includes the blank workout commits `803e5538` and `49ffe4c7` from `feat/mike-coach-mode`) and `fix/mike-sign-in-google-apple` (`dba1cc5f`). Source branches are unchanged. No database, edge function or flag changes.
