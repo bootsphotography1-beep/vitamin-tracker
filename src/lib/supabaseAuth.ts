@@ -655,6 +655,11 @@ export function nativeOAuthUrl(provider: "apple" | "google", codeChallenge: stri
     code_challenge: challenge,
     code_challenge_method: "s256",
   });
+  if (provider === "google") {
+    // Always show the Google account chooser so signing out and signing back in
+    // (or switching accounts) doesn't silently auto-reuse a cached Safari session.
+    params.set("prompt", "select_account");
+  }
   return `${config.url}/auth/v1/authorize?${params.toString()}`;
 }
 
