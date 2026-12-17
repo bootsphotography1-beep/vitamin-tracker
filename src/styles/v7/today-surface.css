@@ -290,3 +290,193 @@
 
 /* The calories ring is a plain gauge: no number inside. The left figure is in the text beside it. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-kcal-left { font-family: var(--v7-num); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--v7-ink); }
+
+/* ---------- Week strip: one cohesive date bar on a single surface ---------- */
+
+/* The arrows live inside the same rounded strip as the seven days instead of
+   floating outside a separate track, and the selected day is a soft circle
+   that slides between columns (no white tab pill). */
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 4px 6px;
+  min-height: 64px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 26px;
+  background: var(--v7-card);
+  box-sizing: border-box;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 54px;
+  padding: 0 0 9px;
+  align-content: end;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--v7-ink-3);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow:not(:disabled):active {
+  background: var(--v7-hover);
+  color: var(--v7-ink);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow:focus-visible {
+  outline: 2px solid var(--v7-ink-3);
+  outline-offset: -3px;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-strip {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-thumb {
+  display: block;
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: calc(100% / 7);
+  height: 54px;
+  pointer-events: none;
+  transform: translate3d(calc(var(--week-index, 0) * 100%), 0, 0);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-thumb::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  border-radius: 50%;
+  background: var(--v7-hover);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--v7-ink-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 200ms ease;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-selected {
+  background: transparent;
+  color: var(--v7-ink);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-future {
+  opacity: 0.32;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day:disabled {
+  cursor: default;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day:focus-visible {
+  outline: 2px solid var(--v7-ink-3);
+  outline-offset: -2px;
+  border-radius: 18px;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-letter {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--v7-ink-3);
+  transition: color 260ms ease;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-selected .mike-week-letter {
+  font-weight: 600;
+  color: var(--v7-ink);
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-chip {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font-family: var(--v7-num);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color 260ms ease, transform 160ms ease;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-selected .mike-week-chip {
+  border-color: transparent;
+  background: transparent;
+  color: var(--v7-ink);
+  font-weight: 600;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-future .mike-week-chip {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day:not(:disabled):active .mike-week-chip {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-thumb,
+  :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow,
+  :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-letter,
+  :root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-chip {
+    transition: none;
+  }
+}

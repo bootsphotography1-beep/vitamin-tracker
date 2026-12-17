@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { addDays, formatLong, formatShort, isFuture, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
@@ -32,13 +33,15 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolea
 
 /** Today week strip (Bone Mono): seven days, each a weekday label over a date
  *  chip. There is no marker under a day: whether food was logged is in each day's accessible name only.
- *  Tapping a day selects it; the arrows step a week. */
+ *  Tapping a day selects it; the arrows step a week. The selected index feeds
+ *  the sliding highlight in the strip's single surface. */
 export function WeekStrip() {
   const { state, dispatch } = useAppState();
   const today = todayKey();
   const logged = new Set(state.diary.map((entry) => entry.date));
   // Monday to Sunday, not a rolling seven days: the days after today stay in the strip, dimmed and not selectable.
   const days = weekDays(state.selectedDate);
+  const selectedIndex = Math.max(0, days.indexOf(state.selectedDate));
   const weekHasToday = days.includes(today) || days[0] > today;
   const stepWeek = (dir: -1 | 1) => {
     const next = addDays(state.selectedDate, dir * 7);
@@ -47,7 +50,8 @@ export function WeekStrip() {
   return (
     <div className="mike-week">
       <StripArrow dir={-1} onClick={() => stepWeek(-1)} />
-      <div className="mike-week-strip" role="group" aria-label="Week">
+      <div className="mike-week-strip" role="group" aria-label="Week" style={{ "--week-index": selectedIndex } as CSSProperties}>
+        <span className="mike-week-thumb" aria-hidden="true" />
         {days.map((key) => {
           const [year, month, day] = key.split("-").map(Number);
           const weekday = new Date(year, month - 1, day).getDay();

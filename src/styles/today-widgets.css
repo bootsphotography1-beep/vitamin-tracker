@@ -27,7 +27,7 @@
   position: relative;
   min-width: 0;
   border-radius: var(--tw-radius);
-  transition: transform 340ms var(--tw-ease-out), opacity 240ms ease;
+  transition: transform 340ms var(--tw-ease-out), opacity 240ms ease, padding-top 280ms var(--tw-ease-out);
 }
 
 .tw-cell[data-size="medium"],
@@ -439,18 +439,27 @@ button.tw-card:active {
   color: var(--v7-on-primary);
 }
 
+.tw-grid.is-editing {
+  /* A little more air between tiles while editing. Each tile reserves its own
+     top rail (below) for the Remove disc, so the control never sits on a card. */
+  row-gap: 18px;
+}
+
 .tw-grid.is-editing .tw-cell {
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
+  /* Own rail above the card for the Remove disc: 28 pt disc + 8 pt air. */
+  padding-top: 36px;
 }
 
-/* A widget being edited reads as a tile: a hairline ring, and the content dimmed a touch. */
-.tw-grid.is-editing .tw-cell[data-frameless]:has(> .tw-body:not(:empty))::after {
+/* A widget being edited reads as a tile: a hairline ring around the card
+   itself (below the rail), and the content dimmed a touch. */
+.tw-grid.is-editing .tw-cell[data-frameless]:not([data-widget="week"]):has(> .tw-body:not(:empty))::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: 30px -6px -6px;
   border-radius: calc(var(--tw-radius) + 6px);
   box-shadow: 0 0 0 1px var(--v7-rule);
   pointer-events: none;
@@ -470,37 +479,49 @@ button.tw-card:active {
   }
 }
 
+/* The Remove control: a quiet dark disc in the tile's own top rail (not a
+   coral badge floating on the card). No label on every widget, which would be
+   busy; the minus is red, the accessible name says what it removes, and the
+   hit area grows to 44 pt without touching content. */
 .tw-remove {
   position: absolute;
-  top: -8px;
-  left: -8px;
+  top: 0;
+  left: 0;
   z-index: 3;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 2.5px solid var(--v7-bg);
+  border: 1px solid var(--v7-rule);
   border-radius: 50%;
-  background: var(--v7-red);
-  color: #ffffff;
+  background: var(--v7-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  color: var(--v7-red);
   cursor: pointer;
-  transform: scale(0);
-  animation: tw-badge-in 380ms var(--tw-pop) forwards;
+  transform: none;
+  animation: tw-badge-in 380ms var(--tw-pop) backwards;
   animation-delay: inherit;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 140ms var(--tw-ease-out);
+  transition: transform 140ms var(--tw-ease-out), background-color 140ms ease, border-color 140ms ease;
 }
 
-/* A bigger hit area than the badge. */
+/* A bigger hit area than the disc: 44 x 44 pt. */
 .tw-remove::before {
   content: "";
   position: absolute;
-  inset: -9px;
+  inset: -8px;
 }
 
 .tw-remove:active {
-  transform: scale(0.86);
+  transform: scale(0.88);
+  background: color-mix(in srgb, var(--v7-red) 16%, var(--v7-pill));
+  border-color: color-mix(in srgb, var(--v7-red) 42%, var(--v7-rule));
+}
+
+.tw-remove:focus-visible {
+  outline: 2px solid var(--v7-ink);
+  outline-offset: 2px;
 }
 
 @keyframes tw-badge-in {
@@ -647,6 +668,16 @@ button.tw-card:active {
 /* The Undo toast rises above the edit bar while it is up. */
 body:has(.tw-edit-bar[data-state="open"]) {
   --mike-undo-toast-bottom-compact: 136px;
+}
+
+/* With the workout bar out of the way, Today still leaves the same room at
+   the bottom for the edit bar so the last widgets and their Remove discs
+   scroll fully clear of Add widget / Done. */
+body:has(.tw-edit-bar[data-state="open"]) .phone-shell .page-content {
+  padding-bottom: calc(205px + var(--safe-bottom)) !important;
+}
+body:has(.tw-edit-bar[data-state="open"]) .phone-shell .scroll-viewport {
+  scroll-padding-bottom: calc(190px + var(--safe-bottom));
 }
 
 .tw-edit-hint {

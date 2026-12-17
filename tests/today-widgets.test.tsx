@@ -29,6 +29,7 @@ import {
   widgetSize,
 } from "../src/lib/todayWidgets";
 import { resetDockVisibilityForTests } from "../src/lib/dockVisibility";
+import { isTodayEditing, resetTodayEditingForTests, setTodayEditing } from "../src/lib/todayEditing";
 import { readFileSync } from "node:fs";
 
 /* Mike Pass 2: Today is a grid of widgets the person picks, orders and removes.
@@ -436,5 +437,92 @@ describe("Train tab stays visible", () => {
     await act(async () => navRoot.unmount());
     box.remove();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Today edit mode polish (PM-32)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resetDockVisibilityForTests();
+    resetTodayEditingForTests();
+  });
+
+  afterEach(async () => {
+    if (root) await act(async () => root.unmount());
+    host?.remove();
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    resetDockVisibilityForTests();
+    resetTodayEditingForTests();
+  });
+
+  it("toggles todayEditing signal with Edit / Done and clears it on unmount, and renders the unified week thumb", async () => {
+    await mountToday();
+    expect(isTodayEditing()).toBe(false);
+    const strip = document.querySelector<HTMLElement>(".mike-week-strip");
+    expect(strip?.querySelector(".mike-week-thumb")).not.toBeNull();
+    expect(strip?.style.getPropertyValue("--week-index")).not.toBe("");
+
+    await act(async () => byTestId("today-edit-toggle")!.click());
+    expect(isTodayEditing()).toBe(true);
+    const removeMeals = byTestId("widget-remove-meals");
+    expect(removeMeals?.getAttribute("aria-label")).toMatch(/^Remove /);
+    expect(removeMeals?.textContent).toBe("");
+
+    await act(async () => byTestId("today-edit-done")!.click());
+    expect(isTodayEditing()).toBe(false);
+
+    await act(async () => byTestId("today-edit-toggle")!.click());
+    expect(isTodayEditing()).toBe(true);
+    await act(async () => root.unmount());
+    expect(isTodayEditing()).toBe(false);
+  });
+
+  it("hides the floating workout bar while Today is editing and restores it when editing ends", async () => {
+    const { PremiumProvider } = await import("../src/state/PremiumContext");
+    const { TrainingProvider } = await import("../src/components/train/TrainingContext");
+    const { COACH_STORAGE_KEY } = await import("../src/lib/coach/types");
+    const { initialTraining } = await import("../src/lib/train/workout");
+    localStorage.setItem(
+      COACH_STORAGE_KEY,
+      JSON.stringify({
+        ...initialTraining(),
+        draft: { id: "d1", unit: "lb", name: "Workout", start: Date.now() - 30_000, lifts: [] },
+      }),
+    );
+
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root.render(
+        <PremiumProvider>
+          <AppStateProvider>
+            <UndoToastProvider>
+              <TrainingProvider suspended={false}>
+                <div />
+              </TrainingProvider>
+            </UndoToastProvider>
+          </AppStateProvider>
+        </PremiumProvider>,
+      );
+    });
+
+    expect(document.querySelector(".tr-bubble")).not.toBeNull();
+
+    await act(async () => setTodayEditing(true));
+    expect(document.querySelector(".tr-bubble")?.getAttribute("data-state")).toBe("closing");
+    await act(async () => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(document.querySelector(".tr-bubble")).toBeNull();
+
+    await act(async () => setTodayEditing(false));
+    await act(async () => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(document.querySelector(".tr-bubble")).not.toBeNull();
   });
 });

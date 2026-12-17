@@ -38,6 +38,7 @@ import {
 } from "../lib/todayWidgets";
 import { TodayWidgetGrid, trackWidget } from "./today/TodayWidgetGrid";
 import { TodayEditBar } from "./today/TodayEditBar";
+import { setTodayEditing } from "../lib/todayEditing";
 import { AddWidgetSheet } from "./today/AddWidgetSheet";
 import { CaloriesWidget, MacrosWidget, MicrosWidget, ScoreWidget, StreakWidget, WorkoutWidget } from "./today/TodayWidgets";
 import { useUndoToastOptional } from "./motion/UndoToast";
@@ -336,6 +337,7 @@ export function DiaryScreen() {
   const startEditing = useCallback(() => {
     haptic("medium");
     setEditing(true);
+    setTodayEditing(true);
     trackWidget("all", "edit_open");
   }, []);
   const stopEditing = useCallback(() => {
@@ -343,9 +345,12 @@ export function DiaryScreen() {
     // Done goes inert as the bar leaves: keep keyboard and VoiceOver focus on Today's Edit button.
     const fromBar = Boolean((document.activeElement as HTMLElement | null)?.closest?.(".tw-edit-bar, .tw-grid"));
     setEditing(false);
+    setTodayEditing(false);
     setAddOpen(false);
     if (fromBar) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="today-edit-toggle"]')?.focus({ preventScroll: true }));
   }, []);
+  // Leaving Today mid-edit must release the signal so the workout bar returns on other tabs.
+  useEffect(() => () => setTodayEditing(false), []);
   const removeFromToday = useCallback((id: WidgetId, index: number) => {
     const before = loadWidgetLayout();
     const size = widgetSize(before, id);

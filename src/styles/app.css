@@ -6616,6 +6616,9 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   gap: 0;
 }
 
+/* The selected-day highlight the Today surface slides along the strip. */
+.mike-week-thumb { display: none; }
+
 .mike-week-day {
   display: flex;
   flex-direction: column;

@@ -143,7 +143,11 @@
 .tr.tr-bubble,.mike-undo-toast.mike-undo-toast--train {position:fixed;z-index:40;left:var(--tr-gutter,24px);right:var(--tr-gutter,24px);bottom:calc(var(--safe-bottom) + 96px);
   display:flex;align-items:center;gap:12px;min-height:60px;border-radius:30px;padding:8px 14px;box-shadow:0 6px 20px #0002;
   background:var(--mike-cta);color:var(--mike-on-cta);text-align:left;font:600 15px Inter,sans-serif}
-.tr-bubble {animation:tr-bubble 360ms var(--tr-ease) both;animation-delay:120ms}
+.tr-bubble {animation:tr-bubble 360ms var(--tr-ease) both;animation-delay:120ms;
+  transition:opacity 200ms ease,transform 240ms var(--tr-ease)}
+/* Today edit mode holds the bar out until editing ends (usePresence in Workout). */
+.tr-bubble[data-state=pre],.tr-bubble[data-state=closing] {animation:none;opacity:0;transform:translateY(16px) scale(.94);pointer-events:none}
+.tr-bubble[data-state=closing] {transition:opacity 170ms ease,transform 220ms cubic-bezier(.4,0,.8,.4)}
 .tr-bubble span:nth-child(2) {flex:1}
 .tr-bubble .tr-tile {color:white;background:#25be84;border-radius:50%;width:36px;height:36px}
 .tr-bubble small {color:inherit;opacity:.75;margin-top:3px}
@@ -151,7 +155,8 @@ body:has(.mike-undo-toast--train) .mike-undo-toast-viewport {z-index:220}
 .mike-undo-toast.mike-undo-toast--train {border-radius:16px;width:auto;justify-content:space-between;transition:transform 400ms ease,opacity 400ms ease}
 .mike-undo-toast--train .mike-undo-toast__action {color:light-dark(#38e990,#08663b)}
 body:has(.tr-logger[data-open=true]) .mike-undo-toast--train {bottom:calc(var(--safe-bottom) + 12px)}
-body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(205px + var(--safe-bottom))!important}
+body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(236px + var(--safe-bottom))!important}
+body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(220px + var(--safe-bottom))}
 @media(max-width:380px) {
   .tr {--tr-gutter:12px}
   .tr-set {gap:2px}
@@ -249,6 +254,7 @@ body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(205px + var
 @media(prefers-reduced-motion:reduce) {
   .tr,.tr *,.tr *::after {animation:none!important;scale:none!important;transition:color 140ms linear,background-color 140ms linear,opacity 140ms linear!important}
   .tr.tr-full:not(.tr-logger),.tr.tr-bubble,.tr.tr-home {animation:tr-fade 160ms linear!important}
+  .tr.tr-bubble[data-state=pre],.tr.tr-bubble[data-state=closing] {animation:none!important;opacity:0;transform:none}
   .tr .tr-trained {fill:var(--tr-active)}
   .tr .tr-collapse {transition:visibility 0s 140ms!important}
   .tr .tr-collapse[data-open=true] {transition-delay:0s!important}

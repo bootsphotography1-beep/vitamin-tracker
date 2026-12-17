@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { Icon } from "../ui/Icon";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { usePresence } from "../motion/usePresence";
+import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
 import { byId, canComplete, clock, finishDraft, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
@@ -190,6 +192,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const scroll = useRef<HTMLDivElement>(null);
   const open = page === "logger";
   const reduce = useReducedMotion();
+  // Today edit mode hides the floating bar so it never collides with the edit
+  // bar or hint; it slides out and comes back when editing ends.
+  const editingToday = useTodayEditing();
+  const bubble = usePresence<HTMLDivElement>(!editingToday);
   const minimize = () => { haptic("light"); (document.activeElement as HTMLElement)?.blur(); show(null); };
   const { ref, handle, gestureMoved } = useMinimize(open, minimize);
   const [swiped, setSwiped] = useState("");
@@ -371,7 +377,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     if (!affected && !keepOpen) close();
   };
   return <>
-    {!page && !sheet && <div className="tr tr-bubble">
+    {!page && !sheet && bubble.mounted && <div ref={bubble.panelRef} data-state={bubble.phase} className="tr tr-bubble">
       <button type="button" className="tr-bubble-main" onClick={() => { haptic("light"); show("logger"); }}>
         <span className="tr-tile"><Icon name="train"/></span>
         <span>Workout in progress · {tier}<small>{d.name} · {elapsed}</small></span>

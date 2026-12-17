@@ -4,9 +4,3 @@
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-macro-value { font-size: 15px; line-height: 20px; }
 
 
-/* Date strip: a little wider (arrows 26 pt, side padding inside the pill) so an end day is never cut off; more air above
-   the day labels and a tighter pill under the numbers. The today dot sits on the pill's bottom edge. */
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-arrow { width: 26px; }
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-strip { padding: 7px 8px 2px; }
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day { min-height: 0; padding: 0; gap: 3px; position: relative; }
-:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-week-day.is-future { opacity: 0.38; }
