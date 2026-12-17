@@ -46,7 +46,6 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
       <div className="fm-step-intro">
         <div>
           <h1 className="fm-title" tabIndex={-1}>Let’s log your first meal</h1>
-          <p className="fm-body">Start with breakfast as part of setup, or pick another meal below.</p>
         </div>
         <div className="fm-step-mascot" aria-hidden="true">
           <OnboardingBuddyFace size={56} />

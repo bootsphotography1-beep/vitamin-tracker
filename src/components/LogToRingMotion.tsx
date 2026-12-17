@@ -1,3 +1,4 @@
+import { formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useRef, type RefObject } from "react";
 import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
@@ -22,6 +23,7 @@ import { MICRONUTRIENT_RING_SEGMENTS } from "./diaryNutrientPreviewModel";
 import { EM_DASH } from "./macroTotalsModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { ringTargetPoint } from "./ScoreRing3D";
+import { gaugeShapeOf } from "./micronutrientGaugeGeometry";
 import "../styles/log-ring-motion.css";
 
 declare global {
@@ -108,7 +110,7 @@ export function LogToRingMotion({ motion, plan, stageRef, getFood, onFrame, onDo
   const food = getFood(entry.foodId);
   const kcal = food ? scaleFood(food, entry.grams).energy : null;
   const kcalText = kcal == null ? `${EM_DASH} kcal` : `${formatNumber(kcal, "kcal")} kcal`;
-  const portionText = `${Math.round(entry.grams * 10) / 10} g`;
+  const portionText = formatRowAmount(entry);
   const photo = foodPhotoFor({ id: entry.foodId, name: entry.name });
   const first = cardFrameAt(0, { reduced });
 
@@ -156,7 +158,7 @@ export function LogToRingMotion({ motion, plan, stageRef, getFood, onFrame, onDo
       };
       const rect = stageEl.getBoundingClientRect();
       const targets = activePlan.particles.map((particle) =>
-        ringTargetPoint(rect, particle.segmentIndex, MICRONUTRIENT_RING_SEGMENTS, particle.after),
+        ringTargetPoint(rect, particle.segmentIndex, MICRONUTRIENT_RING_SEGMENTS, particle.after, gaugeShapeOf(stageEl)),
       );
       for (const particle of particleFramesAt(activePlan, elapsed, mode, origin, targets)) {
         const dot = dotRefs.current[particle.index];

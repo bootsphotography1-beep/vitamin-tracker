@@ -1,0 +1,63 @@
+/*
+ * Export screen (Figma qiuJYDqhPFgJT9stRGG80N, frames 303:6879 light / 304:7168 dark):
+ * the parts the shared More styles do not cover — the fixed bottom action bar
+ * that replaces the dock, room so the list can scroll clear of it, the dimmed
+ * Range/Include state while a full backup is chosen, and the status lines.
+ * Colours come from the --mo-* tokens in more-you.css.
+ */
+
+/* Keep the last cards clear of the fixed Export pill. */
+.export-screen-page {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+
+/* The Export pill bar: fixed above the home indicator while the list scrolls.
+   Centred on the phone shell (max-width 560px) so it lines up on wide windows. */
+.export-bottom-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  z-index: 40;
+  width: 100%;
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 28px 24px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: linear-gradient(to bottom, transparent 0, var(--mo-bg) 36px);
+}
+.export-bottom-bar .mo-cta {
+  margin-top: 0;
+}
+
+/* Range and Include do not apply to a full backup: quiet them down. */
+.export-dimmed {
+  opacity: 0.45;
+}
+
+/* Error and status lines under Format (shared 13 pt footnote voice). */
+.export-message {
+  margin: 16px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mo-ink-2);
+}
+.export-message-error {
+  color: var(--mo-danger);
+}
+
+/* Restore from backup is not in the Export frame (303:6879): it starts below the fold, under the action bar,
+ * so the screen at rest ends at Format like the design, and the list scrolls to it. */
+.export-restore {
+  margin-top: 64px;
+}
+
+/* Figma 303:6989: the selected marks are 22 pt, 16 pt in from the card edge (centre x 351). */
+.export-screen-page .mo-row-check {
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+}
+.export-screen-page .mo-row-check svg {
+  width: 22px;
+  height: 22px;
+}

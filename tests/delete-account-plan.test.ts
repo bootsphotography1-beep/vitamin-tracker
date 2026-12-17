@@ -80,7 +80,7 @@ describe("runAccountDeletion (pure plan)", () => {
 
   it("deletes health data and detaches (not deletes) the shared label and audit rows", () => {
     const byTable = Object.fromEntries(OWNED_TABLES.map((t) => [t.table, t.action]));
-    for (const table of ["diary_entries", "diary_days", "diary_day_totals", "custom_foods", "profiles", "preferences", "consents", "guest_migrations", "recommendation_responses", "account_documents", "reminder_schedules"]) {
+    for (const table of ["diary_entries", "diary_days", "diary_day_totals", "custom_foods", "profiles", "preferences", "consents", "guest_migrations", "recommendation_responses", "account_documents", "food_suggestions", "reminder_schedules"]) {
       expect(byTable[table], table).toBe("delete");
     }
     expect(byTable.barcode_label_submissions).toBe("detach");
@@ -100,8 +100,8 @@ describe("runAccountDeletion (pure plan)", () => {
     before("recommendation_responses", "diary_days");
   });
 
-  it("tolerates tables that are not deployed (migrations 005 / 007 / 008 not applied)", async () => {
-    const missing = OWNED_TABLES.filter((t) => /^reminder_|^account_documents|^barcode_/.test(t.table)).map((t) => t.table);
+  it("tolerates tables that are not deployed (migrations 005 / 007 / 008 / 202612060001 not applied)", async () => {
+    const missing = OWNED_TABLES.filter((t) => /^reminder_|^account_documents|^barcode_|^food_suggestions/.test(t.table)).map((t) => t.table);
     const fake = fakeDb({ missing });
     const result = await runAccountDeletion("jwt", fake.db);
     expect(result).toMatchObject({ ok: true, status: "deleted", skipped: missing });
@@ -279,6 +279,29 @@ describe("delete-account handler", () => {
     const response = await handleRequest(post(), { env: ENV, fetch: supabase.fetchImpl, log: () => {} });
     expect(response.status).toBe(200);
     expect(supabase.calls[supabase.calls.length - 1].url).toContain("/auth/v1/admin/users/");
+  });
+
+  it("build 152 ships without the food_suggestions table: its delete is skipped on PGRST205 and on 42P01, and the account is still deleted", async () => {
+    // Table absent, PostgREST schema-cache style.
+    const cache = fakeSupabase({ missingTables: ["food_suggestions"] });
+    const first = await handleRequest(post(), { env: ENV, fetch: cache.fetchImpl, log: () => {} });
+    expect(first.status).toBe(200);
+    expect(cache.calls.some((c) => c.url.includes("/rest/v1/food_suggestions"))).toBe(true); // it was attempted, then skipped
+    expect(cache.calls[cache.calls.length - 1].url).toContain("/auth/v1/admin/users/");
+    // Table absent, Postgres relation style (SQLSTATE 42P01, HTTP 400).
+    const inner = fakeSupabase();
+    const relation = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/rest/v1/food_suggestions")) {
+        return new Response(JSON.stringify({ code: "42P01", message: 'relation "public.food_suggestions" does not exist' }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return inner.fetchImpl(input, init);
+    }) as typeof fetch;
+    const second = await handleRequest(post(), { env: ENV, fetch: relation, log: () => {} });
+    expect(second.status).toBe(200);
+    expect(inner.calls[inner.calls.length - 1].url).toContain("/auth/v1/admin/users/");
   });
 
   it("answers 401 with no token and for a forged or expired one, deleting nothing", async () => {

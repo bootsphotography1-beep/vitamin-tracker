@@ -1,5 +1,5 @@
 import { MealStepProgress } from "./MealStepProgress";
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
@@ -23,7 +23,7 @@ export interface FirstMealReviewProps {
   onStale: () => void;
   /** Back to the food list. */
   onEdit: (rowId?: string) => void;
-  /** Open the explicit discard confirmation (also lives here, not only in
+  /** Discard the draft at once (also lives here, not only in
    *  the food list). */
   onDiscard: () => void;
   /** "Save for later" when there is a draft to keep, else "Do this later". */
@@ -41,6 +41,7 @@ export interface FirstMealReviewProps {
 export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress, fromApp, onSaved }: FirstMealReviewProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const committedRef = useRef(false);
   // An exact repeat is a CONFIRMATION, never a block: the person either
   // acknowledges it ("Save anyway") or goes back to add a different portion.
   const [acknowledged, setAcknowledged] = useState(false);
@@ -67,21 +68,27 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
   // same repeat is never reported twice just because it appears in two rows.
   const duplicateCopy = Array.from(
     new Map(
-      duplicates.map((d) => [
-        `${d.name}|${d.grams}|${d.source}`,
-        d.source === "diary"
-          ? `${d.name} · ${gramsLabel(d.grams)} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
-          : `${d.name} · ${gramsLabel(d.grams)} appears twice in this meal.`,
-      ]),
+      duplicates.map((d) => {
+        // The amount as it was entered ("5.5 oz"), not its gram weight.
+        const row = rows.find((r) => r.rowId === d.rowId);
+        const amountText = row ? portionLabel(row.amount, row.basis) : gramsLabel(d.grams);
+        return [
+          `${d.name}|${d.grams}|${d.source}`,
+          d.source === "diary"
+            ? `${d.name} · ${amountText} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
+            : `${d.name} · ${amountText} appears twice in this meal.`,
+        ] as const;
+      }),
     ).values(),
   );
 
   const save = () => {
-    if (busy) return;
+    if (busy || committedRef.current) return;
     setBusy(true);
     const outcome = api.commit({ fromApp });
     setBusy(false);
     if (outcome.ok) {
+      committedRef.current = true;
       setError(null);
       trackEvent("onboarding_first_meal_logged", {
         meal_slot: meal,
@@ -125,7 +132,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       {rows.length === 0 ? (
         <div className="fm-card fm-card-soft">
           <p className="strong">No foods yet</p>
-          <p className="card-body">Find a food and confirm its portion.</p>
           <button type="button" className="mike-button mike-button-full" onClick={() => onEdit()}>
             Add a food
           </button>
@@ -182,7 +188,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       {api.stale ? (
         <div className="fm-card fm-card-soft" data-testid="fm-stale-hint">
           <p className="strong">This meal was started on an earlier day.</p>
-          <p className="card-body">Keep the original date or move it to today — your choice, never automatic.</p>
           <button type="button" className="mike-button mike-button-full" onClick={onStale}>
             Choose a date
           </button>
@@ -195,7 +200,6 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
           {duplicateCopy.map((copy) => (
             <p className="card-body" key={copy}>{copy}</p>
           ))}
-          <p className="mike-note">A repeat is often deliberate — you decide.</p>
           <div className="fm-actions">
             <button
               type="button"

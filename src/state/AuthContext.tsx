@@ -189,6 +189,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Last user id identified to Superwall; cleared on sign-out so a future
    *  sign-in re-identifies after `resetSuperwall()` reset the profile. */
   const lastSuperwallUserId = useRef<string | null>(null);
+  /** Last user id identified to PostHog; prevents duplicate identify calls on
+   *  hourly token refreshes and React StrictMode double-mounts. */
+  const lastAnalyticsUserId = useRef<string | null>(null);
+
+  const syncAnalyticsIdentity = useCallback((nextSession: AuthSession | null) => {
+    const userId = nextSession?.user?.id;
+    if (!userId) return;
+    if (lastAnalyticsUserId.current !== userId) {
+      lastAnalyticsUserId.current = userId;
+      identifyUser(userId, {
+        auth_provider: nextSession.accessToken.startsWith("local-") ? "local_device" : "supabase",
+      });
+    }
+    // Superwall identity sync: `identifySuperwallUser` enforces the UUID-only
+    // rule (emails / local `acct-…` ids never reach Superwall), dedupes across
+    // launches/StrictMode/token refreshes, and no-ops on web.
+    if (lastSuperwallUserId.current !== userId) {
+      lastSuperwallUserId.current = userId;
+      void identifySuperwallUser(userId);
+    }
+  }, []);
 
   const appleSignInBlocked = useCallback(() => appleSuppressed.current, []);
 
@@ -283,9 +304,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession((current) => (current && current.accessToken === renewed.accessToken ? current : renewed));
       },
       onSignedOut(message) {
-        resetAnalytics();
+        // Only an explicit user sign-out or account deletion calls `resetAnalytics()`
+        // and `resetSuperwall()`. Session expiry (non-empty message) keeps the same
+        // person's identity intact in both PostHog and Superwall, and cross-tab
+        // sign-out (empty message) already ran the reset in the tab that signed out.
+        lastAnalyticsUserId.current = null;
         lastSuperwallUserId.current = null;
-        void resetSuperwall();
         setSession(null);
         setError(message || null);
       },
@@ -294,18 +318,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (session?.user?.id) {
-      identifyUser(session.user.id, {
-        auth_provider: session.accessToken.startsWith("local-") ? "local_device" : "supabase",
-      });
-      // Superwall identity sync: `identifySuperwallUser` itself enforces the
-      // UUID-only rule (emails / local `acct-…` ids never reach Superwall) and
-      // no-ops on web. Identified once per user so token refreshes don't re-alias.
-      if (lastSuperwallUserId.current !== session.user.id) {
-        lastSuperwallUserId.current = session.user.id;
-        void identifySuperwallUser(session.user.id);
-      }
+      syncAnalyticsIdentity(session);
     }
-  }, [session?.user?.id, session?.accessToken]);
+  }, [session, syncAnalyticsIdentity]);
 
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -341,13 +356,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const outcome = await authSignUp(email, password);
-      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (outcome.ok && outcome.session) {
+        syncAnalyticsIdentity(outcome.session);
+        setSession(outcome.session);
+      }
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {
       setBusy(false);
     }
-  }, [busy]);
+  }, [busy, syncAnalyticsIdentity]);
 
   const signInWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
@@ -355,25 +373,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const outcome = await authSignIn(email, password);
-      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (outcome.ok && outcome.session) {
+        syncAnalyticsIdentity(outcome.session);
+        setSession(outcome.session);
+      }
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {
       setBusy(false);
     }
-  }, [busy]);
+  }, [busy, syncAnalyticsIdentity]);
 
   const signOut = useCallback(async (options: SignOutOptions = {}): Promise<AuthOutcome> => {
     setBusy(true);
     setError(null);
+    const hadSession = lastAnalyticsUserId.current !== null || lastSuperwallUserId.current !== null || readStoredSession() !== null || readRefreshableSession() !== null;
     try {
       const outcome = await authSignOut();
       clearStoredSession();
+      appleSuppressed.current = false;
       eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
-      resetAnalytics();
+      lastAnalyticsUserId.current = null;
       lastSuperwallUserId.current = null;
-      void resetSuperwall();
+      if (hadSession) {
+        resetAnalytics();
+        void resetSuperwall();
+      }
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {
@@ -395,6 +421,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // The account is gone: a kept device is "retired" (never adopted by another account), an erased one is wiped.
         eraseLocalRef.current = options.eraseLocal === true ? "erase" : "retire";
         setSession(null);
+        lastAnalyticsUserId.current = null;
         resetAnalytics();
         lastSuperwallUserId.current = null;
         void resetSuperwall();
@@ -469,13 +496,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const outcome = await authVerifyEmailOtp(email, token);
-      if (outcome.ok && outcome.session) setSession(outcome.session);
+      if (outcome.ok && outcome.session) {
+        syncAnalyticsIdentity(outcome.session);
+        setSession(outcome.session);
+      }
       if (!outcome.ok) setError(outcome.message);
       return outcome;
     } finally {
       setBusy(false);
     }
-  }, [busy]);
+  }, [busy, syncAnalyticsIdentity]);
 
   const clearError = useCallback(() => setError(null), []);
   const oauthUrl = useCallback(
@@ -569,6 +599,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (!outcome.ok || !outcome.session) return failIos("token_exchange_failed");
+      verifiedCallbackToken.current = outcome.session.accessToken;
+      syncAnalyticsIdentity(outcome.session);
       setSession(outcome.session);
       trackEvent("auth_oauth_succeeded", { provider, platform: "ios" });
       return { ...outcome, canceled: false };
@@ -583,7 +615,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       oauthInFlight.current = false;
       setBusy(false);
     }
-  }, [busy, configured]);
+  }, [busy, configured, syncAnalyticsIdentity]);
 
   const claimFoundingPremium = useCallback(
     async (options?: { variant?: "subscribe" | "claim" | null }): Promise<ClaimExecutionResult> => {

@@ -1,26 +1,30 @@
+import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useMemo, useState } from "react";
 import { relativeLabel } from "../lib/dates";
 import { useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
-import { MEALS, computeTotals, scaleFood, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood } from "../lib/nutrition";
+import { allMeals, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface CopyMealSheetProps {
   open: boolean;
   targetDate: string;
-  targetMeal: MealSlot;
+  targetMeal: MealId;
   onClose: () => void;
 }
 
 interface MealBatchGroup {
   key: string;
   date: string;
-  meal: MealSlot;
+  meal: MealId;
   entries: DiaryEntry[];
   totalKcal: number | null;
 }
@@ -38,6 +42,9 @@ const RECENT_DAY_LIMIT = 14;
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
 export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose }: CopyMealSheetProps) {
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
   const { state, dispatch } = useAppState();
   // Where and when the copies are logged: the meal and day the sheet opened for, "now" for the time.
   const [when, setWhen] = useState<LogWhen>({ meal: openedMeal, date: openedDate, time: "" });
@@ -47,6 +54,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     if (open) setWhen({ meal: openedMeal, date: openedDate, time: "" });
   }, [open, openedMeal, openedDate]);
   const getFood = useFoodResolver(state.customFoods);
+  const { config } = useDiaryMeals();
   const [filterMode, setFilterMode] = useState<"same" | "all">("same");
   // null = the default pick: just the most recent meal in the list. Copying
   // every past breakfast at once is never what someone means.
@@ -92,7 +100,13 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
 
     groups.sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
-      return MEALS.findIndex((m) => m.id === a.meal) - MEALS.findIndex((m) => m.id === b.meal);
+      // Sources follow the person's order: visible meals, then archived ones with entries (a hidden meal can still be a
+      // source), then meals this device does not know. The TARGET meal is picked in the When control (visible meals only).
+      const order = (id: MealId) => {
+        const index = allMeals(config).findIndex((m) => m.id === id);
+        return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+      };
+      return order(a.meal) - order(b.meal);
     });
 
     const days: Array<{ date: string; label: string; meals: MealBatchGroup[] }> = [];
@@ -106,7 +120,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     }
     // Recent days only: the sheet is for "the same as the other day", not an archive.
     return days.slice(0, RECENT_DAY_LIMIT);
-  }, [state.diary, targetDate, targetMeal, filterMode, getFood]);
+  }, [state.diary, targetDate, targetMeal, filterMode, getFood, config]);
 
   const visibleEntries = useMemo(
     () => groupsByDay.flatMap((d) => d.meals.flatMap((m) => m.entries)),
@@ -145,6 +159,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
       date: targetDate,
       foodId: src.foodId,
       grams: src.grams,
+      ...loggedAmountOf(src),
       name: src.name,
       qualifier: src.qualifier,
       meal: targetMeal,
@@ -163,6 +178,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
 
   return (
     <div
+      ref={exitRef}
       className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="copy-meal-backdrop"
@@ -251,7 +267,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
                             </span>
                             <span className="mike-copy-item-info">
                               <span className="mike-copy-item-name">{item.name}</span>
-                              <span className="mike-copy-item-sub">{Math.round(item.grams * 10) / 10} g</span>
+                              <span className="mike-copy-item-sub">{formatRowAmount(item)}</span>
                             </span>
                             <span className="mike-copy-item-kcal">
                               {kcal != null ? `${formatNumber(kcal, "kcal")} kcal` : "—"}

@@ -16,8 +16,9 @@
 
 import type { ActivityLevel } from "./nutritionTargets";
 import type { Food } from "../data/foodTypes";
-import { scaleFood, type MealSlot } from "./nutrition";
+import { scaleFood } from "./nutrition";
 import type { DiaryEntry } from "./storage";
+import { isAppleHealthReadOn } from "./appleHealthReads";
 
 export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
 
@@ -74,6 +75,7 @@ interface MikeHealthPlugin {
   restingEnergy?(options: { date: string }): Promise<MikeHealthActiveEnergy>;
   /** Present only in a build whose native plugin reports the workouts. */
   workoutSummary?(options: { days: number }): Promise<unknown>;
+  latestHeight?(): Promise<{ cm?: number | null; recordedAtIso?: string } | null | undefined>;
   bodyWeightHistory?(options: { days: number }): Promise<{
     samples?: Array<{ date?: unknown; kg?: unknown; recordedAtIso?: unknown }>;
   }>;
@@ -217,7 +219,7 @@ async function readEnergySample(
   date: string,
   reader: (plugin: MikeHealthPlugin, day: string) => Promise<MikeHealthActiveEnergy> | undefined,
 ): Promise<number | null> {
-  if (!isAppleHealthEnabled()) return null;
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("activeEnergy")) return null;
   const plugin = nativePlugin();
   if (!plugin) return null;
   if (!isLocalDayKey(date)) return null;
@@ -301,6 +303,40 @@ export function setAppleHealthEnabled(enabled: boolean): boolean {
   }
   window.dispatchEvent(new Event(APPLE_HEALTH_ENABLED_EVENT));
   return true;
+}
+
+/** What a tap on a "Connect Apple Health" row ended in. */
+export type AppleHealthConnectOutcome = "connected" | "unavailable" | "request_failed" | "not_saved";
+
+/** The one-tap connection used by Trends and Today: check the platform, show
+ *  the Health permission sheet, then store the preference (which fires
+ *  `APPLE_HEALTH_ENABLED_EVENT`, so open screens re-read).
+ *
+ *  Never throws. A rejected request (for example a build whose signature
+ *  lacks the HealthKit entitlement) is reported, never swallowed, so the
+ *  screen can say the connection did not happen. */
+export async function connectAppleHealth(): Promise<AppleHealthConnectOutcome> {
+  if (!(await isAppleHealthAvailable())) return "unavailable";
+  try {
+    await requestAppleHealthAccess();
+  } catch {
+    return "request_failed";
+  }
+  return setAppleHealthEnabled(true) ? "connected" : "not_saved";
+}
+
+/** The error line for an outcome that did not connect; null for "connected". */
+export function appleHealthConnectErrorMessage(outcome: AppleHealthConnectOutcome): string | null {
+  switch (outcome) {
+    case "connected":
+      return null;
+    case "unavailable":
+      return "Apple Health isn’t available on iPhone.";
+    case "request_failed":
+      return "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
+    case "not_saved":
+      return "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.";
+  }
 }
 
 /* ── Workout activity ───────────────────────────────────────────────────────
@@ -724,7 +760,8 @@ export function resetAppleHealthActivityRefreshForTests(): void {
  *   - Sync failures never throw or block in-app diary saves; they surface
  *     quietly via `getLastAppleHealthWriteError()`. */
 
-const MEAL_DEFAULT_TIMES: Record<MealSlot, { hour: number; minute: number }> = {
+/** Keyed by meal id; an added meal has no default time and uses the snacks one. */
+const MEAL_DEFAULT_TIMES: Record<string, { hour: number; minute: number }> = {
   breakfast: { hour: 8, minute: 0 },
   lunch: { hour: 12, minute: 30 },
   snacks: { hour: 15, minute: 30 },
@@ -1011,7 +1048,7 @@ export interface AppleHealthWeightSample {
 /** Read body mass history from Apple Health over the last `days` (default 30).
  *  Returns [] cleanly outside native iOS or when no data / unsupported. */
 export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHealthWeightSample[]> {
-  if (!isAppleHealthEnabled()) return [];
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("weight")) return [];
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.bodyWeightHistory !== "function") return [];
   try {
@@ -1043,10 +1080,26 @@ export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHeal
   }
 }
 
+/** The latest height in Apple Health, in centimetres, or null outside native iOS, with the Height read off,
+ *  or when there is no plausible sample. Used only to fill in a height the person has not typed. */
+export async function readAppleHealthHeight(): Promise<{ cm: number; recordedAtIso: string | null } | null> {
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("height")) return null;
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.latestHeight !== "function") return null;
+  try {
+    const raw = await plugin.latestHeight();
+    const cm = raw?.cm;
+    if (typeof cm !== "number" || !Number.isFinite(cm) || cm < 50 || cm > 272) return null;
+    return { cm, recordedAtIso: typeof raw?.recordedAtIso === "string" ? raw.recordedAtIso : null };
+  } catch {
+    return null;
+  }
+}
+
 /** Read overnight asleep minutes from Apple Health for `date` (18:00 prior day -> 14:00).
  *  Returns null outside iOS or when no asleep samples exist. */
 export async function readAppleHealthSleep(date: string): Promise<number | null> {
-  if (!isAppleHealthEnabled()) return null;
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep")) return null;
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepDuration !== "function") return null;
   try {
@@ -1111,7 +1164,7 @@ export function sanitizeAppleHealthSleepStages(raw: unknown): AppleHealthSleepSt
  *  without `sleepStages`, for a date that is not a local-day key, and when
  *  the bridge fails. Never throws. */
 export async function readAppleHealthSleepStages(date: string): Promise<AppleHealthSleepStages> {
-  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepStages !== "function") return { status: "unavailable", segments: [] };
   try {
@@ -1188,7 +1241,7 @@ export function sanitizeAppleHealthSleepHeartRate(raw: unknown): AppleHealthSlee
  *
  *  Never throws. See the status words above. */
 export async function readAppleHealthSleepHeartRate(date: string): Promise<AppleHealthSleepHeartRate> {
-  if (!isAppleHealthEnabled() || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepHeartRate !== "function") return { status: "unavailable", samples: [] };
   try {

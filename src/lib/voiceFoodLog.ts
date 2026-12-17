@@ -4,6 +4,8 @@ import type { Food } from "../data/foodTypes";
 import { rememberBarcodeFood } from "./barcodeLookup";
 import { customToFood } from "./foods";
 import { isFoodScaleQuestion } from "./mikeChat";
+import { mealMoment } from "./mikeMealMoment";
+import { getMealConfig, mealName, resolveLogMeal, type MealConfig, type MealId } from "./diaryMeals";
 import { consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
@@ -42,7 +44,8 @@ export interface VoiceLogResolvedItem {
 export interface VoiceLogPlan {
   /** "unclear" means nothing is logged; `reply` is a follow-up question. */
   intent: "log_food" | "question" | "recipe_request" | "unclear";
-  mealSlot: MealSlot;
+  /** A visible meal id (a default or one of the person's own meals). */
+  mealSlot: MealId;
   reply: string;
   items: VoiceLogResolvedItem[];
   /** A trailing question to answer on the next line after the log. */
@@ -61,17 +64,19 @@ const QUANTITY_UNIT_PATTERN =
   /\b(?:\d+(?:\.\d+|\/\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|half|couple)\s+(?:large\s+|medium\s+|small\s+)?(?:eggs?|slices?|pieces?|cups?|tablespoons?|tbsp|teaspoons?|tsp|ounces?|oz|grams?|g\b|ml|bowls?|handfuls?|servings?|pats?|scoops?|fillets?|bananas?|apples?|coffees?|toasts?|yogurts?|avocados?|potatoes?|bagels?|muffins?)\b/i;
 const MEAL_CONTEXT_PATTERN = /\bfor\s+(?:breakfast|lunch|dinner|supper|snacks?)\b/i;
 
-export function inferMealSlotFromText(text: string, now: Date = new Date()): MealSlot {
+/** The meal a spoken or typed log goes to: an explicit word ("breakfast", "lunch", "dinner", "snack") wins, else the shared
+ *  clock (mealMoment). The result is always a VISIBLE meal: when the chosen default is hidden on this account the log goes to
+ *  the first visible meal (resolveLogMeal). Added meals are never inferred from the clock or the words. */
+export function inferMealSlotFromText(text: string, now: Date = new Date(), config: MealConfig = getMealConfig()): MealId {
   const lower = text.toLowerCase();
-  if (/\b(?:breakfast|morning|brunch)\b/.test(lower)) return "breakfast";
-  if (/\b(?:lunch|midday)\b/.test(lower)) return "lunch";
-  if (/\b(?:dinner|supper|tonight)\b/.test(lower)) return "dinner";
-  if (/\bsnacks?\b/.test(lower)) return "snacks";
-  const hour = now.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 21) return "dinner";
-  return "snacks";
+  let slot: MealSlot;
+  if (/\b(?:breakfast|morning|brunch)\b/.test(lower)) slot = "breakfast";
+  else if (/\b(?:lunch|midday)\b/.test(lower)) slot = "lunch";
+  else if (/\b(?:dinner|supper|tonight)\b/.test(lower)) slot = "dinner";
+  else if (/\bsnacks?\b/.test(lower)) slot = "snacks";
+  // One shared source for "which meal is it by the clock": the Log sheet, the tab + and voice logging all read mealMoment().
+  else slot = mealMoment(now).slot;
+  return resolveLogMeal(config, slot);
 }
 
 /** Fast client-side router: returns true when the utterance looks like food
@@ -151,8 +156,59 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
   { re: /\bcheese\b/i, unit: "oz", grams: 28 },
 ];
 
+/** Words that describe a meal's occasion, place or size but name no food:
+ *  "a holiday dinner", "a rest day brunch", "a big lunch". ("date" is left out:
+ *  it is also a fruit.) */
+export const MEAL_OCCASION_WORDS: ReadonlySet<string> = new Set([
+  "holiday", "holidays", "wedding", "birthday", "christmas", "xmas", "thanksgiving", "easter", "anniversary",
+  "graduation", "new", "year", "years", "festive", "celebration", "party", "potluck", "picnic", "buffet", "bbq",
+  "family", "team", "work", "office", "business", "company", "staff", "school", "break", "room", "breakroom",
+  "romantic", "fancy", "nice", "good", "great", "lovely", "proper", "big", "huge", "large", "light", "small",
+  "little", "quick", "late", "early", "healthy", "cheat", "rest", "game", "day", "night", "sunday", "weekend",
+  "morning", "afternoon", "evening", "midnight", "bedtime", "mid", "hospital",
+  "airport", "hotel", "plane", "train", "restaurant", "takeout", "take", "out", "homemade", "home", "cooked",
+  "full", "heavy", "simple", "normal", "usual", "typical", "first", "second", "today's", "todays", "kids",
+]);
+/** People a meal is shared with: "dinner with my family" names no food. */
+export const MEAL_COMPANY_WORDS: ReadonlySet<string> = new Set([
+  "family", "friend", "friends", "team", "colleagues", "coworkers", "co", "workers", "kids", "children",
+  "parents", "partner", "wife", "husband", "boyfriend", "girlfriend", "mom", "mum", "dad", "in", "laws",
+  "boss", "class", "classmates", "roommates", "folks", "grandparents", "family's",
+]);
+const MEAL_WORDS = new Set(["breakfast", "brunch", "lunch", "dinner", "supper", "snack", "snacks", "meal", "meals"]);
+
+/** "holiday", "big lunch", "rest day brunch": an occasion or a meal, never a food to search for. */
+function namesNoFood(query: string): boolean {
+  const words = query.toLowerCase().split(/[^a-z']+/).filter(Boolean);
+  return words.length > 0 && words.every((word) => MEAL_OCCASION_WORDS.has(word) || MEAL_WORDS.has(word));
+}
+
+/** Foods that are usually a splash in a hot drink, not a glass. */
+const SPLASH_IN_DRINK = /^(?:(?:some|a\s+little|a\s+bit\s+of|a\s+dash\s+of)\s+)?((?:oat\s+|almond\s+|soy\s+|whole\s+|skim\s+)?milk|cream|half\s+and\s+half|creamer)$/i;
+const HOT_DRINK = /^(?:morning\s+|afternoon\s+|iced\s+)?(?:coffee|tea|latte|cappuccino|americano|espresso|cold\s+brew|chai)$/i;
+/** "add milk to my coffee" / "I put honey in my tea": the coffee or tea is
+ *  already there, so only what was added is new. Meals and lists are not
+ *  foods ("add a banana to my breakfast", "add milk to my shopping list"). */
+const ADD_TO_FOOD =
+  /^(?:(?:please\s+)?(?:can\s+you\s+)?(?:add|put)|(?:i|we)\s+(?:just\s+)?(?:added|put|poured|stirred|mixed))\s+(.+?)\s+(?:(?:to|into)\s+(?:(?:my|the|our)\s+)?|(?:in|on)\s+(?:my|the|our)\s+)([a-z][a-z' -]*?)$/i;
+/** A topping added without an amount is a spoonful, not a 100 g serving. */
+const SPOONFUL_TOPPING =
+  /^(?:(?:some|a\s+little|a\s+bit\s+of|a\s+drizzle\s+of|a\s+spoon(?:ful)?\s+of)\s+)?(honey|(?:brown\s+)?sugar|maple\s+syrup|syrup|agave(?:\s+syrup)?|jam|jelly|(?:peanut|almond|nut)\s+butter|butter|cream\s+cheese|(?:olive\s+)?oil|chia\s+seeds|flax\s*seeds?|ground\s+flax(?:seed)?)$/i;
+const NOT_A_FOOD_TARGET =
+  /^(?:(?:food\s+)?(?:diary|log|journal|tracker)|(?:today'?s\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?)|.*\blist)$/i;
+
 function stripLoggingFraming(raw: string): string {
   let s = raw.trim().replace(/[.!?]+$/, "");
+  // Diary dictation: "write this down: I had…", "note: 2 eggs", "write in my diary: …".
+  s = s.replace(/^(?:please\s+)?(?:write|jot|note)(?:\s+(?:this|that|it))?(?:\s+down)?(?:\s+(?:in|into|to)\s+(?:my\s+)?(?:food\s+)?(?:diary|log|journal))?\s*[:,-]\s*|^(?:please\s+)?(?:write|jot)(?:\s+(?:this|that|it))?\s+down\s+/i, "");
+  const addTo = ADD_TO_FOOD.exec(s);
+  if (addTo && !NOT_A_FOOD_TARGET.test(addTo[2].trim())) {
+    const added = addTo[1].trim();
+    const splash = SPLASH_IN_DRINK.exec(added);
+    if (splash && HOT_DRINK.test(addTo[2].trim())) return `2 tbsp ${splash[1]}`;
+    const topping = SPOONFUL_TOPPING.exec(added);
+    return topping ? `1 tbsp ${topping[1]}` : added;
+  }
   s = s.replace(
     /^(?:please\s+)?(?:can\s+you\s+)?(?:log|record|add|track)\s+(?:that\s+)?(?:(?:i|we)\s+(?:just\s+)?(?:had|ate|drank)\s+)?/i,
     "",
@@ -169,7 +225,7 @@ function stripLoggingFraming(raw: string): string {
 function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const spoken = chunk.trim();
   if (!spoken) return null;
-  let rest = spoken.replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp ").replace(/^(?:a\s+)?(?:glass|mug|can|bottle|bowl|bar|scoop)\s+of\s+/i, (m) => ({ glass: "1 cup ", mug: "1 cup ", can: "1 can ", bottle: "1 bottle ", bowl: "1 bowl ", bar: "1 bar ", scoop: "1 scoop " }[m.trim().toLowerCase().replace(/\s+of$/, "")] ?? m));
+  let rest = spoken.replace(/^(?:then|also|plus|after\s+that)\s+/i, "").replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp ").replace(/^(?:a\s+)?(?:glass|mug|can|bottle|bowl|bar|scoop)\s+of\s+/i, (m) => ({ glass: "1 cup ", mug: "1 cup ", can: "1 can ", bottle: "1 bottle ", bowl: "1 bowl ", bar: "1 bar ", scoop: "1 scoop " }[m.trim().toLowerCase().replace(/\s+of$/, "")] ?? m));
 
   let quantity = 1;
   const mixed = rest.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s+/);
@@ -333,7 +389,7 @@ export function parseFoodLogLocally(
   now: Date = new Date(),
 ): {
   intent: "log_food";
-  mealSlot: MealSlot;
+  mealSlot: MealId;
   items: VoiceLogParseItem[];
   reply: string;
   /** A question that followed the foods ("…, how much protein is that?"). */
@@ -344,7 +400,7 @@ export function parseFoodLogLocally(
     return { ...parseFoodLogLocally(split.food, now), question: split.question };
   }
   const mealSlot = inferMealSlotFromText(text, now);
-  const slotTitle = mealSlot[0].toUpperCase() + mealSlot.slice(1);
+  const slotTitle = mealName(getMealConfig(), mealSlot);
   if (BARE_MEAL_PROMPT.test(text.replace(/^(?:please\s+)?(?:log|record|add|track)\s+/i, "").trim())) {
     return {
       intent: "log_food",
@@ -364,7 +420,8 @@ export function parseFoodLogLocally(
   }
   const items = splitFoodClauses(stripped)
     .map(parseLeadingQuantityAndUnit)
-    .filter((item): item is VoiceLogParseItem => item !== null)
+    // "a holiday dinner and a coffee": the occasion is not a food to search for.
+    .filter((item): item is VoiceLogParseItem => item !== null && !namesNoFood(item.query))
     .slice(0, 16);
 
   return {
@@ -406,14 +463,46 @@ function queryFallbacks(query: string, unit = ""): string[] {
   if (/\b(?:latte|espresso|coffee)\b/.test(clean)) mapped.push("coffee");
   if (/\b(?:oatmeal|oats)\b/.test(clean)) mapped.push("oats", "oatmeal");
   if (/\bpb\b/.test(clean)) mapped.push("peanut butter");
+  // The USDA spelling: "donut" finds no generic food at all.
+  if (/\bdonuts?\b/.test(clean)) mapped.push(base.replace(/\bdonut(s?)\b/g, "doughnut$1"), "doughnut");
   const candidates = [...preferred];
   // Plain toast/oatmeal queries must not fall back to the raw word ("French toast", dry oats).
   if (preferred.length === 0 || !/^(?:toast|toasted|oatmeal|porridge)\b/.test(clean)) candidates.push(clean);
   if (withoutModifiers && withoutModifiers !== clean) candidates.push(withoutModifiers);
   candidates.push(...mapped);
   const words = base.split(/\s+/).filter((w) => w.length >= 3);
-  if (words.length > 1) candidates.push(words[words.length - 1]);
+  // "grilled chicken" may fall back to "chicken", but "ham sandwich" must not
+  // fall back to any sandwich at all: the filling is the food.
+  const last = words[words.length - 1];
+  if (words.length > 1 && !GENERIC_DISH_ONLY.test(last)) candidates.push(last);
+  // "cold turkey sandwich" -> "turkey sandwich".
+  if (words.length > 2 && GENERIC_DISH_ONLY.test(last)) candidates.push(words.slice(-2).join(" "));
   return [...new Set(candidates.filter(Boolean))];
+}
+
+/** A dish word on its own names no recipe: "a sandwich" could be 250 or 800 kcal. */
+const GENERIC_DISH_ONLY = /^(?:sandwich(?:es)?|subs?|wraps?)$/i;
+
+/** "What kind of sandwich was it?" for a bare dish word, otherwise null. */
+export function genericDishFollowUp(query: string): string | null {
+  const dish = query.trim().toLowerCase();
+  if (!GENERIC_DISH_ONLY.test(dish)) return null;
+  const noun = dish.startsWith("sandwich") ? "sandwich" : dish.startsWith("sub") ? "sub" : "wrap";
+  return `What kind of ${noun} was it?`;
+}
+
+/** Among loose hits, the generic food that has every word asked for: "ham
+ *  sandwich" finds a ham sandwich, not the first frozen pocket that ranks. */
+function bestLooseHit(hits: readonly Food[], query: string): { food: Food; hasAll: boolean } {
+  const wanted = nameTokens(query).filter((token) => !NAME_MODIFIER_OK.has(token));
+  const hasAll = (food: Food) => {
+    const tokens = new Set(nameTokens(food.name));
+    return wanted.every((token) => tokens.has(token));
+  };
+  // USDA writes brand names in capitals ("HOT POCKETS Ham 'N Cheese…").
+  const generic = (food: Food) => food.source === "usda" && !food.brand && !/\b[A-Z][A-Z'’]{2,}\b/.test(food.name);
+  const best = hits.find((food) => hasAll(food) && generic(food)) ?? hits.find(hasAll);
+  return best ? { food: best, hasAll: true } : { food: hits[0], hasAll: false };
 }
 
 const NAME_MODIFIER_OK = new Set([
@@ -427,6 +516,8 @@ const NAME_MODIFIER_OK = new Set([
 const NAME_TRAILING_REJECT = new Set([
   "bran", "powder", "flour", "cake", "cookie", "cookies", "bar", "bars", "spread", "sauce", "oil",
   "juice", "pie", "pudding", "bread", "beans", "mix", "substitute", "dressing", "chips",
+  // "Beef, sandwich steaks" are steaks and "sandwich-type" crackers are crackers, not a sandwich.
+  "steak", "type",
 ]);
 
 function stemWord(w: string): string {
@@ -614,23 +705,33 @@ export async function resolveVoiceFoodItems(
       const pools: Array<readonly Food[]> = [pool];
       if (fullCatalog) pools.push([...customFoodsConverted, ...fullCatalog]);
       let looseMatch: Food | null = null;
+      let looseHasAll = false;
       // Exact / word-boundary names win over substring hits; a food whose name
       // only contains the word as a modifier ("Peanut butter" for "butter") is
       // used only when nothing better exists anywhere.
+      // A bare "sandwich" is asked about, never guessed: only the person's own
+      // custom "Sandwich" counts ("Crackers, wheat, sandwich" is a cracker).
+      const genericDish = GENERIC_DISH_ONLY.test(item.query.trim());
       for (const candidateQuery of candidates) {
         for (const candidatePool of pools) {
           const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual });
           if (hits.length === 0) continue;
-          const strict = hits.find((hit) => customIds.has(hit.id) || isStrictNameMatch(hit.name, candidateQuery));
+          const strict = hits.find((hit) => customIds.has(hit.id) || (!genericDish && isStrictNameMatch(hit.name, candidateQuery)));
           if (strict) {
             matched = strict;
             break;
           }
-          looseMatch ??= hits[0];
+          // A later, shorter query whose hit has every word it asked for beats
+          // an earlier hit that only shares some of them.
+          const loose = bestLooseHit(hits, candidateQuery);
+          if (!looseMatch || (loose.hasAll && !looseHasAll)) {
+            looseMatch = loose.food;
+            looseHasAll = loose.hasAll;
+          }
         }
         if (matched) break;
       }
-      if (!matched && !options.offlineOnly) {
+      if (!matched && !genericDish && !options.offlineOnly) {
         try {
           const online = await searchOnlineFoods(item.query, { signal: options.signal });
           if (online.foods.length > 0) {
@@ -643,7 +744,7 @@ export async function resolveVoiceFoodItems(
         }
       }
 
-      if (!matched && looseMatch) matched = looseMatch;
+      if (!matched && looseMatch && !genericDish) matched = looseMatch;
 
       if (!matched) {
         return {
@@ -700,7 +801,7 @@ export interface ParseAndResolveOptions extends ResolveVoiceFoodOptions {
   now?: Date;
 }
 
-function unclearPlan(mealSlot: MealSlot, followUp: string): VoiceLogPlan {
+function unclearPlan(mealSlot: MealId, followUp: string): VoiceLogPlan {
   return { intent: "unclear", mealSlot, reply: followUp, items: [] };
 }
 
@@ -751,7 +852,9 @@ export async function parseAndResolveVoiceLog(
   const localOrCloud = parsed && parsed.intent === "log_food" && Array.isArray(parsed.items) && parsed.items.length > 0
     ? {
         intent: "log_food" as const,
-        mealSlot: (parsed.mealSlot as VoiceLogMealSlot | null) ?? inferMealSlotFromText(prompt, now),
+        mealSlot: parsed.mealSlot
+          ? resolveLogMeal(getMealConfig(), parsed.mealSlot as VoiceLogMealSlot)
+          : inferMealSlotFromText(prompt, now),
         items: parsed.items,
         reply: parsed.reply || `Got it — check these portions and tap Log.`,
       }

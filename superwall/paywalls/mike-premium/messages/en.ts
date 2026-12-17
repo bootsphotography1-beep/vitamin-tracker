@@ -1,8 +1,9 @@
 export default {
   paywall: {
     close: "Close",
-    title: "Keep Mike in your pocket, unlimited",
-    subtitle: "Log by text, voice and photo, and connect your own AI, as often as you like.",
+    headerTitle: "Mike Premium",
+    title: "Ask Mike anything about your meals",
+    subtitle: "Get unlimited answers from your food log.",
   },
   context: {
     askMike: "You've used today's {count} free Mike answers",
@@ -10,35 +11,45 @@ export default {
     aiFoodScan: "You've used today's {count} free AI scans",
     aiFoodScanOne: "You've used today's free AI scan",
   },
-  benefits: {
-    listLabel: "Premium benefits",
-    askMike: "Log by text, voice and photo",
-    mcp: "Connect your AI (MCP)",
-    aiFoodScan: "Unlimited AI food scanning",
-    futureFeatures: "Every future Premium feature",
+  // Illustrative Ask Mike example (not the user's data): 16.1 + 5.3 + 1.1 = 22.5 g.
+  example: {
+    label: "Example of an Ask Mike answer",
+    question: "Where did my protein come from?",
+    answer: "Breakfast had 22.5 g of protein.",
+    yogurt: "Greek yogurt",
+    oats: "Oats",
+    banana: "Banana",
+    yogurtValue: "16.1 g",
+    oatsValue: "5.3 g",
+    bananaValue: "1.1 g",
   },
   plans: {
     groupLabel: "Subscription plans",
     yearlyTitle: "Yearly",
-    bestValue: "Best value",
-    yearlyTrial: "{days} days free, then {price}/yr",
-    yearlyTrialOne: "{days} day free, then {price}/yr",
-    yearlyTrialUnpriced: "{days} days free",
-    yearlyTrialOneUnpriced: "{days} day free",
-    yearlyTrialBare: "Free trial, billed yearly",
-    yearlyPrice: "{price}/yr",
-    yearlyUnpriced: "Billed yearly",
-    perMonth: "{monthlyPrice}/mo",
     monthlyTitle: "Monthly",
-    monthlyPrice: "{price}/mo",
+    yearlyPrice: "{price} / year",
+    yearlyUnpriced: "Billed yearly",
+    perMonth: "About {monthlyPrice} / month",
+    monthlyPrice: "{price} / month",
     monthlyUnpriced: "Billed monthly",
+    trial: "{days}-day trial",
+    trialBare: "Free trial",
   },
   cta: {
-    startTrial: "Start {days}-day free trial",
-    startTrialOne: "Start {days}-day free trial",
+    startTrial: "Start {days}-day trial",
     startTrialBare: "Start free trial",
     subscribe: "Subscribe · {price}",
     subscribeBare: "Subscribe",
+  },
+  // The renewal note above the button. It names the charge that applies to
+  // the selected plan; trial wording only appears for an eligible yearly pick.
+  renewal: {
+    afterTrial: "After {days} days, {price} a year until canceled.",
+    afterTrialOne: "After {days} day, {price} a year until canceled.",
+    afterTrialBare: "After the free trial, {price} a year until canceled.",
+    yearly: "{price} a year until canceled.",
+    monthly: "{price} a month until canceled.",
+    cancelAnytime: "Cancel anytime in the App Store.",
   },
   purchase: {
     failed: "Purchase didn't go through. Try again.",
@@ -48,9 +59,8 @@ export default {
     failed: "Nothing to restore, or the store didn't answer. Try again.",
   },
   footer: {
-    restore: "Restore purchases",
+    restore: "Restore",
     terms: "Terms",
     privacy: "Privacy",
-    cancelAnytime: "Cancel anytime in Settings.",
   },
 } as const;

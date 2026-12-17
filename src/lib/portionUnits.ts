@@ -169,6 +169,8 @@ export function inferFoodVolumeDensity(foodServings: readonly Serving[]): number
       const qty = parseLeadingQuantity(match[1] ?? "");
       if (qty == null || qty <= 0) continue;
       const totalMl = qty * mlPerUnit;
+      // Ignore corrupt tiny weights attached to large volume servings (e.g. 1 L -> 1 g).
+      if (totalMl >= 50 && serving.grams <= 5) continue;
       const density = serving.grams / totalMl;
       if (Number.isFinite(density) && density >= 0.04 && density <= 2.5) {
         return density;

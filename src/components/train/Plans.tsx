@@ -1,0 +1,605 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { PillTabs } from "./PillTabs";
+import { haptic } from "../../lib/haptics";
+import { canSavePlan, draftFromPlan, move, newPlan, newPlanExercise, newPlanSet, planSummary, type CustomPlan, type PlanExercise } from "../../lib/train/plans";
+import type { Program } from "../../lib/train/types";
+import { unitLabel } from "../../lib/train/units";
+import { byId, clock, groups, plans as programPlans, restInput, startHintedDraft } from "../../lib/train/workout";
+import { useUndoToast } from "../motion/UndoToast";
+import { useReducedMotion } from "../motion/useReducedMotion";
+import { Icon, type IconName } from "../ui/Icon";
+import { ExercisePicker } from "./Exercises";
+import { ExerciseThumb } from "./ExerciseThumb";
+import { useTrainNav } from "./nav";
+import { Sheet } from "./shared";
+import { useTraining } from "./TrainingContext";
+import "./plans.css";
+
+/* Plans & programs (frames 02–05, motion board 15): custom plans next to
+ * Mike's free library, and the full-page plan editor with drag reorder. */
+
+export function PopMenu({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const [closing, setClosing] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const requestClose = useCallback(() => {
+    setClosing(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => onCloseRef.current(), 130);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") requestClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); window.clearTimeout(timer.current); };
+  }, [requestClose]);
+
+  return <>
+    <button type="button" className="tr-plan-menu-backdrop" aria-label="Close menu" onClick={requestClose} />
+    <div role="menu" aria-label={label} className={"tr-plan-menu" + (closing ? " tr-plan-menu-out" : "")}
+      onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>
+      {children}
+    </div>
+  </>;
+}
+
+function MenuItem({ icon, label, danger = false, onClick }: { icon: IconName; label: string; danger?: boolean; onClick: () => void }) {
+  return <button type="button" role="menuitem" className={"tr-plan-menu-item" + (danger ? " tr-plan-menu-danger" : "")}
+    onClick={() => { haptic(danger ? "warning" : "selection"); onClick(); }}>
+    <Icon name={icon} size={20} />{label}
+  </button>;
+}
+
+export function PlansPage() {
+  const { data, setData, show } = useTraining();
+  const { back, push } = useTrainNav();
+  const { showUndoToast } = useUndoToast();
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [preview, setPreview] = useState<Program>();
+  const [day, setDay] = useState(0);
+
+  const current = programPlans.find(p => p.id === data.planId);
+
+  const startCustom = (plan: CustomPlan) => {
+    if (data.draft) { show("logger"); return; }
+    const draft = draftFromPlan(plan, data.settings.unit, data.sessions);
+    setData(old => old.draft ? old : { ...old, draft });
+    show("logger");
+  };
+
+  const startProgram = (program: Program, index: number) => {
+    haptic("success");
+    setPreview(undefined);
+    if (data.draft) { show("logger"); return; }
+    const draft = startHintedDraft(data.settings.unit, data.sessions, program, index);
+    setData(old => old.draft ? old : { ...old, draft, planId: program.id, day: index });
+    show("logger");
+  };
+
+  const duplicatePlan = (plan: CustomPlan) => {
+    const at = new Date().toISOString();
+    const copy: CustomPlan = {
+      ...plan, id: crypto.randomUUID(), name: plan.name + " copy", createdAt: at, updatedAt: at,
+      exercises: plan.exercises.map(e => ({
+        ...e, id: crypto.randomUUID(),
+        sets: e.sets.map(s => ({ ...s, id: crypto.randomUUID() })),
+      })),
+    };
+    setData(old => {
+      const plans = [...old.plans];
+      const i = plans.findIndex(p => p.id === plan.id);
+      if (i >= 0) plans.splice(i + 1, 0, copy); else plans.push(copy);
+      return { ...old, plans };
+    });
+    showUndoToast({
+      variant: "train", message: "Plan duplicated", durationMs: 6000,
+      onUndo: () => {
+        haptic("light");
+        setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== copy.id) }));
+      },
+    });
+  };
+
+  const deletePlan = (plan: CustomPlan) => {
+    setOpenMenuId(null);
+    const index = data.plans.findIndex(p => p.id === plan.id);
+    setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== plan.id) }));
+    showUndoToast({
+      variant: "train", message: "Plan deleted", durationMs: 6000,
+      onUndo: () => {
+        haptic("light");
+        setData(old => {
+          const plans = [...old.plans];
+          plans.splice(Math.min(Math.max(index, 0), plans.length), 0, plan);
+          return { ...old, plans };
+        });
+      },
+    });
+  };
+
+  const toggleGroup = (i: number) => {
+    haptic("selection");
+    setExpanded(open => open === i ? null : i);
+  };
+
+  return <div className="tr tr-page tr-plans-page">
+    <header className="tr-plans-head">
+      <button type="button" className="tr-plans-back" onClick={() => back()}>
+        <Icon name="chevronLeft" size={20} /> Train
+      </button>
+      <h1>Plans &amp; programs</h1>
+      <p>Your custom plans and Mike’s free library.</p>
+    </header>
+    <div className="tr-scroll">
+      <div className="tr-plan-section-head">
+        <h2>My plans</h2>
+        <button type="button" className="tr-plan-new" onClick={() => push({ name: "plan" })}>
+          <Icon name="plus" size={16} /> New plan
+        </button>
+      </div>
+
+      {!data.plans.length ? (
+        <section className="tr-card tr-plan-emptycard">
+          <span className="tr-plan-empty-tile" aria-hidden="true"><Icon name="library" size={20} /></span>
+          <span className="tr-plan-empty-text">
+            <strong>No custom plans yet</strong>
+            <small>Build a repeatable lift with your own exercises, sets and rest times.</small>
+          </span>
+          <button type="button" className="tr-primary tr-plan-create" onClick={() => push({ name: "plan" })}>
+            <Icon name="plus" size={20} /> Create a plan
+          </button>
+        </section>
+      ) : data.plans.map(plan => (
+        <div className="tr-card tr-plan-card" key={plan.id}>
+          <button type="button" className="tr-plan-card-main" onClick={() => push({ name: "plan", id: plan.id })}>
+            <span className="tr-plan-tile" aria-hidden="true"><Icon name="train" size={20} /></span>
+            <span className="tr-plan-card-text">
+              <strong>{plan.name}</strong>
+              <small>{planSummary(plan)}</small>
+            </span>
+          </button>
+          <span className="tr-plan-menu-anchor">
+            <button type="button" className="tr-plan-more" aria-label="Plan options" aria-haspopup="menu"
+              aria-expanded={openMenuId === plan.id}
+              onClick={() => {
+                if (openMenuId !== plan.id) haptic("medium");
+                setOpenMenuId(open => open === plan.id ? null : plan.id);
+              }}>
+              <Icon name="more" size={20} />
+            </button>
+            {openMenuId === plan.id && <PopMenu label="Plan options" onClose={() => setOpenMenuId(null)}>
+              <MenuItem icon="play" label={data.draft ? "Resume workout" : "Start"} onClick={() => startCustom(plan)} />
+              <MenuItem icon="edit" label="Edit" onClick={() => push({ name: "plan", id: plan.id })} />
+              <MenuItem icon="copy" label="Duplicate" onClick={() => duplicatePlan(plan)} />
+              <div className="tr-plan-menu-line" role="separator" />
+              <MenuItem icon="trash" label="Delete" danger onClick={() => deletePlan(plan)} />
+            </PopMenu>}
+          </span>
+          <Icon name="chevronRight" size={20} className="tr-plan-card-chev" />
+        </div>
+      ))}
+
+      <div className="tr-plan-section-head tr-plan-library-head">
+        <h2>Program library</h2>
+        <span>All free</span>
+      </div>
+
+      <div className="tr-groups tr-plan-groups">{groups.map((g, i) => (
+        <section className="tr-card" key={g.name}>
+          <button type="button" className="tr-line" aria-expanded={expanded === i} onClick={() => toggleGroup(i)}>
+            <span className="tr-tile"><Icon name={g.icon as IconName} /></span>
+            <span>{g.name}<small>{g.plans.length} programs{current && g.plans.includes(current) ? " · you’re on " + current.name + " " + current.days.length + "-day" : ""}</small></span>
+            <Icon name="chevronDown" className="tr-caret" />
+          </button>
+          <div className="tr-collapse" data-open={expanded === i} {...(expanded !== i ? { inert: "" } : {})}><div>
+            {g.plans.map(p => (
+              <button type="button" key={p.id} className="tr-line" onClick={() => { setDay(current?.id === p.id ? data.day : 0); setPreview(p); }}>
+                <span>{p.name}<small>{p.days.length > 1 ? p.daysPerWeek + " days a week · " + p.sessionMinutes + " min" : p.summary}</small></span>
+                <Icon name="chevronRight" />
+              </button>
+            ))}
+          </div></div>
+        </section>
+      ))}</div>
+    </div>
+
+    <Sheet open={!!preview} close={() => setPreview(undefined)} label="Program detail">
+      {preview && <>
+        <h2>{preview.name}</h2><p>{preview.summary}</p>
+        <PillTabs label="Program days" testId="program-day-tabs" value={day} onChange={setDay}
+          items={preview.days.map((d, i) => ({ id: i, label: d.name }))}/>
+        {(preview.days[day] ?? preview.days[0]).slots.map(s => (
+          <div className="tr-detail" key={s.id}>{byId.get(s.exerciseId)?.name} <span>{s.sets} × {s.reps.min}–{s.reps.max}</span></div>
+        ))}
+        <button type="button" className="tr-primary" onClick={() => startProgram(preview, day)}>
+          {data.draft ? "Resume workout" : "Start this program"}
+        </button>
+      </>}
+    </Sheet>
+  </div>;
+}
+
+interface DragState { id: string; from: number; dy: number; target: number; step: number; settling: boolean }
+interface DragInfo { from: number; startY: number; step: number; midpoints: number[] }
+
+function clonePlan(plan: CustomPlan): CustomPlan {
+  return JSON.parse(JSON.stringify(plan)) as CustomPlan;
+}
+
+function formatRest(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(-4);
+  return digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2);
+}
+
+/** Collapsed-card summary, e.g. "3 sets · 8–12 reps" (typed reps only). */
+function exerciseSummary(exercise: PlanExercise): string {
+  const count = exercise.sets.length;
+  const sets = count === 1 ? "1 set" : count + " sets";
+  const reps = exercise.sets.map(s => parseInt(s.reps, 10)).filter(n => Number.isFinite(n) && n > 0);
+  if (!reps.length) return sets;
+  const min = Math.min(...reps), max = Math.max(...reps);
+  return sets + " · " + (min === max ? min + (min === 1 ? " rep" : " reps") : min + "–" + max + " reps");
+}
+
+export function PlanEditorPage() {
+  const { data, setData } = useTraining();
+  const { route, back } = useTrainNav();
+  const { showUndoToast, dismissUndoToast } = useUndoToast();
+  // An Undo for an edit inside this editor can't act once the editor is gone.
+  const editorToast = useRef(false);
+  useEffect(() => () => { if (editorToast.current) dismissUndoToast(); }, [dismissUndoToast]);
+  const reduced = useReducedMotion();
+  const id = route.name === "plan" ? route.id : undefined;
+  const existing = id ? data.plans.find(p => p.id === id) : undefined;
+  const missing = !!id && !existing;
+
+  const [plan, setPlan] = useState<CustomPlan>(() => existing ? clonePlan(existing) : newPlan(data.settings.unit));
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+  const [restDraft, setRestDraft] = useState<Record<string, string>>({});
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [settleId, setSettleId] = useState<string | null>(null);
+  // Exercise cards start collapsed; only the last one added in this edit
+  // session opens expanded (see addExercises). Manual toggles are kept here.
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const dragInfoRef = useRef<DragInfo | null>(null);
+  const cardRefs = useRef(new Map<string, HTMLElement>());
+
+  const applyDrag = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
+
+  const updateExercise = useCallback((exerciseId: string, fn: (e: PlanExercise) => PlanExercise) => {
+    setPlan(p => ({ ...p, exercises: p.exercises.map(e => e.id === exerciseId ? fn(e) : e) }));
+  }, []);
+
+  const openPicker = () => { haptic("medium"); setPickerOpen(true); };
+
+  const addExercises = (ids: string[]) => {
+    if (ids.length) {
+      const added = ids.map(exerciseId => newPlanExercise(exerciseId));
+      const last = added[added.length - 1]!;
+      setPlan(p => ({ ...p, exercises: [...p.exercises, ...added] }));
+      // Just added: the last one opens (the only card open), scrolls into view.
+      setExpandedIds({ [last.id]: true });
+      setPendingScrollId(last.id);
+    }
+    setPickerOpen(false);
+  };
+
+  useEffect(() => {
+    if (!pendingScrollId) return;
+    const target = pendingScrollId;
+    setPendingScrollId(null);
+    try {
+      cardRefs.current.get(target)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    } catch { /* scrolling is best effort */ }
+  }, [pendingScrollId, plan.exercises, reduced]);
+
+  const toggleExercise = (exerciseId: string) => {
+    haptic("selection");
+    setExpandedIds(s => ({ ...s, [exerciseId]: !s[exerciseId] }));
+  };
+
+  const removeExercise = (exercise: PlanExercise, index: number) => {
+    const wasExpanded = !!expandedIds[exercise.id];
+    setPlan(p => ({ ...p, exercises: p.exercises.filter(e => e.id !== exercise.id) }));
+    setExpandedIds(s => { const next = { ...s }; delete next[exercise.id]; return next; });
+    editorToast.current = true;
+    showUndoToast({
+      variant: "train", message: "Exercise removed", durationMs: 6000,
+      onUndo: () => {
+        haptic("light");
+        if (wasExpanded) setExpandedIds(s => ({ ...s, [exercise.id]: true }));
+        setPlan(p => {
+          const exercises = [...p.exercises];
+          exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, exercise);
+          return { ...p, exercises };
+        });
+      },
+    });
+  };
+
+  const toggleNotes = (exerciseId: string) => {
+    haptic("selection");
+    setOpenNotes(s => ({ ...s, [exerciseId]: !s[exerciseId] }));
+  };
+
+  const save = () => {
+    if (!canSavePlan(plan)) return;
+    haptic("success");
+    const saved: CustomPlan = { ...plan, name: plan.name.trim(), updatedAt: new Date().toISOString() };
+    setData(old => {
+      const i = old.plans.findIndex(p => p.id === saved.id);
+      if (i < 0) return { ...old, plans: [...old.plans, saved] };
+      const plans = [...old.plans];
+      plans[i] = saved;
+      return { ...old, plans };
+    });
+    back();
+  };
+
+  const deletePlan = () => {
+    if (!existing) return;
+    const index = data.plans.findIndex(p => p.id === existing.id);
+    const removed = existing;
+    setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== removed.id) }));
+    back();
+    showUndoToast({
+      variant: "train", message: "Plan deleted", durationMs: 6000,
+      onUndo: () => {
+        haptic("light");
+        setData(old => {
+          const plans = [...old.plans];
+          plans.splice(Math.min(Math.max(index, 0), plans.length), 0, removed);
+          return { ...old, plans };
+        });
+      },
+    });
+  };
+
+  /* Drag reorder: pointer on the handle lifts the card, it follows 1:1
+   * (transform only), siblings shift across midpoints, release settles. */
+  const onHandleDown = (event: ReactPointerEvent<HTMLButtonElement>, index: number, exercise: PlanExercise) => {
+    if (event.button > 0) return;
+    const rects = plan.exercises.map(e => cardRefs.current.get(e.id)?.getBoundingClientRect());
+    const mine = rects[index];
+    if (!mine || rects.some(r => !r)) return;
+    const gap = plan.exercises.length > 1 && rects[1] && rects[0]
+      ? Math.max(0, rects[1].top - rects[0].bottom) : 12;
+    const step = mine.height > 0 ? mine.height + gap : 0;
+    dragInfoRef.current = {
+      from: index, startY: event.clientY, step,
+      midpoints: rects.map(r => r!.top + r!.height / 2),
+    };
+    haptic("medium");
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer capture is best effort */ }
+    applyDrag({ id: exercise.id, from: index, dy: 0, target: index, step, settling: false });
+  };
+
+  const onHandleMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const info = dragInfoRef.current;
+    const currentDrag = dragRef.current;
+    if (!info || !currentDrag || currentDrag.settling) return;
+    const dy = event.clientY - info.startY;
+    const center = info.midpoints[info.from]! + dy;
+    let target = info.from;
+    info.midpoints.forEach((mid, j) => {
+      if (j === info.from) return;
+      if (dy > 0 && center > mid) target = Math.max(target, j);
+      if (dy < 0 && center < mid) target = Math.min(target, j);
+    });
+    if (target !== currentDrag.target) haptic("selection");
+    applyDrag({ ...currentDrag, dy, target });
+  };
+
+  const finishDrag = () => {
+    const info = dragInfoRef.current;
+    const currentDrag = dragRef.current;
+    dragInfoRef.current = null;
+    if (!info || !currentDrag || currentDrag.settling) return;
+    const { from, target, dy, step, id: dragId } = currentDrag;
+    if (target !== from) {
+      setPlan(p => ({ ...p, exercises: move(p.exercises, from, target) }));
+    }
+    if (reduced) { applyDrag(null); return; }
+    const settleDy = dy - (target - from) * step;
+    setSettleId(dragId);
+    applyDrag({ ...currentDrag, from: target, dy: settleDy, settling: true });
+    window.setTimeout(() => {
+      if (dragRef.current?.id === dragId && dragRef.current.settling) applyDrag(null);
+    }, 48);
+    window.setTimeout(() => setSettleId(cur => cur === dragId ? null : cur), 470);
+  };
+
+  const onHandleKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const to = Math.max(0, Math.min(plan.exercises.length - 1, index + (event.key === "ArrowUp" ? -1 : 1)));
+    if (to === index) return;
+    haptic("selection");
+    setPlan(p => ({ ...p, exercises: move(p.exercises, index, to) }));
+  };
+
+  if (missing) {
+    return <div className="tr tr-page tr-plan-editor">
+      <header className="tr-plan-edit-head">
+        <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
+        <h2>Edit plan</h2>
+        <span className="tr-plan-head-spacer" aria-hidden="true" />
+      </header>
+      <div className="tr-scroll"><p className="tr-plan-missing">This plan is no longer here.</p></div>
+    </div>;
+  }
+
+  const dragging = drag && !drag.settling ? drag : null;
+
+  return <div className="tr tr-page tr-plan-editor">
+    <header className="tr-plan-edit-head">
+      <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
+      <h2>{existing ? "Edit plan" : "New plan"}</h2>
+      <button type="button" className="tr-plan-save" disabled={!canSavePlan(plan)} onClick={save}>Save</button>
+    </header>
+    <div className="tr-scroll">
+      <input className="tr-plan-name-input" aria-label="Plan name" placeholder="Plan name (e.g. Upper push)"
+        value={plan.name} onChange={e => setPlan(p => ({ ...p, name: e.target.value }))} />
+      <input className="tr-plan-name-input" aria-label="Plan notes" placeholder="Notes (optional)"
+        value={plan.note ?? ""} onChange={e => setPlan(p => ({ ...p, note: e.target.value }))} />
+
+      {!plan.exercises.length ? (
+        <section className="tr-card tr-plan-first">
+          <span className="tr-plan-first-tile" aria-hidden="true"><Icon name="train" size={24} /></span>
+          <h3>Add your first exercise</h3>
+          <p>Pick lifts, then type target weights, reps and rest times.</p>
+          <button type="button" className="tr-primary" onClick={openPicker}><Icon name="plus" size={20} /> Add exercise</button>
+        </section>
+      ) : <>
+        {plan.exercises.map((exercise, index) => {
+          const name = byId.get(exercise.exerciseId)?.name ?? "Exercise";
+          const isDragged = drag?.id === exercise.id;
+          const settled = settleId === exercise.id;
+          let style: CSSProperties | undefined;
+          if (isDragged && drag) {
+            style = { transform: "translateY(" + drag.dy + "px)" + (drag.settling || reduced ? "" : " scale(1.02)"), zIndex: 3 };
+          } else if (dragging && exercise.id !== dragging.id) {
+            let shift = 0;
+            if (dragging.from < dragging.target && index > dragging.from && index <= dragging.target) shift = -dragging.step;
+            if (dragging.from > dragging.target && index < dragging.from && index >= dragging.target) shift = dragging.step;
+            if (shift) style = { transform: "translateY(" + shift + "px)" };
+          }
+          const notesShown = !!openNotes[exercise.id] || !!exercise.note;
+          const isOpen = !!expandedIds[exercise.id];
+          return (
+            <article key={exercise.id}
+              ref={el => { if (el) cardRefs.current.set(exercise.id, el); else cardRefs.current.delete(exercise.id); }}
+              className={"tr-card tr-plan-ex" + (isDragged && dragging ? " tr-plan-ex-drag" : "") + (isDragged && drag?.settling || settled ? " tr-plan-ex-settle" : "") + (style && !isDragged ? " tr-plan-ex-shift" : "")}
+              style={style}>
+              <div className="tr-plan-ex-head">
+                <button type="button" className="tr-plan-handle" aria-label={"Reorder " + name}
+                  onPointerDown={e => onHandleDown(e, index, exercise)}
+                  onPointerMove={onHandleMove}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={finishDrag}
+                  onKeyDown={e => onHandleKey(e, index)}>
+                  <span className="tr-plan-grip" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
+                </button>
+                <button type="button" className="tr-plan-ex-toggle" aria-expanded={isOpen}
+                  onClick={() => toggleExercise(exercise.id)}>
+                  <ExerciseThumb exerciseId={exercise.exerciseId} size={36} />
+                  <span className="tr-plan-ex-headtext">
+                    <h3 className="tr-plan-ex-name">{name}</h3>
+                    {!isOpen && <small className="tr-plan-ex-summary">{exerciseSummary(exercise)}</small>}
+                  </span>
+                  <Icon name="chevronDown" size={20} className="tr-plan-ex-chev" />
+                </button>
+                <span className="tr-plan-menu-anchor">
+                  <button type="button" className="tr-plan-more" aria-label={name + " options"} aria-haspopup="menu"
+                    aria-expanded={openMenuId === exercise.id}
+                    onClick={() => {
+                      if (openMenuId !== exercise.id) haptic("medium");
+                      setOpenMenuId(open => open === exercise.id ? null : exercise.id);
+                    }}>
+                    <Icon name="more" size={20} />
+                  </button>
+                  {openMenuId === exercise.id && <PopMenu label={name + " options"} onClose={() => setOpenMenuId(null)}>
+                    <MenuItem icon="edit" label="Notes" onClick={() => setOpenNotes(s => ({ ...s, [exercise.id]: true }))} />
+                    <div className="tr-plan-menu-line" role="separator" />
+                    <MenuItem icon="trash" label="Remove exercise" danger onClick={() => removeExercise(exercise, index)} />
+                  </PopMenu>}
+                </span>
+              </div>
+
+              <div className="tr-collapse tr-plan-ex-collapse" data-open={isOpen} {...(isOpen ? {} : { inert: "" })}><div>
+              <div className="tr-plan-setrow tr-plan-sethead" aria-hidden="true">
+                <span>Set</span><span>Weight</span><span>Reps</span><span>Rest</span>
+              </div>
+              {exercise.sets.map((set, setIndex) => (
+                <div className="tr-plan-setrow" key={set.id}>
+                  <span className="tr-plan-setno">{setIndex + 1}</span>
+                  <label className="tr-plan-field">
+                    <input aria-label={"Weight for " + name + " set " + (setIndex + 1)} inputMode="decimal"
+                      value={set.weight} placeholder="0"
+                      onChange={e => updateExercise(exercise.id, ex => ({
+                        ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, weight: /^\d{0,4}([.,]\d{0,2})?$/.test(e.target.value) ? e.target.value.replace(",", ".") : s.weight } : s),
+                      }))} />
+                    <span>{unitLabel(plan.unit)}</span>
+                  </label>
+                  <label className="tr-plan-field">
+                    <input aria-label={"Reps for " + name + " set " + (setIndex + 1)} inputMode="numeric"
+                      value={set.reps} placeholder="0"
+                      onChange={e => updateExercise(exercise.id, ex => ({
+                        ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, reps: e.target.value.replace(/\D/g, "").slice(0, 3) } : s),
+                      }))} />
+                  </label>
+                  <label className="tr-plan-field">
+                    <Icon name="timer" size={16} />
+                    <input aria-label={"Rest for " + name + " set " + (setIndex + 1)} inputMode="numeric"
+                      value={restDraft[set.id] ?? clock(set.rest)}
+                      onChange={e => {
+                        const text = formatRest(e.target.value);
+                        setRestDraft(s => ({ ...s, [set.id]: text }));
+                        const seconds = restInput(text);
+                        if (seconds !== null && text.includes(":")) {
+                          updateExercise(exercise.id, ex => ({
+                            ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, rest: seconds } : s),
+                          }));
+                        }
+                      }}
+                      onBlur={e => {
+                        const seconds = restInput(e.target.value);
+                        if (seconds !== null) {
+                          updateExercise(exercise.id, ex => ({
+                            ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, rest: seconds } : s),
+                          }));
+                        }
+                        setRestDraft(s => { const next = { ...s }; delete next[set.id]; return next; });
+                      }} />
+                  </label>
+                </div>
+              ))}
+
+              <div className="tr-plan-ex-foot">
+                <button type="button" className="tr-plan-addset"
+                  onClick={() => {
+                    haptic("selection");
+                    updateExercise(exercise.id, ex => {
+                      const prev = ex.sets[ex.sets.length - 1];
+                      const next = prev ? newPlanSet(prev.rest, prev.weight, prev.reps) : newPlanSet();
+                      return { ...ex, sets: [...ex.sets, next] };
+                    });
+                  }}>
+                  <Icon name="plus" size={16} /> Add set
+                </button>
+                <button type="button" className="tr-plan-notesbtn" aria-expanded={notesShown}
+                  aria-label={"Notes for " + name} onClick={() => toggleNotes(exercise.id)}>
+                  <Icon name="edit" size={16} /> Notes
+                </button>
+              </div>
+              {notesShown && (
+                <textarea className="tr-plan-ex-note" aria-label={"Notes for " + name} placeholder="Notes (optional)" rows={2}
+                  value={exercise.note ?? ""}
+                  onChange={e => updateExercise(exercise.id, ex => ({ ...ex, note: e.target.value }))} />
+              )}
+              </div></div>
+            </article>
+          );
+        })}
+        <button type="button" className="tr-secondary tr-plan-add-ex" onClick={openPicker}>
+          <Icon name="plus" size={20} /> Add exercise
+        </button>
+      </>}
+
+      {existing && (
+        <button type="button" className="tr-plan-delete" onClick={() => { haptic("warning"); deletePlan(); }}>Delete plan</button>
+      )}
+    </div>
+
+    <Sheet open={pickerOpen} close={() => setPickerOpen(false)} label="Add exercise">
+      <ExercisePicker confirmAdd={addExercises} onClose={() => setPickerOpen(false)} />
+    </Sheet>
+  </div>;
+}

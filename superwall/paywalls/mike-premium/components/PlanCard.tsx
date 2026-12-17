@@ -1,34 +1,32 @@
 export interface PlanCardProps {
   selected: boolean;
   title: string;
-  detail: string;
-  badge?: string;
-  trailingPrice?: string;
+  /** Secondary line under the title (left), e.g. the trial length. Omitted when empty. */
+  detail?: string;
+  /** The price (right, top). */
+  price: string;
+  /** Secondary line under the price (right), e.g. the monthly equivalent. */
+  priceDetail?: string;
   onSelect: () => void;
 }
 
 /**
- * A single subscription plan card, usable for any product slot.
- * Purely presentational: title, detail, badge and trailing price all
- * arrive through props from the message catalog and product variables —
+ * A subscription plan card for any product slot. Purely presentational: every
+ * string arrives through props from the message catalog and product variables,
  * never hardcoded.
  *
- * Selection contract for theme.css: `.plan-ring` is a dedicated overlay
- * layer (inset ring) so the selected state cross-fades ONLY `opacity`
- * (`150ms ease`) with zero border-color transition:
- *
- *   .plan-card .plan-ring { opacity: 0; transition: opacity 150ms ease; }
- *   .plan-card[data-selected] .plan-ring { opacity: 1; }
- *
- * `data-selected` is present (empty) only on the selected card;
- * `aria-checked` mirrors it for assistive tech via `role="radio"`.
+ * Selection contract for theme.css: `.plan-ring` (the selected border and
+ * fill) and `.plan-check` (the filled check) are overlay layers that
+ * cross-fade ONLY `opacity`, with no border-colour transition. `data-selected`
+ * is present (empty) only on the selected card; `aria-checked` mirrors it for
+ * assistive tech via `role="radio"`.
  */
 export function PlanCard({
   selected,
   title,
   detail,
-  badge,
-  trailingPrice,
+  price,
+  priceDetail,
   onSelect,
 }: PlanCardProps) {
   return (
@@ -42,18 +40,20 @@ export function PlanCard({
     >
       <span className="plan-ring" aria-hidden="true" />
       <span className="plan-radio" aria-hidden="true">
-        <span className="plan-radio-dot" />
-      </span>
-      <span className="plan-body">
-        <span className="plan-head">
-          <span className="plan-title">{title}</span>
-          {badge ? <span className="plan-badge">{badge}</span> : null}
+        <span className="plan-check">
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.75 7.25l3.25 3.25 5.25-7" />
+          </svg>
         </span>
-        <span className="plan-detail tabular">{detail}</span>
       </span>
-      {trailingPrice ? (
-        <span className="plan-trailing tabular">{trailingPrice}</span>
-      ) : null}
+      <span className="plan-side plan-side--lead">
+        <span className="plan-title">{title}</span>
+        {detail ? <span className="plan-sub tabular">{detail}</span> : null}
+      </span>
+      <span className="plan-side plan-side--trail">
+        <span className="plan-price tabular">{price}</span>
+        {priceDetail ? <span className="plan-sub tabular">{priceDetail}</span> : null}
+      </span>
     </button>
   );
 }

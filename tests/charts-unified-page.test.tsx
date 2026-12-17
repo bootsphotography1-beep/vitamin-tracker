@@ -7,13 +7,12 @@ import { ReminderProvider } from "../src/state/ReminderContext";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
-import { MICRONUTRIENT_RING_SEGMENTS } from "../src/components/diaryNutrientPreviewModel";
 
 /* The unified Charts page (owner request 2026-12-07: "get rid of the overview
  *  and make it all into one page that is just labeled Charts").
  *
  *  Pinned here:
- *   - no tab bar anywhere, and a visible "Charts" heading above the DateNav;
+ *   - no tab bar anywhere, and a visible "Trends" heading above the DateNav;
  *   - the Macros and Micros ring cards (with honest empty captions);
  *   - the Calories, Weight and Sleep trend cards;
  *   - every card pushes its detail page over the screen (PushedPage), and Back
@@ -79,6 +78,12 @@ function click(el: Element | null | undefined) {
 }
 
 /** Let PushedPage's two-frame push start painting. */
+/** Pass 1: a ring meter opens in place; its last row pushes the detail page. */
+function openMeter(id: "macros" | "micros", host: ParentNode = document.body): HTMLButtonElement {
+  click(host.querySelector<HTMLButtonElement>(`[data-testid="charts-card-${id}-toggle"]`));
+  return host.querySelector<HTMLButtonElement>(`[data-testid="charts-card-${id}-details"]`)!;
+}
+
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -98,7 +103,7 @@ function endPop() {
 }
 
 describe("the unified Charts page", () => {
-  it("has no tab bar and one visible Charts heading over the DateNav", () => {
+  it("has no tab bar and one visible Trends heading over the DateNav", () => {
     const host = mountCharts();
     expect(byTestId("stats-mode-tabs", host)).toBeNull();
     expect(host.querySelector('[role="tablist"]')).toBeNull();
@@ -107,7 +112,7 @@ describe("the unified Charts page", () => {
 
     const heading = host.querySelector("h1[data-testid='charts-title']")!;
     expect(heading).not.toBeNull();
-    expect(text(heading)).toBe("Charts");
+    expect(text(heading)).toBe("Trends");
     expect(heading.classList.contains("mike-page-title")).toBe(true);
     expect(heading.classList.contains("mike-nutrients-title")).toBe(true);
     expect(heading.classList.contains("mike-charts-title")).toBe(true);
@@ -117,24 +122,42 @@ describe("the unified Charts page", () => {
     expect(heading.compareDocumentPosition(host.querySelector(".date-row")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the Macros and Micros ring cards with honest empty captions", () => {
+  it("shows the Macros and Micros ring meters with honest empty captions", () => {
     const host = mountCharts();
-    const macros = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros"]')!;
-    const micros = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!;
+    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
+    const micros = host.querySelector<HTMLElement>('[data-testid="charts-card-micros"]')!;
     expect(macros).not.toBeNull();
     expect(micros).not.toBeNull();
-    for (const card of [macros, micros]) {
-      expect(card.tagName).toBe("BUTTON");
-      expect(card.getAttribute("aria-haspopup")).toBe("dialog");
-      expect(card.classList.contains("chart-bento-card")).toBe(true);
+    for (const meter of [macros, micros]) {
+      expect(meter.classList.contains("ring-meter")).toBe(true);
+      expect(meter.getAttribute("data-open")).toBe("false");
+      const toggle = meter.querySelector<HTMLButtonElement>(".ring-meter-head")!;
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(meter.querySelectorAll(".ring-meter-tick")).toHaveLength(48);
     }
-    // Nothing logged: both cards say so, never invent a number.
-    expect(text(macros.querySelector(".chart-bento-foot-target"))).toBe("Log food to see macros");
-    expect(text(micros.querySelector(".chart-bento-foot-target"))).toBe("Log food to see vitamins");
-    // The macro ring draws only its track; every micros segment stays unknown.
-    expect(macros.querySelectorAll(".charts-ring-arc")).toHaveLength(0);
-    expect(micros.querySelectorAll(".mike-score-seg")).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
-    expect(micros.querySelectorAll('[data-segment="unknown"]')).toHaveLength(MICRONUTRIENT_RING_SEGMENTS);
+    // Nothing logged: both meters say so, never invent a number.
+    expect(text(macros.querySelector(".ring-meter-closed .ring-meter-sub"))).toBe("Log food to see macros");
+    expect(text(micros.querySelector(".ring-meter-closed .ring-meter-sub"))).toBe("Log food to see vitamins");
+    // Every tick is empty track.
+    expect(macros.querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
+    expect(micros.querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
+  });
+
+  it("opens a meter in place: ring, centre and breakdown, and closes again", () => {
+    seedLoggedDay();
+    const host = mountCharts();
+    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
+    const toggle = macros.querySelector<HTMLButtonElement>(".ring-meter-head")!;
+    click(toggle);
+    expect(macros.getAttribute("data-open")).toBe("true");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(macros.querySelectorAll(".ring-meter-row")).toHaveLength(3);
+    // Picking a row highlights its ticks and dims the rest.
+    click(macros.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros-row-protein"]'));
+    expect(macros.getAttribute("data-picked")).toBe("true");
+    click(toggle);
+    expect(macros.getAttribute("data-open")).toBe("false");
+    expect(macros.getAttribute("data-picked")).toBeNull();
   });
 
   it("shows the Calories, Weight and Sleep trend cards below the rings", () => {
@@ -164,7 +187,7 @@ describe("the Charts cards' detail pages", () => {
   it("the Macros card pushes the old Summary tab, and Back returns focus to the card", async () => {
     seedLoggedDay();
     const host = mountCharts();
-    const macrosCard = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros"]')!;
+    const macrosCard = openMeter("macros", host);
 
     click(macrosCard);
     await settle();
@@ -189,7 +212,7 @@ describe("the Charts cards' detail pages", () => {
 
   it("the Micros card pushes the old Vitamins tab: reference bar, table, drill-down and 7-day check", async () => {
     const host = mountCharts();
-    click(host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]'));
+    click(openMeter("micros", host));
     await settle();
     const page = byTestId("micros-detail-page")!;
     expect(page).not.toBeNull();
@@ -272,6 +295,34 @@ describe("the Charts cards' detail pages", () => {
     expect(byTestId("weight-detail-page")).not.toBeNull();
   });
 
+  it("shows a quiet Log weight + line under No weigh-ins yet that opens the Weight log", async () => {
+    const host = mountCharts();
+    const line = byTestId<HTMLButtonElement>("charts-weight-log-line", host)!;
+    expect(line).not.toBeNull();
+    expect(text(line)).toBe("Log weight +");
+    // A sibling of the card button, never nested in it, and not a pill/capsule.
+    expect(byTestId("charts-card-weight", host)!.contains(line)).toBe(false);
+    expect(line.className).toBe("chart-bento-quiet-link");
+
+    click(line);
+    await settle();
+    expect(byTestId("weight-log-screen")).not.toBeNull();
+    // The card itself still opens the Weight page.
+    click(byTestId("weight-log-back", byTestId("weight-log-screen")!));
+    endPop();
+    click(byTestId("charts-card-weight", host));
+    await settle();
+    expect(byTestId("weight-detail-page")).not.toBeNull();
+  });
+
+  it("hides the Log weight + line once there is a weigh-in", () => {
+    window.localStorage.setItem("bloom:weight-log:v1", JSON.stringify([
+      { id: "w1", date: todayKey(), kg: 74.5, recordedAt: `${todayKey()}T08:00:00.000Z` },
+    ]));
+    const host = mountCharts();
+    expect(byTestId("charts-weight-log-line", host)).toBeNull();
+  });
+
   it("the Sleep card pushes the Sleep page", async () => {
     const host = mountCharts();
     click(byTestId<HTMLButtonElement>("charts-card-sleep", host));
@@ -284,7 +335,7 @@ describe("the Charts cards' detail pages", () => {
 
   it("Escape closes the open detail page and returns focus to its card", async () => {
     const host = mountCharts();
-    const microsCard = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!;
+    const microsCard = openMeter("micros", host);
     click(microsCard);
     await settle();
     expect(byTestId("micros-detail-page")).not.toBeNull();
@@ -311,7 +362,7 @@ describe("the Charts cards' detail pages", () => {
     expect(viewport.scrollTop).toBe(180);
 
     // Open the Micros detail page over the Charts page.
-    click(host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]'));
+    click(openMeter("micros", host));
     await settle();
     const page = byTestId("micros-detail-page")!;
     expect(page).not.toBeNull();
@@ -341,11 +392,11 @@ describe("the Charts cards' detail pages", () => {
   it("fills the rings and captions from a logged day", async () => {
     seedLoggedDay();
     const host = mountCharts();
-    const macros = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros"]')!;
-    const micros = host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!;
-    expect(text(macros.querySelector(".chart-bento-foot-target"))).toBe("500 kcal");
-    expect(macros.querySelectorAll(".charts-ring-arc")).toHaveLength(3);
-    expect(text(micros.querySelector(".chart-bento-foot-target"))).toMatch(/^1 of 28 covered$/);
-    expect(micros.querySelectorAll('[data-segment="covered"], [data-segment="partial"], [data-segment="low"]')).toHaveLength(1);
+    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
+    const micros = host.querySelector<HTMLElement>('[data-testid="charts-card-micros"]')!;
+    expect(text(macros.querySelector(".ring-meter-closed .ring-meter-sub"))).toMatch(/^500/);
+    expect(macros.querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
+    expect(text(micros.querySelector(".ring-meter-closed .ring-meter-sub"))).toMatch(/^1 of 28 covered$/);
+    expect(micros.querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
   });
 });

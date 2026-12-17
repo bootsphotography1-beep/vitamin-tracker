@@ -14,6 +14,7 @@ import {
 import { StreakCommitmentModal } from "./StreakCommitmentModal";
 import { Icon } from "./ui/Icon";
 import { RoutePreviewContext } from "./motion/RouteBlend";
+import { useExitGhost } from "./motion/exitGhost";
 
 const PULSE_MS = 260;
 /** How long the rising reward pill stays on screen. */
@@ -117,6 +118,9 @@ export function TrackingStreaks({
   const [pulse, setPulse] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [rewardPill, setRewardPill] = useState<{ id: string; days: boolean; meals: boolean } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const helpExitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-streaks-help" });
   const [commitOpen, setCommitOpen] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -425,7 +429,7 @@ export function TrackingStreaks({
       {/* The dialog belongs above the scroll viewport and the floating dock. */}
       {helpOpen
         ? createPortal(
-            <div className="mike-streaks-help-layer" data-testid="streaks-help-layer">
+            <div ref={helpExitRef} className="mike-streaks-help-layer" data-testid="streaks-help-layer">
               <div
                 className="mike-streaks-help"
                 role="dialog"

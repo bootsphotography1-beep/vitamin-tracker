@@ -23,6 +23,8 @@
 import type { Food } from "../data/foodTypes";
 import { BRANDED_FOODS } from "../data/brandedFoods";
 import { NUTRIENT_MAP } from "../data/nutrients";
+import { energyProblem, MAX_KCAL_PER_100G_ONLINE } from "./nutritionPlausibility";
+import { sanitizeServingsForFood } from "./servingParsing";
 import {
   canonicalizeProductBarcode,
   matchesProductBarcode,
@@ -30,13 +32,15 @@ import {
   type ProductBarcode,
 } from "../../backend/food-data/gtin";
 import { customToFood } from "./foods";
-import { lookupBarcodeOnline } from "./onlineFoodSearch";
+import { mergeBarcodeFoods } from "./barcodeMerge";
+import { lookupBarcodeOnline, warmOnlineFoodSources } from "./onlineFoodSearch";
+import { scanMark } from "./scanPerf";
 import type { CustomFood } from "./storage";
 
 export type { BarcodeFormat };
 
 export type BarcodeResult =
-  | { status: "match"; foods: Food[] }
+  | { status: "match"; foods: Food[]; /** Other hits for the same barcode, kept as fallbacks. */ fallbacks?: Food[] }
   | { status: "invalid"; reason: string; message: string }
   | { status: "not-found"; message: string }
   | { status: "unavailable"; message: string };
@@ -80,18 +84,25 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
     }
   }
 
+  // Reject impossible energy values (e.g. kJ read as kcal, 1 g serving scaling a label 100x,
+  // or zero-macro water carrying hundreds of kcal per 100 g) even from cached or verified rows.
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: raw.name })) {
+    return null;
+  }
+
   // Only servings with a KNOWN gram weight survive. A serving without grams is
   // not a usable portion and is never guessed.
-  const servings: Food["servings"] = [];
+  const rawServings: Food["servings"] = [];
   if (Array.isArray(raw.servings)) {
     for (const entry of raw.servings) {
       if (!entry || typeof entry !== "object") continue;
       const serving = entry as Record<string, unknown>;
       if (typeof serving.label !== "string" || typeof serving.grams !== "number") continue;
       if (!Number.isFinite(serving.grams) || serving.grams <= 0) continue;
-      servings.push({ label: serving.label, grams: serving.grams });
+      rawServings.push({ label: serving.label, grams: serving.grams });
     }
   }
+  const servings = sanitizeServingsForFood(rawServings, raw.name);
 
   const food: Food = {
     id: raw.id,
@@ -208,6 +219,81 @@ export function clearRememberedFoods(): void {
 
 // ── Lookup ───────────────────────────────────────────────────────────────────
 
+const VERIFIED_REQUEST_TIMEOUT_MS = 6000;
+
+/** Once the providers have answered, how long a still-pending verified lookup
+ *  may hold the result back. */
+export const VERIFIED_PRIORITY_GRACE_MS = 300;
+
+// Network answers kept for this session so a code scanned again (a second look
+// at the picker, a re-scan after backing out) resolves without a request. Only
+// matches are kept: a not-found or unavailable answer is never cached, so a
+// retry always asks again. The durable "remembered" store above still holds
+// whatever the user actually chose.
+const LOOKUP_CACHE_TTL_MS = 15 * 60 * 1000;
+const LOOKUP_CACHE_MAX = 40;
+const lookupCache = new Map<string, { at: number; foods: Food[] }>();
+
+function lookupCacheKey(scan: ProductBarcode): string {
+  // The canonical GTIN-14 is the product's exact identity whatever the spelling
+  // or declared format of the scan (a 12-digit UPC-A and its 13-digit EAN form agree).
+  return scan.canonicalGtin14;
+}
+
+function readLookupCache(scan: ProductBarcode): Food[] | null {
+  const key = lookupCacheKey(scan);
+  const hit = lookupCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > LOOKUP_CACHE_TTL_MS) {
+    lookupCache.delete(key);
+    return null;
+  }
+  return hit.foods;
+}
+
+function writeLookupCache(scan: ProductBarcode, foods: Food[]): void {
+  if (foods.length === 0) return;
+  if (lookupCache.size >= LOOKUP_CACHE_MAX) {
+    const oldest = lookupCache.keys().next().value;
+    if (oldest !== undefined) lookupCache.delete(oldest);
+  }
+  lookupCache.set(lookupCacheKey(scan), { at: Date.now(), foods });
+}
+
+// A code every database just answered "not found" for is not asked again for a
+// short while: scanning the same unknown product twice (a second try, a wobbly
+// camera) shows "Barcode not found" at once instead of repeating two network
+// round trips. "Retry lookup" passes `fresh` and always asks again, and a custom
+// food saved for the code is found locally before this cache is read.
+const MISS_CACHE_TTL_MS = 2 * 60 * 1000;
+const MISS_CACHE_MAX = 40;
+const missCache = new Map<string, number>();
+
+function readMissCache(scan: ProductBarcode): boolean {
+  const key = lookupCacheKey(scan);
+  const at = missCache.get(key);
+  if (at === undefined) return false;
+  if (Date.now() - at > MISS_CACHE_TTL_MS) {
+    missCache.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function writeMissCache(scan: ProductBarcode): void {
+  if (missCache.size >= MISS_CACHE_MAX) {
+    const oldest = missCache.keys().next().value;
+    if (oldest !== undefined) missCache.delete(oldest);
+  }
+  missCache.set(lookupCacheKey(scan), Date.now());
+}
+
+/** Test/maintenance helper: forget the session's cached network matches and misses. */
+export function clearBarcodeLookupCache(): void {
+  lookupCache.clear();
+  missCache.clear();
+}
+
 function readEnvVar(key: string): string | undefined {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
   let value = env?.[key];
@@ -270,15 +356,27 @@ async function lookupVerifiedBarcodeFood(scan: ProductBarcode, signal?: AbortSig
     url.searchParams.set("select", "id,gtin_upc,name,brand,per_100g,servings");
     url.searchParams.set("gtin_upc", `in.(${candidates.join(",")})`);
     url.searchParams.set("limit", "5");
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: cfg.headers ?? { accept: "application/json" },
-      signal,
-    });
-    if (!response.ok) return [];
-    const payload = await response.json();
-    if (!Array.isArray(payload)) return [];
-    return distinctFoods(payload.map((row) => sanitizeVerifiedRow(row, scan)).filter((f): f is Food => f !== null));
+    // A stalled connection must not hold the scan: give up after the same cap
+    // the other lookups use (the caller's own abort still wins immediately).
+    const limit = new AbortController();
+    const relay = () => limit.abort();
+    if (signal?.aborted) limit.abort();
+    signal?.addEventListener("abort", relay, { once: true });
+    const timer = setTimeout(relay, VERIFIED_REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(url.toString(), {
+        method: "GET",
+        headers: cfg.headers ?? { accept: "application/json" },
+        signal: limit.signal,
+      });
+      if (!response.ok) return [];
+      const payload = await response.json();
+      if (!Array.isArray(payload)) return [];
+      return distinctFoods(payload.map((row) => sanitizeVerifiedRow(row, scan)).filter((f): f is Food => f !== null));
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", relay);
+    }
   } catch {
     return [];
   }
@@ -304,8 +402,31 @@ export async function lookupBarcode(
   raw: string,
   format?: BarcodeFormat,
   signal?: AbortSignal,
-  options?: { customFoods?: CustomFood[] },
+  options?: BarcodeLookupOptions,
 ): Promise<BarcodeResult> {
+  const result = await lookupBarcodeSources(raw, format, signal, options);
+  if (result.status !== "match" || result.foods.length < 2) return result;
+  // Hits for one barcode are one product: show it once, from the best source, with the others as fallbacks.
+  const merged = mergeBarcodeFoods(result.foods);
+  return { status: "match", foods: merged.foods, ...(merged.fallbacks.length > 0 ? { fallbacks: merged.fallbacks } : {}) };
+}
+
+export interface BarcodeLookupOptions {
+  /** The person's own foods; archived ones are skipped. */
+  customFoods?: CustomFood[];
+  /** Ask the databases again even for a code that was just not found ("Retry lookup"). */
+  fresh?: boolean;
+}
+
+const NOT_FOUND_MESSAGE = "no product matched this barcode";
+
+async function lookupBarcodeSources(
+  raw: string,
+  format?: BarcodeFormat,
+  signal?: AbortSignal,
+  options?: BarcodeLookupOptions,
+): Promise<BarcodeResult> {
+  scanMark("lookup:start");
   const scan = canonicalizeProductBarcode(raw, format ? { format } : {});
   if (!scan.ok) {
     return { status: "invalid", reason: scan.reason, message: scan.message };
@@ -314,6 +435,7 @@ export async function lookupBarcode(
   // 1. User's own local custom foods matching this GTIN/UPC work 100% offline.
   const localMatches: Food[] = [];
   for (const cf of options?.customFoods ?? []) {
+    if (cf.archived) continue;
     if (cf.gtinUpc && matchesProductBarcode(scan, cf.gtinUpc)) {
       localMatches.push(customToFood(cf));
     }
@@ -325,6 +447,7 @@ export async function lookupBarcode(
   for (const food of getRememberedFoodsByGtin(scan)) {
     if (!localMatches.some((existing) => existing.id === food.id)) localMatches.push(food);
   }
+  scanMark("lookup:local-done");
   if (localMatches.length > 0) {
     return { status: "match", foods: distinctFoods(localMatches) };
   }
@@ -333,15 +456,82 @@ export async function lookupBarcode(
     return { status: "unavailable", message: "barcode lookup is unavailable offline" };
   }
 
-  // 3. Shared verified community database (Supabase).
-  const verifiedFoods = await lookupVerifiedBarcodeFood(scan, signal);
+  // A code already answered this session resolves without a request.
+  const cached = readLookupCache(scan);
+  if (cached) {
+    scanMark("lookup:cache-hit");
+    return { status: "match", foods: [...cached] };
+  }
+  if (!options?.fresh && readMissCache(scan)) {
+    scanMark("lookup:miss-cache-hit");
+    return { status: "not-found", message: NOT_FOUND_MESSAGE };
+  }
+
+  // The shared verified table and the online providers are asked AT THE SAME
+  // TIME. Verified answers keep their priority (a verified match is returned on
+  // its own and cancels the provider request), but the common case no longer
+  // pays for the verified round trip before the providers even start. The
+  // verified table is a small read that normally answers first; if the
+  // providers are already in and it is still pending, it gets a short grace
+  // window and is then left behind rather than holding the result.
+  const providers = linkedAbort(signal);
+  const verified = linkedAbort(signal);
+  const providerResult = lookupProviders(scan, providers.signal).catch(
+    (): BarcodeResult => ({ status: "unavailable", message: "barcode lookup could not be reached" }),
+  );
+  const verifiedRequest = lookupVerifiedBarcodeFood(scan, verified.signal);
+
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  let raceOver = false;
+  const verifiedFoods = await Promise.race<Food[] | null>([
+    verifiedRequest,
+    providerResult.then(
+      () => new Promise<null>((resolve) => {
+        if (!raceOver) graceTimer = setTimeout(() => resolve(null), VERIFIED_PRIORITY_GRACE_MS);
+      }),
+    ),
+  ]);
+  raceOver = true;
+  if (graceTimer !== undefined) clearTimeout(graceTimer);
+  scanMark("lookup:verified-done");
+  verified.release();
+  if (verifiedFoods === null) verified.abort();
+
   if (signal?.aborted) {
+    providers.abort();
+    providers.release();
     return { status: "unavailable", message: "barcode lookup cancelled" };
   }
-  if (verifiedFoods.length > 0) {
+  if (verifiedFoods && verifiedFoods.length > 0) {
+    providers.abort();
+    providers.release();
+    writeLookupCache(scan, verifiedFoods);
     return { status: "match", foods: verifiedFoods };
   }
 
+  const result = await providerResult;
+  providers.release();
+  scanMark("lookup:online-done");
+  if (result.status === "match") writeLookupCache(scan, result.foods);
+  else if (result.status === "not-found" && !signal?.aborted) writeMissCache(scan);
+  return result;
+}
+
+/** An abort controller that also follows `parent`; `release` detaches it from `parent`. */
+function linkedAbort(parent?: AbortSignal): { signal: AbortSignal; abort: () => void; release: () => void } {
+  const controller = new AbortController();
+  const relay = () => controller.abort();
+  if (parent?.aborted) controller.abort();
+  parent?.addEventListener("abort", relay, { once: true });
+  return {
+    signal: controller.signal,
+    abort: relay,
+    release: () => parent?.removeEventListener("abort", relay),
+  };
+}
+
+/** The configured barcode route, or (with none configured) USDA + Open Food Facts directly. */
+async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promise<BarcodeResult> {
   const base = configuredUrl();
   if (!base) {
     // Direct online lookup against USDA FoodData Central Branded Foods and
@@ -426,4 +616,31 @@ export async function lookupBarcode(
     return { status: "not-found", message: "no product matched this barcode" };
   }
   return { status: "unavailable", message: "barcode lookup returned an unexpected response" };
+}
+
+// ── Connection warm-up ───────────────────────────────────────────────────────
+
+const WARM_INTERVAL_MS = 90_000;
+let lastWarmAt = 0;
+
+/**
+ * Open the connections a scan will need while the camera is still starting.
+ * A first request to a host pays DNS + TCP + TLS (measured ~0.3 s of a ~0.5 s
+ * lookup); doing it ahead means detection finds warm connections. Sends no
+ * barcode, no user data and nothing to analytics: only unauthenticated
+ * requests to the same hosts the lookup uses. Safe to call repeatedly.
+ */
+export function warmBarcodeLookup(): void {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const now = Date.now();
+  if (now - lastWarmAt < WARM_INTERVAL_MS) return;
+  lastWarmAt = now;
+  scanMark("lookup:warm");
+  const verified = configuredVerifiedConfig();
+  warmOnlineFoodSources(verified ? [verified.endpoint] : []);
+}
+
+/** Test helper: let the next `warmBarcodeLookup()` run again. */
+export function resetBarcodeLookupWarmth(): void {
+  lastWarmAt = 0;
 }

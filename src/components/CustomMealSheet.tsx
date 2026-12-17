@@ -1,24 +1,37 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
-import type { Food } from "../data/foodTypes";
-import { NUTRIENTS, type NutrientId } from "../data/nutrients";
+import type { Food, Serving } from "../data/foodTypes";
+import { GRAMS_UNIT_VALUE, universalUnitsForFood } from "../lib/portionUnits";
+import {
+  gramsForLoggedAmount,
+  gramsPerUnitForFood,
+  loggedAmountOf,
+  migrateRowUnits,
+  pickerValueForUnit,
+  unitForPickerValue,
+} from "../lib/loggedAmount";
+import type { NutrientId } from "../data/nutrients";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
-import { computeTotals, scaleFood, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood } from "../lib/nutrition";
 import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
+import type { MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { CompactMacros } from "./CompactMacroLine";
+import { countMicrosAtTarget } from "./diaryNutrientPreviewModel";
+import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
+import { useExitGhost } from "./motion/exitGhost";
 
 export interface CustomMealSheetProps {
   open: boolean;
-  meal: MealSlot;
+  meal: MealId;
   date: string;
   initialTime?: string;
   editingQuick?: { entry: DiaryEntry; food: CustomFood } | null;
@@ -28,6 +41,40 @@ export interface CustomMealSheetProps {
 }
 
 type BuilderStep = "choose" | "ingredients" | "quick";
+
+/** A serving label that is only a gram amount ("100 g", "28g"): logged as grams, not as a one-of-a-label serving. */
+function isGramServingLabel(label: string): boolean {
+  return /^\d*\.?\d*\s*(?:g|grams?)\.?$/i.test(label.trim());
+}
+
+/** The ingredient's amount and unit for the editor. Unlike loggedAmountOf it keeps a cleared (0) amount in its unit. */
+function editableAmountOf(ing: CustomRecipeIngredient): { amount: number; unit: string } {
+  if (typeof ing.amount === "number" && Number.isFinite(ing.amount) && ing.amount >= 0 && ing.unit?.trim()) {
+    return { amount: ing.amount, unit: ing.unit.trim() };
+  }
+  return loggedAmountOf(ing);
+}
+
+/** A new ingredient starts at one of the food's first serving (its own label), or 100 g. */
+export function defaultIngredient(food: Food): CustomRecipeIngredient {
+  const first = food.servings[0];
+  if (first && first.grams > 0 && first.label.trim() && !isGramServingLabel(first.label)) {
+    return { foodId: food.id, name: food.name, grams: first.grams, amount: 1, unit: first.label };
+  }
+  const grams = first && first.grams > 0 ? first.grams : 100;
+  return { foodId: food.id, name: food.name, grams, amount: grams, unit: "g" };
+}
+
+/** Units an ingredient can be entered in: grams, the universal units, and the food's own servings. */
+function unitOptionsFor(foodServings: readonly Serving[], current: string): Array<{ value: string; label: string }> {
+  const options = [
+    { value: GRAMS_UNIT_VALUE, label: "g" },
+    ...universalUnitsForFood(foodServings).map((u) => ({ value: u.id, label: u.shortLabel })),
+    ...foodServings.filter((s) => s.label.trim() && !isGramServingLabel(s.label)).map((s) => ({ value: s.label, label: s.label })),
+  ];
+  const own = pickerValueForUnit(current);
+  return options.some((o) => o.value === own) ? options : [...options, { value: own, label: current }];
+}
 
 function parseNonNeg(raw: string): number | null {
   const trimmed = raw.trim();
@@ -40,6 +87,13 @@ function parseNonNeg(raw: string): number | null {
 /** Custom meal sheet offering two fast paths for any meal slot:
  *  - Step 2A: Combine multiple ingredients (with optional recipe saving)
  *  - Step 2B: Quick P/C/F macro log (also reopened when tapping a Quick row) */
+/** Typed servings: a number above 0 (decimals allowed, "1,5" reads as 1.5), at most 100; anything else is null. */
+export function parseServings(raw: string): number | null {
+  const value = Number(raw.trim().replace(",", "."));
+  if (!raw.trim() || !Number.isFinite(value) || value <= 0 || value > 100) return null;
+  return Math.round(value * 100) / 100;
+}
+
 export function CustomMealSheet({
   open,
   meal,
@@ -59,6 +113,8 @@ export function CustomMealSheet({
   const [mealName, setMealName] = useState("");
   const [ingredients, setIngredients] = useState<CustomRecipeIngredient[]>([]);
   const [servings, setServings] = useState(1);
+  /** Servings as typed; `servings` keeps the last usable number while the field is mid-edit. */
+  const [servingsText, setServingsText] = useState("1");
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [pickingIngredient, setPickingIngredient] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -105,6 +161,7 @@ export function CustomMealSheet({
     setMealName("");
     setIngredients([]);
     setServings(1);
+    setServingsText("1");
     setSaveRecipe(false);
     setPickingIngredient(false);
     setSearchQuery("");
@@ -141,7 +198,7 @@ export function CustomMealSheet({
   }, [open, onClose]);
 
   const searchableFoods = useMemo<Food[]>(() => {
-    const custom = state.customFoods.filter((c) => !c.quickMacro).map(customToFood);
+    const custom = state.customFoods.filter((c) => !c.quickMacro && !c.archived).map(customToFood);
     return [...custom, ...(catalogFoods ?? FOODS)];
   }, [state.customFoods, catalogFoods]);
 
@@ -150,6 +207,7 @@ export function CustomMealSheet({
     [searchableFoods, searchQuery],
   );
 
+  const { profile } = useNutritionProfile();
   // Totals for ingredients per 1 serving
   const perServingSummary = useMemo(() => {
     if (ingredients.length === 0) {
@@ -170,15 +228,13 @@ export function CustomMealSheet({
       carbohydrates: computed.totals.carbohydrates.sum,
       totalFat: computed.totals.totalFat.sum,
     };
-    const coveredMicros = NUTRIENTS.filter(
-      (n) => !["energy", "protein", "carbohydrates", "totalFat"].includes(n.id) && computed.totals[n.id]?.sum != null,
-    ).length;
+    const coveredMicros = countMicrosAtTarget(computed.totals, profile);
     return {
       kcal: computed.totals.energy.sum,
       per100g,
       micros: coveredMicros,
     };
-  }, [ingredients, servings, date, meal, getFood]);
+  }, [ingredients, servings, date, meal, getFood, profile]);
 
   const parsedP = parseNonNeg(proteinText);
   const parsedC = parseNonNeg(carbsText);
@@ -190,25 +246,52 @@ export function CustomMealSheet({
   const displayedCalorieValue = calorieOverride !== null ? calorieOverride : (autoKcal != null ? String(autoKcal) : "");
   const isAutoCalories = calorieOverride === null;
 
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
+
   if (!open) return null;
 
   const addIngredient = (food: Food) => {
-    const defaultGrams = food.servings[0]?.grams && food.servings[0].grams > 0 ? food.servings[0].grams : 100;
-    setIngredients((prev) => [...prev, { foodId: food.id, name: food.name, grams: defaultGrams }]);
+    setIngredients((prev) => [...prev, defaultIngredient(food)]);
     setPickingIngredient(false);
     setSearchQuery("");
   };
 
-  const updateIngredientGrams = (idx: number, raw: string) => {
+  /** A typed amount: the unit stays as chosen, grams (the nutrition basis) follow from amount x grams per unit. */
+  const updateIngredientAmount = (idx: number, raw: string) => {
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return;
-    setIngredients((prev) => prev.map((item, i) => (i === idx ? { ...item, grams: n } : item)));
+    setIngredients((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const logged = editableAmountOf(item);
+        const grams = gramsForLoggedAmount({ amount: n, unit: logged.unit }, servingsOf(item.foodId));
+        return { ...item, amount: n, unit: logged.unit, grams: grams ?? item.grams };
+      }),
+    );
   };
+
+  /** Switching the unit keeps the same quantity of food (grams unchanged) and re-expresses it in the new unit. */
+  const updateIngredientUnit = (idx: number, pickerValue: string) => {
+    const unit = unitForPickerValue(pickerValue);
+    setIngredients((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const perUnit = gramsPerUnitForFood(unit, servingsOf(item.foodId));
+        if (perUnit == null) return item;
+        const amount = Math.round((item.grams / perUnit) * 1000) / 1000;
+        return { ...item, amount, unit };
+      }),
+    );
+  };
+
+  const servingsOf = (foodId: string): readonly Serving[] => getFood(foodId)?.servings ?? [];
 
   const applySavedRecipe = (recipe: CustomRecipe) => {
     setMealName(recipe.name);
     setServings(recipe.servings);
-    setIngredients(recipe.ingredients);
+    setServingsText(String(recipe.servings));
+    setIngredients(recipe.ingredients.map(migrateRowUnits));
   };
 
   const handleLogIngredients = () => {
@@ -233,6 +316,9 @@ export function CustomMealSheet({
       date: when.date,
       foodId: ing.foodId,
       grams: Math.max(0.1, Math.round((ing.grams / servings) * 10) / 10),
+      // The same share of the typed amount, in the unit the ingredient was entered in.
+      amount: Math.max(0.001, Math.round((loggedAmountOf(ing).amount / servings) * 1000) / 1000),
+      unit: loggedAmountOf(ing).unit,
       name: ing.name,
       meal: when.meal,
       addedAt: now + idx,
@@ -295,6 +381,8 @@ export function CustomMealSheet({
       date: when.date,
       foodId,
       grams: 100,
+      amount: 1,
+      unit: "serving",
       name: label,
       meal: when.meal,
       addedAt: now,
@@ -312,6 +400,7 @@ export function CustomMealSheet({
 
   return (
     <div
+      ref={exitRef}
       className="mike-add-sheet-backdrop is-open"
       role="presentation"
       data-testid="custom-meal-backdrop"
@@ -420,6 +509,7 @@ export function CustomMealSheet({
                 {ingredients.map((ing, idx) => {
                   const food = getFood(ing.foodId);
                   const kcal = food ? scaleFood(food, ing.grams).energy : null;
+                  const logged = editableAmountOf(ing);
                   return (
                     <div key={`${ing.foodId}-${idx}`} className="mike-ing-row">
                       <span className="mike-ing-name">{ing.name}</span>
@@ -427,13 +517,23 @@ export function CustomMealSheet({
                         <input
                           type="number"
                           inputMode="decimal"
-                          min={1}
+                          min={0}
+                          step="any"
                           className="mike-ing-grams"
-                          aria-label={`Grams of ${ing.name}`}
-                          value={ing.grams}
-                          onChange={(e) => updateIngredientGrams(idx, e.target.value)}
+                          aria-label={`Amount of ${ing.name}`}
+                          value={logged.amount}
+                          onChange={(e) => updateIngredientAmount(idx, e.target.value)}
                         />
-                        <span className="mike-ing-unit">g</span>
+                        <select
+                          className="mike-ing-unit-select"
+                          aria-label={`Unit for ${ing.name}`}
+                          value={pickerValueForUnit(logged.unit)}
+                          onChange={(e) => updateIngredientUnit(idx, e.target.value)}
+                        >
+                          {unitOptionsFor(food?.servings ?? [], logged.unit).map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
                         <span className="mike-ing-kcal">
                           {kcal != null ? `${formatNumber(kcal, "kcal")} kcal` : "—"}
                         </span>
@@ -494,34 +594,33 @@ export function CustomMealSheet({
                   <strong className="mike-ing-total-kcal">
                     {perServingSummary.kcal != null ? `${formatNumber(perServingSummary.kcal, "kcal")} kcal` : "— kcal"}
                   </strong>
-                  <span className="mike-ing-total-micros">
-                    +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
-                  </span>
+                  {/* Only nutrients this meal brings to their daily target; nothing when none do. */}
+                  {perServingSummary.micros > 0 ? (
+                    <span className="mike-ing-total-micros">
+                      +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
+                    </span>
+                  ) : null}
                 </div>
                 <CompactMacros per100g={perServingSummary.per100g} grams={100} />
               </div>
 
               <div className="mike-servings-row">
-                <span className="field-label">Servings</span>
-                <div className="mike-stepper-inline">
-                  <button
-                    type="button"
-                    className="portion-step"
-                    aria-label="Fewer servings"
-                    onClick={() => setServings((s) => Math.max(1, s - 1))}
-                  >
-                    −
-                  </button>
-                  <span className="mike-stepper-val" data-testid="custom-meal-servings">{servings}</span>
-                  <button
-                    type="button"
-                    className="portion-step"
-                    aria-label="More servings"
-                    onClick={() => setServings((s) => s + 1)}
-                  >
-                    +
-                  </button>
-                </div>
+                <label className="field-label" htmlFor="custom-meal-servings-input">Servings</label>
+                <input
+                  id="custom-meal-servings-input"
+                  className="mike-servings-input"
+                  data-testid="custom-meal-servings"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={servingsText}
+                  aria-invalid={servingsText.trim() !== "" && parseServings(servingsText) === null ? true : undefined}
+                  onChange={(event) => {
+                    setServingsText(event.target.value);
+                    const typed = parseServings(event.target.value);
+                    if (typed !== null) setServings(typed);
+                  }}
+                  onBlur={() => setServingsText(String(servings))}
+                />
               </div>
 
               <button
@@ -533,7 +632,7 @@ export function CustomMealSheet({
                 onClick={() => setSaveRecipe((v) => !v)}
               >
                 <span className="settings-row-copy">
-                  <strong>Save to My meals</strong>
+                  <strong>Save as custom meal</strong>
                   <span>Reuse these ingredients quickly next time</span>
                 </span>
                 <span className="settings-row-state" data-on={saveRecipe ? "true" : undefined} aria-hidden="true">

@@ -1,0 +1,1235 @@
+/* Today widgets (Pass 2, 2026-12-16): the masonry grid, the compact cards,
+ * edit mode, the floating Add widget / Done bar, and the Add widget sheet.
+ * Mike's own surfaces and tokens (v7.css): no new fonts, no new colours. Only
+ * transform and opacity move, so the iOS WebView composites every animation. */
+
+:root {
+  --tw-gap: 14px;
+  --tw-radius: 26px;
+  --tw-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tw-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  /* SwiftUI spring(response: 0.38, dampingFraction: 0.72), the badge pop. */
+  --tw-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- the grid ---------- */
+
+.tw-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: var(--tw-gap);
+  -webkit-touch-callout: none;
+}
+
+.tw-cell {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--tw-radius);
+  transition: transform 340ms var(--tw-ease-out), opacity 240ms ease, padding-top 280ms var(--tw-ease-out);
+}
+
+.tw-cell[data-size="medium"],
+.tw-lead {
+  grid-column: 1 / -1;
+}
+
+.tw-lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tw-gap);
+}
+
+.tw-lead:empty {
+  display: none;
+}
+
+.tw-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tw-gap);
+  min-width: 0;
+  height: 100%;
+}
+
+/* A full-width widget with nothing to show today (Day summary before dinner) takes no room. */
+.tw-grid:not(.is-editing) .tw-cell:has(> .tw-body:empty) {
+  display: none;
+}
+
+/* Sections that were stacked with margins sit flush in their cell. */
+.tw-cell[data-frameless] .tw-body > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.tw-cell[data-size="small"] .tw-body {
+  aspect-ratio: 1;
+}
+
+/* ---------- the compact card ---------- */
+
+.tw-card {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--v7-rule);
+  border-radius: var(--tw-radius);
+  background: var(--v7-card);
+  /* Elevated: a hairline of light along the top edge in dark mode. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  color: var(--v7-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms var(--tw-ease-out), background-color 160ms ease;
+}
+
+@supports (corner-shape: squircle) {
+  .tw-card {
+    corner-shape: squircle;
+    border-radius: calc(var(--tw-radius) * 1.6);
+  }
+}
+
+div.tw-card {
+  cursor: default;
+}
+
+button.tw-card:active {
+  transform: scale(0.97);
+  background: var(--v7-hover);
+}
+
+.tw-card[data-size="medium"] {
+  min-height: 132px;
+}
+
+.tw-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tw-card-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tw-tone) 16%, transparent);
+  color: var(--tw-tone);
+  flex: none;
+}
+
+.tw-card-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--v7-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tw-card-chev {
+  display: inline-flex;
+  color: var(--v7-ink-4);
+  opacity: 0.7;
+}
+
+.tw-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 5px;
+  min-width: 0;
+}
+
+.tw-big-num {
+  font-family: var(--v7-num);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--v7-ink);
+}
+
+.tw-card[data-size="medium"] .tw-big-num {
+  font-size: 38px;
+}
+
+.tw-big-unit {
+  color: var(--v7-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.tw-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tw-caption {
+  color: var(--v7-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tw-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--v7-pill);
+  overflow: hidden;
+}
+
+.tw-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tw-tone);
+  transform-origin: left center;
+  transition: transform 620ms var(--tw-ease-out);
+}
+
+/* Macros */
+.tw-macros,
+.tw-families {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tw-card[data-size="medium"] .tw-macros {
+  flex-direction: row;
+  gap: 14px;
+}
+
+.tw-card[data-size="medium"] .tw-macro {
+  flex: 1;
+  min-width: 0;
+}
+
+.tw-macro,
+.tw-families li {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tw-macro-row,
+.tw-family-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--v7-ink-2);
+}
+
+.tw-macro-label {
+  font-weight: 600;
+}
+
+.tw-macro-num {
+  color: var(--v7-ink-3);
+  white-space: nowrap;
+}
+
+.tw-macro-num b,
+.tw-family-count b {
+  font-family: var(--v7-num);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--v7-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-card[data-size="medium"] .tw-macro-num b {
+  font-size: 20px;
+}
+
+.tw-families {
+  gap: 6px;
+}
+
+.tw-family-count {
+  color: var(--v7-ink-3);
+}
+
+.tw-families .tw-bar {
+  height: 4px;
+}
+
+/* A small square has room for three rows, not three bars: a dot in the family colour instead. */
+.tw-card[data-size="small"] .tw-families {
+  gap: 4px;
+}
+
+.tw-card[data-size="small"] .tw-families .tw-bar {
+  display: none;
+}
+
+.tw-card[data-size="small"] .tw-families .tw-family-row span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.tw-card[data-size="small"] .tw-families .tw-family-row span:first-child::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tw-dot, var(--v7-ink-3));
+}
+
+/* Score */
+.tw-score {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.tw-score-ring {
+  display: grid;
+  place-items: center;
+  width: min(100%, 96px);
+  aspect-ratio: 1;
+}
+
+.tw-score-ring svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tw-score-centre {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+
+.tw-score-num {
+  font-family: var(--v7-num);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-score-of {
+  color: var(--v7-ink-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Streak dots and the workout week */
+.tw-dots,
+.tw-week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tw-dots i {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--v7-pill);
+  transition: background-color 300ms ease;
+}
+
+.tw-dots i[data-logged] {
+  background: var(--v7-vitamin-fill);
+}
+
+.tw-dots i[data-today]:not([data-logged]) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--v7-vitamin-fill) 55%, transparent);
+}
+
+.tw-week-bars > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tw-week-bars i {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--v7-pill);
+}
+
+.tw-week-bars [data-done] i {
+  background: var(--v7-mineral);
+}
+
+.tw-week-bars [data-today]:not([data-done]) i {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--v7-mineral) 55%, transparent);
+}
+
+.tw-week-bars small {
+  color: var(--v7-ink-4);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* ---------- edit mode ---------- */
+
+.tw-head-edit {
+  appearance: none;
+  margin: 0 0 0 auto;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 999px;
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  align-self: center;
+  cursor: pointer;
+  transition: transform 160ms var(--tw-ease-out), background-color 200ms ease, color 200ms ease,
+    opacity 200ms ease, visibility 200ms;
+}
+
+.tw-head-edit:active {
+  transform: scale(0.95);
+}
+
+/* Edit mode: the bottom bar carries Done, so this button steps aside (space kept, no shift). */
+.tw-head-edit[data-editing="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tw-grid.is-editing {
+  /* A little more air between tiles while editing. Each tile reserves its own
+     top rail (below) for the Remove disc, so the control never sits on a card. */
+  row-gap: 18px;
+}
+
+.tw-grid.is-editing .tw-cell {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  /* Own rail above the card for the Remove disc: 28 pt disc + 8 pt air. */
+  padding-top: 36px;
+}
+
+/* A widget being edited reads as a tile: a hairline ring around the card
+   itself (below the rail), and the content dimmed a touch. */
+.tw-grid.is-editing .tw-cell[data-frameless]:not([data-widget="week"]):has(> .tw-body:not(:empty))::after {
+  content: "";
+  position: absolute;
+  inset: 30px -6px -6px;
+  border-radius: calc(var(--tw-radius) + 6px);
+  box-shadow: 0 0 0 1px var(--v7-rule);
+  pointer-events: none;
+  opacity: 0;
+  animation: tw-ring-in 260ms var(--tw-ease-out) forwards;
+}
+
+.tw-grid.is-editing .tw-body {
+  pointer-events: none;
+  transition: opacity 200ms ease;
+  opacity: 0.92;
+}
+
+@keyframes tw-ring-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* The Remove control: a quiet dark disc in the tile's own top rail (not a
+   coral badge floating on the card). No label on every widget, which would be
+   busy; the minus is red, the accessible name says what it removes, and the
+   hit area grows to 44 pt without touching content. */
+.tw-remove {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--v7-rule);
+  border-radius: 50%;
+  background: var(--v7-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  color: var(--v7-red);
+  cursor: pointer;
+  transform: none;
+  animation: tw-badge-in 380ms var(--tw-pop) backwards;
+  animation-delay: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms var(--tw-ease-out), background-color 140ms ease, border-color 140ms ease;
+}
+
+/* A bigger hit area than the disc: 44 x 44 pt. */
+.tw-remove::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.tw-remove:active {
+  transform: scale(0.88);
+  background: color-mix(in srgb, var(--v7-red) 16%, var(--v7-pill));
+  border-color: color-mix(in srgb, var(--v7-red) 42%, var(--v7-rule));
+}
+
+.tw-remove:focus-visible {
+  outline: 2px solid var(--v7-ink);
+  outline-offset: 2px;
+}
+
+@keyframes tw-badge-in {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.tw-cell.is-removing {
+  pointer-events: none;
+  transform: scale(0.82);
+  opacity: 0;
+  transition: transform 200ms var(--tw-ease-in), opacity 180ms ease;
+}
+
+.tw-cell.is-lifted {
+  z-index: 10;
+  transition: none;
+  cursor: grabbing;
+}
+
+.tw-cell.is-lifted .tw-body {
+  filter: drop-shadow(0 18px 32px rgba(0, 0, 0, 0.5));
+}
+
+.tw-cell.is-lifted .tw-body {
+  opacity: 1;
+}
+
+.tw-grid.is-dragging .tw-remove {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/* Empty while editing: a placeholder with the widget's name. */
+.tw-empty {
+  display: none;
+}
+
+.tw-grid.is-editing .tw-body:empty {
+  display: none;
+}
+
+.tw-grid.is-editing .tw-body:empty + .tw-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 72px;
+  padding: 14px 18px;
+  border: 1px dashed var(--v7-rule);
+  border-radius: var(--tw-radius);
+  color: var(--v7-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tw-empty small {
+  color: var(--v7-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Keyboard and VoiceOver: Move earlier / later, shown on focus only. */
+.tw-keys {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.tw-key {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  padding: 0;
+}
+
+.tw-key:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--v7-primary);
+  color: var(--v7-on-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mike-today[data-editing="true"] .mike-today-edit {
+  display: none;
+}
+
+/* ---------- the floating Add widget / Done bar (in place of the dock) ---------- */
+
+.phone-bottom .mike-dock-spring-wrap {
+  transition: transform 420ms var(--tw-ease-out), opacity 260ms ease;
+}
+
+.phone-bottom[data-dock-swapped="true"] .mike-dock-spring-wrap {
+  transform: translate3d(0, calc(100% + 32px), 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 320ms var(--tw-ease-in), opacity 200ms ease;
+}
+
+.tw-edit-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  /* Under sheets (50) and the Undo toast (60). */
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translate3d(-50%, 0, 0);
+  transition: transform 480ms var(--tw-ease-out), opacity 300ms ease;
+  pointer-events: none;
+}
+
+.tw-edit-bar[data-state="pre"],
+.tw-edit-bar[data-state="closing"] {
+  opacity: 0;
+  transform: translate3d(-50%, 28px, 0) scale(0.96);
+}
+
+.tw-edit-bar[data-state="closing"] {
+  transition: transform 260ms var(--tw-ease-in), opacity 200ms ease;
+}
+
+/* The Undo toast rises above the edit bar while it is up. */
+body:has(.tw-edit-bar[data-state="open"]) {
+  --mike-undo-toast-bottom-compact: 136px;
+}
+
+/* With the workout bar out of the way, Today still leaves the same room at
+   the bottom for the edit bar so the last widgets and their Remove discs
+   scroll fully clear of Add widget / Done. */
+body:has(.tw-edit-bar[data-state="open"]) .phone-shell .page-content {
+  padding-bottom: calc(205px + var(--safe-bottom)) !important;
+}
+body:has(.tw-edit-bar[data-state="open"]) .phone-shell .scroll-viewport {
+  scroll-padding-bottom: calc(190px + var(--safe-bottom));
+}
+
+.tw-edit-hint {
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v7-panel) 88%, transparent);
+  color: var(--v7-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.tw-edit-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v7-panel) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--v7-shadow-pop);
+  pointer-events: auto;
+}
+
+.tw-edit-add,
+.tw-edit-done {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 160ms var(--tw-ease-out), background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tw-edit-add {
+  background: transparent;
+  color: var(--v7-ink);
+}
+
+.tw-edit-add:active {
+  background: var(--v7-hover);
+  transform: scale(0.96);
+}
+
+.tw-edit-done {
+  min-width: 92px;
+  justify-content: center;
+  background: var(--v7-primary);
+  color: var(--v7-on-primary);
+}
+
+.tw-edit-done:active {
+  transform: scale(0.95);
+}
+
+/* The dock's own tabs: a tab taken out with its widget. */
+.nav-item[hidden] {
+  display: none !important;
+}
+
+/* ---------- sheets (Add widget, Streak) ---------- */
+
+.tw-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 12px;
+}
+
+.tw-sheet-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--v7-ink);
+}
+
+.tw-sheet-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  cursor: pointer;
+  transition: transform 140ms var(--tw-ease-out);
+}
+
+.tw-sheet-close:active {
+  transform: scale(0.9);
+}
+
+.tw-add-confirm {
+  position: absolute;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 4;
+  margin: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tw-add-confirm > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--v7-primary);
+  color: var(--v7-on-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--v7-shadow-pop);
+  animation: tw-confirm 1600ms var(--tw-ease-out) forwards;
+}
+
+@keyframes tw-confirm {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  18%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.tw-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--v7-pill);
+  color: var(--v7-ink-3);
+}
+
+.tw-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.tw-search input::placeholder {
+  color: var(--v7-ink-3);
+}
+
+.tw-pills {
+  display: flex;
+  gap: 8px;
+  margin: 12px -4px 4px;
+  padding: 0 4px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tw-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.tw-pill {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 220ms var(--tw-ease-out), color 220ms ease, border-color 220ms ease, transform 140ms var(--tw-ease-out);
+}
+
+.tw-pill:active {
+  transform: scale(0.95);
+}
+
+.tw-pill[aria-selected="true"] {
+  background: var(--v7-primary);
+  border-color: var(--v7-primary);
+  color: var(--v7-on-primary);
+}
+
+.tw-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 24px);
+}
+
+.tw-add-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--v7-rule);
+  border-radius: 24px;
+  background: var(--v7-bg);
+  animation: tw-item-in 360ms var(--tw-ease-out) both;
+}
+
+@keyframes tw-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.tw-add-preview {
+  display: grid;
+  place-items: center;
+  padding: 18px 12px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--v7-card) 60%, var(--v7-pill));
+  pointer-events: none;
+}
+
+.tw-add-preview-frame {
+  width: 100%;
+  transition: width 360ms var(--tw-ease-out);
+}
+
+.tw-add-preview[data-size="small"] .tw-add-preview-frame {
+  width: 46%;
+  aspect-ratio: 1;
+}
+
+.tw-add-preview .tw-card-chev {
+  display: none;
+}
+
+.tw-sizes {
+  display: flex;
+  align-self: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--v7-pill);
+}
+
+.tw-size {
+  min-height: 30px;
+  min-width: 82px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 220ms var(--tw-ease-out), color 200ms ease;
+}
+
+.tw-size[aria-checked="true"] {
+  background: var(--v7-hover);
+  color: var(--v7-ink);
+}
+
+.tw-add-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tw-add-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.tw-add-text strong {
+  color: var(--v7-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.tw-add-text span {
+  color: var(--v7-ink-3);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.tw-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--v7-primary);
+  color: var(--v7-on-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms var(--tw-ease-out);
+}
+
+.tw-add-btn:active {
+  transform: scale(0.94);
+}
+
+.tw-add-empty {
+  margin: 24px 0 8px;
+  color: var(--v7-ink-3);
+  font-size: 14px;
+  text-align: center;
+}
+
+.tw-reset {
+  align-self: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tw-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Full-width widget picture in Add widget. */
+.tw-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--v7-rule);
+  border-radius: var(--tw-radius);
+  background: var(--v7-card);
+}
+
+.tw-preview-title {
+  color: var(--v7-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tw-preview-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tw-preview-lines i {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--v7-pill);
+}
+
+.tw-preview-lines i:nth-child(2) {
+  width: 72%;
+}
+
+.tw-preview-lines i:nth-child(3) {
+  width: 46%;
+}
+
+/* Streak sheet */
+.tw-sheet-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tw-sheet-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--v7-pill);
+}
+
+.tw-sheet-stats b {
+  font-family: var(--v7-num);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.tw-sheet-stats span {
+  color: var(--v7-ink-3);
+  font-size: 13px;
+}
+
+.tw-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tw-week li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--v7-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tw-week-dot {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--v7-pill);
+  color: var(--v7-bg);
+}
+
+.tw-week li[data-logged] .tw-week-dot {
+  background: var(--v7-vitamin-fill);
+}
+
+.tw-week li[data-today]:not([data-logged]) .tw-week-dot {
+  box-shadow: inset 0 0 0 2px var(--v7-vitamin-fill);
+}
+
+.tw-sheet-note {
+  margin: 18px 4px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  color: var(--v7-ink-3);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---------- carried over from the section editor ---------- */
+
+/* The "Edit Today" link at the foot of Today. */
+.mike-today-edit {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 4px auto 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms var(--tw-ease-out);
+}
+
+.mike-today-edit:active {
+  transform: scale(0.97);
+}
+
+/* Today hero when only one half of the bento is shown. */
+.mike-today .mike-today-hero.is-bento.is-score-only,
+.mike-today .mike-today-hero.is-bento.is-side-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mike-today .mike-today-hero.is-bento.is-side-only .mike-bento-side .mike-bento-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto;
+}
+
+/* ---------- reduced motion: changes happen, nothing travels ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-cell,
+  .tw-cell.is-removing,
+  .tw-bar-fill,
+  .tw-edit-bar,
+  .phone-bottom .mike-dock-spring-wrap,
+  .phone-bottom[data-dock-swapped="true"] .mike-dock-spring-wrap {
+    transition: opacity 200ms linear !important;
+  }
+  .tw-cell.is-removing,
+  .tw-edit-bar[data-state="pre"],
+  .tw-edit-bar[data-state="closing"] {
+    transform: translate3d(-50%, 0, 0);
+  }
+  .tw-cell.is-removing {
+    transform: none;
+  }
+  .phone-bottom[data-dock-swapped="true"] .mike-dock-spring-wrap {
+    transform: none;
+  }
+  .tw-remove {
+    animation: none;
+    transform: none;
+  }
+  .tw-add-item,
+  .tw-add-confirm > span {
+    animation-name: tw-fade;
+  }
+  button.tw-card:active,
+  .tw-edit-add:active,
+  .tw-edit-done:active,
+  .mike-today-edit:active {
+    transform: none;
+  }
+}
+
+@keyframes tw-fade {
+  from {
+    opacity: 0;
+  }
+}

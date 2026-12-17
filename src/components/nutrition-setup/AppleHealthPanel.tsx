@@ -87,7 +87,7 @@ const REQUEST_ERROR =
 
 /** The preference could not be stored, so the connection did not change. */
 const PREFERENCE_ERROR =
-  "Mike couldn’t update the Apple Health connection on this device. Nothing was changed — try again.";
+  "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.";
 
 /**
  * The Apple Health step (design: Apple Health · optional / connected / no
@@ -307,7 +307,7 @@ export function AppleHealthPanel({
 
           {view === "unavailable" ? (
             <p className="ns-body">
-              Apple Health sync is available in the Mike iPhone app on devices that support Apple Health.
+              Apple Health sync is available in the Mike iPhone app when Apple Health is supported.
             </p>
           ) : null}
 
@@ -439,7 +439,7 @@ export function AppleHealthPanel({
 const MEAL_WRITE_ACCESS_ERROR =
   "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.";
 const MEAL_WRITE_STORAGE_ERROR =
-  "Mike couldn’t update the meal sync setting on this device. Nothing was changed — try again.";
+  "Mike couldn’t update the meal sync setting. Nothing was changed — try again.";
 
 export function AppleHealthMealWriteSection({ unavailable }: { unavailable: boolean }) {
   const [mealWriteEnabled, setMealWriteEnabled] = useState<boolean>(() => isAppleHealthMealWriteEnabled());
@@ -532,7 +532,7 @@ export function AppleHealthMealWriteSection({ unavailable }: { unavailable: bool
       </button>
       {unavailable ? (
         <p className="ns-body">
-          Saving logged meals to Apple Health is available in the Mike iPhone app on devices that support Apple Health.
+          Saving logged meals to Apple Health is available in the Mike iPhone app when Apple Health is supported.
         </p>
       ) : (
         <p className="ns-note">
@@ -565,7 +565,7 @@ const ACTIVITY_ACCESS_ERROR =
   "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
 const ACTIVITY_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
 const ACTIVITY_NO_DATA = `Nothing’s recorded in Apple Health in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Your level updates on its own as soon as it is.`;
-const ACTIVITY_UNAVAILABLE = "Apple Health workouts aren’t available on this device.";
+const ACTIVITY_UNAVAILABLE = "Apple Health workouts aren’t available right now.";
 const ACTIVITY_DENIED = "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
 
 function activityLabel(level: string | null): string {
@@ -647,7 +647,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
     setError(null);
     setNote(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
-      setError("Mike couldn’t turn off the Apple Health activity on this device. Nothing was changed.");
+      setError("Mike couldn’t turn off the Apple Health activity. Nothing was changed.");
       return;
     }
     setOverride(false);

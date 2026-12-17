@@ -1,6 +1,8 @@
 import type { Food } from "../data/foodTypes";
-import { scaleFood, type MealSlot } from "./nutrition";
+import { scaleFood } from "./nutrition";
+import { getMealConfig, isMealId, mealName, type MealId } from "./diaryMeals";
 import type { DiaryEntry, SavedPortion } from "./storage";
+import { loggedAmountOf } from "./loggedAmount";
 
 /** Quick Log is a *view over real data*. Nothing here fabricates an example,
  *  a favourite or a history row: every shortcut is derived from an actual
@@ -8,10 +10,10 @@ import type { DiaryEntry, SavedPortion } from "./storage";
 
 export type QuickLogTab = "recent" | "saved" | "meals";
 
-/** Local copy of the meal wording so this module stays free of a state
- *  import cycle. AppStateContext exports the same label. */
-export function mealLabel(meal: MealSlot): string {
-  return { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" }[meal];
+/** The meal's name as the person sees it (their own name for a renamed or added meal). Reads the meal config directly so this
+ *  module stays free of a state import cycle. AppStateContext exports the same label. */
+export function mealLabel(meal: MealId): string {
+  return mealName(getMealConfig(), meal);
 }
 
 export interface RecentShortcut {
@@ -19,12 +21,15 @@ export interface RecentShortcut {
   key: string;
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
   /** The real diary entry this shortcut was derived from (newest match). */
   sourceEntryId: string;
   sourceDate: string;
-  sourceMeal: MealSlot;
+  sourceMeal: MealId;
   addedAt: number;
   /** undefined means the food no longer resolves: unavailable, never invented. */
   food: Food | undefined;
@@ -39,6 +44,9 @@ export interface MealShortcutItem {
   entryId: string;
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
 }
@@ -46,7 +54,7 @@ export interface MealShortcutItem {
 export interface MealShortcut {
   key: string;
   date: string;
-  meal: MealSlot;
+  meal: MealId;
   items: MealShortcutItem[];
   /** False when any item's food no longer resolves: the batch must not be
    *  silently logged in part. */
@@ -60,7 +68,7 @@ export interface MealShortcut {
 export type QuickLogPick =
   | { kind: "recent"; foodId: string; grams: number }
   | { kind: "saved"; savedId: string }
-  | { kind: "meal"; date: string; meal: MealSlot };
+  | { kind: "meal"; date: string; meal: MealId };
 
 /** The batch the footer counts and the commit logs. It is explicit: it starts
  *  empty and only grows when the user taps a row's + button, in any tab. */
@@ -98,7 +106,7 @@ export function togglePick(selection: QuickLogSelection, pick: QuickLogPick): Qu
 export function dropDestinationMealPicks(
   selection: QuickLogSelection,
   date: string,
-  meal: MealSlot,
+  meal: MealId,
 ): QuickLogSelection {
   const next = selection.filter((pick) => !(pick.kind === "meal" && pick.date === date && pick.meal === meal));
   return next.length === selection.length ? selection : next;
@@ -127,6 +135,7 @@ export function recentShortcuts(
       key,
       foodId: entry.foodId,
       grams: entry.grams,
+      ...loggedAmountOf(entry),
       name: entry.name,
       qualifier: entry.qualifier,
       sourceEntryId: entry.id,
@@ -145,7 +154,7 @@ export function recentShortcuts(
 export function mealShortcuts(
   diary: DiaryEntry[],
   getFood: (id: string) => Food | undefined,
-  opts: { excludeDate?: string; excludeMeal?: MealSlot; limit?: number } = {},
+  opts: { excludeDate?: string; excludeMeal?: MealId; limit?: number } = {},
 ): MealShortcut[] {
   const groups = new Map<string, MealShortcut>();
   for (const entry of diary) {
@@ -158,6 +167,7 @@ export function mealShortcuts(
         entryId: entry.id,
         foodId: entry.foodId,
         grams: entry.grams,
+        ...loggedAmountOf(entry),
         name: entry.name,
         qualifier: entry.qualifier,
       });
@@ -174,6 +184,7 @@ export function mealShortcuts(
           entryId: entry.id,
           foodId: entry.foodId,
           grams: entry.grams,
+          ...loggedAmountOf(entry),
           name: entry.name,
           qualifier: entry.qualifier,
         },
@@ -199,6 +210,9 @@ export function savedShortcuts(
 export interface ResolvedItem {
   foodId: string;
   grams: number;
+  /** The logged amount and unit of the source row (never converted). */
+  amount?: number;
+  unit?: string;
   name: string;
   qualifier?: string;
   food: Food | undefined;
@@ -223,7 +237,7 @@ interface ResolveContext {
   diary: DiaryEntry[];
   savedPortions: SavedPortion[];
   getFood: (id: string) => Food | undefined;
-  meal: MealSlot;
+  meal: MealId;
 }
 
 /** The rows ONE pick stands for, or null when it points at nothing real. */
@@ -236,7 +250,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
       .find((e) => e.foodId === pick.foodId && e.grams === pick.grams);
     if (!entry) return null;
     return [
-      { foodId: entry.foodId, grams: entry.grams, name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
+      { foodId: entry.foodId, grams: entry.grams, ...loggedAmountOf(entry), name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
     ];
   }
 
@@ -244,7 +258,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
     const portion = savedPortions.find((p) => p.id === pick.savedId);
     if (!portion) return null;
     return [
-      { foodId: portion.foodId, grams: portion.grams, name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
+      { foodId: portion.foodId, grams: portion.grams, ...loggedAmountOf(portion), name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
     ];
   }
 
@@ -255,6 +269,8 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
   return group.items.map((item) => ({
     foodId: item.foodId,
     grams: item.grams,
+    amount: item.amount,
+    unit: item.unit,
     name: item.name,
     qualifier: item.qualifier,
     food: getFood(item.foodId),
@@ -301,7 +317,7 @@ export function coveredPortionKeys(resolved: ResolvedSelection): Set<string> {
 export interface BuildLogOptions {
   selection: QuickLogSelection;
   date: string;
-  meal: MealSlot;
+  meal: MealId;
   /** Injected clock and id factory keep this pure and testable. */
   now: number;
   makeId: (index: number) => string;
@@ -322,7 +338,8 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return { ok: false, error: "Choose a day to log to." };
   }
-  if (!["breakfast", "lunch", "dinner", "snacks"].includes(meal)) {
+  // A default meal id or the uuid of a meal the person added (the Log sheet only offers visible meals).
+  if (!isMealId(meal)) {
     return { ok: false, error: "Choose a meal to log to." };
   }
   if (selection.length === 0) {
@@ -363,6 +380,8 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
       date,
       foodId: food.id,
       grams: item.grams,
+      // The unit the source row was logged in travels with it; grams stay the nutrition basis.
+      ...loggedAmountOf({ grams: item.grams, amount: item.amount, unit: item.unit }),
       // A canonical snapshot from the resolved food, never a stale label.
       name: food.name,
       qualifier: food.qualifier,
@@ -418,7 +437,7 @@ export function quickLogTabIsEmpty(ctx: {
   savedPortions: SavedPortion[];
   getFood: (id: string) => Food | undefined;
   excludeDate: string;
-  excludeMeal: MealSlot;
+  excludeMeal: MealId;
 }): boolean {
   if (ctx.tab === "recent") return recentShortcuts(ctx.diary, ctx.getFood).length === 0;
   if (ctx.tab === "saved") return savedShortcuts(ctx.savedPortions, ctx.getFood).length === 0;
@@ -437,8 +456,8 @@ export function quickLogTabIsEmpty(ctx: {
  *  fabricated — a row only matches when its REAL source meal matches. */
 export function rankByMeal<T>(
   items: T[],
-  meal: MealSlot | null,
-  match: (item: T) => MealSlot | null | undefined,
+  meal: MealId | null,
+  match: (item: T) => MealId | null | undefined,
 ): T[] {
   if (!meal) return items;
   const rank = (item: T) => (match(item) === meal ? 0 : 1);
@@ -449,12 +468,12 @@ export function rankByMeal<T>(
 }
 
 /** Recent shortcuts, ranked so the ones last logged in this meal lead. */
-export function rankRecentByMeal(items: RecentShortcut[], meal: MealSlot | null): RecentShortcut[] {
+export function rankRecentByMeal(items: RecentShortcut[], meal: MealId | null): RecentShortcut[] {
   return rankByMeal(items, meal, (item) => item.sourceMeal);
 }
 
 /** Past meal groups, ranked so the ones of this meal lead. */
-export function rankMealsByMeal(items: MealShortcut[], meal: MealSlot | null): MealShortcut[] {
+export function rankMealsByMeal(items: MealShortcut[], meal: MealId | null): MealShortcut[] {
   return rankByMeal(items, meal, (item) => item.meal);
 }
 
@@ -469,7 +488,7 @@ export interface QuickLogActionLabel {
 export function quickLogActionLabel(
   selection: QuickLogSelection,
   resolved: ResolvedSelection,
-  meal: MealSlot,
+  meal: MealId,
 ): QuickLogActionLabel {
   if (selection.length === 0) {
     return {

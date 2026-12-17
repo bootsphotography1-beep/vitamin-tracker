@@ -1,5 +1,4 @@
 import React from "react";
-import mikeMascot from "@/assets/mike-mascot.svg";
 import { Button } from "@/components/Button";
 import {
   useActions,
@@ -12,7 +11,7 @@ import {
   useVariables,
   type ProductReference,
 } from "superwall/hooks";
-import { BenefitList } from "../components/BenefitList";
+import { AskMikeExample } from "../components/AskMikeExample";
 import { PlanCard } from "../components/PlanCard";
 
 /**
@@ -36,7 +35,7 @@ interface Notice {
 export default function Index() {
   const { t, locale } = useTranslation();
   const haptics = useHaptics();
-  const { restore, openUrl } = useActions();
+  const { close, restore, openUrl } = useActions();
   const { purchase } = usePurchase();
   const { getProduct } = useProducts();
   const { eligible } = useIntroductoryOffer();
@@ -83,38 +82,43 @@ export default function Index() {
   const yearlyMonthlyPrice = yearly?.variables.monthlyPrice;
   const monthlyPrice = monthly?.variables.price;
 
-  let yearlyDetail: string;
-  if (isTrialEligible) {
-    if (trialDays !== undefined && yearlyPrice) {
-      yearlyDetail = t(
-        plural(locale, trialDays) === "one" ? "plans.yearlyTrialOne" : "plans.yearlyTrial",
-        { days: trialDays, price: yearlyPrice },
-      );
-    } else if (trialDays !== undefined) {
-      yearlyDetail = t(
-        plural(locale, trialDays) === "one"
-          ? "plans.yearlyTrialOneUnpriced"
-          : "plans.yearlyTrialUnpriced",
-        { days: trialDays },
-      );
-    } else if (yearlyPrice) {
-      yearlyDetail = t("plans.yearlyPrice", { price: yearlyPrice });
-    } else {
-      yearlyDetail = t("plans.yearlyTrialBare");
-    }
-  } else if (yearlyPrice) {
-    yearlyDetail = t("plans.yearlyPrice", { price: yearlyPrice });
-  } else {
-    yearlyDetail = t("plans.yearlyUnpriced");
+  // Trial wording needs both: an eligible user AND the yearly plan selected.
+  // Picking Monthly (or being ineligible) removes it everywhere.
+  const showTrial = isTrialEligible && selected === "yearly";
+
+  let trialLabel: string | undefined;
+  if (showTrial) {
+    trialLabel =
+      trialDays !== undefined ? t("plans.trial", { days: trialDays }) : t("plans.trialBare");
   }
 
-  const yearlyTrailing = yearlyMonthlyPrice
+  const yearlyPriceLabel = yearlyPrice
+    ? t("plans.yearlyPrice", { price: yearlyPrice })
+    : t("plans.yearlyUnpriced");
+  const yearlyEquivalent = yearlyMonthlyPrice
     ? t("plans.perMonth", { monthlyPrice: yearlyMonthlyPrice })
     : undefined;
-
-  const monthlyDetail = monthlyPrice
+  const monthlyPriceLabel = monthlyPrice
     ? t("plans.monthlyPrice", { price: monthlyPrice })
     : t("plans.monthlyUnpriced");
+
+  // The renewal line names the charge that applies to the selected plan; it
+  // is left out when the product has no price to state.
+  let renewalLine: string | undefined;
+  if (selected === "monthly") {
+    renewalLine = monthlyPrice ? t("renewal.monthly", { price: monthlyPrice }) : undefined;
+  } else if (!yearlyPrice) {
+    renewalLine = undefined;
+  } else if (showTrial && trialDays !== undefined) {
+    renewalLine = t(
+      plural(locale, trialDays) === "one" ? "renewal.afterTrialOne" : "renewal.afterTrial",
+      { days: trialDays, price: yearlyPrice },
+    );
+  } else if (showTrial) {
+    renewalLine = t("renewal.afterTrialBare", { price: yearlyPrice });
+  } else {
+    renewalLine = t("renewal.yearly", { price: yearlyPrice });
+  }
 
   const selectPlan = (plan: ProductReference) => {
     haptics.selection();
@@ -123,12 +127,10 @@ export default function Index() {
   };
 
   let ctaLabel: string;
-  if (selected === "yearly" && isTrialEligible) {
+  if (showTrial) {
     ctaLabel =
       trialDays !== undefined
-        ? t(plural(locale, trialDays) === "one" ? "cta.startTrialOne" : "cta.startTrial", {
-            days: trialDays,
-          })
+        ? t("cta.startTrial", { days: trialDays })
         : t("cta.startTrialBare");
   } else {
     const activePrice = selected === "yearly" ? yearlyPrice : monthlyPrice;
@@ -172,28 +174,42 @@ export default function Index() {
 
   return (
     <div className="page">
+      <header className="header">
+        <button
+          type="button"
+          className="header-btn header-close"
+          aria-label={t("paywall.close")}
+          onClick={() => {
+            haptics.light();
+            close();
+          }}
+        >
+          <svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M1.5 1.5L15.5 15.5M15.5 1.5L1.5 15.5" />
+          </svg>
+        </button>
+        <span className="header-title">{t("paywall.headerTitle")}</span>
+        <button type="button" className="header-btn header-restore" onClick={handleRestore}>
+          {t("footer.restore")}
+        </button>
+      </header>
+
       <div className="page-body">
         <div className="hero reveal" data-opened={opened ? "" : undefined}>
-          <img
-            className="mascot"
-            src={mikeMascot}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-          />
           {contextLine ? <p className="context-line tabular">{contextLine}</p> : null}
           <h1 className="headline">{t("paywall.title")}</h1>
           <p className="subtitle">{t("paywall.subtitle")}</p>
         </div>
 
-        <div className="reveal reveal-benefits" data-opened={opened ? "" : undefined}>
-          <BenefitList
-            listLabel={t("benefits.listLabel")}
-            items={[
-              { id: "ask_mike", label: t("benefits.askMike") },
-              { id: "ai_food_scan", label: t("benefits.aiFoodScan") },
-              { id: "mcp", label: t("benefits.mcp") },
-              { id: "future", label: t("benefits.futureFeatures") },
+        <div className="reveal reveal-ask" data-opened={opened ? "" : undefined}>
+          <AskMikeExample
+            label={t("example.label")}
+            question={t("example.question")}
+            answer={t("example.answer")}
+            rows={[
+              { id: "yogurt", name: t("example.yogurt"), value: t("example.yogurtValue"), grams: 16.1 },
+              { id: "oats", name: t("example.oats"), value: t("example.oatsValue"), grams: 5.3 },
+              { id: "banana", name: t("example.banana"), value: t("example.bananaValue"), grams: 1.1 },
             ]}
           />
         </div>
@@ -207,15 +223,15 @@ export default function Index() {
           <PlanCard
             selected={selected === "yearly"}
             title={t("plans.yearlyTitle")}
-            detail={yearlyDetail}
-            badge={t("plans.bestValue")}
-            trailingPrice={yearlyTrailing}
+            detail={trialLabel}
+            price={yearlyPriceLabel}
+            priceDetail={yearlyEquivalent}
             onSelect={() => selectPlan("yearly")}
           />
           <PlanCard
             selected={selected === "monthly"}
             title={t("plans.monthlyTitle")}
-            detail={monthlyDetail}
+            price={monthlyPriceLabel}
             onSelect={() => selectPlan("monthly")}
           />
         </div>
@@ -231,15 +247,14 @@ export default function Index() {
             {notice.text}
           </p>
         ) : null}
-        <Button variant="primary" onClick={handlePurchase}>
+        <p className="renewal-note tabular">
+          {renewalLine ? <span>{renewalLine}</span> : null}
+          <span>{t("renewal.cancelAnytime")}</span>
+        </p>
+        <Button variant="primary" className="cta" onClick={handlePurchase}>
           {ctaLabel}
         </Button>
-        <p className="cancel-note">{t("footer.cancelAnytime")}</p>
         <div className="footer-links">
-          <button type="button" className="link" onClick={handleRestore}>
-            {t("footer.restore")}
-          </button>
-          <span className="footer-sep" aria-hidden="true" />
           <button type="button" className="link" onClick={openTerms}>
             {t("footer.terms")}
           </button>

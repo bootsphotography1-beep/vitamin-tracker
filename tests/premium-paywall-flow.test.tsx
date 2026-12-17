@@ -322,7 +322,11 @@ describe("PremiumPaywallController end-to-end flow", () => {
 
     const closeBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="close-barcode"]')!;
     act(() => closeBtn.click());
-    await flushMicrotasks();
+    // The paywall opens a macrotask or two after the overlay closes (observer, then state, then effect).
+    // Poll a bounded number of ticks instead of assuming a single flush is enough.
+    for (let tick = 0; tick < 10 && queryDialog("Free Founding Member Premium") === null; tick += 1) {
+      await flushMicrotasks();
+    }
 
     expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
   });

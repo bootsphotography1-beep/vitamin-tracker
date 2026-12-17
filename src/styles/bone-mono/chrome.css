@@ -41,6 +41,9 @@
   backdrop-filter: blur(24px);
   box-shadow: none;
   font-family: var(--font);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item {
@@ -156,6 +159,77 @@
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock:has(.ms-dock-pill--dragging) .nav-label,
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock:has(.ms-dock-pill--dragging) .nav-icon {
   transition: none;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill--dragging {
+  will-change: transform;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill--settling {
+  --bm-dock-lag-left: 0ms;
+  --bm-dock-lag-right: 0ms;
+  transition:
+    left 200ms var(--bm-ease-out),
+    right 200ms var(--bm-ease-out),
+    transform 200ms var(--bm-ease-out);
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item[data-scrub-target="true"] .nav-icon {
+  color: var(--mike-hero-ink);
+}
+
+/* Page swipe: the dock follows the finger (motion/dockSwipeFollow.ts), after
+   the iOS 26 Liquid Glass tab bar (rit3zh reference): the pill's edges, the
+   icons and the labels move part way to the next tab's layout, the two labels
+   crossfade (out with a 4 px blur, in from one) and the inks hand over as the
+   pill passes. Only custom properties change per frame; nothing re-lays out. */
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-icon {
+  translate: var(--dock-swipe-icon-tx, 0px) 0;
+}
+
+:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label-slot {
+  translate: var(--dock-swipe-label-tx, 0px) 0;
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .ms-dock-pill {
+  left: calc(var(--mike-rest-x) + var(--dock-swipe-pill-dl, 0px));
+  right: calc(var(--mike-rest-right) - var(--dock-swipe-pill-dr, 0px));
+  transition: none;
+  will-change: left, right;
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item .nav-icon,
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item .nav-label {
+  transition: none;
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item[data-swipe-role] .nav-label {
+  max-width: 100%;
+  opacity: var(--dock-swipe-label, 0);
+  filter: blur(calc((1 - var(--dock-swipe-label, 0)) * 4px));
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item[data-swipe-role] .nav-icon {
+  color: color-mix(in srgb, var(--mike-hero-ink) calc(var(--dock-swipe-ink, 0) * 100%), var(--mike-ink-2));
+}
+
+/* Letting go: carry on from the painted frame with no tab-change delays. */
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .ms-dock-pill {
+  transition:
+    left 280ms var(--bm-ease-out),
+    right 280ms var(--bm-ease-out),
+    transform 280ms var(--bm-ease-out);
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .nav-item .nav-label {
+  transition:
+    max-width 280ms var(--bm-ease-out),
+    opacity 200ms var(--bm-ease-out),
+    filter 200ms var(--bm-ease-out);
+}
+
+:root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .nav-item .nav-icon {
+  transition: color 200ms var(--bm-ease-out);
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-add-button {

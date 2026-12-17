@@ -14,7 +14,7 @@ import { bytesToHex, NATIVE_OAUTH_REDIRECT_URL, sha256Hex } from "./nativeAuth";
 export const AUTH_SESSION_KEY = "mike:auth-session:v1";
 
 export const NOT_CONFIGURED_MESSAGE =
-  "Cloud sign-in isn’t available yet. Your account is saved on this device.";
+  "Cloud sign-in isn’t available yet. Your account is saved here.";
 
 const NETWORK_MESSAGE = "Couldn’t reach the sign-in service. Check your connection and try again.";
 
@@ -317,7 +317,7 @@ async function localSignUp(email: string, password: string): Promise<AuthOutcome
   const id = `acct-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const account: LocalAccount = { id, email: normalized, salt, passwordHash, createdAt: Date.now() };
   if (!saveLocalAccounts([...accounts, account])) {
-    return localFailure("Couldn’t save this account on the device. Check your storage settings and try again.");
+    return localFailure("Couldn’t save this account here. Check your storage settings and try again.");
   }
   const session = localSession(id, normalized);
   writeStoredSession(session);
@@ -531,7 +531,7 @@ export async function signOut(): Promise<AuthOutcome> {
   const result = await call("/auth/v1/logout", "POST", undefined, session.accessToken);
   return {
     ok: true,
-    message: result.ok ? "Signed out." : `Signed out on this device. ${result.error ?? ""}`.trim(),
+    message: result.ok ? "Signed out." : `Signed out here. ${result.error ?? ""}`.trim(),
     session: null,
     needsConfirmation: false,
   };
@@ -655,6 +655,11 @@ export function nativeOAuthUrl(provider: "apple" | "google", codeChallenge: stri
     code_challenge: challenge,
     code_challenge_method: "s256",
   });
+  if (provider === "google") {
+    // Always show the Google account chooser so signing out and signing back in
+    // (or switching accounts) doesn't silently auto-reuse a cached Safari session.
+    params.set("prompt", "select_account");
+  }
   return `${config.url}/auth/v1/authorize?${params.toString()}`;
 }
 

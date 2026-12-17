@@ -235,7 +235,7 @@ describe("account documents · the sync", () => {
   });
 
   it("covers every document the ticket names", () => {
-    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diet_preferences", "nutrition_profile", "saved_portions"]);
+    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diary_meals", "diet_preferences", "nutrition_profile", "saved_portions"]);
   });
 });
 
@@ -499,7 +499,7 @@ describe("M2-D1 · the account row says only what is true", () => {
     expect(describeSyncCompact(signedIn({ roundTripConfirmed: false, lastSyncedAt: null }), now)).toBe("First sync pending");
     expect(describeSyncCompact(signedIn(), now)).toMatch(/^Synced · 2:41\s?PM$/);
     expect(describeSyncCompact(signedIn({ phase: "syncing" }), now)).toBe("Syncing…");
-    expect(describeSyncCompact(signedIn({ phase: "offline", pendingCount: 2 }), now)).toBe("Offline · changes saved on this device");
+    expect(describeSyncCompact(signedIn({ phase: "offline", pendingCount: 2 }), now)).toBe("Offline · changes saved here");
     expect(describeSyncCompact(signedIn({ phase: "error", error: { kind: "server", message: "x" } }), now)).toBe("Couldn't sync · trying again");
     expect(describeSyncCompact(signedIn({ phase: "error", retrying: { attempt: 2, of: 5 } }), now)).toBe("Couldn't sync · trying again (2 of 5)");
     expect(describeSyncCompact(signedIn({ phase: "error", stalled: true }), now)).toBe("Sync stopped. Reload the page to try again.");

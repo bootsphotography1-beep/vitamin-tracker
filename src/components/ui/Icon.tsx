@@ -1,12 +1,16 @@
 import "../../styles/icons.css";
 
 export type IconName =
-  | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
-  | "breakfast" | "lunch" | "dinner" | "snacks" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
+  | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
+  | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
-  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp";
+  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe";
 
 const paths: Record<IconName, string> = {
+  train: "M2 10v4 M5 7v10 M8 6v12 M8 12h8 M16 6v12 M19 7v10 M22 10v4",
+  gift: "M3 10h18v11H3z M2 7h20v3H2z M12 7v14 M12 7C4 8 5 1 8 2q3 0 4 5C20 8 19 1 16 2q-3 0-4 5",
+  trophy: "M7 3h10v6a5 5 0 0 1-10 0z M7 5H3q0 6 5 6 M17 5h4q0 6-5 6 M12 14v6 M8 21h8",
+  timer: "M10 2h4 M12 6a8 8 0 1 0 .01 0 M12 9v5 M18 8l2-2",
   today: "M3.5 10.5 12 4l8.5 6.5V20H3.5z M9 20v-6h6v6",
   home: "M4 11 12 4.5 20 11v9h-6v-6h-4v6H4z",
   trends: "M4 19h16 M6 16l4-5 3 2 5-7",
@@ -33,6 +37,8 @@ const paths: Record<IconName, string> = {
   lunch: "M12 5v2 M12 17v2 M5 12h2 M17 12h2 M7 7l1.5 1.5 M15.5 15.5 17 17 M17 7l-1.5 1.5 M8.5 15.5 7 17 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   dinner: "M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z",
   // v7 snack glyph: a cookie (replaces the old asterisk)
+  /* Any meal the person added: a plate (ring and centre). */
+  mealGeneric: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
   snacks: "M12 3a9 9 0 1 0 9 9 4 4 0 0 1-5-5 4 4 0 0 1-4-4z M8.7 9.4h.01 M12.6 13.8h.01 M8.4 14.6h.01 M15.6 16.8h.01",
   energy: "M13 2c1 4-3 5-3 9 0 2 1 3 2 3 2 0 3-2 3-4 3 3 4 5 3 8a7 7 0 0 1-14-2c0-5 4-9 9-14z",
   flame: "M12 3c2 3-1 5 1 7 1-1 2-2 2-4 4 3 6 7 4 11-1 3-4 5-7 4-4-1-6-4-5-8 .5-3 3-6 5-10z M12 13c-2 2-2 3-1 5 .5 1 2 1 3 0 1-1 0-3-2-5z",
@@ -81,6 +87,10 @@ const paths: Record<IconName, string> = {
   external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14 21 3",
   sound: "M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9a4 4 0 0 1 0 6",
   play: "M8 5.5v13l10-6.5z",
+  flashlight: "M7 3h10v4l-3 4v10h-4V11L7 7z M7 7h10 M12 14v2",
+  keypad: "M6 5h.01 M12 5h.01 M18 5h.01 M6 10h.01 M12 10h.01 M18 10h.01 M6 15h.01 M12 15h.01 M18 15h.01 M12 20h.01",
+  // A dose pen or syringe: plunger, flange, barrel, needle.
+  syringe: "M12 2v4 M9 6h6 M8 8h8v6a4 4 0 0 1-8 0z M12 18v3 M10 11h4",
 };
 
 export type IconSize = 16 | 20 | 24;

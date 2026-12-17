@@ -8,7 +8,7 @@ This document was written before coding and updated once the ranking was built. 
 
 ## Constraints
 
-- The public API stays the same: `filterFoods`, `scoreFood`, `parseQuery`, `tokenize`, `stem`, `promoteUsual`, `strongestUsualFood`, `correctTypos`, `foodWordsOf`, `withinEditDistance`, `foodRatio`, `parseRatioHint`, `foodImageUrl` and `MAX_SEARCH_RESULTS`. `SearchScreen`, voice logging, photo estimates, recipes and custom meals call these, and they keep working. Two exports are added: `explainScore`, which returns each part of one food's score for tests and tracing, and `identityNounOf`, which the lexicon generator shares.
+- The public API stays the same: `filterFoods`, `scoreFood`, `parseQuery`, `tokenize`, `stem`, `correctTypos`, `foodWordsOf`, `withinEditDistance`, `foodRatio`, `parseRatioHint`, `foodImageUrl` and `MAX_SEARCH_RESULTS`. `SearchScreen`, voice logging, photo estimates, recipes and custom meals call these, and they keep working. Two exports are added: `explainScore`, which returns each part of one food's score for tests and tracing, and `identityNounOf`, which the lexicon generator shares. (2026-12-14, learned boost: `promoteUsual` and `strongestUsualFood` had no callers left and were replaced by the learned ranking inside `filterFoods`; `isExactNameMatch` is added.)
 - Everything from PR #16 still works: typo tolerance, `CANONICAL_WORDS`, brand aliases (Kirkland and Costco), range labels ("Signature"), remembered barcode scans and the online merge and dedupe.
 - Each keystroke is ranked over the full catalogue (8,258 foods, plus custom foods, remembered scans and online results) in under 30 ms on a laptop.
 - No query, food name, nutrient or diary data goes to analytics.
@@ -93,11 +93,24 @@ The byproduct, derived-form, niche, chain-restaurant, canonical-preparation and 
 | diary frequency, how often the food id appears in the diary | `min(70, round(24 * log2(1 + n)))`, as before |
 | favourite (starred) | +40 |
 | history total | capped at **+80** |
-| usual pick for exactly this query | moved to the top, as before. This is the person's own explicit answer to this exact text. |
+| learned pick for this query or one it extends or completes | +40 per recency-weighted pick, capped at **+80** (see below) |
+| usual pick (2 or more picks, weight 1 or more) | moved to the top, strongest first, below only an exact name match that outranked it (see below) |
 
 Within one match tier, history decides. `chick` goes to chickpeas for someone who logs chickpeas, and `greek yog` goes to their own whole-milk Greek yogurt. History cannot jump a tier: a weak match sits 150 or more points below a lead match on the food's own noun. A test pins this. The one place it shows in the fixture is a seeded user who logs Skippy "Peanut Butter Spread, Creamy". For `pb` it stays at rank 12, because "spread" makes it a derived form and the gap is about 190 points. Picking it twice for `pb` makes it the usual pick and puts it first.
 
 `SearchScreen` passes favourites from the favourites store, alongside diary frequency and usual picks.
+
+### Learned picks (2026-12-14)
+
+Each time the person picks a result, `usualFoods.ts` stores the normalized query, the food id and the time on this device (`mike:usual-picks:v1`, last 1,000 picks). Ids are stable for every source: `usda-<fdcId>` for the catalogue and online USDA records, `off-<barcode>` for Open Food Facts, and the custom food's own id.
+
+- **Related queries count.** The search screen counts picks made for this query, for a query this one starts (`93` and `93 le` learn from `93 lean`), and for a query that starts this one (`93 lean` learns from `93 le`; `93 lean beef` learns from `93 lean`). Whole words may be followed by more words, and an unfinished word by more letters. Digits never continue (`93` does not learn from `930`), and a one-letter query learns nothing. Voice logging still uses the same query only.
+- **Growth.** Each pick adds 1 to the food's weight. One pick lifts the food 40 points, enough to decide between close matches. Two picks with a weight of 1 or more make it "Your usual": it moves to the front, strongest first, with the badge and "Picked 3 times for "93 lean"" (or "for searches like ..." when the picks came from several queries).
+- **Decay.** Each pick's weight halves every 14 days. Two picks a month ago weigh about 0.45, so the food is lifted a little but no longer leads. A newer habit overtakes an older one once its weight is higher. A food whose picks have faded below 0.002 (about 4 months) is forgotten.
+- **Exact names stay put.** A learned food never moves above an exact name match that ranked above it without the learning. An exact name match has the same complete words as the food's name, or its brand and name, in any order (`ground beef` is exactly "Beef, ground"; `guac` is not "Guacamole"). The learned food waits right below that match, and the badge goes on it there.
+- **Only matches.** Learning only reorders foods the query already matches. A food picked for `beef` never appears for `beef jerky`.
+
+Fin's example: "Beef, ground, 93% lean meat / 7% fat, crumbles, cooked, pan-browned" starts 7th for `93 lean`, behind four ground turkey records. One pick moves it up; two picks put it first for `93`, `93 le`, `93 lean` and `93 lean beef`. Tests: `tests/search-learned-boost.test.ts` and `tests/search-learned-boost-screen.test.tsx`.
 
 ## Lexicons
 
@@ -136,4 +149,4 @@ One existing test changed. `beef` used to expect the Signature Farms branded lab
 
 ## Privacy
 
-Search text never reaches analytics. This change adds no analytics, PostHog or telemetry call, and a test checks that `search.ts` and `searchLexicon.ts` import nothing that reports. The ranking is pure and local. The online search keeps sending the typed query only to USDA and Open Food Facts, as before.
+Search text never reaches analytics. The learned picks stay in this device's local storage: they are never synced to Supabase, never sent to PostHog, Superwall, Gemini or any analytics, and "Erase this device's data" removes them. This change adds no analytics, PostHog or telemetry call, and a test checks that `search.ts` and `searchLexicon.ts` import nothing that reports. The ranking is pure and local. The online search keeps sending the typed query only to USDA and Open Food Facts, as before.

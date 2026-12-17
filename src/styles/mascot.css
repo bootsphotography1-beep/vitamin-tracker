@@ -137,8 +137,20 @@
 .mk-action-shortcuts:focus-within, .mk-actions {
   display: grid; gap: 4px; padding: 6px; width: min(222px, 100%);
 }
+/* The long-press menu is a raised menu, not a see-through bubble: solid surface (popover.css), rising out of the
+   lane from its bottom edge. */
+.mk-actions {
+  background: var(--mike-popover-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  box-shadow: var(--mike-popover-shadow);
+  --mike-pop-origin: 50% 100%;
+  --mike-pop-dy: 6px;
+}
 .mk-action-shortcuts:focus-within { background: var(--v7-glass-fill, Canvas); border-radius: 14px; }
 :is(.mk-actions, .mk-action-shortcuts:focus-within) button { pointer-events: auto; min-height: 44px; padding: 0 10px; }
+.mk-actions[data-state="closing"] button { pointer-events: none; }
 
 .mk-items { padding: 12px 16px 28px; font-variant-numeric: tabular-nums; }
 .mk-items-head { display: flex; align-items: center; gap: 12px; min-height: 64px; }

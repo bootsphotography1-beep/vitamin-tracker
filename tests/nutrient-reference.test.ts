@@ -61,15 +61,20 @@ describe("registry preservation", () => {
 
 // ── 2. Registry extension: complete, typed, defined, colored ───────────────
 describe("registry extension", () => {
-  it("has 34 unique nutrients with definitions and SR Legacy provenance", () => {
-    expect(NUTRIENTS).toHaveLength(34);
+  it("has 41 unique nutrients with definitions; 40 have SR Legacy provenance and netCarbs is derived", () => {
+    expect(NUTRIENTS).toHaveLength(41);
     const ids = new Set(NUTRIENTS.map((n) => n.id));
-    expect(ids.size).toBe(34);
+    expect(ids.size).toBe(41);
     for (const n of NUTRIENTS) {
       expect(n.definition.length, n.id).toBeGreaterThan(0);
-      expect(n.srLegacy.nbr, n.id).toBeGreaterThan(0);
-      expect(n.srLegacy.name.length, n.id).toBeGreaterThan(0);
+      if (n.id === "netCarbs") continue;
+      expect(n.srLegacy?.nbr, n.id).toBeGreaterThan(0);
+      expect(n.srLegacy?.name.length, n.id).toBeGreaterThan(0);
     }
+    expect(NUTRIENTS.filter((n) => n.srLegacy)).toHaveLength(40);
+    const net = NUTRIENTS.find((n) => n.id === "netCarbs");
+    expect(net?.derived).toBeTruthy();
+    expect(net?.srLegacy).toBeUndefined();
   });
 
   it("carries all 13 essential vitamins", () => {

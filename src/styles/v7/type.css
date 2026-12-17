@@ -57,7 +57,7 @@
 
 /* ---------- strays that were italic or all caps ---------- */
 :root:root :is(.fm-result-next, .fm-glyph-picks-label, .pw-f-sig) { font-family: var(--font-ui); font-style: normal; font-weight: 500; }
-:root:root :is(.fm-chip, .fm-food-kicker, .fm2-eyebrow) { font: var(--type-caption); letter-spacing: 0; text-transform: none; }
+:root:root :is(.fm-chip, .fm-food-kicker) { font: var(--type-caption); letter-spacing: 0; text-transform: none; }
 
 /* ---------- spacing (8 pt rhythm, 20 pt side margins, 353 content width) ---------- */
 .v7 .v7-intro-title { margin-top: 32px; }

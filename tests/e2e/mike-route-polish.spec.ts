@@ -55,7 +55,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await navigate("Trends");
     await confirmScreen(page, "Charts");
     await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
-    await page.getByTestId("charts-card-micros").click();
+    await page.getByTestId("charts-card-micros-toggle").click();
+    await page.getByTestId("charts-card-micros-details").click();
     await page.locator('[data-nutrient="fiber"]').click();
     await confirmScreen(page, /Fiber/);
     await page.locator(".nutrient-detail-back").click();
@@ -64,7 +65,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await confirmScreen(page, "Charts");
 
     // The vitamin guide opens from the Micros page.
-    await page.getByTestId("charts-card-micros").click();
+    await page.getByTestId("charts-card-micros-toggle").click();
+    await page.getByTestId("charts-card-micros-details").click();
     await page.getByRole("button", { name: "Vitamin guide" }).click();
     await confirmScreen(page, "Vitamin guide");
 
@@ -90,6 +92,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await navigate("Today");
     await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-search").click();
     await expect(page.locator(".mike-add-sheet")).toBeVisible();
     // Search-first: the Log sheet's search is a door into the full search (QuickLogScreen SearchDoor).
     await page.locator(".mike-add-sheet .qla-search-door").click();
@@ -118,7 +121,8 @@ test("a slow secondary route keeps the previous page visible until the new scree
   await confirmScreen(page, "Charts");
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
   // The vitamin guide lives in the Micros detail page now.
-  await page.getByTestId("charts-card-micros").click();
+  await page.getByTestId("charts-card-micros-toggle").click();
+  await page.getByTestId("charts-card-micros-details").click();
   await confirmScreen(page, "Micros");
 
   let release: () => void = () => {};
@@ -146,6 +150,7 @@ test("compact Log sheet search keeps the first match above the keyboard", async 
   await seedReturningDiary(page, false);
   await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await expect(page.locator(".mike-add-sheet")).toBeVisible();
   await page.locator(".mike-add-sheet .qla-search-door").click();
   await page.getByPlaceholder("Search foods").fill("banana");
@@ -280,7 +285,8 @@ test("R47: Trends unlocks the 7-day vitamin check once 4 of the last 7 days are 
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
   // The 7-day vitamin check lives in the Micros detail page now.
-  await page.getByTestId("charts-card-micros").click();
+  await page.getByTestId("charts-card-micros-toggle").click();
+  await page.getByTestId("charts-card-micros-details").click();
   const section = page.getByTestId("weekly-supplement-suggestions");
   await expect(section).toBeVisible();
   await expect(section).toContainText("7-day vitamin check");

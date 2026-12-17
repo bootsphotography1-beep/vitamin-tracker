@@ -1,0 +1,71 @@
+/* Today, v9.1 (Figma 183:458, "Today macros" option A): a plain "Today" title with the "N of 28 micros" line at the right,
+ * one calm summary card, and one card per meal with its foods inside. Loaded after every other Today stylesheet. */
+:root:root[data-surface="today-v7"] .mike-today { --v91-card: var(--v7-card, var(--mike-surface)); --v91-rule: var(--v7-rule, var(--mike-border)); }
+
+/* ---- header ---- */
+:root:root[data-surface="today-v7"] .mike-today .mike-today-head { display: flex; align-items: center; gap: 10px; }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-heading { flex: 1; min-width: 0; }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-date { font-size: 12px; line-height: 16px; color: var(--mike-ink-3); margin: 0; }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-title { font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; margin: 0; }
+
+/* ---- summary card: no heading, no "covered" caption (the header line carries the count) ---- */
+:root:root[data-surface="today-v7"] .mike-today .mike-today-hero .mike-today-row:has(> .mike-today-section-title) { display: none; }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-hero .mike-score-caption { display: none; }
+
+/* ---- Meals ---- */
+:root:root[data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title { font-size: 17px; line-height: 24px; font-weight: 600; }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-meta { font-size: 13px; color: var(--mike-ink-3); }
+:root:root[data-surface="today-v7"] .mike-today .mike-today-meta-accent { display: none; }
+
+/* One card per meal: its head and its foods, with hairlines between the foods. */
+:root:root[data-surface="today-v7"] .mike-today .diary-meals { gap: 8px; margin-top: 8px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal,
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals .mike-meal--empty {
+  padding: 0 14px; border: 1px solid var(--v91-rule); border-radius: 18px; background: var(--v91-card); box-shadow: none; overflow: hidden;
+}
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-head { min-height: 56px; gap: 8px; padding-inline: 0; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead { min-height: 56px; gap: 10px; margin-inline-end: 0; outline: none; -webkit-tap-highlight-color: transparent; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-lead:focus-visible { outline: 2px solid var(--mike-ink); outline-offset: -2px; border-radius: 12px; }
+:root:root[data-surface="today-v7"] .mike-today .mike-meal-tile { width: 32px; height: 32px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-name {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-items: center; flex: 1; min-width: 0;
+}
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-title-wrap { grid-column: 1; grid-row: 1; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-title { font-size: 16px; line-height: 20px; font-weight: 600; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-sub { grid-column: 1; grid-row: 2; font-size: 12px; line-height: 16px; color: var(--mike-accent-text, var(--mike-ink-3)); min-height: 0; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal--empty .mike-meal-sub { color: var(--mike-ink-3); }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-subtotal { grid-column: 2; grid-row: 1 / span 2; position: static; font-size: 12px; line-height: 16px; color: var(--mike-ink-3); text-align: right; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-chevron { display: none; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-add { width: 32px; height: 32px; min-width: 32px; background: var(--v7-pill, var(--mike-sunken)); }
+/* The meal options stay (repeat yesterday, copy, custom meal) but quiet: no fill. */
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-more { background: none; width: 28px; min-width: 28px; height: 32px; color: var(--mike-ink-3); }
+
+/* Foods: tile, name, macro dots; kcal and "+N micros" at the right. No grams line (the amount is on the entry). The favourite star stays (Figma shows none; kept so favourites still work). */
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-rows { padding: 0 0 4px; border-top: 1px solid var(--v91-rule); }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-rows > div + div { border-top: 1px solid var(--v91-rule); }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-swipe-motion-inner { padding-bottom: 0; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-swipe-fg { min-height: 0; padding: 0; background: transparent; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-row { min-height: 56px; padding: 8px 0; gap: 10px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-thumb { width: 36px; height: 36px; border-radius: 10px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-name { font-size: 15px; font-weight: 500; line-height: 20px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-time { display: none; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-amount-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-portion-sub > span:first-child,
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-portion-sub > .mike-sub-dot:nth-of-type(1) { display: none; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-portion-sub { font-size: 12px; line-height: 16px; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-measures { margin-inline-end: 0; align-items: flex-end; gap: 1px; }
+.mike-today .mike-food-kcal-right { font-size: 15px; font-weight: 600; line-height: 20px; color: var(--mike-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-food-micros { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--mike-ink-3); }
+
+
+/* No inner card around a food: the meal card is the card. */
+:root:root[data-surface="today-v7"] .mike-today .diary-meals :is(.mike-food-swipe, .mike-food-swipe-motion, .mike-food-swipe-motion-inner, .mike-food-swipe-fg, .mike-food-row-wrap, .mike-food-row) {
+  border: 0; border-radius: 0; box-shadow: none; background: transparent; backdrop-filter: none;
+}
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal--empty .mike-meal-subtotal { display: none; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-more { box-shadow: none; border: 0; }
+:root:root[data-surface="today-v7"] .mike-today .diary-meals .mike-meal-add { box-shadow: none; border: 0; }
+
+/* Bone Mono pads the food row's foreground; the meal card already has its own inset. */
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-swipe-fg { min-height: 0; padding: 0; }
+:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .diary-meals .mike-meal-rows { padding-top: 0; }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { loadProfile } from "../lib/nutrientReference";
 import { requestGoalsEditor } from "../lib/goalsEditorRequest";
@@ -66,9 +66,15 @@ export function GetStartedCard() {
   ] as const;
   const done = steps.filter((step) => step.done).length;
   const visible = !dismissed && done < steps.length;
+  const reportedViewRef = useRef(false);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      reportedViewRef.current = false;
+      return;
+    }
+    if (reportedViewRef.current) return;
+    reportedViewRef.current = true;
     trackEvent("get_started_viewed", { done });
     if (done > readNumber(PROGRESS_KEY)) {
       write(PROGRESS_KEY, String(done));

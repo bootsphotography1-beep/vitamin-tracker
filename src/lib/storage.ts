@@ -1,8 +1,8 @@
 import type { ExclusionTag } from "../data/foodTypes";
-import type { MealSlot } from "./nutrition";
+import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
-import { sanitizeFoodLogDraft, upsertFoodLogDraft, type FoodLogDraft } from "./foodLogDraft";
 import { isValidKey } from "./dates";
+import { migrateRowUnits } from "./loggedAmount";
 
 export interface DiaryEntry {
   /** Unique entry id (uuid-ish). */
@@ -10,11 +10,19 @@ export interface DiaryEntry {
   /** Local date key YYYY-MM-DD the entry belongs to. */
   date: string;
   foodId: string;
+  /** Nutrition basis only (amount × grams per unit, fixed at log time). Never shown as the food's amount. */
   grams: number;
+  /** The amount as typed and its unit ("5.5" + "oz", "0.5" + "cup", "150" + "g"). Shown everywhere the food's
+   *  amount appears; never converted. Optional on the way in: rows written before units were stored are
+   *  migrated to `{ amount: grams, unit: "g" }` when loaded (see `migrateRowUnits`). */
+  amount?: number;
+  unit?: string;
   /** Display snapshot (food may be edited/removed later). */
   name: string;
   qualifier?: string;
-  meal: MealSlot;
+  /** A default meal id (breakfast, lunch, dinner, snacks) or the lowercase uuid of a meal the person added. Never reassigned
+   *  when a meal is hidden or removed; a meal id this device does not know shows under "Other meal". */
+  meal: MealId;
   addedAt: number;
   /** Set when a connected AI agent logged this entry. Carried from the synced servings snapshot
    *  (`agentMarkerFromSnapshot`); display only. Absent for everything the person logged in the app. */
@@ -34,6 +42,9 @@ export interface CustomFood {
   quickMacro?: boolean;
   /** Per-food opt-out from shared custom-food verification (typed foods; default false/absent). */
   shareOptOut?: boolean;
+  /** Deleted by the person while diary entries still use it: kept so those entries keep their nutrients, but hidden
+   *  from My foods, Custom meals, search and barcode lookup. */
+  archived?: boolean;
   /** Amounts PER SERVING as entered (null = left blank = unknown). */
   perServing: {
     energy?: number | null;
@@ -51,6 +62,34 @@ export interface CustomFood {
     vitaminD?: number | null;
     vitaminB12?: number | null;
     folateDfe?: number | null;
+    /** v9.1: every other tracked nutrient. Keys are `NutrientId`s; amounts per serving in the nutrient's own unit. */
+    saturatedFat?: number | null;
+    monounsaturatedFat?: number | null;
+    polyunsaturatedFat?: number | null;
+    transFat?: number | null;
+    sugar?: number | null;
+    /** Carbohydrates minus fiber, stored at save time when carbohydrates is known. */
+    netCarbs?: number | null;
+    cholesterol?: number | null;
+    vitaminE?: number | null;
+    vitaminK?: number | null;
+    thiamin?: number | null;
+    riboflavin?: number | null;
+    niacin?: number | null;
+    vitaminB6?: number | null;
+    pantothenicAcid?: number | null;
+    biotin?: number | null;
+    phosphorus?: number | null;
+    zinc?: number | null;
+    copper?: number | null;
+    manganese?: number | null;
+    selenium?: number | null;
+    iodine?: number | null;
+    fluoride?: number | null;
+    chloride?: number | null;
+    molybdenum?: number | null;
+    chromium?: number | null;
+    choline?: number | null;
   };
   createdAt: number;
 }
@@ -67,6 +106,9 @@ export interface SavedPortion {
   id: string;
   foodId: string;
   grams: number;
+  /** The saved amount in its own unit (see DiaryEntry.amount / unit). */
+  amount?: number;
+  unit?: string;
   /** Display snapshot (the food may be edited/removed later). */
   name: string;
   qualifier?: string;
@@ -76,6 +118,9 @@ export interface SavedPortion {
 export interface CustomRecipeIngredient {
   foodId: string;
   grams: number;
+  /** The ingredient amount in its own unit (see DiaryEntry.amount / unit). */
+  amount?: number;
+  unit?: string;
   name: string;
 }
 
@@ -105,16 +150,10 @@ export interface PersistedState {
    *  completed-save marker and onboarding progress in one durable write.
    *  undefined = never started (old shape preserved). */
   firstMeal?: FirstMealState | null;
-  /** Round 7 · unfinished ORDINARY food-log checkpoint. Optional so every
-   *  earlier bloom:v1 payload loads unchanged. Distinct from `firstMeal`: a
-   *  walkthrough draft and an ordinary unfinished log never clear each other.
-   *  Rides the same single durable write so a failed save keeps the input and
-   *  a successful add clears it in the transaction that records the entry. */
-  foodLogDraft?: FoodLogDraft | null;
-  /** Round 7 · all independently started unfinished logs. Optional so every
-   *  earlier bloom:v1 payload loads unchanged; `foodLogDraft` above is kept as
-   *  a legacy mirror of the oldest entry for older readers. */
-  foodLogDrafts?: FoodLogDraft[];
+  /** Legacy only. Older builds saved unfinished food logs here. Mike no longer keeps drafts, so these
+   *  are read tolerantly (any shape, never rendered) and dropped on the next write. */
+  foodLogDraft?: unknown;
+  foodLogDrafts?: unknown;
   /** W-02 · revision number. Every write moves it forward, so a tab can tell
    *  that the blob changed since it last read it. Optional on the way in: a
    *  payload written before W-02 has none. Never part of the sanitized state a
@@ -267,10 +306,12 @@ export function sanitizePersistedState(raw: unknown): PersistedState | null {
 }
 
 function sanitize(s: PersistedState): PersistedState {
+  // Logged units (Dec 2026): every row carries the amount and unit it was logged in. Rows from before have only
+  // grams and are migrated to `{ amount: grams, unit: "g" }`, which is what they always showed. Lossless.
   const diary = (Array.isArray(s.diary) ? s.diary : []).filter(
     (e) => e && typeof e.id === "string" && typeof e.date === "string" &&
       typeof e.foodId === "string" && Number.isFinite(e.grams) && e.grams > 0,
-  );
+  ).map(migrateRowUnits);
   const customFoods = (Array.isArray(s.customFoods) ? s.customFoods : []).filter(
     (c) => c && typeof c.id === "string" && typeof c.name === "string" && Number.isFinite(c.servingGrams) && c.servingGrams > 0,
   );
@@ -285,12 +326,11 @@ function sanitize(s: PersistedState): PersistedState {
       typeof p.name === "string" &&
       Number.isFinite(p.grams) &&
       p.grams > 0,
-  );
+  ).map(migrateRowUnits);
   // M1 onboarding state degrades on its own: a broken part is dropped, a
   // wholly unusable value reads as "never started", and the diary — the
   // user's real data — is never put at risk by it.
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
-  const foodLogDrafts = readFoodLogDrafts(s);
   const completedDays = readCompletedDays(s.completedDays, diary);
   const customRecipes = sanitizeCustomRecipes(s.customRecipes);
   return {
@@ -303,7 +343,6 @@ function sanitize(s: PersistedState): PersistedState {
     savedPortions,
     ...(completedDays.length ? { completedDays } : {}),
     ...(firstMeal ? { firstMeal } : {}),
-    ...(foodLogDrafts.length ? { foodLogDrafts, foodLogDraft: foodLogDrafts[0] } : {}),
   };
 }
 
@@ -324,7 +363,7 @@ export function sanitizeCustomRecipes(raw: unknown): CustomRecipe[] {
         typeof ing.grams === "number" &&
         Number.isFinite(ing.grams) &&
         ing.grams > 0,
-    );
+    ).map(migrateRowUnits);
     if (ingredients.length === 0) continue;
     out.push({
       id: item.id,
@@ -347,32 +386,6 @@ export function readCompletedDays(value: unknown, diary: DiaryEntry[]): string[]
   return [...new Set(value.filter((date): date is string =>
     typeof date === "string" && isValidKey(date) && dinnerDates.has(date),
   ))].sort();
-}
-
-/** Every unfinished log on disk, newest list first. The canonical `foodLogDrafts`
- *  array wins; a legacy single-slot `foodLogDraft` is promoted into it (never
- *  duplicated against an entry that already carries its id). */
-export function readFoodLogDrafts(raw: PersistedState | null | undefined): FoodLogDraft[] {
-  if (!raw) return [];
-  let drafts: FoodLogDraft[] = [];
-  if (Array.isArray(raw.foodLogDrafts)) {
-    for (const candidate of raw.foodLogDrafts) {
-      const draft = sanitizeFoodLogDraft(candidate);
-      if (draft) drafts.push(draft);
-    }
-  }
-  const legacy = sanitizeFoodLogDraft(raw.foodLogDraft);
-  if (legacy) drafts = upsertFoodLogDraft(drafts, legacy);
-  return drafts;
-}
-
-/** Write drafts as the canonical array, keeping the legacy single slot in sync
- *  for older readers. An empty list removes both fields entirely. */
-export function withFoodLogDrafts(s: PersistedState, drafts: FoodLogDraft[]): PersistedState {
-  const base: PersistedState = { ...s };
-  delete base.foodLogDraft;
-  delete base.foodLogDrafts;
-  return drafts.length ? { ...base, foodLogDrafts: drafts, foodLogDraft: drafts[0] } : base;
 }
 
 /** Read the persisted payload currently on disk, WITHOUT sanitizing: this

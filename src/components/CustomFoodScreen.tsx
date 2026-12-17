@@ -1,54 +1,39 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
-import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { type NutrientId } from "../data/nutrients";
 import { submitBarcodeLabel } from "../lib/labelOcr";
 import type { CustomFood } from "../lib/storage";
-import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
-import { InputField } from "./ui/InputField";
+import { FoodRowIcon } from "./ui/FoodRowIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
-import { DiscardConfirmDialog } from "./FoodLogDraft";
+import { customToFood } from "../lib/foods";
+import { energyProblem, energyProblemMessage } from "../lib/nutritionPlausibility";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
+import {
+  MACRO_ROWS,
+  MINERAL_ROWS,
+  OTHER_ROWS,
+  VITAMIN_ROWS,
+  countFilled,
+  errorSummary,
+  formatAmount,
+  liveNetCarbs,
+  liveTotal,
+  parsePerServing,
+  servingGramsOf,
+  servingUnitOf,
+  validateForm,
+  type FormErrorKey,
+  type FormErrors,
+  type FormRow,
+} from "../lib/customFoodForm";
 import "../styles/verification-chip.css";
+import "../styles/custom-food-form.css";
 
-/** Nutrients offered on the label-entry form, in a stable order. */
-const LABEL_FIELDS: { id: keyof CustomFood["perServing"]; placeholder: string }[] = [
-  { id: "energy", placeholder: "kcal" },
-  { id: "protein", placeholder: "g" },
-  { id: "carbohydrates", placeholder: "g" },
-  { id: "totalFat", placeholder: "g" },
-  { id: "fiber", placeholder: "g" },
-  { id: "calcium", placeholder: "mg" },
-  { id: "iron", placeholder: "mg" },
-  { id: "magnesium", placeholder: "mg" },
-  { id: "potassium", placeholder: "mg" },
-  { id: "sodium", placeholder: "mg" },
-  { id: "vitaminA", placeholder: "mcg" },
-  { id: "vitaminC", placeholder: "mg" },
-  { id: "vitaminD", placeholder: "mcg" },
-  { id: "vitaminB12", placeholder: "mcg" },
-  { id: "folateDfe", placeholder: "mcg DFE" },
-];
-
-/** True when the person has typed something into the form (a scanned barcode alone is not typing). */
-export function customDraftHasTypedFields(draft: {
-  name: string;
-  brand?: string;
-  servingGrams: string;
-  values: Partial<Record<string, string>>;
-}): boolean {
-  return (
-    draft.name.trim() !== "" ||
-    (draft.brand ?? "").trim() !== "" ||
-    draft.servingGrams.trim() !== "" ||
-    Object.values(draft.values).some((value) => (value ?? "").trim() !== "")
-  );
-}
-
-/** Custom food label entry (design: 05 · Custom food / label entry).
- *  Blank values are stored as null — unknown — never as zero. */
+/** Custom food form (Figma "Custom food form", Dec 12): every tracked nutrient, grouped, with collapsible vitamins and
+ *  minerals. Blank values are not stored (unknown), never zero. */
 export function CustomFoodScreen({
   fromFirstMeal = false,
 }: {
@@ -58,46 +43,60 @@ export function CustomFoodScreen({
   const { state, dispatch } = useAppState();
   const draft = state.customDraft ?? { name: "", servingGrams: "", servingUnitId: "g", values: {} };
   const servingUnitId = draft.servingUnitId ?? "g";
-  const [errors, setErrors] = useState<{ name?: string; serving?: string }>({});
-  const [discardOpen, setDiscardOpen] = useState(false);
-  const selectedUnit = CUSTOM_FOOD_UNITS.find((u) => u.id === servingUnitId) ?? CUSTOM_FOOD_UNITS[0];
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [open, setOpen] = useState<{ vitamins: boolean; minerals: boolean }>({ vitamins: false, minerals: false });
 
-  const setServingUnitId = (nextUnitId: string) => {
-    dispatch({ type: "setCustomDraft", draft: { ...draft, servingUnitId: nextUnitId } });
-  };
+  // A failed write leaves the form open: let the person try again.
+  useEffect(() => {
+    if (saving && state.storageError) {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }, [saving, state.storageError]);
+
+  const update = (patch: Partial<NonNullable<typeof state.customDraft>>) =>
+    dispatch({ type: "setCustomDraft", draft: { ...draft, ...patch } });
+  const clearError = (...keys: FormErrorKey[]) =>
+    setErrors((prev) => {
+      if (!keys.some((k) => prev[k])) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
 
   const setValue = (id: NutrientId, value: string) => {
     const values = { ...draft.values };
     if (value === "") delete values[id];
     else values[id] = value;
-    dispatch({ type: "setCustomDraft", draft: { ...draft, values } });
+    update({ values });
+    if (id === "saturatedFat" || id === "totalFat") clearError("saturatedFat");
   };
 
   const save = () => {
-    const errs: typeof errors = {};
-    const name = draft.name.trim();
-    const servingInput = Number(draft.servingGrams);
-    const servingGrams = Number.isFinite(servingInput) && servingInput > 0
-      ? Math.round(servingInput * selectedUnit.gramsPerUnit * 100) / 100
-      : 0;
-    if (!name) errs.name = "Give this food a name.";
-    if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) {
-      errs.serving = "Enter an amount greater than 0.";
-    } else if (servingGrams <= 0) {
-      errs.serving = "Enter an amount of at least 0.01 g.";
+    if (savingRef.current) return;
+    const errs = validateForm(draft);
+    // Block numbers that cannot be right (for example 165 kcal in a 1 g serving), instead of saving and logging them.
+    if (Object.keys(errs).length === 0) {
+      const per100g = customToFood({
+        id: "check",
+        name: draft.name.trim(),
+        servingGrams: servingGramsOf(draft),
+        servingLabel: "",
+        perServing: parsePerServing(draft.values),
+        createdAt: 0,
+      }).per100g;
+      const problem = energyProblem(per100g);
+      if (problem) errs.serving = energyProblemMessage(problem, per100g.energy ?? 0);
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    // Blank stays unknown: only parse what the user actually typed.
-    const perServing: CustomFood["perServing"] = {};
-    for (const { id } of LABEL_FIELDS) {
-      const raw = draft.values[id];
-      if (raw == null || raw.trim() === "") continue;
-      const v = Number(raw);
-      if (!Number.isFinite(v) || v < 0) continue;
-      perServing[id] = v;
-    }
+    const name = draft.name.trim();
+    const servingInput = Number(draft.servingGrams);
+    const selectedUnit = servingUnitOf(servingUnitId);
+    const perServing = parsePerServing(draft.values);
 
     const food: CustomFood = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -107,165 +106,264 @@ export function CustomFoodScreen({
       ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
       // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
       ...(!draft.gtinUpc && draft.shareOptOut === true ? { shareOptOut: true } : {}),
-      servingGrams,
+      servingGrams: servingGramsOf(draft),
       servingLabel: servingUnitId === "g" ? "1 serving" : `${servingInput} ${selectedUnit.shortLabel}`,
       perServing,
       createdAt: Date.now(),
     };
+    savingRef.current = true;
+    setSaving(true);
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
     if (food.gtinUpc && draft.submitToDb !== false) {
       void submitBarcodeLabel(food, { warnings: draft.ocrWarnings });
     }
   };
 
-  return (
-    <>
-      <div className="screen-head">
-        <h1 className="heading" tabIndex={-1}>Create a food</h1>
+  const errorCount = Object.keys(errors).length;
+  const summary = errorSummary(errorCount);
+  const total = liveTotal(draft.values);
+  const netCarbs = liveNetCarbs(draft.values);
+  const trimmedName = draft.name.trim();
+
+  const renderRow = (r: FormRow) => {
+    const inputId = `custom-${r.id}`;
+    const errId = `${inputId}-error`;
+    const err = r.id === "saturatedFat" ? errors.saturatedFat : undefined;
+    return (
+      <div key={r.id} className="cf-row-wrap" data-indent={r.indent ? "true" : undefined}>
+        <div className="cf-row" data-indent={r.indent ? "true" : undefined}>
+          <span className="cf-label">
+            {r.dot ? <span className="cf-dot" data-dot={r.dot} aria-hidden="true" /> : null}
+            <label htmlFor={inputId}>{r.label}</label>
+            {r.derived ? <span className="cf-hint">auto</span> : null}
+          </span>
+          {r.derived ? (
+            <output
+              id={inputId}
+              className="cf-value cf-value-readonly"
+              aria-label={`${r.label} per serving (${r.unit})`}
+              data-testid="custom-net-carbs"
+            >
+              {netCarbs === null ? "—" : formatAmount(netCarbs)}
+            </output>
+          ) : (
+            <input
+              id={inputId}
+              className="cf-value"
+              inputMode="decimal"
+              placeholder="—"
+              value={draft.values[r.id] ?? ""}
+              onChange={(e) => setValue(r.id, e.target.value)}
+              autoComplete="off"
+              aria-label={`${r.label} per serving (${r.unit})`}
+              aria-invalid={err ? true : undefined}
+              aria-describedby={err ? errId : undefined}
+            />
+          )}
+          <span className="cf-unit" aria-hidden="true">{r.unit}</span>
+        </div>
+        {err ? <p className="cf-error" id={errId}>{err}</p> : null}
+      </div>
+    );
+  };
+
+  const renderGroup = (key: "vitamins" | "minerals", title: string, rows: FormRow[]) => {
+    const expanded = open[key];
+    const bodyId = `custom-group-${key}`;
+    return (
+      <section className="cf-card cf-group" data-testid={`custom-group-${key}`}>
         <button
           type="button"
-          className="mike-close-btn"
+          className="cf-group-head"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onClick={() => setOpen((prev) => ({ ...prev, [key]: !prev[key] }))}
+        >
+          <span>
+            <strong>{title}</strong>
+            <span className="cf-group-count"> · {countFilled(rows, draft.values)} of {rows.length}</span>
+          </span>
+          <span className="cf-chevron" data-open={expanded ? "true" : undefined} aria-hidden="true">
+            <Icon name="chevronDown" size={16} />
+          </span>
+        </button>
+        {expanded ? <div id={bodyId} className="cf-group-body">{rows.map(renderRow)}</div> : null}
+      </section>
+    );
+  };
+
+  return (
+    <div className="cf-screen">
+      <div className="cf-head">
+        <button
+          type="button"
+          className="mike-close-btn cf-close"
           aria-label="Close"
           onClick={() => {
-            // Leaving with nothing typed just leaves. Typed fields ask once: Keep editing or Discard.
-            if (customDraftHasTypedFields(draft)) setDiscardOpen(true);
-            else dispatch({ type: "closeCustom" });
+            // No confirm prompt: leaving just goes back.
+            dispatch({ type: "setCustomDraft", draft: null });
+            dispatch({ type: "closeCustom" });
           }}
         >
           <Icon name="close" size={20} />
         </button>
-      </div>
-      <p className="screen-sub">Use the nutrition label.</p>
-
-      {draft.ocrWarnings && draft.ocrWarnings.length > 0 ? (
-        <div className="mike-ocr-warnings-banner" role="status" data-testid="custom-food-ocr-warnings">
-          {draft.ocrWarnings.map((warning, idx) => (
-            <p key={idx}>{warning}</p>
-          ))}
-        </div>
-      ) : null}
-
-      {draft.gtinUpc ? (
-        <div className="mike-custom-meta-bar">
-          <span className="barcode-digits mike-barcode-pill" data-testid="custom-food-gtin">{draft.gtinUpc}</span>
-        </div>
-      ) : null}
-
-      <InputField
-        label="Food name"
-        placeholder="My fortified oat drink"
-        value={draft.name}
-        error={errors.name ?? null}
-        onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, name: e.target.value } })}
-        autoComplete="off"
-      />
-
-      {(draft.gtinUpc || draft.brand !== undefined) ? (
-        <InputField
-          label="Brand (optional)"
-          placeholder="e.g. Trader Joe’s"
-          value={draft.brand ?? ""}
-          onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, brand: e.target.value } })}
-          autoComplete="off"
-        />
-      ) : null}
-
-      <div className="amount-grid">
-        <InputField
-          label="Serving amount"
-          inputMode="decimal"
-          placeholder="240"
-          value={draft.servingGrams}
-          error={errors.serving ?? null}
-          onChange={(e) => dispatch({ type: "setCustomDraft", draft: { ...draft, servingGrams: e.target.value } })}
-          autoComplete="off"
-        />
-        <div className="field">
-          <label className="field-label" htmlFor="custom-serving-unit">
-            Unit
-          </label>
-          <MikeSelect
-            id="custom-serving-unit"
-            ariaLabel="Serving unit"
-            value={servingUnitId}
-            options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.label }))}
-            onChange={setServingUnitId}
-          />
-        </div>
+        <h1 className="heading cf-title" tabIndex={-1}>Custom food</h1>
+        <span className="cf-head-spacer" aria-hidden="true" />
       </div>
 
-      <div className="card custom-values-card">
-        <p className="kicker kicker-tight">Per serving</p>
-        {LABEL_FIELDS.map(({ id, placeholder }) => {
-          const n = NUTRIENT_MAP[id];
-          return (
-            <div key={id} className="custom-row">
-              <p className="custom-label">{n.label}</p>
-              <label className="sr-only" htmlFor={`custom-${id}`}>
-                {n.label} per serving ({n.unit})
-              </label>
+      <div className="cf-form" data-saving={saving ? "true" : undefined} aria-busy={saving || undefined}>
+        <div className="cf-tile" data-testid="custom-food-tile">
+          <FoodRowIcon name="" id="custom-new" size={52} className="cf-tile-icon" />
+          <div className="cf-tile-copy">
+            <p className="cf-tile-name" data-empty={trimmedName ? undefined : "true"}>{trimmedName || "Name your food"}</p>
+            <p className="cf-tile-sub">Custom food · per serving</p>
+          </div>
+        </div>
+
+        {summary ? <p className="cf-summary" role="alert" data-testid="custom-food-summary">{summary}</p> : null}
+
+        {draft.ocrWarnings && draft.ocrWarnings.length > 0 ? (
+          <div className="mike-ocr-warnings-banner" role="status" data-testid="custom-food-ocr-warnings">
+            {draft.ocrWarnings.map((warning, idx) => (
+              <p key={idx}>{warning}</p>
+            ))}
+          </div>
+        ) : null}
+
+        {draft.gtinUpc ? (
+          <div className="mike-custom-meta-bar">
+            <span className="barcode-digits mike-barcode-pill" data-testid="custom-food-gtin">{draft.gtinUpc}</span>
+          </div>
+        ) : null}
+
+        <div className="cf-total" data-testid="custom-food-total" aria-label="Total per serving">
+          <p className="cf-kcal">
+            <span className="cf-kcal-num" data-testid="custom-food-total-kcal">{formatAmount(total.kcal)}</span>
+            <span className="cf-kcal-unit"> kcal</span>
+          </p>
+          <p className="cf-macros">
+            <span><span className="cf-dot" data-dot="protein" aria-hidden="true" />{formatAmount(total.protein)} g<span className="sr-only"> protein</span></span>
+            <span><span className="cf-dot" data-dot="carbs" aria-hidden="true" />{formatAmount(total.carbs)} g<span className="sr-only"> carbs</span></span>
+            <span><span className="cf-dot" data-dot="fat" aria-hidden="true" />{formatAmount(total.fat)} g<span className="sr-only"> fat</span></span>
+          </p>
+        </div>
+
+        <h2 className="cf-section">Basics</h2>
+        <section className="cf-card">
+          <div className="cf-row-wrap">
+            <div className="cf-row">
+              <span className="cf-label"><label htmlFor="custom-name">Name</label></span>
               <input
-                id={`custom-${id}`}
-                className="custom-value"
-                inputMode="decimal"
-                placeholder="—"
-                value={draft.values[id] ?? ""}
-                onChange={(e) => setValue(id, e.target.value)}
+                id="custom-name"
+                className="cf-value cf-value-text"
+                placeholder="Required"
+                value={draft.name}
+                onChange={(e) => {
+                  update({ name: e.target.value });
+                  clearError("name");
+                }}
                 autoComplete="off"
-                data-hint-unit={placeholder}
+                aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? "custom-name-error" : undefined}
               />
             </div>
-          );
-        })}
+            {errors.name ? <p className="cf-error" id="custom-name-error">{errors.name}</p> : null}
+          </div>
+          <div className="cf-row-wrap">
+            <div className="cf-row">
+              <span className="cf-label"><label htmlFor="custom-brand">Brand</label></span>
+              <input
+                id="custom-brand"
+                className="cf-value cf-value-text"
+                placeholder="Optional"
+                value={draft.brand ?? ""}
+                onChange={(e) => update({ brand: e.target.value })}
+                autoComplete="off"
+              />
+            </div>
+          </div>
+          <div className="cf-row-wrap">
+            <div className="cf-row" data-serving="true">
+              <span className="cf-label"><label htmlFor="custom-serving">Amount</label></span>
+              <input
+                id="custom-serving"
+                className="cf-value"
+                inputMode="decimal"
+                placeholder="—"
+                value={draft.servingGrams}
+                onChange={(e) => {
+                  update({ servingGrams: e.target.value });
+                  clearError("serving");
+                }}
+                autoComplete="off"
+                aria-label="Serving amount"
+                aria-invalid={errors.serving ? true : undefined}
+                aria-describedby={errors.serving ? "custom-serving-error" : undefined}
+              />
+              <span className="cf-unit cf-unit-select">
+                <MikeSelect
+                  id="custom-serving-unit"
+                  ariaLabel="Unit"
+                  compact
+                  value={servingUnitId}
+                  // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
+                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }))}
+                  onChange={(next) => update({ servingUnitId: next })}
+                />
+              </span>
+            </div>
+            {errors.serving ? <p className="cf-error" id="custom-serving-error">{errors.serving}</p> : null}
+          </div>
+        </section>
+
+        <h2 className="cf-section">Energy and macros</h2>
+        <section className="cf-card">{MACRO_ROWS.map(renderRow)}</section>
+
+        {renderGroup("vitamins", "Vitamins", VITAMIN_ROWS)}
+        {renderGroup("minerals", "Minerals", MINERAL_ROWS)}
+
+        <h2 className="cf-section">Other nutrients</h2>
+        <section className="cf-card">{OTHER_ROWS.map(renderRow)}</section>
+
+        {readFoodVerifyEnabled() && !draft.gtinUpc ? (
+          <>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.shareOptOut === true}
+              className="settings-row mike-vcreate-switch"
+              data-testid="custom-food-share-opt-out"
+              onClick={() => update({ shareOptOut: draft.shareOptOut !== true })}
+            >
+              <span className="settings-row-copy">
+                <strong>{OPT_OUT_LABEL}</strong>
+              </span>
+              <span className="settings-row-state" data-on={draft.shareOptOut === true ? "true" : undefined} aria-hidden="true">
+                {draft.shareOptOut === true ? "On" : "Off"}
+              </span>
+            </button>
+            <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{CREATE_NOTE}</p>
+          </>
+        ) : null}
       </div>
-      <p className="card-body muted-note">
-        Leave unlisted nutrients blank. Blank means unknown, rather than zero.
-      </p>
-      <p className="micro-note">
-        Energy uses kcal. Protein, carbs, fat, and fiber use grams. Folate uses mcg DFE.
-      </p>
 
-      {readFoodVerifyEnabled() && !draft.gtinUpc ? (
-        <>
-          <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{CREATE_NOTE}</p>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft.shareOptOut === true}
-            className="settings-row mike-vcreate-switch"
-            data-testid="custom-food-share-opt-out"
-            onClick={() =>
-              dispatch({
-                type: "setCustomDraft",
-                draft: { ...draft, shareOptOut: draft.shareOptOut !== true },
-              })
-            }
-          >
-            <span className="settings-row-copy">
-              <strong>{OPT_OUT_LABEL}</strong>
-            </span>
-            <span className="settings-row-state" data-on={draft.shareOptOut === true ? "true" : undefined} aria-hidden="true">
-              {draft.shareOptOut === true ? "On" : "Off"}
-            </span>
-          </button>
-        </>
-      ) : null}
-
-      <Button onClick={save}>Save custom food</Button>
-      <p className="micro-note">Saved on this device. Sign in anytime to sync.</p>
-
-      <DiscardConfirmDialog
-        open={discardOpen}
-        title="Discard this food?"
-        description={draft.name.trim() ? `The details for ${draft.name.trim()} have not been saved.` : "The details you entered have not been saved."}
-        testId="custom-food-discard"
-        onKeepEditing={() => setDiscardOpen(false)}
-        onDiscard={() => {
-          setDiscardOpen(false);
-          dispatch({ type: "setCustomDraft", draft: null });
-          dispatch({ type: "closeCustom" });
-        }}
-      />
-    </>
+      <button
+        type="button"
+        className="btn btn-primary btn-full cf-save"
+        onClick={save}
+        disabled={saving}
+        aria-busy={saving || undefined}
+        data-testid="custom-food-save"
+      >
+        {saving ? (
+          <>
+            <span className="cf-spinner" aria-hidden="true" />
+            Saving…
+          </>
+        ) : (
+          "Save custom food"
+        )}
+      </button>
+    </div>
   );
 }

@@ -101,14 +101,13 @@
   .mike-today-health .mike-tile-log-weight { transition: none; }
 }
 
-/* Today's title handover (G5). The large title hides as soon as it reaches the
- * top edge, and the compact title fades into the minimal header in its place. */
+/* Today's title handover (G5). Smooth compositor-only crossfade between the
+ * large scrolling title and the compact title in the minimal header. */
 .mike-today-head .mike-today-title {
-  /* No transition on the way back: the greeting must be there on the first frame the header returns. */
-  transition: none;
+  opacity: 1;
+  transition: opacity 160ms var(--mike-ease-standard);
 }
 .mike-today-head[data-title-scrolled="true"] .mike-today-title { opacity: 0; }
-.mike-today-head[data-title-scrolled="true"] .mike-today-title { transition: opacity 180ms var(--mike-ease-standard); }
 
 .ms-header .mike-header-compact {
   position: absolute;
@@ -129,6 +128,7 @@
   opacity: 0;
   transform: translateY(4px);
   transition: opacity 180ms var(--mike-ease-standard), transform 180ms var(--mike-ease-standard);
+  will-change: opacity, transform;
 }
 .ms-header .mike-header-compact > span {
   min-width: 0;
@@ -160,12 +160,4 @@
  * pill with it) back to the cards. Only the Today stack lifts that clip. */
 .tab-panel:has(> .mike-diary-stack.mike-today) {
   overflow-x: visible;
-}
-
-/* Approved pinned spec: the bar content sits on a 16 px gutter from each screen edge, so the
- * ring is fully inside the band and the last macro pill ends 16 px from the edge. DESIGN.md has
- * no 16 px spacing token, so the value is literal here. */
-.mike-today .mike-today-pin-bar {
-  padding-inline: 16px;
-  box-sizing: border-box;
 }

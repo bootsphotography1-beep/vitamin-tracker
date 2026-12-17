@@ -180,7 +180,7 @@ function DataCard() {
       <p>{describeSyncData(sync)}</p>
       <dl className="desktop-you-facts">
         <div><dt>Key</dt><dd><code>{STORAGE_KEY}</code> · localStorage</dd></div>
-        <div><dt>Size</dt><dd>{bytes == null ? `Couldn't read ${thisPlace() === "this device" ? "this device's" : "this browser's"} storage` : `≈ ${formatStorageSize(bytes)}`}</dd></div>
+        <div><dt>Size</dt><dd>{bytes == null ? "Couldn't read your saved storage" : `≈ ${formatStorageSize(bytes)}`}</dd></div>
         <div><dt>Entries</dt><dd>{state.diary.length.toLocaleString()} diary {state.diary.length === 1 ? "entry" : "entries"}</dd></div>
       </dl>
       <p className="desktop-you-note">The size is approximate. It counts everything saved here: diary, custom foods and settings.</p>
@@ -223,7 +223,7 @@ function AccountCard() {
         </>
       ) : (
         <>
-          <p>Signed out. You're using {thisPlace()} as a guest. Your diary is stored in {thisPlace()} only. Sign in to sync it to your account.</p>
+          <p>Signed out. You're using Mike as a guest. Your diary is saved here only. Sign in to sync it to your account.</p>
           <div className="desktop-you-actions">
             <button type="button" className="desktop-you-button desktop-you-button--primary" onClick={() => dispatch({ type: "navigate", view: "signin", signinMode: "signin" })}>Sign in</button>
           </div>
@@ -256,10 +256,10 @@ export function DesktopYouContext() {
     <aside className="desktop-you-context" aria-labelledby={headingId}>
       <header>
         <p className="desktop-you-eyebrow">Status</p>
-        <h2 id={headingId}>{thisPlace() === "this device" ? "This device" : "This browser"}</h2>
+        <h2 id={headingId}>{thisPlace() === "this device" ? "Stored here" : "This browser"}</h2>
       </header>
       <dl className="desktop-you-status">
-        <div><dt>Data</dt><dd>{guest ? localOnlyTitle() : sync.roundTripConfirmed ? "Synced to your account" : `Stored in ${thisPlace()} until the first sync`}</dd></div>
+        <div><dt>Data</dt><dd>{guest ? localOnlyTitle() : sync.roundTripConfirmed ? "Synced to your account" : "Saved here until the first sync"}</dd></div>
         <div><dt>Size</dt><dd>{bytes == null ? "—" : `≈ ${formatStorageSize(bytes)}`}<small>Approximate</small></dd></div>
         <div><dt>Sync</dt><dd>{guest ? "Off · sign in to sync" : describeSync(sync).title}</dd></div>
         <div><dt>Account</dt><dd>{signedIn ? "Signed in" : "Signed out · guest, local only"}</dd></div>

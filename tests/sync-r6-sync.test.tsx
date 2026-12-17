@@ -103,8 +103,8 @@ describe("R6-SYNC · kept copies say whose value was kept", () => {
   const replaced: ConflictRecord = { ...lost, grams: 120, localVersion: 3, remoteVersion: 2, replaced: true };
 
   it("a change another device beat keeps the existing sentence", () => {
-    expect(keptNote([lost])).toBe("Another device changed this first, so your version from this device is kept here, not sent.");
-    expect(keptNote([lost, lost])).toBe("Another device changed these first, so your version from this device is kept here, not sent.");
+    expect(keptNote([lost])).toBe("Another device changed this first, so your version is kept here, not sent.");
+    expect(keptNote([lost, lost])).toBe("Another device changed these first, so your version is kept here, not sent.");
   });
 
   it("a value that this device's winning edit replaced is described as another device's version, kept as a copy", () => {

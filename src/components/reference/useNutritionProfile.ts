@@ -1,3 +1,4 @@
+import { useTrainingOptional } from "../train/TrainingContext";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   PROFILE_STORAGE_KEY,
@@ -227,11 +228,12 @@ export function useNutritionProfile(): NutritionProfileApi {
   }, [activityOverrideEnabled, appleHealthActivity, profile.activity]);
 
   /** The suggestion follows the level in charge, never the stored one. */
+  const coachEnabled = useTrainingOptional()?.coaching ?? false;
   const targets = useMemo(() => {
     const effective = effectiveActivity ?? profile.activity;
-    if (effective === profile.activity) return estimateNutritionTargets(profile);
-    return estimateNutritionTargets({ ...profile, activity: effective });
-  }, [profile, effectiveActivity]);
+    if (effective === profile.activity) return estimateNutritionTargets(profile, { coachEnabled });
+    return estimateNutritionTargets({ ...profile, activity: effective }, { coachEnabled });
+  }, [profile, effectiveActivity, coachEnabled]);
 
   return {
     profile,

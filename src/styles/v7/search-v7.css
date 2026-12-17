@@ -43,7 +43,7 @@
 .mike-add-sheet.v7[data-sheet-route="search"] .food-kcal { font-family: var(--v7-num); font-variant-numeric: tabular-nums; }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-usual-badge, .mike-add-sheet.v7[data-sheet-route="search"] .food-allergen-pill { background: var(--v7-pill); color: var(--v7-ink-2); text-transform: none; letter-spacing: 0; border: 0; }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-star { color: var(--v7-ink-3); }
-.mike-add-sheet.v7[data-sheet-route="search"] .food-star.is-on { color: var(--v7-ink-3); }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-star.is-on { color: var(--mike-star-fill); }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty { color: var(--v7-ink-2); }
 .mike-add-sheet.v7[data-sheet-route="search"] .btn.btn-primary { background: var(--v7-primary); color: var(--v7-on-primary); border: 0; border-radius: 28px; min-height: 56px; }
 
@@ -60,3 +60,71 @@
   flex: none; width: 40px; height: 40px; min-width: 40px; margin: 0; border-radius: 12px; background: var(--v7-pill); display: grid; place-items: center; overflow: hidden;
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-icon img { width: 68%; height: 68%; object-fit: contain; }
+
+/* ---------- v9.1 (Figma 184:458): one grouped list, macro dots, kcal and source on the right ---------- */
+/* Header: the close and the destination sit on one row. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-dest-group { margin: -44px 0 8px; padding-inline-start: 52px; min-height: 44px; display: flex; align-items: center; pointer-events: none; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-dest-group { justify-content: flex-start; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-dest-group .screen-sub { font-size: 13px; font-weight: 400; text-align: left; }
+/* Field: a calm grey pill; the focus ring is the warm gold of the Figma frame. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-row .search-field { min-height: 48px; border-radius: 24px; border: 1.5px solid transparent; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-row .search-field:focus-within { border-color: #F0A21C; }
+
+/* The list is one card; rows have no card of their own. */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results {
+  gap: 0; background: var(--v7-card); border: 1px solid var(--v7-rule); border-radius: 22px; overflow: hidden;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap + .search-result-wrap {
+  background: linear-gradient(var(--v7-rule), var(--v7-rule)) 66px 0 / calc(100% - 66px) 1px no-repeat;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result,
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result.is-usual {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 10px 12px; min-height: 60px; gap: 12px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-icon { width: 38px; height: 38px; min-width: 38px; border-radius: 10px; background: var(--v7-surface, #fff); }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-content { min-width: 0; flex: 1; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-name-line { min-width: 0; flex-wrap: nowrap; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-name { font-size: 15px; line-height: 20px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub { flex-wrap: nowrap; white-space: nowrap; column-gap: 6px; font-size: 12px; line-height: 16px; overflow: hidden; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-sub-dot { display: inline; }
+/* Macro letters become dots: protein green, carbs blue, fat coral, with the grams after each. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-food-macros-line { display: inline-flex; flex-wrap: nowrap; gap: 7px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-compact-macro { display: inline-flex; align-items: center; gap: 4px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-key { font-size: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--v7-ink-3); flex: none; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-key.is-protein { background: #5DBB3F; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-key.is-carbohydrates { background: #4C7DF0; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-key.is-total-fat { background: #F0604D; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-val { font-size: 12px; font-weight: 400; color: var(--v7-ink-3); }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-unit { margin-inline-start: 1px; }
+/* Right: kcal bold, the database under it. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-main { font-size: 15px; font-weight: 600; line-height: 20px; color: var(--v7-ink); white-space: nowrap; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-main .food-kcal-unit { font-size: 15px; font-weight: 600; color: var(--v7-ink); display: inline; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-source { font-size: 11px; line-height: 14px; color: var(--v7-ink-3); white-space: nowrap; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap + .search-result-wrap { margin-top: 0; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-star { width: 32px; height: 32px; top: 14px; right: 4px; opacity: 0.75; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-star svg { width: 18px; height: 18px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-kcal { margin-right: 30px; }
+/* Tighter row so the name, macros and "per 100 g" fit the phone width like the Figma frame. */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result,
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .food-row.search-result.is-usual { padding: 10px 10px; gap: 10px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-icon { width: 36px; height: 36px; min-width: 36px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-main, .mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-main .food-kcal-unit { font-size: 14px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub { column-gap: 5px; font-size: 11.5px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-food-macros-line { gap: 6px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-val { font-size: 11.5px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-kcal { margin-right: 24px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-star { width: 28px; height: 28px; right: 0; top: 16px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body { padding-inline: 16px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-dest-group .screen-sub { text-align: left !important; width: 100%; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-kcal { margin-right: 22px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-compact-macro { gap: 3px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap .food-kcal { margin-right: 20px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-kcal-source { font-size: 10.5px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub, .mike-add-sheet.v7[data-sheet-route="search"] .search-result .mike-macro-val { font-size: 11px; }
+/* The focused-keyboard layout gave rows after the first their own padding; every row is built the same. */
+html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .search-result-wrap:not(:first-child) > .food-row.search-result:first-child {
+  padding: 10px 10px; min-height: 60px; border-radius: 0;
+}
+/* The unit is spoken ("per 100 g") and noted under the list; the row keeps the dots and the calories. */
+.mike-add-sheet.v7[data-sheet-route="search"] .search-result .food-sub > span:not(.mike-food-macros-line):not(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

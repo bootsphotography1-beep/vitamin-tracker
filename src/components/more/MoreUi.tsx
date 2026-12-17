@@ -1,0 +1,227 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Icon } from "../ui/Icon";
+import { clearCompactHeaderTitle, setCompactHeaderTitle } from "../AppShell";
+import "../../styles/more-you.css";
+
+type IconName = ComponentProps<typeof Icon>["name"];
+
+/** Once the large title scrolls under the top bar, the bar shows the title centred and "Back" on the right
+ *  (Figma 299:5824). The large title's own Back scrolls away with it. */
+function useCompactHead(title: string, onBack: (() => void) | undefined, backLabel: string) {
+  const ref = useRef<HTMLHeadingElement | null>(null);
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
+  const [owner] = useState(() => Symbol("mo-page-head"));
+  const [scrolled, setScrolled] = useState(false);
+  const hasBack = Boolean(onBack);
+
+  useEffect(() => {
+    const node = ref.current;
+    const scroller = node?.closest<HTMLElement>(".scroll-viewport");
+    if (!node || !scroller) return undefined;
+    const update = () => {
+      const rect = node.getBoundingClientRect();
+      // Not laid out yet (or hidden): the large title is what shows.
+      if (rect.height === 0) {
+        setScrolled(false);
+        return;
+      }
+      // The top bar's bottom edge, or the scroller's top if the bar sits over it.
+      const bar = document.querySelector<HTMLElement>(".ms-header");
+      const edge = Math.max(scroller.getBoundingClientRect().top, bar?.getBoundingClientRect().bottom ?? 0);
+      setScrolled(rect.bottom <= edge + 4);
+    };
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    setCompactHeaderTitle({
+      text: title,
+      scrolled,
+      owner,
+      back: hasBack ? { label: backLabel, onBack: () => backRef.current?.() } : undefined,
+    });
+  }, [title, scrolled, owner, hasBack, backLabel]);
+
+  useEffect(() => () => clearCompactHeaderTitle(owner), [owner]);
+  return ref;
+}
+
+/** Page head from the More/You frames: 45 pt title on the left, "Back" on the right. */
+export function MoPageHead({ title, onBack, backLabel = "Back", titleId }: {
+  title: string;
+  onBack?: () => void;
+  backLabel?: string;
+  titleId?: string;
+}) {
+  const titleRef = useCompactHead(title, onBack, backLabel);
+  return (
+    <div className="mo-head">
+      <h1 ref={titleRef} id={titleId} className="mo-title mike-page-title" tabIndex={-1}>{title}</h1>
+      {onBack ? (
+        <button type="button" className="mo-back" data-testid="mo-back" onClick={onBack}>
+          {backLabel}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** A labelled group: Bold 17 label (with an optional quiet note on the right), then its card(s). */
+export function MoSection({ label, note, children, testId }: {
+  label?: string;
+  note?: ReactNode;
+  children: ReactNode;
+  testId?: string;
+}) {
+  const labelId = useId();
+  return (
+    <section className="mo-section" aria-labelledby={label ? labelId : undefined} data-testid={testId}>
+      {label ? (
+        <div className="mo-label-row">
+          <h2 id={labelId} className="mo-label">{label}</h2>
+          {note ? <p className="mo-label-note">{note}</p> : null}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function MoCard({ children, testId, label }: { children: ReactNode; testId?: string; label?: string }) {
+  return (
+    <div className="mo-card" data-testid={testId} role={label ? "group" : undefined} aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+export interface MoRowProps {
+  title: string;
+  detail?: ReactNode;
+  value?: ReactNode;
+  icon?: IconName;
+  /** Shows the trailing arrow (a row that opens something). */
+  arrow?: boolean;
+  /** Shows a trailing check mark (a chosen option). */
+  checked?: boolean;
+  tone?: "danger";
+  /** Key and value rows (You) use 12 pt vertical padding. */
+  keyValue?: boolean;
+  notice?: string | null;
+  noticeTestId?: string;
+  testId?: string;
+  id?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  onClick?: () => void;
+  /** Extra control at the end (a select), for rows that are not buttons. */
+  control?: ReactNode;
+}
+
+/** The More row (Figma 297:5790 / 297:5803): icon, title and quiet detail, optional value, arrow. */
+export function MoRow({
+  title, detail, value, icon, arrow, checked, tone, keyValue, notice, noticeTestId, testId, id, ariaLabel, disabled, onClick, control,
+}: MoRowProps) {
+  const detailId = useId();
+  const body = (
+    <>
+      {icon ? <span className="mo-row-icon" data-icon={icon}><Icon name={icon} size={20} /></span> : null}
+      <span className="mo-row-copy">
+        <span className="mo-row-title">{title}</span>
+        {detail ? <span className="mo-row-detail" id={detailId}>{detail}</span> : null}
+        {notice ? (
+          <span className="mo-row-notice" data-testid={noticeTestId}>
+            <Icon name="warning" size={16} />
+            {notice}
+          </span>
+        ) : null}
+      </span>
+      {value != null && value !== "" ? <span className="mo-row-value">{value}</span> : null}
+      {control ? <span className="mo-row-control">{control}</span> : null}
+      {checked ? <span className="mo-row-check" aria-hidden="true"><Icon name="check" size={20} /></span> : null}
+      {arrow ? <span className="mo-row-arrow" aria-hidden="true"><Icon name="arrow" size={20} /></span> : null}
+    </>
+  );
+  if (!onClick) {
+    return (
+      <div className="mo-row" id={id} data-testid={testId} data-tone={tone} data-kv={keyValue ? "true" : undefined}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      id={id}
+      className="mo-row"
+      data-testid={testId}
+      data-tone={tone}
+      data-kv={keyValue ? "true" : undefined}
+      aria-label={ariaLabel}
+      aria-describedby={detail && !ariaLabel ? detailId : undefined}
+      aria-pressed={checked === undefined ? undefined : checked}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {body}
+    </button>
+  );
+}
+
+/** A row with the 46 x 28 toggle: green with a white knob in light, lime with a dark knob in dark. */
+export function MoToggleRow({ title, detail, icon, on, onToggle, testId, disabled }: {
+  title: string;
+  detail?: ReactNode;
+  icon?: IconName;
+  on: boolean;
+  onToggle: () => void;
+  testId?: string;
+  disabled?: boolean;
+}) {
+  const detailId = useId();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className="mo-row"
+      data-testid={testId}
+      data-toggle={detail ? undefined : "true"}
+      aria-describedby={detail ? detailId : undefined}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      {icon ? <span className="mo-row-icon" data-icon={icon}><Icon name={icon} size={20} /></span> : null}
+      <span className="mo-row-copy">
+        <span className="mo-row-title">{title}</span>
+        {detail ? <span className="mo-row-detail" id={detailId}>{detail}</span> : null}
+      </span>
+      <span className="mo-toggle" data-on={on ? "true" : "false"} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Initial in a lime circle; a 2 pt gold outline means Premium. */
+export function MoAvatar({ name, size, premium }: { name?: string | null; size: number; premium?: boolean }) {
+  const initial = (name ?? "").trim().charAt(0).toUpperCase();
+  return (
+    <span
+      className="mo-avatar"
+      aria-hidden="true"
+      data-premium={premium ? "true" : undefined}
+      data-testid="mo-avatar"
+      style={premium
+        ? { width: size + 4, height: size + 4, margin: -2, fontSize: Math.round(size * 0.42) }
+        : { width: size, height: size, fontSize: Math.round(size * 0.42) }}
+    >
+      {initial || <Icon name="user" size={size >= 56 ? 24 : 20} />}
+    </span>
+  );
+}

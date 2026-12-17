@@ -18,7 +18,7 @@ import {
 } from "../src/lib/analytics";
 
 /* Integrated breakfast onboarding:
- * - Welcome keeps "Get started" and "Already have an account? Sign in" with no "Try it" shortcut.
+ * - Welcome keeps "Log my first meal" and "I already have an account" with no "Try it" shortcut.
  * - FirstMealChooseMeal pre-selects Breakfast (still changeable) and invites logging breakfast as part of setup.
  * - Full walkthrough (Get started -> Name -> NutritionSetup -> ChooseMeal -> AddFood -> Review -> Result -> Sign up)
  *   lands on the sign-up screen with the meal summary and "Keep your <meal>" framing, while Sign in stays available. */
@@ -180,15 +180,14 @@ describe("Welcome screen removes the separate try-it path", () => {
         personalizeRef: { current: null },
         settled: true,
         fromYou: false,
-        profileSaved: false,
       }),
     );
 
-    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Get started");
-    expect(host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
+    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Log my first meal");
+    expect(host.querySelector("h1")?.textContent).toBe("What\u2019s in your meal?");
     expect(host.querySelector(".lf-subline")).toBeNull();
     expect(host.querySelector('[data-testid="fm-welcome-signin"]')?.textContent?.trim()).toBe(
-      "Already have an account? Sign in",
+      "I already have an account",
     );
     expect(host.querySelector('[data-testid="fm-welcome-try"]')).toBeNull();
     expect(host.textContent).not.toMatch(/try it/i);
@@ -206,7 +205,7 @@ describe("Welcome screen removes the separate try-it path", () => {
 });
 
 describe("Onboarding meal step pre-selects Breakfast", () => {
-  it("pre-selects Breakfast with setup-integrated copy and still lets the user switch meals", () => {
+  it("pre-selects Breakfast and still lets the user switch meals", () => {
     const onChoose = vi.fn();
     const { host } = mount(
       withProviders(createElement(FirstMealChooseMeal, { onBack: () => {}, onChoose, onExit: () => {} })),
@@ -219,7 +218,7 @@ describe("Onboarding meal step pre-selects Breakfast", () => {
     expect(breakfast.getAttribute("aria-checked")).toBe("true");
     expect(breakfast.classList.contains("fm-option-selected")).toBe(true);
     expect(lunch.getAttribute("aria-checked")).toBe("false");
-    expect(host.textContent).toContain("Start with breakfast as part of setup");
+    expect(host.textContent).not.toContain("Start with breakfast as part of setup");
     // The food scale tip moved into Ask Mike.
     expect(host.querySelector('[data-testid="fm-food-scale-tip"]')).toBeNull();
     expect(confirm.disabled).toBe(false);
@@ -298,8 +297,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
 
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
       expect(host.querySelector("h1")?.textContent).toBe("Create your account");
-      // The four questions always save a profile, so the account keeps the targets too.
-      expect(host.querySelector(".screen-sub")?.textContent).toBe("Keep your dinner and your targets, and use Mike on any device.");
+      expect(host.querySelector(".screen-sub")).toBeNull();
       expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("Dinner · 1 food saved");
 
       expect(host.querySelector<HTMLElement>('[data-testid="signin-account-card"]')?.hidden).toBe(true);
@@ -383,9 +381,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
 
     expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("your targets");
-    expect(host.querySelector(".screen-sub")?.textContent).toBe(
-      "Keep your dinner and your targets, and use Mike on any device.",
-    );
+    expect(host.querySelector(".screen-sub")).toBeNull();
   });
 
   it("does not change SigninScreen signup subtitle behavior outside onboarding mode", () => {

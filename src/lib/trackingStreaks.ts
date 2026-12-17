@@ -23,7 +23,7 @@
  *  separate streak database, only the entries that are already stored. */
 
 import { addDays, getDayCutoffHour, isValidKey, localDateKey, normalizeCutoffHour } from "./dates";
-import type { MealSlot } from "./nutrition";
+import type { MealId } from "./diaryMeals";
 
 /** The part of a diary entry the streaks need. A full DiaryEntry satisfies
  *  this structurally, so the caller passes its entries straight in. */
@@ -32,7 +32,7 @@ export interface StreakEntry {
   id: string;
   /** Local calendar day key, YYYY-MM-DD. */
   date: string;
-  meal: MealSlot;
+  meal: MealId;
 }
 
 export interface TrackingStreaks {
@@ -102,7 +102,8 @@ export function getTrackingStreaks(entries: StreakEntry[], now: Date): TrackingS
     if (!isValidKey(entry.date)) continue;
     if (entry.date > today) continue; // a future diary date never counts
     daysWithFood.add(entry.date);
-    if (entry.meal === "snacks") continue; // snacks count toward days only
+    // Snacks and any meal the person added count toward days only; the streak's slots are breakfast, lunch and dinner.
+    if (entry.meal !== "breakfast" && entry.meal !== "lunch" && entry.meal !== "dinner") continue;
     if (entry.date === today && !slotHasOpened(entry.meal, minutes)) continue;
     filledSlots.add(slotKey(entry.date, entry.meal));
   }

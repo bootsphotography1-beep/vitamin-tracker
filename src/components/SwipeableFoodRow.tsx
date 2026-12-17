@@ -26,6 +26,36 @@ const OPEN_THRESHOLD = 44;
 const FULL_DELETE_RATIO = 0.56;
 const LOCK_SLOP = 8;
 
+/** How far the Delete button has come in, 0 (row closed) to 1 (fully
+ *  revealed), from the row's horizontal offset. Past the reveal width it
+ *  stays at 1: a longer drag turns the tray red instead. */
+export function deleteRevealProgress(offsetPx: number, revealWidth = REVEAL_WIDTH): number {
+  if (!Number.isFinite(offsetPx) || revealWidth <= 0) return 0;
+  return Math.min(1, Math.max(0, Math.abs(offsetPx) / revealWidth));
+}
+
+/** The Delete button's look at a given reveal progress. It fades in over the
+ *  middle of the reveal (none for the first 15%, full by 85%) and grows from
+ *  60% to full size on an ease-out, so it arrives with the row rather than
+ *  appearing at the start of the drag. */
+export function deleteRevealStyle(progress: number): { opacity: number; scale: number } {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const opacity = Math.min(1, Math.max(0, (p - 0.15) / 0.7));
+  const eased = 1 - (1 - p) * (1 - p);
+  return { opacity: Math.round(opacity * 1000) / 1000, scale: Math.round((0.6 + 0.4 * eased) * 1000) / 1000 };
+}
+
+/** How long the Delete button takes to settle after a release or a close, in
+ *  ms. It finishes inside the row's 300 ms settle window. */
+export const REVEAL_SETTLE_MS = 280;
+
+/** The settle curve: an ease-out quart, close to the row's own
+ *  cubic-bezier(0.22, 1, 0.36, 1). */
+export function revealSettleEase(t: number): number {
+  const c = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 1));
+  return 1 - Math.pow(1 - c, 4);
+}
+
 /** Duration of the delete collapse and the restore expansion, in ms. The
  *  Diary waits on the same value before it lets the Today summary move. */
 export const ROW_MOTION_MS = 220;
@@ -67,6 +97,7 @@ export function SwipeableFoodRow({
   const reduced = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<HTMLDivElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
   const [settling, setSettling] = useState(false);
   const [commitReady, setCommitReady] = useState(false);
@@ -95,6 +126,63 @@ export function SwipeableFoodRow({
   // the fallback timer comes first runs it, exactly once.
   const commitRef = useRef<(() => void) | null>(null);
 
+  /** The Delete button is painted straight onto its own inline opacity and
+   *  transform, so a drag repaints it without a React render, on its own
+   *  layer. Not through custom properties inherited from the row, and not with
+   *  the `scale` property: iOS WebKit then repainted only the button's new,
+   *  smaller box and left a faint ring of the old one on a closed row. The
+   *  settle is eased here, frame by frame, not by a CSS transition. */
+  const revealProgress = useRef(0);
+  const revealFrame = useRef<number | null>(null);
+  const revealTimer = useRef<number | null>(null);
+  const stopRevealSettle = () => {
+    if (revealFrame.current !== null) cancelAnimationFrame(revealFrame.current);
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
+    revealFrame.current = null;
+    revealTimer.current = null;
+  };
+  const writeReveal = (progress: number) => {
+    revealProgress.current = progress;
+    const button = deleteRef.current;
+    if (!button) return;
+    const { opacity, scale } = deleteRevealStyle(progress);
+    button.style.opacity = String(opacity);
+    button.style.transform = `scale(${scale})`;
+  };
+  /** Follow the finger: paint the button for this offset now. */
+  const paintReveal = (offsetPx: number) => {
+    stopRevealSettle();
+    writeReveal(deleteRevealProgress(offsetPx));
+  };
+  /** Ease the button to the offset the row is settling to. A timer paints the
+   *  end value too, so it lands even if frames stop (hidden page). */
+  const settleReveal = (offsetPx: number) => {
+    stopRevealSettle();
+    const to = deleteRevealProgress(offsetPx);
+    const from = revealProgress.current;
+    if (reduced || from === to || typeof requestAnimationFrame !== "function") {
+      writeReveal(to);
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = (now - start) / REVEAL_SETTLE_MS;
+      if (t >= 1) {
+        stopRevealSettle();
+        writeReveal(to);
+        return;
+      }
+      writeReveal(from + (to - from) * revealSettleEase(t));
+      revealFrame.current = requestAnimationFrame(step);
+    };
+    revealFrame.current = requestAnimationFrame(step);
+    revealTimer.current = window.setTimeout(() => {
+      stopRevealSettle();
+      writeReveal(to);
+    }, REVEAL_SETTLE_MS + 40);
+  };
+  useEffect(() => stopRevealSettle, []);
+
   // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
   useEffect(() => {
     if (dragging || removing) return;
@@ -102,6 +190,7 @@ export function SwipeableFoodRow({
     if (!fg) return;
     setSettling(true);
     fg.style.transform = `translate3d(${isOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
+    settleReveal(isOpen ? -REVEAL_WIDTH : 0);
     const timer = window.setTimeout(() => setSettling(false), 300);
     return () => window.clearTimeout(timer);
   }, [isOpen, dragging, removing]);
@@ -215,6 +304,7 @@ export function SwipeableFoodRow({
     if (fgRef.current) {
       fgRef.current.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
     }
+    paintReveal(clamped);
 
     const ready = Math.abs(clamped) >= rowWidth * FULL_DELETE_RATIO;
     if (ready !== commitReadyRef.current) {
@@ -248,6 +338,7 @@ export function SwipeableFoodRow({
     if (fgRef.current) {
       fgRef.current.style.transform = `translate3d(${shouldOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
     }
+    settleReveal(shouldOpen ? -REVEAL_WIDTH : 0);
     onOpenChange(shouldOpen);
     window.setTimeout(() => setSettling(false), 300);
   };
@@ -285,6 +376,7 @@ export function SwipeableFoodRow({
           <div className="mike-food-swipe-tray" aria-hidden={!isOpen}>
             <button
               type="button"
+              ref={deleteRef}
               className="mike-food-swipe-delete"
               data-testid={`diary-delete-${entryId}`}
               aria-label={`Delete ${entryName}`}

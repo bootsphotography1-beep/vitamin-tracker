@@ -148,60 +148,14 @@ describe("Today Sleep card opens the Sleep page", () => {
     expect(onOpenSleep).toHaveBeenCalledTimes(2);
   });
 
-  it("pushes the page on the selected wake-day, changes night, and pops on back", async () => {
-    const { requestAccess, sleepStages, sleepHeartRate } = installPlugin();
-    window.localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
-    const host = mount(
-      createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(DiaryScreen))),
-    );
-    await flush();
-
-    click(host.querySelector('[data-testid="body-tile-sleep"]'));
-    await flush();
-    const page = document.body.querySelector('[data-testid="sleep-analysis-page"]');
-    expect(page).not.toBeNull();
-    expect(document.getElementById("root")!.hasAttribute("inert")).toBe(true);
-    const today = todayKey();
-    expect(page!.querySelector('[data-testid="sa-night-label"]')?.textContent).toMatch(/Last night|Today|\w/);
-
-    // First open for a connection that predates heart rate: one re-ask, before the reads.
-    expect(requestAccess).toHaveBeenCalledTimes(1);
-    expect(sleepStages.mock.calls.map((c) => (c[0] as { date: string }).date)).toContain(today);
-    expect(sleepHeartRate).toHaveBeenCalled();
-    expect(requestAccess.mock.invocationCallOrder[0]).toBeLessThan(sleepHeartRate.mock.invocationCallOrder[0]);
-
-    click(page!.querySelector('[data-testid="sa-prev"]'));
-    await flush();
-    expect(sleepStages.mock.calls.map((c) => (c[0] as { date: string }).date)).toContain(addDays(today, -1));
-
-    click(document.body.querySelector('[data-testid="sa-back"]'));
-    // The page survives for the pop, then goes on transitionend.
-    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).not.toBeNull();
-    finishPop();
-    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).toBeNull();
-    expect(document.getElementById("root")!.hasAttribute("inert")).toBe(false);
-
-    // Reopening never asks again.
-    click(host.querySelector('[data-testid="body-tile-sleep"]'));
-    await flush();
-    expect(requestAccess).toHaveBeenCalledTimes(1);
-  });
-
-  it("Escape also goes back", async () => {
+  it("Today no longer renders the Sleep card (owner, Dec 12: it moves to Trends)", async () => {
     installPlugin();
     window.localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
-    window.localStorage.setItem(APPLE_HEALTH_SLEEP_HR_ASKED_KEY, "true");
     const host = mount(
       createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(DiaryScreen))),
     );
     await flush();
-    click(host.querySelector('[data-testid="body-tile-sleep"]'));
-    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).not.toBeNull();
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    });
-    expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).not.toBeNull();
-    finishPop();
+    expect(host.querySelector('[data-testid="body-tile-sleep"]')).toBeNull();
     expect(document.body.querySelector('[data-testid="sleep-analysis-page"]')).toBeNull();
   });
 });

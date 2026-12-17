@@ -19,6 +19,8 @@
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
 export type OnboardingStepName =
+  | "buddy"
+  | "intro_reminders"
   | "welcome"
   | "name"
   | "journey_starts"
@@ -84,6 +86,12 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   help_faq_opened: ["surface"],
   food_scale_link_clicked: ["scale_id", "surface"],
   recipe_meal_logged: ["meal_slot", "ingredient_count"],
+  // Meals manager (More > Meals): counts and booleans only. Never a meal name or id.
+  meals_settings_opened: [],
+  meal_added: ["meal_count"],
+  meal_removed: ["meal_count"],
+  meal_renamed: ["is_default"],
+  meals_reordered: [],
   recipe_assistant_asked: ["used_apple_intelligence", "searched_online", "suggestion_count"],
   auth_oauth_started: ["provider", "platform"],
   auth_oauth_succeeded: ["provider", "platform"],
@@ -117,9 +125,11 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   superwall_free_trial_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   superwall_restore_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
   $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "previous_screen"],
+  tab_viewed: ["tab", "previous_tab", "layout"],
   screen_exited: ["screen", "layout", "seconds", "next_screen"],
   app_opened: ["cold_start", "open_count", "days_since_first_open", "away_minutes"],
-  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "screens_viewed"],
+  app_foregrounded: ["cold_start", "open_count", "away_seconds"],
+  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "duration_seconds", "screens_viewed"],
   food_logged: ["items", "first_meal", "from_screen", "layout"],
   mike_message_sent: ["route", "characters_bucket", "layout"],
   charts_range_changed: ["range"],
@@ -244,6 +254,17 @@ interface PostHogClientLike {
   identify: (distinctId: string, properties?: Record<string, unknown>) => void;
   register?: (properties: Record<string, unknown>) => void;
   reset: () => void;
+  get_distinct_id?: () => string;
+}
+
+export const ANALYTICS_ANON_ID_KEY = "mike:analytics-anon-id:v1";
+export const ANALYTICS_IDENTIFIED_ID_KEY = "mike:analytics-identified-id:v1";
+
+const SAFE_DISTINCT_ID_RE = /^[A-Za-z0-9._:-]{4,128}$/;
+
+interface PersistedIdentifiedState {
+  id: string;
+  traitsKey: string;
 }
 
 type PendingOp =
@@ -257,11 +278,222 @@ let loading: Promise<void> | null = null;
 let cancelScheduledLoad: (() => void) | undefined;
 let initialized = false;
 let superProperties: Record<string, unknown> = {};
+let cachedAnonId: string | null = null;
+let currentIdentifiedUserId: string | null = null;
+let currentIdentifiedTraitsKey: string | null = null;
+let persistedIdentifiedInStorage = false;
+let identityHydrated = false;
+let bootSnapshot: { anonId: string; identifiedId: string | null } | null = null;
 const queue: PendingOp[] = [];
 const listeners = new Set<(record: AnalyticsRecord) => void>();
 
 /** Maximum pending operations. The oldest drop first. */
 export const MAX_PENDING_ANALYTICS_OPS = 100;
+
+function isValidDistinctId(value: unknown): value is string {
+  return typeof value === "string" && SAFE_DISTINCT_ID_RE.test(value.trim());
+}
+
+function generateAnonymousId(): string {
+  const cryptoObj = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
+  if (typeof cryptoObj?.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  if (typeof cryptoObj?.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    cryptoObj.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `anon-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function readNativeInstallId(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = (window as Window & { __mikeAnalyticsInstallId?: unknown }).__mikeAnalyticsInstallId;
+  return isValidDistinctId(raw) ? raw.trim() : null;
+}
+
+function writeNativeInstallId(id: string): void {
+  if (typeof window === "undefined" || !isValidDistinctId(id)) return;
+  try {
+    (window as Window & { __mikeAnalyticsInstallId?: string }).__mikeAnalyticsInstallId = id;
+  } catch {
+    // Read-only global in restricted contexts.
+  }
+  try {
+    const webkit = (window as Window & {
+      webkit?: { messageHandlers?: { mikeAnalyticsId?: { postMessage: (v: unknown) => void } } };
+    }).webkit;
+    webkit?.messageHandlers?.mikeAnalyticsId?.postMessage({ id });
+  } catch {
+    // Non-iOS web runtime.
+  }
+}
+
+function writeLocalStorage(key: string, value: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    // Restricted storage context.
+    return false;
+  }
+}
+
+function removeLocalStorage(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Restricted storage context.
+  }
+}
+
+function readLocalStorage(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function readLegacyPostHogState(apiKey: string): {
+  distinctId?: string;
+  deviceId?: string;
+  userState?: string;
+} | null {
+  if (!apiKey) return null;
+  const raw = readLocalStorage(`ph_${apiKey}_posthog`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      distinctId: isValidDistinctId(parsed.distinct_id) ? parsed.distinct_id.trim() : undefined,
+      deviceId: isValidDistinctId(parsed.$device_id) ? parsed.$device_id.trim() : undefined,
+      userState: typeof parsed.$user_state === "string" ? parsed.$user_state : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistAnonymousId(id: string): string {
+  const clean = id.trim();
+  cachedAnonId = clean;
+  writeLocalStorage(ANALYTICS_ANON_ID_KEY, clean);
+  writeNativeInstallId(clean);
+  return clean;
+}
+
+/** Return this device's persisted anonymous distinct ID, creating one at most
+ *  once and preserving any existing iOS Keychain or PostHog localStorage ID
+ *  across app launches, updates and reinstalls. */
+export function getOrCreateAnonymousId(apiKey: string = readPostHogConfig().apiKey): string {
+  if (cachedAnonId) return cachedAnonId;
+
+  // 1. iOS Keychain-backed install ID survives app reinstall and WKWebView eviction.
+  const nativeId = readNativeInstallId();
+  if (nativeId) {
+    cachedAnonId = nativeId;
+    writeLocalStorage(ANALYTICS_ANON_ID_KEY, nativeId);
+    return nativeId;
+  }
+
+  // 2. Persisted localStorage anonymous ID survives every launch.
+  const stored = readLocalStorage(ANALYTICS_ANON_ID_KEY);
+  if (isValidDistinctId(stored)) {
+    return persistAnonymousId(stored);
+  }
+
+  // 3. Adopt any existing PostHog anonymous/device ID so upgrading users are not split.
+  const legacy = readLegacyPostHogState(apiKey);
+  const migrated = legacy
+    ? (legacy.userState !== "identified" ? legacy.distinctId : undefined) ?? legacy.deviceId
+    : undefined;
+  if (migrated) {
+    return persistAnonymousId(migrated);
+  }
+
+  return persistAnonymousId(generateAnonymousId());
+}
+
+function readPersistedIdentifiedState(apiKey: string = readPostHogConfig().apiKey): PersistedIdentifiedState | null {
+  const raw = readLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as { id?: unknown; traitsKey?: unknown };
+      if (typeof parsed?.id === "string" && parsed.id.trim().length > 0) {
+        return {
+          id: parsed.id.trim(),
+          traitsKey: typeof parsed.traitsKey === "string" ? parsed.traitsKey : "",
+        };
+      }
+    } catch {
+      if (raw.trim().length > 0) return { id: raw.trim(), traitsKey: "" };
+    }
+  }
+
+  // Migrate already-identified sessions from PostHog's own storage on upgrade.
+  const legacy = readLegacyPostHogState(apiKey);
+  if (legacy?.userState === "identified" && legacy.distinctId) {
+    const state = { id: legacy.distinctId, traitsKey: "" };
+    writeLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY, JSON.stringify(state));
+    return state;
+  }
+  return null;
+}
+
+function hydrateIdentityOnce(apiKey: string = readPostHogConfig().apiKey): void {
+  if (identityHydrated) return;
+  identityHydrated = true;
+  const anonId = getOrCreateAnonymousId(apiKey);
+  const persisted = readPersistedIdentifiedState(apiKey);
+  currentIdentifiedUserId = persisted?.id ?? null;
+  currentIdentifiedTraitsKey = persisted?.traitsKey ?? null;
+  persistedIdentifiedInStorage = persisted !== null && readLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY) !== null;
+  bootSnapshot ??= {
+    anonId,
+    identifiedId: currentIdentifiedUserId,
+  };
+}
+
+function persistIdentifiedState(userId: string, traitsKey: string): void {
+  currentIdentifiedUserId = userId;
+  currentIdentifiedTraitsKey = traitsKey;
+  persistedIdentifiedInStorage = writeLocalStorage(
+    ANALYTICS_IDENTIFIED_ID_KEY,
+    JSON.stringify({ id: userId, traitsKey }),
+  );
+}
+
+function clearIdentifiedState(): void {
+  currentIdentifiedUserId = null;
+  currentIdentifiedTraitsKey = null;
+  persistedIdentifiedInStorage = false;
+  removeLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY);
+}
+
+function stableTraitsKey(traits: Record<string, unknown> | undefined): string {
+  if (!traits) return "";
+  const keys = Object.keys(traits).sort();
+  if (keys.length === 0) return "";
+  const ordered: Record<string, unknown> = {};
+  for (const key of keys) ordered[key] = traits[key];
+  return JSON.stringify(ordered);
+}
+
+/** Return the active analytics distinct ID (identified account ID when signed
+ *  in, otherwise the persisted anonymous device ID). */
+export function getAnalyticsDistinctId(): string {
+  hydrateIdentityOnce();
+  return currentIdentifiedUserId ?? getOrCreateAnonymousId();
+}
 
 function enqueue(op: PendingOp): void {
   queue.push(op);
@@ -281,6 +513,10 @@ function flushQueue() {
         client.register?.(op.properties);
       } else if (op.kind === "reset") {
         client.reset();
+        const postResetId = client.get_distinct_id?.();
+        if (isValidDistinctId(postResetId)) {
+          persistAnonymousId(postResetId);
+        }
       }
     } catch {
       // Analytics must never interrupt user actions.
@@ -368,6 +604,7 @@ export function initAnalytics(): void {
   if (initialized || loading || cancelScheduledLoad) return;
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
+  hydrateIdentityOnce(cfg.apiKey);
   cancelScheduledLoad = afterFirstPaint(() => {
     cancelScheduledLoad = undefined;
     if (canSendAnalytics(cfg)) loadPostHog(cfg);
@@ -376,6 +613,11 @@ export function initAnalytics(): void {
 
 function loadPostHog(cfg: PostHogConfig): void {
   if (initialized || loading) return;
+  hydrateIdentityOnce(cfg.apiKey);
+  const bootstrapIdentity = bootSnapshot ?? {
+    anonId: getOrCreateAnonymousId(cfg.apiKey),
+    identifiedId: currentIdentifiedUserId,
+  };
   loading = import("posthog-js")
     .then((mod) => {
       if (!canSendAnalytics(cfg)) return;
@@ -384,6 +626,9 @@ function loadPostHog(cfg: PostHogConfig): void {
       ph.init(cfg.apiKey, {
         api_host: cfg.apiHost,
         persistence: "localStorage",
+        bootstrap: bootstrapIdentity.identifiedId
+          ? { distinctID: bootstrapIdentity.identifiedId, isIdentifiedID: true }
+          : { distinctID: bootstrapIdentity.anonId, isIdentifiedID: false },
         autocapture: false,
         capture_pageview: false,
         capture_pageleave: false,
@@ -458,7 +703,29 @@ export function sanitizeAnalyticsProperties(
   const eventKeys = Object.prototype.hasOwnProperty.call(EVENT_PROPERTY_ALLOWLIST, event)
     ? EVENT_PROPERTY_ALLOWLIST[event]
     : [];
-  return pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]);
+  return sanitizeValues(pickAllowlisted(properties, [...eventKeys, ...SUPER_PROPERTY_ALLOWLIST]));
+}
+
+const MEAL_SLOT_VALUES: readonly string[] = ["breakfast", "lunch", "dinner", "snacks", "extra"];
+const MEAL_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Value checks after the key allowlist. `meal_slot` is only ever a default slot or "extra": a meal id (uuid shape) is
+ *  reported as "extra"; any other string (a custom meal's name) is dropped. `meal_count` is a whole number 0..10. */
+function sanitizeValues(props: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...props };
+  if ("meal_slot" in out) {
+    const v = out.meal_slot;
+    if (typeof v === "string" && MEAL_SLOT_VALUES.includes(v)) out.meal_slot = v;
+    else if (typeof v === "string" && MEAL_ID_SHAPE.test(v)) out.meal_slot = "extra";
+    else delete out.meal_slot;
+  }
+  if ("meal_count" in out) {
+    const v = out.meal_count;
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 10) out.meal_count = v;
+    else delete out.meal_count;
+  }
+  if ("is_default" in out && typeof out.is_default !== "boolean") delete out.is_default;
+  return out;
 }
 
 export function trackEvent(
@@ -515,22 +782,42 @@ export function trackOnboardingStep(
 }
 
 export function identifyUser(userId: string, traits?: Record<string, unknown>): void {
-  if (!userId) return;
+  const cleanId = typeof userId === "string" ? userId.trim() : "";
+  if (!cleanId) return;
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
+  hydrateIdentityOnce(cfg.apiKey);
   const safeTraits = traits ? pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST) : undefined;
   const payloadTraits = safeTraits && Object.keys(safeTraits).length > 0 ? safeTraits : undefined;
+  const traitsKey = stableTraitsKey(payloadTraits);
+
+  // If another tab cleared the persisted identified marker via sign-out,
+  // forget our cached in-memory identity so a fresh sign-in re-identifies.
+  if (persistedIdentifiedInStorage && readLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY) === null) {
+    currentIdentifiedUserId = null;
+    currentIdentifiedTraitsKey = null;
+    persistedIdentifiedInStorage = false;
+  }
+
+  // Deduplicate repeated identify calls for the same user (across launches,
+  // StrictMode remounts and token refreshes) so PostHog never gets redundant
+  // $identify events or re-aliases the same account.
+  if (currentIdentifiedUserId === cleanId && currentIdentifiedTraitsKey === traitsKey) {
+    return;
+  }
+
+  persistIdentifiedState(cleanId, traitsKey);
 
   if (client && initialized) {
     try {
-      client.identify(userId, payloadTraits);
+      client.identify(cleanId, payloadTraits);
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
 
-  enqueue({ kind: "identify", userId, traits: payloadTraits });
+  enqueue({ kind: "identify", userId: cleanId, traits: payloadTraits });
   initAnalytics();
 }
 
@@ -561,15 +848,23 @@ export function getSuperPropertiesForTests(): Record<string, unknown> {
 export function resetAnalytics(): void {
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
+  hydrateIdentityOnce(cfg.apiKey);
+  clearIdentifiedState();
 
   if (client && initialized) {
     try {
       client.reset();
+      const postResetId = client.get_distinct_id?.();
+      persistAnonymousId(isValidDistinctId(postResetId) ? postResetId : generateAnonymousId());
     } catch {
       // Ignore analytics errors.
     }
     return;
   }
+
+  // Rotate our persisted anonymous ID for subsequent launches while letting
+  // `flushQueue` execute the queued `client.reset()` in exact chronological order.
+  persistAnonymousId(generateAnonymousId());
   enqueue({ kind: "reset" });
 }
 
@@ -579,14 +874,35 @@ export function onAnalyticsEvent(listener: (record: AnalyticsRecord) => void): (
   return () => listeners.delete(listener);
 }
 
-/** Reset module internals between unit tests. */
-export function resetAnalyticsForTests(): void {
+/** Reset ONLY in-memory module state (keeping localStorage / Keychain intact)
+ *  to simulate a fresh app launch / reload in tests. */
+export function resetAnalyticsRuntimeForTests(): void {
   client = null;
   loading = null;
   cancelScheduledLoad?.();
   cancelScheduledLoad = undefined;
   initialized = false;
   superProperties = {};
+  cachedAnonId = null;
+  currentIdentifiedUserId = null;
+  currentIdentifiedTraitsKey = null;
+  persistedIdentifiedInStorage = false;
+  identityHydrated = false;
+  bootSnapshot = null;
   queue.length = 0;
   listeners.clear();
+}
+
+/** Reset module internals and persisted analytics identity between unit tests. */
+export function resetAnalyticsForTests(): void {
+  resetAnalyticsRuntimeForTests();
+  removeLocalStorage(ANALYTICS_ANON_ID_KEY);
+  removeLocalStorage(ANALYTICS_IDENTIFIED_ID_KEY);
+  if (typeof window !== "undefined") {
+    try {
+      delete (window as Window & { __mikeAnalyticsInstallId?: string }).__mikeAnalyticsInstallId;
+    } catch {
+      // Ignore in restricted environments.
+    }
+  }
 }

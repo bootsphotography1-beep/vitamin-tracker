@@ -1,9 +1,14 @@
 import { beforeEach } from "vitest";
 import { setMikeClockForTests } from "../src/lib/mikeMealMoment";
+import { setBloodBuddySuggestionsEnabledForTests } from "../src/lib/shadowFoods/flag";
 
 // Mike reads the time of day for meal ideas; pin it so no test depends on the
 // hour the suite runs at (tests that care pass `now` explicitly).
 setMikeClockForTests(() => new Date(2026, 11, 7, 17, 30));
+
+// The Blood Buddy suggestions flag is off by default in code (build 152). The shadow-foods suites exercise the feature, so they
+// run with it on; tests/shadow-foods-flag.test.ts covers the off state.
+setBloodBuddySuggestionsEnabledForTests(true);
 
 /** happy-dom in this vitest setup does not ship a working localStorage.
  *  Install a spec-compatible in-memory polyfill so storage.ts behaves as in

@@ -1,0 +1,301 @@
+/** The compact Today widgets (Pass 2). Each is one glanceable card: a quiet
+ *  label, one bold number, and a small picture of progress. Every number comes
+ *  from the same diary model as the rest of Today, so a log updates them in
+ *  the same render. Unknown is always the em dash.
+ *
+ *  Copy: sentence case, never all caps, never "deficient". */
+
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { MACRO_COLORS } from "../../lib/macroColors";
+import { getStreakWeekStrip, getTrackingStreaks, type StreakEntry } from "../../lib/trackingStreaks";
+import { liveSessions, sessionMinutes, weekStart, compact as compactNumber } from "../../lib/train/stats";
+import { addDays } from "../../lib/dates";
+import { haptic } from "../../lib/haptics";
+import type { WidgetSize } from "../../lib/todayWidgets";
+import type { CaloriesLeftModel, MacroColumnModel, MicronutrientScore } from "../diaryNutrientPreviewModel";
+import { glanceFamilyRows } from "../todayGlanceModel";
+import { EM_DASH } from "../macroTotalsModel";
+import { MicronutrientGauge } from "../MicronutrientGauge";
+import { RING_SHAPE } from "../micronutrientGaugeGeometry";
+import { RollingNumber } from "../RollingNumber";
+import { Icon, type IconName } from "../ui/Icon";
+import { MotionSheet } from "../motion/MotionSheet";
+import { useTrainingOptional } from "../train/TrainingContext";
+
+// ---------- the shared card ----------
+
+export function WidgetCard({
+  id,
+  size,
+  icon,
+  tone,
+  label,
+  onOpen,
+  openLabel,
+  children,
+}: {
+  id: string;
+  size: WidgetSize;
+  icon: IconName;
+  /** The accent for the label dot and the progress, a CSS colour. */
+  tone: string;
+  label: string;
+  onOpen?: () => void;
+  /** What a tap opens, for VoiceOver ("Opens Trends"). */
+  openLabel?: string;
+  children: ReactNode;
+}) {
+  const body = (
+    <>
+      <span className="tw-card-head">
+        <span className="tw-card-icon" aria-hidden="true"><Icon name={icon} size={16} /></span>
+        <span className="tw-card-label">{label}</span>
+        {onOpen ? <span className="tw-card-chev" aria-hidden="true"><Icon name="chevronRight" size={16} /></span> : null}
+      </span>
+      {children}
+    </>
+  );
+  const style = { "--tw-tone": tone } as CSSProperties;
+  return onOpen ? (
+    <button
+      type="button"
+      className="tw-card"
+      data-size={size}
+      data-widget-card={id}
+      data-testid={`widget-card-${id}`}
+      style={style}
+      aria-description={openLabel}
+      onClick={() => {
+        haptic("light");
+        onOpen();
+      }}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className="tw-card" data-size={size} data-widget-card={id} data-testid={`widget-card-${id}`} style={style}>
+      {body}
+    </div>
+  );
+}
+
+function BigNumber({ value, unit, testId }: { value: string; unit?: string; testId?: string }) {
+  return (
+    <span className="tw-big">
+      {value === EM_DASH ? <span className="tw-big-num">{EM_DASH}</span> : <RollingNumber value={value} className="tw-big-num" data-testid={testId} />}
+      {unit ? <span className="tw-big-unit">{unit}</span> : null}
+    </span>
+  );
+}
+
+function Bar({ fill, color, testId }: { fill: number; color?: string; testId?: string }) {
+  const f = Math.max(0, Math.min(1, Number.isFinite(fill) ? fill : 0));
+  return (
+    <span className="tw-bar" aria-hidden="true">
+      <span className="tw-bar-fill" data-testid={testId} style={{ transform: `scaleX(${f})`, background: color }} />
+    </span>
+  );
+}
+
+// ---------- calories ----------
+
+function leadingNumber(text: string): string {
+  const match = /^\d[\d,]*(?:\.\d+)?/.exec(text.trim());
+  return match ? match[0] : EM_DASH;
+}
+
+export function CaloriesWidget({ size, calories, onOpen }: { size: WidgetSize; calories: CaloriesLeftModel; onOpen: () => void }) {
+  const loggedOnly = Boolean(calories.trackOnly);
+  const eaten = leadingNumber(calories.eatenText);
+  const target = leadingNumber(calories.targetText);
+  // In track-only mode the model's left text is the kcal eaten.
+  const value = calories.leftText;
+  const unit = loggedOnly ? "kcal logged" : calories.isOver ? "kcal over" : "kcal left";
+  return (
+    <WidgetCard id="calories" size={size} icon="energy" tone="var(--v7-ink)" label="Calories" onOpen={onOpen} openLabel="Opens Trends">
+      <BigNumber value={value} unit={unit} testId="widget-kcal-left" />
+      <span className="tw-foot">
+        {loggedOnly ? null : <Bar fill={calories.fill} color={calories.isOver ? "var(--v7-red)" : "var(--v7-ink)"} testId="widget-kcal-fill" />}
+        <span className="tw-caption">
+          {loggedOnly ? "No calorie target" : size === "small" ? `${eaten} eaten` : `${eaten} of ${target} kcal eaten`}
+        </span>
+      </span>
+    </WidgetCard>
+  );
+}
+
+// ---------- macros ----------
+
+export function MacrosWidget({ size, macros, onOpen }: { size: WidgetSize; macros: MacroColumnModel[]; onOpen: () => void }) {
+  return (
+    <WidgetCard id="macros" size={size} icon="target" tone={MACRO_COLORS.protein} label="Macros" onOpen={onOpen} openLabel="Opens Trends">
+      <ul className="tw-macros" aria-label="Macros today">
+        {macros.map((macro) => {
+          const withTarget = macro.personalized && macro.targetGrams != null;
+          const grams = macro.grams == null ? EM_DASH : String(macro.grams);
+          return (
+            <li
+              key={macro.id}
+              className="tw-macro"
+              data-macro={macro.id}
+              aria-label={macro.grams == null ? `${macro.label}, no amount yet` : withTarget ? `${macro.label} ${macro.grams} of ${macro.targetGrams} grams` : `${macro.label} ${macro.grams} grams`}
+            >
+              <span className="tw-macro-row" aria-hidden="true">
+                <span className="tw-macro-label">{size === "small" ? macro.label.slice(0, 1) : macro.label}</span>
+                <span className="tw-macro-num">
+                  <b>{grams}</b>
+                  {withTarget && size === "medium" ? <span> / {macro.targetGrams} g</span> : <span> g</span>}
+                </span>
+              </span>
+              <Bar fill={withTarget ? macro.fill : macro.grams ? 1 : 0} color={MACRO_COLORS[macro.id]} testId={`widget-macro-fill-${macro.id}`} />
+            </li>
+          );
+        })}
+      </ul>
+    </WidgetCard>
+  );
+}
+
+// ---------- micros (vitamins, minerals, electrolytes) ----------
+
+const FAMILY_TONE: Record<string, string> = {
+  vitamins: "var(--v7-vitamin-fill)",
+  minerals: "var(--v7-mineral)",
+  electrolytes: "var(--v7-electrolyte)",
+};
+
+export function MicrosWidget({ size, score, hasEntries, onOpen }: { size: WidgetSize; score: MicronutrientScore; hasEntries: boolean; onOpen: () => void }) {
+  const rows = glanceFamilyRows(score);
+  const met = rows.reduce((sum, row) => sum + row.met, 0);
+  const total = rows.reduce((sum, row) => sum + row.total, 0);
+  return (
+    <WidgetCard id="micros" size={size} icon="leaf" tone="var(--v7-vitamin-fill)" label="Micros" onOpen={onOpen} openLabel="Opens every micronutrient in Trends">
+      <BigNumber value={hasEntries ? String(met) : EM_DASH} unit={`of ${total} met`} testId="widget-micros-met" />
+      <ul className="tw-families" aria-label="Targets met">
+        {rows.map((row) => (
+          <li key={row.key} data-group={row.key} aria-label={`${row.label}, ${row.met} of ${row.total} targets met`} style={{ "--tw-dot": FAMILY_TONE[row.key] } as CSSProperties}>
+            <span className="tw-family-row" aria-hidden="true">
+              <span>{row.label}</span>
+              <span className="tw-family-count"><b>{row.met}</b>/{row.total}</span>
+            </span>
+            <Bar fill={row.total > 0 ? row.met / row.total : 0} color={FAMILY_TONE[row.key]} />
+          </li>
+        ))}
+      </ul>
+    </WidgetCard>
+  );
+}
+
+// ---------- score ----------
+
+export function ScoreWidget({ size, score, hasEntries, onOpen }: { size: WidgetSize; score: MicronutrientScore; hasEntries: boolean; onOpen: () => void }) {
+  const text = score.score == null || !Number.isFinite(score.score) ? EM_DASH : String(Math.round(score.score));
+  return (
+    <WidgetCard id="score" size={size} icon="spark" tone="var(--v7-green)" label="Score" onOpen={onOpen} openLabel="Opens every micronutrient in Trends">
+      <span className="tw-score">
+        <span className="tw-score-ring" aria-hidden="true"><MicronutrientGauge segments={score.segments} shape={RING_SHAPE} /></span>
+        <span className="tw-score-centre">
+          <span className="tw-score-num" data-testid="widget-score-number">{text}</span>
+          <span className="tw-score-of">of 100</span>
+        </span>
+      </span>
+      <span className="tw-caption">{hasEntries ? `${score.covered} of ${score.total} covered` : "Log food to see it"}</span>
+    </WidgetCard>
+  );
+}
+
+// ---------- streak ----------
+
+export function StreakWidget({ size, entries }: { size: WidgetSize; entries: StreakEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const now = useMemo(() => new Date(), [entries]);
+  const streaks = useMemo(() => getTrackingStreaks(entries, now), [entries, now]);
+  const strip = useMemo(() => getStreakWeekStrip(entries, now), [entries, now]);
+  const days = streaks.days;
+  return (
+    <>
+      <WidgetCard id="streak" size={size} icon="flame" tone="var(--v7-vitamin-fill)" label="Streak" onOpen={() => setOpen(true)} openLabel="Opens your streak">
+        <BigNumber value={String(days)} unit={days === 1 ? "day" : "days"} testId="widget-streak-days" />
+        <span className="tw-foot">
+          <span className="tw-dots" aria-hidden="true">
+            {strip.map((day) => (
+              <i key={day.dateKey} data-logged={day.logged ? "true" : undefined} data-today={day.isToday ? "true" : undefined} />
+            ))}
+          </span>
+          <span className="tw-caption">{streaks.meals === 1 ? "1 meal in a row" : `${streaks.meals} meals in a row`}</span>
+        </span>
+      </WidgetCard>
+      <MotionSheet open={open} onClose={() => setOpen(false)} aria-label="Streak" data-testid="widget-streak-sheet" className="v7" stagger>
+        <div className="tw-sheet-head">
+          <h2 className="tw-sheet-title">Streak</h2>
+          <button type="button" className="tw-sheet-close" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button>
+        </div>
+        <div className="tw-sheet-stats">
+          <div><b>{days}</b><span>{days === 1 ? "day in a row" : "days in a row"}</span></div>
+          <div><b>{streaks.meals}</b><span>{streaks.meals === 1 ? "meal in a row" : "meals in a row"}</span></div>
+        </div>
+        <ol className="tw-week" aria-label="This week">
+          {strip.map((day) => (
+            <li key={day.dateKey} data-logged={day.logged ? "true" : undefined} data-today={day.isToday ? "true" : undefined} aria-label={`${day.weekday}, ${day.logged ? "logged" : "not logged"}`}>
+              <span className="tw-week-dot" aria-hidden="true">{day.logged ? <Icon name="check" size={16} /> : null}</span>
+              <span aria-hidden="true">{day.weekday}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="tw-sheet-note">A day counts when it has food logged. Breakfast, lunch and dinner in order make the meal chain.</p>
+      </MotionSheet>
+    </>
+  );
+}
+
+// ---------- workout ----------
+
+/** This week's training, from Train's own store (Monday to Sunday). */
+export function useWeekTraining(today: string) {
+  const training = useTrainingOptional();
+  const sessions = training?.data.sessions;
+  const draft = training?.data.draft;
+  return useMemo(() => {
+    const live = liveSessions(sessions ?? []);
+    const start = weekStart(today);
+    const end = addDays(start, 6);
+    const week = live.filter((s) => s.date >= start && s.date <= end);
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const key = addDays(start, i);
+      return { key, done: week.some((s) => s.date === key), isToday: key === today };
+    });
+    return {
+      available: training != null,
+      workouts: week.length,
+      minutes: week.reduce((sum, s) => sum + sessionMinutes(s), 0),
+      doneToday: week.some((s) => s.date === today),
+      inProgress: Boolean(draft),
+      days,
+    };
+  }, [sessions, draft, today, training]);
+}
+
+const WEEKDAY = ["M", "T", "W", "T", "F", "S", "S"];
+
+export function WorkoutWidget({ size, today, onOpen }: { size: WidgetSize; today: string; onOpen: () => void }) {
+  const week = useWeekTraining(today);
+  const status = week.inProgress ? "Workout in progress" : week.doneToday ? "Trained today" : "Nothing logged today";
+  return (
+    <WidgetCard id="workout" size={size} icon="train" tone="var(--v7-mineral)" label="Workout" onOpen={onOpen} openLabel="Opens Train">
+      <BigNumber value={String(week.workouts)} unit={week.workouts === 1 ? "workout this week" : "workouts this week"} testId="widget-workouts-week" />
+      <span className="tw-foot">
+        <span className="tw-week-bars" aria-hidden="true">
+          {week.days.map((day, i) => (
+            <span key={day.key} data-done={day.done ? "true" : undefined} data-today={day.isToday ? "true" : undefined}>
+              <i />
+              {size === "medium" ? <small>{WEEKDAY[i]}</small> : null}
+            </span>
+          ))}
+        </span>
+        <span className="tw-caption">
+          {size === "medium" && week.minutes > 0 ? `${status} · ${compactNumber(week.minutes)} min` : status}
+        </span>
+      </span>
+    </WidgetCard>
+  );
+}

@@ -25,12 +25,12 @@
   --mike-accent: #A4572C;
   --mike-accent-text: #9A5228;
   --mike-accent-soft: #F5E6DA;
-  --mike-protein: #3D5FC0;
-  --mike-carbs: #9C640B;
-  --mike-fat: #B8503B;
-  --mike-protein-soft: #E6EBF8;
-  --mike-carbs-soft: #F7ECD9;
-  --mike-fat-soft: #F7E4DE;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.14);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.14);
+  --mike-fat-soft: rgba(240, 96, 77, 0.14);
 
   /* Bone Mono additions */
   --mike-hero: var(--mike-cta);
@@ -91,12 +91,12 @@
     --mike-accent: #E8A87C;
     --mike-accent-text: #E8A87C;
     --mike-accent-soft: #33241A;
-    --mike-protein: #93AEE3;
-    --mike-carbs: #E3B062;
-    --mike-fat: #E2876F;
-    --mike-protein-soft: #1E2436;
-    --mike-carbs-soft: #33281A;
-    --mike-fat-soft: #36211B;
+    --mike-protein: #5DBB3F;
+    --mike-carbs: #4C7DF0;
+    --mike-fat: #F0604D;
+    --mike-protein-soft: rgba(93, 187, 63, 0.18);
+    --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+    --mike-fat-soft: rgba(240, 96, 77, 0.18);
     --mike-hero-sub: #6A6055;
     --mike-chip: #24201C;
     --mike-aura: rgba(90, 59, 36, 0.45);
@@ -120,12 +120,12 @@
   --mike-accent: #E8A87C;
   --mike-accent-text: #E8A87C;
   --mike-accent-soft: #33241A;
-  --mike-protein: #93AEE3;
-  --mike-carbs: #E3B062;
-  --mike-fat: #E2876F;
-  --mike-protein-soft: #1E2436;
-  --mike-carbs-soft: #33281A;
-  --mike-fat-soft: #36211B;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.18);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+  --mike-fat-soft: rgba(240, 96, 77, 0.18);
   --mike-hero-sub: #6A6055;
   --mike-chip: #24201C;
   --mike-aura: rgba(90, 59, 36, 0.45);
@@ -141,8 +141,8 @@
 
 /* Shared Bone Mono motion primitives. Components opt in with these classes. */
 @keyframes bm-reveal {
-  from { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(0.985); }
-  to { opacity: 1; filter: blur(0); transform: none; }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes bm-pop {
@@ -253,26 +253,10 @@
   --fam-coral-soft: #33241A;
 }
 
-:root[data-skin="bone-mono"] .cold-start-splash {
-  --cold-start-lit: #A4572C;
-  --cold-start-track: #A4572C;
-}
-
 @media (prefers-color-scheme: dark) {
-  :root[data-skin="bone-mono"]:not([data-theme="light"]) .cold-start-splash {
-    --cold-start-lit: #E8A87C;
-    --cold-start-track: #FFFFFF;
-    --cold-start-head: #F4C4A0;
-  }
   :root[data-skin="bone-mono"]:not([data-theme="light"]) .wnr {
     --wnr-head: #F4C4A0;
   }
-}
-
-:root[data-skin="bone-mono"][data-theme="dark"] .cold-start-splash {
-  --cold-start-lit: #E8A87C;
-  --cold-start-track: #FFFFFF;
-  --cold-start-head: #F4C4A0;
 }
 
 :root[data-skin="bone-mono"][data-theme="dark"] .wnr {

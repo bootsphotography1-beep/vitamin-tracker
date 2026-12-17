@@ -2,11 +2,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountScreen } from "../src/components/AccountScreen";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { DesktopYouPage } from "../src/components/desktop/DesktopYou";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 
 /* M2-D2 · where "Delete account" lives: Account screen (phone) and the You page Account card (web),
  * signed-in users only. */
+
+const deleteSpy = vi.hoisted(() => vi.fn(async () => ({ ok: false, status: "network", message: "x" })));
 
 const authFake = vi.hoisted(() => ({
   value: { status: "guest" as "guest" | "authenticated", user: null as { id: string; email: string } | null },
@@ -35,7 +38,7 @@ vi.mock("../src/state/AuthContext", () => ({
     error: null,
     clearError: () => {},
     signOut: async () => ({ ok: true }),
-    deleteAccount: async () => ({ ok: false, status: "network", message: "x" }),
+    deleteAccount: (...args: unknown[]) => deleteSpy(...args),
   }),
 }));
 
@@ -61,6 +64,7 @@ const SIGNED_IN = { status: "authenticated" as const, user: { id: "11111111-1111
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
+  deleteSpy.mockClear();
   authFake.value = { status: "guest", user: null };
 });
 
@@ -72,25 +76,32 @@ afterEach(async () => {
 });
 
 describe("Delete account entry points", () => {
-  it("Account screen: a plainly labelled button for a signed-in user opens the sheet; Cancel closes it", async () => {
+  it("Account screen: Delete account deletes at once with a 5 second Undo, and Undo keeps the account", async () => {
+    vi.useFakeTimers();
     authFake.value = SIGNED_IN;
-    await render(<AccountScreen />);
+    await render(<UndoToastProvider><AccountScreen reload={() => {}} /></UndoToastProvider>);
     const entry = host.querySelector<HTMLButtonElement>('[data-testid="account-delete"]');
-    expect(entry?.textContent).toBe("Delete account");
+    expect(entry?.querySelector(".mo-row-title")?.textContent).toBe("Delete account");
     await act(async () => entry!.click());
-    expect(host.querySelector('[data-testid="delete-account-sheet"]')).not.toBeNull();
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="delete-cancel"]')!.click());
-    expect(host.querySelector('[data-testid="delete-account-sheet"]')).toBeNull();
+    // No confirmation sheet: the page dims and the Undo toast counts down.
+    expect(document.querySelector('[data-testid="delete-account-sheet"]')).toBeNull();
+    expect(host.querySelector('[data-testid="account-screen"]')?.getAttribute("data-dimmed")).toBe("true");
+    expect(document.body.textContent).toContain("Account deleted");
+    const undoButton = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === "Undo");
+    expect(undoButton).toBeDefined();
+    await act(async () => undoButton!.click());
+    await act(async () => { vi.advanceTimersByTime(6000); });
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="account-screen"]')?.getAttribute("data-dimmed")).toBeNull();
+    vi.useRealTimers();
   });
 
-  it("Account screen: 'Export a backup first' closes the sheet and opens the existing export", async () => {
+  it("Account screen: without Undo available, Delete account is not offered", async () => {
     authFake.value = SIGNED_IN;
     await render(<AccountScreen />);
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="account-delete"]')!.click());
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="delete-export-first"]')!.click());
-    expect(host.querySelector('[data-testid="delete-account-sheet"]')).toBeNull();
-    expect(host.querySelector('[data-testid="account-open-export"]')).toBeNull(); // the export panel replaced the screen
-    expect(host.textContent).toMatch(/Export/);
+    expect(host.querySelector('[data-testid="account-delete"]')).toBeNull();
+    // Export and backup stays one tap away.
+    expect(host.querySelector('[data-testid="account-open-export"]')).not.toBeNull();
   });
 
   it("Account screen: no delete button for a guest", async () => {

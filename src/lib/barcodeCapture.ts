@@ -19,6 +19,7 @@
 
 import { normalizeBarcodeDigits } from "../../backend/food-data/gtin";
 import type { BarcodeFormat } from "../../backend/food-data/gtin";
+import { scanMark } from "./scanPerf";
 
 export type { BarcodeFormat };
 
@@ -317,6 +318,7 @@ export function startBarcodeCapture(
     const deliver = (code: CapturedBarcode) => {
       if (terminated || delivered) return;
       delivered = true;
+      scanMark("camera:web-detected");
       cleanup();
       try {
         onCode(code);
@@ -353,20 +355,38 @@ export function startBarcodeCapture(
         return;
       }
 
+      scanMark("camera:web-setup-start");
+      // The decoder (a lazy ZXing chunk on Safari) and the camera are independent:
+      // start both now so the camera spins up while the decoder loads, instead of
+      // asking for the camera only after the decoder is ready.
+      const decoderReady = createDecoder();
+      const streamReady = media.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      // Whichever one is not awaited yet must not become an unhandled rejection.
+      decoderReady.catch(() => undefined);
+      streamReady.catch(() => undefined);
+      // getUserMedia cannot be cancelled: a stream that arrives after we gave up
+      // is stopped as soon as it lands.
+      const dropLateStream = () => { void streamReady.then(stopTracks, () => undefined); };
+
       try {
-        decoder = await createDecoder();
+        decoder = await decoderReady;
       } catch (error) {
+        dropLateStream();
         fail("unavailable", "No barcode decoder is available in this browser.", error);
         return;
       }
-      if (terminated) return;
+      if (terminated) {
+        dropLateStream();
+        return;
+      }
+      scanMark("camera:web-decoder-ready");
 
       let acquired: MediaStream;
       try {
-        acquired = await media.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "environment" } },
-        });
+        acquired = await streamReady;
       } catch (error) {
         fail(classifyMediaError(error), "The camera could not be started.", error);
         return;
@@ -383,6 +403,7 @@ export function startBarcodeCapture(
         return;
       }
       stream = acquired;
+      scanMark("camera:web-stream-acquired");
 
       try {
         video.muted = true;
@@ -394,6 +415,7 @@ export function startBarcodeCapture(
         return;
       }
       if (terminated) return;
+      scanMark("camera:web-playing");
 
       frame = requestFrame(pump);
       resolveSetup();
@@ -401,4 +423,29 @@ export function startBarcodeCapture(
 
     void setup();
   });
+}
+
+/** The live camera track behind a web scanner preview, when it can switch a torch on (Chrome on Android; not
+ *  Safari). Null otherwise, so the torch button only shows where it works. */
+export function torchTrackOf(video: HTMLVideoElement | null): MediaStreamTrack | null {
+  const stream = video?.srcObject as MediaStream | null | undefined;
+  if (!stream || typeof stream.getVideoTracks !== "function") return null;
+  const track = stream.getVideoTracks()[0];
+  if (!track || typeof track.getCapabilities !== "function") return null;
+  try {
+    const capabilities = track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean };
+    return capabilities.torch ? track : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Switch the web preview's torch. Resolves false when the camera refused. */
+export async function setTorch(track: MediaStreamTrack, on: boolean): Promise<boolean> {
+  try {
+    await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+    return true;
+  } catch {
+    return false;
+  }
 }

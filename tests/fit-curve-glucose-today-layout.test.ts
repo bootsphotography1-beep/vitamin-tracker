@@ -14,19 +14,13 @@ import {
 } from "../src/lib/glucose";
 import { sanitizeAppleHealthGlucoseDaily, sanitizeAppleHealthGlucoseReadings } from "../src/lib/appleHealth";
 import {
-  DEFAULT_TODAY_LAYOUT,
-  TODAY_LAYOUT_KEY,
-  loadTodayLayout,
-  consumeTodayEditRequest,
-  moveTodaySection,
-  normalizeTodayLayout,
-  reorderVisibleTodaySections,
-  requestTodayEdit,
-  saveTodayLayout,
-  setTodaySectionVisible,
-  visibleTodaySections,
-} from "../src/lib/todayLayout";
-import { renderTodaySections } from "../src/components/DiaryScreen";
+  LEGACY_TODAY_LAYOUT_KEY,
+  loadWidgetLayout,
+  resetTodayWidgetsForTests,
+  visibleWidgets,
+  WIDGET_IDS,
+  TODAY_WIDGETS,
+} from "../src/lib/todayWidgets";
 import type { DiaryEntry } from "../src/lib/storage";
 
 const read = (p: string) => readFileSync(resolve(__dirname, "..", p), "utf8");
@@ -157,66 +151,31 @@ describe("glucose model", () => {
   });
 });
 
-describe("configurable Today layout", () => {
-  afterEach(() => window.localStorage.removeItem(TODAY_LAYOUT_KEY));
-
-  it("starts on the default order with Glucose off", () => {
-    expect(visibleTodaySections(DEFAULT_TODAY_LAYOUT)).toEqual(["week", "score", "calories", "meals", "body", "summary"]);
-    expect(loadTodayLayout()).toEqual(DEFAULT_TODAY_LAYOUT);
+describe("configurable Today layout (sections before widgets)", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    resetTodayWidgetsForTests();
   });
 
-  it("moves, hides and saves; Meals can move but not hide", () => {
-    let layout = moveTodaySection(DEFAULT_TODAY_LAYOUT, "calories", -1);
-    expect(layout.order.slice(0, 4)).toEqual(["week", "calories", "score", "meals"]);
-    expect(moveTodaySection(layout, "week", -1)).toBe(layout);
-    layout = setTodaySectionVisible(layout, "body", false);
-    layout = setTodaySectionVisible(layout, "glucose", true);
-    layout = setTodaySectionVisible(layout, "meals", false);
-    expect(visibleTodaySections(layout)).toEqual(["week", "calories", "score", "meals", "glucose", "summary"]);
-    saveTodayLayout(layout);
-    expect(loadTodayLayout()).toEqual(layout);
+  it("a stored section layout becomes the same widgets; old calories and body ids are dropped", () => {
+    window.localStorage.setItem(LEGACY_TODAY_LAYOUT_KEY, JSON.stringify({
+      order: ["calories", "body", "meals", "week", "score", "glucose", "summary"],
+      hidden: ["body", "summary", "glucose"],
+      known: ["calories", "body", "meals", "week", "score", "glucose", "summary"],
+    }));
+    const layout = loadWidgetLayout();
+    expect(layout.order as readonly string[]).not.toContain("body");
+    // The old calories section does not switch on the new Calories widget.
+    expect(layout.hidden).toContain("calories");
+    expect(visibleWidgets(layout).filter((id) => ["meals", "week", "summary"].includes(id))).toEqual(["meals", "week", "summary"]);
+    expect(layout.hidden).toContain("daySummary");
+    expect(layout.hidden).toContain("glucose");
+    // The old editor only hid sections on Today: nothing outside Today goes away.
+    expect(layout.removed).toEqual([]);
   });
 
-  it("repairs stored layouts: unknown ids dropped, new sections added in place and in their default state", () => {
-    const fixed = normalizeTodayLayout({ order: ["meals", "bogus", "week", "meals"], hidden: ["meals", "week", "nope"] });
-    expect(fixed.order[0]).toBe("meals");
-    expect(fixed.order).toHaveLength(7);
-    expect(new Set(fixed.order).size).toBe(7);
-    expect(fixed.hidden).toContain("week");
-    expect(fixed.hidden).not.toContain("meals");
-    expect(fixed.hidden).toContain("glucose");
-  });
-
-  it("reorders only the shown sections; hidden ones keep their slots", () => {
-    const layout = setTodaySectionVisible(DEFAULT_TODAY_LAYOUT, "body", false);
-    const next = reorderVisibleTodaySections(layout, ["meals", "week", "score", "calories", "summary"]);
-    expect(next.order).toEqual(["meals", "week", "score", "calories", "body", "glucose", "summary"]);
-    expect(next.hidden).toEqual(layout.hidden);
-    expect(reorderVisibleTodaySections(layout, ["week"])).toBe(layout);
-  });
-
-  it("an edit request from Preferences is consumed exactly once", () => {
-    expect(consumeTodayEditRequest()).toBe(false);
-    requestTodayEdit();
-    expect(consumeTodayEditRequest()).toBe(true);
-    expect(consumeTodayEditRequest()).toBe(false);
-  });
-
-  it("keeps the score and Sleep & weight in one bento row only when they are neighbours", () => {
-    const calls: string[] = [];
-    const r = {
-      week: () => (calls.push("week"), null),
-      lead: () => (calls.push("lead"), null),
-      hero: (a: boolean, b: boolean) => (calls.push(`hero:${a ? "S" : ""}${b ? "B" : ""}`), null),
-      calories: () => (calls.push("calories"), null),
-      glucose: () => (calls.push("glucose"), null),
-      meals: () => (calls.push("meals"), null),
-      summary: () => (calls.push("summary"), null),
-    };
-    renderTodaySections(["week", "score", "body", "meals"], r);
-    expect(calls).toEqual(["week", "lead", "hero:SB", "meals"]);
-    calls.length = 0;
-    renderTodaySections(["body", "calories", "score"], r);
-    expect(calls).toEqual(["lead", "hero:B", "calories", "hero:S"]);
+  it("no widget is Sleep & weight (it came off Today, owner Dec 12)", () => {
+    expect(WIDGET_IDS as readonly string[]).not.toContain("body");
+    expect(TODAY_WIDGETS.map((w) => w.label)).not.toContain("Sleep & weight");
   });
 });

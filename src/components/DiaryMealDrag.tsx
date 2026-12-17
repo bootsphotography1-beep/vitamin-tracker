@@ -2,7 +2,8 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { flushSync } from "react-dom";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
-import { MEALS, type MealSlot } from "../lib/nutrition";
+import { OTHER_MEAL_ID, type MealId } from "../lib/diaryMeals";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { springCss } from "../lib/spring";
 import type { DiaryEntry } from "../lib/storage";
 import { useReducedMotion } from "./motion/useReducedMotion";
@@ -18,9 +19,9 @@ const LIFT_SPRING = springCss(0.30, 0.78).easing;
 const DROP_SPRING = springCss(0.32, 0.82).easing;
 
 type Point = { x: number; y: number };
-type Preview = { entry: DiaryEntry; target: MealSlot | null; height: number; slot: number };
-type Arrival = { id: string; meal: MealSlot };
-type MealZone = { meal: MealSlot; rect: DOMRect };
+type Preview = { entry: DiaryEntry; target: MealId | null; height: number; slot: number };
+type Arrival = { id: string; meal: MealId };
+type MealZone = { meal: MealId; rect: DOMRect };
 type TouchHold = {
   id: number;
   source: HTMLElement;
@@ -39,7 +40,7 @@ type Lift = {
   measuredScroll: number;
   paintedScroll: number;
   paintedPoint: Point | null;
-  target: MealSlot | null;
+  target: MealId | null;
   follow: boolean;
 };
 
@@ -48,14 +49,14 @@ const DragContext = createContext<{
   arriving: Arrival | null;
   landedId: string | null;
   reduced: boolean;
-  move: (entry: DiaryEntry, meal: MealSlot) => void;
+  move: (entry: DiaryEntry, meal: MealId) => void;
 } | null>(null);
 
 export function useDiaryMealDrag() {
   return useContext(DragContext);
 }
 
-function orderedSlot(entries: readonly DiaryEntry[], lifted: DiaryEntry, target: MealSlot): number {
+function orderedSlot(entries: readonly DiaryEntry[], lifted: DiaryEntry, target: MealId): number {
   const index = entries.findIndex((entry) => entry.id === lifted.id);
   return entries.filter((entry, position) => entry.meal === target && (
     entry.addedAt < lifted.addedAt || (entry.addedAt === lifted.addedAt && position < index)
@@ -74,7 +75,7 @@ function liftPose(scale: number) {
   return `${translate(0, -LIFT_OFFSET)} scale(${scale})`;
 }
 
-/** One controller for all four meals. The grab offset, hit testing and edge
+/** One controller for all of the person's meals. The grab offset, hit testing and edge
  *  scrolling live outside React. Only pickup, a new target and release
  *  change the list; motion between those commits uses transforms and opacity. */
 export function DiaryMealDrag({
@@ -89,7 +90,7 @@ export function DiaryMealDrag({
   const reduced = useReducedMotion();
   const listRef = useRef<HTMLDivElement>(null);
   const liveEntries = useRef(entries);
-  const moveRef = useRef<(entry: DiaryEntry, meal: MealSlot) => void>(() => {});
+  const moveRef = useRef<(entry: DiaryEntry, meal: MealId) => void>(() => {});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [arriving, setArriving] = useState<Arrival | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
@@ -120,7 +121,9 @@ export function DiaryMealDrag({
 
     const rowFor = (id: string) => list.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"] .mike-food-swipe-fg`);
     const groupFor = (node: Element) => node.closest<HTMLElement>("[data-diary-meal]")?.dataset.diaryMeal;
-    const groups = () => Array.from(list.querySelectorAll<HTMLElement>("[data-diary-meal]"));
+    // Only visible meals are drop targets: an archived meal ("Hidden"/"Removed") or the "Other meal" group can be dragged OUT of,
+    // never into (their sections carry data-log-target="false").
+    const groups = () => Array.from(list.querySelectorAll<HTMLElement>("[data-diary-meal]:not([data-log-target=\"false\"])"));
     const scrollTop = () => scroller?.scrollTop ?? 0;
 
     const measureZones = () => {
@@ -131,7 +134,7 @@ export function DiaryMealDrag({
       lift.viewport = { top, bottom };
       lift.measuredScroll = scrollTop();
       lift.zones = groups().map((group) => ({
-        meal: group.dataset.diaryMeal as MealSlot,
+        meal: group.dataset.diaryMeal as MealId,
         rect: group.getBoundingClientRect(),
       }));
       lift.layer.style.clipPath = `inset(${top}px 0 ${Math.max(0, window.innerHeight - bottom)}px)`;
@@ -165,7 +168,7 @@ export function DiaryMealDrag({
       }
     };
 
-    const showPreview = (active: TouchHold, picked: Lift, target: MealSlot | null) => {
+    const showPreview = (active: TouchHold, picked: Lift, target: MealId | null) => {
       const before = captureLayout();
       stopLayoutMotion();
       flushSync(() => setPreview({
@@ -295,10 +298,11 @@ export function DiaryMealDrag({
       hold = null;
     };
 
-    const release = (entry: DiaryEntry, target: MealSlot | null, picked: Lift | null, focus: boolean) => {
+    const release = (entry: DiaryEntry, target: MealId | null, picked: Lift | null, focus: boolean) => {
       window.clearTimeout(highlightTimer);
       const from = rowFor(entry.id);
-      const wasInSource = from && groupFor(from) === entry.meal;
+      const sourceGroup = from ? groupFor(from) : undefined;
+      const wasInSource = from && (sourceGroup === entry.meal || sourceGroup === OTHER_MEAL_ID);
       const fromRect = from?.getBoundingClientRect();
       const visual = picked ?? (reduced && from && fromRect?.height ? makeLayer(from, fromRect) : null);
       const before = captureLayout();
@@ -492,18 +496,20 @@ export function DiaryMoveActions({
   entry, id, hidden,
 }: { entry: DiaryEntry; id: string; hidden?: boolean }) {
   const drag = useDiaryMealDrag();
+  const { visible, nameOf } = useDiaryMeals();
   if (!drag || hidden) return null;
+  // The choices are the person's VISIBLE meals in order, under their own names; the entry's own meal is left out.
   return (
     <div className="diary-move-actions">
-      {MEALS.filter((meal) => meal.id !== entry.meal).map((meal) => (
+      {visible.filter((meal) => meal.id !== entry.meal).map((meal) => (
         <button type="button" key={meal.id} id={`${id}-${meal.id}`} data-haptic="off" onClick={() => drag.move(entry, meal.id)}>
-          Move to {meal.label}
+          Move to {nameOf(meal.id)}
         </button>
       ))}
     </div>
   );
 }
 
-export function diaryMoveActionIds(id: string, meal: MealSlot): string {
-  return MEALS.filter((target) => target.id !== meal).map((target) => `${id}-${target.id}`).join(" ");
+export function diaryMoveActionIds(id: string, meal: MealId, visibleIds: readonly MealId[]): string {
+  return visibleIds.filter((target) => target !== meal).map((target) => `${id}-${target}`).join(" ");
 }

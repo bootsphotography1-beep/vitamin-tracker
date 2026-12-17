@@ -1,6 +1,5 @@
-import { Icon } from "./ui/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { labelMeal, useAppState } from "../state/AppStateContext";
+import { labelMeal, useAppState, useResolvedQuickLog } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
@@ -96,10 +95,10 @@ export function DiaryLogButton() {
 
 /** The Quick Log commit bar: the selected food/portion/meal summary sits
  *  directly above the main action, and the action names the real target. */
-export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?: boolean; v7?: boolean } = {}) {
+export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } = {}) {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { quickLog } = state;
+  const quickLog = useResolvedQuickLog();
   const { date } = quickLog;
   const [busy, setBusy] = useState(false);
   const gate = useRef<CommitGate | null>(null);
@@ -169,40 +168,6 @@ export function QuickLogActions({ confirmed = false, v7 = false }: { confirmed?:
     // a second activation in the same frame must not add a second copy.
   };
 
-  // Nothing picked: no bar at all (the sheet has no duplicate "Search foods"
-  // CTA). The later-day confirmation always has a batch, so it still renders.
-  if (v7) {
-    // v7 Log food bottom bar: the search door (222 pt) and Log Foods (123 pt).
-    return (
-      <>
-        {action.error ? <p className="sticky-action-error" role="alert">{action.error}</p> : null}
-        <div className="v7 v7-bar">
-          <button
-            type="button"
-            className="v7-search-field"
-            data-testid="ql-search-door"
-            onClick={() => {
-              haptic("light");
-              dispatch({ type: "openSearch" });
-            }}
-          >
-            <Icon name="search" size={20} />
-            <span>Search for a food</span>
-          </button>
-          <button
-            type="button"
-            className="v7-primary"
-            data-testid="quick-log-commit"
-            disabled={quickLog.selection.length === 0 || action.disabled || busy}
-            aria-busy={busy ? "true" : undefined}
-            onClick={commit}
-          >
-            Log Foods
-          </button>
-        </div>
-      </>
-    );
-  }
   if (quickLog.selection.length === 0 && !confirmed) return null;
 
   const destination = `${labelMeal(quickLog.meal)} · ${dayLabel(date)}`;

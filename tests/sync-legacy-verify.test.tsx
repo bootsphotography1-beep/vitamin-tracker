@@ -963,10 +963,10 @@ describe("R5-D1LEGACY-TEST · F · the sheet: copy per platform, counts, Escape,
   });
 
   it("F2 copy is per place: iPhone, iPad, device, browser (titles and Keep labels)", () => {
-    expect(adoptTitle("iPhone")).toBe("Add this iPhone’s diary to your account?");
-    expect(adoptTitle("iPad")).toBe("Add this iPad’s diary to your account?");
-    expect(adoptKeepLabel("iPhone")).toBe("Keep on this iPhone only");
-    expect(adoptKeepLabel("iPad")).toBe("Keep on this iPad only");
+    expect(adoptTitle("iPhone")).toBe("Add your diary to your account?");
+    expect(adoptTitle("iPad")).toBe("Add your diary to your account?");
+    expect(adoptKeepLabel("iPhone")).toBe("Keep here only");
+    expect(adoptKeepLabel("iPad")).toBe("Keep here only");
     expect(adoptKeepLabel("browser")).toBe("Keep in this browser only");
   });
 
@@ -999,8 +999,8 @@ describe("R5-D1LEGACY-TEST · F · the sheet: copy per platform, counts, Escape,
     expect(diaryPlace()).toBe("device");
     userAgent("Mozilla/5.0 (X11; Linux x86_64)");
     expect(diaryPlace()).toBe("device");
-    expect(adoptTitle("device")).toBe("Add this device’s diary to your account?");
-    expect(adoptKeepLabel("device")).toBe("Keep on this device only");
+    expect(adoptTitle("device")).toBe("Add your diary to your account?");
+    expect(adoptKeepLabel("device")).toBe("Keep here only");
   });
 
   it("F6 (was R5D1LT-3) an iPhone in LANDSCAPE (innerWidth 844 ≥ 768) is still named 'iPhone' by the confirm and the status line", () => {

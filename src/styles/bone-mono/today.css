@@ -121,97 +121,17 @@
 
 /* ---------- 3 · Calories hero (inverted bone card) + arc gauge ---------- */
 
-:root[data-skin="bone-mono"] .mike-today .mike-today-calories {
-  margin: 6px 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  box-sizing: border-box;
-  padding: 20px 20px 20px 22px;
-  border-radius: 26px;
-  background: var(--mike-hero);
-  color: var(--mike-hero-ink);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-label {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--mike-hero-sub);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-eaten {
-  margin: 2px 0 4px;
-  font-family: var(--bm-font);
-  font-size: 46px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  color: var(--mike-hero-ink);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-hero-sub {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--mike-hero-sub);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge {
-  position: relative;
-  flex: none;
-  width: 104px;
-  height: 104px;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-svg {
-  display: block;
-  width: 104px;
-  height: 104px;
-  /* The 270 degree sweep starts at the bottom left and ends at the bottom right. */
-  transform: rotate(135deg);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-svg circle {
-  fill: none;
-  stroke-width: 10px;
-  stroke-linecap: round;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-track {
-  stroke: color-mix(in srgb, var(--mike-hero-ink) 12%, transparent);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-fill {
-  stroke: var(--mike-hero-ink);
-  transition:
-    stroke-dashoffset 600ms var(--bm-ease-out),
-    opacity 200ms var(--bm-ease-out);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding-bottom: 4px;
-}
 
 :root[data-skin="bone-mono"] .mike-today .mike-kcal-number {
   font-family: var(--bm-font);
@@ -222,21 +142,10 @@
   color: var(--mike-hero-ink);
 }
 
-:root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-unit {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--mike-hero-sub);
-}
+
 
 /* ---------- 4 · Macro cards (ring + value) ---------- */
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-columns {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
 
 :root[data-skin="bone-mono"] .mike-today .mike-macro {
   display: flex;
@@ -261,36 +170,10 @@
   color: var(--mike-ink-2);
 }
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-ring {
-  display: block;
-  width: 54px;
-  height: 54px;
-  /* Progress starts at 12 o'clock. */
-  transform: rotate(-90deg);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-ring circle {
-  fill: none;
-  stroke-width: 6px;
-  stroke-linecap: round;
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-ring-track {
-  stroke: var(--mike-track);
-}
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-ring-fill {
-  transition:
-    stroke-dashoffset 600ms var(--bm-ease-out),
-    opacity 200ms var(--bm-ease-out);
-}
 
 :root[data-skin="bone-mono"] .mike-today .mike-macro-value {
   display: inline-flex;
@@ -304,14 +187,7 @@
   white-space: nowrap;
 }
 
-:root[data-skin="bone-mono"] .mike-today .mike-macro-goal {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--mike-ink-3);
-  /* The model's " / 107 g" reads "/107g" in the design. */
-  word-spacing: -0.22em;
-  margin-left: 1px;
-}
+
 
 /* Odometer columns (RollingNumber). The digits are CSS content, so the DOM text
  * is only the screen-reader value. Each column is one line tall; its strip of
@@ -688,8 +564,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-skin="bone-mono"] .mike-today .mike-week-chip,
-  :root[data-skin="bone-mono"] .mike-today .mike-kcal-gauge-fill,
-  :root[data-skin="bone-mono"] .mike-today .mike-macro-ring-fill,
   :root[data-skin="bone-mono"] .bm-roll-strip {
     transition: none;
   }

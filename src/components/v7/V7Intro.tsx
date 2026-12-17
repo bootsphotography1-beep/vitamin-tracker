@@ -1,8 +1,10 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { motionIsStill, transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { trackEvent, trackOnboardingStep } from "../../lib/analytics";
+import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import "../../styles/v7/v7.css";
 import "../../styles/v7/intro.css";
 import { BUDDIES, buddyById } from "./buddies";
@@ -19,8 +21,23 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
   const reduced = useReducedMotion();
   const [step, setStep] = useState<"buddy" | "glp1">("buddy");
   const [dir, setDir] = useState<"forward" | "back">("forward");
-  const [pick, setPick] = useState<BuddyId | null>(prefs.buddy);
+  const [tapped, setPick] = useState<BuddyId | null>(prefs.buddy);
+  // A buddy picked for them before any tap (the first-run splash lands on Sprig and preselects him) counts as their pick,
+  // in the same render the store reports it.
+  const pick = tapped ?? prefs.buddy;
   const buddy = buddyById(pick);
+  const lastTrackedStep = useRef<string | null>(null);
+  const finishedRef = useRef(false);
+
+  const analyticsStep = step === "buddy" ? "buddy" : "intro_reminders";
+
+  // Track only neutral step names/indices (never selections or answers), StrictMode-deduped.
+  useOverlayScreen(`onboarding_${analyticsStep}`);
+  useEffect(() => {
+    if (lastTrackedStep.current === analyticsStep) return;
+    lastTrackedStep.current = analyticsStep;
+    trackOnboardingStep(analyticsStep, { step_index: step === "buddy" ? 1 : 2 });
+  }, [analyticsStep, step]);
 
   const back = () => transitionOnboarding("back", () => {
     dragged.current = false;
@@ -75,10 +92,15 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
     host.style.removeProperty("opacity");
   };
 
-  const finish = () => transitionOnboarding("forward", () => {
-    setBuddyPrefs({ introDone: true });
-    onDone?.();
-  }, "intro");
+  const finish = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    trackEvent("onboarding_step_completed", { step: "intro_reminders", skipped: false });
+    transitionOnboarding("forward", () => {
+      setBuddyPrefs({ introDone: true });
+      onDone?.();
+    }, "intro");
+  };
 
   return (
     <div
@@ -128,7 +150,6 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
         {step === "buddy" ? (
           <>
             <h1 className="v7-title v7-intro-title">Choose your buddy</h1>
-            <p className="v7-subline v7-intro-sub">They keep you company along the way. You can switch anytime in settings.</p>
             <div className="v7-intro-cards" data-first role="radiogroup" aria-label="Buddy">
               {BUDDIES.map((b) => (
                 <BuddyCard
@@ -154,10 +175,13 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
           className="v7-primary"
           data-onb-cta
           disabled={step === "buddy" && !pick}
-          onClick={step === "buddy" ? () => transitionOnboarding("forward", () => {
-            setDir("forward");
-            setStep("glp1");
-          }, "intro") : finish}
+          onClick={step === "buddy" ? () => {
+            trackEvent("onboarding_step_completed", { step: "buddy", skipped: false });
+            transitionOnboarding("forward", () => {
+              setDir("forward");
+              setStep("glp1");
+            }, "intro");
+          } : finish}
         >
           Continue
         </button>
@@ -195,10 +219,8 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
           </div>
         </div>
       </div>
-      <p className="v7-hint" style={{ marginTop: 14 }}>Choosing Yes adds a short follow-up.</p>
       {def ? (
         <div className="v7-intro-buddy">
-          <span className="v7-bubble">No pressure. Skip anything you like.</span>
           <img className="v7-art-light" data-onb-buddy src={def.light} alt="" width={120} height={120} />
           <img className="v7-art-dark" data-onb-buddy src={def.dark} alt="" width={120} height={120} />
         </div>

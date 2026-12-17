@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject, type TouchEvent } from "react";
 import { restingFrame, routeEase, slideFrame, type SwipeRelease } from "./RouteBlend";
+import { beginDockSwipe, clearDockSwipe, isDockSwiping, paintDockSwipe } from "./dockSwipeFollow";
 
 export type SwipeDirection = "previous" | "next";
 
@@ -49,6 +50,8 @@ interface GestureState {
   dy: number;
   mode: "pending" | "tab" | "edge-back" | "scroll";
   peekDir: SwipeDirection | null;
+  /** The direction the dock is following, if any. */
+  dockDir: SwipeDirection | null;
   release?: SwipeRelease;
 }
 
@@ -74,6 +77,7 @@ export function useInteractiveTabSwipe({
     paintFrame(neighborRef.current);
     paintFrame(dockWrapRef.current);
   }, [stageRef, currentRef, neighborRef, dockWrapRef]);
+  const dockCommitTimer = useRef<number | null>(null);
 
   const stopSettling = useCallback(() => {
     for (const animation of settling.current) animation.cancel();
@@ -85,9 +89,14 @@ export function useInteractiveTabSwipe({
     gesture.current = null;
     stopSettling();
     clearFrames();
+    clearDockSwipe(dockWrapRef.current, "instant");
     if (reduced) playDockSpringRebound(dockWrapRef.current, 0, true);
     onNeighborPeek(null);
   }, [reduced, enabled, edgeBackEnabled, dockWrapRef, onNeighborPeek, stopSettling, clearFrames]);
+
+  useLayoutEffect(() => () => {
+    if (dockCommitTimer.current != null) window.clearTimeout(dockCommitTimer.current);
+  }, []);
 
   // The neighbor mounts once, after the first move locks to a tab. Paint its
   // saved finger position immediately, even if the finger is held still.
@@ -102,6 +111,7 @@ export function useInteractiveTabSwipe({
     if (gesture.current || settling.current.length > 0) {
       stopSettling();
       clearFrames();
+      clearDockSwipe(dockWrapRef.current, "instant");
       onNeighborPeek(null);
     }
     gesture.current = null;
@@ -111,7 +121,7 @@ export function useInteractiveTabSwipe({
     const touch = event.touches[0];
     if (touch.clientY > window.innerHeight - 88) return;
     const edge = edgeBackEnabled && touch.clientX < 32;
-    if (!edge && (!enabled || touch.clientX < 20 || touch.clientX > window.innerWidth - 20)) return;
+    if (!edge && (!enabled || touch.clientX < 6 || touch.clientX > window.innerWidth - 6)) return;
 
     gesture.current = {
       id: touch.identifier,
@@ -123,6 +133,7 @@ export function useInteractiveTabSwipe({
       vx: 0, dx: 0, dy: 0,
       mode: "pending",
       peekDir: null,
+      dockDir: null,
     };
   };
 
@@ -132,6 +143,7 @@ export function useInteractiveTabSwipe({
     if (event.touches.length !== 1) {
       gesture.current = null;
       clearFrames();
+      if (active.dockDir) clearDockSwipe(dockWrapRef.current, "cancel");
       onNeighborPeek(null);
       return;
     }
@@ -189,6 +201,14 @@ export function useInteractiveTabSwipe({
     paintFrame(currentRef.current, active.release.outgoing);
     if (hasNeighbor) paintFrame(neighborRef.current, active.release.incoming);
     paintFrame(dockWrapRef.current, hasNeighbor ? { transform: `translate3d(0, ${progress * 3}px, 0)` } : undefined);
+
+    // The dock's selection follows the finger: the pill, the icons and the
+    // two labels move and crossfade in proportion to the page's travel.
+    if (active.dockDir !== peekDir) {
+      if (active.dockDir) clearDockSwipe(dockWrapRef.current, peekDir ? "instant" : "cancel");
+      active.dockDir = peekDir && beginDockSwipe(dockWrapRef.current, peekDir) ? peekDir : null;
+    }
+    if (active.dockDir) paintDockSwipe(dockWrapRef.current, Math.abs(x) / width);
   };
 
   const finish = (event: TouchEvent<HTMLElement>, cancelled: boolean) => {
@@ -207,24 +227,41 @@ export function useInteractiveTabSwipe({
     const commit = (keepCurrent = false) => {
       suppressClickUntil.current = Date.now() + 400;
       settleDock();
+      if (keepCurrent && active.dockDir) {
+        // The dock settles itself in the render that makes the new tab
+        // active (BottomNav). If no such render comes, ease it back.
+        if (dockCommitTimer.current != null) window.clearTimeout(dockCommitTimer.current);
+        dockCommitTimer.current = window.setTimeout(() => {
+          dockCommitTimer.current = null;
+          if (isDockSwiping(dockWrapRef.current)) clearDockSwipe(dockWrapRef.current, "cancel");
+        }, 160);
+      } else if (active.dockDir) {
+        clearDockSwipe(dockWrapRef.current, "cancel");
+      }
       if (keepCurrent) {
         // Leave the released page exactly where the finger left it: the route
-        // blend snapshots that frame in the same commit and animates on from it.
-        // Clearing it first painted the old page back at rest for a frame or two.
+        // blend snapshots that frame in the same synchronous commit and animates on from it.
+        // Only clean up in a fallback timer if the commit somehow didn't change routes.
         const current = currentRef.current;
         paintFrame(stageRef.current);
         paintFrame(neighborRef.current);
         paintFrame(dockWrapRef.current);
-        requestAnimationFrame(() => { if (current?.style.transform) paintFrame(current); });
+        window.setTimeout(() => { if (current?.style.transform) paintFrame(current); }, 120);
       } else {
         clearFrames();
       }
       onNeighborPeek(null);
     };
 
+    const swipeDurationMs = (movedPx: number, widthPx: number, velocityPxPerMs: number): number => {
+      const remaining = Math.max(0, 1 - Math.min(1, Math.abs(movedPx) / Math.max(1, widthPx)));
+      const speedFactor = Math.max(0.55, 1 - Math.min(0.45, Math.abs(velocityPxPerMs) * 0.35));
+      return Math.round(Math.max(150, Math.min(280, (160 + remaining * 130) * speedFactor)));
+    };
+
     if (active.mode === "edge-back" && !cancelled && (dx >= active.width * 0.28 || (active.vx > 0.45 && dx >= 36))) {
       commit();
-      onCommitEdgeBack(release);
+      onCommitEdgeBack(release ? { ...release, durationMs: swipeDurationMs(dx, active.width, active.vx) } : undefined);
       return;
     }
 
@@ -233,11 +270,15 @@ export function useInteractiveTabSwipe({
       (Math.abs(dx) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(dx) >= 24)) &&
       Math.abs(dx) > Math.abs(dy) * 1.1) {
       commit(true);
-      onCommitSwipe(direction, active.peekDir === direction ? release : undefined);
+      const nextRelease = active.peekDir === direction && release
+        ? { ...release, durationMs: swipeDurationMs(dx, active.width, active.vx) }
+        : undefined;
+      onCommitSwipe(direction, nextRelease);
       return;
     }
 
     settleDock();
+    if (active.dockDir) clearDockSwipe(dockWrapRef.current, "cancel");
     const current = active.mode === "edge-back" ? stageRef.current : currentRef.current;
     if (reduced || !release || !current?.animate) {
       clearFrames();
@@ -245,7 +286,7 @@ export function useInteractiveTabSwipe({
       return;
     }
 
-    const options = { duration: 360, easing: routeEase };
+    const options = { duration: 240, easing: routeEase };
     const animation = current.animate([release.outgoing, restingFrame], options);
     settling.current = [animation];
     const neighbor = neighborRef.current;

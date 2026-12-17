@@ -1,0 +1,175 @@
+/* First-launch welcome: "What's in your meal?" (Figma qiuJYDqhPFgJT9stRGG80N, Onboarding light 289:5515 / dark 289:5704).
+ * Geometry is the 402 x 874 pt frame with 24 pt margins. SF Pro is the system font. Dark follows the app's two mechanisms:
+ * the system preference (unless data-theme="light") and an explicit data-theme="dark". Nothing here animates except the 90 ms
+ * press, and Reduce Motion turns that off. */
+
+.ob-insp {
+  /* light */
+  --ob-bg: #ffffff;
+  --ob-ink: #101113;
+  --ob-ink-2: #62666c;
+  --ob-card: #f5f6f7;
+  --ob-rule: #e3e5e7;
+  --ob-tile: #ffffff;
+  --ob-cta: #101113;
+  --ob-on-cta: #ffffff;
+  --ob-protein: var(--mike-protein, #5dbb3f);
+  --ob-carbs: var(--mike-carbs, #4c7df0);
+  --ob-fat: var(--mike-fat, #f0604d);
+  --ob-vitamin: #ff8a3d;
+  --ob-vitamin-edge: #e09400;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ob-insp {
+    --ob-bg: #000000;
+    --ob-ink: #fafafa;
+    --ob-ink-2: #acafb4;
+    --ob-card: #151617;
+    --ob-rule: #2b2c2e;
+    --ob-tile: #242424;
+    --ob-cta: #fafafa;
+    --ob-on-cta: #000000;
+  }
+}
+:root[data-theme="dark"] .ob-insp {
+  --ob-bg: #000000;
+  --ob-ink: #fafafa;
+  --ob-ink-2: #acafb4;
+  --ob-card: #151617;
+  --ob-rule: #2b2c2e;
+  --ob-tile: #242424;
+  --ob-cta: #fafafa;
+  --ob-on-cta: #000000;
+}
+
+.ob-insp {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  background: var(--ob-bg);
+  color: var(--ob-ink);
+  font-family: -apple-system, "SF Pro Text", "SF Pro", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+.ob-insp-scroll {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-height: 100dvh;
+  /* Title top = 72 pt in the frame, i.e. 13 pt under the 59 pt Dynamic Island safe area. */
+  padding: calc(var(--safe-top, 0px) + 13px) 24px max(var(--safe-bottom, 0px), 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ob-insp-scroll::-webkit-scrollbar { display: none; }
+.ob-insp-scroll > * { flex: none; }
+
+.ob-insp-brand {
+  margin: 0;
+  font-size: 23px; line-height: 29px; font-weight: 700; letter-spacing: -0.54px;
+  text-align: center;
+}
+
+/* ---- orbit board: 354 x 190, parts placed in percent ---- */
+.ob-insp-board {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 354px;
+  aspect-ratio: 354 / 190;
+  margin-top: 11px;
+}
+.ob-insp-orbit { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.ob-insp-fill { position: absolute; display: block; height: auto; max-width: none; }
+.ob-insp-dot { position: absolute; aspect-ratio: 1; border-radius: 50%; }
+.ob-insp-tile { position: absolute; aspect-ratio: 1; display: block; }
+.ob-insp .ob-insp-tile .v7-tile { background: var(--ob-tile); border-radius: 27.5% !important; }
+.ob-insp-sprig {
+  position: absolute; aspect-ratio: 1; overflow: hidden; border-radius: 50%;
+  background: var(--v7-pill);
+}
+.ob-insp-sprig img {
+  position: absolute; width: 240%; height: 240%; left: -70%; top: -96%;
+  max-width: none; pointer-events: none; user-select: none;
+}
+
+/* ---- headline and body ---- */
+.ob-insp-headline {
+  margin: 19px 0 0;
+  font-size: clamp(27px, 8.25vw, 33px); line-height: 41px; font-weight: 700; letter-spacing: -1.05px;
+  text-align: center; white-space: nowrap;
+}
+.ob-insp-body {
+  margin: 12px 0 0; max-width: 312px;
+  font-size: 17px; line-height: 23px; font-weight: 400; letter-spacing: -0.22px;
+  color: var(--ob-ink-2); text-align: center;
+}
+
+/* ---- example card ---- */
+.ob-insp-card {
+  box-sizing: border-box;
+  width: 100%; max-width: 354px;
+  margin-top: 33px; padding: 17px 18px 18px;
+  border-radius: 22px; background: var(--ob-card);
+}
+.ob-insp-num { font-variant-numeric: tabular-nums; }
+.ob-insp-card-head { display: flex; align-items: center; justify-content: space-between; }
+.ob-insp-card-head h2 { margin: 0; font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.22px; }
+.ob-insp-card-head .ob-insp-num { font-size: 17px; line-height: 22px; font-weight: 600; }
+.ob-insp-card-foods { margin: 8px 0 0; font-size: 15px; line-height: 19px; color: var(--ob-ink-2); }
+.ob-insp-bar { display: flex; gap: 3px; height: 7px; margin-top: 19px; }
+.ob-insp-bar > span { flex: 1 1 0; min-width: 0; height: 7px; border-radius: 4px; }
+.ob-insp-bar > [data-macro="protein"], .ob-insp-key[data-macro="protein"] { background: var(--ob-protein); }
+.ob-insp-bar > [data-macro="carbs"], .ob-insp-key[data-macro="carbs"] { background: var(--ob-carbs); }
+.ob-insp-bar > [data-macro="fat"], .ob-insp-key[data-macro="fat"] { background: var(--ob-fat); }
+.ob-insp-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; height: 48px; margin: 14px 0 0; }
+.ob-insp-macros dd { margin: 0; font-size: 19px; line-height: 23px; font-weight: 600; }
+.ob-insp-macros dt { display: flex; align-items: center; gap: 6px; margin-top: 2px; height: 18px; font-size: 14px; line-height: 18px; font-weight: 500; color: var(--ob-ink-2); }
+.ob-insp-macros > div { display: flex; flex-direction: column; }
+/* The value shows above its label while the markup keeps the term (dt) before its value (dd). */
+.ob-insp-macros dd { order: -1; }
+.ob-insp-key { flex: none; width: 8px; height: 8px; border-radius: 4px; }
+.ob-insp-rule { height: 1px; margin-top: 12px; background: var(--ob-rule); }
+.ob-insp-vitamin { display: flex; align-items: center; height: 20px; margin-top: 18px; font-size: 15px; line-height: 20px; }
+.ob-insp-vitamin-dot {
+  flex: none; box-sizing: border-box; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%;
+  background: var(--ob-vitamin); border: 0.75px solid var(--ob-vitamin-edge);
+}
+.ob-insp-vitamin-name { flex: 1; font-weight: 500; letter-spacing: -0.22px; }
+.ob-insp-vitamin .ob-insp-num { font-weight: 600; }
+
+/* ---- actions ---- */
+.ob-insp-actions {
+  display: flex; flex-direction: column; align-items: stretch;
+  width: 100%; max-width: 354px;
+  margin-top: auto; padding-top: 24px;
+}
+.ob-insp-cta {
+  display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 100%; height: 56px; padding: 0; border: 0; border-radius: 17px;
+  background: var(--ob-cta); color: var(--ob-on-cta);
+  font: inherit; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.22px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease, opacity 150ms ease;
+}
+.ob-insp-cta:active { transform: scale(0.985); }
+/* 44 pt tap target: 12 pt above and below the 20 pt line, the margin keeps the text 19 pt under the button as in the frame. */
+.ob-insp-link {
+  align-self: center; margin: 7px 0 0; padding: 12px 16px; border: 0; background: none; color: var(--ob-ink);
+  font: inherit; font-size: 16px; line-height: 20px; font-weight: 600; letter-spacing: -0.22px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.ob-insp-link:active { opacity: 0.6; }
+.ob-insp-cta:focus-visible, .ob-insp-link:focus-visible { outline: 2px solid var(--ob-ink); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-insp-cta { transition: none; }
+  .ob-insp-cta:active { transform: none; }
+}
+.ob-insp[data-motion="still"] .ob-insp-cta { transition: none; }
+.ob-insp[data-motion="still"] .ob-insp-cta:active { transform: none; }

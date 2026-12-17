@@ -1,8 +1,10 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { OnboardingBackButton, OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
+import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
@@ -38,7 +40,6 @@ import {
   syncAppleHealthWorkoutActivity,
 } from "../../lib/appleHealth";
 import { useAppState } from "../../state/AppStateContext";
-import { mealIdeasEnabled } from "../../lib/mikeFeatures";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
@@ -175,7 +176,7 @@ const WEIGHT_LB_BOUNDS = [round(WEIGHT_MIN_KG / KG_PER_LB, 0), round(WEIGHT_MAX_
 const HEALTH_WAITING_NOTE = `Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. As soon as it is, your level updates on its own.`;
 /** How long the Apple Health result stays on screen before the setup moves on. */
 const HEALTH_CONFIRM_MS = 1400;
-const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available on this device, so pick a level below.";
+const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available right now, so pick a level below.";
 const HEALTH_DENIED_NOTE =
   "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
 const HEALTH_ACCESS_ERROR =
@@ -264,7 +265,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const [activity, setActivity] = useState<string>(() => profile.activity ?? (firstRun ? FIRST_RUN_ACTIVITY : ""));
   const [spokenActivity, setSpokenActivity] = useState<ActivityLevel | null>(null);
   const [speechKey, setSpeechKey] = useState(0);
-  const [showMethod, setShowMethod] = useState(false);
+  const [showMethod, setShowMethod] = useDisclosureState<boolean>("nutrition-setup-method", false);
 
   // The goal: which way the target moves, and by how much. The change is
   // signed in kilograms; the ruler works on its size.
@@ -398,12 +399,17 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     (stepHeading.current ?? button)?.focus({ preventScroll: true });
   }, [step]);
 
+  const lastTrackedStep = useRef<OnboardingStepName | null>(null);
+  const mappedStep: OnboardingStepName = step === "profile" ? "about" : step;
+  useOverlayScreen(`onboarding_${mappedStep}`);
+
   useEffect(() => {
-    const mapped: OnboardingStepName = step === "profile" ? "about" : step;
-    trackOnboardingStep(mapped, { step_index: stepNum || undefined, unit_system: units });
-    // Track once per step entry, not on unit toggle inside the step
+    if (lastTrackedStep.current === mappedStep) return;
+    lastTrackedStep.current = mappedStep;
+    trackOnboardingStep(mappedStep, { step_index: stepNum || undefined, unit_system: units });
+    // Track once per step entry (StrictMode-deduped), not on unit toggle inside the step
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [mappedStep]);
 
   const goTo = (next: NutritionSetupStep, dir: "forward" | "back") => {
     if (healthAdvance.current != null) {
@@ -780,7 +786,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       setActivityNote(
         result.persisted
           ? `Apple Health sets your activity level: ${activityLabel(result.activity)}.`
-          : "Mike couldn’t save that on this device, so nothing was changed.",
+          : "Mike couldn’t save that, so nothing was changed.",
       );
       // Apple Health answered the question, so there is nothing left to ask
       // here: show the result for a moment, then move on by itself.
@@ -824,7 +830,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivityNote(null);
     setActivityError(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
-      setActivityError("Mike couldn’t turn off the Apple Health activity on this device. Nothing was changed.");
+      setActivityError("Mike couldn’t turn off the Apple Health activity. Nothing was changed.");
     }
   };
 
@@ -1311,7 +1317,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How tall are you?</h1>
-                <p className="ns-body">Choose Imperial or Metric — switch anytime.</p>
               </div>
             </div>
 
@@ -1548,7 +1553,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 className="text-link"
                 aria-expanded={showMethod}
                 aria-controls="ns-onboarding-method"
-                onClick={() => setShowMethod((visible) => !visible)}
+                onClick={() => setShowMethod(!showMethod)}
               >
                 How targets work
               </button>
@@ -1564,7 +1569,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
-                <p className="ns-body">Mike adjusts your daily energy to match.</p>
               </div>
             </div>
 
@@ -1598,11 +1602,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               </div>
             </div>
 
-            {goal === "maintain" ? (
-              <p className="ns-note" data-testid="ns-goal-maintain-note">
-                Mike keeps your daily energy where it is.
-              </p>
-            ) : goal === "track-only" ? (
+            {goal === "maintain" ? null : goal === "track-only" ? (
               <div className="ns-track-only-note" data-testid="ns-goal-track-only-note">
                 <p>
                   Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
@@ -1875,7 +1875,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="fm-step-intro">
               <div>
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
-                <p className="ns-body">{mealIdeasEnabled() ? "Tailor food suggestions to what you eat." : "You can hide these foods in search."}</p>
               </div>
             </div>
 

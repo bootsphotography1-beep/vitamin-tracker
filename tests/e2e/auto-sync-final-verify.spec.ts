@@ -476,10 +476,12 @@ test("1g e2e · offline is not a failure: no attempts, 'Offline · changes saved
   await page.goto("/");
   await expect(rail(page)).toHaveAttribute("data-sync-state", "synced");
   await context.setOffline(true);
-  await expect(rail(page)).toContainText("Offline · changes saved on this device");
+  // Offline is routine, so the rail stays quiet (owner, 2026-12-14); its state still says offline.
+  await expect(rail(page)).toHaveAttribute("data-sync-state", "offline");
+  await expect(rail(page)).toHaveAttribute("data-sync-quiet", "true");
   await addFoodThroughDialog(page, "banana");
   await page.waitForTimeout(12_000); // longer than one poll and the first attempt interval
-  await expect(rail(page)).toContainText("Offline · changes saved on this device");
+  await expect(rail(page)).toHaveAttribute("data-sync-state", "offline");
   await expect(rail(page)).not.toContainText("trying again");
   expect(server.db.diary_entries).toHaveLength(0);
   await page.screenshot({ path: `${SHOTS}/offline-1440-light.png` });

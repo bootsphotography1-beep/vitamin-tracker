@@ -11,7 +11,7 @@ export const SELECTION_STYLE = { "--v7-sel-dur": `${sel.durationMs}ms`, "--v7-se
 /** 353 × 130 card. The selected card gets a 2.5 pt dark outline and a check. */
 export function BuddyCard({ buddy, selected, onSelect }: { buddy: BuddyDef; selected: boolean; onSelect: () => void }) {
   return (
-    <button type="button" role="radio" aria-checked={selected} className="v7-buddy-card" style={SELECTION_STYLE} onClick={onSelect}>
+    <button type="button" role="radio" aria-checked={selected} className="v7-buddy-card" data-buddy={buddy.id} style={SELECTION_STYLE} onClick={onSelect}>
       <BuddyArt buddy={buddy.id} size={102} shared={selected} />
       <span className="v7-buddy-card-text">
         <span className="v7-buddy-card-name">{buddy.name}</span>

@@ -1,4 +1,5 @@
 import { Icon } from "./ui/Icon";
+import { RingMeter, type RingMeterPart } from "./RingMeter";
 import { MicronutrientRing } from "./DiaryNutrientPreview";
 import {
   RING_BAND,
@@ -198,5 +199,96 @@ export function MicrosRingCard({ score, hasEntries, onOpen }: RingCardProps & {
         {" "}Opens your vitamins and minerals for today.
       </span>
     </button>
+  );
+}
+
+/* ---- Pass 1: the macro and micronutrient circles as RingMeters ----
+ * Tapping a circle now opens it in place with the ContextMeter motion; the
+ * breakdown's last row still pushes the detail page. */
+
+const MACRO_KCAL_PER_GRAM: Record<MacroId, number> = { protein: 4, carbohydrates: 4, totalFat: 9 };
+const MACRO_TOKEN: Record<MacroId, string> = {
+  protein: "var(--mike-protein)",
+  carbohydrates: "var(--mike-carbs)",
+  totalFat: "var(--mike-fat)",
+};
+
+export function macroMeterParts(split: MacroSplitModel): RingMeterPart[] {
+  return split.rows.map((row) => {
+    const grams = row.loggedGrams ?? 0;
+    const target = row.suggestedGrams;
+    return {
+      id: macroSlug(row.id),
+      label: row.label,
+      amount: grams * MACRO_KCAL_PER_GRAM[row.id],
+      color: MACRO_TOKEN[row.id],
+      valueText: target != null && row.loggedGrams != null ? `${row.loggedText} / ${row.suggestedText}` : row.loggedText,
+      fill: target != null && target > 0 ? grams / target : (row.sharePercent ?? 0) / 100,
+      caption: row.sharePercent != null ? `${row.loggedText} · ${row.shareText} of calories` : row.loggedText,
+    };
+  });
+}
+
+export function MacrosMeter({ split, hasEntries, onOpen }: RingCardProps & { split: MacroSplitModel; hasEntries: boolean }) {
+  const hasData = hasEntries && split.energyLogged != null;
+  const parts = macroMeterParts(split);
+  const total = parts.reduce((sum, p) => sum + p.amount, 0);
+  const target = split.energySuggested;
+  const limit = target != null && target > 0 ? target : Math.max(total, 1);
+  const left = target != null && split.energyLogged != null ? Math.round(target - split.energyLogged) : null;
+  return (
+    <RingMeter
+      testId="charts-card-macros"
+      title="Macros"
+      parts={parts}
+      limit={limit}
+      /* No calorie target: the ring shows the macro split, so the centre reads kcal, not a fake 100%. */
+      centerText={target != null && target > 0 ? undefined : hasData ? split.energyLoggedText : "—"}
+      summary={hasData ? (target ? `${split.energyLoggedText} of ${split.energySuggestedText}` : `${split.energyLoggedText} kcal`) : "Log food to see macros"}
+      caption={hasData ? (target ? `${split.energyLoggedText} of ${split.energySuggestedText}` : `${split.energyLoggedText} kcal logged`) : "Nothing logged yet"}
+      footLabel={left == null ? undefined : left >= 0 ? "Left today" : "Over today"}
+      footValue={left == null ? undefined : `${Math.abs(left).toLocaleString("en-US")} kcal`}
+      detailsLabel="See macros over time"
+      onOpenDetails={onOpen}
+    />
+  );
+}
+
+const MICRO_FAMILIES = [
+  { key: "vitamins", label: "Vitamins", color: "var(--mike-accent)" },
+  { key: "minerals", label: "Minerals", color: "color-mix(in srgb, var(--mike-accent) 62%, var(--mike-ink))" },
+  { key: "electrolytes", label: "Electrolytes", color: "color-mix(in srgb, var(--mike-accent) 38%, var(--mike-ink-3))" },
+] as const;
+
+export function microMeterParts(score: MicronutrientScore): RingMeterPart[] {
+  return MICRO_FAMILIES.map(({ key, label, color }) => {
+    const { covered, total } = score[key];
+    return {
+      id: key,
+      label,
+      amount: covered,
+      color,
+      valueText: `${covered} of ${total}`,
+      fill: total > 0 ? covered / total : 0,
+      caption: `${covered} of ${total} covered`,
+    };
+  });
+}
+
+export function MicrosMeter({ score, hasEntries, onOpen }: RingCardProps & { score: MicronutrientScore; hasEntries: boolean }) {
+  const left = Math.max(0, score.total - score.covered);
+  return (
+    <RingMeter
+      testId="charts-card-micros"
+      title="Micros"
+      parts={microMeterParts(score)}
+      limit={Math.max(1, score.total)}
+      summary={hasEntries ? `${score.covered} of ${score.total} covered` : "Log food to see vitamins"}
+      caption={hasEntries ? `${score.covered} of ${score.total} nutrients covered` : "Nothing logged yet"}
+      footLabel={hasEntries ? "Still to cover" : undefined}
+      footValue={hasEntries ? String(left) : undefined}
+      detailsLabel="See every nutrient"
+      onOpenDetails={onOpen}
+    />
   );
 }

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { LatticeLoader } from "../motion/LatticeLoader";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { trackEvent } from "../../lib/analytics";
 import { NUTRIENT_MAP } from "../../data/nutrients";
 import type { AppleIntelligenceHistoryTurn } from "../../lib/appleIntelligence";
@@ -15,7 +17,8 @@ import {
   nextChatEpoch,
 } from "../../lib/mikeChatSession";
 import { aiRoute } from "../../lib/mikeRecipeAssistant";
-import { computeTotals, percentOfDailyValue, type MealSlot, type NutrientTotal } from "../../lib/nutrition";
+import { computeTotals, percentOfDailyValue, type NutrientTotal } from "../../lib/nutrition";
+import { defaultLogMeal, type MealId } from "../../lib/diaryMeals";
 import { ideaHeading, servingText } from "../../lib/planCopy";
 import { computeRecommendations, type FoodAddition, type FoodSwap } from "../../lib/recommendations";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -55,7 +58,7 @@ const OFFLINE_NOTE = "You’re offline. Ask Mike needs a connection. The gap lis
 /** Web says "this browser"; the iPhone/iPad app says "this app". */
 function cloudUnavailableNote(): string {
   const where = thisPlace() === "this device" ? "in this app" : "in this browser";
-  return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from this device.`;
+  return `Cloud Ask Mike isn’t available ${where}: it isn’t set up here, or you need to sign in. Replies come from here.`;
 }
 const REACH_ERROR = "Couldn’t reach Mike. Check your connection and try again.";
 const HISTORY_TURNS = 16;
@@ -86,13 +89,9 @@ interface ThreadMessage {
   source?: "cloud" | "device";
 }
 
-/** Morning, afternoon, evening: which slot a gap-card portion is prefilled into. */
-function mealForNow(date: Date = new Date()): MealSlot {
-  const hour = date.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 21) return "dinner";
-  return "snacks";
+/** Which meal a gap-card portion is prefilled into: the clock's meal (mealMoment), or the first visible meal when it is hidden. */
+function mealForNow(date: Date = new Date()): MealId {
+  return defaultLogMeal(date);
 }
 
 /** Unknown values show an em dash, never zero. */
@@ -130,7 +129,7 @@ function useTodayRecommendations() {
   const { diet, exclusions } = state.preferences;
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === today), [state.diary, today]);
   const recs = useMemo(
-    () => computeRecommendations(entries, getFood, state.customFoods.map(customToFood), diet, exclusions),
+    () => computeRecommendations(entries, getFood, state.customFoods.filter((c) => !c.archived).map(customToFood), diet, exclusions),
     [entries, getFood, state.customFoods, diet, exclusions],
   );
   const totals = useMemo(() => computeTotals(entries, getFood).totals, [entries, getFood]);
@@ -140,17 +139,14 @@ function useTodayRecommendations() {
 function GapCard({
   addition,
   total,
-  open,
-  onToggle,
   onPrefill,
 }: {
   addition: FoodAddition;
   total: NutrientTotal | undefined;
-  open: boolean;
-  onToggle: () => void;
   onPrefill: (addition: FoodAddition) => void;
 }) {
   const id = addition.focusNutrient;
+  const [open, setOpen] = useDisclosureState<boolean>(`desktop-food-suggestion-why:${id}`, false);
   const nutrient = NUTRIENT_MAP[id];
   const pct = total ? percentOfDailyValue(total) : null;
   const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
@@ -188,7 +184,7 @@ function GapCard({
         className="dmk-why-toggle"
         aria-expanded={open}
         aria-controls={whyId}
-        onClick={onToggle}
+        onClick={() => setOpen(!open)}
       >
         <span>Why this?</span>
         <Icon name="chevronDown" size={16} className={open ? "dmk-chevron is-open" : "dmk-chevron"} />
@@ -211,17 +207,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
   const { dispatch } = useAppState();
   const reminders = useRemindersOptional();
   const { entries, recs, totals } = useTodayRecommendations();
-  const [openWhy, setOpenWhy] = useState<ReadonlySet<string>>(() => new Set());
-
-  const toggleWhy = (id: string) => {
-    setOpenWhy((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   const prefill = useCallback((addition: FoodAddition) => {
     const target: PortionTarget = { foodId: addition.food.id, meal: mealForNow(), presetGrams: addition.grams };
     if (onPrefillAdd) onPrefillAdd(target);
@@ -243,7 +228,7 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
       <header className="dmk-head">
         <h1 id="dmk-page-title" className="dmk-title" tabIndex={-1}>Mike</h1>
         <p className="dmk-sub">Gaps in today’s log, measured against general daily values. Nothing is logged until you confirm it.</p>
-        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from {thisPlace() === "this device" ? "this device’s" : "this browser’s"} data.</p> : null}
+        {!isOnline ? <p className="dmk-notice" role="status"><Icon name="offline" size={16} />Offline: gap suggestions still work from your saved data.</p> : null}
       </header>
 
       <section aria-labelledby="dmk-gaps-title" className="dmk-block">
@@ -259,8 +244,6 @@ export function DesktopMikePage({ onOpenMealIdea, onPrefillAdd, online }: Deskto
                 key={addition.focusNutrient}
                 addition={addition}
                 total={totals[addition.focusNutrient]}
-                open={openWhy.has(addition.focusNutrient)}
-                onToggle={() => toggleWhy(addition.focusNutrient)}
                 onPrefill={prefill}
               />
             ))}
@@ -493,11 +476,11 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
               ? <MikeMessageText text={message.text} className="dmk-bubble-text" />
               : <p className="dmk-bubble-text">{message.text}</p>}
             {message.role === "mike" ? (
-              <span className="dmk-meta">{message.source === "cloud" ? "From cloud Mike" : "From this device"}</span>
+              <span className="dmk-meta">{message.source === "cloud" ? "From cloud Mike" : "From here"}</span>
             ) : null}
           </div>
         ))}
-        {pending ? <p className="dmk-meta" role="status">Mike is thinking…</p> : null}
+        {pending ? <p className="dmk-meta dmk-thinking"><LatticeLoader label="Mike is thinking" testId="dmk-thinking-loader" /></p> : null}
       </div>
 
       {error ? <p className="dmk-error" role="alert">{error}</p> : null}

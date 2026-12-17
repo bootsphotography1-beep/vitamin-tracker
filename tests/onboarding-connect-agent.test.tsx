@@ -261,7 +261,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     expect(guide?.getAttribute("href")).toBe(`${MCP_BASE}/`);
     expect(guide?.getAttribute("target")).toBe("_blank");
     expect(guide?.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(host.textContent).toContain("You can do this later in More › Connected agents.");
+    expect(host.textContent).not.toContain("You can do this later in More › Connected agents.");
     expect(host.querySelector('[data-testid="fm-connect-agent-continue"]')?.textContent).toBe("Continue");
     expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
   });

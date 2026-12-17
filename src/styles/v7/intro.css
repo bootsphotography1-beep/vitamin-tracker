@@ -12,8 +12,7 @@
 .v7 .v7-intro-sub { margin-top: 12px; max-width: 340px; }
 .v7-intro-cards { margin-top: 26px; display: flex; flex-direction: column; gap: 12px; }
 .v7-intro-foot { flex: none; padding: 12px 20px max(28px, calc(env(safe-area-inset-bottom, 0px) - 6px)); max-width: 393px; width: 100%; margin-inline: auto; }
-.v7-intro-buddy { position: relative; margin-top: 18px; min-height: 130px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
-.v7-intro-buddy .v7-bubble { margin-bottom: 20px; }
+.v7-intro-buddy { position: relative; margin-top: 18px; min-height: 130px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; }
 .v7-intro-buddy img { flex: none; width: 120px; height: 120px; }
 
 .v7-intro-cards[data-first] { margin-top: 58px; }
@@ -66,3 +65,13 @@
     .v7-buddy-card:nth-child(3) { --onb-delay: 160ms; }
   }
 }
+
+/* First-run splash -> Sprig's card (ColdStartSplash, SPLASH_SPRIG_FLIGHT_MS). While the splash's Sprig flies onto his card
+   (html[data-sprig-morph="owned"]) the card's own art is hidden; it shows again, whole, the moment he lands. The selected
+   art's 1.04 scale applies without its pop transition: the splash already landed him at that size, so there is one
+   overshoot, not two. */
+html[data-sprig-morph] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art { transition: none; }
+/* The selected card's padding drops 1 px as its border grows 1 px; with the border width on the spring the art would slide
+   1 px and back right as he lands. During the hand-off only the outline colour rides the selection spring. */
+html[data-sprig-morph] .v7-intro .v7-buddy-card[data-buddy="sprig"] { transition-property: border-color, transform; }
+html[data-sprig-morph="owned"] .v7-intro .v7-buddy-card[data-buddy="sprig"] .v7-art img { visibility: hidden; }

@@ -14,6 +14,8 @@ import { CATALOG_FOODS } from "../src/data/catalog";
 
 afterEach(() => {
   clearOnlineSearchCache();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -110,42 +112,61 @@ describe("onlineFoodSearch — mapping, sanitization & ranking", () => {
     expect(hits.map((h) => h.id)).toContain("usda-2283034");
   });
 
-  it("queries USDA FDC, falls back to Open Food Facts when hits are sparse, and caches per query", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({
-          foods: [
-            {
-              fdcId: 2705856,
-              description: "Beef, bacon, cooked",
-              dataType: "Survey (FNDDS)",
-              foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 449 }],
-            },
-          ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        headers: new Headers({ "content-type": "application/json" }),
-        json: async () => ({
-          products: [
-            {
-              code: "0818360023504",
-              product_name: "Beef Bacon",
-              brands: "Certified Piedmontese",
-              nutriments: { "energy-kcal_100g": 351 },
-            },
-          ],
-        }),
-      });
+  const SEARCH_URL = "https://usda-proxy.test/functions/v1/usda-search";
+  const offBacon = () => ({
+    ok: true,
+    headers: new Headers({ "content-type": "application/json" }),
+    json: async () => ({
+      products: [
+        {
+          code: "0818360023504",
+          product_name: "Beef Bacon",
+          brands: "Certified Piedmontese",
+          nutriments: { "energy-kcal_100g": 351 },
+        },
+      ],
+    }),
+  });
+  const usdaSearchOk = () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ "content-type": "application/json" }),
+    json: async () => ({
+      status: "ok",
+      foods: [
+        {
+          fdcId: 2705856,
+          description: "Beef, bacon, cooked",
+          dataType: "Survey (FNDDS)",
+          foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 449 }],
+        },
+      ],
+    }),
+  });
+
+  function useSearchProxy(): void {
+    vi.stubEnv("VITE_USDA_BARCODE_URL", "https://usda-proxy.test/functions/v1/usda-barcode");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_test_public_key");
+  }
+
+  it("queries USDA through the usda-search function, merges Open Food Facts, and caches per query", async () => {
+    useSearchProxy();
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input) === SEARCH_URL ? usdaSearchOk() : offBacon());
     vi.stubGlobal("fetch", fetchMock);
 
     const first = await searchOnlineFoods("beef bacon");
     expect(first.status).toBe("ok");
     expect(first.sources).toEqual(["usda", "openfoodfacts"]);
     expect(first.foods.map((f) => f.id)).toEqual(["usda-2705856", "off-0818360023504"]);
+
+    const usdaCall = fetchMock.mock.calls.find((c) => String(c[0]) === SEARCH_URL)!;
+    const init = usdaCall[1] as RequestInit;
+    expect(init.method).toBe("POST");
+    // Only the text is sent: no data types, no page size, no key of any kind in the URL or body.
+    expect(JSON.parse(String(init.body))).toEqual({ query: "beef bacon" });
+    expect((init.headers as Record<string, string>).apikey).toBe("sb_publishable_test_public_key");
+    expect(fetchMock.mock.calls.every((c) => !/api\.nal\.usda\.gov|api_key/.test(String(c[0])))).toBe(true);
 
     // Second call hits session/memory cache without firing fetch again.
     const second = await searchOnlineFoods("  BEEF   bacon ");
@@ -154,5 +175,28 @@ describe("onlineFoodSearch — mapping, sanitization & ranking", () => {
     // Open Food Facts phrase + one re-query per word ("beef", "bacon"). The
     // repeat adds none.
     expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("still returns Open Food Facts results when the USDA function is unavailable (503)", async () => {
+    useSearchProxy();
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) =>
+      String(input) === SEARCH_URL
+        ? { ok: false, status: 503, json: async () => ({ status: "unavailable", reason: "rate_limited" }) }
+        : offBacon()));
+    const result = await searchOnlineFoods("smoked bacon");
+    expect(result.status).toBe("ok");
+    expect(result.sources).toEqual(["openfoodfacts"]);
+    expect(result.foods.map((f) => f.id)).toEqual(["off-0818360023504"]);
+  });
+
+  it("makes no USDA request when Supabase is not configured", async () => {
+    vi.stubEnv("VITE_USDA_BARCODE_URL", "");
+    vi.stubEnv("VITE_SUPABASE_URL", "");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "");
+    const fetchMock = vi.fn(async () => offBacon());
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await searchOnlineFoods("turkey bacon");
+    expect(result.sources).toEqual(["openfoodfacts"]);
+    expect(fetchMock.mock.calls.every((c) => !String(c[0]).includes("usda"))).toBe(true);
   });
 });

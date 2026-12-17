@@ -106,8 +106,8 @@ describe("the Diary's daily-nutrient preview", () => {
     expect(preview.targetBars.map((b) => b.label)).toEqual(["Energy", "Protein", "Carbs", "Fat"]);
     expect(preview.targetBars[0].text).toBe("1,382 / 2,000 kcal");
     expect(preview.targetBars[0].percent).toBe(69);
-    expect(preview.targetBars[1].text).toBe("86 / 50 g");
-    expect(preview.targetBars[1].overTarget).toBe(true);
+    expect(preview.targetBars[1].text).toBe("86 / 100 g");
+    expect(preview.targetBars[1].overTarget).toBe(false);
   });
 
   it("never abbreviates an amount it does not have", () => {

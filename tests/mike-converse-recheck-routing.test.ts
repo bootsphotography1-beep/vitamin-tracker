@@ -134,9 +134,15 @@ describe("zz-recheck (a) real food logs still log", () => {
     const out = await route("I had a headache pill and toast");
     expect(out.writes, detail(out)).toBeGreaterThan(0);
   });
-  it("FIXED-DEFECT resolver: 'I ate a sandwich at my desk' logs", async () => {
-    const out = await route("I ate a sandwich at my desk");
+  it("FIXED-DEFECT resolver: 'I ate a turkey sandwich at my desk' logs ('at my desk' is not food)", async () => {
+    const out = await route("I ate a turkey sandwich at my desk");
     expect(out.writes, detail(out)).toBeGreaterThan(0);
+  });
+  // A bare sandwich is asked about instead of logging raw beef "sandwich steaks".
+  it("'I ate a sandwich at my desk' stays on the diary route and asks which sandwich", async () => {
+    const out = await route("I ate a sandwich at my desk");
+    expect(out.writes, detail(out)).toBe(0);
+    expect(out.reply).toBe("What kind of sandwich was it?");
   });
 });
 

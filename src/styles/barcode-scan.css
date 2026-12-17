@@ -31,3 +31,261 @@
   box-shadow: 0 0 0 100vmax var(--barcode-scrim);
   pointer-events: none;
 }
+
+/* ---------- Matches (Figma v9.1 "Barcode two matches"): a calm bottom sheet over the dark scanner ---------- */
+.barcode-dialog.barcode-dialog-matches {
+  background: #0B0A09;
+  color: #fff;
+  padding-inline: 0;
+  display: flex;
+  flex-direction: column;
+}
+.barcode-dialog-matches::backdrop { background: #0B0A09; }
+.barcode-dialog-matches .barcode-flow { width: 100%; max-width: none; flex: 1; display: flex; flex-direction: column; gap: 0; }
+.barcode-dialog-matches .barcode-head { padding: 0 20px 16px; }
+.barcode-dialog-matches .barcode-head .barcode-title { color: #F3EEE7; }
+.barcode-dialog.barcode-dialog-matches .mike-close-btn { color: #F3EEE7; }
+.barcode-dialog.barcode-dialog-matches .mike-close-btn::before { background: rgba(43, 41, 35, 0.84); box-shadow: inset 0 0 0 1px rgba(243, 238, 231, 0.12); }
+.barcode-matches {
+  --v7-card: var(--mike-surface, #f6f6f6);
+  margin-top: auto; padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border-radius: 28px 28px 0 0; background: var(--mike-canvas, #fff); color: var(--mike-text, #111);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.barcode-matches-grab { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--mike-sunken, #ddd); }
+.barcode-matches-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.barcode-matches-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.barcode-matches-code { font-size: 14px; color: var(--mike-text-2, #666); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.barcode-matches-list { padding: 0 12px; border-radius: 22px; display: flex; flex-direction: column; background: var(--v7-card); }
+.barcode-match-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.barcode-match-row + .barcode-match-row { border-top: 1px solid var(--mike-border, rgba(0, 0, 0, 0.08)); }
+.barcode-match-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.barcode-match-name { font-size: 16px; font-weight: 500; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barcode-match-macros { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mike-text-2, #666); white-space: nowrap; overflow: hidden; }
+.barcode-match-macros > span { display: inline-flex; align-items: center; gap: 4px; }
+.barcode-match-macros i { width: 6px; height: 6px; border-radius: 50%; }
+.barcode-match-macros .is-protein { background: #5DBB3F; }
+.barcode-match-macros .is-carbs { background: #4C7DF0; }
+.barcode-match-macros .is-fat { background: #F0604D; }
+.barcode-match-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.barcode-match-end strong { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.barcode-match-end small { font-size: 11px; color: var(--mike-text-2, #777); }
+.barcode-matches-none { margin: 4px 0 0; padding: 12px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--mike-text-2, #666); cursor: pointer; text-align: center; }
+
+/* Camera tools under the viewfinder: Flashlight (where the camera has one) and Type barcode. Two quiet,
+ * equal buttons, icon over label, like Cronometer's scanner controls. */
+.barcode-camera-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.barcode-tool {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 96px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--v7-pill, var(--mike-sunken));
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent), inset 0 0 0 1px var(--hd-edge, transparent);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 590;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease-out, color 160ms ease-out;
+}
+.barcode-tool:active { transform: scale(0.96); }
+.barcode-tool[aria-pressed="true"] { background: var(--mike-hero); color: var(--mike-hero-ink); box-shadow: none; }
+.barcode-tool:focus-visible { outline: 2px solid var(--mike-accent); outline-offset: 2px; }
+
+/* Barcode not found: the code as plain text (no pill), then the actions. */
+.mike-barcode-not-found { display: grid; gap: 12px; }
+.mike-barcode-not-found .barcode-lede { margin: 2px 4px 6px; }
+.barcode-text-action {
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: opacity 140ms ease-out;
+}
+.barcode-text-action:active { opacity: 0.6; }
+
+/* The not-found page settles in rather than popping (the dialog's page swaps in place). */
+.mike-barcode-not-found {
+  animation: mike-barcode-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes mike-barcode-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barcode-tool { transition: none; }
+  .mike-barcode-not-found { animation: mike-barcode-page-fade 160ms ease-out both; }
+  @keyframes mike-barcode-page-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+/* ---------- New UI pass (2026-12-17): the scanner pages speak the refreshed sheets' language ----------
+ * Header as Custom food / Log food: a round close at the left (40 pt in a 44 pt target) and a small centred
+ * 17/600 title, replacing the big display title and the ringed close. Content sits in v7 cards (surface,
+ * hairline, 20 px radius) with a 48 px icon tile; the primary action is the hero pill (black in light,
+ * warm off-white #F2EFEA in hybrid dark), the secondary a raised v7 pill. Dark-only rims and sheen come
+ * from the hybrid-dark --hd-* tokens, which do not exist in light, so light falls back to flat. */
+.barcode-dialog { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); }
+.barcode-dialog .barcode-flow { width: 100%; max-width: 420px; gap: 14px; }
+.barcode-dialog .barcode-head {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 0;
+  margin: 0 -4px 6px;
+}
+.barcode-dialog .barcode-title {
+  margin: 0;
+  min-width: 0;
+  color: var(--mike-ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.barcode-dialog .barcode-title:focus { outline: none; }
+.barcode-dialog .barcode-head > .mike-close-btn { margin: 0; justify-self: start; color: var(--mike-ink); background: transparent; border: 0; box-shadow: none; }
+.barcode-dialog .barcode-head > .mike-close-btn::before {
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--v7-pill, var(--mike-quiet));
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent);
+}
+
+.barcode-dialog .barcode-lede {
+  margin: 0 4px;
+  color: var(--mike-ink-2);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* A status card: icon tile + the code (or a short head) + one quiet line. */
+.barcode-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--mike-surface);
+  background-image: var(--hd-sheen, none);
+  border: 1px solid color-mix(in srgb, var(--mike-ink) 8%, transparent);
+  box-shadow: inset 0 1px 0 var(--hd-rim, transparent);
+  color: var(--mike-ink);
+}
+.barcode-status-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--v7-pill, var(--mike-sunken));
+  color: var(--mike-ink);
+}
+.barcode-status-tile .mike-loading-indicator { width: 22px; height: 22px; }
+.barcode-status-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.barcode-dialog .barcode-status :is(.barcode-code, .barcode-digits) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mike-ink);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.barcode-status-head { font-size: 17px; font-weight: 600; line-height: 1.25; color: var(--mike-ink); }
+.barcode-status-sub { font-size: 14px; line-height: 1.3; color: var(--mike-ink-2); }
+
+/* Actions: hero pill + raised pill, full width. */
+.barcode-dialog .mike-button.barcode-primary,
+.barcode-dialog .mike-button.barcode-secondary {
+  width: 100%;
+  max-width: none;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease-out;
+}
+.barcode-dialog .mike-button.barcode-primary {
+  min-height: 56px;
+  font-size: 17px;
+  background: var(--mike-hero);
+  color: var(--mike-hero-ink);
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent);
+}
+.barcode-dialog .mike-button.barcode-secondary {
+  min-height: 52px;
+  font-size: 16px;
+  background: var(--v7-pill, var(--mike-quiet));
+  color: var(--mike-ink);
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent), inset 0 0 0 1px var(--hd-edge, transparent);
+}
+.barcode-dialog .mike-button:is(.barcode-primary, .barcode-secondary):active:not(:disabled) { transform: scale(0.97); }
+
+/* Type barcode: the number field as a v7 card with a recessed well. */
+.barcode-dialog .barcode-field {
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  background: var(--mike-surface);
+  background-image: var(--hd-sheen, none);
+  border: 1px solid color-mix(in srgb, var(--mike-ink) 8%, transparent);
+  box-shadow: inset 0 1px 0 var(--hd-rim, transparent);
+  color: var(--mike-ink-2);
+  font-size: 14px;
+}
+.barcode-dialog .barcode-field :is(input, select) {
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--mike-sunken);
+  /* Dark: the hybrid recessed well (inset hairline); light: flat sunken fill. */
+  box-shadow: inset 0 0 0 1px var(--hd-edge, transparent);
+  color: var(--mike-ink);
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: box-shadow 160ms ease-out;
+}
+.barcode-dialog .barcode-field input:focus { box-shadow: inset 0 0 0 1.5px var(--mike-ink); }
+.barcode-dialog .barcode-form { gap: 14px; }
+.barcode-dialog .barcode-form .fm-error { margin: 0 4px; }
+
+/* Web camera page: the lede centred over the viewfinder. */
+.barcode-dialog .barcode-preview { border-radius: 24px; }
+@media (prefers-reduced-motion: reduce) {
+  .barcode-dialog .mike-button:is(.barcode-primary, .barcode-secondary) { transition: none; }
+}

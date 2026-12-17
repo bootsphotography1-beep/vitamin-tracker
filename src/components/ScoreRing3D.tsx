@@ -7,7 +7,7 @@ import {
   type MicronutrientSegment,
 } from "./diaryNutrientPreviewModel";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { DEFAULT_GAUGE_GROUPS, GAUGE_RADIUS, GAUGE_SIZE, gaugeSegmentAngle } from "./micronutrientGaugeGeometry";
+import { DEFAULT_GAUGE_GROUPS, GAUGE_SHAPE, gaugeRadius, gaugeSegmentAngle, type GaugeShape } from "./micronutrientGaugeGeometry";
 import type { MicroTone } from "../lib/v7Micros";
 
 /* The WebGL score ring (design handoff §4, spec 204:1191).
@@ -45,10 +45,12 @@ export const SCORE_RING_VIEW_MARGIN = 24;
  * ring's grey track, covered = its group colour (vitamins amber, minerals blue),
  * and a partly covered nutrient sits proportionally between them. No clay, no
  * peach, no warm bone tones. Values are the v7 tokens: --v7-radio, --v7-vitamin-fill,
- * --v7-mineral (the dark vitamin is the 04 frame's #FFB020). */
+ * --v7-mineral (vitamins are orange #FF8A3D in both themes; gold is for outlines only).
+ * Electrolytes use the summary card's green/lime (Figma 246:21 light, 246:27 dark):
+ * #1F9254 in light mode, #AFF36A in dark mode, matching --gauge-electrolyte. */
 export const SCORE_RING_PALETTE = {
-  dark: { track: 0x3a3a3a, accent: 0xffb020, mineral: 0x4da3ff, electrolyte: 0x34d399, missing: 0x3a3a3a },
-  light: { track: 0xdadada, accent: 0xe09400, mineral: 0x1e7fe8, electrolyte: 0x12a672, missing: 0xdadada },
+  dark: { track: 0x3a3a3a, accent: 0xff8a3d, mineral: 0x4da3ff, electrolyte: 0xaff36a, missing: 0x3a3a3a },
+  light: { track: 0xdadada, accent: 0xff8a3d, mineral: 0x1e7fe8, electrolyte: 0x1f9254, missing: 0xdadada },
 } as const;
 
 export type ScoreRingGroup = MicroTone;
@@ -210,19 +212,22 @@ export function segmentTargetPoint(
   );
 }
 
-/** Viewport coordinates of the centre of a segment on the flat v7 gauge (the SVG in
- *  `.mike-score-stage`, an 88-unit square scaled to the stage). */
+/** Viewport coordinates of the centre of a segment on the flat gauge (the SVG in
+ *  `.mike-score-stage`, scaled to the stage): the v7 88-unit arc, or the 78-unit
+ *  "one glance" ring when `shape` says so. */
 export function flatSegmentTargetPoint(
   stageRect: { left: number; top: number; width: number; height: number },
   segmentIndex: number,
   totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
+  shape: GaugeShape = GAUGE_SHAPE,
 ): { x: number; y: number } {
   const groups = totalSegments === DEFAULT_GAUGE_GROUPS.length ? DEFAULT_GAUGE_GROUPS : DEFAULT_GAUGE_GROUPS.slice(0, totalSegments);
-  const a = (gaugeSegmentAngle(segmentIndex, groups) * Math.PI) / 180;
-  const scale = Math.min(stageRect.width, stageRect.height) / GAUGE_SIZE;
+  const a = (gaugeSegmentAngle(segmentIndex, groups, shape) * Math.PI) / 180;
+  const scale = Math.min(stageRect.width, stageRect.height) / shape.size;
+  const radius = gaugeRadius(shape);
   return {
-    x: stageRect.left + stageRect.width / 2 + GAUGE_RADIUS * scale * Math.cos(a),
-    y: stageRect.top + stageRect.height / 2 + GAUGE_RADIUS * scale * Math.sin(a),
+    x: stageRect.left + stageRect.width / 2 + radius * scale * Math.cos(a),
+    y: stageRect.top + stageRect.height / 2 + radius * scale * Math.sin(a),
   };
 }
 
@@ -232,10 +237,11 @@ export function ringTargetPoint(
   segmentIndex: number,
   totalSegments: number = MICRONUTRIENT_RING_SEGMENTS,
   coverage = 1,
+  shape: GaugeShape = GAUGE_SHAPE,
 ): { x: number; y: number } {
   return ring3DEnabled
     ? segmentTargetPoint(stageRect, segmentIndex, totalSegments, coverage)
-    : flatSegmentTargetPoint(stageRect, segmentIndex, totalSegments);
+    : flatSegmentTargetPoint(stageRect, segmentIndex, totalSegments, shape);
 }
 
 /* ---- Capability checks ---- */

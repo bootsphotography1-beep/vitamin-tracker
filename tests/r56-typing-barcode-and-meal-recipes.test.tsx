@@ -99,7 +99,7 @@ describe("R56 · Remove barcode reachability while typing in SearchScreen", () =
   it("shows the barcode trigger when empty, removes it from DOM while typing, and restores on clear", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      expect(mounted.host.querySelector('button.barcode-open[aria-label="Scan barcode"]')).not.toBeNull();
+      expect(mounted.host.querySelector('button.ins-barcode-in-field[aria-label="Scan barcode"]')).not.toBeNull();
 
       const input = mounted.host.querySelector<HTMLInputElement>("#food-search")!;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
@@ -108,14 +108,14 @@ describe("R56 · Remove barcode reachability while typing in SearchScreen", () =
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       // Completely removed from DOM & accessibility tree while typing
-      expect(mounted.host.querySelector('button.barcode-open')).toBeNull();
+      expect(mounted.host.querySelector('button.ins-barcode-in-field')).toBeNull();
       expect(mounted.host.querySelector('[aria-label="Scan barcode"]')).toBeNull();
 
       const clearBtn = mounted.host.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!;
       act(() => {
         clearBtn.click();
       });
-      expect(mounted.host.querySelector('button.barcode-open[aria-label="Scan barcode"]')).not.toBeNull();
+      expect(mounted.host.querySelector('button.ins-barcode-in-field[aria-label="Scan barcode"]')).not.toBeNull();
     } finally {
       mounted.unmount();
     }

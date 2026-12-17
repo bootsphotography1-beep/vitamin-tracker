@@ -7,7 +7,6 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeChatPage, portionText } from "../src/components/MikeChatPage";
-import { RecommendationsScreen } from "../src/components/RecommendationsScreen";
 import { addDays, getDayCutoffHour, todayKey } from "../src/lib/dates";
 import * as nativeSpeech from "../src/lib/nativeSpeech";
 import { createSession, saveSessions } from "../src/lib/mikeChatHistory";
@@ -22,7 +21,7 @@ import { defaultState, loadState, STORAGE_KEY } from "../src/lib/storage";
 
 import { afterEach as __logOnlyAfterEach, beforeEach as __logOnlyBeforeEach } from "vitest";
 import { setMikeAnswersEnabled as __setMikeAnswers, setMikeRecipesEnabled as __setMikeRecipes } from "../src/lib/mikeFeatures";
-import { setMealIdeasEnabled, setMikeMealPlanEnabled } from "../src/lib/mikeFeatures";
+import { setMealIdeasEnabled } from "../src/lib/mikeFeatures";
 
 // Mike's AI answers and recipe ideas are switched off in the app (logging only,
 // owner 2026-12-09). This suite covers that dormant capability, so it turns
@@ -194,13 +193,6 @@ describe("Mike notes", () => {
     expect(host.querySelector('[data-testid="note-day-strip"]')).toBeNull();
   });
 
-  it("is what the Mike tab renders", () => {
-    const host = mount(withProviders(createElement(RecommendationsScreen)));
-    expect(host.querySelector('[data-testid="mike-chat-page"]')).not.toBeNull();
-    // The weekly meal-plan tab stays hidden even with recipes back on.
-    expect(host.querySelector('[data-testid="eat-better-mode-tabs"]')).toBeNull();
-  });
-
   it("logs a food message as a one-line receipt, and Undo takes it back", async () => {
     const host = mount(withProviders(createElement(MikeChatPage)));
     await send(host, "I had 2 scrambled eggs and a banana for breakfast");
@@ -272,7 +264,7 @@ describe("Mike notes", () => {
     expect(askMikeMock.mock.calls[1][0].history).toContainEqual({ role: "mike", text: "First answer." });
   });
 
-  it("hides saved meal ideas and the plan tab while keeping Ask Mike and saved cards", () => {
+  it("hides saved meal ideas while keeping Ask Mike and saved cards", () => {
     const date = todayKey(getDayCutoffHour());
     const store = loadNotesStore();
     const line = appendUserLine(store, date, "What should I make for dinner?");
@@ -282,22 +274,15 @@ describe("Mike notes", () => {
       nutritionBasis: "published", estimatedCalories: 500,
     }] });
     saveNotesStore(store);
-    setMikeMealPlanEnabled(true);
-    try {
-      const on = mount(withProviders(createElement(RecommendationsScreen)));
-      expect(on.querySelector('[data-testid="mc-recipe-saved-card"]')).not.toBeNull();
-      expect(on.querySelector('[data-testid="eat-better-tab-plan"]')).not.toBeNull();
+    const on = mount(withProviders(createElement(MikeChatPage)));
+    expect(on.querySelector('[data-testid="mc-recipe-saved-card"]')).not.toBeNull();
 
-      setMealIdeasEnabled(false);
-      const off = mount(withProviders(createElement(RecommendationsScreen)));
-      expect(off.querySelector('[data-testid="mc-recipe-saved-card"]')).toBeNull();
-      expect(off.querySelector('[role="tablist"], [role="tabpanel"]')).toBeNull();
-      expect(off.querySelector('[data-testid="mc-input"]')).not.toBeNull();
-      expect(off.textContent).toContain("Here’s an option.");
-      expect(loadNotesStore().days[date].latestRecipes?.cards[0]).toMatchObject({ id: "saved-card" });
-    } finally {
-      setMikeMealPlanEnabled(false);
-    }
+    setMealIdeasEnabled(false);
+    const off = mount(withProviders(createElement(MikeChatPage)));
+    expect(off.querySelector('[data-testid="mc-recipe-saved-card"]')).toBeNull();
+    expect(off.querySelector('[data-testid="mc-input"]')).not.toBeNull();
+    expect(off.textContent).toContain("Here’s an option.");
+    expect(loadNotesStore().days[date].latestRecipes?.cards[0]).toMatchObject({ id: "saved-card" });
   });
 
   it("keeps the chat when the page is opened again", async () => {

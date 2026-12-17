@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { Button } from "./ui/Button";
@@ -9,6 +10,8 @@ import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/Onboardi
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { isNativeIOS } from "../lib/nativeAuth";
+import { PRIVACY_POLICY_URL } from "../lib/aiConsent";
+import { TERMS_URL } from "../lib/legalLinks";
 
 import "../styles/onboarding-v3-shell.css";
 
@@ -73,7 +76,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   const { dispatch } = useAppState();
   const auth = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [emailExpanded, setEmailExpanded] = useState(false);
+  const [emailExpanded, setEmailExpanded] = useDisclosureState<boolean>("signin-email-expanded", false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -132,6 +135,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     event.preventDefault();
     setLocalError(null);
     setAppleFailed(false);
+    setAppleAccountMissing(false);
     auth.clearError();
     const outcome = mode === "signup"
       ? await auth.signUpWithEmail(email, password)
@@ -157,6 +161,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     // A repeat Apple tap after "no Apple Account" makes no iOS call, so keep the explanation on screen.
     if (provider === "apple" && auth.appleSignInBlocked()) return;
     setLocalError(null);
+    setAppleFailed(false);
+    setAppleAccountMissing(false);
     auth.clearError();
     if (!isNativeIOS()) {
       const url = auth.oauthUrl(provider);
@@ -221,6 +227,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     setMode(next);
     onModeChange?.(next);
     setLocalError(null);
+    setAppleFailed(false);
+    setAppleAccountMissing(false);
     setVerifyEmail(null);
     setVerifyCode("");
     setVerifyFeedback(null);
@@ -264,7 +272,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       </Button>
       {appleAccountMissing ? (
         <p className="signin-apple-hint">
-          Sign in with Apple needs an Apple Account on this device (Settings). You can use Google or email instead.
+          Sign in with Apple needs an Apple Account signed in (Settings). You can use Google or email instead.
         </p>
       ) : null}
       <Button
@@ -330,7 +338,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <ul className="signin-skip-list">
               <li>
                 <Icon name="close" size={20} />
-                <span><strong>Your diary is saved only on this device.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
+                <span><strong>Your diary is saved only here.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
               </li>
               <li>
                 <Icon name="close" size={20} />
@@ -470,6 +478,15 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           </section>
 
 
+          {onboarding ? (
+            <p className="signin-legal" data-testid="signin-legal">
+              By continuing you agree to the{" "}
+              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-terms-link">Terms</a>
+              {" "}and{" "}
+              <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-privacy-link">Privacy policy</a>.
+            </p>
+          ) : null}
+
           {onContinueAsGuest ? (
             <div className="signin-skip-wrap">
               <button
@@ -486,11 +503,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               >
                 Skip for now
               </button>
-              <p className="signin-skip-note">
-                {onboarding
-                  ? "Signing up is optional."
-                  : "Signing up is optional. You can use Mike privately on this device and create an account anytime in Settings."}
-              </p>
+              {!onboarding ? (
+                <p className="signin-skip-note">Signing up is optional. You can use Mike privately here and create an account anytime in Settings.</p>
+              ) : null}
             </div>
           ) : null}
         </>

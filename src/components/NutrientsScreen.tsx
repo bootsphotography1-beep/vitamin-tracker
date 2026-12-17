@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { trackEvent } from "../lib/analytics";
-import { pushOverlayScreen } from "../lib/screenTracking";
+import { useOverlayScreen } from "../lib/useScreenAnalytics";
 import { useAppState } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
 import { buildDiaryHistory, computeTotals } from "../lib/nutrition";
@@ -18,21 +18,26 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { recordTrendsOpened } from "../lib/gettingStartedModel";
 import {
+  APPLE_HEALTH_ENABLED_EVENT,
+  appleHealthConnectErrorMessage,
+  connectAppleHealth,
   ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
   readAppleHealthSleepHeartRate,
   readAppleHealthSleepStages,
-  requestAppleHealthAccess,
-  setAppleHealthEnabled,
 } from "../lib/appleHealth";
 import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import { haptic } from "../lib/haptics";
+import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
+import { MuscleFocusCard } from "./train/MuscleFocus";
+import { useTrainingOptional } from "./train/TrainingContext";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
-import { MacrosRingCard, MicrosRingCard } from "./ChartsRingCards";
-import { SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
+import { MacrosMeter, MicrosMeter } from "./ChartsRingCards";
+import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
 import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
+import { isModuleVisible, useTodayWidgetLayout } from "../lib/todayWidgets";
 
 /** The detail page a Charts card opens. */
 type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
@@ -50,10 +55,18 @@ export function NutrientsScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets, update } = useNutritionProfile();
-  const [openPage, setOpenPage] = useState<ChartsPageId | null>(null);
+  /** Logged workouts, for the muscle focus chart (mobile only: the Train provider wraps the phone app). */
+  const training = useTrainingOptional();
+  // The Today ring (and `/trends/micros`) lands here with the Micros page
+  // already pushed; a preview of this page never opens it.
+  const arrivalPage = preview ? null : (state.trendsPage ?? null);
+  const [openPage, setOpenPage] = useState<ChartsPageId | null>(arrivalPage);
   const [showReference, setShowReference] = useState(false);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
+  const [weightLogOpen, setWeightLogOpen] = useState(false);
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
+  const [connectingHealth, setConnectingHealth] = useState(false);
+  const healthRequestPending = useRef(false);
   const date = state.selectedDate;
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
@@ -88,7 +101,19 @@ export function NutrientsScreen() {
     [totals, profile, hasEntries],
   );
 
-  const weightSeries = useMergedWeightSeries();
+  useEffect(() => {
+    const refresh = () => setHealthOn(isAppleHealthEnabled());
+    window.addEventListener(APPLE_HEALTH_ENABLED_EVENT, refresh);
+    refresh();
+    return () => window.removeEventListener(APPLE_HEALTH_ENABLED_EVENT, refresh);
+  }, []);
+
+  // A module removed from Today leaves Trends too (todayWidgets.ts); the data stays.
+  const widgetLayout = useTodayWidgetLayout();
+  const showMacros = isModuleVisible(widgetLayout, "calories");
+  const showMicros = isModuleVisible(widgetLayout, "micros") || isModuleVisible(widgetLayout, "score");
+  const showGlucose = isModuleVisible(widgetLayout, "glucose");
+  const weightSeries = useMergedWeightSeries(healthOn && !preview);
   const glucose = useGlucoseOverview(healthOn && !preview);
   const [glucoseUnit] = useGlucoseUnit();
 
@@ -105,12 +130,20 @@ export function NutrientsScreen() {
     };
   }, []);
 
-  const connectHealth = () => {
+  const connectHealth = async () => {
+    if (healthRequestPending.current) return;
+    healthRequestPending.current = true;
+    setConnectingHealth(true);
     haptic("light");
-    requestAppleHealthAccess()
-      .then(() => setAppleHealthEnabled(true))
-      .catch(() => undefined)
-      .finally(() => setHealthOn(isAppleHealthEnabled()));
+    try {
+      const message = appleHealthConnectErrorMessage(await connectAppleHealth());
+      // "info", not "error": an error toast offers Try again, which retries the diary save.
+      if (message) dispatch({ type: "toast", toast: { kind: "info", message } });
+    } finally {
+      healthRequestPending.current = false;
+      setConnectingHealth(false);
+      setHealthOn(isAppleHealthEnabled());
+    }
   };
 
   /* ---- the pushed detail pages ---- */
@@ -120,11 +153,17 @@ export function NutrientsScreen() {
     lastChartsCard.current?.focus({ preventScroll: true });
     lastChartsCard.current = null;
   };
-  // Each pushed Charts page is its own screen in analytics.
+  // Each pushed Charts page is its own screen in analytics (StrictMode-safe).
+  useOverlayScreen(openPage ? `charts_${openPage}` : null);
+
   useEffect(() => {
-    if (!openPage) return undefined;
-    return pushOverlayScreen(`charts_${openPage}`);
-  }, [openPage]);
+    if (arrivalPage) setOpenPage(arrivalPage);
+  }, [arrivalPage]);
+  /** Close a pushed page, and drop the arrival flag so the URL is `/trends` again. */
+  const closePage = () => {
+    setOpenPage(null);
+    if (state.trendsPage) dispatch({ type: "closeTrendsPage" });
+  };
 
   const openDetail = (page: ChartsPageId, card: HTMLButtonElement) => {
     trackEvent("chart_detail_opened", { chart: page });
@@ -186,9 +225,9 @@ export function NutrientsScreen() {
   }
 
   return (
-    <div className="mike-stats-stack charts-unified-page">
+    <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
-        Charts
+        Trends
       </h1>
       <DateNav />
 
@@ -200,20 +239,30 @@ export function NutrientsScreen() {
         weightText={weightText}
         topCards={(
           <>
-            <MacrosRingCard split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} />
-            <MicrosRingCard score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} />
+            {showMacros ? <MacrosMeter split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} /> : null}
+            {showMicros ? <MicrosMeter score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} /> : null}
           </>
         )}
         bottomCards={(
           <>
-            <WeightCard series={weightSeries} onOpen={(card) => openDetail("weight", card)} />
+            <WeightCard
+              series={weightSeries}
+              onOpen={(card) => openDetail("weight", card)}
+              onLogWeight={() => setWeightLogOpen(true)}
+            />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
-            <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
+            {showGlucose ? <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} /> : null}
+            {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} connecting={connectingHealth} />}
           </>
         )}
         onNavigateNutrients={() => setOpenPage("micros")}
         onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
       />
+      {training ? (
+        <div className="tr trends-focus">
+          <MuscleFocusCard sessions={training.data.sessions} today={training.today} />
+        </div>
+      ) : null}
 
       <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "macros" ? (
@@ -227,7 +276,7 @@ export function NutrientsScreen() {
         ) : null}
       </PushedPage>
 
-      <PushedPage open={openPage === "micros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
+      <PushedPage open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "micros" ? (
           <MicrosDetailPage
             profile={profile}
@@ -240,7 +289,7 @@ export function NutrientsScreen() {
             nutrientOpen={nutrientDetail != null}
             nutrientPane={nutrientDetail ? buildNutrientDetail(nutrientDetail) : null}
             onCloseNutrient={() => dispatch({ type: "closeNutrient" })}
-            onClose={() => setOpenPage(null)}
+            onClose={closePage}
           />
         ) : null}
       </PushedPage>
@@ -248,6 +297,16 @@ export function NutrientsScreen() {
       <PushedPage open={openPage === "weight"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "weight" ? (
           <WeightDetailPage series={weightSeries} onClose={() => setOpenPage(null)} />
+        ) : null}
+      </PushedPage>
+
+      <PushedPage open={weightLogOpen} onClose={() => setWeightLogOpen(false)}>
+        {weightLogOpen ? (
+          <WeightLogScreen
+            series={weightSeries}
+            onClose={() => setWeightLogOpen(false)}
+            onSaved={() => undefined}
+          />
         ) : null}
       </PushedPage>
 

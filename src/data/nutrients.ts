@@ -53,7 +53,14 @@ export type NutrientId =
   | "chloride"
   | "molybdenum"
   | "chromium"
-  | "choline";
+  | "choline"
+  | "saturatedFat"
+  | "monounsaturatedFat"
+  | "polyunsaturatedFat"
+  | "transFat"
+  | "sugar"
+  | "cholesterol"
+  | "netCarbs";
 
 export type Unit = "kcal" | "g" | "mg" | "mcg" | "mcg DFE" | "mcg RAE";
 
@@ -77,8 +84,11 @@ export interface NutrientDef {
   dailyValue: number | null;
   /** Screen category filters */
   category: "highlighted" | "vitamins" | "minerals" | "other";
-  /** Source row in the USDA SR Legacy release the values are imported from. */
-  srLegacy: SrLegacySource;
+  /** Source row in the USDA SR Legacy release the values are imported from. Absent for a DERIVED nutrient (see `derived`). */
+  srLegacy?: SrLegacySource;
+  /** Present when the amount is computed from other nutrients, never imported (net carbs = total carbohydrates minus fiber;
+   *  no sugar-alcohol handling). */
+  derived?: string;
   /** Present when the reference values (DV/DRI) use a different form or
  *  basis than the imported food values, so percent-of-reference would be
  *  invalid. The reference API refuses percent computation for these. */
@@ -199,7 +209,40 @@ export const NUTRIENTS: NutrientDef[] = [
   { id: "choline",   label: "Choline",            unit: "mg",   dailyValue: 550,  category: "other",
     definition: "Choline, total (all forms).",
     srLegacy: { nbr: 421, name: "Choline, total" } },
+
+  // ── Fat breakdown, sugar, cholesterol and net carbs (custom food form, v9.1) ─
+  // Appended AFTER choline: the offline catalogue rows are positional (registry order), so the first 34 columns
+  // stay where they were. Net carbs is derived, so it has no catalogue column.
+  { id: "saturatedFat", label: "Saturated fat", unit: "g", dailyValue: 20, category: "highlighted",
+    definition: "Total saturated fatty acids.",
+    srLegacy: { nbr: 606, name: "Fatty acids, total saturated" } },
+  { id: "monounsaturatedFat", label: "Monounsaturated fat", unit: "g", dailyValue: null, category: "highlighted",
+    definition: "Total monounsaturated fatty acids. No Daily Value is established.",
+    srLegacy: { nbr: 645, name: "Fatty acids, total monounsaturated" } },
+  { id: "polyunsaturatedFat", label: "Polyunsaturated fat", unit: "g", dailyValue: null, category: "highlighted",
+    definition: "Total polyunsaturated fatty acids. No Daily Value is established.",
+    srLegacy: { nbr: 646, name: "Fatty acids, total polyunsaturated" } },
+  { id: "transFat", label: "Trans fat", unit: "g", dailyValue: null, category: "highlighted",
+    definition: "Total trans fatty acids. No Daily Value is established.",
+    srLegacy: { nbr: 605, name: "Fatty acids, total trans" } },
+  { id: "sugar", label: "Sugar", unit: "g", dailyValue: null, category: "highlighted",
+    definition: "Total sugars. No Daily Value is established for total sugars.",
+    srLegacy: { nbr: 269, name: "Sugars, total" } },
+  { id: "cholesterol", label: "Cholesterol", unit: "mg", dailyValue: 300, category: "highlighted",
+    definition: "Cholesterol.",
+    srLegacy: { nbr: 601, name: "Cholesterol" } },
+  { id: "netCarbs", label: "Net carbs", unit: "g", dailyValue: null, category: "highlighted",
+    definition: "Total carbohydrates minus fiber. No sugar-alcohol handling.",
+    derived: "carbohydrates - fiber" },
 ];
+
+/** The seven nutrients added with the v9.1 custom food form (fat breakdown, sugar, cholesterol, net carbs). They are
+ *  macro detail: shown on the food form and the food detail card, but never counted as micronutrients, never a chat
+ *  "focus" nutrient (a sentence that merely says "cholesterol" is conversation, not a nutrient request), and never part
+ *  of the "x of 34 found" micronutrient line. */
+export const DETAIL_NUTRIENT_IDS: ReadonlySet<NutrientId> = new Set<NutrientId>([
+  "saturatedFat", "monounsaturatedFat", "polyunsaturatedFat", "transFat", "sugar", "cholesterol", "netCarbs",
+]);
 
 /** Category color key from docs/design/v2/tokens.json nutrientCategories.
  *  New dashboard nutrients reuse the existing palette tokens; final palette
@@ -239,6 +282,13 @@ export const NUTRIENT_COLOR: Record<NutrientId, string> = {
   molybdenum: "plum",
   chromium: "blue",
   choline: "olive",
+  saturatedFat: "terracotta",
+  monounsaturatedFat: "terracotta",
+  polyunsaturatedFat: "terracotta",
+  transFat: "terracotta",
+  sugar: "gold",
+  cholesterol: "terracotta",
+  netCarbs: "gold",
 };
 
 export const NUTRIENT_MAP: Record<NutrientId, NutrientDef> = Object.fromEntries(

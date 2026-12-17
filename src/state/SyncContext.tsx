@@ -117,6 +117,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { getMealConfig, saveMealConfig, subscribeMealConfig, type MealConfig } from "../lib/diaryMeals";
 import { getFoodResolver } from "../lib/foods";
 import { getAccessCredentials, readSupabaseConfig } from "../lib/supabaseAuth";
 import {
@@ -159,6 +160,13 @@ import { useAuth, type LocalTeardown } from "./AuthContext";
 import { AdoptDeviceDiarySheet } from "../components/AdoptDeviceDiarySheet";
 import { SyncStalledNotice } from "../components/SyncStalledNotice";
 import { BottomStackHost } from "../components/BottomStack";
+import {
+  SHADOW_FOOD_REALTIME_TABLES,
+  attachShadowFoods,
+  createSuggestionPullGate,
+  detachShadowFoods,
+  readBloodBuddySuggestionsEnabled,
+} from "../lib/shadowFoods";
 
 export type { SyncUiPhase, SyncViewState } from "../lib/sync";
 
@@ -357,9 +365,15 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
           diet_preferences: cleanPreferences(source.preferences),
           custom_recipes: source.customRecipes ?? [],
           saved_portions: source.savedPortions ?? [],
+          diary_meals: getMealConfig().meals,
         };
       },
       write(key: DocKey, value: unknown) {
+        if (key === "diary_meals") {
+          // The meals live in their own local store (not bloom:v1); saving normalises and notifies every listener.
+          saveMealConfig({ v: 1, meals: Array.isArray(value) ? (value as MealConfig["meals"]) : [] });
+          return;
+        }
         if (key === "nutrition_profile") {
           const empty = !value || typeof value !== "object" || Object.keys(value as object).length === 0;
           const failed = empty ? clearProfile() : saveProfile(value as Parameters<typeof saveProfile>[0]);
@@ -395,9 +409,26 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
         });
       },
     };
+    // Shadow foods (S3): this account's suggestions are pulled by the sign-in, focus, visibility, online, realtime and manual
+    // runs. NOT by the 8 s poll or by a diary push ("enqueue"): a request each time for food most accounts never receive is waste.
+    const shadow = attachShadowFoods({
+      baseUrl: config.url,
+      anonKey: config.anonKey,
+      ownerId: active,
+      getCredentials: p.getCredentials ?? storedSessionCredentials,
+      ...(p.fetchImpl ? { fetchImpl: p.fetchImpl } : {}),
+      ...(p.now ? { now: () => new Date(p.now!()) } : {}),
+    });
+    // Focus / visibility / online / retry runs pull at most once a minute; sign-in, manual refresh and realtime always pull (S3, D4).
+    const shadowPulls = createSuggestionPullGate({ pull: () => shadow?.refresh() ?? Promise.resolve(), ...(p.now ? { now: p.now } : {}) });
     const controller = createSyncController({
       userId: active,
       documents,
+      onRunSettled: (reason) => {
+        if (reason !== "interval" && reason !== "enqueue") shadowPulls.request(reason);
+      },
+      // Flag off (build 152): the suggestions table is not subscribed to either.
+      ...(readBloodBuddySuggestionsEnabled() ? { extraRealtimeTables: SHADOW_FOOD_REALTIME_TABLES } : {}),
       ...(p.documentsWatchMs !== undefined ? { documentsWatchMs: p.documentsWatchMs } : {}),
       baseUrl: config.url,
       anonKey: config.anonKey,
@@ -429,6 +460,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     return () => {
       cancelled = true;
       controller.stop();
+      detachShadowFoods(); // sign-out / account switch / demo: the attached account's suggestions leave memory
       if (controllerRef.current === controller) controllerRef.current = null;
       if (holder.current === controller) holder.current = null;
       for (const listener of holder.listeners) listener();
@@ -466,6 +498,9 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
     window.addEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
     return () => window.removeEventListener(DOCUMENTS_CHANGED_EVENT, onAnnounced);
   }, []);
+
+  /* ---- the meals config (its own store) → account: an edit in the Meals manager goes out soon ---- */
+  useEffect(() => subscribeMealConfig(() => controllerRef.current?.documentsChanged()), []);
 
   /* ---- documents (preferences, recipes, saved portions) → account: this tab's edits go out soon ---- */
   useEffect(() => {

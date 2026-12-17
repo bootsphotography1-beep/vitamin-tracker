@@ -192,9 +192,10 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
       });
     }
     expect(host.querySelector('[data-testid="nutrition-setup"]')).toBeNull();
-    // The account title is "Create your account" (Figma "Type + onboarding", slide 12); the meal moves into the subtitle.
+    // The account title is "Create your account" (Figma "Type + onboarding", slide 12). The helper subtitle is gone; the saved-meal card stays.
     expect(host.querySelector("h1")?.textContent).toBe("Create your account");
-    expect(host.textContent).toContain("Keep your lunch");
+    expect(host.textContent).not.toContain("Keep your lunch");
+    expect(host.textContent).toContain("Lunch · 1 food saved");
     click(host.querySelector('[data-testid="signin-skip-account"]'));
     await settle();
     const saved = loadState().state;
@@ -203,8 +204,8 @@ describe("Phase 1 WS 1: Optional sign-up and guest custom foods", () => {
 
     // Guest can also create and save custom foods directly without an auth gate.
     mount(createElement(Providers, null, createElement(CustomFoodScreen)));
-    changeInput(document.querySelector<HTMLInputElement>('input[placeholder="My fortified oat drink"]')!, "Local Granola");
-    changeInput(document.querySelector<HTMLInputElement>('input[placeholder="240"]')!, "50");
+    changeInput(document.querySelector<HTMLInputElement>('#custom-name')!, "Local Granola");
+    changeInput(document.querySelector<HTMLInputElement>('#custom-serving')!, "50");
     changeInput(document.querySelector<HTMLInputElement>("#custom-protein")!, "6");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save custom food")) ?? null);
 
@@ -304,7 +305,7 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     const timeInput = document.querySelector<HTMLInputElement>('[data-testid="portion-when-time-input"]');
     expect(timeInput?.value).toBe("08:14");
     changeInput(timeInput!, "10:30");
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes")) ?? null);
+    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save") ?? null);
     const savedEntry = loadState().state.diary.find((e) => e.id === "yogurt-1")!;
     expect(new Date(savedEntry.addedAt).getHours()).toBe(10);
     expect(new Date(savedEntry.addedAt).getMinutes()).toBe(30);

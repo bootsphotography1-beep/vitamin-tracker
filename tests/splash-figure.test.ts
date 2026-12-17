@@ -64,8 +64,21 @@ describe("native launch screen and web splash agree on the v7 ground", () => {
     expect(readFileSync("src/styles/cold-start-splash.css", "utf8")).toMatch(/background: var\(--mike-canvas, #FFFFFF\)/);
     expect(readFileSync("index.html", "utf8")).toMatch(/background: #FFFFFF/);
   });
-  it("keeps the first web frame the original M: the buddy layer is invisible until the swap", () => {
-    expect(readFileSync("src/styles/cold-start-splash.css", "utf8")).toMatch(/\.cold-start-splash__buddy \{[^}]*opacity: 0;/);
+  it("keeps the first web frame the native launch picture: Sprig at rest, waiting there until the reveal", () => {
+    const sprig = readFileSync("src/styles/splash-sprig.css", "utf8");
+    expect(sprig).toMatch(/\.is-awaiting-reveal \.splash-sprig \*[^{]*\{[^}]*animation-play-state: paused;/);
+    // Every animation starts from his rest pose, so the paused frame under the veil is the native image.
+    expect(sprig).toMatch(/@keyframes splash-sprig-pop \{\s*0% \{\s*scale: 1 1;/);
+    expect(sprig).toMatch(/@keyframes splash-sprig-leaf-grow \{\s*0% \{\s*scale: 1;/);
+    expect(sprig).toMatch(/@keyframes splash-sprig-limbs-in \{\s*0%,\s*100% \{\s*translate: 0 0;/);
+    expect(sprig).toMatch(/@keyframes splash-sprig-twinkle \{\s*from \{\s*scale: 1;\s*opacity: 1;/);
+    expect(sprig).not.toMatch(/opacity: 0;\s*\n\s*animation-timing-function/);
+    // The native launch screen and veil centre him on the screen (no wordmark under him any more).
+    const scene = readFileSync("native/ios/App/App/SceneDelegate.swift", "utf8");
+    expect(scene).toContain("markView.centerYAnchor.constraint(equalTo: veil.centerYAnchor),");
+    expect(readFileSync("native/ios/App/App/Base.lproj/LaunchScreen.storyboard", "utf8")).not.toContain('constant="-27"');
+    // No buddy overlay any more: Sprig is the only figure on the web canvas.
+    expect(readFileSync("src/styles/cold-start-splash.css", "utf8")).not.toContain("cold-start-splash__buddy");
   });
 });
 
@@ -151,14 +164,15 @@ describe("per-buddy schedules, CSS linear() springs, and motion rules", () => {
     expect(BUDDY_SPLASH_SPECS.ringo.irisEase).toBe("linear");
   });
 
-  it("uses Satoshi 700, transform-only iris, no filter: blur, no haptic and no analytics", () => {
+  it("uses a transform-only iris, no filter: blur, no haptic and no analytics", () => {
     const css = readFileSync("src/styles/cold-start-splash.css", "utf8");
     const tsx = readFileSync("src/components/ColdStartSplash.tsx", "utf8");
     const timeline = readFileSync("src/lib/splashTimeline.ts", "utf8");
     const handoff = readFileSync("src/lib/splashMascotHandoff.ts", "utf8");
 
-    expect(css).toMatch(/\.cold-start-splash__wordmark \{[^}]*font-family: var\(--font-display[^}]*font-weight: 700;/);
+    const sprigCss = readFileSync("src/styles/splash-sprig.css", "utf8");
     expect(css).not.toMatch(/filter:\s*blur\(/);
+    expect(sprigCss).not.toMatch(/filter:\s*blur\(/);
     for (const src of [tsx, timeline, handoff]) {
       expect(src).not.toMatch(/\bhaptic\b|@capacitor\/haptics/);
       expect(src).not.toMatch(/trackEvent|trackMascot|posthog/);

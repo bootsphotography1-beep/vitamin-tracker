@@ -63,7 +63,7 @@ import {
   type SyncStatus,
 } from "./engine";
 import { createSyncLock, type SyncLock } from "./lock";
-import { createRealtimeSync, type RealtimeOptions, type RealtimeSync } from "./realtime";
+import { REALTIME_TABLES, createRealtimeSync, type RealtimeOptions, type RealtimeSync } from "./realtime";
 import {
   createOutbox,
   createSyncStateStore,
@@ -208,6 +208,11 @@ export interface SyncControllerOptions {
   documents?: DocumentsLocal;
   /** How often to look for a document change that no event announces (the goals profile). 2500 by default; 0 disables. */
   documentsWatchMs?: number;
+  /** Called after each automatic or manual run that was not skipped and did not error (`reason` says what started it). Not
+   *  called for "signin": start() reports that one exactly once, after the bootstrap. Used by the shadow-foods pull (S3). */
+  onRunSettled?: (reason: SyncReason) => void;
+  /** Extra tables the live trigger listens to, on top of the synced ones (same rules: INSERT and UPDATE, owner only). */
+  extraRealtimeTables?: readonly string[];
 }
 
 export interface SyncController {
@@ -724,6 +729,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     }
     const result = await runOnce(reason);
     afterRun(reason, result);
+    if (!stopped && !result.skipped && !result.error && reason !== "signin") options.onRunSettled?.(reason);
     return result;
   }
 
@@ -836,6 +842,8 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     refresh();
     const result = await runOnce("retry");
     afterRun("retry", result);
+    // Same settle rule as `run`: a retry that got through counts as a settled run (the shadow-foods pull follows it, gated).
+    if (!stopped && !result.skipped && !result.error) options.onRunSettled?.("retry");
     return result;
   }
 
@@ -1269,6 +1277,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       userId,
       getCredentials: options.getCredentials,
       onChange: () => void run("realtime").catch(() => undefined),
+      tables: [...REALTIME_TABLES, ...(options.extraRealtimeTables ?? [])],
       ...extra,
     });
     realtime.start();
@@ -1296,13 +1305,16 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
       }).catch(() => ({ acquired: true as const, value: false }));
       booted = booting.then(() => undefined);
       const claimed = await booting;
+      let signinRun: SyncRunResult | null = null;
       if (!claimed.acquired) {
         // Another tab is bootstrapping this account: just catch up with what it leaves behind.
         flushLocal();
         ready = true;
-        await run("signin");
+        signinRun = await run("signin");
       }
       refresh();
+      // Same rule as the run path: a skipped or failed run does not settle. No run here means the bootstrap alone, which does.
+      if (!stopped && (signinRun === null || (!signinRun.skipped && !signinRun.error))) options.onRunSettled?.("signin");
     },
     observe,
     documentsChanged,

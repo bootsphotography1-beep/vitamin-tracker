@@ -1,15 +1,54 @@
 /*
- * Mike Premium theme — Stone & Tide. Imports the shared tokens and element
- * defaults, then this paywall's own layout. The framework's hard rules hold
- * here too: no env(), no fixed positioning, no viewport units; motion is
- * transform and opacity only; colour changes are instant; hover is gated
- * behind real pointers.
+ * Mike Premium theme — the Ask Mike paywall (Figma "Paywall", light and dark).
+ * Imports the shared tokens and element defaults, then this paywall's own
+ * palette and layout. The Figma palette is a neutral grey scale that differs
+ * from the shared Stone & Tide tokens, so it lives here as --pw-* variables
+ * (light on :root, dark on :root.dark; the SDK stamps `dark` on <html>).
+ * Hard rules hold: no env(), no fixed positioning, no viewport units; motion
+ * is transform and opacity only; colour changes are instant; hover is gated
+ * behind real pointers. Sizes are the Figma points at 402 pt wide.
  */
 @import "@/design/tokens.css";
 @import "@/design/base.css";
 
 :root {
-  --sw-background: var(--color-bg);
+  --pw-bg: #ffffff;
+  --pw-fg: #101113;
+  --pw-fg-muted: #62666c;
+  --pw-surface: #f5f6f7; /* question bubble and the selected plan fill */
+  --pw-track: #eaedf0;
+  --pw-border: #e3e5e7;
+  --pw-radio: #62666c; /* the empty radio ring */
+  --pw-select: #101113; /* selected border and filled check */
+  --pw-on-select: #ffffff;
+  --pw-cta: #101113;
+  --pw-on-cta: #ffffff;
+  --pw-protein: #5dbb3f;
+  --pw-avatar: #34d399;
+  --sw-background: var(--pw-bg);
+}
+
+:root.dark {
+  --pw-bg: #000000;
+  --pw-fg: #fafafa;
+  --pw-fg-muted: #acafb4;
+  --pw-surface: #151617;
+  --pw-track: #202224;
+  --pw-border: #2b2c2e;
+  --pw-radio: #acafb4;
+  --pw-select: #fafafa;
+  --pw-on-select: #101113;
+  --pw-cta: #fafafa;
+  --pw-on-cta: #101113;
+}
+
+body {
+  background: var(--pw-bg);
+  color: var(--pw-fg);
+}
+
+p {
+  color: var(--pw-fg-muted);
 }
 
 .shell {
@@ -25,15 +64,62 @@
   width: 100%;
   max-width: 28rem;
   margin: 0 auto;
-  padding: 20px 20px 0;
+  padding: 0 24px;
+}
+
+/* Header: close left, title centred, Restore right. The title sits at y 87
+   when the safe-area inset is 59 pt (6 pt top pad + 44 pt row centre). */
+.header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 50px;
+  padding-top: 6px;
+}
+
+.header-title {
+  color: var(--pw-fg);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.header-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--pw-fg);
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--duration-settle) var(--ease-out);
+}
+
+.header-btn:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.header-close {
+  justify-self: start;
+  justify-content: center;
+  width: 44px;
+  margin-left: -11px;
+}
+
+.header-restore {
+  justify-self: end;
+  margin-right: 0;
+  padding: 0 0 0 16px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 
 .page-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding-top: 8px;
-  padding-bottom: 16px;
 }
 
 /* Entrance — gated on paywall_open via [data-opened], never on mount. */
@@ -48,7 +134,7 @@
   transform: translate3d(0, 0, 0);
 }
 
-.reveal-benefits {
+.reveal-ask {
   transition-delay: 40ms;
 }
 
@@ -63,129 +149,200 @@
   }
 }
 
-/* Hero — centered, clear of the top-right close at every width. */
+/* Hero — left aligned, title top 130 (21 pt under the header). */
 .hero {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding-top: 12px;
-}
-
-.mascot {
-  display: block;
-  width: 72px;
-  height: 76px;
-  object-fit: contain;
-  pointer-events: none;
-  -webkit-touch-callout: none;
-  user-select: none;
-  margin-bottom: 4px;
+  align-items: flex-start;
+  padding-top: 21px;
 }
 
 .context-line {
-  font-size: var(--text-xs);
+  margin-bottom: 8px;
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  color: var(--color-fg-secondary);
-  line-height: 1.35;
-  max-width: 34ch;
+  line-height: 20px;
 }
 
 .headline {
-  color: var(--color-fg);
-  max-width: 18ch;
+  color: var(--pw-fg);
+  font-size: 35px;
+  font-weight: var(--weight-bold);
+  line-height: 39px;
+  letter-spacing: -1.4px;
+  text-wrap: pretty;
 }
 
 .subtitle {
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  color: var(--color-fg-secondary);
-  text-wrap: pretty;
-  max-width: 34ch;
+  margin-top: 14px;
+  font-size: 1.0625rem;
+  line-height: 22px;
 }
 
-/* Benefits */
-.benefits {
-  list-style: none;
-  margin: 0;
-  padding: 14px 16px;
+/* Ask Mike example */
+.ask {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  margin-top: 30px;
 }
 
-.benefit-row {
+.ask-question {
+  align-self: flex-end;
+  width: calc(100% - 32px);
+  height: 46px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.benefit-icon {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
   justify-content: center;
-  border-radius: var(--radius-full);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  flex-shrink: 0;
+  border-radius: 17px 17px 5px 17px;
+  background: var(--pw-surface);
+  color: var(--pw-fg);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  line-height: 20px;
 }
 
-.benefit-text {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-fg);
-  line-height: 1.35;
+.ask-answer {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 27px;
+}
+
+.ask-avatar {
+  position: relative;
+  flex: none;
+  width: 39px;
+  height: 39px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--pw-avatar);
+}
+
+/* Face crop of Sprig's happy pose, the same crop the app's own avatar uses. */
+.ask-art {
+  position: absolute;
+  left: -100%;
+  top: -115%;
+  width: 300%;
+  height: 300%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.ask-art--dark {
+  display: none;
+}
+
+:root.dark .ask-art--light {
+  display: none;
+}
+
+:root.dark .ask-art--dark {
+  display: block;
+}
+
+.ask-answer-text {
   min-width: 0;
+  color: var(--pw-fg);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 22px;
+  position: relative;
+  top: -2.5px;
+}
+
+.ask-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 0 0 0 52px;
+  list-style: none;
+}
+
+.ask-row {
+  display: grid;
+  grid-template-columns: 109px 116px 1fr;
+  align-items: center;
+  height: 32px;
+}
+
+.ask-name {
+  color: var(--pw-fg);
+  font-size: var(--text-base);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.ask-track {
+  display: block;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--pw-track);
+}
+
+.ask-fill {
+  display: block;
+  height: 100%;
+  min-width: 7px;
+  border-radius: 4px;
+  background: var(--pw-protein);
+}
+
+.ask-value {
+  color: var(--pw-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* Plans */
 .plans {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9.5px;
+  margin-top: 34.5px;
 }
 
 .plan-card {
   position: relative;
   display: flex;
+  align-items: flex-start;
+  gap: 14px;
   width: 100%;
-  align-items: center;
-  gap: 12px;
-  min-height: 68px;
-  padding: 14px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-fg);
-  text-align: left;
+  min-height: 59px;
+  padding: 0 16px 0 15px;
+  border: 1px solid var(--pw-border);
+  border-radius: 16px;
+  background: var(--pw-bg);
+  color: var(--pw-fg);
   font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: transform var(--duration-settle) var(--ease-out);
 }
 
 .plan-card:active {
-  transform: scale(0.97);
+  transform: scale(0.985);
   transition-duration: var(--duration-press);
 }
 
-.plan-card[data-selected] {
-  background: var(--color-accent-soft);
+/* The yearly card carries a second line, so it is taller (75 pt). */
+.plan-card:has(.plan-sub) {
+  min-height: 75px;
 }
 
+/* Selected border and fill: an overlay that fades in on opacity only. */
 .plan-ring {
   position: absolute;
   inset: -1px;
-  border-radius: inherit;
-  border: 2px solid var(--color-accent);
-  pointer-events: none;
+  border: 1.8px solid var(--pw-select);
+  border-radius: 16px;
+  background: var(--pw-surface);
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--duration-ring) ease;
 }
 
@@ -195,229 +352,164 @@
 
 .plan-radio {
   position: relative;
+  flex: none;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--pw-radio);
+  border-radius: 50%;
+}
+
+.plan-check {
+  position: absolute;
+  inset: -1.5px;
   display: flex;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-full);
-  border: 1.5px solid var(--color-border-strong);
-  background: transparent;
-}
-
-.plan-card[data-selected] .plan-radio {
-  border-color: var(--color-accent);
-}
-
-.plan-radio-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  background: var(--color-accent);
+  border-radius: 50%;
+  background: var(--pw-select);
+  color: var(--pw-on-select);
   opacity: 0;
-  transform: scale(0.85);
-  transition: opacity var(--duration-ring) ease, transform var(--duration-ring) var(--ease-out);
+  transition: opacity var(--duration-ring) ease;
 }
 
-.plan-card[data-selected] .plan-radio-dot {
+.plan-card[data-selected] .plan-check {
   opacity: 1;
-  transform: scale(1);
 }
 
-.plan-body {
+.plan-side {
+  position: relative;
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  align-self: flex-start;
+  padding-top: 12px;
+}
+
+.plan-card:not(:has(.plan-sub)) .plan-side {
+  align-self: center;
+  padding-top: 0;
+}
+
+.plan-side--lead {
+  flex: 1 1 auto;
   min-width: 0;
+  align-items: flex-start;
 }
 
-.plan-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.plan-title {
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  color: var(--color-fg);
-  line-height: 1.25;
-}
-
-.plan-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.01em;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.plan-card[data-selected] .plan-badge {
-  background: var(--color-accent);
-  color: var(--color-on-cta);
-}
-
-.plan-detail {
-  font-size: var(--text-xs);
-  color: var(--color-fg-secondary);
-  line-height: 1.35;
-  overflow-wrap: break-word;
-}
-
-.plan-trailing {
-  flex-shrink: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-fg);
-  white-space: nowrap;
+.plan-side--trail {
+  flex: none;
+  align-items: flex-end;
   text-align: right;
 }
 
-/* Hover: real pointers only, and never on the selected card. */
-@media (hover: hover) and (pointer: fine) {
-  .plan-card:not([data-selected]):hover {
-    background: var(--color-sunken);
-  }
+.plan-title,
+.plan-price {
+  color: var(--pw-fg);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-semibold);
+  line-height: 22px;
+  white-space: nowrap;
 }
 
-/* Sticky footer — the CTA the content scrolls under. */
+.plan-sub {
+  margin-top: 5px;
+  color: var(--pw-fg-muted);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* The monthly card has no second line: its price sits on the title's row. */
+.plan-card:not(:has(.plan-sub)) .plan-title,
+.plan-card:not(:has(.plan-sub)) .plan-price {
+  line-height: 22px;
+}
+
+/* Actions: pinned to the bottom of the page. */
 .actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin-top: auto;
-  padding: 20px 0 8px;
-  background: linear-gradient(to bottom, transparent, var(--color-bg) 24px);
+  padding-top: 25px;
 }
 
-/* Mask the route's bottom safe-area scroll padding below the sticky footer
-   so scrolled cards never peek out underneath the footer links. */
-.actions::after {
-  content: "";
-  position: absolute;
-  left: -2px;
-  right: -2px;
-  top: 100%;
-  height: var(--sw-page-inset-bottom, 0px);
-  background: var(--color-bg);
-  pointer-events: none;
-}
-
-.cancel-note {
-  margin: 2px 0 0;
+.notice {
+  margin-bottom: 10px;
+  font-size: 0.875rem;
+  line-height: 18px;
   text-align: center;
-  font-size: var(--text-2xs);
-  color: var(--color-fg-tertiary);
-  line-height: 1.35;
+}
+
+.notice--error {
+  color: var(--color-validation);
+}
+
+.renewal-note {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 20px;
+  font-size: 0.875rem;
+  line-height: 20px;
+  text-align: center;
+}
+
+.cta {
+  min-height: 56px;
+  border-radius: 17px;
+  background: var(--pw-cta);
+  color: var(--pw-on-cta);
 }
 
 .footer-links {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 20px;
+  /* 44 pt tap targets, 3 pt under the button; the bottom margin gives back
+     the part of the row that sits in the home indicator inset. */
+  margin: 3px 0 -11px;
+}
+
+.footer-links .link {
+  padding: 0;
+  color: var(--pw-fg-muted);
+  font-size: 0.875rem;
+  font-weight: var(--weight-medium);
 }
 
 .footer-sep {
   width: 3px;
   height: 3px;
-  border-radius: var(--radius-full);
-  background: var(--color-fg-tertiary);
-  opacity: 0.6;
-  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pw-fg-muted);
 }
 
-/* Responsive refinements */
-@media (max-width: 340px) {
-  .page {
-    padding-inline: 16px;
-  }
-
-  .plan-card {
-    padding: 12px 14px;
-    gap: 10px;
-  }
-
-  .benefits {
-    padding: 12px 14px;
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--pw-fg);
   }
 }
 
-@media (max-height: 700px) {
-  .page {
-    padding-top: 12px;
-  }
-
-  .page-body {
-    gap: 14px;
-    padding-top: 4px;
-    padding-bottom: 10px;
-  }
-
+/* Short screens: tighten the vertical gaps rather than scroll. */
+@media (max-height: 760px) {
   .hero {
-    gap: 6px;
-    padding-top: 6px;
+    padding-top: 8px;
   }
 
-  .mascot {
-    width: 56px;
-    height: 60px;
-    margin-bottom: 2px;
+  .ask {
+    margin-top: 18px;
   }
 
-  .benefits {
-    padding: 12px 14px;
-    gap: 9px;
+  .ask-answer {
+    margin-top: 16px;
   }
 
-  .plan-card {
-    min-height: 60px;
-    padding: 11px 14px;
+  .plans {
+    margin-top: 20px;
   }
 
   .actions {
-    padding-top: 14px;
-    padding-bottom: 4px;
-    gap: 4px;
-  }
-}
-
-@media (min-width: 700px) {
-  :root[data-sw-idiom="tablet"] .page,
-  .page {
-    padding-top: 32px;
-  }
-}
-
-/* Center the column vertically on tall tablet screens so no void opens
-   between the plans and the CTA, while keeping .actions sticky when short. */
-@media (min-width: 700px) and (min-height: 820px) {
-  :root[data-sw-idiom="tablet"] .page {
-    padding-bottom: 32px;
-  }
-
-  :root[data-sw-idiom="tablet"] .page-body {
-    margin-top: auto;
-    padding-bottom: 12px;
-  }
-
-  :root[data-sw-idiom="tablet"] .actions {
-    margin-top: 0;
-    margin-bottom: auto;
     padding-top: 16px;
   }
 }

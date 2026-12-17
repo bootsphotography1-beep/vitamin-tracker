@@ -1,5 +1,6 @@
 import { act, createElement, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { finishExits } from "./helpers/finishExits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { PortionScreen } from "../src/components/PortionScreen";
@@ -205,6 +206,7 @@ describe("round10 · dropdown selection haptics", () => {
       )!;
       tap(oz);
       settle();
+      finishExits();
 
       expect(onChange).toHaveBeenCalledWith("oz");
       expect(document.querySelector('[data-testid="single-select-listbox"]')).toBeNull();

@@ -11,6 +11,7 @@ private struct MealCheckInSnapshot: Decodable {
     let timeRange: String?
     let mealSlot: String?
     let mealsLogged: Int?
+    let mealsTotal: Int?
     let energyLogged: Double?
     let energyTarget: Double?
     let privacyMode: PrivacyMode
@@ -56,7 +57,7 @@ private struct MealCheckInProvider: TimelineProvider {
             let expired = MealCheckInEntry(date: expiry, snapshot: nil)
             completion(Timeline(entries: [current, expired], policy: .after(expiry)))
         } else {
-            completion(Timeline(entries: [current], policy: .never))
+            completion(Timeline(entries: [current], policy: .after(now.addingTimeInterval(15 * 60))))
         }
     }
 }
@@ -77,8 +78,11 @@ private struct MikeMealCheckInView: View {
     }
 
     private var mealCount: String? {
-        guard let count = progress?.mealsLogged, (0...3).contains(count) else { return nil }
-        return "\(count) of 3 meals logged today"
+        guard let count = progress?.mealsLogged else { return nil }
+        // Older snapshots carry no total and counted three meals.
+        let total = progress?.mealsTotal ?? 3
+        guard total > 0, (0...total).contains(count) else { return nil }
+        return "\(count) of \(total) meals logged today"
     }
 
     private var energySummary: String {
@@ -223,7 +227,7 @@ private struct MikeMealCheckInView: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
-            if let target = progress?.energyTarget, target > 0, let logged = progress?.energyLogged {
+            if let target = progress?.energyTarget, target.isFinite, target > 0, let logged = progress?.energyLogged, logged.isFinite {
                 ProgressView(value: min(max(0, logged), target), total: target)
                     .accessibilityLabel("Energy logged")
                     .accessibilityValue(energySummary)

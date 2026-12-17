@@ -61,6 +61,17 @@ export function setBuddyPrefs(patch: Partial<BuddyPrefs>): void {
   emit();
 }
 
+/**
+ * Picks `id` for someone who has not picked a buddy yet, exactly as tapping its card would (the intro's Continue then
+ * behaves as if it had been tapped). Never replaces a real choice. Used by the first-run splash, which lands on Sprig.
+ * Returns true when it picked.
+ */
+export function preselectBuddy(id: BuddyId): boolean {
+  if (snapshot.buddy !== null) return false;
+  setBuddyPrefs({ buddy: id });
+  return true;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
@@ -83,6 +94,13 @@ export function useBuddyPrefs(): BuddyPrefs {
 /** The GLP-1 profile (Yes/No, frequency) as the rest of the app reads it. */
 export function useGlp1Profile(): Glp1Profile {
   return glp1ProfileFromStored(useBuddyPrefs());
+}
+
+/** Today's summary card in protein focus ("kcal logged" plus the protein line) for anyone
+ *  who said Yes to GLP-1. Only a boolean leaves this file, and only to on-device UI:
+ *  the card never reports it to analytics. */
+export function useTodayProteinFocus(): boolean {
+  return useGlp1Profile().onGlp1 === true;
 }
 
 /** The one writer for the GLP-1 answers. Onboarding and Settings both use it. */

@@ -1,14 +1,16 @@
 import { useContext, useId, useLayoutEffect, useRef } from "react";
 import { Icon } from "./ui/Icon";
 import { createPortal } from "react-dom";
-import { MEALS, type NutrientTotal } from "../lib/nutrition";
+import type { NutrientTotal } from "../lib/nutrition";
 import { formatNumber } from "../lib/format";
 import type { DiaryEntry } from "../lib/storage";
 import { getTrackingStreaks } from "../lib/trackingStreaks";
 import { formatShort } from "../lib/dates";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useAppState, useDayCompletion } from "../state/AppStateContext";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { MikeStage } from "./motion/MikeStage";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; energy: NutrientTotal }) {
   const preview = useContext(RoutePreviewContext);
@@ -17,11 +19,16 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
   const trigger = useRef<HTMLButtonElement>(null);
   const title = useId();
   const date = state.selectedDate;
-  if (!entries.some((entry) => entry.meal === "dinner")) return null;
+  const { visible, groupsFor } = useDiaryMeals();
+  // The day can be wrapped up once the last meal of the day is logged. That is "dinner"; when the person has hidden
+  // dinner, it is the LAST visible meal in their order instead. With the four default meals this is unchanged.
+  const closingMeal = visible.some((meal) => meal.id === "dinner") ? "dinner" : visible[visible.length - 1]?.id;
+  if (!entries.some((entry) => entry.meal === closingMeal)) return null;
 
   const completed = state.completedDays.includes(date);
   const error = state.dayCompletionError?.date === date ? state.dayCompletionError.message : null;
-  const slots = MEALS.filter(({ id }) => entries.some((entry) => entry.meal === id));
+  // The meals the day reward lists: the person's own meals (and names) that have food, in their order.
+  const slots = groupsFor(entries).filter((group) => group.entryIds.length > 0);
 
   return (
     <section className="day-completion" data-completed={completed} aria-labelledby={title}>
@@ -44,7 +51,7 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
       {!preview && completed && state.dayRewardDate === date ? (
         <DayReward
           date={date}
-          meals={slots.map(({ label }) => label)}
+          meals={slots.map(({ name }) => name)}
           energy={energy}
           streak={getTrackingStreaks(state.diary, new Date()).days}
           onDismiss={() => {
@@ -59,6 +66,11 @@ export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; ener
 
 function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; meals: string[]; energy: NutrientTotal; streak: number; onDismiss: () => void; }) {
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("dialog");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -73,7 +85,7 @@ function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; m
 
   return createPortal(
     <dialog
-      ref={dialog}
+      ref={dialogNodeRef}
       className="day-reward"
       role="dialog"
       aria-modal="true"

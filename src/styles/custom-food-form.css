@@ -1,0 +1,176 @@
+/* Custom food form. Colours come from the app's theme variables so light and dark follow the rest of the app.
+   Fixed colours: the three macro dots and the gold focus outline. */
+.cf-screen {
+  /* A soft ink tint for the hairlines the approved design keeps between rows inside a card (not the retired --mike-rule token). */
+  --cf-rule: color-mix(in srgb, var(--mike-ink) 10%, transparent);
+  --cf-protein: #5DBB3F;
+  --cf-carbs: #4C7DF0;
+  --cf-fat: #F0604D;
+  --cf-focus: #E09400;
+  padding-bottom: 24px;
+}
+
+.cf-head {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.cf-close { margin: 0 0 0 -6px; justify-self: start; }
+.cf-title { margin: 0; text-align: center; font-size: 17px; font-weight: 600; }
+
+.cf-form { transition: opacity 160ms ease; }
+.cf-form[data-saving="true"] { opacity: 0.55; pointer-events: none; }
+
+.cf-tile { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
+.cf-tile-icon { flex: none; border-radius: 14px; }
+.cf-tile-copy { min-width: 0; }
+.cf-tile-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--mike-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cf-tile-name[data-empty="true"] { color: var(--mike-ink-3); }
+.cf-tile-sub { margin: 2px 0 0; font-size: 14px; color: var(--mike-ink-2); }
+
+.cf-summary {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--mike-validation-bg);
+  color: var(--mike-validation);
+  font-size: 15px;
+}
+
+.cf-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  border: 1px solid var(--cf-rule);
+}
+.cf-kcal { margin: 0; color: var(--mike-ink); }
+.cf-kcal-num { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cf-kcal-unit { font-size: 14px; color: var(--mike-ink-2); }
+.cf-macros { margin: 0; display: flex; gap: 14px; font-size: 15px; font-weight: 500; color: var(--mike-ink); font-variant-numeric: tabular-nums; }
+.cf-macros > span { display: inline-flex; align-items: center; gap: 5px; }
+
+.cf-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.cf-dot[data-dot="protein"] { background: var(--cf-protein); }
+.cf-dot[data-dot="carbs"] { background: var(--cf-carbs); }
+.cf-dot[data-dot="fat"] { background: var(--cf-fat); }
+
+.cf-section { margin: 20px 4px 8px; font-size: 14px; font-weight: 400; color: var(--mike-ink-2); }
+
+.cf-card {
+  margin: 0 0 12px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+  border: 1px solid var(--cf-rule);
+}
+.cf-row-wrap + .cf-row-wrap { border-top: 1px solid var(--cf-rule); }
+
+.cf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 40%) 44px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 40px;
+  font-size: 16px;
+  color: var(--mike-ink);
+}
+.cf-row[data-indent="true"] { padding-left: 20px; font-size: 15px; }
+.cf-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.cf-label label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-hint { font-size: 13px; color: var(--mike-ink-3); }
+
+.cf-value {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mike-ink);
+  font: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cf-value::placeholder { color: var(--mike-ink-3); opacity: 1; }
+.cf-value:focus { outline: none; }
+.cf-value:focus-visible { outline: 2px solid var(--cf-focus); outline-offset: 0; }
+.cf-value[aria-invalid="true"] { outline: 2px solid var(--mike-validation); color: var(--mike-validation); }
+.cf-value[aria-invalid="true"]:focus-visible { outline-color: var(--cf-focus); }
+.cf-value-readonly { display: block; line-height: 32px; color: var(--mike-ink-2); }
+.cf-unit { font-size: 15px; color: var(--mike-ink-2); white-space: nowrap; }
+.cf-unit-select { display: block; margin-left: -8px; }
+
+/* Serving size: the unit is a real dropdown (g, oz, lb, ml, fl oz, tsp, tbsp, cup). Its column is wide enough to hold the
+   trigger, so it never spills past the card edge or crowds the amount field's focus outline. */
+.cf-row[data-serving="true"] { grid-template-columns: minmax(0, 1fr) minmax(72px, 36%) 92px; column-gap: 10px; }
+.cf-row[data-serving="true"] .cf-unit-select { margin-left: 0; width: 100%; min-width: 0; }
+.cf-unit-select .mike-dropdown { width: 100%; min-width: 0; }
+.cf-unit-select .mike-dropdown-trigger {
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  gap: 4px;
+  justify-content: space-between;
+}
+.cf-unit-select .mike-dropdown-trigger .mike-dropdown-detail { display: none; }
+
+.cf-error { margin: 0; padding: 0 0 8px; font-size: 13px; color: var(--mike-validation); }
+
+.cf-group { padding: 0 16px; }
+.cf-group-head {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.cf-group-head:focus-visible { outline: 2px solid var(--cf-focus); outline-offset: 2px; border-radius: 8px; }
+.cf-group-count { color: var(--mike-ink-2); font-size: 14px; }
+.cf-chevron { display: inline-flex; color: var(--mike-ink-2); transition: transform 160ms ease; }
+.cf-chevron[data-open="true"] { transform: rotate(180deg); }
+.cf-group-body { border-top: 1px solid var(--cf-rule); }
+
+.cf-save { margin-top: 16px; }
+.cf-save:disabled { cursor: default; }
+.cf-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cf-spin 700ms linear infinite;
+}
+@keyframes cf-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cf-spinner { animation-duration: 1800ms; }
+  .cf-chevron, .cf-form { transition: none; }
+}

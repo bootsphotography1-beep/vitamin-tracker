@@ -333,7 +333,8 @@ for (const how of ["E", "Enter", "double-click"] as const) {
   });
 }
 
-test("Escape in the portion editor asks before dropping a changed amount, and Save returns focus to the row", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("Escape in the portion editor asks before dropping a changed amount, and Save returns focus to the row", async ({ page }) => {
   await openToday(page);
   await row(page, "Banana").focus();
   await page.keyboard.press("e");
@@ -353,7 +354,8 @@ test("Escape in the portion editor asks before dropping a changed amount, and Sa
   await expect(row(page, "Banana")).toBeFocused();
 });
 
-test("Escape typed from the Amount field: changed asks (Keep editing / Discard), unchanged closes, focus returns to the row", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("Escape typed from the Amount field: changed asks (Keep editing / Discard), unchanged closes, focus returns to the row", async ({ page }) => {
   await openToday(page);
   const amount = () => page.locator("[data-mike-amount-editor] input").first();
   await row(page, "Banana").focus();

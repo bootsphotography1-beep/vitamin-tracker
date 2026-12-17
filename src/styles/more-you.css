@@ -1,0 +1,760 @@
+/*
+ * More and You (Figma qiuJYDqhPFgJT9stRGG80N, section 297:5706, Dec 14 2026): More, You, Edit weight,
+ * Account, Account deleting, Apple Health and Export, light and dark.
+ *
+ * Shared parts, from the frames' own values:
+ *  - page: 24 pt side margins, 45 pt semibold title, "Back" 13 pt semibold top right.
+ *  - section label: SF Pro Bold 17, with an optional quiet 13 pt note on the right.
+ *  - card: 354 wide (full width inside the margins), radius 18, #F6F6F6 / #0D0D0D, no dividers.
+ *  - row (More row 297:5790 / 297:5803): min 44 pt, padding 10 / 14 / 10 / 16, 12 pt gap, 20 pt icon,
+ *    title 15 semibold, detail 13 regular #666 / #A8A8A8, value 15 regular, 20 pt arrow.
+ *  - toggle 46 x 28: green #1F9254 with a white knob in light; lime #AFF36A with a #101515 knob in dark.
+ * Numbers use proportional figures, as in Figma.
+ */
+:root {
+  --mo-bg: #ffffff;
+  --mo-ink: #000000;
+  --mo-ink-2: #666666;
+  --mo-card: #f6f6f6;
+  --mo-icon: #4d4d4d; /* row icon + arrow stroke in 297:5790 */
+  --mo-accent: #1f9254;
+  --mo-toggle-on: #1f9254;
+  --mo-toggle-knob-on: #ffffff;
+  --mo-toggle-off: #e2e2e2;
+  --mo-toggle-knob-off: #ffffff;
+  --mo-danger: #ff3b30;
+  --mo-avatar: #aff36a;
+  --mo-avatar-ink: #101515;
+  --mo-premium: #e09400;
+  --mo-field-edge: #000000;
+  --mo-picker: #ffffff;
+  --mo-sheet: #ffffff;
+  --mo-grabber: #e2e2e2;
+  --mo-scrim: rgba(0, 0, 0, 0.32);
+  --mo-cta: #000000;
+  --mo-on-cta: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mo-bg: #000000;
+    --mo-ink: #ffffff;
+    --mo-ink-2: #a8a8a8;
+    --mo-card: #0d0d0d;
+    --mo-icon: #b5b5b5;
+    --mo-accent: #aff36a;
+    --mo-toggle-on: #aff36a;
+    --mo-toggle-knob-on: #101515;
+    --mo-toggle-off: #2c2c2c;
+    --mo-toggle-knob-off: #ffffff;
+    --mo-danger: #ff453a;
+    --mo-field-edge: #ffffff;
+    --mo-picker: #000000;
+    --mo-sheet: #1c1c1e; /* raised grey, was blue-black #111417 */
+    --mo-grabber: #262626;
+    --mo-scrim: rgba(0, 0, 0, 0.6);
+    --mo-cta: #ffffff;
+    --mo-on-cta: #000000;
+  }
+}
+:root[data-theme="dark"] {
+  --mo-bg: #000000;
+  --mo-ink: #ffffff;
+  --mo-ink-2: #a8a8a8;
+  --mo-card: #0d0d0d;
+  --mo-icon: #b5b5b5;
+  --mo-accent: #aff36a;
+  --mo-toggle-on: #aff36a;
+  --mo-toggle-knob-on: #101515;
+  --mo-toggle-off: #2c2c2c;
+  --mo-toggle-knob-off: #ffffff;
+  --mo-danger: #ff453a;
+  --mo-field-edge: #ffffff;
+  --mo-picker: #000000;
+  --mo-sheet: #1c1c1e;
+  --mo-grabber: #262626;
+  --mo-scrim: rgba(0, 0, 0, 0.6);
+  --mo-cta: #ffffff;
+  --mo-on-cta: #000000;
+}
+
+/* ---------- page ---------- */
+
+.mo-page {
+  color: var(--mo-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  /* Figma sets these pages in SF's default proportional figures. */
+  font-variant-numeric: proportional-nums;
+  /* Figma uses a 24 pt gutter on these pages; the shared page content already gives 18. */
+  padding-inline: 6px;
+  padding-bottom: 24px;
+}
+/* While an account deletion can still be undone, everything under the title dims (303:6619); the title and
+ * Back stay as they are. */
+.mo-page > * {
+  transition: opacity 200ms ease-out;
+}
+.mo-page[data-dimmed="true"] > :not(.mo-head) {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.mo-head {
+  display: flex;
+  /* Figma 299:5726: Back is centred on the title line, not on its baseline. */
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: -5px 0 21px;
+}
+/* Figma 299:5725: SF Pro Semibold 45, no tracking. The `:root` prefix lifts this over the Bone Mono
+ * screen-title rule (Inter, -0.02em), which set these titles about 5% wider than the design. */
+:root .mo-head > .mo-title.mike-page-title {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+  font-size: 45px;
+  line-height: 54px;
+  font-weight: 600;
+  letter-spacing: -0.33px;
+  color: var(--mo-ink);
+  min-width: 0;
+}
+/* Larger text keeps the shared heading scale, as before. */
+html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
+  font-size: clamp(26px, 7.2vw, 33px);
+  line-height: 1.14;
+}
+.mo-back {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 12px 0 12px 12px;
+  margin: -12px 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mo-ink);
+  cursor: pointer;
+  flex: none;
+}
+
+/* ---------- section label + card ---------- */
+
+.mo-section {
+  margin-top: 24px;
+}
+/* Only a section straight under the page head starts flush; one after a card (More's identity card,
+ * Apple Health's status card) keeps the 24 pt gap the frames show. */
+.mo-head + .mo-section,
+.mo-you-head + .mo-section {
+  margin-top: 0;
+}
+/* Figma: a first section label sits at y 200 (Account 303:6542, Export 303:6929), 4 pt lower than a first
+ * card (More 299:5727, Apple Health 303:6802 at 196); You's avatar box starts at 194 (300:6061). */
+.mo-head + .mo-section:has(> .mo-label-row) {
+  /* Padding, not margin: a margin here collapses into the head's 21 pt bottom margin and does nothing. */
+  padding-top: 4px;
+}
+.mo-head + .mo-you-head {
+  margin-top: -2px;
+}
+.mo-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.mo-label {
+  margin: 0;
+  font-size: 17px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--mo-ink);
+}
+.mo-label-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-ink-2);
+  text-align: right;
+}
+.mo-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--mo-card);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.mo-card + .mo-card {
+  margin-top: 16px;
+}
+.mo-footnote {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mo-ink-2);
+  /* Figma wraps footnotes greedily; the app-wide `pretty` breaks them early in Safari. */
+  text-wrap: wrap;
+}
+.mo-footnote + .mo-footnote-next {
+  margin-top: 6px;
+}
+/* You's unit and allergy notes (300:6253 / 300:6808) sit 6 pt in from the card edge on 16 pt lines. */
+.mo-footnote-inset {
+  padding-inline: 6px;
+  line-height: 16px;
+}
+
+/* ---------- row ---------- */
+
+.mo-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 14px 10px 16px;
+  border: 0;
+  background: var(--mo-card);
+  color: var(--mo-ink);
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Figma 303:6815: a one-line row with a 28 pt toggle stays 44 pt (8 pt above and below the toggle). */
+.mo-row[data-toggle="true"] {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.mo-row[data-kv="true"] {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+button.mo-row {
+  cursor: pointer;
+}
+button.mo-row:active:not(:disabled) {
+  background: color-mix(in srgb, var(--mo-card) 88%, var(--mo-ink));
+}
+button.mo-row:disabled {
+  cursor: default;
+}
+.mo-row-icon {
+  flex: none;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  color: var(--mo-icon);
+}
+.mo-row-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mo-row-title {
+  font-size: 15px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--mo-ink);
+  overflow-wrap: anywhere;
+}
+.mo-row-detail {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-ink-2);
+  overflow-wrap: anywhere;
+}
+.mo-row-value {
+  flex: none;
+  max-width: 55%;
+  font-size: 15px;
+  line-height: 18px;
+  color: var(--mo-ink-2);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mo-row-arrow {
+  flex: none;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  color: var(--mo-icon);
+}
+.mo-row-check {
+  flex: none;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  color: var(--mo-accent);
+}
+.mo-row[data-tone="danger"] .mo-row-title,
+.mo-row[data-tone="danger"] .mo-row-icon {
+  color: var(--mo-danger);
+}
+.mo-row-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-danger);
+}
+.mo-row-control {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Macro dots inside "Daily targets" (protein #5DBB3F, carbs #4C7DF0, fat #F0604D). */
+.mo-dot {
+  font-size: 13px;
+}
+.mo-dot[data-macro="protein"] { color: #5dbb3f; }
+.mo-dot[data-macro="carbs"] { color: #4c7df0; }
+.mo-dot[data-macro="fat"] { color: #f0604d; }
+
+/* ---------- toggle ---------- */
+
+.mo-toggle {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--mo-toggle-off);
+  transition: background-color 150ms ease-out;
+}
+.mo-toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--mo-toggle-knob-off);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: transform 150ms ease-out, background-color 150ms ease-out;
+}
+.mo-toggle[data-on="true"] {
+  background: var(--mo-toggle-on);
+}
+.mo-toggle[data-on="true"]::after {
+  transform: translateX(18px);
+  background: var(--mo-toggle-knob-on);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo-toggle,
+  .mo-toggle::after,
+  .mo-page > * {
+    transition: none;
+  }
+}
+
+/* ---------- avatar ---------- */
+
+.mo-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--mo-avatar);
+  color: var(--mo-avatar-ink);
+  font-weight: 600;
+  box-sizing: border-box;
+}
+/* Drawn inside the circle: pages clip at the card gutter, which cut an outside ring. */
+.mo-avatar[data-premium="true"] {
+  box-shadow: inset 0 0 0 2px var(--mo-premium);
+}
+/* Figma strokes the gold ring outside the circle (48 → 52, 56 → 60). MoAvatar draws the premium circle 4 pt
+ * larger with a -2 pt margin, so the ring sits outside the layout box like the frames without being clipped. */
+
+/* ---------- More: identity card ---------- */
+
+.mo-identity {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 16px 10px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mo-card);
+  color: var(--mo-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mo-identity-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mo-identity-name {
+  font-size: 17px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mo-identity-sub {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-ink-2);
+}
+/* ---------- More: footer ---------- */
+
+.mo-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 28px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mo-ink-2);
+  text-align: center;
+}
+.mo-footer p {
+  margin: 0;
+}
+
+/* Footer Sprig: Figma shows his whole face in the circle, so crop tighter than the shared avatar. */
+.mo-footer .v7-avatar {
+  margin-bottom: 8px;
+}
+.mo-footer .v7-avatar img {
+  width: 200%;
+  height: 200%;
+  left: -50%;
+  top: -72%;
+}
+
+/* ---------- You: header ---------- */
+
+.mo-you-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+.mo-you-name {
+  margin: 0;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.mo-you-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-ink-2);
+}
+
+/* ---------- sheet (Edit weight and the other typed values) ---------- */
+
+.mo-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--mo-scrim);
+  display: flex;
+  align-items: flex-end;
+  animation: mo-fade-in 200ms ease-out;
+}
+.mo-sheet {
+  width: 100%;
+  box-sizing: border-box;
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 8px 24px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  border-radius: 24px 24px 0 0;
+  /* Lifted off the page in dark (Figma 300:6652 sheet fill #111417). */
+  background: var(--mo-sheet);
+  color: var(--mo-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-variant-numeric: proportional-nums;
+  animation: mo-sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mo-sheet-grabber {
+  width: 36px;
+  height: 5px;
+  margin: 0 auto 15px;
+  border-radius: 3px;
+  background: var(--mo-grabber);
+}
+.mo-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.mo-sheet-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mo-sheet-cancel {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 10px 0 10px 12px;
+  margin: -10px 0;
+  font: inherit;
+  font-size: 15px;
+  color: var(--mo-ink-2);
+  cursor: pointer;
+}
+.mo-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 0 12px 0 13px;
+  border: 1.5px solid var(--mo-field-edge);
+  border-radius: 16px;
+  background: var(--mo-card);
+}
+.mo-field input {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--mo-ink);
+  caret-color: var(--mo-accent);
+  font: inherit;
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+/* The app-wide no-zoom input rule (app.css, `input:not(...)…`) outranks `.mo-field input`, so restate the
+ * size with matching weight. Words (the name) are smaller than typed numbers. */
+.mo-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  font-size: 34px;
+  /* Figma 300:6390: proportional SF Pro Semibold 34 with no tracking (iOS adds about +0.4 pt at 34). */
+  font-variant-numeric: proportional-nums;
+  letter-spacing: -0.4px;
+}
+.mo-field input.mo-field-text:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  font-size: 24px;
+}
+.mo-field-split {
+  display: flex;
+  gap: 10px;
+}
+.mo-field-split .mo-field {
+  flex: 1 1 0;
+}
+.mo-unit {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: var(--mo-picker);
+  color: var(--mo-ink);
+  font-size: 17px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mo-unit select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.mo-unit-fixed {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--mo-ink-2);
+}
+.mo-sheet-note {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-ink-2);
+}
+.mo-sheet-note svg {
+  flex: none;
+  margin-top: 0;
+}
+.mo-sheet-error {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mo-danger);
+}
+.mo-cta {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 25px;
+  background: var(--mo-cta);
+  color: var(--mo-on-cta);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mo-cta:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mo-choice-list {
+  margin-top: 4px;
+}
+
+@keyframes mo-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mo-sheet-in {
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo-sheet-scrim,
+  .mo-sheet {
+    animation: mo-fade-in 150ms linear;
+  }
+}
+
+/* The dock steps aside while Export shows its own bottom bar. */
+.phone-bottom[data-dock-hidden="true"] .mike-dock-spring-wrap {
+  display: none;
+}
+
+/* ---------- top bar "Back" (More and its pages, once the large title has scrolled away) ---------- */
+
+.mike-header-back {
+  appearance: none;
+  position: relative;
+  flex: none;
+  margin: 0 6px 0 0;
+  padding: 0 2px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 180ms var(--mike-ease-standard, ease-out), transform 180ms var(--mike-ease-standard, ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.mike-header-back[data-shown="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.mike-header-back:focus-visible {
+  outline: 2px solid var(--mike-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mike-header-back { transition: none; transform: none; }
+}
+/* Figma 299:5839 / 299:5840: on More and its pages the compact title and Back sit on one line centred
+ * 20 pt under the status bar (y 82), 9 pt above the shared bar's centre. `translate` leaves the fade-in
+ * transform alone. Today's compact title keeps the shared position. */
+.ms-header[data-compact-back="true"] .mike-header-compact,
+.ms-header[data-compact-back="true"] .mike-header-back {
+  translate: 0 -9px;
+}
+
+/* ---------- SF tracking ----------
+ * iOS draws the system font with SF Pro's size-specific tracking (-0.43 pt at 17, -0.24 at 15, -0.08 at 13);
+ * Figma sets SF Pro with none, so set copy here came out 3 to 5% narrower than the frames. These cancel it. */
+.mo-label, .mo-identity-name, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
+  letter-spacing: 0.43px;
+}
+.mo-row-title, .mo-row-value, .mo-sheet-cancel {
+  letter-spacing: 0.24px;
+}
+.mo-back, .mo-label-note, .mo-footnote, .mo-row-detail, .mo-row-notice, .mo-identity-sub, .mo-footer,
+.mo-you-sub, .mo-sheet-note, .mo-sheet-error, .mike-header-back, .export-message {
+  letter-spacing: 0.08px;
+}
+
+/* ---------- dock on More and its pages ----------
+ * Figma Navigation / None (248:69 light, 248:282 dark): a solid pill, 171 wide at the 24 pt gutter, 51 pt tab
+ * slots 5 pt inside a 1 pt rule, #FAFAFA on #E2E2E2 light and #171717 on #262626 dark, icons #4D4D4D / #B5B5B5.
+ * The other tabs keep the see-through run 15 pill. */
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-tabbar {
+  width: calc(100% - 48px);
+  max-width: 354px;
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+  padding: 5px 11px 5px 5px;
+  background: #fafafa;
+  border: 1px solid #e2e2e2;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.11);
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-dock .nav-item:not(.nav-item-active) {
+  width: 51px;
+  min-width: 51px;
+}
+:root:root[data-skin="bone-mono"]:has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+  color: #4d4d4d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+    background: #171717;
+    border-color: #262626;
+  }
+  :root:root[data-skin="bone-mono"]:not([data-theme="light"]):has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+    color: #b5b5b5;
+  }
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .bottom-nav.ms-dock {
+  background: #171717;
+  border-color: #262626;
+}
+:root:root[data-skin="bone-mono"][data-theme="dark"]:has(.mo-page) .phone-bottom .ms-dock .nav-icon {
+  color: #b5b5b5;
+}
+
+/* Figma: toggles end 16 pt in from the card edge (x 316-362 on a 354 card at x 24). */
+.mo-row .mo-toggle { margin-right: 2px; }
+
+/* Figma 300:6175: scrolled content on More pages shows up to y 108 under the compact title (the "Goal" heading
+ * at 115 is whole). The shared scroller starts under the 58 pt header at 120, so here it starts 12 pt higher,
+ * under the (transparent) header, with 12 pt of padding so nothing moves at rest. */
+.scroll-viewport:has(.mo-page) {
+  margin-top: -12px;
+  padding-top: 12px;
+}

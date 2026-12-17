@@ -340,18 +340,18 @@ describe("3D score ring · spec constants", () => {
   });
 
   it("colours each segment by coverage: grey track when missing, its group colour when covered (Mike v7)", () => {
-    // Vitamins amber, minerals blue; the track is --v7-radio. No clay, no peach.
+    // Vitamins orange #FF8A3D in both themes (gold is for outlines only), minerals blue; the track is --v7-radio. No clay, no peach.
     expect(segmentTopColor(0, true)).toBe(0x3a3a3a);
-    expect(segmentTopColor(1, true)).toBe(0xffb020);
+    expect(segmentTopColor(1, true)).toBe(0xff8a3d);
     expect(segmentTopColor(1, true, "mineral")).toBe(0x4da3ff);
     expect(segmentTopColor(0, false)).toBe(0xdadada);
-    expect(segmentTopColor(1, false)).toBe(0xe09400);
+    expect(segmentTopColor(1, false)).toBe(0xff8a3d);
     expect(segmentTopColor(1, false, "mineral")).toBe(0x1e7fe8);
-    expect(groupAccent(false)).toBe(0xe09400);
+    expect(groupAccent(false)).toBe(0xff8a3d);
     expect(groupAccent(true, "mineral")).toBe(0x4da3ff);
     expect(mixHex(0x000000, 0xffffff, 0.5)).toBe(0x808080);
     // In between is a straight mix of the track and the group colour.
-    expect(segmentTopColor(0.5, true)).toBe(mixHex(0x3a3a3a, 0xffb020, 0.5));
+    expect(segmentTopColor(0.5, true)).toBe(mixHex(0x3a3a3a, 0xff8a3d, 0.5));
     expect(segmentTopColor(0.25, false, "mineral")).toBe(mixHex(0xdadada, 0x1e7fe8, 0.25));
     // No warm bone or clay anywhere: the old Bone Mono values are gone.
     for (const dark of [true, false]) {

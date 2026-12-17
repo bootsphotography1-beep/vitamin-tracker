@@ -1,19 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent } from "react";
 import { useAppState } from "../state/AppStateContext";
+import { haptic } from "../lib/haptics";
 import { RouteFooterContext } from "./AppShell";
 import { SearchScreen } from "./SearchScreen";
 import { PortionScreen } from "./PortionScreen";
 import { DeferredScreen } from "./DeferredScreen";
-import { QuickLogActions } from "./StickyActions";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import "../styles/v7/v7.css";
+/* Kept in this position: log-food.css sets the sheet body padding the search and portion screens rely on, and its place in the cascade must not move. */
 import "../styles/v7/log-food.css";
 import "../styles/v7/search-v7.css";
-/* Static on purpose. Both screens are already in the boot graph (App.tsx →
- * DesktopAddFood imports them), so a dynamic import here only added a
- * React.lazy wrapper: the Log sheet's first cold open rose with an empty Suspense
- * fallback and swapped the real screen in 12–14 ms later (round 9 trace). */
-import { QuickLogScreen } from "./QuickLogScreen";
 import { CustomFoodScreen } from "./CustomFoodScreen";
 
 /** Rise animations that mean "the sheet is still entering" (the later rule wins; both are listed so neither is cut). */
@@ -35,12 +31,10 @@ function currentSheetPose(el: HTMLElement): { y: number; opacity: number } {
   }
 }
 
-type SheetSubRoute = "search" | "quick-log" | "repeat-meal" | "portion" | "custom";
+type SheetSubRoute = "search" | "portion" | "custom";
 
 const SUBROUTE_DEPTH: Record<SheetSubRoute, number> = {
   search: 0,
-  "quick-log": 0,
-  "repeat-meal": 1,
   portion: 1,
   custom: 1,
 };
@@ -62,13 +56,14 @@ function focusablesIn(scope: HTMLElement): HTMLElement[] {
 
 export interface AddFoodSheetProps {
   open: boolean;
+  searchInputRef?: Ref<HTMLInputElement>;
   /** Called right as the sheet starts closing so the bottom dock springs back up. */
   onClosing?: () => void;
 }
 
 /**
  * Full-screen iOS-style slide-up modal sheet for Add food (`+`), Search,
- * Barcode scan, Snap meal photo, Quick Log, Custom food, and new-entry Portion.
+ * Barcode scan, Custom food, and new-entry Portion.
  *
  * - Rises smoothly from the bottom over the dock with a subtle spring overshoot.
  * - A modal dialog (`role="dialog"`, `aria-modal`): focus moves into it on open,
@@ -81,7 +76,7 @@ export interface AddFoodSheetProps {
  * - Steps inside the sheet (Search → Portion, Search → Custom food) push
  *   right-to-left and pop left-to-right cleanly.
  */
-export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
+export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetProps) {
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
   const [rendered, setRendered] = useState(open);
@@ -108,11 +103,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     ? "search"
     : state.portion && !state.portion.entryId
       ? "portion"
-      : state.customOpen
-        ? "custom"
-        : state.quickLog.reviewingMeal
-          ? "repeat-meal"
-          : "quick-log";
+      : "custom";
 
   /* Open → mount the shell and its entering class in the very commit that carries
    * `open` (adjusting state while rendering is committed together, before paint).
@@ -125,8 +116,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     }
   }
 
-  const prevSubRoute = useRef<SheetSubRoute>(subRoute);
-  const lastContentRef = useRef<ReactNode>(null);
+  const prevSubRoute = useRef<SheetSubRoute | null>(null);
+  const lastContentRef = useRef<{ node: ReactNode; route: SheetSubRoute } | null>(null);
 
   // Pull-down gesture state (zero React state updates during drag)
   const pull = useRef<{
@@ -139,6 +130,26 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     dy: number;
     active: boolean;
   } | null>(null);
+
+  // Left-edge swipe-back gesture state (Portion / Custom -> Search results)
+  const edgeBack = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    width: number;
+    vx: number;
+    dx: number;
+    active: boolean;
+  } | null>(null);
+  const edgePopped = useRef(false);
+  const suppressClickUntil = useRef(0);
+
+  const canEdgeBackToSearch =
+    open &&
+    ((subRoute === "portion" && Boolean(state.portion?.fromSearch)) ||
+      (subRoute === "custom" && Boolean(state.customFromSearch)));
 
   // Lifecycle: the open side only records the opener (the sheet itself mounts during
   // render, see above); the close side hands focus back and slides the sheet out.
@@ -159,6 +170,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       const active = document.activeElement;
       if (opener?.isConnected && (!active || active === document.body || sheetRef.current?.contains(active))) {
         opener.focus({ preventScroll: true });
+      } else if (active instanceof HTMLElement && sheetRef.current?.contains(active)) {
+        active.blur();
       }
       // A new log starts the log-to-ring motion on Today: the sheet must not stay
       // on screen over the entering food card, so it goes at once. A manual close
@@ -226,8 +239,8 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     setPhase("open");
   }, [phase, reduced]);
 
-  // Focus moves into the dialog when it opens and when its content changes, unless
-  // something inside it already has focus (a dialog opened from inside keeps its own).
+  // The dock focuses the field directly in its tap handler. For other entries
+  // and on content changes, move focus inside if it has no active control.
   useEffect(() => {
     if (!open || !rendered) return;
     const el = sheetRef.current;
@@ -240,8 +253,10 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   // Directional horizontal push/pop between screens INSIDE the sheet
   useLayoutEffect(() => {
     const from = prevSubRoute.current;
-    prevSubRoute.current = subRoute;
-    if (!open || reduced || from === subRoute) return;
+    prevSubRoute.current = open ? subRoute : null;
+    const fromEdge = edgePopped.current;
+    edgePopped.current = false;
+    if (!open || reduced || !from || from === subRoute) return;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
     const el = bodyRef.current;
@@ -253,13 +268,18 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ]
-      : [
-          { opacity: 0.88, transform: "translate3d(-38%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ];
+      : fromEdge
+        ? [
+            { opacity: 0.94, transform: "translate3d(-18%, 0, 0)" },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
+          ]
+        : [
+            { opacity: 0.88, transform: "translate3d(-38%, 0, 0)" },
+            { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
+          ];
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 420 : 380,
+      duration: pushing ? 320 : fromEdge ? 220 : 280,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
     return () => anim?.cancel();
@@ -272,30 +292,48 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       dispatch({ type: "closePortion" });
     } else if (state.customOpen) {
       dispatch({ type: "closeCustom" });
-    } else if (state.quickLog.open) {
-      dispatch({ type: "closeQuickLog" });
     }
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (!open || reduced || event.touches.length !== 1) return;
+    pull.current = null;
+    edgeBack.current = null;
+    if (!open || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const target = event.target as Element | null;
-    // The sheet is itself role="dialog", so only a dialog nested inside it stops the pull.
-    const nestedDialog = target?.closest("[role='dialog']");
+    // The sheet is itself role="dialog", so only a dialog nested inside it stops gestures.
+    const nestedDialog = target?.closest("dialog[open], [role='dialog'], [role='alertdialog']");
     if (nestedDialog && nestedDialog !== sheetRef.current) return;
-    if (target?.closest("input, textarea, [role='listbox'], [role='slider']")) return;
+    if (target?.closest("input, textarea, [contenteditable], [role='listbox'], [role='slider']")) return;
+
+    const t = event.touches[0];
+    const now = performance.now();
+
+    // Left-edge swipe back from food detail (or custom food) to search results works at any scroll offset.
+    if (canEdgeBackToSearch && t.clientX <= 40) {
+      edgeBack.current = {
+        id: t.identifier,
+        startX: t.clientX,
+        startY: t.clientY,
+        lastX: t.clientX,
+        lastTime: now,
+        width: sheetRef.current?.clientWidth || window.innerWidth || 390,
+        vx: 0,
+        dx: 0,
+        active: false,
+      };
+    }
+
     const scroller = scrollRef.current;
     const onGrabBar = Boolean(target?.closest(".mike-add-sheet-grab-bar"));
     if (!onGrabBar && scroller && scroller.scrollTop > 2) return;
 
-    const t = event.touches[0];
     pull.current = {
       id: t.identifier,
       startY: t.clientY,
       startX: t.clientX,
       lastY: t.clientY,
-      lastTime: performance.now(),
+      lastTime: now,
       vy: 0,
       dy: 0,
       active: false,
@@ -303,10 +341,46 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
   };
 
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
-    const p = pull.current;
-    if (!p || event.touches.length !== 1) return;
+    if (event.touches.length !== 1) {
+      if (edgeBack.current?.active && bodyRef.current) {
+        bodyRef.current.style.removeProperty("transform");
+        bodyRef.current.style.removeProperty("opacity");
+      }
+      edgeBack.current = null;
+      return;
+    }
     const t = event.touches[0];
-    if (t.identifier !== p.id) return;
+
+    const eb = edgeBack.current;
+    if (eb && t.identifier === eb.id) {
+      const dx = t.clientX - eb.startX;
+      const dy = t.clientY - eb.startY;
+      if (!eb.active) {
+        if (dx < -8 || (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx))) {
+          edgeBack.current = null;
+        } else if (dx > 8 && dx > Math.abs(dy) * 1.1) {
+          eb.active = true;
+          pull.current = null;
+        }
+      }
+      if (eb.active) {
+        event.stopPropagation();
+        const now = performance.now();
+        eb.vx = (t.clientX - eb.lastX) / Math.max(1, now - eb.lastTime);
+        eb.lastX = t.clientX;
+        eb.lastTime = now;
+        eb.dx = Math.max(0, Math.min(eb.width, dx));
+        if (!reduced && bodyRef.current) {
+          const progress = eb.dx / Math.max(1, eb.width);
+          bodyRef.current.style.transform = `translate3d(${eb.dx.toFixed(1)}px, 0, 0)`;
+          bodyRef.current.style.opacity = `${(1 - progress * 0.14).toFixed(3)}`;
+        }
+        return;
+      }
+    }
+
+    const p = pull.current;
+    if (!p || t.identifier !== p.id) return;
 
     const dy = t.clientY - p.startY;
     const dx = t.clientX - p.startX;
@@ -317,6 +391,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       }
       if (dy > 14 && dy > Math.abs(dx) * 1.3) {
         p.active = true;
+        edgeBack.current = null;
       } else {
         return;
       }
@@ -327,22 +402,58 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
     p.lastY = t.clientY;
     p.lastTime = now;
     p.dy = Math.max(0, dy);
-    if (sheetRef.current) {
+    if (!reduced && sheetRef.current) {
       sheetRef.current.style.transform = `translate3d(0, ${p.dy.toFixed(1)}px, 0)`;
     }
   };
 
-  const finishPull = () => {
+  const finishTouch = (cancelled: boolean) => {
+    const eb = edgeBack.current;
+    edgeBack.current = null;
+    if (eb?.active) {
+      pull.current = null;
+      const body = bodyRef.current;
+      const shouldBack = !cancelled && (eb.dx >= eb.width * 0.25 || (eb.vx > 0.35 && eb.dx >= 32));
+      if (shouldBack) {
+        suppressClickUntil.current = Date.now() + 400;
+        haptic("selection");
+        body?.style.removeProperty("transform");
+        body?.style.removeProperty("opacity");
+        edgePopped.current = true;
+        dispatch({ type: "backToSearch" });
+      } else if (body && !reduced && body.animate) {
+        const startTransform = body.style.transform || `translate3d(${eb.dx.toFixed(1)}px, 0, 0)`;
+        const startOpacity = Number(body.style.opacity || 1);
+        const anim = body.animate(
+          [
+            { transform: startTransform, opacity: startOpacity },
+            { transform: "translate3d(0, 0, 0)", opacity: 1 },
+          ],
+          { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+        const clear = () => {
+          body.style.removeProperty("transform");
+          body.style.removeProperty("opacity");
+        };
+        anim.addEventListener("finish", clear, { once: true });
+        anim.addEventListener("cancel", clear, { once: true });
+      } else {
+        body?.style.removeProperty("transform");
+        body?.style.removeProperty("opacity");
+      }
+      return;
+    }
+
     const p = pull.current;
     pull.current = null;
     const el = sheetRef.current;
     if (!p || !p.active || !el) return;
 
-    const shouldClose = p.dy >= 110 || (p.vy > 0.55 && p.dy >= 48);
+    const shouldClose = !cancelled && (p.dy >= 110 || (p.vy > 0.55 && p.dy >= 48));
     if (shouldClose) {
       el.style.removeProperty("transform");
       dismissSheet();
-    } else {
+    } else if (!reduced) {
       const anim = el.animate?.(
         [
           { transform: `translate3d(0, ${p.dy}px, 0)` },
@@ -354,6 +465,13 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       if (anim) anim.onfinish = () => el.style.removeProperty("transform");
       else el.style.removeProperty("transform");
     }
+  };
+
+  const onClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (suppressClickUntil.current <= Date.now()) return;
+    suppressClickUntil.current = 0;
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   /**
@@ -409,22 +527,20 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
 
   const activeContent = open ? (
     state.search.open ? (
-      <SearchScreen />
+      <SearchScreen inputRef={searchInputRef} />
     ) : state.portion && !state.portion.entryId ? (
       <PortionScreen />
     ) : state.customOpen ? (
       <CustomFoodScreen />
-    ) : state.quickLog.open ? (
-      <QuickLogScreen />
     ) : null
   ) : null;
 
   if (open && activeContent) {
-    lastContentRef.current = activeContent;
+    lastContentRef.current = { node: activeContent, route: subRoute };
   }
 
   const isExiting = !open || phase === "exiting" || phase === "resuming";
-  const showQuickLogSticky = open && state.quickLog.open && !state.quickLog.reviewingMeal && !state.search.open && !state.portion && !state.customOpen;
+  const visibleRoute = open ? subRoute : lastContentRef.current?.route;
 
   return (
     <RouteFooterContext.Provider value={footerEl}>
@@ -434,9 +550,9 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
       />
       <div
         ref={sheetRef}
-        className={`mike-add-sheet${subRoute === "quick-log" || subRoute === "repeat-meal" || subRoute === "portion" || subRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
+        className={`mike-add-sheet${visibleRoute === "portion" || visibleRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
-        data-sheet-route={subRoute}
+        data-sheet-route={visibleRoute}
         role="dialog"
         aria-modal="true"
         aria-label="Add food"
@@ -444,10 +560,11 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
         style={{ outline: "none" }}
         aria-hidden={isExiting || undefined}
         onKeyDown={onSheetKeyDown}
+        onClickCapture={onClickCapture}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
-        onTouchEnd={finishPull}
-        onTouchCancel={finishPull}
+        onTouchEnd={() => finishTouch(false)}
+        onTouchCancel={() => finishTouch(true)}
       >
         <div className="mike-add-sheet-grab-bar" aria-hidden="true">
           <span className="mike-add-sheet-grab-pill" />
@@ -456,7 +573,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           <div ref={bodyRef} className="mike-add-sheet-body">
             <DeferredScreen>
               <div className="tab-panel" data-enter={false}>
-                {open ? activeContent : lastContentRef.current}
+                {open ? activeContent : lastContentRef.current?.node}
               </div>
             </DeferredScreen>
           </div>
@@ -465,9 +582,7 @@ export function AddFoodSheet({ open, onClosing }: AddFoodSheetProps) {
           ref={setFooterEl}
           className="mike-add-sheet-footer"
           data-testid="mike-add-sheet-footer"
-        >
-          {showQuickLogSticky ? <QuickLogActions v7 /> : null}
-        </div>
+        />
       </div>
     </RouteFooterContext.Provider>
   );

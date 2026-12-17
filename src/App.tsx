@@ -2,15 +2,15 @@ import { EarnedItems } from "./components/mascot/EarnedItems";
 import { MascotLayer } from "./components/mascot/MascotLayer";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
+import { TrainingProvider } from "./components/train/TrainingContext";
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
 import { NudgeHost } from "./components/nudges/NudgeHost";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
-import { WeeklyMealPlanProvider } from "./state/WeeklyMealPlanContext";
 import {
   AppHeader,
   BottomNav,
@@ -52,7 +52,10 @@ import { DesktopMikeContext, DesktopMikePage } from "./components/desktop/Deskto
 import { DesktopYouContext, DesktopYouPage, applyAppearance, applySavedAppearance } from "./components/desktop/DesktopYou";
 import { SyncStatusLine } from "./components/SyncStatus";
 import { StorageBanner, Toast } from "./components/Toast";
+import { UndoToastProvider } from "./components/motion/UndoToast";
+import { RemovalUndoBridge } from "./components/RemovalUndoBridge";
 import { todayKey } from "./lib/dates";
+import { haptic } from "./lib/haptics";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
@@ -74,18 +77,28 @@ import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcom
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
 import { AiConsentHost } from "./components/AiConsentSheet";
-import "./styles/removal-toast-motion.css";
 import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
+import { getMealConfig } from "./lib/diaryMeals";
+import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
+import { useDockHidden, useDockSwapped } from "./lib/dockVisibility";
+import { useAppModuleVisible, useTodayWidgetsOwner } from "./lib/todayWidgets";
+import { useAuthOptional } from "./state/AuthContext";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
-const RecommendationsScreen = deferredScreen(async () => (await import("./components/RecommendationsScreen")).RecommendationsScreen);
+const TrainScreen = deferredScreen(async () => (await import("./components/train/TrainScreen")).TrainScreen);
 const PreferencesScreen = deferredScreen(async () => (await import("./components/PreferencesScreen")).PreferencesScreen);
 const EducationScreen = deferredScreen(async () => (await import("./components/EducationScreen")).EducationScreen);
 const AccountScreen = deferredScreen(async () => (await import("./components/AccountScreen")).AccountScreen);
 const SigninScreen = deferredScreen<SigninScreenProps>(async () => (await import("./components/SigninScreen")).SigninScreen);
 const MealIdeaScreen = deferredScreen(async () => (await import("./components/MealIdeaScreen")).MealIdeaScreen);
 const HelpFaqScreen = deferredScreen(async () => (await import("./components/HelpFaqScreen")).HelpFaqScreen);
+
+/** Tapping the already-active tab: announce the reselect (Train pops to its hub). */
+function dispatchTabReselect(view: View) {
+  haptic("selection");
+  window.dispatchEvent(new CustomEvent("mike:tab-reselect", { detail: { view } }));
+}
 
 export type WelcomeAction = "get-started" | "sign-in";
 
@@ -207,24 +220,25 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
 
   return (
     <AppStateProvider>
+      <UndoToastProvider>
+      <RemovalUndoBridge />
       <AppPremiumProvider>
         <SyncProvider>
           <MikeCustomizationProvider>
-            <WeeklyMealPlanProvider>
-              <ReminderProvider>
-                <NutrientNudgeProvider>
-                  <FirstMealHost
-                    desktop={desktop}
-                    initialWelcomeAction={initialWelcomeAction}
-                    welcomeHandoff={welcomeHandoff}
-                  />
-                </NutrientNudgeProvider>
-              </ReminderProvider>
-            </WeeklyMealPlanProvider>
+            <ReminderProvider>
+              <NutrientNudgeProvider>
+                <FirstMealHost
+                  desktop={desktop}
+                  initialWelcomeAction={initialWelcomeAction}
+                  welcomeHandoff={welcomeHandoff}
+                />
+              </NutrientNudgeProvider>
+            </ReminderProvider>
           </MikeCustomizationProvider>
         </SyncProvider>
       </AppPremiumProvider>
       <AiConsentHost />
+      </UndoToastProvider>
     </AppStateProvider>
   );
 }
@@ -244,7 +258,7 @@ function AppPremiumProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** What SceneDelegate sends with `mike:deep-link`: `{ meal }` for mike://log, `{ route: "gaps", note }` for mike://gaps. */
+/** What SceneDelegate sends with `mike:deep-link`. */
 interface DeepLinkDetail {
   meal?: unknown;
   route?: unknown;
@@ -272,6 +286,7 @@ function FirstMealHost({
   const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
+    if (detail.route === "today") return;
     // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
     if (detail.route === "gaps") {
       const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;
@@ -279,7 +294,8 @@ function FirstMealHost({
       return;
     }
     const meal = detail.meal;
-    const slot = meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined;
+    // A meal the person has hidden (or one this device does not know) falls back to their first visible meal.
+    const slot = deepLinkMeal(getMealConfig(), meal);
     dispatch({ type: "openSearch", meal: slot });
   }, [dispatch, openGaps]);
   const firstLaunch = useRef(api.shouldShow);
@@ -298,8 +314,7 @@ function FirstMealHost({
   const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
   const cameFromIntro = useRef(false);
   if (showsIntro) cameFromIntro.current = true;
-  const removalInFooter = !desktop && !showsFlow && Boolean(state.toast?.undoEntry || state.toast?.restoreRemoved);
-  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
+  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: showsIntro, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
   useEffect(() => {
@@ -334,7 +349,7 @@ function FirstMealHost({
       onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
       showsOnboardingFlow={showsFlow}
     >
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} removalInFooter={removalInFooter} />}
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <TrainingProvider suspended={showsFlow}><MobileApp suspended={showsFlow} /></TrainingProvider>}
       {showsIntro ? <V7Intro /> : null}
       {showsFlow && !showsIntro ? (
         <FirstMealFlow
@@ -344,7 +359,7 @@ function FirstMealHost({
         />
       ) : null}
       {showsFlow || showsIntro ? null : <NudgeHost />}
-      {showsFlow || removalInFooter || state.mikeChatOpen ? null : <Toast />}
+      {showsFlow || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );
 }
@@ -384,12 +399,20 @@ export function useWipeMikeChatOnLeave(view: View): void {
   }, [view]);
 }
 
-function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removalInFooter: boolean }) {
+function MobileApp({ suspended }: { suspended: boolean }) {
+  // Export brings its own bottom action bar, so the dock steps aside while it is open.
+  const dockHidden = useDockHidden();
+  // Today's edit mode puts its own Add widget / Done bar where the dock is.
+  const dockSwapped = useDockSwapped();
   const { state, dispatch } = useAppState();
+  // Today's widget layout is kept per signed-in person.
+  useTodayWidgetsOwner(useAuthOptional()?.user?.id ?? null);
+  // A removed widget's module leaves the app: removing Streak turns streak pop-ups off.
+  // The Train tab stays visible whatever Today's widgets are.
+  const streaksOn = useAppModuleVisible("streaks");
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   // The allocated route footer (Save changes on edited entries) is a real flex
   // child of the phone shell, between the scroller and the dock. New-food adds
   // live inside the full-screen slide-up AddFoodSheet with its own footer.
@@ -412,10 +435,9 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     if (logMotionId) scrollTodayToTop(scroller);
   }, [logMotionId, scroller]);
 
-  const tabIndex = PRIMARY_TABS.indexOf(state.view);
+  const tabIndex = ALL_PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
     state.search.open ||
-    state.quickLog.open ||
     state.customOpen ||
     (state.portion != null && !state.portion.entryId);
   const isEditingPortion = state.portion != null && Boolean(state.portion.entryId);
@@ -425,36 +447,13 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   const route = state.search.open ? "search"
     : state.portion ? "portion"
     : state.customOpen ? "custom"
-    : state.quickLog.open ? state.quickLog.reviewingMeal ? "repeat-meal" : "quick-log"
     : state.nutrientDetail ?? state.view;
-  /* The removal toast is mounted in the footer only on Today and only while no
-   * add sheet covers it. It is an overlay anchored above the footer (see
-   * removal-toast-motion.css), so its mount never changes the footer height. */
-  const footerRemovalToast = removalInFooter && baseRoute === "diary" && !isAddFoodSheetOpen;
-
   const page = useRef<HTMLDivElement>(null);
-  const phoneFooter = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const content = page.current;
-    const toast = phoneFooter.current?.querySelector<HTMLElement>(".toast-removal");
-    if (!footerRemovalToast || !content || !toast) return;
-
-    // Keep the last rows reachable beneath the overlay without resizing the viewport.
-    const updateClearance = () => {
-      content.style.setProperty("--mike-removal-toast-clearance", `${toast.offsetHeight + 6}px`);
-    };
-    updateClearance();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateClearance);
-    observer?.observe(toast);
-    return () => {
-      observer?.disconnect();
-      content.style.removeProperty("--mike-removal-toast-clearance");
-    };
-  }, [footerRemovalToast, suspended]);
   const stageRef = useRef<HTMLDivElement>(null);
   const neighborRef = useRef<HTMLDivElement | null>(null);
   const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
+  const dockSearchInput = useRef<HTMLInputElement>(null);
   const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
   const prevMikeChatOpen = useRef(state.mikeChatOpen);
   useEffect(() => {
@@ -467,13 +466,21 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   const swipeRelease = useRef<SwipeRelease>();
 
   const navigateTab = useCallback((view: View, animate = true) => {
+    // Tapping the tab that is already showing: announce the reselect (Train
+    // listens for this and pops its pushed pages), then navigate as before.
+    if (view === state.view) dispatchTabReselect(view);
     dockScrubTarget.current = animate ? null : view;
     swipeRelease.current = undefined;
-    dispatch({ type: "navigate", view });
-  }, [dispatch]);
+    dispatch({ type: "navigate", view, immediate: ALL_PRIMARY_TABS.includes(view) });
+  }, [dispatch, state.view]);
 
-  /** The floating "+" opens the Log sheet (search is one tap inside it). */
-  const openDockAdd = () => dispatch({ type: "openQuickLog" });
+  const openDockAdd = (trigger: HTMLButtonElement) => {
+    // Safari can leave a tapped button unfocused. Record it for focus return.
+    trigger.focus({ preventScroll: true });
+    // WKWebView needs the mounted input focused during this same trusted tap.
+    flushSync(() => dispatch({ type: "openDockSearch" }));
+    dockSearchInput.current?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     if (suspended) return;
@@ -481,7 +488,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     // after paint without pausing the first interaction.
     const preload = () => {
       NutrientsScreen.preload();
-      RecommendationsScreen.preload();
+      TrainScreen.preload();
       PreferencesScreen.preload();
     };
     let idle: number | undefined;
@@ -501,7 +508,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
   }, [suspended]);
 
   const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
-  const swipeEnabled = !suspended && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
+  // Editing Today (dock swapped for Add widget / Done): a sideways widget drag must not change tabs.
+  const swipeEnabled = !suspended && !dockSwapped && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
 
   const popSubpage = useCallback(() => {
     if (isEditingPortion) {
@@ -542,7 +550,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     enabled: swipeEnabled,
     edgeBackEnabled: !suspended && isPushedSubpage,
     canGoPrevious: tabIndex > 0,
-    canGoNext: tabIndex >= 0 && tabIndex < PRIMARY_TABS.length - 1,
+    canGoNext: tabIndex >= 0 && tabIndex < ALL_PRIMARY_TABS.length - 1,
     reduced,
     stageRef,
     currentRef: page,
@@ -551,7 +559,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     onDragStart: () => blend.current?.interrupt(),
     onNeighborPeek: setPeekDir,
     onCommitSwipe: (direction, release) => {
-      const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
+      const target = ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
       if (!target) return;
       if (showSwipeHint) {
         setShowSwipeHint(false);
@@ -564,7 +572,7 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       rememberTabScroll(state.view);
       dockScrubTarget.current = null;
       swipeRelease.current = release;
-      dispatch({ type: "navigate", view: target });
+      dispatch({ type: "navigate", view: target, immediate: true });
     },
     onCommitEdgeBack: (release) => {
       swipeRelease.current = release;
@@ -577,30 +585,8 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
     setPeekDir(null);
   }, [state.view, baseRoute, isAddFoodSheetOpen]);
 
-  // Toggle a single discrete scrolled state on the fixed-height header once
-  // across the 12 px threshold — zero per-frame layout reflow and zero
-  // inherited CSS variable storms during 120 Hz iOS momentum scrolling.
-  useEffect(() => {
-    if (!scroller || !headerEl) return;
-    let raf = 0;
-    let lastScrolled: boolean | null = null;
-    const sync = () => {
-      raf = 0;
-      const scrolled = scroller.scrollTop > 12;
-      if (scrolled === lastScrolled) return;
-      lastScrolled = scrolled;
-      headerEl.dataset.scrolled = scrolled ? "true" : "false";
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(sync);
-    };
-    sync();
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [scroller, headerEl, baseRoute, state.view]);
+  // AppHeader owns data-scrolled directly via compactHeaderTitle so scroll
+  // listeners never fight over the collapsing title state.
 
   useEffect(registerNutrientHopHost, []);
 
@@ -958,9 +944,9 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
 
   const peekView: View | null =
     peekDir === "next"
-      ? (PRIMARY_TABS[tabIndex + 1] ?? null)
+      ? (ALL_PRIMARY_TABS[tabIndex + 1] ?? null)
       : peekDir === "previous"
-        ? (PRIMARY_TABS[tabIndex - 1] ?? null)
+        ? (ALL_PRIMARY_TABS[tabIndex - 1] ?? null)
         : null;
 
   /* While the Add food sheet is open it is a modal: the page and dock behind it are
@@ -980,7 +966,6 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined} {...behindSheetInert}>
         <AppHeader
           minimal
-          headerRef={setHeaderEl}
           scrollTitle={headerScrollTitle(baseRoute, state.view)}
           onNavigate={navigateTab}
           scroller={scroller}
@@ -999,7 +984,10 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
             ref={blend}
             className="page-motion-clip"
             routeKey={`${state.view}/${baseRoute}`}
-            enabled={!reduced && dockScrubTarget.current !== state.view}
+            // Arriving on Trends with a page pushed on top (Today's summary card opens
+            // Micros): the page's push is the one motion. Blending Today into Trends
+            // underneath at the same time raced it on device and could land on Trends.
+            enabled={!reduced && dockScrubTarget.current !== state.view && !(state.view === "nutrients" && state.trendsPage)}
             paneRef={page}
             takeHop={takeNutrientHop}
           >
@@ -1030,25 +1018,25 @@ function MobileApp({ suspended, removalInFooter }: { suspended: boolean; removal
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
+        searchInputRef={dockSearchInput}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer ref={phoneFooter} className={footerRemovalToast ? "phone-bottom has-removal-toast" : "phone-bottom"} {...behindSheetInert}>
+      <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
         ) : null}
-        {footerRemovalToast ? <Toast /> : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
-      <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} />
+      {streaksOn ? <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} /> : null}
     </div>
     </RouteFooterContext.Provider>
   );
 }
 
-const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
+const ALL_PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
 
 function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
   useLayoutEffect(onPresent, [onPresent]);
@@ -1104,14 +1092,13 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
 function headerScrollTitle(route: string, view: View): string {
   if (route === "search") return "Add food";
   if (route === "portion") return "Portion";
-  if (route === "custom") return "Create food";
-  if (route === "quick-log" || route === "repeat-meal") return "Add food";
+  if (route === "custom") return "Custom food";
   if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Stats";
   switch (view) {
     case "nutrients":
       return "Stats";
     case "recommendations":
-      return "Mike";
+      return "Train";
     case "preferences":
     case "mascotItems":
       return "";
@@ -1136,7 +1123,7 @@ function viewLabel(view: View): string {
     case "nutrients":
       return "Stats";
     case "recommendations":
-      return "Meals";
+      return "Train";
     case "preferences":
       return "More";
     case "mascotItems":
@@ -1162,7 +1149,7 @@ function PrimaryTabView({ view }: { view: View }) {
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
-      return <RecommendationsScreen />;
+      return <TrainScreen />;
     case "preferences":
       return <PreferencesScreen />;
     default:
@@ -1180,7 +1167,7 @@ function MobileBaseContent() {
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
-      return <RecommendationsScreen />;
+      return <TrainScreen />;
     case "preferences":
     case "rhythm":
     case "reminders":
@@ -1313,11 +1300,10 @@ function DesktopApp() {
     returnFocusRef.current = active ?? returnFocusRef.current ?? railAddRef.current;
     // W-05's meal section exposes the stable data-meal contract around its
     // row controls; use it instead of parsing translated accessible names.
+    // The attribute may name any of the person's meals; only a visible log target is accepted. Anything else (the
+    // plain rail button, a hidden meal) goes by the clock, falling back to the first visible meal.
     const meal = active?.closest<HTMLElement>("[data-meal]")?.dataset.meal;
-    dispatch({
-      type: "openSearch",
-      meal: meal === "breakfast" || meal === "lunch" || meal === "dinner" || meal === "snacks" ? meal : undefined,
-    });
+    dispatch({ type: "openSearch", meal: addButtonMeal(getMealConfig(), meal) });
   }, [dispatch]);
 
   useEffect(() => {
@@ -1405,7 +1391,7 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
   addRef: RefObject<HTMLButtonElement>;
   onAdd: () => void;
 }) {
-  const { dispatch } = useAppState();
+  const { state, dispatch } = useAppState();
   const tabs: { section: ShellSection; view: View; label: string; glyph: "today" | "trends" | "mike" | "you" }[] = [
     { section: "today", view: "diary", label: "Today", glyph: "today" },
     { section: "trends", view: "nutrients", label: "Trends", glyph: "trends" },
@@ -1424,7 +1410,10 @@ function DesktopRail({ section, addOpen, addRef, onAdd }: {
               type="button"
               className={`rail-item${active ? " rail-item-active" : ""}`}
               aria-current={active ? "page" : undefined}
-              onClick={() => dispatch({ type: "navigate", view: t.view })}
+              onClick={() => {
+                if (t.view === state.view) dispatchTabReselect(t.view);
+                dispatch({ type: "navigate", view: t.view });
+              }}
             >
               <Icon className="rail-glyph" name={t.glyph} size={24} /><span className="rail-label">{t.label}</span>
             </button>

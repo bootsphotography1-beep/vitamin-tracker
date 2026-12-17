@@ -13,7 +13,6 @@ import {
   readAppleHealthWeightHistory,
 } from "../src/lib/appleHealth";
 import {
-  computeWeightTrend,
   formatSleepDuration,
   getDayContextTags,
   mergeSleepIntervals,
@@ -210,9 +209,10 @@ describe("Phase 5 WS 10: Data Export (CSV RFC-4180 + JSON backup/restore)", () =
       ),
     );
 
-    click(host.querySelector('[data-testid="export-range-30d"]'));
+    click(host.querySelector('[data-testid="export-range-row"]'));
+    click(document.querySelector('[data-testid="export-range-option-30d"]'));
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="export-csv-btn"]')!.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="export-submit"]')!.click();
       await Promise.resolve();
     });
     expect(shareFile).toHaveBeenCalledTimes(1);
@@ -239,7 +239,7 @@ describe("Phase 5 WS 10: Data Export (CSV RFC-4180 + JSON backup/restore)", () =
 
     // Step 1 -> Replace requires second confirmation
     click(dialog.querySelector('[data-testid="restore-replace-btn"]'));
-    expect(dialog.textContent).toContain("Replace everything on this device?");
+    expect(dialog.textContent).toContain("Replace everything here?");
 
     // Go back and test Merge (preserves existing-1 + adds backup-1)
     click(dialog.querySelector('[data-testid="restore-cancel-replace"]'));
@@ -276,12 +276,6 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
       ],
     );
     expect(series[0]).toMatchObject({ date: "2026-12-01", kg: 75.4, source: "manual" });
-    const trend = computeWeightTrend(series, "2026-12-02");
-    expect(trend?.latestKg).toBe(75.4);
-    expect(trend?.avg7dKg).toBe(75.7);
-
-    const single = computeWeightTrend([series[0]], "2026-12-02");
-    expect(single?.avg7dKg).toBeNull();
   });
 
   it("maps late-night times before dayCutoffHour to yesterday without breaking addDays or nextStreakBoundary", () => {
@@ -340,21 +334,10 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
       await new Promise((r) => setTimeout(r, 15));
     });
 
-    expect(host.querySelector('[data-tile="sleep"] .mike-tile-value')?.textContent).toBe("7h 24m");
-    expect(host.querySelector('[data-tile="sleep"] .mike-tile-caption')?.textContent).toBe("Apple Health");
-    // The legacy total stays, and the stages from the same bridge draw as a graph beneath it.
-    expect(host.querySelector('[data-tile="sleep"] [data-testid="sleep-stages-graph"]')).not.toBeNull();
-    expect(host.querySelector('[data-tile="sleep"] .mike-sleep-legend-item[data-stage="deep"]')?.textContent).toContain("1h 0m");
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toMatch(/168/);
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-caption')?.textContent).toContain("7-day avg");
-
-    // Tap Weight tile -> open WeightLogSheet -> save new weigh-in
-    click(host.querySelector('[data-testid="body-tile-weight"]'));
-    const sheet = document.body.querySelector('[data-testid="weight-log-sheet"]')!;
-    expect(sheet).not.toBeNull();
-    changeInput(sheet.querySelector<HTMLInputElement>('[data-testid="weight-log-input"]')!, "170");
-    click(sheet.querySelector('[data-testid="weight-log-save"]'));
-    expect(host.querySelector('[data-tile="weight"] .mike-tile-value')?.textContent).toBe("170 lb");
+    // The Sleep and Weight cards came off Today (owner, Dec 12); they move to Trends.
+    expect(host.querySelector('[data-tile="sleep"]')).toBeNull();
+    expect(host.querySelector('[data-tile="weight"]')).toBeNull();
+    expect(host.querySelector('[data-testid="body-tile-weight"]')).toBeNull();
 
     // "Today was…" is no longer on Today. The day context already stored for
     // the day is kept as it is: removing the chips never rewrites or clears it.
@@ -372,6 +355,11 @@ describe("Phase 5 WS 11: HealthKit sleep union, weight trend, day cutoff, BodyTi
     // Verify PreferencesScreen Day resets at + Export & backup data row
     const prefsHost = mount(createElement(Providers, null, createElement(PreferencesScreen)));
     expect(prefsHost.querySelector('[data-testid="open-data-export"]')).not.toBeNull();
-    expect(prefsHost.querySelector('[data-testid="pref-day-cutoff-select"]')).not.toBeNull();
+    const cutoffRow = prefsHost.querySelector<HTMLButtonElement>('[data-testid="pref-day-cutoff-row"]');
+    expect(cutoffRow?.textContent).toContain("Midnight");
+    act(() => cutoffRow!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="mo-choice-3"]')!.click());
+    expect(getDayCutoffHour()).toBe(3);
+    expect(prefsHost.querySelector('[data-testid="pref-day-cutoff-row"]')?.textContent).toContain("3 AM");
   });
 });

@@ -233,11 +233,11 @@ test("offline is not a failure: \"Offline · changes saved on this device\", no 
   await page.goto("/");
   await expect(rail(page)).toHaveAttribute("data-sync-state", "synced");
   await context.setOffline(true);
-  await expect(rail(page)).toContainText("Offline · changes saved on this device");
+  await expect(rail(page)).toContainText("Offline · changes saved here");
   const requests = server.requests;
   await page.clock.runFor(10 * 60_000);
   expect(server.requests).toBe(requests); // no poll, no attempts while offline
-  await expect(rail(page)).toContainText("Offline · changes saved on this device");
+  await expect(rail(page)).toContainText("Offline · changes saved here");
   await context.setOffline(false);
   await expect.poll(() => server.requests).toBeGreaterThan(requests); // the `online` event syncs at once, not at the next 8 s tick
   await expect(rail(page)).toHaveAttribute("data-sync-state", "synced");

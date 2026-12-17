@@ -331,11 +331,6 @@ describe("keyboard reveal scroll delta", () => {
 });
 
 describe("round 8 accessibility layout (shipped CSS)", () => {
-  it("stacks Amount, Serving and Meal and lets long serving values wrap", () => {
-    const css = readRepoFile("src/styles/app.css");
-    expect(css).toMatch(/html\[data-mike-large-text\] \.amount-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-  });
-
   it("keeps search full-width beside a compact symbol-only barcode trigger at large text sizes", () => {
     const css = readRepoFile("src/styles/app.css");
     expect(css).toMatch(/html\[data-mike-large-text\] \.search-row \{[^}]*flex-direction: row/);

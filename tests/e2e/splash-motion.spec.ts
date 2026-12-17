@@ -146,7 +146,7 @@ test.afterAll(async () => {
   await sharedCtx?.close();
 });
 
-test("first veiled frame matches native (M visible, buddy hidden, sweep and wordmark paused until t = 0), then swaps and lands at P0", async ({ baseURL }) => {
+test("first veiled frame: Sprig waits at rest, the native launch picture (ring and wordmark gone, sweep paused) until t = 0, then hands off at P0", async ({ baseURL }) => {
   const page = await sharedCtx.newPage();
   try {
     await seedReturningUser(page, { buddy: "cap", withVeil: true });
@@ -164,28 +164,21 @@ test("first veiled frame matches native (M visible, buddy hidden, sweep and word
     // Sample the initial veiled frame synchronously before the 1000 ms native-reveal fallback.
     const veiledFrame = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>('[data-testid="cold-start-splash"]')!;
-      const m = document.querySelector<HTMLElement>('[data-testid="cold-start-m"]')!;
-      const buddy = document.querySelector<HTMLElement>('[data-testid="cold-start-buddy"]')!;
+      const pop = document.querySelector<HTMLElement>(".splash-sprig__pop")!;
       const head = document.querySelector<HTMLElement>('[data-testid="cold-start-head"]')!;
-      const wordmark = document.querySelector<HTMLElement>(".cold-start-splash__wordmark")!;
-      const firstLetter = document.querySelector<HTMLElement>(".cold-start-splash__letter")!;
-      const seg = document.querySelector<SVGPathElement>(".cold-start-splash__seg")!;
-      const wmStyle = getComputedStyle(wordmark);
-      const segStyle = getComputedStyle(seg);
+      const ring = document.querySelector<SVGSVGElement>('[data-testid="cold-start-ring"]')!;
+      const popStyle = getComputedStyle(pop);
       return {
         phase: el.getAttribute("data-phase"),
         figure: el.getAttribute("data-figure"),
         fliesToPerch: el.getAttribute("data-flies-to-perch"),
         ownsBuddy: document.documentElement.getAttribute("data-splash-owns-buddy"),
-        mOpacity: getComputedStyle(m).opacity,
-        buddyOpacity: getComputedStyle(buddy).opacity,
+        sprigOpacity: popStyle.opacity,
+        sprigPlayState: popStyle.animationPlayState,
         headOpacity: getComputedStyle(head).opacity,
-        letterPlayState: getComputedStyle(firstLetter).animationPlayState,
-        wordmarkFont: wmStyle.fontFamily,
-        wordmarkWeight: wmStyle.fontWeight,
-        wordmarkText: wordmark.textContent,
-        ringStroke: segStyle.stroke,
-        ringOpacity: Number(segStyle.opacity),
+        ringVisibility: getComputedStyle(ring).visibility,
+        wordmarks: document.querySelectorAll(".cold-start-splash__wordmark").length,
+        buddyOverlays: document.querySelectorAll('[data-testid="cold-start-buddy"]').length,
       };
     });
 
@@ -193,15 +186,13 @@ test("first veiled frame matches native (M visible, buddy hidden, sweep and word
     expect(veiledFrame.figure).toBe("cap");
     expect(veiledFrame.fliesToPerch).toBe("true");
     expect(veiledFrame.ownsBuddy).toBe("true");
-    expect(veiledFrame.mOpacity).toBe("1");
-    expect(veiledFrame.buddyOpacity).toBe("0");
+    // The native launch picture is Sprig at rest; the web frame under the veil is the same picture, paused.
+    expect(veiledFrame.sprigOpacity).toBe("1");
+    expect(veiledFrame.sprigPlayState).toBe("paused");
     expect(veiledFrame.headOpacity).toBe("0");
-    expect(veiledFrame.letterPlayState).toBe("paused");
-    expect(veiledFrame.wordmarkFont).toContain("Mike Display");
-    expect(veiledFrame.wordmarkWeight).toBe("700");
-    expect(veiledFrame.wordmarkText).toBe("Mike");
-    expect(veiledFrame.ringStroke).toBe("rgb(31, 146, 84)");
-    expect(veiledFrame.ringOpacity).toBeCloseTo(0.12, 2);
+    expect(veiledFrame.ringVisibility).toBe("hidden");
+    expect(veiledFrame.wordmarks).toBe(0);
+    expect(veiledFrame.buddyOverlays).toBe(0);
 
     await page.waitForSelector('[data-mascot-home]', { state: "attached", timeout: 15_000 });
     await page.evaluate(() => {
@@ -256,7 +247,7 @@ test.describe("storyboard fidelity", () => {
 // A loaded machine can delay a timer by hundreds of ms; a real timing bug fails every retry.
 test.describe.configure({ retries: 2 });
 for (const buddy of ["cap", "sprig", "ringo"] as const) {
-  test(`storyboard fidelity (${buddy}): hold, a smooth iris over its full duration with Today hidden until then, and no buddy travelling over Today`, async ({ baseURL }) => {
+  test(`storyboard fidelity (${buddy}): hold, a smooth iris over its full duration with Today hidden until then, and Sprig only hopping up in place`, async ({ baseURL }) => {
     const page = await sharedCtx.newPage();
     try {
       await seedReturningUser(page, { buddy, withVeil: true });
@@ -294,7 +285,9 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
                 return;
               }
               const bd = el.querySelector<HTMLElement>(".cold-start-splash__backdrop")!;
-              const buddyEl = el.querySelector<HTMLElement>(".cold-start-splash__buddy");
+              // Sprig (Dec 15 2026): the hop wrapper carries his exit; the pop wrapper his entrance.
+              const buddyEl = el.querySelector<HTMLElement>(".splash-sprig__hop");
+              const popEl = el.querySelector<HTMLElement>(".splash-sprig__pop");
               const layer = document.querySelector<HTMLElement>("[data-mascot-home] .mk-buddy");
               const cs = getComputedStyle(bd);
               const hole = el.querySelector<HTMLElement>(".cold-start-splash__hole");
@@ -316,7 +309,7 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
                 opacity: cs.opacity,
                 bx: buddyEl ? buddyEl.getBoundingClientRect().left + buddyEl.getBoundingClientRect().width / 2 : 0,
                 by: buddyEl ? buddyEl.getBoundingClientRect().top + buddyEl.getBoundingClientRect().height / 2 : 0,
-                bo: buddyEl ? Number(getComputedStyle(buddyEl).opacity) : 0,
+                bo: buddyEl && popEl ? Number(getComputedStyle(buddyEl).opacity) * Number(getComputedStyle(popEl).opacity) : 0,
                 mo: layer ? Number(getComputedStyle(layer).opacity) : 0,
               });
               requestAnimationFrame(tick);
@@ -372,13 +365,16 @@ for (const buddy of ["cap", "sprig", "ringo"] as const) {
       // The hole reaches the screen corner in the storyboard's iris time (frames are sampled, so allow a few).
       expect(off(full!.t - phaseAt.iris, sb.irisMs)).toBeLessThan(100);
 
-      // 4. Nothing travels over Today: the buddy stays where it started (squash and stretch move it a few px), it is
-      //    gone shortly after the iris starts, the mascot layer stays hidden until the landing beat, and it is there at the end.
+      // 4. Nothing travels over Today: Sprig stays at the centre (his bob and exit hop only lift him, never sideways), he
+      //    is gone shortly after the iris starts, the mascot layer stays hidden until the landing beat, and it is there at the end.
       const buddyFrames = samples.filter((x) => x.phase !== "veiled" && x.bo > 0.02);
       const bx0 = buddyFrames[0].bx;
       const by0 = buddyFrames[0].by;
       for (const x of buddyFrames) {
-        expect(Math.hypot(x.bx - bx0, x.by - by0)).toBeLessThan(16);
+        expect(Math.abs(x.bx - bx0)).toBeLessThan(4);
+        expect(x.by - by0).toBeGreaterThan(-64);
+        // the anticipation squash before the hop dips his centre about 9 px (scale 0.9 about his feet, plus 4 px)
+        expect(x.by - by0).toBeLessThan(14);
       }
       const gone = samples.filter((x) => x.t >= phaseAt.iris + 450 && x.phase !== "veiled");
       for (const x of gone) expect(x.bo).toBeLessThan(0.05);

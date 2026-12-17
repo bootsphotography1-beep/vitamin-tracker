@@ -21,6 +21,9 @@ import "./styles/v7/run15.css";
 import "./styles/v7/run18.css";
 import "./styles/v7/run21.css";
 import "./styles/v7/type.css";
+import "./styles/motion-tokens.css";
+import "./styles/popover.css";
+import "./styles/v7/hybrid-dark.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { registerMascotHandoff } from "./lib/splashMascotHandoff";
 import { installGlobalTapHaptics } from "./lib/haptics";
@@ -37,7 +40,9 @@ import {
   shouldShowColdStartSplash,
 } from "./components/ColdStartSplash";
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
+import { markBootstrapResolved, markSplashExit, markStartupEntry, markStartupReady, reportFreshStartupReady } from "./lib/startupMarks";
 
+markStartupEntry();
 applyStoredMikeTheme();
 
 // The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
@@ -101,6 +106,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
     void (async () => {
       const mod = await import("./AppBootstrap");
       if (!active) return;
+      markBootstrapResolved();
       const mount = () => setAppMod(() => mod.default);
       if (queuedRef.current === null) {
         // Nobody has tapped: the welcome hydrates in place, with nothing to see.
@@ -128,7 +134,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
   }, []);
 
   const splash = splashUp ? (
-    <ColdStartSplash ready handoff onLanded={releaseSplash} onDone={() => setSplashUp(false)} />
+    <ColdStartSplash ready handoff onLanded={releaseSplash} onDone={() => { markSplashExit(); setSplashUp(false); }} />
   ) : null;
 
   if (AppMod) {
@@ -137,6 +143,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
         <AppMod
           initialWelcomeAction={pendingAction}
           welcomeHandoff={handoffRef.current}
+          onReady={reportFreshStartupReady}
         />
         {splash}
       </>
@@ -160,25 +167,28 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
             <FirstMealWelcome
               onExit={() => {}}
               onGetStarted={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "get_started", from_you: false, fast_shell: true });
                 queue("get-started");
               }}
               onSignIn={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: false, fast_shell: true });
                 queue("sign-in");
               }}
               onStartMeal={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "start_meal", from_you: false, fast_shell: true });
                 queue("get-started");
               }}
               onPersonalize={() => {
+                if (queuedRef.current !== null) return;
                 trackEvent("onboarding_welcome_action", { action: "personalize", from_you: false, fast_shell: true });
                 queue("get-started");
               }}
               personalizeRef={personalizeRef}
               settled={false}
               fromYou={false}
-              profileSaved={false}
               handoff={handoffRef.current}
             />
           </div>
@@ -196,7 +206,10 @@ let appChunk: Promise<typeof import("./AppBootstrap")> | null = null;
 /** The app chunk's import starts before the splash first renders (see below), so it loads and runs alongside the
  *  splash's first frames and the hold, which is what lets Today be ready by the storyboard's hold end. */
 function loadAppBootstrap() {
-  appChunk ??= import("./AppBootstrap");
+  appChunk ??= import("./AppBootstrap").then((mod) => {
+    markBootstrapResolved();
+    return mod;
+  });
   return appChunk;
 }
 
@@ -217,8 +230,11 @@ function ColdStartRoot() {
 
   return (
     <>
-      {AppMod ? <AppMod onReady={() => setAppReady(true)} /> : null}
-      {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => setSplashDone(true)} />}
+      {AppMod ? <AppMod onReady={() => {
+        markStartupReady();
+        setAppReady(true);
+      }} /> : null}
+      {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => { markSplashExit(); setSplashDone(true); }} />}
     </>
   );
 }

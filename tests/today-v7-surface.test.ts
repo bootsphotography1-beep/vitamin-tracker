@@ -37,12 +37,13 @@ describe("Today v7 surface tokens", () => {
     for (const hex of warm) expect(css.toLowerCase(), hex).not.toContain(hex.toLowerCase());
   });
 
-  it("is scoped to Today: other screens keep tokens.css, and the attribute is set only while Today is mounted", () => {
+  it("is scoped to Today: other screens keep tokens.css, and data-surface stays set so route transitions never flash Bone Mono", () => {
     expect(css.match(/^:root\[data-skin="bone-mono"\]\[data-surface="today-v7"\]/gm)?.length).toBeGreaterThan(0);
     expect(css).not.toMatch(/^:root\[data-skin="bone-mono"\] \{/m);
     const diary = read("src/components/DiaryScreen.tsx");
     expect(diary).toContain('setAttribute("data-surface", "today-v7")');
-    expect(diary).toContain('removeAttribute("data-surface")');
+    expect(diary).not.toContain('removeAttribute("data-surface")');
+    expect(read("index.html")).toContain('data-surface="today-v7"');
   });
 
   it("sets numbers in the system sans with tabular figures, and uses no gradient, sheen or shadow", () => {
@@ -54,18 +55,21 @@ describe("Today v7 surface tokens", () => {
     expect(numberRule).not.toMatch(/serif|newsreader/i);
   });
 
-  it("has no warm-theme orange: accents and links are ink, stars and micros are ink or grey", () => {
+  it("has no warm-theme orange: accents and links are ink, micros are grey, a starred food is gold", () => {
     expect(light).toMatch(/--mike-accent: #000000/);
     expect(light).toMatch(/--mike-accent-text: #000000/);
     expect(dark).toMatch(/--mike-accent: #ffffff/);
-    for (const orange of ["#e8691a", "#ff8a3d"]) expect(css.toLowerCase()).not.toContain(orange);
-    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink-3\)/);
+    expect(css.toLowerCase()).not.toContain("#e8691a");
+    // Vitamins are orange #FF8A3D (owner, Dec 12): the vitamin gauge tokens are the ONLY place orange appears here.
+    expect(css.toLowerCase().replace(/--gauge-vitamin: #ff8a3d;/g, "")).not.toContain("#ff8a3d");
+    // Starred foods are gold in light and dark (owner, build 158), replacing the grey star of Dec 10.
+    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--mike-star-fill\)/);
     expect(css).toMatch(/\.mike-food-micros[^{]*\{ color: var\(--v7-ink-3\)/);
   });
 
   it("gives macros their own hues, never the gauge's amber, blue or green", () => {
     const gauge = [light.match(/--gauge-vitamin: (#\w+)/)![1], light.match(/--gauge-mineral: (#\w+)/)![1], light.match(/--gauge-electrolyte: (#\w+)/)![1]];
-    expect(gauge).toEqual(["#e09400", "#1e7fe8", "#12a672"]);
+    expect(gauge).toEqual(["#ff8a3d", "#1e7fe8", "#12a672"]);
     const macros = ["protein", "carbs", "fat"].map((m) => light.match(new RegExp(`--mike-${m}: (#\\w+)`))![1]);
     for (const hue of macros) expect(gauge).not.toContain(hue);
     expect(new Set(macros).size).toBe(3);
@@ -82,7 +86,7 @@ describe("Today v7 surface tokens", () => {
     const g = (block: string, name: string) => new RegExp(`--gauge-${name}: (#[0-9a-f]{6})`).exec(block)![1];
     expect([g(light, "vitamin"), g(light, "mineral"), g(light, "electrolyte")]).toEqual([tok(lightBlock, "--v7-vitamin-fill"), tok(lightBlock, "--v7-mineral"), tok(lightBlock, "--v7-electrolyte")]);
     expect([g(dark, "vitamin"), g(dark, "mineral"), g(dark, "electrolyte")]).toEqual([tok(darkBlocks, "--v7-vitamin-fill"), tok(darkBlocks, "--v7-mineral"), tok(darkBlocks, "--v7-electrolyte")]);
-    expect(tok(darkBlocks, "--v7-vitamin-fill")).toBe("#ffb020");
+    expect(tok(darkBlocks, "--v7-vitamin-fill")).toBe("#ff8a3d");
     expect(tok(darkBlocks, "--v7-electrolyte")).toBe("#34d399");
   });
 
@@ -120,7 +124,6 @@ describe("Today v7 surface tokens", () => {
     expect(meals).not.toMatch(/serif/);
     expect(rule(':root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .mike-today-title')).toMatch(/--v7-serif/);
     expect(css).toMatch(/\.mike-macro-unit \{ margin-left: 0\.2em/);
-    expect(css).toMatch(/\.mike-macro-goal \{[^}]*margin-left: 0\.3em/);
   });
 
   it("keeps the chosen buddy’s perch in the header, never an emoji", () => {

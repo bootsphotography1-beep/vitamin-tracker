@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
@@ -8,14 +8,17 @@ import type {
 } from "react";
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
+import { useAppModuleVisible } from "../lib/todayWidgets";
+import "../styles/today-widgets.css";
 import { haptic } from "../lib/haptics";
-import { useBuddyPrefs } from "../state/buddyStore";
-import { buddyById } from "./v7/buddies";
+
 import { useMascotMood } from "./motion/useMascotMood";
 import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { AppDepthLayer } from "./AppDepthLayer";
+import { LogMenu, type LogMenuAction } from "./LogMenu";
+import { quickLogEnabled } from "../lib/mikeFeatures";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -30,6 +33,7 @@ import {
   scrubDestination,
   type DockCell,
 } from "./motion/dockPillModel";
+import { clearDockSwipe, isDockSwiping } from "./motion/dockSwipeFollow";
 
 /* ---------- tab scroll memory ----------
  *
@@ -92,7 +96,14 @@ export function useRouteFooterTarget(): HTMLElement | null {
 /* The compact title for the minimal bar. Today's large title owns the page; when
  * it scrolls past the top edge, DiaryScreen publishes its label here and the bar
  * fades it in. One screen at a time owns it, and its unmount clears it. */
-export type CompactHeaderTitle = { text: string; scrolled: boolean } | null;
+export type CompactHeaderTitle = {
+  text: string;
+  scrolled: boolean;
+  /** More and its pages: a "Back" link takes the avatar's place and fades in with the title. */
+  back?: { label: string; onBack: () => void };
+  /** Who published it, so a page leaving after its replacement arrived does not clear the new title. */
+  owner?: symbol;
+} | null;
 
 let compactHeaderTitle: CompactHeaderTitle = null;
 const compactHeaderTitleListeners = new Set<() => void>();
@@ -111,9 +122,17 @@ function readCompactHeaderTitle(): CompactHeaderTitle {
 export function setCompactHeaderTitle(next: CompactHeaderTitle) {
   const current = compactHeaderTitle;
   if (current === next) return;
-  if (current && next && current.text === next.text && current.scrolled === next.scrolled) return;
+  if (
+    current && next && current.text === next.text && current.scrolled === next.scrolled &&
+    current.owner === next.owner && Boolean(current.back) === Boolean(next.back) && current.back?.label === next.back?.label
+  ) return;
   compactHeaderTitle = next;
   compactHeaderTitleListeners.forEach((listener) => listener());
+}
+
+/** Clears the compact title only if `owner` still holds it. */
+export function clearCompactHeaderTitle(owner: symbol) {
+  if (compactHeaderTitle?.owner === owner) setCompactHeaderTitle(null);
 }
 
 /* The phone's top bar carries one control: the profile avatar at top right
@@ -166,6 +185,7 @@ export function AppHeader({
       ref={headerRef}
       className="app-header ms-header"
       data-scrolled={compactShown?.scrolled ? "true" : "false"}
+      data-compact-back={compactShown?.back ? "true" : undefined}
       data-mascot-pose={minimal ? undefined : effectivePose}
       style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
@@ -194,6 +214,19 @@ export function AppHeader({
       {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
       <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
         {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
+        {compactShown?.back ? (
+          <button
+            type="button"
+            className="mike-header-back"
+            data-testid="header-back"
+            data-shown={compactShown.scrolled ? "true" : "false"}
+            tabIndex={compactShown.scrolled ? undefined : -1}
+            aria-hidden={compactShown.scrolled ? undefined : true}
+            onClick={compactShown.back.onBack}
+          >
+            {compactShown.back.label}
+          </button>
+        ) : (
         <button
           type="button"
           className="mike-header-avatar"
@@ -207,6 +240,7 @@ export function AppHeader({
         >
           <Icon name="account" size={20} />
         </button>
+        )}
       </div>
     </header>
   );
@@ -215,6 +249,8 @@ export function AppHeader({
 /** Header streak counter, hidden completely when the user turns streaks off in Settings. */
 function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPopup?: boolean }) {
   const [visible, setVisible] = useState(isStreaksVisible);
+  // The Streak widget carries the header streak: removing it from Today hides this too.
+  const widgetOn = useAppModuleVisible("streaks");
 
   useEffect(() => {
     const sync = () => setVisible(isStreaksVisible());
@@ -229,7 +265,7 @@ function HeaderStreaks({ suppressAutomaticPopup = false }: { suppressAutomaticPo
     };
   }, []);
 
-  if (!visible) return null;
+  if (!visible || !widgetOn) return null;
   return <TrackingStreaks compact suppressAutomaticPopup={suppressAutomaticPopup} />;
 }
 
@@ -253,8 +289,8 @@ type DockLayout = {
 
 export function BottomNav({ onNavigate, onAdd }: {
   onNavigate?: (view: View, animate: boolean) => void;
-  /** Opens the Log sheet from the floating "+". */
-  onAdd?: () => void;
+  /** Opens food search from the floating "+". */
+  onAdd?: (trigger: HTMLButtonElement) => void;
 }) {
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
@@ -264,9 +300,23 @@ export function BottomNav({ onNavigate, onAdd }: {
     activeId: null, boneMono: false, cells: [], direction: "right",
   });
   const drag = useRef<{
-    pointerId: number; startX: number; navLeft: number; grab: number; center: number; moved: boolean;
+    pointerId: number;
+    startX: number;
+    navLeft: number;
+    grab: number;
+    center: number;
+    moved: boolean;
+    boneMono: boolean;
+    pillWidth: number;
+    restX: number;
+    minX: number;
+    maxX: number;
+    cells: DockCell<NavItemId>[];
   } | null>(null);
   const settlingTo = useRef<NavItemId | null>(null);
+  const settleTimer = useRef<number | null>(null);
+  const dragRaf = useRef<number | null>(null);
+  const pendingDragCenter = useRef<number | null>(null);
   /** When the click that follows a drag may no longer open anything. */
   const suppressClick = useRef(0);
   const selected = useRef<NavItemId | null>(activeNavId(state.view));
@@ -311,6 +361,11 @@ export function BottomNav({ onNavigate, onAdd }: {
     });
   }, []);
 
+  // A page swipe that just committed left the dock part way to this tab:
+  // settle it from there, in this same frame, before the dock is measured.
+  useLayoutEffect(() => {
+    if (isDockSwiping(navRef.current)) clearDockSwipe(navRef.current, "commit");
+  }, [activeId]);
   useLayoutEffect(measure, [activeId, measure]);
   useLayoutEffect(() => {
     window.addEventListener("resize", measure);
@@ -327,6 +382,11 @@ export function BottomNav({ onNavigate, onAdd }: {
       ro?.disconnect();
     };
   }, [measure]);
+
+  useEffect(() => () => {
+    if (settleTimer.current != null) window.clearTimeout(settleTimer.current);
+    if (dragRaf.current != null) cancelAnimationFrame(dragRaf.current);
+  }, []);
 
   useLayoutEffect(() => {
     if (drag.current) return;
@@ -354,18 +414,21 @@ export function BottomNav({ onNavigate, onAdd }: {
   const lastCell = cells[cells.length - 1] ?? null;
   const minX = firstCell ? boneMono ? firstCell.left : restingPillX(firstCell, pillWidth) : 0;
   const maxX = lastCell ? boneMono ? lastCell.left + lastCell.width - pillWidth : restingPillX(lastCell, pillWidth) : 0;
-  const paintDrag = useCallback((center: number) => {
-    const x = clampPillX(center - pillWidth / 2, minX, maxX);
-    pillRef.current?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
-  }, [boneMono, maxX, minX, pillWidth, restX]);
 
-  useLayoutEffect(() => {
-    const gesture = drag.current;
-    if (gesture?.moved) {
-      pillRef.current?.classList.add("ms-dock-pill--dragging");
-      paintDrag(gesture.center);
-    }
-  }, [paintDrag]);
+  const paintDragAt = useCallback((center: number, geom: { boneMono: boolean; pillWidth: number; restX: number; minX: number; maxX: number }) => {
+    const x = clampPillX(center - geom.pillWidth / 2, geom.minX, geom.maxX);
+    const tx = geom.boneMono ? x - geom.restX : x;
+    pillRef.current?.style.setProperty("transform", `translate3d(${tx.toFixed(2)}px, 0, 0)`);
+  }, []);
+
+  const setScrubTargetVisual = useCallback((targetId: NavItemId | null) => {
+    NAV_ITEMS.forEach((item, index) => {
+      const el = itemRefs.current[index];
+      if (!el) return;
+      if (targetId && item.id === targetId) el.dataset.scrubTarget = "true";
+      else delete el.dataset.scrubTarget;
+    });
+  }, []);
 
   const selectTab = useCallback(
     (id: NavItemId, animate: boolean) => {
@@ -376,7 +439,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       // for a tap.
       rememberTabScroll(state.view);
       if (onNavigate) onNavigate(item.view, animate);
-      else dispatch({ type: "navigate", view: item.view });
+      else dispatch({ type: "navigate", view: item.view, immediate: true });
     },
     [state.view, dispatch, onNavigate],
   );
@@ -385,21 +448,34 @@ export function BottomNav({ onNavigate, onAdd }: {
     const nav = navRef.current;
     if (!nav || drag.current || document.documentElement.hasAttribute("data-mike-voice-over")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (settleTimer.current != null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
+    }
     const rect = nav.getBoundingClientRect();
     const navLeft = rect.left + nav.clientLeft;
     const x = event.clientX - navLeft;
     // Preserve the grab point when starting on the pill. A touch that starts
     // on another tab picks up the centre when it becomes a scrub.
     const paintedPill = pillRef.current?.getBoundingClientRect();
-    const centre = paintedPill ? paintedPill.left - navLeft + paintedPill.width / 2 : restX + pillWidth / 2;
+    const centre = paintedPill && paintedPill.width > 0 ? paintedPill.left - navLeft + paintedPill.width / 2 : restX + pillWidth / 2;
     const grab = x - centre;
+    const hitWidth = paintedPill && paintedPill.width > 0 ? paintedPill.width : pillWidth;
+    selected.current = activeId;
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       navLeft,
-      grab: Math.abs(grab) <= (paintedPill?.width ?? pillWidth) / 2 ? grab : 0,
+      grab: Math.abs(grab) <= hitWidth / 2 ? grab : 0,
       center: centre,
       moved: false,
+      boneMono,
+      pillWidth,
+      restX,
+      minX,
+      maxX,
+      cells,
     };
   };
 
@@ -411,6 +487,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       // Below the slop this is still a tap, not a drag.
       if (isTap(Math.abs(event.clientX - d.startX), DOCK_TAP_SLOP_PX)) return;
       d.moved = true;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
       pillRef.current?.classList.add("ms-dock-pill--dragging");
       // The dock owns the gesture from here: the pointer is captured, so the
       // release is handled cleanly even if the finger leaves the dock.
@@ -422,32 +499,56 @@ export function BottomNav({ onNavigate, onAdd }: {
     }
     const x = event.clientX - d.navLeft;
     d.center = x - d.grab;
-    paintDrag(d.center);
-    // The closest tab updates as the drag crosses it.
-    const destination = scrubDestination(cells, x);
+    // Paint directly at display refresh rate without triggering React re-renders or tab remounts mid-scrub.
+    pendingDragCenter.current = d.center;
+    if (dragRaf.current == null && typeof requestAnimationFrame === "function") {
+      dragRaf.current = requestAnimationFrame(() => {
+        dragRaf.current = null;
+        const activeDrag = drag.current;
+        const nextCenter = pendingDragCenter.current;
+        if (activeDrag?.moved && nextCenter != null) {
+          paintDragAt(nextCenter, activeDrag);
+        }
+      });
+    } else if (typeof requestAnimationFrame !== "function") {
+      paintDragAt(d.center, d);
+    }
+    // Highlight the closest destination tab smoothly without shifting dock widths or remounting screens mid-drag.
+    const destination = scrubDestination(d.cells, x);
     if (destination && destination !== selected.current) {
       selected.current = destination;
-      selectTab(destination, false);
+      setScrubTargetVisual(destination);
     }
   };
 
-  const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
+  const endDrag = (event: ReactPointerEvent<HTMLElement>, cancelled = false) => {
     const d = drag.current;
     if (!d || d.pointerId !== event.pointerId) return;
     drag.current = null;
+    if (dragRaf.current != null) {
+      cancelAnimationFrame(dragRaf.current);
+      dragRaf.current = null;
+    }
+    pendingDragCenter.current = null;
+    setScrubTargetVisual(null);
     if (!d.moved) return;
     // The click that follows a drag is never a second activation. The
     // window is short, and a KEYBOARD activation (detail 0) is never that
     // click — so a following Enter is never swallowed.
     suppressClick.current = Date.now() + 400;
     const pill = pillRef.current;
-    const target = cells.find((cell) => cell.id === selected.current);
+    const destination = cancelled ? activeId : selected.current;
     pill?.classList.remove("ms-dock-pill--dragging");
-    if (target && selected.current !== activeId) {
-      settlingTo.current = selected.current;
-      const targetWidth = widthForCell(target);
-      const x = restingPillX(target, targetWidth);
-      pill?.style.setProperty("transform", `translateX(${boneMono ? x - restX : x}px)`);
+    pill?.classList.add("ms-dock-pill--settling");
+    if (settleTimer.current != null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null;
+      pillRef.current?.classList.remove("ms-dock-pill--settling");
+    }, 240);
+
+    if (destination && destination !== activeId) {
+      settlingTo.current = destination;
+      selectTab(destination, false);
     } else {
       settlingTo.current = null;
       pill?.style.removeProperty("transform");
@@ -471,13 +572,65 @@ export function BottomNav({ onNavigate, onAdd }: {
     selectTab(item.id, true);
   };
 
-  /** The floating "+" opens the Log sheet. It is outside the pill, so a
-   *  scrub across the tabs can never reach it. */
+  /** The floating "+" opens the log menu (Search food, Scan barcode,
+   *  Custom food). It is outside the pill, so a scrub across the tabs can
+   *  never reach it. A second tap closes it, or catches it mid-melt and
+   *  pulls it back out: nothing queues. */
+  const [logMenuOpen, setLogMenuOpen] = useState(false);
+  const [logMenuOut, setLogMenuOut] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const toggleLogMenu = useCallback(() => {
+    setLogMenuOpen((open) => {
+      if (!open) setLogMenuOut(true);
+      return !open;
+    });
+  }, []);
   const openLog = () => {
     haptic("medium");
-    if (onAdd) onAdd();
-    else dispatch({ type: "openQuickLog" });
+    toggleLogMenu();
   };
+  const closeLogMenu = useCallback((reason: "dismiss" | "action") => {
+    setLogMenuOpen(false);
+    if (reason === "dismiss") addRef.current?.focus({ preventScroll: true });
+  }, []);
+  const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
+  const logActions = useMemo<LogMenuAction[]>(() => {
+    const actions: LogMenuAction[] = [
+      {
+        id: "search",
+        label: "Search food",
+        icon: "search",
+        run: () => {
+          const trigger = addRef.current;
+          if (onAdd && trigger) onAdd(trigger);
+          else dispatch({ type: "openDockSearch" });
+        },
+      },
+      {
+        id: "scan",
+        label: "Scan barcode",
+        icon: "barcode",
+        run: () => dispatch({ type: "openDockSearch", autoScan: true }),
+      },
+      {
+        id: "custom",
+        label: "Custom food",
+        icon: "custom",
+        run: () => dispatch({ type: "openCustom" }),
+      },
+    ];
+    if (quickLogEnabled()) {
+      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => dispatch({ type: "openQuickLog" }) });
+    }
+    return actions;
+  }, [dispatch, onAdd]);
+  // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
+  const viewRef = useRef(state.view);
+  useEffect(() => {
+    if (viewRef.current === state.view) return;
+    viewRef.current = state.view;
+    setLogMenuOpen(false);
+  }, [state.view]);
 
   /** The click a drag generates lands on the dock itself, because the
    *  pointer was captured. It is consumed here: it never opens anything,
@@ -491,7 +644,7 @@ export function BottomNav({ onNavigate, onAdd }: {
   };
 
   return (
-    <div className="ms-tabbar">
+    <div className="ms-tabbar" data-log-menu={logMenuOpen ? "open" : logMenuOut ? "closing" : undefined}>
     <AppDepthLayer />
     <nav
       ref={navRef}
@@ -499,13 +652,13 @@ export function BottomNav({ onNavigate, onAdd }: {
       aria-label="Main"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerUp={(event) => endDrag(event, false)}
+      onPointerCancel={(event) => endDrag(event, true)}
       onLostPointerCapture={(event) => {
-        if (event.target === event.currentTarget) endDrag(event);
+        if (event.target === event.currentTarget) endDrag(event, false);
       }}
       onPointerLeave={(event) => {
-        if (!drag.current?.moved) endDrag(event);
+        if (event.pointerType === "mouse" && !drag.current?.moved) endDrag(event, true);
       }}
       onClick={onNavClick}
     >
@@ -532,15 +685,26 @@ export function BottomNav({ onNavigate, onAdd }: {
       ))}
     </nav>
     <button
+      ref={addRef}
       type="button"
       className="ms-add-button"
       aria-label={NAV_ADD_LABEL}
+      aria-haspopup="menu"
+      aria-expanded={logMenuOpen}
       data-testid="ms-add-button"
       data-tour="log-plus"
       onClick={openLog}
     >
       <Icon name="plus" size={24} />
     </button>
+    <LogMenu
+      open={logMenuOpen}
+      anchor={addRef.current}
+      actions={logActions}
+      onClose={closeLogMenu}
+      onToggle={toggleLogMenu}
+      onSettled={settleLogMenu}
+    />
     </div>
   );
 }
@@ -561,10 +725,10 @@ export function activeNavId(view: View): NavItemId | null {
   return item ? item.id : null;
 }
 
-const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "mike"> = {
+const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "train"> = {
   diary: "today",
   nutrients: "trends",
-  recommendations: "mike",
+  recommendations: "train",
 };
 
 function NavTab({
@@ -578,14 +742,13 @@ function NavTab({
   register: (el: HTMLButtonElement | null) => void;
   onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
-  // v7: the third tab carries the chosen buddy's name (Cap, Sprig or Ringo) in place of "Mike".
-  const buddy = buddyById(useBuddyPrefs().buddy);
-  const label = item.id === "recommendations" && buddy ? buddy.name : item.label;
+  const label = item.label;
   return (
     <button
       ref={register}
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
+      data-testid={`nav-tab-${item.id}`}
       aria-label={label}
       aria-current={active ? "page" : undefined}
       onClick={(event) => onActivate(event, item)}

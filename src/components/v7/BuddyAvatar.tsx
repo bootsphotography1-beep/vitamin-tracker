@@ -20,8 +20,8 @@ export function BuddyArt({ buddy, size, shared }: { buddy: BuddyId; size: number
   if (!def) return null;
   return (
     <span className="v7-art" style={{ width: size, height: size }} aria-hidden="true">
-      <img className="v7-art-light" data-onb-buddy={shared || undefined} src={def.light} alt="" />
-      <img className="v7-art-dark" data-onb-buddy={shared || undefined} src={def.dark} alt="" />
+      <img className="v7-art-light v7-art-full" data-onb-buddy={shared || undefined} src={def.light} alt="" />
+      <img className="v7-art-dark v7-art-full" data-onb-buddy={shared || undefined} src={def.dark} alt="" />
     </span>
   );
 }

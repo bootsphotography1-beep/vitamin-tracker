@@ -14,7 +14,7 @@ export interface NativeSpeechPlugin {
     speechStatus?: string;
     micStatus?: string;
   }>;
-  startListening?(options?: { locale?: string; preferOnDevice?: boolean }): Promise<{
+  startListening?(options?: { locale?: string; preferOnDevice?: boolean; requireOnDevice?: boolean }): Promise<{
     started?: boolean;
     onDevice?: boolean;
   }>;
@@ -63,6 +63,7 @@ export interface SpeechCaptureSession {
 }
 
 export interface SpeechCaptureHandlers {
+  requireOnDevice?: boolean;
   locale?: string;
   onPartial?: (text: string) => void;
   onFinal?: (text: string) => void;
@@ -114,9 +115,10 @@ export function hasAnySpeechSupport(): boolean {
 
 export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promise<SpeechCaptureSession> {
   const native = capacitorSpeechPlugin();
+  if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "Dictation unavailable.");
   if (native && native.startListening && native.stopListening) {
     const avail = native.availability ? await native.availability(handlers.locale ? { locale: handlers.locale } : undefined) : null;
-    if (avail && avail.available === false) {
+    if ((handlers.requireOnDevice && !avail?.onDeviceSupported) || (avail && avail.available === false)) {
       throw new SpeechCaptureError(
         "unavailable",
         "Speech recognition isn’t ready right now — you can still type or use your keyboard mic.",
@@ -165,7 +167,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
     });
 
     try {
-      await native.startListening({ locale: handlers.locale, preferOnDevice: true });
+      await native.startListening({ locale: handlers.locale, preferOnDevice: true, ...(handlers.requireOnDevice ? { requireOnDevice: true } : {}) });
     } catch (error) {
       await cleanup();
       const message =

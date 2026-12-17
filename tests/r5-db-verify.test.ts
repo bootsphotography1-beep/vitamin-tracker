@@ -22,7 +22,12 @@ const APPLE_TS = "supabase/functions/delete-account/apple.ts";
 const INDEX_TS = "supabase/functions/delete-account/index.ts";
 const SHEET = "src/components/DeleteAccountSheet.tsx";
 const REPORT = "test-results/web-m2/reports/R5-DB.md";
-const FROZEN_008_SHA256 = "fdccc8bb2771716c37a58c2a08d8713d7447e04b92c2570d405ce338a29b25de";
+/** The frozen guard is on the SQL, not the approval header: Fin approved migration 008 on Dec 12, 2026 (3:54 PM CT) and its
+ *  stale "HELD FOR APPROVAL" first line became a two-line approval note. Everything BELOW those two lines is still
+ *  byte-identical to the file as first reviewed (sha256 of the original line 2 onward; the original whole-file hash was
+ *  fdccc8bb2771716c37a58c2a08d8713d7447e04b92c2570d405ce338a29b25de). */
+const M008_HEADER_LINES = 2;
+const FROZEN_008_SHA256 = "ba6e5596e8b517c575dec81b91da9be40017f1903d302575d510a75f7d4d939e";
 
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const stripLineComments = (sql: string) => sql.replace(/--[^\n]*/g, "");
@@ -216,9 +221,16 @@ describe("M2-R5-DB-TEST · migration 005 (independent static scan)", () => {
 });
 
 describe("M2-R5-DB-TEST · migration 008 (independent static check)", () => {
-  it("the file is byte-identical to the frozen sha256", () => {
-    const sha = createHash("sha256").update(readFileSync(join(ROOT, M008))).digest("hex");
-    expect(sha).toBe(FROZEN_008_SHA256);
+  it("everything below the approval header is byte-identical to the frozen sha256", () => {
+    const body = readFileSync(join(ROOT, M008), "utf8").split("\n").slice(M008_HEADER_LINES).join("\n");
+    expect(createHash("sha256").update(body).digest("hex")).toBe(FROZEN_008_SHA256);
+  });
+
+  it("the header records that Fin approved it (applied Dec 4, approved Dec 12, 2026, 3:54 PM CT)", () => {
+    const header = readFileSync(join(ROOT, M008), "utf8").split("\n").slice(0, M008_HEADER_LINES).join("\n");
+    expect(header).toMatch(/Applied to production on Dec 4, 2026/);
+    expect(header).toMatch(/approved by Fin on Dec 12, 2026, 3:54 PM CT/);
+    expect(header).not.toMatch(/HELD FOR APPROVAL|NOT applied/);
   });
 
   it("the guard function pins search_path to empty in its header", () => {

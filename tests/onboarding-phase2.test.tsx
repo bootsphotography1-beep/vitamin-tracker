@@ -296,8 +296,6 @@ describe("Phase 2 · Headspace-style journey moment", () => {
     expect(host.querySelector(".fm2-journey-final")?.hasAttribute("inert")).toBe(true);
 
     act(() => vi.advanceTimersByTime(JOURNEY_TIMING.hello));
-    expect(beatText(host)).toBe("Mike’s making this place yours.");
-    act(() => vi.advanceTimersByTime(JOURNEY_TIMING.line));
     expect(beatText(host)).toBe("Your lunch is already in your diary.");
     act(() => vi.advanceTimersByTime(JOURNEY_TIMING.highlight));
     expect(beatText(host)).toBe("Your daily targets are tuned to you.");
@@ -342,7 +340,7 @@ describe("Phase 2 · Headspace-style journey moment", () => {
 
   it("shows at most two highlights and drops blank ones", () => {
     const beats = journeyBeats({ firstName: null, highlights: ["  ", "One.", "Two.", "Three."] });
-    expect(beats.map((beat) => beat.text)).toEqual(["Hi.", "Mike’s making this place yours.", "One.", "Two."]);
+    expect(beats.map((beat) => beat.text)).toEqual(["Hi.", "One.", "Two."]);
   });
 });
 

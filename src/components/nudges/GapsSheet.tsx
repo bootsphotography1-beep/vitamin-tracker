@@ -11,6 +11,7 @@ import { mealSlotForNow } from "../firstmeal/quickPicks";
 import { FoodRowIcon } from "../ui/FoodRowIcon";
 import { buildGapsView, easyIdeasFromHistory, type GapRow } from "./gapsModel";
 import { PlusIcon } from "./NudgeParts";
+import { useExitGhost } from "../motion/exitGhost";
 
 export const GAPS_COPY = {
   title: "Gaps this week",
@@ -110,12 +111,14 @@ export function GapsSheet({
     dispatch({ type: "openPortion", target: { foodId, meal: mealSlotForNow(), presetGrams: grams } });
   };
 
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".nn-sheet" });
   const timeZone = deviceTimeZone() ?? "UTC";
   const enough = evaluation.enoughLoggedDays;
   const nothing = enough && view.named.length === 0 && view.others.length === 0;
 
   return (
-    <div className="v7 nn nn-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={exitRef} className="v7 nn nn-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="nn-sheet nn-gaps" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="gaps-sheet">
         <div className="nn-grab" aria-hidden="true" />
         <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{GAPS_COPY.title}</h2>

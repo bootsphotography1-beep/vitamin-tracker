@@ -1,10 +1,12 @@
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
+import { MAX_KCAL_PER_100G_ONLINE, energyProblem } from "./nutritionPlausibility";
+import { parseMeasureFromText, resolveOnlineServing } from "./servingParsing";
 import type { NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import { correctTypos, filterFoods, foodWordsOf } from "./search";
 import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
-import { readSupabaseConfig } from "./supabaseAuth";
+import { scanMark } from "./scanPerf";
 
 /**
  * Live online multi-database food search.
@@ -18,7 +20,8 @@ import { readSupabaseConfig } from "./supabaseAuth";
  * (`blank !== 0`: missing values stay absent/undefined, explicit 0 stays 0).
  */
 
-const FDC_SEARCH_URL = "https://api.nal.usda.gov/fdc/v1/foods/search";
+const USDA_EDGE_FUNCTION = "usda-barcode";
+const USDA_SEARCH_EDGE_FUNCTION = "usda-search";
 const OFF_SAL_SEARCH_URL = "https://search.openfoodfacts.org/search";
 const OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
 const OFF_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
@@ -138,18 +141,25 @@ async function requestJson<T>(
     return resp.data as T;
   }
 
-  const res = await fetch(url, {
-    method: options.method,
-    headers: options.headers,
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-    signal: options.signal,
-  });
-  if (!res.ok) throw new HttpStatusError(res.status);
-  const contentType = res.headers?.get?.("content-type") ?? "application/json";
-  if (contentType && !contentType.includes("json")) {
-    throw new Error("Non-JSON response");
+  // Native HTTP carries its own timeouts; a plain fetch has none, so give it the
+  // same cap rather than let a stalled connection wait for the browser's own.
+  const limit = options.timeoutMs ? withTimeout(options.signal, options.timeoutMs) : null;
+  try {
+    const res = await fetch(url, {
+      method: options.method,
+      headers: options.headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      signal: limit?.signal ?? options.signal,
+    });
+    if (!res.ok) throw new HttpStatusError(res.status);
+    const contentType = res.headers?.get?.("content-type") ?? "application/json";
+    if (contentType && !contentType.includes("json")) {
+      throw new Error("Non-JSON response");
+    }
+    return (await res.json()) as T;
+  } finally {
+    limit?.done();
   }
-  return (await res.json()) as T;
 }
 
 /** Maps USDA nutrient numbers (string) and nutrientIds to our 34-nutrient registry. */
@@ -218,6 +228,20 @@ interface FdcSearchFood {
   householdServingFullText?: string;
   foodNutrients?: FdcSearchNutrient[];
   foodMeasures?: FdcFoodMeasure[];
+  /** Compact nutrient map written by the bulk import ("shape B"): USDA nutrient number to value, already in the
+   *  app's units (kcal, vitamin D in mcg). Used only when `foodNutrients` is absent. */
+  n?: Record<string, number>;
+}
+
+/** The nutrient list of a USDA item, whichever shape it arrived in (API/legacy array, or compact map). */
+function fdcNutrientsOf(raw: FdcSearchFood): FdcSearchNutrient[] {
+  if (Array.isArray(raw.foodNutrients)) return raw.foodNutrients;
+  if (!raw.n || typeof raw.n !== "object") return [];
+  const out: FdcSearchNutrient[] = [];
+  for (const [number, value] of Object.entries(raw.n)) {
+    out.push({ nutrientNumber: number, value, ...(number === "208" ? { unitName: "KCAL" } : {}) });
+  }
+  return out;
 }
 
 interface OffProduct {
@@ -227,6 +251,10 @@ interface OffProduct {
   ingredients_text?: string;
   serving_size?: string;
   serving_quantity?: number | string;
+  serving_quantity_unit?: string;
+  quantity?: string;
+  product_quantity?: number | string;
+  product_quantity_unit?: string;
   nutriments?: Record<string, unknown>;
 }
 
@@ -238,13 +266,42 @@ export interface OnlineFoodSearchOutcome {
 
 const memoryCache = new Map<string, OnlineFoodSearchOutcome>();
 
-function configuredFdcApiKey(): string {
+function readPublicEnv(key: string): string | undefined {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const fromVite = env?.VITE_USDA_FDC_API_KEY?.trim();
-  if (fromVite) return fromVite;
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
-  const fromProc = proc?.env?.VITE_USDA_FDC_API_KEY?.trim();
-  return fromProc || "DEMO_KEY";
+  let value = env?.[key];
+  if (!value) {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    value = proc?.env?.[key];
+  }
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * Where USDA FoodData Central answers come from: the project's `usda-barcode` (barcode lookups) and
+ * `usda-search` (food-name search) Edge Functions. The USDA API key lives only there (function secret
+ * `USDA_FDC_API_KEY`); the app sends the project's public (publishable) key, exactly as it does for the
+ * verified-foods table. `null` when Supabase is not configured, in which case the USDA source reports
+ * "unavailable" instead of guessing.
+ */
+function usdaEdgeConfig(fn: string = USDA_EDGE_FUNCTION): { url: string; headers: Record<string, string> } | null {
+  const base = readPublicEnv("VITE_SUPABASE_URL");
+  // Optional explicit URL of the barcode function (for `supabase functions serve` or a staging project);
+  // the search function is its sibling at the same place.
+  const explicit = readPublicEnv("VITE_USDA_BARCODE_URL");
+  const key = readPublicEnv("VITE_SUPABASE_ANON_KEY") ?? readPublicEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if ((!base && !explicit) || !key) return null;
+  const url = explicit
+    ? explicit.replace(new RegExp(`/${USDA_EDGE_FUNCTION}/?$`), `/${fn}`)
+    : `${base!.replace(/\/+$/, "")}/functions/v1/${fn}`;
+  return {
+    url,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+    },
+  };
 }
 
 function normalizeQueryKey(query: string): string {
@@ -283,7 +340,6 @@ function writeSessionCache(key: string, value: OnlineFoodSearchOutcome): void {
 
 export function clearOnlineSearchCache(): void {
   memoryCache.clear();
-  serverRouteBlockedUntil = 0;
   usdaCooldownUntil = 0;
 }
 
@@ -373,7 +429,7 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
   }
 
   const per100g: NutrientRecord = {};
-  for (const n of raw.foodNutrients ?? []) {
+  for (const n of fdcNutrientsOf(raw)) {
     if (typeof n.value !== "number" || !Number.isFinite(n.value) || n.value < 0) continue;
     const key = n.nutrientNumber ? FDC_NUTRIENT_NUMBER_MAP[String(n.nutrientNumber)] : undefined;
     if (!key) continue;
@@ -398,20 +454,20 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
     return null;
   }
 
+  // An impossible energy value (over 1,000 kcal per 100 g, or water/zero-macro item with hundreds of kcal)
+  // is blocked rather than shown and logged.
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: displayName })) return null;
+
   const servings: Serving[] = [];
-  if (
-    typeof raw.servingSize === "number" &&
-    Number.isFinite(raw.servingSize) &&
-    raw.servingSize > 0
-  ) {
-    const unit = (raw.servingSizeUnit ?? "g").toLowerCase();
-    // Accept gram or ml-equivalent servings (1 ml ≈ 1 g only for standard drinks/liquids).
-    if (unit === "g" || unit === "grm" || unit === "ml" || unit === "mlt") {
-      const labelText = raw.householdServingFullText?.trim()
-        ? cleanBrandText(raw.householdServingFullText)
-        : "1 serving";
-      servings.push({ label: `${labelText} (${Math.round(raw.servingSize)} g)`, grams: roundNutrient(raw.servingSize) });
-    }
+  const primaryServing = resolveOnlineServing({
+    quantity: raw.servingSize,
+    unit: raw.servingSizeUnit,
+    servingText: raw.householdServingFullText ? cleanBrandText(raw.householdServingFullText) : undefined,
+    productName: displayName,
+    appendWeightToLabel: true,
+  });
+  if (primaryServing) {
+    servings.push(primaryServing);
   }
   for (const m of raw.foodMeasures ?? []) {
     if (typeof m.gramWeight !== "number" || !Number.isFinite(m.gramWeight) || m.gramWeight <= 0) continue;
@@ -461,10 +517,44 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const nut = raw.nutriments;
   if (!nut || typeof nut !== "object") return null;
 
+  const brand = typeof raw.brands === "string" && raw.brands.trim()
+    ? cleanBrandText(raw.brands.split(",")[0])
+    : undefined;
+  const displayName = joinBrandAndTitle(brand, cleanBrandText(rawName));
+
+  const productMeasure = parseMeasureFromText(raw.quantity);
+  const servings: Serving[] = [];
+  const primaryServing = resolveOnlineServing({
+    quantity: raw.serving_quantity,
+    unit: raw.serving_quantity_unit,
+    servingText: raw.serving_size,
+    productQuantity: raw.product_quantity ?? productMeasure?.grams,
+    productQuantityUnit: raw.product_quantity_unit ?? (productMeasure ? (productMeasure.isVolume ? "ml" : "g") : undefined),
+    productName: displayName,
+  });
+  if (primaryServing) {
+    servings.push(primaryServing);
+  }
+  servings.push({ label: "100 g", grams: 100 });
+
   const per100g: NutrientRecord = {};
   const kcalDirect = readNum(nut, "energy-kcal_100g");
-  const kj = readNum(nut, "energy_100g");
-  const kcal = kcalDirect ?? (kj !== undefined ? kj / 4.184 : undefined);
+  const kjDirect = readNum(nut, "energy-kj_100g");
+  const energy100g = readNum(nut, "energy_100g");
+  const energyUnit = typeof nut["energy_unit"] === "string" ? nut["energy_unit"].trim().toLowerCase() : "";
+  let kcal = kcalDirect;
+  if (kcal === undefined && kjDirect !== undefined) {
+    kcal = kjDirect / 4.184;
+  }
+  if (kcal === undefined && energy100g !== undefined) {
+    kcal = energyUnit === "kcal" ? energy100g : energy100g / 4.184;
+  }
+  if (kcal === undefined && primaryServing && primaryServing.grams >= 5) {
+    const kcalServing = readNum(nut, "energy-kcal_serving");
+    if (kcalServing !== undefined) {
+      kcal = (kcalServing / primaryServing.grams) * 100;
+    }
+  }
   if (kcal !== undefined) per100g.energy = roundNutrient(kcal);
   const protein = readNum(nut, "proteins_100g");
   if (protein !== undefined) per100g.protein = roundNutrient(protein);
@@ -489,26 +579,15 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const vitDG = readNum(nut, "vitamin-d_100g");
   if (vitDG !== undefined) per100g.vitaminD = roundNutrient(vitDG * 1_000_000);
 
-  if (per100g.energy === undefined && per100g.protein === undefined && per100g.carbohydrates === undefined) {
+  if (
+    per100g.energy === undefined &&
+    per100g.protein === undefined &&
+    per100g.carbohydrates === undefined &&
+    per100g.totalFat === undefined
+  ) {
     return null;
   }
-
-  const brand = typeof raw.brands === "string" && raw.brands.trim()
-    ? cleanBrandText(raw.brands.split(",")[0])
-    : undefined;
-  const displayName = joinBrandAndTitle(brand, cleanBrandText(rawName));
-
-  const servings: Serving[] = [];
-  const qty = typeof raw.serving_quantity === "number"
-    ? raw.serving_quantity
-    : typeof raw.serving_quantity === "string"
-      ? Number(raw.serving_quantity)
-      : NaN;
-  if (Number.isFinite(qty) && qty > 0 && qty <= 2000) {
-    const label = raw.serving_size?.trim() ? raw.serving_size.trim() : `1 serving (${Math.round(qty)} g)`;
-    servings.push({ label, grams: roundNutrient(qty) });
-  }
-  servings.push({ label: "100 g", grams: 100 });
+  if (energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, checkMacros: true, name: displayName })) return null;
 
   const tags = inferTags(displayName, raw.ingredients_text);
 
@@ -532,95 +611,47 @@ interface OffSalHit {
   brands?: string | string[];
   serving_size?: string;
   serving_quantity?: number | string;
+  serving_quantity_unit?: string;
+  quantity?: string;
+  product_quantity?: number | string;
+  product_quantity_unit?: string;
   ingredients_text?: string;
   nutriments?: Record<string, unknown>;
 }
 
-const FOOD_SEARCH_FUNCTION_PATH = "/functions/v1/food-search";
-/** After a failed server route, go straight to USDA for a while. */
-const SERVER_ROUTE_BACKOFF_MS = 5 * 60_000;
 /** After USDA answers 429, stop asking for a while so typing stays fast. */
 const USDA_COOLDOWN_MS = 60_000;
-let serverRouteBlockedUntil = 0;
 let usdaCooldownUntil = 0;
 
 function isAbortError(err: unknown, signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted) || (err instanceof Error && err.name === "AbortError");
 }
 
-interface FdcRequestBody {
-  query: string;
-  dataType: string[];
-  pageSize: number;
-}
-
-/**
- * One FoodData Central keyword search. The app's own food-search route holds
- * the USDA key on the server, so the bundle never carries it; that route is
- * tried first. When it is not deployed, not configured or unreachable, the
- * search goes to USDA directly with the build's key (or the rate-limited
- * public DEMO_KEY), and a 429 pauses USDA briefly rather than failing every
- * keystroke. Search text goes to USDA only, never to analytics.
- */
-async function fdcSearchRaw(
-  body: FdcRequestBody,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<{ foods?: FdcSearchFood[] }> {
+/** USDA FoodData Central name search (Foundation, Survey/FNDDS, SR Legacy and Branded) through the
+ *  `usda-search` Edge Function. The function fixes the data types, page size and word matching; the app
+ *  sends only the text. Anything but a clean answer (429, 5xx, timeout) rejects, like any failed source. */
+async function fdcSearch(query: string, timeoutMs: number, signal?: AbortSignal): Promise<Food[]> {
+  const edge = usdaEdgeConfig(USDA_SEARCH_EDGE_FUNCTION);
+  if (!edge) throw new Error("USDA search is not configured");
+  // After USDA answers 429, stop asking for a while so typing stays fast.
   if (Date.now() < usdaCooldownUntil) throw new HttpStatusError(429);
-  const config = readSupabaseConfig();
-  if (config.configured && Date.now() >= serverRouteBlockedUntil) {
-    try {
-      return await requestJson<{ foods?: FdcSearchFood[] }>(`${config.url}${FOOD_SEARCH_FUNCTION_PATH}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: config.anonKey,
-          Authorization: `Bearer ${config.anonKey}`,
-        },
-        body,
-        signal,
-        timeoutMs,
-      });
-    } catch (err) {
-      if (isAbortError(err, signal)) throw err;
-      serverRouteBlockedUntil = Date.now() + SERVER_ROUTE_BACKOFF_MS;
-    }
-  }
+  let payload: { status?: string; foods?: FdcSearchFood[] };
   try {
-    return await requestJson<{ foods?: FdcSearchFood[] }>(
-      `${FDC_SEARCH_URL}?api_key=${encodeURIComponent(configuredFdcApiKey())}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: { ...body, requireAllWords: false },
-        signal,
-        timeoutMs,
-      },
-    );
+    payload = await requestJson<{ status?: string; foods?: FdcSearchFood[] }>(edge.url, {
+      method: "POST",
+      headers: edge.headers,
+      body: { query },
+      signal,
+      timeoutMs,
+    });
   } catch (err) {
     if (err instanceof HttpStatusError && err.status === 429) usdaCooldownUntil = Date.now() + USDA_COOLDOWN_MS;
     throw err;
   }
-}
-
-/** One FoodData Central keyword search, mapped to foods. */
-async function fdcSearch(
-  query: string,
-  options: { dataTypes: string[]; pageSize: number; timeoutMs: number },
-  signal?: AbortSignal,
-): Promise<Food[]> {
-  // Loose (no requireAllWords): FDC ranks its own relevance, and the local
-  // matcher keeps only the records that carry the query. Strict matching drops
-  // "Kirkland Signature Coconut Water" when a word is missing from a record.
-  const payload = await fdcSearchRaw(
-    { query, dataType: options.dataTypes, pageSize: options.pageSize },
-    options.timeoutMs,
-    signal,
-  );
+  if (payload?.status !== "ok" || !Array.isArray(payload.foods)) throw new Error("Unexpected USDA search payload");
   const mapped: Food[] = [];
   const seen = new Set<string>();
-  for (const item of payload.foods ?? []) {
+  for (const item of payload.foods) {
     const food = mapFdcSearchItem(item);
     if (!food || seen.has(food.id)) continue;
     seen.add(food.id);
@@ -628,8 +659,6 @@ async function fdcSearch(
   }
   return mapped;
 }
-
-const FDC_ALL_TYPES = ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"];
 
 /**
  * USDA FoodData Central, searched for the whole query and, when that finds
@@ -640,11 +669,12 @@ const FDC_ALL_TYPES = ["Foundation", "Survey (FNDDS)", "SR Legacy", "Branded"];
  * keeps the ones that carry the rest of the query.
  */
 async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
-  const phrase = await fdcSearch(query, { dataTypes: FDC_ALL_TYPES, pageSize: 25, timeoutMs: 5000 }, signal);
+  const phrase = await fdcSearch(query, 5000, signal);
   const words = queryRetryWords(query);
   if (words.length < 2 || filterFoods(phrase, query, "all").length >= THIN_RESULTS) return phrase;
   try {
-    const brandPage = await fdcSearch(words[0], { dataTypes: ["Branded"], pageSize: 200, timeoutMs: 8000 }, signal);
+    // The usda-search function fixes the data types and page size, so this is one more ordinary search for the brand word.
+    const brandPage = await fdcSearch(words[0], 8000, signal);
     return dedupeFoods([...phrase, ...brandPage]);
   } catch (err) {
     if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
@@ -676,11 +706,15 @@ async function hydrateOffProduct(
       ingredients_text: hit.ingredients_text,
       serving_size: hit.serving_size,
       serving_quantity: hit.serving_quantity,
+      serving_quantity_unit: hit.serving_quantity_unit,
+      quantity: hit.quantity,
+      product_quantity: hit.product_quantity,
+      product_quantity_unit: hit.product_quantity_unit,
       nutriments: hit.nutriments,
     });
     if (direct) return direct;
   }
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
   const detail = await requestJson<{ product?: OffProduct }>(
     `${OFF_PRODUCT_URL}/${encodeURIComponent(code)}.json?fields=${fields}`,
     {
@@ -700,6 +734,10 @@ async function hydrateOffProduct(
     ingredients_text: prod.ingredients_text || hit.ingredients_text,
     serving_size: prod.serving_size || hit.serving_size,
     serving_quantity: prod.serving_quantity ?? hit.serving_quantity,
+    serving_quantity_unit: prod.serving_quantity_unit || hit.serving_quantity_unit,
+    quantity: prod.quantity || hit.quantity,
+    product_quantity: prod.product_quantity ?? hit.product_quantity,
+    product_quantity_unit: prod.product_quantity_unit || hit.product_quantity_unit,
   });
 }
 
@@ -708,7 +746,7 @@ async function querySearchALicious(query: string, maxHits: number, signal?: Abor
   const salParams = new URLSearchParams({
     q: query,
     page_size: "8",
-    fields: "code,product_name,brands,serving_size,serving_quantity,ingredients_text",
+    fields: "code,product_name,brands,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,ingredients_text",
   });
   const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
     `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
@@ -854,7 +892,7 @@ async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<
     action: "process",
     json: "1",
     page_size: "12",
-    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity",
+    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit",
   });
   try {
     const payload = await requestJson<{ products?: OffProduct[] }>(
@@ -965,48 +1003,111 @@ function barcodeSearchTerms(scan: ProductBarcode): string[] {
   return [...terms];
 }
 
-async function lookupBarcodeInOpenFoodFacts(
-  scan: ProductBarcode,
-  signal?: AbortSignal,
-): Promise<{ ok: boolean; foods: Food[] }> {
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity";
+/** Cap for one barcode request. Native HTTP already carries its own timeouts; a
+ *  plain `fetch` has none, so a stalled connection would leave "Looking up
+ *  product…" on screen for minutes. */
+const BARCODE_REQUEST_TIMEOUT_MS = 6000;
+
+/** How long the second database gets after the first one has already found the
+ *  product. Both answers are shown together (the two-match picker) when they
+ *  arrive close together; a straggler no longer holds the first answer back. */
+export const SECOND_SOURCE_GRACE_MS = 300;
+
+/** An abort signal that also fires after `ms`, and the cleanup that disarms it. */
+function withTimeout(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; done: () => void } {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, ms);
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    },
+  };
+}
+
+/**
+ * Try each spelling of a code. The first spelling goes alone, because almost
+ * every scan hits on it and that keeps the common case at one request. When it
+ * comes back empty the remaining spellings run together (not one after
+ * another) and the first hit wins. A failure only surfaces when nothing hit.
+ */
+async function firstTermHit<T>(terms: string[], attempt: (term: string) => Promise<T[]>): Promise<T[]> {
+  const [first, ...rest] = terms;
+  const head = await attempt(first);
+  if (head.length > 0 || rest.length === 0) return head;
+  return new Promise<T[]>((resolve, reject) => {
+    let pending = rest.length;
+    let failure: unknown;
+    let failed = false;
+    const settleOne = () => {
+      pending -= 1;
+      if (pending > 0) return;
+      if (failed) reject(failure);
+      else resolve([]);
+    };
+    for (const term of rest) {
+      attempt(term).then(
+        (foods) => {
+          if (foods.length > 0) resolve(foods);
+          else settleOne();
+        },
+        (error) => {
+          failed = true;
+          failure = error;
+          settleOne();
+        },
+      );
+    }
+  });
+}
+
+async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSignal): Promise<Food[]> {
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
+  const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
   const nativeHttp = getNativeCapacitorHttp();
-  for (const term of barcodeSearchTerms(scan)) {
-    const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
-    let status = 0;
-    let data: unknown = null;
-    if (nativeHttp) {
+  let status = 0;
+  let data: unknown = null;
+  if (nativeHttp) {
     const resp = await raceWithAbort(
       nativeHttp({
         method: "GET",
         url,
         headers: { Accept: "application/json" },
-        connectTimeout: 6000,
-        readTimeout: 6000,
+        connectTimeout: BARCODE_REQUEST_TIMEOUT_MS,
+        readTimeout: BARCODE_REQUEST_TIMEOUT_MS,
       }),
       signal,
     );
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     status = resp.status;
     // Check status BEFORE parsing JSON so a plain-text 404 doesn't throw.
-    if (status === 404) continue;
+    if (status === 404) return [];
     if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
     data = typeof resp.data === "string" ? JSON.parse(resp.data) : resp.data;
-    } else {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal,
-    });
-    status = res.status;
-    if (status === 404) continue;
-    if (!res.ok) throw new Error(`HTTP ${status}`);
-    data = await res.json();
+  } else {
+    const limit = withTimeout(signal, BARCODE_REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: limit.signal,
+      });
+      status = res.status;
+      if (status === 404) return [];
+      if (!res.ok) throw new Error(`HTTP ${status}`);
+      data = await res.json();
+    } finally {
+      limit.done();
     }
+  }
 
   const payload = data as { status?: number; code?: string; product?: OffProduct } | null;
   if (!payload || typeof payload !== "object") throw new Error("Unexpected OFF payload");
-  if (payload.status === 0 || !payload.product) continue;
+  if (payload.status === 0 || !payload.product) return [];
 
   const rawProd = payload.product;
   // Require a GTIN explicitly returned by Open Food Facts — never copy the
@@ -1017,50 +1118,90 @@ async function lookupBarcodeInOpenFoodFacts(
       : typeof payload.code === "string" && payload.code.trim()
         ? payload.code.trim()
         : "";
-  if (!prodCode || !matchesProductBarcode(scan, prodCode)) {
-    continue;
-  }
+  if (!prodCode || !matchesProductBarcode(scan, prodCode)) return [];
   const food = mapOpenFoodFactsItem({ ...rawProd, code: prodCode });
-  if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) {
-    continue;
-  }
-  return { ok: true, foods: [food] };
-  }
-  return { ok: true, foods: [] };
+  if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) return [];
+  return [food];
 }
 
+async function lookupBarcodeInOpenFoodFacts(
+  scan: ProductBarcode,
+  signal?: AbortSignal,
+): Promise<{ ok: boolean; foods: Food[] }> {
+  // Open Food Facts folds UPC-A, EAN-13 and GTIN-14 spellings of one product
+  // into a single record (checked live: the 12, 13 and 14 digit forms of the
+  // same code all return it, and the 404 for an unknown code is identical for
+  // every spelling), so ONE request covers them. Asking again for another
+  // spelling only adds requests to a host that answers 429 to a second request
+  // inside about a second, which turned a genuine "not found" into
+  // "unavailable". An 8-digit code keeps its padded spellings: the fold is not
+  // confirmed for those.
+  const terms = barcodeSearchTerms(scan);
+  const offTerms = scan.format === "ean8" ? terms : terms.slice(0, 1);
+  const foods = await firstTermHit(offTerms, (term) => fetchOffTerm(scan, term, signal));
+  return { ok: true, foods };
+}
+
+interface UsdaEdgeResponse {
+  status?: string;
+  source?: string;
+  foods?: FdcSearchFood[];
+}
+
+/**
+ * USDA FoodData Central branded lookup through the `usda-barcode` Edge Function. The function tries
+ * every spelling of the code (12, 13 and 14 digit), reads and fills the shared cache, and answers
+ * with the FoodData Central items the app already maps. Anything but a clean match or not-found
+ * (429, 5xx, timeout, 401) throws, which the caller reports as "unavailable", never as "not found".
+ */
 async function lookupBarcodeInUsdaFdc(
   scan: ProductBarcode,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; foods: Food[] }> {
-  const terms = barcodeSearchTerms(scan);
-  const foods: Food[] = [];
-  const seen = new Set<string>();
+  const edge = usdaEdgeConfig();
+  if (!edge) return { ok: false, foods: [] };
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
-  for (const term of terms) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const payload = await fdcSearchRaw(
-      { query: term, dataType: ["Branded"], pageSize: 15 },
-      6000,
-      signal,
-    );
-    for (const item of payload.foods ?? []) {
-      const mapped = mapFdcSearchItem(item);
-      if (!mapped || seen.has(mapped.id)) continue;
-      // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
-      if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
-      seen.add(mapped.id);
-      foods.push(mapped);
-    }
-    if (foods.length > 0) break;
+  const payload = await requestJson<UsdaEdgeResponse>(edge.url, {
+    method: "POST",
+    headers: edge.headers,
+    body: { code: scan.searchTerm },
+    signal,
+    timeoutMs: BARCODE_REQUEST_TIMEOUT_MS,
+  });
+  if (payload?.status === "not-found") return { ok: true, foods: [] };
+  if (payload?.status !== "match" || !Array.isArray(payload.foods)) throw new Error("Unexpected USDA proxy payload");
+
+  const found: Food[] = [];
+  const seen = new Set<string>();
+  let mappable = 0;
+  for (const item of payload.foods) {
+    const mapped = mapFdcSearchItem(item);
+    if (!mapped) continue;
+    mappable += 1;
+    if (seen.has(mapped.id)) continue;
+    // Defence in depth: ONLY accept exact GTIN/UPC matches, never keyword hits.
+    if (!mapped.gtinUpc || !matchesProductBarcode(scan, mapped.gtinUpc)) continue;
+    seen.add(mapped.id);
+    found.push(mapped);
   }
-  return { ok: true, foods };
+  // The function said "match" but nothing in it carries nutrition the app can show. That is a bad answer,
+  // not a clean "no such product": report the source as unavailable instead of a false not-found.
+  if (payload.foods.length > 0 && mappable === 0) throw new Error("USDA proxy match without usable nutrition");
+  return { ok: true, foods: found };
 }
+
+type SourceOutcome = { ok: true; foods: Food[] } | { ok: false };
 
 /**
  * Direct multi-database barcode lookup (USDA FoodData Central Branded Foods +
  * Open Food Facts v2 product API) using native CapacitorHttp on iOS (bypassing
  * WKWebView CORS) and fetch on web. Always verifies exact GTIN equality.
+ *
+ * Both databases are asked at once. Once one has found the product the other
+ * gets `SECOND_SOURCE_GRACE_MS` to answer too (so a close second record still
+ * reaches the picker); after that the product is returned without waiting for
+ * a slow or stalled database.
  */
 export async function lookupBarcodeOnline(
   scan: ProductBarcode,
@@ -1073,31 +1214,55 @@ export async function lookupBarcodeOnline(
     return { status: "unavailable" };
   }
 
-  const [usdaResult, offResult] = await Promise.allSettled([
-    lookupBarcodeInUsdaFdc(scan, signal),
-    lookupBarcodeInOpenFoodFacts(scan, signal),
-  ]);
+  // A child signal lets the winner cancel a straggler without touching the caller's.
+  const inner = new AbortController();
+  const relay = () => inner.abort();
+  if (signal?.aborted) inner.abort();
+  signal?.addEventListener("abort", relay, { once: true });
+
+  const settle = (run: Promise<{ ok: boolean; foods: Food[] }>, done: string): Promise<SourceOutcome> =>
+    run.then(
+      (value): SourceOutcome => (value.ok ? { ok: true, foods: value.foods } : { ok: false }),
+      (): SourceOutcome => ({ ok: false }),
+    ).finally(() => scanMark(done));
+
+  const outcomes: Array<SourceOutcome | undefined> = [undefined, undefined];
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  await new Promise<void>((resolve) => {
+    const check = () => {
+      if (outcomes.every(Boolean)) {
+        resolve();
+        return;
+      }
+      const hit = outcomes.some((o) => o?.ok && o.foods.length > 0);
+      if (hit && graceTimer === undefined) graceTimer = setTimeout(resolve, SECOND_SOURCE_GRACE_MS);
+    };
+    const sources = [
+      settle(lookupBarcodeInUsdaFdc(scan, inner.signal), "lookup:usda-done"),
+      settle(lookupBarcodeInOpenFoodFacts(scan, inner.signal), "lookup:off-done"),
+    ];
+    sources.forEach((source, index) => {
+      void source.then((outcome) => {
+        outcomes[index] = outcome;
+        check();
+      });
+    });
+    // The caller aborting settles the wait too (its requests reject at once).
+  });
+  if (graceTimer !== undefined) clearTimeout(graceTimer);
+  signal?.removeEventListener("abort", relay);
+  inner.abort(); // cancels a source still in flight; a finished one is unaffected
 
   if (signal?.aborted) {
     return { status: "unavailable" };
   }
 
+  const [usdaResult, offResult] = outcomes;
   const matches: Food[] = [];
   const seenIds = new Set<string>();
-  const usdaSucceeded = usdaResult.status === "fulfilled" && usdaResult.value.ok;
-  const offSucceeded = offResult.status === "fulfilled" && offResult.value.ok;
-
-  if (usdaSucceeded) {
-    for (const f of usdaResult.value.foods) {
-      if (!seenIds.has(f.id)) {
-        seenIds.add(f.id);
-        matches.push(f);
-      }
-    }
-  }
-
-  if (offSucceeded) {
-    for (const f of offResult.value.foods) {
+  for (const outcome of [usdaResult, offResult]) {
+    if (!outcome?.ok) continue;
+    for (const f of outcome.foods) {
       if (!seenIds.has(f.id)) {
         seenIds.add(f.id);
         matches.push(f);
@@ -1111,5 +1276,37 @@ export async function lookupBarcodeOnline(
   // Only report a genuine "not-found" when EVERY upstream database answered
   // cleanly with zero hits. If one returned 404 and the other errored (503/network),
   // surface "unavailable" so the user knows the lookup was incomplete.
-  return usdaSucceeded && offSucceeded ? { status: "not-found" } : { status: "unavailable" };
+  return usdaResult?.ok && offResult?.ok ? { status: "not-found" } : { status: "unavailable" };
+}
+
+/**
+ * Prime DNS, TCP and TLS to the hosts a barcode lookup uses. Fire-and-forget;
+ * every failure is ignored. The USDA source is the project's `usda-barcode` Edge
+ * Function: a GET with no key is refused by the function (405) before it reads
+ * the cache or spends any USDA quota, and it wakes a cold function instance as
+ * well. The Open Food Facts one fetches a static file, and none of these requests
+ * carry a barcode or any user data. `extraUrls` lets the caller add a host it
+ * owns (the verified table).
+ */
+export function warmOnlineFoodSources(extraUrls: string[] = []): void {
+  const edge = usdaEdgeConfig();
+  const urls = [
+    // A static file, not the product API: Open Food Facts throttles API calls
+    // that arrive close together, and the real lookup must not be the one refused.
+    "https://world.openfoodfacts.org/robots.txt",
+    ...(edge ? [edge.url] : []),
+    ...extraUrls,
+  ];
+  const nativeHttp = getNativeCapacitorHttp();
+  for (const url of urls) {
+    try {
+      if (nativeHttp) {
+        void nativeHttp({ method: "GET", url, connectTimeout: 4000, readTimeout: 4000 }).catch(() => undefined);
+      } else if (typeof fetch === "function") {
+        void fetch(url, { method: "GET", mode: "no-cors", cache: "no-store" }).catch(() => undefined);
+      }
+    } catch {
+      // Warm-up is best effort.
+    }
+  }
 }

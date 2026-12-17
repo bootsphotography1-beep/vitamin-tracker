@@ -125,6 +125,15 @@ export function sameCustomContent(a: SyncCustomFood, b: SyncCustomFood): boolean
   for (const key of keys) {
     if ((a.perServing[key as keyof typeof a.perServing] ?? null) !== (b.perServing[key as keyof typeof b.perServing] ?? null)) return false;
   }
+  // The rest of the amounts only count when both sides carry the full map (one from a server without the column has none).
+  if (a.fullPerServing && b.fullPerServing && !sameAmounts(a.fullPerServing, b.fullPerServing)) return false;
+  return true;
+}
+
+/** Two per-serving maps hold the same known amounts (an absent amount and a blank one are the same: unknown). */
+export function sameAmounts(a: Readonly<Record<string, number | null | undefined>>, b: Readonly<Record<string, number | null | undefined>>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) if ((a[key] ?? null) !== (b[key] ?? null)) return false;
   return true;
 }
 

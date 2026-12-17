@@ -1,4 +1,6 @@
+import { formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useDisclosureState } from "../lib/disclosureState";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { MICRONUTRIENT_EDUCATION } from "../data/micronutrientEducation";
@@ -25,6 +27,7 @@ interface NutrientDetailProps {
 
 /** One detail template, backed by the registry and the selected day's entries. */
 export function NutrientDetail({ date, total, entries, getFood, profile, trendPoints = [], onBack, onSelectEntry }: NutrientDetailProps) {
+  const [sourcesOpen, setSourcesOpen] = useDisclosureState<boolean>("nutrient-sources", false);
   const { id, label, unit } = total;
   const definition = NUTRIENT_MAP[id];
   const education = MICRONUTRIENT_EDUCATION[id];
@@ -113,7 +116,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
                   >
                     <span className="nutrient-detail-food-name">
                       {entry.name}
-                      <small>{formatAmountWithUnit(entry.grams, "g")}</small>
+                      <small>{formatRowAmount(entry)}</small>
                     </span>
                     <span className="nutrient-detail-food-val">
                       {formatAmountWithUnit(value, unit)}
@@ -122,7 +125,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
                   </button>
                 ) : (
                   <>
-                    <span>{entry.name}<small>{formatAmountWithUnit(entry.grams, "g")}</small></span>
+                    <span>{entry.name}<small>{formatRowAmount(entry)}</small></span>
                     <span>{formatAmountWithUnit(value, unit)}</span>
                   </>
                 )}
@@ -133,7 +136,9 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
       </section>
       {education ? (
         <section>
-          <details className="nutrient-sources-details">
+          <details className="nutrient-sources-details" open={sourcesOpen} onToggle={(event) => {
+            if (event.currentTarget.open !== sourcesOpen) setSourcesOpen(event.currentTarget.open);
+          }}>
             <summary>Where these numbers come from ({education.sources.length} sources)</summary>
             <ul className="nutrient-detail-sources">
               {education.sources.map(({ url, label: sourceLabel }) => (

@@ -34,6 +34,8 @@ export type WebRoute =
   | { kind: "day"; date: string }
   | { kind: "add" }
   | { kind: "trends" }
+  /** Trends with the all-micronutrients page already open (the Today ring's tap). */
+  | { kind: "micros" }
   | { kind: "nutrient"; nutrient: NutrientId }
   | { kind: "mike" }
   | { kind: "idea"; key: string }
@@ -49,9 +51,16 @@ export interface RouteStateSlice {
   /** A portion editor is open. `editing` is true for an existing diary row. */
   portion: { editing: boolean } | null;
   nutrientDetail: NutrientId | null;
+  /** A Trends page pushed from outside Trends (`/trends/micros`). */
+  trendsPage?: TrendsPage | null;
   mealIdeaKey: string | null;
   signinMode: "signup" | "signin";
 }
+
+/** Trends pages a route can open on arrival. */
+export type TrendsPage = "micros";
+/** The path segment of the all-micronutrients page. No nutrient slug can match it. */
+export const MICROS_SEGMENT = "micros";
 
 /* ---------- nutrient slugs ---------- */
 
@@ -125,6 +134,9 @@ export function parseWebPath(pathname: string, today: string = todayKey()): Pars
     case "trends": {
       if (segments.length === 1) return { route: { kind: "trends" }, valid: true };
       const raw = decodeSegment(segments[1]);
+      if (raw !== null && raw.toLowerCase() === MICROS_SEGMENT) {
+        return extra(2) ? { route: { kind: "trends" }, valid: false } : { route: { kind: "micros" }, valid: true };
+      }
       const nutrient = raw === null ? null : nutrientFromSlug(raw);
       if (!nutrient || extra(2)) return { route: { kind: "trends" }, valid: false };
       return { route: { kind: "nutrient", nutrient }, valid: true };
@@ -162,6 +174,8 @@ export function formatWebRoute(route: WebRoute): string {
       return "/add";
     case "trends":
       return "/trends";
+    case "micros":
+      return `/trends/${MICROS_SEGMENT}`;
     case "nutrient":
       return `/trends/${nutrientSlug(route.nutrient)}`;
     case "mike":
@@ -186,7 +200,7 @@ export function routeForState(slice: RouteStateSlice, today: string = todayKey()
   }
   switch (slice.view) {
     case "nutrients":
-      return { kind: "trends" };
+      return slice.trendsPage === "micros" ? { kind: "micros" } : { kind: "trends" };
     case "recommendations":
     // `dailyPlan` has no screen of its own yet (see the W-01 report): its URL
     // is the Mike page it is entered from.

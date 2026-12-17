@@ -44,7 +44,7 @@
   font-weight: 600;
 }
 
-:root[data-skin="bone-mono"] .fm-overlay :is(.fm-food-kicker, .fm-chip, .fm2-eyebrow) {
+:root[data-skin="bone-mono"] .fm-overlay :is(.fm-food-kicker, .fm-chip) {
   color: var(--mike-ink-2);
 }
 

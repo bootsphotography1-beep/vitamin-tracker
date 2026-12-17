@@ -29,8 +29,8 @@
   --v7-red: #e5483b;
   --v7-red-text: #c8372b; /* #E5483B is 3.65:1 on #F6F6F6; the outline keeps it, the text uses this */
   --v7-green: #12a672;
-  --v7-vitamin: #946000; /* gold text: darkened from #E09400 (2.3:1) so % text reaches 4.5:1 on #F6F6F6; dots and bars keep #E09400 */
-  --v7-vitamin-fill: #e09400;
+  --v7-vitamin: #b34e0a; /* orange text, darkened from #FF8A3D so % text reaches 4.5:1 on #F6F6F6; dots, arcs and bars use the fill below */
+  --v7-vitamin-fill: #ff8a3d; /* vitamins are orange; gold #E09400 is for outlines only */
   --v7-mineral: #1e7fe8;
   --v7-mineral-text: #1668c4;
   --v7-electrolyte: #12a672;
@@ -38,8 +38,6 @@
   --v7-radio: #dadada;
   --v7-scrim: rgba(0, 0, 0, 0.1);
   --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.2);
-  --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.12);
-  --v7-bar-bg: rgba(255, 255, 255, 0.96);
 
   font-family: var(--v7-sans);
   color: var(--v7-ink);
@@ -63,8 +61,8 @@
     --v7-red: #ff6b5e;
     --v7-red-text: #ff6b5e;
     --v7-green: #34d399;
-    --v7-vitamin: #ffb020;
-    --v7-vitamin-fill: #ffb020;
+    --v7-vitamin: #ff8a3d;
+    --v7-vitamin-fill: #ff8a3d;
     --v7-mineral: #4da3ff;
     --v7-mineral-text: #4da3ff;
     --v7-electrolyte: #34d399;
@@ -72,8 +70,6 @@
     --v7-radio: #3a3a3a;
     --v7-scrim: rgba(0, 0, 0, 0.45);
     --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.6);
-    --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.5);
-    --v7-bar-bg: rgba(13, 13, 13, 0.96);
   }
 }
 :root[data-theme="dark"] .v7 {
@@ -92,8 +88,8 @@
   --v7-red: #ff6b5e;
   --v7-red-text: #ff6b5e;
   --v7-green: #34d399;
-  --v7-vitamin: #ffb020;
-  --v7-vitamin-fill: #ffb020;
+  --v7-vitamin: #ff8a3d;
+  --v7-vitamin-fill: #ff8a3d;
   --v7-mineral: #4da3ff;
   --v7-mineral-text: #4da3ff;
   --v7-electrolyte: #34d399;
@@ -101,8 +97,6 @@
   --v7-radio: #3a3a3a;
   --v7-scrim: rgba(0, 0, 0, 0.45);
   --v7-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.6);
-  --v7-shadow-bar: 0 8px 20px rgba(0, 0, 0, 0.5);
-  --v7-bar-bg: rgba(13, 13, 13, 0.96);
 }
 
 :where(.v7) *, :where(.v7) *::before, :where(.v7) *::after { box-sizing: border-box; }
@@ -234,12 +228,6 @@
 .v7-choice-compact .v7-choice-title { font-family: var(--v7-sans); font-size: 16px; font-weight: 500; letter-spacing: 0; }
 .v7-choice-compact[aria-checked="true"] { padding: 10.5px 14.5px 10.5px 16.5px; }
 
-.v7-hint { margin: 0; padding-inline: 2px; font-size: 12px; font-weight: 500; color: var(--v7-ink-4); }
-.v7-bubble {
-  display: inline-block; padding: 10px 14px; border-radius: 18px; background: var(--v7-pill);
-  font-size: 12px; font-weight: 500; color: var(--v7-ink-2); line-height: 1.25;
-}
-
 /* ---------- pills ---------- */
 .v7-pill {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
@@ -247,8 +235,6 @@
   cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
 }
 .v7-pill-icon { width: 40px; padding: 0; justify-content: center; border-radius: 20px; }
-.v7-pill-micros { padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; }
-.v7-pill-micros small { font-size: 12px; font-weight: 500; color: var(--v7-ink-3); }
 
 /* ---------- food tile + row ---------- */
 .v7-tile {
@@ -320,15 +306,6 @@
 }
 .v7-agent-row .v7-agent-state { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--v7-ink-3); }
 .v7-agent-dot { width: 7px; height: 7px; border-radius: 4px; background: var(--v7-green); }
-
-/* ---------- bottom bar ---------- */
-.v7-bar { display: flex; gap: 8px; align-items: center; width: 100%; }
-.v7-search-field {
-  flex: 1 1 222px; min-width: 0; height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
-  border-radius: 28px; background: var(--v7-bar-bg); border: 1px solid var(--v7-rule); box-shadow: var(--v7-shadow-bar);
-  color: var(--v7-ink-3); font-size: 15px; font-weight: 500; cursor: pointer; text-align: left;
-}
-.v7-bar .v7-primary { flex: 0 0 123px; width: 123px; font-size: 15px; }
 
 /* ---------- amount card ---------- */
 .v7-card {
@@ -466,3 +443,24 @@
 .v7-agent-dismiss svg { width: 14px; height: 14px; }
 
 .v7-connect-how { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--v7-rule); font-size: 12px; line-height: 1.4; color: var(--v7-ink-3); }
+
+/* The "13 of 28 micros" line in the Log and food detail headers: plain text with a dot, no capsule, no ring. */
+.v7-micros-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 12px/16px var(--v7-num, system-ui);
+  color: var(--v7-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.v7-micros-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: #1f9254;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .v7-micros-dot { background: #aff36a; }
+}
+:root[data-theme="dark"] .v7-micros-dot { background: #aff36a; }

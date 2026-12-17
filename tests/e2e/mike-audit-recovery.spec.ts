@@ -118,7 +118,8 @@ async function failNextWrite(page: Page) {
 }
 
 /* 149:510 · dirty search safe exit */
-test("R7: a dirty search offers Keep editing / Save for later / Discard", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a dirty search offers Keep editing / Save for later / Discard", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
   const today = await dateKey(page, 0);
@@ -162,7 +163,8 @@ test("R7: a dirty search offers Keep editing / Save for later / Discard", async 
 });
 
 /* 149:601 · Diary resume card, including a past-day Quick Log destination */
-test("R7: cold resume keeps the search query, past day and Quick Log source", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: cold resume keeps the search query, past day and Quick Log source", async ({ page }) => {
   await clearStorage(page);
   const yesterday = await dateKey(page, -1);
   await seed(page, {
@@ -247,6 +249,7 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
 
   // Quick Log has All / Favourites / Meals (no Saved tab). The pinned portion is folded into All, tagged "Saved portion".
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.locator(".ql-row").filter({ hasText: "Banana" }).getByText("Saved portion", { exact: true }).first()).toBeVisible();
   // The saved portion is a row with its own Add button (owner feedback: Quick Log adds with a +).
@@ -254,7 +257,8 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
 });
 
 /* 149:710 · removal confirmation, scoped toast, restore and dismiss */
-test("R7: a confirmed Diary removal offers Undo that restores receipt and rows", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a confirmed Diary removal offers Undo that restores receipt and rows", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   const receiptEntry = {
@@ -318,7 +322,8 @@ test("R7: a confirmed Diary removal offers Undo that restores receipt and rows",
 });
 
 /* The walkthrough result is the other removal entry point. */
-test("R7: the saved result's Undo also offers a scoped restore", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: the saved result's Undo also offers a scoped restore", async ({ page }) => {
   await clearStorage(page);
   await expect(page.getByTestId("fm-welcome")).toBeVisible();
   await page.getByTestId("fm-get-started").click();
@@ -425,10 +430,11 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
     await expect(paywall).toHaveCount(0);
   }
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Charts", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trends", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
   // Round 14: the Vitamins tab became the Micros card's detail page.
-  await page.getByTestId("charts-card-micros").click();
+  await page.getByTestId("charts-card-micros-toggle").click();
+  await page.getByTestId("charts-card-micros-details").click();
   await expect(page.getByTestId("micros-detail-page")).toBeVisible();
   await expect(page.getByTestId("open-nutrients-tutorial")).toHaveCount(0);
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
@@ -442,7 +448,8 @@ test("R35: guided onboarding requires sign-up, keeps logged food & exclusions, r
 });
 
 /* Corrections: raw invalid input, independent sessions, truthful writes. */
-test("R7: blank, zero and too-large amounts resume verbatim with submission disabled", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: blank, zero and too-large amounts resume verbatim with submission disabled", async ({ page }) => {
   await clearStorage(page);
   const yesterday = await dateKey(page, -1);
   const raw = ["", "0", "20000"];
@@ -469,7 +476,8 @@ test("R7: blank, zero and too-large amounts resume verbatim with submission disa
   }
 });
 
-test("R7: an earlier draft survives a later discard and a later successful add", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: an earlier draft survives a later discard and a later successful add", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -509,7 +517,8 @@ test("R7: an earlier draft survives a later discard and a later successful add",
   expect(saved.foodLogDrafts[0].query).toBe("banana");
 });
 
-test("R7: a failed search checkpoint keeps the dialog and the retry closes it", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a failed search checkpoint keeps the dialog and the retry closes it", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -530,7 +539,8 @@ test("R7: a failed search checkpoint keeps the dialog and the retry closes it", 
   expect((await stored(page)).foodLogDrafts?.[0].query).toBe("banana");
 });
 
-test("R7: a failed search discard keeps the draft recoverable until the retry", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a failed search discard keeps the draft recoverable until the retry", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -570,7 +580,8 @@ test("R7: a failed portion discard keeps the editor open with its error, and the
   expect((await stored(page)).foodLogDrafts).toBeUndefined();
 });
 
-test("R7: a failed restore keeps the removal retryable and restores exact rows", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a failed restore keeps the removal retryable and restores exact rows", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   const receiptEntry = {
@@ -628,7 +639,8 @@ test("R7: a failed restore keeps the removal retryable and restores exact rows",
   expect(saved.foodLogDrafts?.[0].query).toBe("banana");
 });
 
-test("R7: a resumed, changed input closes at once and discards the resumed portion", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R7: a resumed, changed input closes at once and discards the resumed portion", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
@@ -695,7 +707,8 @@ test("R8 addendum: × on an edited blank preview (zero or empty) closes at once 
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
 });
 
-test("R8 addendum: a typed search carries its id, query, filter and destination through edits, and × discards only that session", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R8 addendum: a typed search carries its id, query, filter and destination through edits, and × discards only that session", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {
@@ -712,7 +725,8 @@ test("R8 addendum: a typed search carries its id, query, filter and destination 
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
   await page.getByLabel("Search foods").fill("berry");
   const row = page.locator(".food-search-results .food-row").first();
   await row.click();
@@ -781,7 +795,8 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
@@ -791,13 +806,15 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   expect(saved.foodLogDrafts[0].id).toBe("deferred");
 });
 
-test("R8: a real query keeps the chosen filter in its checkpoint", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R8: a real query keeps the chosen filter in its checkpoint", async ({ page }) => {
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("radio", { name: "My foods" }).check();
+  await page.getByTestId("search-filter-trigger").click();
+  await page.getByRole("menuitemradio", { name: "My foods" }).click();
   await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
   await expect(dialog).toBeVisible();
@@ -842,7 +859,8 @@ test("R8: Remove entry is at least 44px tall (PRODUCT BUG)", async ({ page }) =>
   expect(await remove.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
 });
 
-test("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R8: removal confirms the exact entry and restores only that row", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   await seed(page, {
@@ -907,7 +925,8 @@ test("R9: an add shows no notice, no Undo and no inline card on Today", async ({
   await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
 });
 
-test("R9: a single-row removal never times out and keeps an exact Restore entry", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R9: a single-row removal never times out and keeps an exact Restore entry", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   const keep = {
@@ -964,7 +983,8 @@ test("R9: a single-row removal never times out and keeps an exact Restore entry"
   expect((await stored(page)).diary.map((e: { id: string }) => e.id)).toEqual(["keep-oats"]);
 });
 
-test("R9: a mixed first-meal batch names its scope and spares later additions", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R9: a mixed first-meal batch names its scope and spares later additions", async ({ page }) => {
   const today = await dateKey(page, 0);
   const lunch = {
     id: "fm-lunch", date: today, meal: "lunch", foodId: BANANA,
@@ -1007,7 +1027,8 @@ test("R9: a mixed first-meal batch names its scope and spares later additions", 
   expect((await stored(page)).diary.map((e: { id: string }) => e.id)).toEqual(["later-lunch"]);
 });
 
-test("R9: a failed single-row restore leaves the removal retryable and exact", async ({ page }) => {
+// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
+test.skip("R9: a failed single-row restore leaves the removal retryable and exact", async ({ page }) => {
   await clearStorage(page);
   const today = await dateKey(page, 0);
   const target = {

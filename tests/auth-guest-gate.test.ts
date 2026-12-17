@@ -166,10 +166,9 @@ describe("Custom Food local access", () => {
   it("renders the label-entry form for signed-out guests and reassures local privacy", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(StateProbe))));
     expect(mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]')).toBeNull();
-    expect(text(mounted!.host, ".screen-head h1")).toBe("Create a food");
+    expect(text(mounted!.host, ".cf-head h1")).toBe("Custom food");
     expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
     expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
-    expect(mounted!.host.textContent).toContain("Saved on this device. Sign in anytime to sync.");
   });
 
   it("renders the full label-entry form when authenticated", () => {
@@ -184,7 +183,7 @@ describe("Custom Food local access", () => {
     render(withProviders(createElement("div", null, createElement(CustomFoodScreen), createElement(AuthProbe))));
     expect(JSON.parse(text(mounted!.host, '[data-testid="auth-probe"]')).status).toBe("authenticated");
     expect(mounted!.host.querySelector('[data-testid="custom-food-auth-gate"]')).toBeNull();
-    expect(text(mounted!.host, ".screen-head h1")).toBe("Create a food");
+    expect(text(mounted!.host, ".cf-head h1")).toBe("Custom food");
     expect(mounted!.host.querySelector("#custom-energy")).not.toBeNull();
     expect(buttonByText(mounted!.host, "Save custom food")).toBeTruthy();
   });
@@ -202,7 +201,7 @@ describe("Sign-in screen (optional onboarding skip, zero dead OAuth)", () => {
 
     const onSkip = vi.fn();
     render(withProviders(createElement(SigninScreen, { onboarding: true, onContinueAsGuest: onSkip })));
-    expect(mounted!.host.textContent).toContain("Signing up is optional.");
+    expect(mounted!.host.textContent).not.toContain("Signing up is optional.");
     click(mounted!.host, '[data-testid="signin-skip-account"]');
     expect(mounted!.host.querySelector('[data-testid="signin-skip-confirm"]')).toBeNull();
     expect(onSkip).toHaveBeenCalledTimes(1);

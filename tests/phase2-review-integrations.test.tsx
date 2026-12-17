@@ -1,4 +1,6 @@
 import { act, createElement, type ReactNode } from "react";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { RemovalUndoBridge } from "../src/components/RemovalUndoBridge";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
@@ -132,7 +134,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
       ),
     );
 
-    const host = mount(createElement(Providers, null, createElement("div", null, createElement(DiaryScreen), createElement(Toast))));
+    const host = mount(createElement(Providers, null, createElement("div", null, createElement(DiaryScreen), createElement(Toast), createElement(UndoToastProvider, null, createElement(RemovalUndoBridge)))));
     click(document.body.querySelector('[data-testid="meal-more-breakfast"]'));
     const repeatBtn = document.body.querySelector('[data-testid="meal-menu-repeat-breakfast"]');
     expect(repeatBtn?.textContent).toContain("Repeat yesterday");
@@ -146,7 +148,7 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     click(document.body.querySelector('[data-testid="meal-menu-clear-breakfast"]'));
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(0);
 
-    click(document.body.querySelector('[data-testid="toast-restore"]'));
+    click(document.body.querySelector('[data-testid="undo-toast-action"]'));
     expect(loadState().state.diary.filter((e) => e.date === today && e.meal === "breakfast")).toHaveLength(1);
   });
 
@@ -272,9 +274,10 @@ describe("Phase 2 WS 6: Meal ••• menu, Repeat yesterday, CopyMealSheet, Cu
     expect(pickBtn).not.toBeNull();
     click(pickBtn);
 
-    // Increase servings to 2 and toggle Save to My meals
-    click(document.body.querySelector('[aria-label="More servings"]'));
-    expect(document.body.querySelector('[data-testid="custom-meal-servings"]')?.textContent).toBe("2");
+    // Type 2 servings (a typed amount, no +/- steppers) and toggle Save as custom meal
+    expect(document.body.querySelector('[aria-label="More servings"]')).toBeNull();
+    changeInput(document.body.querySelector<HTMLInputElement>('[data-testid="custom-meal-servings"]')!, "2");
+    expect(document.body.querySelector<HTMLInputElement>('[data-testid="custom-meal-servings"]')?.value).toBe("2");
     click(document.body.querySelector('[data-testid="custom-meal-save-recipe"]'));
     click(document.body.querySelector('[data-testid="custom-meal-log-ingredients"]'));
 
@@ -318,9 +321,12 @@ describe("Phase 2 WS 7: Track-only goal and slider haptic ticks", () => {
     saveProfile({ version: 1, goal: "track-only" });
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(finishedState({ diary: entries })));
     const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
-    expect(document.body.querySelector(".mike-today-calories .mike-today-kicker")?.textContent).toBe("Calories today");
+    expect(document.body.querySelector(".today-kcal .today-kcal-sub")?.textContent).toBe("kcal logged");
     expect(document.body.querySelector(".mike-kcal-track")).toBeNull();
-    expect(document.body.querySelector(".mike-macro-track")).toBeNull();
+    // Track-only: grams only, no target, no bar.
+    expect(document.body.querySelector('[data-testid="today-macros"]')).not.toBeNull();
+    expect(document.body.querySelector(".today-macro-track")).toBeNull();
+    expect(document.body.querySelector('[data-testid="today-macros"]')?.textContent).not.toContain("/");
   });
 
   it("fires distinct haptic ticks on GoalPacePanel and WeightGoalWheel without double-firing", () => {

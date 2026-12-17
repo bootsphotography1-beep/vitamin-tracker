@@ -1,0 +1,175 @@
+/* MotionSheet (v9.1). Component: src/components/motion/MotionSheet.tsx.
+ *
+ * Poses (data-state on the root, backdrop and panel):
+ *   pre      mounted off screen, one style flush only
+ *   open     resting
+ *   closing  sliding out; inert; unmounts on transitionend
+ * Every pose change is a transition (never a keyframe animation), so a close
+ * mid-open or a re-open mid-close turns around from where the sheet is.
+ * Only transform and opacity animate: no height, no animated blur, so the
+ * iOS WebView composites the slide without relayout.
+ */
+
+.mike-motion-sheet-root {
+  /* Figma logging flow B1 (198:2 / 198:360) and G1. Repoint these at skin
+   * tokens if the sheet should follow the app palette instead. */
+  --mike-motion-sheet-fill: #ffffff;
+  --mike-motion-sheet-ink: #111417;
+  --mike-motion-sheet-grabber: #e4e7e9;
+  --mike-motion-sheet-scrim: rgba(0, 0, 0, 0.35);
+  --mike-motion-sheet-radius: 28px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.mike-motion-sheet-root[data-state="open"] {
+  pointer-events: auto;
+}
+
+/* ---------- backdrop ---------- */
+
+.mike-motion-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--mike-motion-sheet-scrim);
+  opacity: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--mike-motion-scrim-close, 240ms) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.mike-motion-sheet-backdrop[data-state="open"] {
+  opacity: 1;
+  transition-duration: var(--mike-motion-scrim-open, 320ms);
+}
+
+/* ---------- panel ---------- */
+
+.mike-motion-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--vv-visible, 100dvh) - 48px);
+  border-radius: var(--mike-motion-sheet-radius) var(--mike-motion-sheet-radius) 0 0;
+  background: var(--mike-motion-sheet-fill);
+  color: var(--mike-motion-sheet-ink);
+  outline: none;
+  overflow: hidden;
+  contain: layout paint;
+  will-change: transform;
+  /* off-screen pose */
+  transform: translate3d(0, calc(100% + 8px), 0);
+  transition: transform var(--mike-motion-sheet-close, 320ms) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.mike-motion-sheet[data-state="open"] {
+  transform: translate3d(0, 0, 0);
+  transition-duration: var(--mike-motion-sheet-open, 480ms);
+}
+
+.mike-motion-sheet--tall {
+  top: calc(var(--vv-pan, 0px) + var(--safe-top, env(safe-area-inset-top, 0px)) + 12px);
+  max-height: none;
+}
+
+.mike-motion-sheet__grabber {
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: 999px;
+  background: var(--mike-motion-sheet-grabber);
+}
+
+.mike-motion-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 18px calc(env(safe-area-inset-bottom, 0px) + 18px);
+}
+
+/* ---------- dark ---------- */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-motion-sheet-root {
+    --mike-motion-sheet-fill: #1c1c1e; /* raised grey, was teal-black #101515 */
+    --mike-motion-sheet-ink: #ffffff;
+    --mike-motion-sheet-grabber: #2a3333;
+    --mike-motion-sheet-scrim: rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] .mike-motion-sheet-root {
+  --mike-motion-sheet-fill: #1c1c1e;
+  --mike-motion-sheet-ink: #ffffff;
+  --mike-motion-sheet-grabber: #2a3333;
+  --mike-motion-sheet-scrim: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- opt-in stagger (lesson: controls arrive 3 to 5 frames apart, 7 to 11 pt rise) ---------- */
+
+.mike-motion-sheet[data-stagger][data-state="pre"] .mike-motion-sheet__body > * {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
+.mike-motion-sheet[data-stagger][data-state="open"] .mike-motion-sheet__body > * {
+  transition:
+    opacity 360ms var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 360ms var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  transition-delay: calc(120ms + var(--mike-sheet-i, 6) * var(--mike-motion-sheet-stagger, 50ms));
+}
+
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(1) { --mike-sheet-i: 0; }
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(2) { --mike-sheet-i: 1; }
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(3) { --mike-sheet-i: 2; }
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(4) { --mike-sheet-i: 3; }
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(5) { --mike-sheet-i: 4; }
+.mike-motion-sheet[data-stagger] .mike-motion-sheet__body > :nth-child(6) { --mike-sheet-i: 5; }
+
+/* ---------- reduced motion: fade only ----------
+ * Beats app.css's `* { transition: none !important }` by specificity. */
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-motion-sheet[data-state],
+  .mike-motion-sheet-backdrop[data-state] {
+    transform: none !important;
+    transition: opacity var(--mike-motion-sheet-fade, 200ms) linear !important;
+  }
+
+  .mike-motion-sheet[data-state="pre"],
+  .mike-motion-sheet[data-state="closing"] {
+    opacity: 0;
+  }
+
+  .mike-motion-sheet[data-stagger][data-state] .mike-motion-sheet__body > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.mike-motion-sheet-root[data-motion="reduced"] .mike-motion-sheet,
+.mike-motion-sheet-root[data-motion="reduced"] .mike-motion-sheet-backdrop {
+  transform: none;
+  transition: opacity var(--mike-motion-sheet-fade, 200ms) linear;
+}
+
+.mike-motion-sheet-root[data-motion="reduced"] .mike-motion-sheet[data-state="pre"],
+.mike-motion-sheet-root[data-motion="reduced"] .mike-motion-sheet[data-state="closing"] {
+  opacity: 0;
+}
+
+.mike-motion-sheet-root[data-motion="reduced"] .mike-motion-sheet[data-stagger] .mike-motion-sheet__body > * {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}

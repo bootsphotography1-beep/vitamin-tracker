@@ -1,36 +1,51 @@
+import { CoachPick } from "./train/Nutrition";
+import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
+import { QuickEntry } from "./train/QuickEntry";
+import { useDiaryMeals } from "../state/useDiaryMeals";
+import { isDefaultMealId, mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
-import { computeTotals, MEALS, scaleFood, type MealSlot } from "../lib/nutrition";
+import { computeTotals, scaleFood } from "../lib/nutrition";
+import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { CustomMealSheet } from "./CustomMealSheet";
-import { WeightLogScreen } from "./WeightLogScreen";
-import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { PushedPage } from "./ui/PushedPage";
-import { createSleepNightLoader } from "../lib/sleepAnalysis";
-import type { NutrientId } from "../data/nutrients";
 import { useFoodResolver, mealOf } from "../lib/foods";
 import { WeekStrip } from "./DateNav";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
-import { DiaryNutrientPreview, PinnedSummary, BodyTiles, TodayCaloriesCard } from "./DiaryNutrientPreview";
+import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import {
-  TODAY_EDIT_REQUEST_EVENT,
-  consumeTodayEditRequest,
-  useTodayLayout,
-  visibleTodaySections,
-  type TodaySectionId,
-} from "../lib/todayLayout";
-import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
+  addWidget,
+  loadWidgetLayout,
+  removedMessage,
+  removeWidget,
+  reorderWidgets,
+  resetWidgetLayout,
+  saveWidgetLayout,
+  useTodayWidgetLayout,
+  visibleWidgets,
+  widgetDef,
+  widgetSize,
+  type WidgetId,
+  type WidgetSize,
+} from "../lib/todayWidgets";
+import { TodayWidgetGrid, trackWidget } from "./today/TodayWidgetGrid";
+import { TodayEditBar } from "./today/TodayEditBar";
+import { setTodayEditing } from "../lib/todayEditing";
+import { AddWidgetSheet } from "./today/AddWidgetSheet";
+import { CaloriesWidget, MacrosWidget, MicrosWidget, ScoreWidget, StreakWidget, WorkoutWidget } from "./today/TodayWidgets";
+import { useUndoToastOptional } from "./motion/UndoToast";
+import "../styles/today-widgets.css";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
 import { GetStartedCard } from "./GetStartedCard";
 import { agentSourceOf } from "../lib/agentSource";
-import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
@@ -39,7 +54,7 @@ import { setMascotHome } from "./mascot/mascotHome";
 import { computeEarnCovered } from "./mascot/earnCoverage";
 import { nutrientsAboveLimit } from "../lib/upperLimits";
 import { MikePillMark } from "./v7/MikePillMark";
-import { useBuddyPrefs } from "../state/buddyStore";
+import { useBuddyPrefs, useTodayProteinFocus } from "../state/buddyStore";
 import "../styles/connected-agents.css";
 import {
   averageScore,
@@ -48,15 +63,17 @@ import {
   buildMicronutrientScore,
   scoreDeltaText,
   selectDiaryTargets,
+  countMicrosAtTarget,
+  hasPersonalMacroTargets,
 } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { clearTabScroll, setCompactHeaderTitle } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
-import { FoodLogResumeCard } from "./FoodLogDraft";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
+import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
@@ -66,27 +83,16 @@ import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
 import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
-import { MICRONUTRIENT_PROGRESS_IDS } from "./nutrientProgressModel";
 import { addDays, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
-  BODY_METRICS_EVENT,
-  computeWeightTrend,
-  loadManualWeightLog,
-  mergeWeightSeries,
-  type HealthWeightSample,
-  type ManualWeightEntry,
-} from "../lib/bodyMetrics";
-import {
-  ensureSleepHeartRateAccess,
+  appleHealthConnectErrorMessage,
+  connectAppleHealth,
   isAppleHealthEnabled,
-  readAppleHealthSleep,
-  readAppleHealthSleepHeartRate,
-  readAppleHealthSleepStages,
-  readAppleHealthWeightHistory,
-  requestAppleHealthAccess,
-  setAppleHealthEnabled,
 } from "../lib/appleHealth";
+import "../styles/today-meals.css";
+import "../styles/today-v91.css";
+import { useExitGhost } from "./motion/exitGhost";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
@@ -138,13 +144,17 @@ function useStableList<T>(next: T[]): T[] {
 /** One list per meal, each keeping its identity until one of its own rows
  *  changes: restoring or removing a lunch row leaves the other meals' lists
  *  (and their subtotal memos) untouched. */
-function useStableMealLists(entries: DiaryEntry[]): Record<string, DiaryEntry[]> {
+function useStableMealLists(entries: DiaryEntry[], groups: DayMealGroup[]): Record<string, DiaryEntry[]> {
   const ref = useRef<Record<string, DiaryEntry[]>>({});
   const next: Record<string, DiaryEntry[]> = {};
-  for (const m of MEALS) {
-    const list = mealOf(entries, m.id).sort((a, b) => a.addedAt - b.addedAt);
-    const prior = ref.current[m.id];
-    next[m.id] = prior && sameItems(prior, list) ? prior : list;
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  for (const group of groups) {
+    const list = group.entryIds
+      .map((id) => byId.get(id))
+      .filter((entry): entry is DiaryEntry => entry != null)
+      .sort((a, b) => a.addedAt - b.addedAt);
+    const prior = ref.current[group.id];
+    next[group.id] = prior && sameItems(prior, list) ? prior : list;
   }
   ref.current = next;
   return next;
@@ -176,7 +186,15 @@ function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
  *  the streak pill (no reward badges), a week strip, the
  *  micronutrient hero, calories left with macro columns, Mike's tip, the body
  *  tiles, and meal rows with food photos. Unknown is always the em dash. */
+/** How long a press on Today must hold, still, to start editing widgets. */
+const LONG_PRESS_MS = 480;
+
+/** Only play the initial Bone Mono blur-reveal on first Today entry or when the user changes date,
+ *  never when swiping back from another tab (eliminates a 420-670ms post-swipe fade-in delay). */
+let todayHasRevealedOnce = false;
+
 export function DiaryScreen() {
+  const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   // Opening Today may offer the nutrient nudge explainer (4 logged days, at most twice, 14 days apart).
   const offerNudgeExplainer = useNutrientNudgesOptional()?.offerExplainer;
@@ -255,7 +273,9 @@ export function DiaryScreen() {
   useEffect(() => () => window.clearTimeout(landingTimer.current), []);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
-  const mealLists = useStableMealLists(entries);
+  const diaryMeals = useDiaryMeals();
+  const mealGroups = useMemo(() => diaryMeals.groupsFor(entries), [diaryMeals, entries]);
+  const mealLists = useStableMealLists(entries, mealGroups);
   const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
   const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
   const hasEntries = summaryEntries.length > 0;
@@ -266,9 +286,10 @@ export function DiaryScreen() {
     [totals, profile, hasEntries],
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
-  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly);
+  const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
   // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
   useEffect(() => {
+    if (preview) return;
     const energy = totals.totals.energy.sum;
     publishMascotDay({
       dayKey: date,
@@ -281,7 +302,7 @@ export function DiaryScreen() {
       caloriesRatio: !trackOnly && energy != null && targets.energy > 0 ? energy / targets.energy : null,
     });
     return () => publishMascotDay(null);
-  }, [date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
+  }, [preview, date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
   // Only the seven days before the selected one feed the weekly comparison, so
   // a change to today's rows (restore, delete, log) leaves this list, and the
   // scoring below, as it was.
@@ -300,93 +321,113 @@ export function DiaryScreen() {
     return averageScore(Array.from({ length: 7 }, (_, index) => scoreOn(addDays(date, -(index + 1)))));
   }, [weekEntries, getFood, profile, date]);
   const deltaText = scoreDeltaText(score.score, previousWeekScore);
-  const dayMicros = useMemo(
-    () => summaryEntries.reduce((sum, entry) => sum + entryMicros(entry, getFood), 0),
-    [summaryEntries, getFood],
-  );
   const receipt = state.firstMeal?.receipt;
   const savedMeal = receipt && !receipt.undone && receipt.date === date
     ? entries.find((entry) => receipt.entryIds.includes(entry.id))?.meal
     : null;
 
   const heroRef = useRef<HTMLElement | null>(null);
-  const caloriesRef = useRef<HTMLElement | null>(null);
-  const [pinned, setPinned] = useState(false);
-  /* The configurable Today (src/lib/todayLayout.ts): which sections show, in what order. */
-  const todayLayout = useTodayLayout();
-  const sections = visibleTodaySections(todayLayout);
-  const sectionsKey = sections.join(",");
-  /** Edit mode: Today's sections wiggle in place, iPhone home-screen style. */
-  const [editing, setEditing] = useState(() => consumeTodayEditRequest());
-  useEffect(() => {
-    const onRequest = () => {
-      if (consumeTodayEditRequest()) setEditing(true);
-    };
-    window.addEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
-    return () => window.removeEventListener(TODAY_EDIT_REQUEST_EVENT, onRequest);
-  }, []);
-  const startEditing = () => {
+  /* Today is a grid of widgets the person chooses (src/lib/todayWidgets.ts). */
+  const widgetLayout = useTodayWidgetLayout();
+  /** Edit mode: "−" on every widget, drag to move, and the Add widget / Done bar in place of the dock. */
+  const [editing, setEditing] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [arriving, setArriving] = useState<WidgetId | null>(null);
+  const undoToast = useUndoToastOptional();
+  const startEditing = useCallback(() => {
     haptic("medium");
     setEditing(true);
-    requestAnimationFrame(() => document.querySelector(".scroll-viewport")?.scrollTo({ top: 0 }));
-  };
+    setTodayEditing(true);
+    trackWidget("all", "edit_open");
+  }, []);
   const stopEditing = useCallback(() => {
     haptic("light");
+    // Done goes inert as the bar leaves: keep keyboard and VoiceOver focus on Today's Edit button.
+    const fromBar = Boolean((document.activeElement as HTMLElement | null)?.closest?.(".tw-edit-bar, .tw-grid"));
     setEditing(false);
+    setTodayEditing(false);
+    setAddOpen(false);
+    if (fromBar) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="today-edit-toggle"]')?.focus({ preventScroll: true }));
+  }, []);
+  // Leaving Today mid-edit must release the signal so the workout bar returns on other tabs.
+  useEffect(() => () => setTodayEditing(false), []);
+  const removeFromToday = useCallback((id: WidgetId, index: number) => {
+    const before = loadWidgetLayout();
+    const size = widgetSize(before, id);
+    const message = removedMessage(before, id);
+    saveWidgetLayout(removeWidget(before, id));
+    trackWidget(id, "remove");
+    undoToast?.showUndoToast({
+      message,
+      variant: "compact",
+      onUndo: () => {
+        haptic("light");
+        saveWidgetLayout(addWidget(loadWidgetLayout(), id, { size, at: index }));
+        setArriving(id);
+        trackWidget(id, "undo");
+      },
+    });
+  }, [undoToast]);
+  const reorderToday = useCallback((order: WidgetId[], moved: WidgetId) => {
+    saveWidgetLayout(reorderWidgets(loadWidgetLayout(), order));
+    trackWidget(moved, "move");
+  }, []);
+  const addToToday = useCallback((id: WidgetId, size: WidgetSize) => {
+    saveWidgetLayout(addWidget(loadWidgetLayout(), id, { size }));
+    setArriving(id);
+    trackWidget(id, "add");
+  }, []);
+
+  /* Long-press anywhere on Today starts editing (rows that have their own hold, and text, are left alone). */
+  const longPress = useRef<{ timer: number; x: number; y: number; id: number } | null>(null);
+  /** When the long-press that opened edit mode fired: only the click that ends that press is swallowed. */
+  const suppressClickUntil = useRef(0);
+  const cancelLongPress = () => {
+    if (longPress.current) window.clearTimeout(longPress.current.timer);
+    longPress.current = null;
+  };
+  const onTodayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A new press is never the old one's release.
+    suppressClickUntil.current = 0;
+    if (editing || preview || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-entry-id], input, textarea, select, [contenteditable], .mike-motion-sheet-root, [data-long-press='off']")) return;
+    cancelLongPress();
+    const id = e.pointerId;
+    longPress.current = {
+      id, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(() => {
+        longPress.current = null;
+        // Held until this finger lifts; the release then has a short window to fire its click.
+        suppressClickUntil.current = Number.POSITIVE_INFINITY;
+        startEditing();
+      }, LONG_PRESS_MS),
+    };
+  };
+  const endTodayPress = () => {
+    cancelLongPress();
+    if (suppressClickUntil.current === Number.POSITIVE_INFINITY) suppressClickUntil.current = Date.now() + 400;
+  };
+  const onTodayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const lp = longPress.current;
+    if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 8) cancelLongPress();
+  };
+  // The tap that ends a long-press opens nothing.
+  const onTodayClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    // A keyboard activation (detail 0) or a later tap is never the press's own release.
+    if (e.detail === 0 || Date.now() > suppressClickUntil.current) return;
+    suppressClickUntil.current = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  useEffect(() => {
+    const scroller = stackRef.current?.closest(".scroll-viewport");
+    const cancel = () => cancelLongPress();
+    scroller?.addEventListener("scroll", cancel, { passive: true });
+    return () => scroller?.removeEventListener("scroll", cancel);
   }, []);
   const [glucoseOpen, setGlucoseOpen] = useState(false);
   const paywall = usePremiumPaywallOptional();
-  useEffect(() => {
-    // Pin only once the Calories card has scrolled ABOVE the scroller top
-    // (boundingClientRect.top < rootBounds.top), never while it is merely below
-    // the fold. A bottom margin of -100% shrinks the observer root to the line at
-    // the scroller's top edge, so the callback fires exactly when the card's top
-    // edge crosses it, in both scroll directions. The state is read from the
-    // card's position, not from isIntersecting, which is also false below the
-    // fold. A jump that clears the card between two frames never intersects the
-    // line at all, so a passive scroll listener re-reads the same position.
-    // Today swaps its normal stack for the edit-mode frames and back, which
-    // remounts the card without changing the section list. Always measure the
-    // card that is mounted right now: a detached one reports a 0 rect, reads as
-    // "above the top edge" and latched the bar on at the top of the page.
-    const observed = () => caloriesRef.current ?? heroRef.current;
-    const node = observed();
-    if (!node || typeof IntersectionObserver === "undefined") {
-      setPinned(false);
-      return;
-    }
-    const scroller = node.closest<HTMLElement>(".scroll-viewport");
-    const measure = (rootTop: number) => {
-      const live = observed();
-      setPinned(live ? live.getBoundingClientRect().top < rootTop : false);
-    };
-    const observer = new IntersectionObserver((changes) => {
-      const change = changes[changes.length - 1];
-      if (!change) return;
-      measure(change.rootBounds?.top ?? scroller?.getBoundingClientRect().top ?? 0);
-    }, {
-      root: scroller,
-      threshold: 0,
-      rootMargin: "0px 0px -100% 0px",
-    });
-    observer.observe(node);
-    let frame = 0;
-    const reconcile = () => {
-      frame = 0;
-      measure(scroller?.getBoundingClientRect().top ?? 0);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(reconcile);
-    };
-    scroller?.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      scroller?.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-    // Re-attach when the layout adds, removes or moves the card it watches, and
-    // when Today switches into or out of edit mode (that remounts the card).
-  }, [sectionsKey, editing]);
 
   // The large title scrolls under the top edge and is replaced by the compact
   // title in the minimal header. "Scrolled" means its top has reached the
@@ -394,6 +435,7 @@ export function DiaryScreen() {
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
   const buddyPrefs = useBuddyPrefs();
+  const proteinFocus = useTodayProteinFocus();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
   useEffect(() => {
@@ -401,20 +443,20 @@ export function DiaryScreen() {
     const scroller = node?.closest<HTMLElement>(".scroll-viewport");
     const head = node?.closest<HTMLElement>(".mike-today-head");
     if (!node || !scroller || !head) return;
-    // The large title is hidden once its top passes the scroller's top edge. This runs in the scroll event
-    // itself (an IntersectionObserver plus a React render lagged a few frames behind a bounce back to the top,
-    // so the greeting was missing, then fading in, after the header had returned). The attribute is set on
-    // the DOM at once; the state only feeds the compact header title. The page's scroll offset reaches
-    // script a frame behind what is on screen, and a fast fling covers about 150 pt in a frame, so the title
-    // comes back that far early: it is already there when the header returns, and the hide is not delayed.
-    const REVEAL_AHEAD = 150;
-    let top = 0;
+    // Collapse the large "Today" title once it scrolls past the top edge, with
+    // small monotonic hysteresis (8 px) so momentum scrolling never oscillates.
+    const HYSTERESIS = 8;
+    let hideAt = 0;
     let scrolled = false;
     const measure = () => {
-      top = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      const rect = node.getBoundingClientRect();
+      const sRect = scroller.getBoundingClientRect();
+      const titleTop = rect.top - sRect.top + scroller.scrollTop;
+      hideAt = Math.max(12, titleTop + rect.height * 0.65);
     };
     const update = () => {
-      const next = scroller.scrollTop > (scrolled ? top + REVEAL_AHEAD : top);
+      const y = scroller.scrollTop;
+      const next = scrolled ? y > Math.max(0, hideAt - HYSTERESIS) : y >= hideAt;
       if (next === scrolled) return;
       scrolled = next;
       if (next) head.setAttribute("data-title-scrolled", "true");
@@ -432,80 +474,20 @@ export function DiaryScreen() {
     };
   }, [titleLabel]);
   useEffect(() => {
+    if (preview) return;
     setCompactHeaderTitle({ text: titleLabel, scrolled: titleScrolled });
     return () => setCompactHeaderTitle(null);
-  }, [titleLabel, titleScrolled]);
+  }, [preview, titleLabel, titleScrolled]);
 
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
-  const [manualWeights, setManualWeights] = useState<ManualWeightEntry[]>(() => loadManualWeightLog());
-  const [healthWeights, setHealthWeights] = useState<HealthWeightSample[]>([]);
-  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
-  const [weightSheetOpen, setWeightSheetOpen] = useState(false);
-  /** The night (wake-up day, local "YYYY-MM-DD") the Sleep page shows; null = closed. */
-  const [sleepNight, setSleepNight] = useState<string | null>(null);
-  const openSleep = useCallback(() => setSleepNight(date), [date]);
-  const closeSleep = useCallback(() => setSleepNight(null), []);
-  // Existing connections predate the heart-rate permission: the first read of a
-  // night waits for the one-time re-ask (a shared, flag-guarded promise), so the
-  // sheet cannot race the reads or reopen on a quick close and reopen.
-  const loadSleepNight = useMemo(() => {
-    const load = createSleepNightLoader({
-      connected: isAppleHealthEnabled,
-      readStages: readAppleHealthSleepStages,
-      readHeartRate: readAppleHealthSleepHeartRate,
-    });
-    return async (night: string) => {
-      await ensureSleepHeartRateAccess();
-      return load(night);
-    };
-  }, []);
-
-  const refreshLocalBodyMetrics = useCallback(() => {
-    setManualWeights(loadManualWeightLog());
-  }, []);
-
-  useEffect(() => {
-    refreshLocalBodyMetrics();
-    const onMetricsChange = () => refreshLocalBodyMetrics();
-    window.addEventListener(BODY_METRICS_EVENT, onMetricsChange);
-    return () => window.removeEventListener(BODY_METRICS_EVENT, onMetricsChange);
-  }, [refreshLocalBodyMetrics]);
-
-  useEffect(() => {
-    if (!healthOn) {
-      setHealthWeights([]);
-      setSleepMinutes(null);
-      return;
-    }
-    let active = true;
-    void Promise.all([
-      readAppleHealthWeightHistory(30),
-      readAppleHealthSleep(date),
-    ]).then(([weights, mins]) => {
-      if (!active) return;
-      setHealthWeights(weights);
-      setSleepMinutes(mins);
-    });
-    return () => {
-      active = false;
-    };
-  }, [healthOn, date]);
-
-  const mergedWeights = useMemo(
-    () => mergeWeightSeries(healthWeights, manualWeights),
-    [healthWeights, manualWeights],
-  );
-  const weightTrend = useMemo(
-    () => computeWeightTrend(mergedWeights, date),
-    [mergedWeights, date],
-  );
-
   const connectHealth = () => {
     haptic("light");
-    requestAppleHealthAccess()
-      .then(() => setAppleHealthEnabled(true))
-      .catch(() => undefined)
-      .finally(() => setHealthOn(isAppleHealthEnabled()));
+    void connectAppleHealth().then((outcome) => {
+      const message = appleHealthConnectErrorMessage(outcome);
+      // "info", not "error": an error toast offers Try again, which retries the diary save.
+      if (message) dispatch({ type: "toast", toast: { kind: "info", message } });
+      setHealthOn(isAppleHealthEnabled());
+    });
   };
 
   const glucoseOverview = useGlucoseOverview(healthOn && glucoseOpen);
@@ -516,15 +498,21 @@ export function DiaryScreen() {
    * directly so no wrapper disturbs the stack's gap or the sections' refs. The
    * keyframes are skipped under Reduce Motion in tokens.css. */
   const stackRef = useRef<HTMLDivElement | null>(null);
-  // Today wears the v7 surface tokens (src/styles/v7/today-surface.css) only while it is mounted.
+  const revealedDateRef = useRef<string | null>(null);
+  // Keep data-surface="today-v7" on <html> (also set statically in index.html) without
+  // stripping it on unmount, so outgoing RouteBlend clones and TabPeek previews of Today
+  // never flash back to legacy Bone Mono styling during transitions.
   useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute("data-surface", "today-v7");
-    return () => { if (root.getAttribute("data-surface") === "today-v7") root.removeAttribute("data-surface"); };
+    document.documentElement.setAttribute("data-surface", "today-v7");
   }, []);
   useLayoutEffect(() => {
+    if (preview) return;
     const stack = stackRef.current;
     if (!stack) return;
+    const isDaySwitch = revealedDateRef.current !== null && revealedDateRef.current !== date;
+    revealedDateRef.current = date;
+    if (!isDaySwitch && todayHasRevealedOnce) return;
+    todayHasRevealedOnce = true;
     const targets = Array.from(stack.children).filter(
       (node): node is HTMLElement => node instanceof HTMLElement && node.matches(".mike-today-head, .mike-week, section"),
     );
@@ -534,10 +522,12 @@ export function DiaryScreen() {
     });
     void stack.offsetWidth; // restart the animation when the day changes
     targets.forEach((node) => node.classList.add("bm-reveal"));
-  }, [date]);
+  }, [preview, date]);
 
-  const viewMeal = (meal: MealSlot) => {
-    const heading = document.getElementById(`diary-meal-${meal}`);
+  const viewMeal = (meal: MealId) => {
+    // A meal this device does not know sits in the "Other meal" group.
+    const shown = mealGroups.some((group) => group.id === meal) ? meal : OTHER_MEAL_ID;
+    const heading = document.getElementById(`diary-meal-${shown}`);
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "start" });
   };
@@ -546,9 +536,23 @@ export function DiaryScreen() {
     <JustLoggedContext.Provider value={justLoggedId}>
     <LandedRowsContext.Provider value={landedIds}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
-    <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
+    <div
+      className="mike-diary-stack mike-today v7"
+      data-testid="today-screen"
+      data-editing={editing ? "true" : undefined}
+      ref={stackRef}
+      onPointerDown={onTodayPointerDown}
+      onPointerMove={onTodayPointerMove}
+      onPointerUp={endTodayPress}
+      onPointerCancel={endTodayPress}
+      onClickCapture={onTodayClickCapture}
+      onContextMenu={(e) => {
+        // iOS: no callout or text selection menu on a long-press over Today.
+        if ((e.target as HTMLElement).closest("input, textarea")) return;
+        e.preventDefault();
+      }}
+    >
       {logMotionNode}
-      <PinnedSummary visible={pinned && !editing} score={score} calories={calories} macros={macros} />
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
@@ -560,121 +564,155 @@ export function DiaryScreen() {
         )}
         <div className="mike-today-heading">
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
-          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{date === todayKey() ? greetingFor(new Date()) : titleLabel}</p>
+          <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
+        {/* While editing, the bottom Add widget / Done bar is the only Done. This Edit button fades out
+            and goes inert (it keeps its space and stays the focus target for when editing ends). */}
+        <button
+          type="button"
+          className="tw-head-edit"
+          data-testid="today-edit-toggle"
+          data-editing={editing ? "true" : undefined}
+          {...(editing ? { inert: "", "aria-hidden": true } : {})}
+          onClick={startEditing}
+        >
+          Edit
+        </button>
       </header>
 
-      {editing ? <TodayEditBar layout={todayLayout} onDone={stopEditing} /> : null}
+      <TodayEditBar open={editing} concealed={addOpen} onAdd={() => setAddOpen(true)} onDone={stopEditing} />
 
       {(() => {
-      const renderers: TodaySectionRenderers = {
-        week: () => <WeekStrip key="week" />,
-        lead: () => (
-          <TodayLead key="lead">
-            <FoodLogResumeCard />
-            <ResumeCard />
-            <GetStartedCard />
-            {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
-          </TodayLead>
-        ),
-        hero: (withScore: boolean, withBody: boolean) => (
-          <DiaryNutrientPreview
-            key={withScore ? "hero" : "body"}
-            score={score}
-            deltaText={deltaText}
-            calories={calories}
-            macros={macros}
-            hasEntries={hasEntries}
-            heroRef={heroRef}
-            caloriesRef={caloriesRef}
-            displayScoreOverride={ring?.displayScoreOverride}
-            segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
-            segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
-            stageRef={stageRef}
-            onOpenNutrient={(nutrientId, map) => {
-              // Pin the outgoing map before entering the detail under Trends in one commit.
-              armNutrientHop(nutrientId, map);
-              clearTabScroll("nutrients");
-              dispatch({ type: "openNutrient", nutrientId, fromMap: true });
-            }}
-            showScore={withScore}
-            showCalories={false}
-            showBanner={false}
-            pages={withBody ? [
-              {
-                id: "body",
-                label: "Sleep and weight",
-                node: (
-                  <BodyTiles
-                    appleHealthConnected={healthOn}
-                    onConnect={connectHealth}
-                    sleepMinutes={sleepMinutes}
-                    latestWeightKg={weightTrend?.latestKg ?? null}
-                    weightAvg7dKg={weightTrend?.avg7dKg ?? null}
-                    onOpenWeightLog={() => setWeightSheetOpen(true)}
-                    onOpenSleep={openSleep}
-                    date={date}
-                    weightSeries={mergedWeights}
-                  />
-                ),
-              },
-            ] : []}
-          />
-        ),
-        calories: () => <TodayCaloriesCard key="calories" calories={calories} macros={macros} caloriesRef={caloriesRef} />,
-        glucose: () => (
-          <TodayGlucoseCard
-            key="glucose"
-            connected={healthOn}
-            date={date}
-            entries={entries}
-            getFood={getFood}
-            onOpen={() => setGlucoseOpen(true)}
-          />
-        ),
-        meals: () => (
-          <TodayLead key="meals">
-            {savedMeal ? (
-              <div className="diary-saved-actions">
-                <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
-                  View logged {labelMeal(savedMeal).toLowerCase()}
-                  <Icon name="chevronDown" size={16} />
-                </button>
-                <SavedMealUndo />
-              </div>
-            ) : null}
-
-            <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
-              <div className="mike-today-row">
-                <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
-                <span className="mike-today-meta" data-testid="today-meals-total">
-                  {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
-                  {dayMicros > 0 ? <span className="mike-today-meta-accent">{` · +${dayMicros} micros`}</span> : null}
-                </span>
-              </div>
-              <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
-                {MEALS.map((m) => (
-                  <MealGroup key={m.id} meal={m.id} label={m.label} date={date} entries={mealLists[m.id]} />
-                ))}
-              </DiaryMealDrag>
-            </section>
-          </TodayLead>
-        ),
-        summary: () => <DayCompletion key="summary" entries={summaryEntries} energy={totals.totals.energy} />,
+      const openTrends = () => {
+        clearTabScroll("nutrients");
+        dispatch({ type: "navigate", view: "nutrients", immediate: true });
       };
-      return editing ? (
-        <TodayEditSections
-          layout={todayLayout}
-          onDone={stopEditing}
-          render={(id) => {
-            switch (id) {
-              case "score": return renderers.hero(true, false);
-              case "body": return renderers.hero(false, true);
-              default: return renderers[id]();
-            }
-          }}
-        />
-      ) : renderTodaySections(sections, renderers);
+      const openMicros = () => {
+        clearTabScroll("nutrients");
+        dispatch({ type: "openTrendsMicros" });
+      };
+      const renderWidget = (id: WidgetId, size: WidgetSize): React.ReactNode => {
+        switch (id) {
+          case "week": return <WeekStrip />;
+          case "summary": return (
+            <>
+              <DiaryNutrientPreview
+                score={score}
+                deltaText={deltaText}
+                calories={calories}
+                macros={macros}
+                hasEntries={hasEntries}
+                heroRef={heroRef}
+                displayScoreOverride={ring?.displayScoreOverride}
+                segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
+                segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
+                stageRef={stageRef}
+                onOpenNutrient={(nutrientId, map) => {
+                  // Pin the outgoing map before entering the detail under Trends in one commit.
+                  armNutrientHop(nutrientId, map);
+                  clearTabScroll("nutrients");
+                  dispatch({ type: "openNutrient", nutrientId, fromMap: true });
+                }}
+                onOpenMicros={openMicros}
+                proteinFocus={proteinFocus}
+                showCalories
+                showBanner={false}
+              />
+              {/* Quick Log stays behind its own switch (mikeFeatures.ts); it is not a widget. */}
+              <QuickEntry date={date} />
+            </>
+          );
+          case "meals": return (
+            <>
+              {savedMeal ? (
+                <div className="diary-saved-actions">
+                  <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
+                    View logged {labelMeal(savedMeal).toLowerCase()}
+                    <Icon name="chevronDown" size={16} />
+                  </button>
+                  <SavedMealUndo />
+                </div>
+              ) : null}
+
+              <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
+                <div className="mike-today-row">
+                  <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+                  <span className="mike-today-meta" data-testid="today-meals-total">
+                    {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
+                  </span>
+                </div>
+                <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
+                  {mealGroups.map((group) => (
+                    <MealGroup
+                      key={group.id}
+                      meal={group.id}
+                      label={group.name}
+                      date={date}
+                      entries={mealLists[group.id] ?? EMPTY_ENTRIES}
+                      tag={group.tag}
+                      isLogTarget={group.isLogTarget}
+                    />
+                  ))}
+                </DiaryMealDrag>
+                {/* Blood Buddy suggestions that name no meal (shadow foods). */}
+                <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
+              </section>
+            </>
+          );
+          case "glucose": return (
+            <TodayGlucoseCard
+              connected={healthOn}
+              date={date}
+              entries={entries}
+              getFood={getFood}
+              onOpen={() => setGlucoseOpen(true)}
+            />
+          );
+          case "daySummary": return <DayCompletion entries={summaryEntries} energy={totals.totals.energy} />;
+          case "calories": return <CaloriesWidget size={size} calories={calories} onOpen={openTrends} />;
+          case "macros": return <MacrosWidget size={size} macros={macros} onOpen={openTrends} />;
+          case "micros": return <MicrosWidget size={size} score={score} hasEntries={hasEntries} onOpen={openMicros} />;
+          case "score": return <ScoreWidget size={size} score={score} hasEntries={hasEntries} onOpen={openMicros} />;
+          case "streak": return <StreakWidget size={size} entries={state.diary} />;
+          case "workout": return (
+            <WorkoutWidget size={size} today={todayKey()} onOpen={() => dispatch({ type: "navigate", view: "recommendations", immediate: true })} />
+          );
+        }
+      };
+      const shown = visibleWidgets(widgetLayout);
+      const lead = (
+        <TodayLead key="lead">
+          <ResumeCard />
+          <GetStartedCard />
+          {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
+        </TodayLead>
+      );
+      return (
+        <>
+          {/* Resume cards and the premium banner sit above the widgets (under the week strip when it leads). */}
+          {!editing && shown[0] !== "week" ? lead : null}
+          <TodayWidgetGrid
+            layout={widgetLayout}
+            editing={editing}
+            arriving={arriving}
+            render={renderWidget}
+            leadAfterFirst={shown[0] === "week" && !editing ? lead : null}
+            onRemove={removeFromToday}
+            onReorder={reorderToday}
+          />
+          <AddWidgetSheet
+            open={addOpen}
+            layout={widgetLayout}
+            onClose={() => setAddOpen(false)}
+            onAdd={addToToday}
+            onReset={() => {
+              resetWidgetLayout();
+              trackWidget("all", "reset");
+            }}
+            preview={(id, size) => (widgetDef(id).sizes.includes("small") ? renderWidget(id, size) : <WidgetPreview id={id} />)}
+          />
+        </>
+      );
       })()}
 
       {editing ? null : (
@@ -683,34 +721,6 @@ export function DiaryScreen() {
           Edit Today
         </button>
       )}
-
-      {/* Log weight and Sleep are shared PushedPages: they keep the page mounted
-          for the pop, render on <body> (the Today pager uses CSS containment,
-          which would otherwise pin a fixed layer to the page), and animate the
-          shell's parallax and scrim underneath. */}
-      <PushedPage open={weightSheetOpen} onClose={() => setWeightSheetOpen(false)}>
-        {weightSheetOpen ? (
-          <WeightLogScreen
-            date={date}
-            series={mergedWeights}
-            onClose={() => setWeightSheetOpen(false)}
-            onSaved={refreshLocalBodyMetrics}
-          />
-        ) : null}
-      </PushedPage>
-
-      <PushedPage open={sleepNight !== null} onClose={closeSleep}>
-        {sleepNight ? (
-          <SleepAnalysisPage
-            date={sleepNight}
-            onBack={closeSleep}
-            onChangeNight={setSleepNight}
-            onConnectHealth={connectHealth}
-            loadNight={loadSleepNight}
-            reloadKey={healthOn ? "connected" : "disconnected"}
-          />
-        ) : null}
-      </PushedPage>
 
       <PushedPage open={glucoseOpen} onClose={() => setGlucoseOpen(false)}>
         {glucoseOpen ? (
@@ -732,12 +742,6 @@ export function DiaryScreen() {
   );
 }
 
-/** Morning, afternoon or evening. */
-function greetingFor(now: Date): string {
-  const hour = now.getHours();
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-}
-
 /** "Monday, Nov 30" for the selected day. */
 function formatDayLabel(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -746,21 +750,6 @@ function formatDayLabel(dateKey: string): string {
     month: "short",
     day: "numeric",
   });
-}
-
-/** How many micronutrients one logged entry reports above zero. Unreported
- *  amounts are not counted. */
-function entryMicros(entry: DiaryEntry, getFood: ReturnType<typeof useFoodResolver>): number {
-  const food = getFood(entry.foodId);
-  if (!food) return 0;
-  return countReportedMicros(scaleFood(food, entry.grams));
-}
-
-function countReportedMicros(values: Record<NutrientId, number | null>): number {
-  return MICRONUTRIENT_PROGRESS_IDS.filter((id) => {
-    const value = values[id];
-    return value != null && value > 0;
-  }).length;
 }
 
 export function EmptyState() {
@@ -776,47 +765,54 @@ export function MealGroup({
   label,
   date,
   entries,
+  tag = null,
+  isLogTarget = true,
 }: {
-  meal: MealSlot;
+  meal: MealId;
   label: string;
   date?: string;
   entries: DiaryEntry[];
+  /** "Hidden" / "Removed" for an archived meal that still has food today; null otherwise. */
+  tag?: string | null;
+  /** Only a visible meal takes new food (+, repeat yesterday, copy, custom meal). An archived meal or the "Other meal"
+   *  group is expandable and editable but has no add button. */
+  isLogTarget?: boolean;
 }) {
   const { state, dispatch } = useAppState();
   const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
   const isEmpty = entries.length === 0;
+  const spec = mealIconSpec(meal);
+  const isOther = meal === OTHER_MEAL_ID;
   const drag = useDiaryMealDrag();
   const preview = drag?.preview;
   const isOrigin = preview?.entry.meal === meal;
   const isTarget = preview?.target === meal;
-  const isCandidate = Boolean(preview && !isOrigin);
-  const arrivingHere = drag?.arriving?.meal === meal && entries.some((entry) => entry.id === drag.arriving?.id);
+  const isCandidate = Boolean(preview && !isOrigin && isLogTarget);
+  const arrival = drag?.arriving;
+  const arrivingHere = arrival?.meal === meal && entries.some((entry) => entry.id === arrival.id) ? arrival : null;
   const restoredRows = useContext(RestoredRowsContext);
-  // An explicit restore is putting a row back in this meal right now.
-  const restoringHere = restoredRows.length > 0 && entries.some((e) => restoredRows.includes(e.id));
-  const [collapsed, setCollapsed] = useState(isEmpty);
+  const restoringHere = restoredRows.some((id) => entries.some((entry) => entry.id === id)) ? restoredRows : null;
+  const [folded, setFolded] = useDisclosureState<boolean>(`diary-meal:${meal}`, false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const menuExitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
   const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
-  // Adjusted while rendering, not in an effect, so the group is open on the
-  // very render that mounts the first row (an effect would paint one clipped
-  // frame and then start a second, stacked animation).
-  const [prevEmpty, setPrevEmpty] = useState(isEmpty);
-  if (prevEmpty !== isEmpty) {
-    setPrevEmpty(isEmpty);
-    setCollapsed(isEmpty);
+
+  // Reveal an explicitly moved or restored row on this date without changing the saved fold.
+  const [reveal, setReveal] = useState<{
+    date: string | null;
+    arrival: typeof arrivingHere;
+    restored: typeof restoringHere;
+  }>({ date: null, arrival: null, restored: null });
+  if ((arrivingHere && reveal.arrival !== arrivingHere) || (restoringHere && reveal.restored !== restoringHere)) {
+    setReveal({ date: activeDate, arrival: arrivingHere, restored: restoringHere });
   }
-  if (collapsed && arrivingHere) setCollapsed(false);
+  const collapsed = isEmpty || (folded && reveal.date !== activeDate);
   const listCollapsed = collapsed && !isTarget;
-  // An explicit restore also reveals a meal the person had folded away, once
-  // per restore.
-  const revealedRestore = useRef<readonly string[] | null>(null);
-  useEffect(() => {
-    if (restoringHere) revealedRestore.current = restoredRows;
-  }, [restoringHere, restoredRows]);
-  if (collapsed && restoringHere && revealedRestore.current !== restoredRows) setCollapsed(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -857,6 +853,7 @@ export function MealGroup({
       date: activeDate,
       foodId: src.foodId,
       grams: src.grams,
+      ...loggedAmountOf(src),
       name: src.name,
       qualifier: src.qualifier,
       meal,
@@ -871,6 +868,13 @@ export function MealGroup({
   };
 
   const listId = useId();
+  /** "+2 micros" under the meal name: how many nutrients this meal alone brings to their daily target (one shared count;
+   *  nothing is shown when it is none). */
+  const { profile: mealProfile } = useNutritionProfile();
+  const mealMicros = useMemo(
+    () => (entries.length === 0 ? 0 : countMicrosAtTarget(computeTotals(entries, getFood).totals, mealProfile)),
+    [entries, getFood, mealProfile],
+  );
 
   return (
     <section
@@ -878,6 +882,8 @@ export function MealGroup({
       className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
       data-meal={meal}
       data-diary-meal={meal}
+      data-log-target={isLogTarget ? undefined : "false"}
+      data-meal-status={tag ? tag.toLowerCase() : isOther ? "other" : undefined}
       data-drop-zone={isTarget ? "target" : isCandidate ? "available" : undefined}
     >
       <div className="mike-meal-head">
@@ -888,13 +894,26 @@ export function MealGroup({
           aria-controls={isEmpty ? undefined : listId}
           onClick={() => {
             if (isEmpty) {
+              if (!isLogTarget) return;
               haptic("light");
               dispatch({ type: "openSearch", meal });
-            } else setCollapsed((v) => !v);
+            } else {
+              setFolded(!listCollapsed);
+              setReveal({ ...reveal, date: null });
+            }
           }}
         >
+          <span className="meal-icon mike-meal-tile" data-slot={spec.slot} aria-hidden="true">
+            <Icon name={spec.icon} size={16} />
+          </span>
           <span className="mike-meal-name">
-            <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
+            <span className="mike-meal-title-wrap">
+              <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
+              {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{tag}</span> : null}
+            </span>
+            <span className="mike-meal-sub" data-testid={`meal-sub-${meal}`}>
+              {isEmpty ? "Not logged yet" : mealMicros > 0 ? `+${mealMicros} micros` : ""}
+            </span>
             <MealSubtotal
               value={subtotalText}
               meal={meal}
@@ -907,7 +926,7 @@ export function MealGroup({
             className={`mike-chevron${listCollapsed && !isEmpty ? " is-collapsed" : ""}`}
           />
         </button>
-        <button
+        {!isOther ? <button
           type="button"
           className="mike-meal-more mike-icon-button"
           data-testid={`meal-more-${meal}`}
@@ -919,19 +938,22 @@ export function MealGroup({
           }}
         >
           <Icon name="more" size={16} />
-        </button>
-        <button
-          type="button"
-          className="mike-meal-add mike-icon-button"
-          aria-label={`Add food to ${label}`}
-          onClick={() => {
-            haptic("light");
-            dispatch({ type: "openSearch", meal });
-          }}
-        >
-          <Icon name="plus" size={16} />
-        </button>
+        </button> : null}
+        {isLogTarget ? (
+          <button
+            type="button"
+            className="mike-meal-add mike-icon-button"
+            aria-label={`Add food to ${label}`}
+            onClick={() => {
+              haptic("light");
+              dispatch({ type: "openSearch", meal });
+            }}
+          >
+            <Icon name="plus" size={16} />
+          </button>
+        ) : null}
       </div>
+      {isDefaultMealId(meal) && (!folded || isEmpty) && <CoachPick meal={meal} date={activeDate}/>}
       <div
         id={listId}
         className="mike-meal-collapse"
@@ -957,6 +979,9 @@ export function MealGroup({
               }}
             />
           ) : null}
+          {/* Blood Buddy shadow foods: the food name only, never a portion. They name one of the four default meals,
+              so a meal the person added themselves has none. */}
+          {isDefaultMealId(meal) ? <ShadowFoodRows meal={meal} mealLabel={label} date={activeDate} entries={entries} /> : null}
         </div>
       </div>
       {isEmpty && isCandidate ? (
@@ -971,6 +996,7 @@ export function MealGroup({
 
       {menuOpen ? createPortal(
         <div
+          ref={menuExitRef}
           className="mike-add-sheet-backdrop is-open"
           role="presentation"
           onClick={(e) => {
@@ -991,7 +1017,7 @@ export function MealGroup({
               </button>
             </div>
             <div className="mike-meal-menu-list">
-              {yesterdayEntries.length > 0 ? (
+              {isLogTarget && yesterdayEntries.length > 0 ? (
                 <button
                   type="button"
                   role="menuitem"
@@ -1008,7 +1034,7 @@ export function MealGroup({
                   </span>
                 </button>
               ) : null}
-              <button
+              {isLogTarget ? <button
                 type="button"
                 role="menuitem"
                 className="mike-meal-menu-row"
@@ -1022,8 +1048,8 @@ export function MealGroup({
                 <span className="mike-meal-menu-copy">
                   <strong>Copy from another day…</strong>
                 </span>
-              </button>
-              <button
+              </button> : null}
+              {isLogTarget ? <button
                 type="button"
                 role="menuitem"
                 className="mike-meal-menu-row"
@@ -1038,7 +1064,7 @@ export function MealGroup({
                 <span className="mike-meal-menu-copy">
                   <strong>Add custom meal…</strong>
                 </span>
-              </button>
+              </button> : null}
               {entries.length > 0 ? (
                 <button
                   type="button"
@@ -1063,7 +1089,7 @@ export function MealGroup({
         document.body,
       ) : null}
 
-      {createPortal(
+      {isLogTarget ? createPortal(
         <CopyMealSheet
           open={copyOpen}
           targetDate={activeDate}
@@ -1071,7 +1097,7 @@ export function MealGroup({
           onClose={() => setCopyOpen(false)}
         />,
         document.body,
-      )}
+      ) : null}
 
       {createPortal(
         <CustomMealSheet
@@ -1090,7 +1116,7 @@ export function MealGroup({
   );
 }
 
-function MealSubtotal({ value, meal, duration }: { value: string; meal: MealSlot; duration: number }) {
+function MealSubtotal({ value, meal, duration }: { value: string; meal: MealId; duration: number }) {
   const current = useRef<HTMLSpanElement>(null);
   const outgoing = useRef<HTMLSpanElement>(null);
   const previous = useRef(value);
@@ -1135,11 +1161,13 @@ function FoodList({
   const landedRows = useContext(LandedRowsContext);
   const restoredRows = useContext(RestoredRowsContext);
   const drag = useDiaryMealDrag();
+  const visibleMealIds = useDiaryMeals().visible.map((meal) => meal.id);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   // The last row of a meal is leaving: the list's bottom padding collapses
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
+  const { profile: rowProfile } = useNutritionProfile();
   const rows = useMemo(() => entries.map((entry) => {
     const rawCustom = state.customFoods.find((food) => food.id === entry.foodId);
     const food = getFood(entry.foodId);
@@ -1147,9 +1175,9 @@ function FoodList({
     return {
       entry, food, rawCustom,
       kcal: nutrients?.energy ?? null,
-      micros: nutrients ? countReportedMicros(nutrients) : 0,
+      micros: food ? countMicrosAtTarget(computeTotals([entry], getFood).totals, rowProfile) : 0,
     };
-  }), [entries, getFood, state.customFoods]);
+  }), [entries, getFood, state.customFoods, rowProfile]);
   const targetGap = gap ? (
     <div className="diary-drop-gap" style={{ height: gap.height }} aria-hidden="true" />
   ) : null;
@@ -1203,7 +1231,7 @@ function FoodList({
                 aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
                 aria-describedby={energyId}
                 ref={(node) => {
-                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal));
+                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal, visibleMealIds));
                   else node?.removeAttribute("aria-actions");
                 }}
                 onClick={() => {
@@ -1241,6 +1269,7 @@ function FoodList({
                 </span>
                 <span className="mike-food-measures">
                   {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
+                  <span className="mike-food-kcal-right" aria-hidden="true">{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
                 </span>
               </button>
@@ -1257,9 +1286,9 @@ function FoodList({
   );
 }
 
-/** The logged gram weight. */
-function portionText(e: DiaryEntry): string {
-  return `${Math.round(e.grams * 10) / 10} g`;
+/** The amount as logged: 5.5 oz stays 5.5 oz, a legacy grams-only row reads as grams. */
+export function portionText(e: DiaryEntry): string {
+  return formatRowAmount(e);
 }
 
 /** A plain fragment for a group of Today nodes that move as one section. */
@@ -1267,46 +1296,14 @@ function TodayLead({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-interface TodaySectionRenderers {
-  week: () => React.ReactNode;
-  /** Resume cards and the premium banner: they sit just above the first card. */
-  lead: () => React.ReactNode;
-  hero: (withScore: boolean, withBody: boolean) => React.ReactNode;
-  calories: () => React.ReactNode;
-  glucose: () => React.ReactNode;
-  meals: () => React.ReactNode;
-  summary: () => React.ReactNode;
-}
-
-/** Today's sections in the person's order. The score and Sleep & weight share
- *  one bento row when they are next to each other; apart, each fills its own
- *  row. The resume cards and banner sit above the first section after the
- *  week strip. */
-export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySectionRenderers): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  let leadDone = false;
-  for (let i = 0; i < ids.length; i += 1) {
-    const id = ids[i];
-    if (id !== "week" && !leadDone) {
-      out.push(r.lead());
-      leadDone = true;
-    }
-    const next = ids[i + 1];
-    if ((id === "score" && next === "body") || (id === "body" && next === "score")) {
-      out.push(r.hero(true, true));
-      i += 1;
-      continue;
-    }
-    switch (id) {
-      case "week": out.push(r.week()); break;
-      case "score": out.push(r.hero(true, false)); break;
-      case "body": out.push(r.hero(false, true)); break;
-      case "calories": out.push(r.calories()); break;
-      case "glucose": out.push(r.glucose()); break;
-      case "meals": out.push(r.meals()); break;
-      case "summary": out.push(r.summary()); break;
-    }
-  }
-  if (!leadDone) out.push(r.lead());
-  return out;
+/** Add widget: a quiet picture of a full-width widget (the real one is heavy,
+ *  e.g. the 3D score ring), with its name. */
+function WidgetPreview({ id }: { id: WidgetId }) {
+  const def = widgetDef(id);
+  return (
+    <div className="tw-preview-card" data-widget-preview={id}>
+      <span className="tw-preview-title">{def.label}</span>
+      <span className="tw-preview-lines" aria-hidden="true"><i /><i /><i /></span>
+    </div>
+  );
 }

@@ -135,7 +135,10 @@ describe("R35 — Sample diary removed", () => {
     expect(text).not.toMatch(/load sample diary/i);
     expect(text).not.toMatch(/try it with sample data/i);
     expect(text).not.toMatch(/meal reminders/i);
-    expect(text).toContain("Foods to avoid");
+    // Diet and Foods to avoid moved from More to You > Food (More/You pass).
+    expect(text).not.toContain("Foods to avoid");
+    act(() => mounted!.host.querySelector<HTMLButtonElement>('[data-testid="more-identity"]')!.click());
+    expect(mounted.host.querySelector('[data-testid="you-screen"]')?.textContent).toContain("Foods to avoid");
   });
 });
 
@@ -180,8 +183,9 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     expect(signed.ok).toBe(true);
     mounted = mount(createElement(PreferencesScreen));
     const text = mounted.host.textContent ?? "";
-    expect(text).toContain("maya@example.com");
-    const signInRow = Array.from(mounted.host.querySelectorAll("button.settings-row")).find((b) =>
+    // The Account row says how you signed in; the address itself is shown (masked) on Account.
+    expect(mounted.host.querySelector('[data-testid="open-account"]')?.textContent).toMatch(/Signed in (with email|· Not backed up)/);
+    const signInRow = Array.from(mounted.host.querySelectorAll("button.mo-row")).find((b) =>
       b.textContent?.startsWith("Sign in"),
     );
     expect(signInRow).toBeUndefined();
@@ -204,6 +208,8 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
   });
 
   it("removes guest bypass from first-run Welcome", () => {
+    // Dec 14: the true first launch is "What's in your meal?" (Figma Onboarding 289:5515). The nutrient ring now belongs to the
+    // replay opened from You, which the next block of tests covers.
     mounted = mount(
       createElement(FirstMealWelcome, {
         onExit: () => {},
@@ -214,19 +220,32 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         personalizeRef: { current: null },
         settled: true,
         fromYou: false,
-        profileSaved: false,
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(mounted.host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
-    expect(text).not.toContain("Other apps count macros");
-    expect(text).toContain("Get started");
-    expect(text).toContain("Already have an account? Sign in");
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("What\u2019s in your meal?");
+    expect(text).toContain("Log my first meal");
+    expect(text).toContain("I already have an account");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
+    expect(mounted.host.querySelector('[data-testid="wnr-ring"]')).toBeNull();
+    expect(mounted.host.querySelector("canvas")).toBeNull();
+  });
 
-    // The hero is the flat nutrient ring: 28 lit segments over a 28-segment
-    // track, a symbol for each, and the finished "28 vitamins & minerals".
+  it("the replay opened from You keeps the flat nutrient ring: 28 lit segments, a symbol for each, and the finished 28", () => {
+    mounted = mount(
+      createElement(FirstMealWelcome, {
+        onExit: () => {},
+        onGetStarted: () => {},
+        onSignIn: () => {},
+        onStartMeal: () => {},
+        onPersonalize: () => {},
+        personalizeRef: { current: null },
+        settled: true,
+        fromYou: true,
+      }),
+    );
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("Mike tracks all 28 vitamins and minerals.");
     const ring = mounted.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]');
     expect(ring).not.toBeNull();
     expect(mounted.host.querySelector('[data-testid="lf-hero-card"]')).toBeNull();
@@ -324,8 +343,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
           onPersonalize: () => {},
           personalizeRef: { current: null },
           settled: false,
-          fromYou: false,
-          profileSaved: false,
+          fromYou: true,
         }),
       );
       const ring = mounted.host.querySelector<HTMLButtonElement>('[data-testid="wnr-ring"]')!;
@@ -339,8 +357,8 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       expect(new Set(segments.map((path) => path.style.getPropertyValue("--at"))).size).toBe(5);
 
       // The two actions are real and clickable from the first frame.
-      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]')!.disabled).toBe(false);
-      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-welcome-signin"]')!.disabled).toBe(false);
+      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-log-a-meal"]')!.disabled).toBe(false);
+      expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-personalize-nutrition"]')!.disabled).toBe(false);
 
       act(() => { vi.advanceTimersByTime(REVEAL_MS - 50); });
       expect(haptic.mock.calls).toEqual([
@@ -377,8 +395,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       onStartMeal: () => {},
       onPersonalize: () => {},
       personalizeRef: { current: null },
-      fromYou: false,
-      profileSaved: false,
+      fromYou: true,
     };
     const ringOf = () => mounted!.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
 
@@ -433,8 +450,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         onPersonalize: () => {},
         personalizeRef: { current: null },
         settled: false,
-        fromYou: false,
-        profileSaved: false,
+        fromYou: true,
       }),
     );
     const ring = mounted.host.querySelector<HTMLElement>('[data-testid="wnr-ring"]')!;
@@ -448,8 +464,8 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     expect(mounted.host.querySelector(".wnr-head")).toBeNull();
     expect(mounted.host.querySelector(".wnr-idle")).toBeNull();
     expect(mounted.host.querySelector('[data-testid="fm-welcome"]')?.getAttribute("data-arrival")).toBe("done");
-    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-get-started"]')).not.toBeNull();
-    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-welcome-signin"]')).not.toBeNull();
+    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-log-a-meal"]')).not.toBeNull();
+    expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="fm-personalize-nutrition"]')).not.toBeNull();
   });
 
   it("replays opened from You keep Close, Log a meal and Personalize", () => {
@@ -463,7 +479,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
         personalizeRef: { current: null },
         settled: false,
         fromYou: true,
-        profileSaved: false,
       }),
     );
     expect(mounted.host.querySelector('[data-testid="fm-welcome-close"]')).not.toBeNull();

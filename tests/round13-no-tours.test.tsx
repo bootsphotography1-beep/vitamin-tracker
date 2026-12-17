@@ -91,7 +91,10 @@ describe("Round 13 · tours removed (regression)", () => {
     // The unified Charts page has no tabs; Edit lives in the Micros detail page.
     expect(mounted.host.querySelector('[data-testid="stats-mode-tabs"]')).toBeNull();
     act(() => {
-      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!.click();
+      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-toggle"]')!.click();
+    });
+    act(() => {
+      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-details"]')!.click();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 80));
@@ -126,11 +129,10 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(mounted.host.querySelector('[data-testid="view"]')?.textContent).toBe("recommendations");
   });
 
-  it("AC4: Preferences still renders the Intro Tour row", () => {
+  it("AC4: Profile no longer lists the Intro tour row (a deferred draft resumes from Today's card)", () => {
     mounted = mount(withProviders(createElement(PreferencesScreen)));
-    const intro = mounted.host.querySelector('[data-testid="open-first-meal-walkthrough"]');
-    expect(intro).not.toBeNull();
-    expect(intro?.textContent).toContain("Intro Tour");
+    expect(mounted.host.querySelector('[data-testid="open-first-meal-walkthrough"]')).toBeNull();
+    expect(mounted.host.textContent).not.toContain("Intro tour");
   });
 
   it("AC5: paywall auto-shows after onboarding finishes and on first launch after update (no tour gating)", async () => {

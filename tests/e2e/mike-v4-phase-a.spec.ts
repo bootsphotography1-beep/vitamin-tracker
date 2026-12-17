@@ -258,6 +258,7 @@ for (const scheme of ["light", "dark"] as const) {
     test("Log sheet from the floating +, axe", async ({ page }) => {
       await seed(page, { dismissHelp: true });
       await page.getByTestId("ms-add-button").click();
+      await page.getByTestId("log-menu-search").click();
       await expect(page.locator(".mike-add-sheet")).toBeVisible();
       await expect(page.locator(".mike-add-sheet .qla-search-door")).toBeVisible();
       await page.waitForTimeout(200);
@@ -269,6 +270,7 @@ for (const scheme of ["light", "dark"] as const) {
       const now = MIDDAY.getTime();
       await seed(page, { dismissHelp: true, usualPicks: guacPicks(now, 3) });
       await page.getByTestId("ms-add-button").click();
+      await page.getByTestId("log-menu-search").click();
       await page.locator(".mike-add-sheet .qla-search-door").click();
       const search = page.getByPlaceholder("Search foods");
       await expect(search).toBeVisible();
@@ -284,6 +286,7 @@ for (const scheme of ["light", "dark"] as const) {
       const now = MIDDAY.getTime();
       await seed(page, { dismissHelp: true, usualPicks: guacPicks(now, 2) });
       await page.getByTestId("ms-add-button").click();
+      await page.getByTestId("log-menu-search").click();
       await page.locator(".mike-add-sheet .qla-search-door").click();
       await page.getByPlaceholder("Search foods").fill("guac");
       await page.getByText("Your usual", { exact: true }).first().click();

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { LatticeLoader, latticeLabel } from "./motion/LatticeLoader";
+import { loggedAmountFromQuantity } from "../lib/loggedAmount";
+import { useDisclosureState } from "../lib/disclosureState";
 import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
@@ -49,11 +52,12 @@ import { computeTotals, type MealSlot } from "../lib/nutrition";
 import { familyColor, familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
+import { getMealConfig, resolveLogMeal } from "../lib/diaryMeals";
 import { recipeVerdict, toggleRecipeLike } from "../lib/recipeTaste";
 import { cue } from "../lib/sfx";
 import { resolveEnergyTarget } from "../lib/nutritionTargets";
 import { computeRecommendations } from "../lib/recommendations";
-import { inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
+import { genericDishFollowUp, inferMealSlotFromText, isLikelyFoodLogUtterance, splitTrailingQuestion } from "../lib/voiceFoodLog";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -68,6 +72,7 @@ import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import "../styles/mike-chat.css";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** The composer prompt: while Mike only logs food it asks for food. */
 const placeholder = () => (mikeAnswersEnabled() ? "Message Mike" : "What did you eat?");
@@ -101,7 +106,7 @@ export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDa
     const recs = computeRecommendations(
       todayEntries,
       getFood,
-      state.customFoods.map(customToFood),
+      state.customFoods.filter((c) => !c.archived).map(customToFood),
       state.preferences.diet,
       state.preferences.exclusions,
     );
@@ -343,7 +348,13 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   pending: boolean;
   error: string | null;
 }) {
+  const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("recipe-detail-steps", false);
   const dialog = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialog, exitRef);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -378,7 +389,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   ] as const;
   const meal = recipe.meal === "snacks" ? "snack" : recipe.meal;
   return (
-    <dialog ref={dialog} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
+    <dialog ref={dialogNodeRef} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="mc-detail-scroll">
         <header className="mc-detail-hero" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}>
@@ -417,7 +428,9 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
               Open recipe on {recipe.source.name} <Icon name="external" size={16} />
             </a>
           ) : recipe.steps.length > 0 ? (
-            <details><summary>How to make it</summary>
+            <details open={stepsOpen} onToggle={(event) => {
+              if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
+            }}><summary>How to make it</summary>
               <ol>{recipe.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
             </details>
           ) : null}
@@ -736,6 +749,8 @@ export function MikeChatPage() {
             date: logDate,
             foodId: item.food!.id,
             grams: item.grams,
+            // The amount as said ("5.5 oz", "2 large eggs"), grams only as the nutrition basis.
+            ...(loggedAmountFromQuantity(item.quantity, item.unit) ?? {}),
             name: item.food!.name,
             qualifier: item.food!.qualifier,
             meal,
@@ -758,6 +773,11 @@ export function MikeChatPage() {
             items,
           });
           commit();
+          // "a sandwich and a coffee": the coffee is logged; the sandwich is asked about, never dropped silently.
+          const missing = resolved.unmatched?.[0];
+          if (missing && live()) {
+            addMikeReply(date, genericDishFollowUp(missing.query) ?? `I couldn’t find “${missing.spoken}”, so I left it out. What was it?`, line.id, [], true);
+          }
           // A question riding on a logged line only gets an answer while Mike answers.
           if (kind.question && live() && mikeAnswersEnabled()) await answer(kind.question);
         } else if (resolved.kind === "not_food") {
@@ -851,7 +871,7 @@ export function MikeChatPage() {
       perServing: { energy: recipe.calories, protein: recipe.protein, carbohydrates: recipe.carbs, totalFat: recipe.fat, fiber: recipe.fiber },
     };
     const entry: DiaryEntry = {
-      id: newEntryId(1), date: today, meal: recipe.meal, foodId, name: recipe.title, addedAt, grams: food.servingGrams,
+      id: newEntryId(1), date: today, meal: resolveLogMeal(getMealConfig(), recipe.meal), foodId, name: recipe.title, addedAt, grams: food.servingGrams, amount: 1, unit: "serving",
     };
     setPendingLog({ id: recipe.id, entries: [entry.id] });
     dispatch({ type: "saveQuickMacroEntry", food, entry });
@@ -982,9 +1002,8 @@ export function MikeChatPage() {
           );
         })}
         {busy ? (
-          <div className="mc-line mc-thinking" role="status" data-testid="mc-thinking">
-            <span className="mc-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
-            <span>{thought ?? "Thinking…"}</span>
+          <div className="mc-line mc-thinking" data-testid="mc-thinking">
+            <LatticeLoader label={latticeLabel(thought)} testId="mc-thinking-loader" />
           </div>
         ) : null}
         {showWhen ? <WhenControl testId="mc-when" value={when} onChange={(next) => setLogWhen((current) => ({ ...current, ...next }))} /> : null}

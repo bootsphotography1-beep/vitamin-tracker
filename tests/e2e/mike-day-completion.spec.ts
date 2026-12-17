@@ -96,7 +96,6 @@ test("removing the last Dinner entry clears completion and the prompt", async ({
   await page.getByRole("button", { name: "Back to Today" }).click();
   await page.getByRole("button", { name: /^Banana, logged at .*, 118 g$/ }).click();
   await page.getByRole("button", { name: "Remove entry", exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Remove entry", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Done for the day|Day complete/ })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).completedDays)).toBeUndefined();

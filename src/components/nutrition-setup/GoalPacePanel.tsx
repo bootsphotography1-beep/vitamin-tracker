@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useDisclosureState } from "../../lib/disclosureState";
 import { groupThousands } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { round } from "../../lib/nutrition";
@@ -60,8 +61,8 @@ export function GoalPacePanel({
   sex,
   fromDate,
 }: GoalPacePanelProps) {
-  const [showHow, setShowHow] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showHow, setShowHow] = useDisclosureState<boolean>("goal-pace-how", false);
+  const [showAdvanced, setShowAdvanced] = useDisclosureState<boolean>("goal-pace-advanced", false);
   const lastTickValueRef = useRef(paceKgPerWeek);
 
   useEffect(() => {
@@ -119,7 +120,7 @@ export function GoalPacePanel({
         data-testid="ns-goal-pace-how"
         aria-expanded={showHow}
         aria-controls="ns-goal-pace-how-body"
-        onClick={() => setShowHow((v) => !v)}
+        onClick={() => setShowHow(!showHow)}
       >
         ⓘ How this is calculated
       </button>
@@ -199,7 +200,7 @@ export function GoalPacePanel({
         data-testid="ns-goal-pace-advanced"
         aria-expanded={showAdvanced}
         aria-controls="ns-goal-pace-advanced-body"
-        onClick={() => setShowAdvanced((v) => !v)}
+        onClick={() => setShowAdvanced(!showAdvanced)}
       >
         <span>Advanced settings</span>
         <span aria-hidden="true">{showAdvanced ? "−" : "+"}</span>

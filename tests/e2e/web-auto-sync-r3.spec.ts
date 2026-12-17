@@ -19,7 +19,7 @@ const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 402, height: 874 };
 const SHOTS = "test-results/auto-sync-r3";
 const STALLED = "Sync stopped";
-const QUIET = "1 change couldn't be saved to your account. It's kept on this device.";
+const QUIET = "1 change couldn't be saved to your account. It's kept here.";
 
 async function seedSignedIn(page: Page) {
   await page.addInitScript(
@@ -186,7 +186,8 @@ test("1440 light: one refused change is set aside after 5 attempts; the rest kee
   await expectKeepsSyncing(server, other, accepted, refused);
 
   // synced, no stalled state, no notice, nothing about it in the rail
-  await expect(rail(page)).toContainText(/Synced · \d{1,2}:\d{2}\s?[AP]M/);
+  // Routine sync is silent in the rail (owner, 2026-12-14).
+  await expect(rail(page)).toHaveAttribute("data-sync-quiet", "true");
   await expect(rail(page)).not.toContainText("couldn't be saved");
   await expect(page.getByText(STALLED)).toHaveCount(0);
   await expect(notice(page)).toHaveCount(0);

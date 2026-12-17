@@ -8,7 +8,7 @@
  *  settles into the selected cell over about 240 ms when the finger lifts.
  *
  *  The pill holds the three tabs only. The floating "+" is a separate
- *  button, so a scrub can never open the Log sheet. */
+ *  button, so a scrub can never open food search. */
 
 /** Minimum bubble width so short tabs ("You", "Diary") keep a balanced concentric pill. */
 export const DOCK_PILL_MIN_WIDTH_PX = 50;

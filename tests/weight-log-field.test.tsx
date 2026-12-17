@@ -112,56 +112,29 @@ describe("Log weight field placeholder", () => {
   });
 });
 
-describe("Log weight saves in kg and Today updates at once", () => {
-  const open = async (units: "imperial" | "metric", seed?: number) => {
+describe("Log weight saves in kg", () => {
+  /* The Weight card came off Today (owner, Dec 12), so the page is opened directly. */
+  const open = (units: "imperial" | "metric", series: ReturnType<typeof point>[] = []) => {
     window.localStorage.setItem(UNIT_KEY, units);
-    // Health connected (no bridge): the Weight card is then a tap target even with no weigh-ins.
-    window.localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
-    if (seed != null) {
-      window.localStorage.setItem(
-        WEIGHT_LOG_STORAGE_KEY,
-        JSON.stringify([{ id: "seed", date: localCalendarKey(), kg: seed, recordedAt: new Date(Date.now() - 3_600_000).toISOString() }]),
-      );
-    }
-    const host = mount(
-      createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(DiaryScreen))),
-    );
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    click(host.querySelector('[data-testid="body-tile-weight"]'));
-    expect(document.body.querySelector('[data-testid="weight-log-screen"]')).not.toBeNull();
-    return host;
+    const onSaved = vi.fn();
+    mount(createElement(WeightLogScreen, { series, onClose: () => undefined, onSaved }));
+    return onSaved;
   };
 
-  it("typing 168.4 in imperial saves about 76.4 kg and the Weight card shows 168.4 lb after Save", async () => {
-    const host = await open("imperial");
-    expect(tile(host)).toBe("—");
+  it("typing 168.4 in imperial saves about 76.4 kg", () => {
+    const onSaved = open("imperial");
     setValue(field(), "168.4");
     click(document.body.querySelector('[data-testid="weight-log-save"]'));
     const [entry] = loadManualWeightLog();
     expect(entry.kg).toBeCloseTo(76.4, 1);
-    // The page stays for its pop, then unmounts on the transition end.
-    expect(document.body.querySelector('[data-testid="weight-log-screen"]')).not.toBeNull();
-    finishPop();
-    expect(document.body.querySelector('[data-testid="weight-log-screen"]')).toBeNull();
-    expect(tile(host)).toBe("168.4 lb");
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it("typing 76.4 in metric saves 76.4 kg and the Weight card shows it after Save", async () => {
-    const host = await open("metric");
+  it("typing 76.4 in metric saves 76.4 kg", () => {
+    open("metric");
     setValue(field(), "76.4");
     click(document.body.querySelector('[data-testid="weight-log-save"]'));
     expect(loadManualWeightLog()[0].kg).toBe(76.4);
-    expect(tile(host)).toBe("76.4 kg");
-  });
-
-  it("replaces an older latest value on the card straight away", async () => {
-    const host = await open("metric", 80);
-    expect(tile(host)).toBe("80 kg");
-    setValue(field(), "79.2");
-    click(document.body.querySelector('[data-testid="weight-log-save"]'));
-    expect(tile(host)).toBe("79.2 kg");
   });
 });
 

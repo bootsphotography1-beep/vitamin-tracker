@@ -22,7 +22,7 @@ export function FoodRow({
   /** The meta line's serving text. Left out when `amount` is given. */
   serving?: string;
   /** What this row logs: the grams and the calories for them, shown right of the text. */
-  amount?: { grams: number; kcal: number | null };
+  amount?: { grams: number; kcal: number | null; /** The amount as logged ("5.5 oz"); falls back to grams. */ label?: string };
   added?: boolean;
   disabled?: boolean;
   onOpen?: () => void;
@@ -47,7 +47,7 @@ export function FoodRow({
       {amount ? (
         <span className="v7-food-amount" data-testid="v7-food-amount">
           <span className="v7-food-kcal"><Num>{amount.kcal == null ? "—" : `${Math.round(amount.kcal)} kcal`}</Num></span>
-          <span className="v7-food-grams"><Num>{`${Math.round(amount.grams * 10) / 10} g`}</Num></span>
+          <span className="v7-food-grams"><Num>{amount.label ?? `${Math.round(amount.grams * 10) / 10} g`}</Num></span>
         </span>
       ) : null}
       <button

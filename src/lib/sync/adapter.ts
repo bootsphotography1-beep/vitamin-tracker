@@ -43,9 +43,10 @@
 
 import type { CustomFood, DiaryEntry } from "../storage";
 import { agentMarkerFromSnapshot } from "../agentSource";
+import { GRAMS_UNIT, loggedAmountOf, rescaleLoggedAmount, type LoggedAmount } from "../loggedAmount";
 import type { Food } from "../../data/foodTypes";
 import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
-import { mergeCustomFood, mergeEntry, type Overridden } from "./merge";
+import { mergeCustomFood, mergeEntry, sameAmounts, type Overridden } from "./merge";
 import type { KeyValueStore } from "./outbox";
 import { createOutbox, outboxStorageKey, setAsideStorageKey } from "./outbox";
 import type { RemoteBatch } from "./engine";
@@ -823,8 +824,10 @@ export function recordConflict(shadow: ShadowState, record: ConflictRecord): voi
 /* ------------------------------------------------------------------ mapping: local → sync */
 
 const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
-/** Custom-food fields the schema has no column for: local only (see SyncCustomFood.extra). */
-const EXTRA_PER_SERVING = ["carbohydrates", "totalFat", "potassium", "sodium", "vitaminA"] as const;
+const COLUMN_KEYS: ReadonlySet<string> = new Set(CUSTOM_KEYS);
+/** `extra` entries that are NOT per-serving amounts. Every other `extra` key is an amount outside the 10 columns, kept
+ *  locally for as long as the server has no `per_serving` column (see SyncCustomFood.fullPerServing). */
+const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro", "shareOptOut", "archived"]);
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -839,8 +842,10 @@ function per100gOf(food: Food | undefined): NutrientMap {
 
 export function customToSync(food: CustomFood, base: { editVersion: number; updatedAt: string; deletedAt: string | null; createdAt?: string }): SyncCustomFood {
   const perServing: SyncCustomFood["perServing"] = {};
+  const fullPerServing: Record<string, number> = {};
+  const amounts = food.perServing as Record<string, number | null | undefined>;
   for (const key of CUSTOM_KEYS) {
-    const value = (food.perServing as Record<string, number | null | undefined>)[key];
+    const value = amounts[key];
     perServing[key] = finite(value) ? value : null;
   }
   const extra: Record<string, unknown> = {};
@@ -848,9 +853,11 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
   if (food.gtinUpc) extra.gtinUpc = food.gtinUpc;
   if (food.sourceLabelPhotoScanned) extra.sourceLabelPhotoScanned = true;
   if (food.quickMacro) extra.quickMacro = true;
-  for (const key of EXTRA_PER_SERVING) {
-    const value = (food.perServing as Record<string, number | null | undefined>)[key];
-    if (value !== undefined) extra[key] = value;
+  if (food.shareOptOut) extra.shareOptOut = true;
+  if (food.archived) extra.archived = true;
+  for (const [key, value] of Object.entries(amounts)) {
+    if (finite(value)) fullPerServing[key] = value;
+    if (!COLUMN_KEYS.has(key) && value !== undefined && (value === null || finite(value))) extra[key] = value;
   }
   return {
     clientId: food.id,
@@ -858,6 +865,7 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     perServing,
+    fullPerServing,
     createdAt: base.createdAt ?? (finite(food.createdAt) ? toIso(food.createdAt) : toIso(Date.now())),
     updatedAt: base.updatedAt,
     editVersion: base.editVersion,
@@ -873,9 +881,14 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     perServing[key] = value == null ? null : value;
   }
   const extra = food.extra ?? {};
-  for (const key of EXTRA_PER_SERVING) {
-    const value = extra[key];
-    if (value === null || finite(value)) perServing[key] = value as number | null;
+  if (food.fullPerServing) {
+    // The server carried the whole map: it is the truth for everything outside the 10 columns (a blank there stays blank).
+    for (const [key, value] of Object.entries(food.fullPerServing)) if (!COLUMN_KEYS.has(key) && finite(value)) perServing[key] = value;
+  } else {
+    for (const [key, value] of Object.entries(extra)) {
+      if (EXTRA_META_KEYS.has(key) || COLUMN_KEYS.has(key)) continue;
+      if (value === null || finite(value)) perServing[key] = value as number | null;
+    }
   }
   const created = parseTime(food.createdAt);
   return {
@@ -887,6 +900,8 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),
+    ...(extra.shareOptOut === true ? { shareOptOut: true } : {}),
+    ...(extra.archived === true ? { archived: true } : {}),
     perServing: perServing as CustomFood["perServing"],
     createdAt: Number.isFinite(created) ? created : 0,
   };
@@ -894,7 +909,11 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
 
 function customContentDiffers(a: SyncCustomFood, b: SyncCustomFood): boolean {
   if (a.name !== b.name || a.servingGrams !== b.servingGrams || a.servingLabel !== b.servingLabel) return true;
-  return CUSTOM_KEYS.some((key) => (a.perServing[key] ?? null) !== (b.perServing[key] ?? null));
+  if (CUSTOM_KEYS.some((key) => (a.perServing[key] ?? null) !== (b.perServing[key] ?? null))) return true;
+  // The rest of the amounts are only comparable when BOTH sides carry the map: a row that did not (a server without the
+  // `per_serving` column) keeps them local, so they never make a food look edited, which keeps two devices from
+  // pushing the same food back and forth.
+  return a.fullPerServing !== undefined && b.fullPerServing !== undefined && !sameAmounts(a.fullPerServing, b.fullPerServing);
 }
 
 /** A pulled entry whose food this device cannot resolve keeps its nutrients through a hidden
@@ -1007,6 +1026,16 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
     const before = prevFoods?.get(food.id);
     if (before && sameJson(before, food)) continue;
     const known = shadow.customs[food.id];
+    if (food.archived) {
+      // An archived food was deleted by the person but is kept here because diary entries use it: on the account it is a
+      // delete, so other devices hide it too. Never created remotely, and a tombstone already sent is left alone.
+      if (known && known.deletedAt == null) {
+        const archived = { ...known, deletedAt: toIso(now), editVersion: known.editVersion + 1, updatedAt: toIso(now) };
+        shadow.customs[food.id] = archived;
+        changes.customFoods.push(archived);
+      }
+      continue;
+    }
     if (!known) {
       if (!admitted(shadow, ctx, `custom:${food.id}`)) continue;
       const created = customToSync(food, { editVersion: 1, updatedAt: toIso(now), deletedAt: null });
@@ -1015,8 +1044,10 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
       continue;
     }
     if (known.deletedAt != null) {
-      // A food kept locally after a remote delete (entries still use it) is not a local edit.
-      if (!prev || !before) continue;
+      // A food kept locally after a remote delete (entries still use it) is not a local edit, and a start-up read
+      // proves nothing. A food that comes back during a session (Undo of a delete, before or after its tombstone
+      // was sent) is a restore; one that changed while kept is an edit. Both bring the food back on the account.
+      if (!prev) continue;
       const restored = customToSync(food, { editVersion: known.editVersion + 1, updatedAt: toIso(now), deletedAt: null, createdAt: known.createdAt });
       shadow.customs[food.id] = restored;
       changes.customFoods.push(restored);
@@ -1208,7 +1239,16 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
     if (result.value.deletedAt != null) {
       // Entries that still use the food keep it: a deleted food must not blank their nutrients.
       const used = [...diary.values()].some((entry) => entry.foodId === remote.clientId);
-      if (!used && foods.delete(remote.clientId)) changed = true;
+      if (!used) {
+        if (foods.delete(remote.clientId)) changed = true;
+      } else {
+        // Kept for those entries, but hidden from lists and barcode matches like a food deleted here.
+        const kept = foods.get(remote.clientId);
+        if (kept && !kept.archived) {
+          foods.set(remote.clientId, { ...kept, archived: true });
+          changed = true;
+        }
+      }
     } else {
       foods.set(remote.clientId, customFromSync(result.value));
       changed = true;
@@ -1262,12 +1302,24 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
       ...(agent ? { agent } : {}),
     };
     const current = diary.get(localId);
-    if (!current || !sameJson(current, next)) {
-      diary.set(localId, next);
+    // Only grams travel (the remote row and its servings snapshot stay exactly as they are). The unit a food was logged
+    // in is local: keep it, and if another device changed the grams, scale the same-unit amount. A row never seen here is grams.
+    const logged = current ? rescaleLoggedAmount(current, remote.grams) : { amount: remote.grams, unit: GRAMS_UNIT };
+    if (!current || !sameJson(withoutLoggedAmount(current), next) || !sameLoggedAmount(loggedAmountOf(current), logged)) {
+      diary.set(localId, { ...next, ...logged });
       changed = true;
     }
   }
   return { local: { diary: [...diary.values()], customFoods: [...foods.values()] }, changed, overridden };
+}
+
+function withoutLoggedAmount(entry: DiaryEntry): Omit<DiaryEntry, "amount" | "unit"> {
+  const { amount: _amount, unit: _unit, ...rest } = entry;
+  return rest;
+}
+
+function sameLoggedAmount(a: LoggedAmount, b: LoggedAmount): boolean {
+  return a.unit === b.unit && Math.abs(a.amount - b.amount) < 1e-9;
 }
 
 function foodIdOf(remote: SyncEntry): string | null {

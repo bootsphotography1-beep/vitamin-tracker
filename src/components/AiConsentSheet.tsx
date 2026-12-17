@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
 import { Button } from "./ui/Button";
 import "../styles/ai-consent.css";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** What a cloud AI request can contain in this build. Mike only logs food
  *  (src/lib/mikeFeatures.ts: AI answers and recipes are off), so the only
@@ -57,6 +58,11 @@ export function AiConsentHost() {
 
 export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
+  // effects below so it can see the dialog while it is still open.
+  const exitRef = useExitGhost<HTMLDialogElement>("sheet");
+  const dialogNodeRef = useMergedRefs<HTMLDialogElement>(dialogRef, exitRef);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -82,7 +88,7 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
 
   return (
     <dialog
-      ref={dialogRef}
+      ref={dialogNodeRef}
       className="mike-ai-consent"
       aria-labelledby={titleId}
       aria-describedby={descId}

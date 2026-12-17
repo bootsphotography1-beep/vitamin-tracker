@@ -421,7 +421,7 @@ test("settings profile has one clear Close and pickers with visible labels and n
   const editor = page.getByTestId("nutrition-profile-editor");
   await expect(editor.getByTestId("ns-profile-close")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Back" })).toHaveCount(0);
-  await expect(editor.getByText("Optional. Your details stay on this device and are used for suggestions only.", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Optional. Your details stay here and are used for suggestions only.", { exact: true })).toBeVisible();
 
   const sex = editor.getByLabel("Gender (for references)");
   const activity = editor.getByRole("radiogroup", { name: "Activity level" });
@@ -449,7 +449,8 @@ const ONBOARDING_MOTION_ANIMATIONS = [
   "onb-layer-in",
   "onb-hero-breathe",
   "onb-layer-hover",
-  "cold-start-letter",
+  "splash-sprig-pop",
+  "splash-sprig-bob",
 ];
 
 /** One frame of the browser's snapshot layer while a step change plays: the
@@ -644,41 +645,29 @@ test("Reduce Motion: onboarding steps swap with a plain short fade, with no blur
   await expect(page.locator(".fm-step-mascot")).toHaveCSS("animation-name", "none");
 });
 
-test("Reduce Motion: the cold-start splash shows Mike whole, with no letter animation", async ({ page }) => {
+test("Reduce Motion: the cold-start splash shows Sprig whole and still", async ({ page }) => {
   await page.goto("/?splash=1");
-  const wordmark = page.locator(".cold-start-splash__wordmark");
-  await expect(wordmark).toHaveText("Mike");
-  const letters = page.locator(".cold-start-splash__letter");
-  await expect(letters).toHaveCount(4);
-  for (const letter of await letters.all()) {
-    await expect(letter).toHaveCSS("animation-name", "none");
-    await expect(letter).toHaveCSS("filter", "none");
-    await expect(letter).toHaveCSS("opacity", "1");
+  await expect(page.locator(".cold-start-splash__wordmark")).toHaveCount(0);
+  for (const selector of [".splash-sprig__pop", ".splash-sprig__bob", ".splash-sprig__leaf", ".splash-sprig__limbs"]) {
+    const layer = page.locator(selector).first();
+    await expect(layer).toHaveCSS("animation-name", "none");
+    await expect(layer).toHaveCSS("opacity", "1");
   }
 });
 
 test.describe("full motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("the cold-start splash reveals Mike letter by letter", async ({ page }) => {
+  test("the cold-start splash pops Sprig in, then he bobs, sways his leaf and cheers", async ({ page }) => {
     await page.goto("/?splash=1");
-    await expect(page.locator(".cold-start-splash__wordmark")).toHaveText("Mike");
-    const letters = page.locator(".cold-start-splash__letter");
-    await expect(letters).toHaveCount(4);
-    const styles = await letters.evaluateAll((elements) =>
-      elements.map((element) => {
-        const style = getComputedStyle(element);
-        return { name: style.animationName, delay: parseFloat(style.animationDelay) };
-      }),
-    );
-    expect(styles.map((style) => style.name)).toEqual(Array(4).fill("cold-start-letter"));
-    // Each letter starts after the one before it.
-    for (let index = 1; index < styles.length; index += 1) {
-      expect(styles[index].delay).toBeGreaterThan(styles[index - 1].delay);
-    }
+    await expect(page.locator(".cold-start-splash__wordmark")).toHaveCount(0);
+    await expect(page.locator(".splash-sprig__pop").first()).toHaveCSS("animation-name", "splash-sprig-pop");
+    await expect(page.locator(".splash-sprig__bob").first()).toHaveCSS("animation-name", "splash-sprig-bob");
+    await expect(page.locator(".splash-sprig__leaf").first()).toHaveCSS("animation-name", "splash-sprig-leaf-grow, splash-sprig-leaf-sway");
+    await expect(page.locator(".splash-sprig__limbs").first()).toHaveCSS("animation-name", "splash-sprig-limbs-in, splash-sprig-cheer");
   });
 
-  test("under the native launch veil the splash keeps its letters paused, then reveals them when the veil lifts", async ({ page }) => {
+  test("under the native launch veil the splash keeps Sprig paused at rest, then wakes him up when the veil lifts", async ({ page }) => {
     // A stand-in for the iOS shell: it takes the splash's "painted" message and
     // answers with the reveal event only when the test says the veil is lifting.
     await page.addInitScript(() => {
@@ -690,23 +679,16 @@ test.describe("full motion", () => {
     });
     await page.goto("/?splash=1");
     const splash = page.getByTestId("cold-start-splash");
-    const letters = page.locator(".cold-start-splash__letter");
+    const pop = page.locator(".splash-sprig__pop").first();
     await expect(splash).toHaveAttribute("data-phase", "veiled");
-    await expect(letters).toHaveCount(4);
-    for (let index = 0; index < 4; index += 1) {
-      await expect(letters.nth(index)).toHaveCSS("animation-play-state", "paused");
-      await expect(letters.nth(index)).toHaveCSS("opacity", "0");
-    }
+    await expect(pop).toHaveCSS("animation-play-state", "paused");
+    await expect(pop).toHaveCSS("opacity", "1");
     await expect.poll(() => page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted)).toContain("splash");
 
     await page.evaluate(() => window.dispatchEvent(new Event("mike:launch-reveal")));
     await expect(splash).toHaveAttribute("data-phase", "hold");
-    for (let index = 0; index < 4; index += 1) {
-      await expect(letters.nth(index)).toHaveCSS("animation-play-state", "running");
-    }
-    // They land one after another, the last one after the first.
-    await expect(letters.nth(0)).toHaveCSS("opacity", "1", { timeout: 5_000 });
-    await expect(letters.nth(3)).toHaveCSS("opacity", "1", { timeout: 5_000 });
+    await expect(pop).toHaveCSS("animation-play-state", "running");
+    await expect(pop).toHaveCSS("opacity", "1", { timeout: 5_000 });
   });
 
   test("the old step and the new step overlap: old blurs, fades and shrinks while the new one sharpens in", async ({ page }) => {
@@ -1954,7 +1936,7 @@ test.describe("welcome nutrient ring: native launch veil", () => {
     await page.goto("/");
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-phase", "veiled");
-    // The static first frame: the track and the mascot, no head, no wordmark yet.
+    // The static first frame: Sprig waiting at his first frame over the hidden track, no head.
     await expect(page.locator(".cold-start-splash__head")).toHaveCSS("opacity", "0");
     await expect(page.locator(".cold-start-splash__seg")).toHaveCount(28);
     expect((await ringState(page)).held).toBe("true");

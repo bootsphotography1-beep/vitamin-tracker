@@ -1,0 +1,160 @@
+/*
+ * Food detail, Inspicado pass (Figma 288:5573 light, 288:5857 dark). Phone Add food and Edit entry only (the v7Phone
+ * branch of PortionScreen); desktop and onboarding drafts keep their layout. 24 pt margins; a typed Amount box beside a
+ * Unit picker (206 + 12 + 136); "For 5.5 oz" with the kcal; one energy bar split by macro energy; three macro columns;
+ * Meal and Time rows; "Vitamins and minerals" open, "Full nutrition" closed; a 56 pt "Log to breakfast" button.
+ * Selectors are doubled where the v7 portion rules would otherwise win.
+ */
+@import "./inspicado-tokens.css";
+
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) { background: var(--ins-bg); }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-body.mike-add-sheet-body { padding-inline: 24px; color: var(--ins-ink); }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-body > .tab-panel.tab-panel { padding-inline: 0; }
+.food-detail:has(> .ins-detail-top) { color: var(--ins-ink); gap: 0; font-family: var(--v7-sans, -apple-system, system-ui, sans-serif); }
+
+/* Header: back, title, star. */
+.ins-detail-top .ins-detail-head {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; margin: 0 -11px 18px -10px;
+}
+.ins-detail-head .ins-icon-btn {
+  justify-self: start; width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0;
+  background: transparent; color: var(--ins-ink); border-radius: 22px;
+}
+.ins-detail-head .ins-detail-title {
+  margin: 0; color: var(--ins-ink); font: 590 17px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
+}
+.ins-detail-head .food-star.ins-detail-star {
+  position: static; justify-self: end; width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0;
+  background: transparent; color: var(--ins-ink); opacity: 1;
+}
+.ins-detail-head .food-star.ins-detail-star svg { width: 24px; height: 24px; }
+
+/* Identity: 62 pt fill squircle with the 56 pt tile, name, variant, source. */
+.ins-detail-top .ins-detail-id { display: flex; align-items: flex-start; gap: 14px; }
+.ins-detail-id .ins-detail-tile {
+  flex: none; width: 62px; height: 62px; border-radius: 18px; background: var(--ins-fill); display: grid; place-items: center;
+}
+.ins-detail-id .ins-detail-tile .v7-tile { background: var(--ins-tile); }
+.ins-detail-id .ins-detail-text { min-width: 0; margin-top: -2px; }
+.ins-detail-text .ins-detail-name.ins-detail-name {
+  margin: 0; color: var(--ins-ink); font: 700 26px/33px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.54px;
+  overflow-wrap: anywhere; outline: none;
+}
+.ins-detail-text .ins-detail-variant {
+  margin: 0; color: var(--ins-ink-2); font: 500 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
+}
+.ins-detail-text .v7-source-line.v7-source-line,
+.ins-detail-text .ins-detail-logged {
+  display: flex; align-items: center; gap: 5px; margin: 2px 0 0; padding: 0; border: 0; background: none;
+  color: var(--ins-ink-2); font: 400 14px/18px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: 0;
+}
+.ins-detail-text .v7-source-line .v7-source-check { width: 15px; height: 15px; color: var(--ins-check); }
+
+/* Amount and Unit. */
+.food-detail .ins-detail-body { display: flex; flex-direction: column; margin-top: 18px; }
+.food-detail .portion-form-rows:has(> .ins-detail-body) { gap: 0; margin: 0; padding: 0; }
+.ins-detail-body .v7-amount.ins-amount-fields {
+  margin: 0; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0;
+}
+.ins-amount-fields .v7-amount-row.v7-amount-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 136px; grid-template-rows: auto 50px; column-gap: 12px; row-gap: 6px;
+  align-items: stretch; margin: 0; padding: 0; min-height: 0;
+}
+.ins-amount-fields .ins-field-label {
+  display: block; color: var(--ins-label); font: 500 14px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: 0;
+}
+.ins-amount-fields .v7-amount-row > .ins-field-label { grid-column: 1; grid-row: 1; }
+.ins-amount-fields .v7-amount-row > .v7-amount-value.v7-amount-value {
+  grid-column: 1; grid-row: 2; box-sizing: border-box; width: 100%; height: 50px; min-width: 0; margin: 0; padding: 0 15px;
+  border: 1px solid var(--ins-input-edge); border-radius: 12px; background: var(--ins-input-bg); color: var(--ins-ink);
+  font: 590 20px/26px var(--v7-sans, -apple-system, system-ui, sans-serif); font-size: 20px !important; letter-spacing: 0; text-align: left;
+  font-variant-numeric: tabular-nums; outline: none; -webkit-appearance: none; appearance: none;
+}
+.ins-amount-fields .v7-amount-row > .v7-amount-value:focus-visible { border-color: var(--ins-ink); box-shadow: 0 0 0 1px var(--ins-ink); }
+.ins-amount-fields .v7-amount-value[aria-invalid="true"] { border-color: var(--danger, #d23c3c); }
+.ins-amount-fields .v7-amount-row > .v7-dropdown-anchor {
+  grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 6px; position: relative; margin: 0;
+}
+.ins-amount-fields .v7-dropdown-anchor > .v7-unit-pill.v7-unit-pill {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; height: 50px;
+  margin: 0; padding: 0 15px; border: 1px solid var(--ins-picker-edge); border-radius: 12px; background: var(--ins-picker-bg);
+  color: var(--ins-ink); font: 500 18px/24px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: 0;
+}
+.ins-amount-fields .v7-unit-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-amount-fields .v7-unit-pill svg { flex: none; width: 17px; height: 17px; color: var(--ins-ink-2); }
+.ins-amount-fields .v7-dropdown.v7-dropdown { top: calc(100% + 6px); right: 0; left: auto; min-width: 220px; }
+.ins-detail-body + .v7-error, .ins-detail-body .v7-error { margin: 8px 0 0; }
+
+/* For 5.5 oz · 95 kcal, the energy bar and the macro columns. */
+.ins-detail-body .ins-detail-energy { margin-top: 18px; }
+.ins-detail-energy .ins-detail-for { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ins-detail-energy .ins-detail-basis {
+  margin: 0; color: var(--ins-ink); font: 590 18px/23px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ins-detail-energy .ins-detail-kcal {
+  flex: none; margin: 0; color: var(--ins-ink); font: 700 24px/30px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums;
+}
+.ins-detail-energy .ins-energy-bar { display: flex; gap: 3px; height: 7px; margin-top: 14px; }
+.ins-detail-energy .ins-energy-bar:empty { background: var(--ins-rule); border-radius: 3.5px; }
+.ins-energy-bar .ins-energy-seg { flex-basis: 0; min-width: 7px; height: 7px; border-radius: 3.5px; }
+.ins-energy-seg.is-protein, .ins-macro-col.is-protein i { background: var(--ins-protein); }
+.ins-energy-seg.is-carbohydrates, .ins-macro-col.is-carbohydrates i { background: var(--ins-carbs); }
+.ins-energy-seg.is-total-fat, .ins-macro-col.is-total-fat i { background: var(--ins-fat); }
+.ins-detail-energy .ins-macro-cols { display: grid; grid-template-columns: repeat(3, 112px); column-gap: 9px; margin-top: 14px; }
+.ins-macro-col .ins-macro-col-val {
+  margin: 0; color: var(--ins-ink); font: 590 23px/28px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ins-macro-col .ins-macro-col-key {
+  display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--ins-ink-2);
+  font: 500 14px/18px var(--v7-sans, -apple-system, system-ui, sans-serif);
+}
+.ins-macro-col .ins-macro-col-key i { flex: none; width: 8px; height: 8px; border-radius: 4px; }
+
+/* Meal and Time rows between hairlines. */
+.ins-detail-body .ins-detail-rows { margin-top: 17px; border-top: 1px solid var(--ins-rule); }
+.ins-detail-rows .v7-when.v7-when { display: block; width: 100%; margin: 0; padding: 0; }
+.ins-detail-rows .v7-when-lines.v7-when-lines { display: block; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.ins-detail-rows .v7-when-line.v7-when-line {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 50px; margin: 0; padding: 0;
+  border: 0; border-bottom: 1px solid var(--ins-rule); border-radius: 0; background: transparent; color: var(--ins-ink);
+  font: 500 16px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px; text-align: left;
+}
+.ins-detail-rows .v7-when-line::before, .ins-detail-rows .v7-when-line::after { content: none; }
+.ins-detail-rows .v7-when-line .v7-when-line-value {
+  display: inline-flex; align-items: center; gap: 9px; color: var(--ins-ink); font: 590 16px/21px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.22px; font-variant-numeric: tabular-nums;
+}
+.ins-detail-rows .v7-when-line .v7-when-line-value svg { color: var(--ins-ink-2); }
+
+/* Vitamins and minerals, Full nutrition. */
+.food-detail .ins-detail-sections { display: flex; flex-direction: column; margin: 0; padding: 0; }
+.ins-detail-sections .ins-disclosure { border-bottom: 1px solid var(--ins-rule); }
+.ins-detail-sections .ins-disclosure:last-child { border-bottom: 0; }
+.ins-disclosure .ins-disclosure-head {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin: 0; padding: 14px 0 9px;
+  border: 0; background: transparent; color: var(--ins-ink); text-align: left;
+  font: 590 18px/23px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
+}
+.ins-disclosure .ins-disclosure-head.is-full { padding: 5px 0; font-size: 17px; line-height: 22px; min-height: 54px; }
+.ins-disclosure .ins-disclosure-head svg { flex: none; width: 18px; height: 18px; color: var(--ins-ink-2); }
+.ins-disclosure .ins-micro-list { list-style: none; margin: 0; padding: 4px 0 18px; display: flex; flex-direction: column; gap: 15px; }
+.ins-micro-list .ins-micro-row { display: flex; align-items: center; gap: 10px; min-height: 19px; }
+.ins-micro-row .ins-micro-dot { flex: none; box-sizing: border-box; width: 8px; height: 8px; border-radius: 4px; background: var(--ins-mineral); }
+.ins-micro-row .ins-micro-dot[data-tone="vitamin"] { background: var(--ins-vitamin); border: 0.7px solid var(--ins-vitamin-edge); }
+.ins-micro-row .ins-micro-dot[data-tone="electrolyte"] { background: var(--ins-protein); }
+.ins-micro-row .ins-micro-name { flex: 1; min-width: 0; color: var(--ins-ink); font: 400 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px; }
+.ins-micro-row .ins-micro-amt { flex: none; color: var(--ins-ink); font: 500 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+.ins-disclosure .ins-micro-empty { margin: 0; padding: 0 0 16px; color: var(--ins-ink-2); font: 400 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); }
+.ins-disclosure .ins-full-body { padding: 0 0 16px; }
+
+/* Log to breakfast: 56 pt, 17 pt corners, ink on light and paper on dark. */
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant {
+  height: 56px; min-height: 56px; border-radius: 17px; background: var(--ins-cta); color: var(--ins-on-cta); border: 0; box-shadow: none;
+  font: 590 17px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
+}
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant:disabled { opacity: 0.4; }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer { padding-inline: 24px; background: var(--ins-bg); }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer::before { background: linear-gradient(to top, var(--ins-bg), transparent); }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer .portion-commit-lane.portion-commit-lane { max-width: none !important; width: 100%; margin: 0; padding-inline: 0; }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant { width: 100%; max-width: none; }

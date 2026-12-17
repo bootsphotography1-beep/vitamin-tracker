@@ -15,6 +15,9 @@ export function ResumeCard() {
 
   if (dismissed || !draft) return null;
   if (api.view.kind !== "diary") return null;
+  // A draft with no foods in it is just a picked meal slot (the first-meal walkthrough starts one when a meal is chosen,
+  // and "Do this later" keeps it). There is nothing to finish, so no reminder: it used to read "0 foods in your draft".
+  if (draft.rows.length === 0) return null;
 
   const rows = draft.rows.length;
   const noun = rows === 1 ? "food" : "foods";

@@ -469,7 +469,7 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
         </div>
       ) : analysis.kind === "unavailable" ? (
         <div className="sa-card sa-state" data-testid="sa-unavailable">
-          <p className="sa-state-text">Sleep stages aren’t available from Apple Health on this device.</p>
+          <p className="sa-state-text">Sleep stages aren’t available from Apple Health right now.</p>
         </div>
       ) : analysis.kind === "no_sleep" ? (
         <div className="sa-card sa-state" data-testid="sa-no-sleep">

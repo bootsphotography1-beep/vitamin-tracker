@@ -14,6 +14,8 @@ import { CONSENT_VERSION, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES, SNOOZE_MINUTES } f
 import { computeTotals } from "../lib/nutrition";
 import { getFoodResolver } from "../lib/foods";
 import { getTrackingStreaks } from "../lib/trackingStreaks";
+import { DAY_CUTOFF_EVENT, getDayCutoffHour, localDateKey } from "../lib/dates";
+import { buildTodayWidgetSnapshot } from "../lib/todayWidgetSnapshot";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import {
   buildMealCheckInWidgetSnapshot,
@@ -25,6 +27,7 @@ import {
 } from "../lib/mealCheckInNotifications";
 import { glp1ProfileFromStored } from "../lib/glp1Profile";
 import { useBuddyPrefs } from "./buddyStore";
+import { useDiaryMeals } from "./useDiaryMeals";
 import {
   clearMealReminders,
   getNotificationAccessStatus,
@@ -32,9 +35,19 @@ import {
   requestNotificationAccess,
   sendTestMealNotification,
   syncMealCheckInReminders,
+  syncTodayWidgetSnapshot,
   syncWidgetSnapshot,
   type MikeNotificationAccessResult,
+  type NotificationAccessStatus,
 } from "../lib/nativeNotifications";
+import {
+  buildDailyReminderItems,
+  loadDailyReminder,
+  loadOpenHours,
+  saveDailyReminder,
+  type DailyReminderSettings,
+  type DailyReminderSource,
+} from "../lib/dailyReminder";
 import { localDateInZone, deviceTimeZone } from "../lib/localTime";
 import {
   isInsideQuietWindow,
@@ -99,6 +112,17 @@ export interface ReminderContextValue {
   setQuietHours(quiet: { quietFrom: string; quietUntil: string }): void;
   /** Meal and weekly check-ins about to be scheduled (fire time and kind only). */
   pendingCheckIns: readonly { fireAt: number; kind: "meal" | "weekly" }[];
+  /** Opt-in daily reminder settings and actions. */
+  dailyReminder: DailyReminderSettings;
+  /** Whether a daily reminder can actually be delivered here (native iOS). */
+  dailyReminderAvailable: boolean;
+  enableDailyReminder(options?: {
+    hour?: number;
+    minute?: number;
+    source?: DailyReminderSource;
+  }): Promise<{ ok: boolean; permission: NotificationAccessStatus }>;
+  disableDailyReminder(): void;
+  setDailyReminderTime(time: { hour: number; minute: number }): void;
   /** Send a test notification using current sanitized preview copy. */
   sendNativeTestNotification(): Promise<boolean>;
   saveSchedule(schedule: ReminderSchedule): { ok: boolean; issues: ScheduleIssue[] };
@@ -155,9 +179,10 @@ function reducer(state: PersistedReminders, action: Action): PersistedReminders 
 
 export function ReminderProvider({ children }: { children: ReactNode }) {
   const { state: appState } = useAppState();
-  const { targets } = useNutritionProfile();
+  const { profile, targets } = useNutritionProfile();
   const nativeAvailable = isNativeNotificationsAvailable();
   const [stored, dispatch] = useReducer(reducer, undefined, () => loadReminders().state);
+  const [dailyReminder, setDailyReminder] = useState<DailyReminderSettings>(() => loadDailyReminder());
   const [storageError, setStorageError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
@@ -208,9 +233,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(DAY_CUTOFF_EVENT, onVisibility);
     return () => {
       accessQuery.current++;
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(DAY_CUTOFF_EVENT, onVisibility);
     };
   }, [nativeAvailable, refreshNativeNotificationAccess]);
 
@@ -220,6 +247,15 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   const foods = useMemo(() => FOODS, []);
   const getFood = useMemo(() => getFoodResolver(appState.customFoods), [appState.customFoods]);
+  const cutoffHour = getDayCutoffHour();
+  const widgetDate = localDateKey(now, cutoffHour);
+
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    void syncTodayWidgetSnapshot(buildTodayWidgetSnapshot(
+      appState.diary, getFood, profile, targets, widgetDate, cutoffHour, Date.now(),
+    ));
+  }, [appState.diary, cutoffHour, getFood, nativeAvailable, profile, targets, widgetDate]);
 
   const energyLogged = useMemo(() => {
     const realEntries = appState.diary.filter((entry) => !entry.id.startsWith("demo-") && entry.date === localDate);
@@ -270,8 +306,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [buddyPrefs.glp1, buddyPrefs.glp1Schedule],
   );
 
+  // A hidden default meal gets no check-in, so the schedule re-plans when the person's meals change.
+  const diaryMeals = useDiaryMeals();
   const checkInInput = useMemo(
     () => ({
+      meals: diaryMeals.config,
       schedule: stored.schedule,
       diary: appState.diary,
       energyLogged,
@@ -283,7 +322,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       glp1,
       buddy: buddyPrefs.buddy,
     }),
-    [stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
+    [diaryMeals.config, stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
   // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is
@@ -292,8 +331,28 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     () => mealRemindersEnabled(glp1) ? buildMissedMealScheduleItems(checkInInput) : [],
     [checkInInput, glp1],
   );
+  const openHours = useMemo(() => loadOpenHours(), [now, dailyReminder]);
+  const dailyItems = useMemo(
+    () =>
+      dailyReminder.enabled
+        ? buildDailyReminderItems({
+            settings: dailyReminder,
+            openHours,
+            diary: appState.diary,
+            now,
+            streakDays,
+            schedule: stored.schedule,
+            privacyMode,
+          })
+        : [],
+    [dailyReminder, openHours, appState.diary, now, streakDays, stored.schedule, privacyMode],
+  );
 
-  const reminderItems = missedItems;
+  // The opt-in daily reminder and the meal check-ins are scheduled together; one never replaces the other.
+  const reminderItems = useMemo(
+    () => [...dailyItems, ...missedItems].sort((a, b) => Date.parse(a.fireAt) - Date.parse(b.fireAt)),
+    [dailyItems, missedItems],
+  );
   const pendingCheckIns = useMemo(
     () => reminderItems.map((item) => ({ fireAt: Date.parse(item.fireAt), kind: item.kind === "weekly" ? "weekly" as const : "meal" as const })),
     [reminderItems],
@@ -496,12 +555,75 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     return access;
   }, [nativeAvailable]);
 
+  const enableDailyReminder = useCallback(
+    async (options?: { hour?: number; minute?: number; source?: DailyReminderSource }) => {
+      // Only a reminder that can be delivered is turned on: native iOS with
+      // notifications allowed (or provisionally allowed). The web, a refused
+      // or failed permission request, or a request already showing never
+      // mark it on.
+      if (!nativeAvailable) return { ok: false, permission: nativeAccess.status };
+      if (askingForAccess.current) return { ok: false, permission: nativeAccess.status };
+      askingForAccess.current = true;
+      const query = ++accessQuery.current;
+      let access: MikeNotificationAccessResult;
+      try {
+        access = await requestNotificationAccess();
+      } finally {
+        askingForAccess.current = false;
+      }
+      if (accessQuery.current === query) setNativeAccess(access);
+      if (!access.supported || (access.status !== "authorized" && access.status !== "provisional")) {
+        return { ok: false, permission: access.status };
+      }
+
+      const rawHour = options?.hour ?? dailyReminder.hour;
+      const rawMinute = options?.minute ?? dailyReminder.minute;
+      const hour = Number.isInteger(rawHour) && rawHour >= 0 && rawHour <= 23 ? rawHour : 8;
+      const minute = Number.isInteger(rawMinute) && rawMinute >= 0 && rawMinute <= 59 ? rawMinute : 0;
+      const source = options?.source ?? dailyReminder.source ?? "first-log";
+      const next: DailyReminderSettings = {
+        enabled: true,
+        hour,
+        minute,
+        source,
+        enabledAt: dailyReminder.enabled && dailyReminder.enabledAt > 0 ? dailyReminder.enabledAt : Date.now(),
+      };
+      saveDailyReminder(next);
+      setDailyReminder(next);
+      return { ok: true, permission: access.status };
+    },
+    [dailyReminder, nativeAccess, nativeAvailable],
+  );
+
+  const disableDailyReminder = useCallback(() => {
+    setDailyReminder((prev) => {
+      const next: DailyReminderSettings = { ...prev, enabled: false };
+      saveDailyReminder(next);
+      return next;
+    });
+  }, []);
+
+  const setDailyReminderTime = useCallback(({ hour, minute }: { hour: number; minute: number }) => {
+    const cleanHour = Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 8;
+    const cleanMinute = Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : 0;
+    setDailyReminder((prev) => {
+      const next: DailyReminderSettings = {
+        ...prev,
+        hour: cleanHour,
+        minute: cleanMinute,
+        source: "manual",
+      };
+      saveDailyReminder(next);
+      return next;
+    });
+  }, []);
+
   const sendNativeTestNotification = useCallback(() => {
     // The progress body carries the day's tally AND the target, exactly like
     // the lock-screen card, so a test notification reads the same as the
     // real thing. The private body stays generic.
     const progressFooter = widgetSnapshot.privacyMode === "progress"
-      ? `${widgetSnapshot.mealsLogged ?? "—"} of 3 meals logged today · ${
+      ? `${widgetSnapshot.mealsLogged ?? "—"} of ${widgetSnapshot.mealsTotal ?? 3} meals logged today · ${
           widgetSnapshot.energyLogged == null ? "—" : Math.round(widgetSnapshot.energyLogged).toLocaleString("en-US")
         } / ${widgetSnapshot.energyTarget == null ? "—" : Math.round(widgetSnapshot.energyTarget).toLocaleString("en-US")} kcal`
       : widgetSnapshot.footer;
@@ -557,6 +679,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       quietHours,
       setQuietHours,
       pendingCheckIns,
+      dailyReminder,
+      dailyReminderAvailable: nativeAvailable,
+      enableDailyReminder,
+      disableDailyReminder,
+      setDailyReminderTime,
     }),
     [
       stored,
@@ -585,6 +712,11 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       quietHours,
       setQuietHours,
       pendingCheckIns,
+      dailyReminder,
+      nativeAvailable,
+      enableDailyReminder,
+      disableDailyReminder,
+      setDailyReminderTime,
     ],
   );
 

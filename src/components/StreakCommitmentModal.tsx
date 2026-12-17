@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { createPortal } from "react-dom";
 import { StreakFlame } from "./StreakFlame";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
+import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 interface StreakCommitmentModalProps {
   open: boolean;
@@ -17,6 +18,10 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
   const [showRules, setShowRules] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-streak-commit-modal" });
+  const layerRef = useMergedRefs<HTMLDivElement>(containerRef, exitRef);
   const prevFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -84,7 +89,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
     : `Keep logging each day to keep your ${days}-day streak going!`;
 
   return createPortal(
-    <div className="mike-streak-commit-layer" ref={containerRef} data-streak-commitment-portal="">
+    <div className="mike-streak-commit-layer" ref={layerRef} data-streak-commitment-portal="">
       <div
         className="mike-streak-commit-modal"
         role="dialog"

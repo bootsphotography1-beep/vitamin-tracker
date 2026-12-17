@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { V7Intro } from "../src/components/v7/V7Intro";
-import { getBuddyPrefs, setBuddyPrefs } from "../src/state/buddyStore";
+import { getBuddyPrefs, preselectBuddy, setBuddyPrefs } from "../src/state/buddyStore";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -90,5 +90,47 @@ describe("V7Intro", () => {
     click(cont(host));
     expect(getBuddyPrefs().introDone).toBe(true);
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("a preselect (the first-run splash landing on Sprig) is a real pick: outline, chip, Continue and the GLP-1 copy", () => {
+    const host = mount();
+    expect(cont(host).disabled).toBe(true);
+    let picked = false;
+    act(() => {
+      picked = preselectBuddy("sprig");
+    });
+    expect(picked).toBe(true);
+    const sprig = host.querySelector('[role="radio"][data-buddy="sprig"]')!;
+    expect(sprig.getAttribute("aria-checked")).toBe("true");
+    expect(host.querySelector('[role="radio"][data-buddy="cap"]')!.getAttribute("aria-checked")).toBe("false");
+    expect(host.querySelector(".v7-buddy-chip")?.textContent).toContain("Sprig");
+    expect(host.querySelector(".v7-mike-mark")).toBeNull();
+    expect(cont(host).disabled).toBe(false);
+    click(cont(host));
+    expect(host.querySelector("h1")?.textContent).toBe("Are you on any GLP-1 medications?");
+    expect(host.querySelector(".v7-intro-sub")?.textContent).toContain("This helps Sprig tailor");
+  });
+
+  it("a preselect never replaces a tap, and a tap after it wins", () => {
+    const host = mount();
+    click(byText(host, '[role="radio"]', "Ringo"));
+    act(() => {
+      expect(preselectBuddy("sprig")).toBe(false);
+    });
+    expect(getBuddyPrefs().buddy).toBe("ringo");
+    expect(host.querySelector('[role="radio"][data-buddy="ringo"]')!.getAttribute("aria-checked")).toBe("true");
+    act(() => setBuddyPrefs({ buddy: null }));
+    act(() => {
+      preselectBuddy("sprig");
+    });
+    click(byText(host, '[role="radio"]', "Cap"));
+    expect(getBuddyPrefs().buddy).toBe("cap");
+    expect(host.querySelector(".v7-buddy-chip")?.textContent).toContain("Cap");
+  });
+
+  it("every buddy card draws just its full art, light and dark (no leftover limbless core layer)", () => {
+    const host = mount();
+    expect(host.querySelectorAll("img.v7-art-core")).toHaveLength(0);
+    expect(host.querySelectorAll('[data-buddy="sprig"] img.v7-art-full')).toHaveLength(2);
   });
 });

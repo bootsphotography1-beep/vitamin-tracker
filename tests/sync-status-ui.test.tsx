@@ -90,17 +90,17 @@ describe("native app wording (iPhone/iPad shell says 'this device', web keeps 't
 
   it("guest title and You-page sentence say 'this device' on native", () => {
     asNative();
-    expect(describeSync(view({ phase: "disabled" })).title).toBe("Stored on this device only");
-    expect(describeSyncData(view({ phase: "disabled" }))).toBe("Stored on this device only. Sign in to sync your diary to your account.");
+    expect(describeSync(view({ phase: "disabled" })).title).toBe("Stored here only");
+    expect(describeSyncData(view({ phase: "disabled" }))).toBe("Stored here only. Sign in to sync your diary to your account.");
   });
 
   it("pending and synced sentences never say 'browser' on native", () => {
     asNative();
     const pending = describeSync(view({ phase: "idle", roundTripConfirmed: false })).detail;
-    expect(pending).toContain("stored in this device");
+    expect(pending).toContain("stored here");
     expect(pending).not.toMatch(/browser/);
     const synced = describeSyncData(view({ phase: "idle", roundTripConfirmed: true, lastSyncedAt: 1 }));
-    expect(synced).toContain("A copy also stays on this device.");
+    expect(synced).toContain("A copy also stays here.");
     expect(synced).not.toMatch(/browser/);
   });
 
@@ -146,7 +146,7 @@ describe("describeSync (one entry per phase)", () => {
   it("offline: 'Offline · changes saved on this device' and says how many changes wait", () => {
     const d = describeSync(view({ phase: "offline", pendingCount: 3 }));
     expect(d.key).toBe("offline");
-    expect(d.title).toBe("Offline · changes saved on this device");
+    expect(d.title).toBe("Offline · changes saved here");
     expect(d.detail).toBe("3 changes saved here. They sync as soon as you're back online.");
     expect(describeSync(view({ phase: "offline", pendingCount: 0 })).detail).toMatch(/back online/);
   });
@@ -248,7 +248,7 @@ describe("SyncStatusPanel", () => {
   it("offline: says it will sync, with no button", async () => {
     fake.view = { ...BASE, phase: "offline", pendingCount: 2 };
     await render(<SyncStatusPanel />);
-    expect(host.textContent).toContain("Offline · changes saved on this device");
+    expect(host.textContent).toContain("Offline · changes saved here");
     expect(host.textContent).toContain("2 changes saved here");
     expect(button("Sync now")).toBeUndefined();
     expect(buttons()).toHaveLength(0);
@@ -279,7 +279,7 @@ describe("SyncStatusLine (rail)", () => {
 
     fake.view = { ...BASE, phase: "offline", pendingCount: 1 };
     await rerender(<SyncStatusLine />);
-    expect(liveText()).toBe("Offline. Changes are saved on this device and sync when you're back online.");
+    expect(liveText()).toBe("Offline. Changes are saved here and sync when you're back online.");
 
     fake.view = { ...BASE, phase: "idle", roundTripConfirmed: true, lastSyncedAt: todayAt(8, 2).ms };
     await rerender(<SyncStatusLine />);

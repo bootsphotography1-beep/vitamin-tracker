@@ -118,7 +118,6 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
       >
         Full setup steps
       </a>
-      <p className="fm-connect-agent-note">You can do this later in More › Connected agents.</p>
 
       <div className="fm-actions fm-connect-agent-actions">
         <button

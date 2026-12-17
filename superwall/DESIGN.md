@@ -99,3 +99,13 @@ the SDK stamps `dark` on `<html>`, so never write an `@media (prefers-color-sche
 #AFF36A`, botanical sprout `#38A95B`/`#69C94B`, round glasses `#FFFDF2` on `#102B3F`, cheeks
 `#FF8C86`, `#102B3F` limbs with `#8BBBAA` soles), `viewBox="86 49 388 412"`. Use as-is; never
 recolor it to match a paywall accent.
+
+## Mike Premium paywall (Ask Mike layout)
+
+`paywalls/mike-premium` follows the Figma "Paywall" (light and dark): a neutral grey palette
+that is deliberately not Stone & Tide, kept as `--pw-*` variables in that paywall's `theme.css`
+(dark under `:root.dark`) rather than in `design/tokens.css`. The Ask Mike example uses the app's
+own Sprig art (`assets/sprig-light.svg`, `assets/sprig-dark.svg`, a face crop). Prices, trial days
+and the monthly equivalent come only from `useProducts()` variables; trial wording needs
+`useIntroductoryOffer().eligible` and the Yearly plan selected. Render it locally with
+`qa/paywall-harness/` (see its README).

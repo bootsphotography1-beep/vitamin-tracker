@@ -16,12 +16,12 @@
   --mike-accent-text: #0A6C74;
   --mike-accent: #0A6C74;
   --mike-rule: #E2E5E8;
-  --mike-protein: #4169D8;
-  --mike-carbs: #B8780E;
-  --mike-fat: #CF5F5F;
-  --mike-protein-soft: #E7ECFA;
-  --mike-carbs-soft: #FBF1DF;
-  --mike-fat-soft: #FBE9E9;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.14);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.14);
+  --mike-fat-soft: rgba(240, 96, 77, 0.14);
   --mike-space-6: 6px;
   --mike-space-8: 8px;
   --mike-space-12: 12px;
@@ -58,12 +58,12 @@
     --mike-accent-text: #5CC6CC;
     --mike-accent: #5CC6CC;
     --mike-rule: #2A2F34;
-    --mike-protein: #7FA6F0;
-    --mike-carbs: #E9A75A;
-    --mike-fat: #F28A9C;
-    --mike-protein-soft: #1B2740;
-    --mike-carbs-soft: #3B2D18;
-    --mike-fat-soft: #3A2226;
+    --mike-protein: #5DBB3F;
+    --mike-carbs: #4C7DF0;
+    --mike-fat: #F0604D;
+    --mike-protein-soft: rgba(93, 187, 63, 0.18);
+    --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+    --mike-fat-soft: rgba(240, 96, 77, 0.18);
   }
 }
 
@@ -81,12 +81,12 @@
   --mike-accent-text: #5CC6CC;
   --mike-accent: #5CC6CC;
   --mike-rule: #2A2F34;
-  --mike-protein: #7FA6F0;
-  --mike-carbs: #E9A75A;
-  --mike-fat: #F28A9C;
-  --mike-protein-soft: #1B2740;
-  --mike-carbs-soft: #3B2D18;
-  --mike-fat-soft: #3A2226;
+  --mike-protein: #5DBB3F;
+  --mike-carbs: #4C7DF0;
+  --mike-fat: #F0604D;
+  --mike-protein-soft: rgba(93, 187, 63, 0.18);
+  --mike-carbs-soft: rgba(76, 125, 240, 0.18);
+  --mike-fat-soft: rgba(240, 96, 77, 0.18);
 }
 
 :root {
@@ -265,18 +265,18 @@ html[data-mike-theme] {
   --mike-fleck-coral: #fd836e;
   --mike-reached: #14805a;
   --mike-micro-bar: #52646c;
-  --mike-macro-protein: #14805a;
-  --mike-macro-carbohydrates: #0e7c86;
-  --mike-macro-totalfat: #c97a16;
+  --mike-macro-protein: #5DBB3F;
+  --mike-macro-carbohydrates: #4C7DF0;
+  --mike-macro-totalfat: #F0604D;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --mike-reached: #38d194;
     --mike-micro-bar: #8b9ea8;
-    --mike-macro-protein: #38d194;
-    --mike-macro-carbohydrates: #3cc8d6;
-    --mike-macro-totalfat: #f5ae45;
+    --mike-macro-protein: #5DBB3F;
+    --mike-macro-carbohydrates: #4C7DF0;
+    --mike-macro-totalfat: #F0604D;
   }
 }
 
@@ -924,6 +924,7 @@ body,
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* The canvas colour lives on <html>; <body> is transparent so the depth layer (body::before and
@@ -997,9 +998,6 @@ button {
   letter-spacing: 0.02em;
 }
 
-.kicker-tight {
-  margin-bottom: var(--space-2);
-}
 
 .micro-note,
 .muted-note {
@@ -1431,11 +1429,6 @@ a.text-link:focus-visible {
   color: var(--color-text);
 }
 
-.chip-row {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
 
 .chip {
   display: inline-flex;
@@ -1533,12 +1526,7 @@ a.text-link:focus-visible {
   color: var(--color-muted);
 }
 
-.amount-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  width: 100%;
-}
+
 
 /* ---------- buttons ---------- */
 
@@ -1625,44 +1613,11 @@ a:focus-visible {
 
 /* ---------- custom food screen ---------- */
 
-.custom-values-card {
-  gap: var(--space-3);
-}
 
-.custom-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
 
-.custom-label {
-  flex: 1;
-  margin: 0;
-  font-size: 14px;
-  line-height: 21px;
-  font-weight: 500;
-  color: var(--color-text);
-}
 
-.custom-value {
-  width: 104px;
-  height: 40px;
-  border: 0;
-  border-radius: var(--radius-8);
-  background: var(--color-soft);
-  padding: 0 var(--space-2);
-  font-family: inherit;
-  /* F1: numeric label entry is a form control, so 16px. */
-  font-size: 16px;
-  line-height: 22px;
-  color: var(--color-text);
-  text-align: right;
-}
 
-.custom-value:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
+
 
 /* ---------- nutrients screen ---------- */
 
@@ -1803,22 +1758,6 @@ a:focus-visible {
   font-weight: 600;
   color: inherit;
   cursor: pointer;
-}
-
-/* The undo ("Entry removed") toast steps aside while a sheet or modal is
-   open, on the Weight log page, and while the keyboard is up, so it never
-   sits over another surface or rides up with the keyboard. It stays mounted
-   with its undo state and returns in place once the overlay closes. Only
-   removal toasts are affected; other toasts keep their behaviour. The Keep
-   your lunch recovery overlay (.fm-overlay) is the exception: its own inline
-   undo toast is part of that flow, so it stays visible there. */
-body:has(dialog[open]) .toast.toast-removal,
-body:has([aria-modal="true"]:not(.fm-overlay)) .toast.toast-removal,
-body:has(.weight-log-screen) .toast.toast-removal,
-.phone-shell[data-sheet-open="true"] .toast.toast-removal,
-html.kb-open .toast.toast-removal {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .storage-banner {
@@ -2938,9 +2877,20 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
   color: #0369a1;
   --meal-fill: rgba(56, 189, 248, 0.24);
 }
+/* Any meal the person added: one generic slate plate (Figma "Extra meals" 08a). */
+.meal-icon[data-slot="extra"] {
+  color: #5b6672;
+  --meal-fill: #e6e9ed;
+}
+/* The shared Undo toast floats above the tab bar and the plus button (about 126 pt from the bottom edge: the dock top is ~109 pt up on an iPhone 18 Pro, plus a margin) instead of over them. */
+:root {
+  --mike-undo-toast-bottom-compact: 92px;
+  --mike-undo-toast-bottom-wide: 92px;
+}
+/* Snacks is violet (owner, Dec 12): tile #E7E3F8 with a #6A58D6 dot in light, #2B2744 with #9A8CF2 in dark. */
 .meal-icon[data-slot="snacks"] {
-  color: #0f8b58;
-  --meal-fill: rgba(52, 211, 153, 0.28);
+  color: #6a58d6;
+  --meal-fill: #e7e3f8;
 }
 @media (prefers-color-scheme: dark) {
   .meal-icon[data-slot="breakfast"] {
@@ -2956,8 +2906,12 @@ button:is(.btn, .mike-button, .sticky-action-main, .fm-option, .settings-row):ac
     --meal-fill: rgba(56, 189, 248, 0.28);
   }
   .meal-icon[data-slot="snacks"] {
-    color: #34d399;
-    --meal-fill: rgba(52, 211, 153, 0.28);
+    color: #9a8cf2;
+    --meal-fill: #2b2744;
+  }
+  .meal-icon[data-slot="extra"] {
+    color: #a3adb8;
+    --meal-fill: #2a3238;
   }
 }
 .fm-option-selected > .meal-icon {
@@ -3236,6 +3190,9 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 .settings-row-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }
 .settings-row-copy strong { font-size: 15px; font-weight: 600; }
 .settings-row-copy > span { font-size: 12px; color: var(--mike-text-2); }
+/* A failed sync on the Account row (owner, 2026-12-14): one small warning line, never shown while sync works. */
+.settings-row-copy > .settings-row-notice { display: inline-flex; align-items: center; gap: 4px; margin-top: -2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--mike-validation); }
+.settings-row-notice svg { flex: none; width: 14px; height: 14px; }
 .settings-row > svg { flex: none; color: var(--mike-text-2); }
 .settings-row-state {
   flex: none;
@@ -3274,71 +3231,16 @@ html[data-app-hidden="true"] .mike-loading-indicator { animation-play-state: pau
 /* Tab/page transitions are handled by the single page.current.animate() pass
    in App.tsx — no view-transition snapshot layer. */
 
-/* ------------------------------------------------------------------ */
-/* Round 7 · ordinary food-log recovery + removal restore               */
-/* ------------------------------------------------------------------ */
-
-/* Unfinished-log row sits directly under the inline Diary action. */
-.foodlog-resume { margin: 6px 0; padding: 12px 0; }
-.foodlog-resume-title { margin: 0; font: 700 20px/1.2 var(--mike-display); letter-spacing: -0.02em; }
-.foodlog-resume-description { margin: 6px 0 12px; color: var(--mike-text-2); }
-.foodlog-resume-error { margin: 0 0 12px; color: var(--mike-validation); font-size: 13px; }
-.foodlog-error { margin: 6px 0; color: var(--mike-validation); font-size: 13px; }
-.foodlog-resume-discard { display: block; margin: 12px auto 0; }
-
-/* Safe-exit dialog: Keep editing is the lime primary; Discard is quiet red. */
-.foodlog-exit-error { margin: -6px 0 12px; color: var(--mike-validation); font-size: 13px; }
 .mike-button-danger { color: var(--mike-accent); }
 
-/* Draft row removal (Figma 127:463 · board 165:446): one exact unsaved row,
-   safe Keep food default, and a retryable inline write error. Reuses the
-   shared .mike-confirm-dialog surface and theme tokens so dark mode and
-   Dynamic Type keep working. */
-.mike-remove-food-dialog p { margin: 0; }
-.mike-remove-food-dialog .fm-remove-detail {
-  color: var(--mike-text);
-  font-size: 15px;
-  line-height: 21px;
-  font-weight: 600;
-}
-.mike-remove-food-dialog .fm-remove-scope {
-  margin: 6px 0 18px;
-  color: var(--mike-text-2);
-  font-size: 14px;
-  line-height: 20px;
-}
-.mike-remove-food-dialog .fm-remove-error {
-  margin: 0 0 12px;
-  color: var(--mike-validation);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-}
 
 /* A recoverable removal uses the forest toast. Restore / Dismiss stay usable
    at accessibility text sizes: the title and scope detail wrap in full and
    the actions never shrink or cover them. */
 .toast { flex-wrap: wrap; align-items: center; }
 .toast-copy { flex: 1 1 160px; min-width: 0; }
-.toast-removal { background: var(--mike-forest); color: var(--mike-forest-ink); }
-.toast-removal .toast-action { min-height: 44px; padding: 6px 12px; }
-.phone-bottom .toast-removal {
-  position: static;
-  transform: none;
-  width: auto;
-  max-height: 40dvh;
-  overflow-y: auto;
-  margin-inline: var(--space-5);
-  background: var(--mike-surface);
-  color: var(--mike-text);
-  box-shadow: none;
-}
-.phone-bottom .toast-removal .toast-error-text { color: var(--mike-validation); }
-.toast-detail { margin: 6px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.toast-error-text { margin: 6px 0 0; font-size: 12px; line-height: 17px; color: var(--mike-forest-ink); }
 html[data-mike-large-text] .toast { flex-wrap: wrap; }
-html[data-mike-large-text] .toast-message,
-html[data-mike-large-text] .toast-detail { overflow-wrap: anywhere; }
+html[data-mike-large-text] .toast-message { overflow-wrap: anywhere; }
 html[data-mike-large-text] .toast-actions { flex-wrap: wrap; width: 100%; }
 
 /* ------------------------------------------------------------------ */
@@ -3365,7 +3267,6 @@ html[data-mike-large-text]:not(.mike-search-focused) .search-row .barcode-open {
 /* Portion: stack Amount, Serving, Meal in reading order. The selected
  * serving keeps its value and unit, wraps instead of clipping, and keeps a
  * full-width picker affordance. The inline error uses the whole line. */
-html[data-mike-large-text] .amount-grid { grid-template-columns: minmax(0, 1fr); }
 html[data-mike-large-text] .field-error,
 html[data-mike-large-text] .portion-value { white-space: normal; overflow-wrap: anywhere; }
 
@@ -3653,20 +3554,7 @@ html[data-mike-large-text] .phone-shell[data-route="portion"] .btn.btn-dominant 
 
 /* Round 11 (Tester 4 visual polish): give removal toast actions comfortable
    wrapping room so Restore entry & Dismiss never cramp two-line details. */
-.phone-bottom .toast-removal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-.phone-bottom .toast-removal .toast-actions {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
+
 
 /* Auth gate & Quick Log Search button visual polish */
 
@@ -4275,9 +4163,9 @@ html[data-mike-large-text] .estimator-result {
   border-radius: 50%;
   flex: none;
 }
-.calai-dot.is-protein { background: var(--mike-success); }
-.calai-dot.is-carbs { background: var(--mike-teal); }
-.calai-dot.is-fat { background: var(--mike-amber); }
+.calai-dot.is-protein { background: var(--mike-protein); }
+.calai-dot.is-carbs { background: var(--mike-carbs); }
+.calai-dot.is-fat { background: var(--mike-fat); }
 .calai-macro-value {
   font-size: 16px;
   font-weight: 700;
@@ -4465,9 +4353,9 @@ html[data-mike-large-text] .estimator-result {
   background: rgba(255, 255, 255, 0.3);
 }
 .mike-target-bar-fill.is-energy { background: var(--mike-coral); }
-.mike-target-bar-fill.is-protein { background: var(--mike-success); }
-.mike-target-bar-fill.is-carbohydrates { background: var(--mike-teal); }
-.mike-target-bar-fill.is-total-fat { background: var(--mike-amber); }
+.mike-target-bar-fill.is-protein { background: var(--mike-protein); }
+.mike-target-bar-fill.is-carbohydrates { background: var(--mike-carbs); }
+.mike-target-bar-fill.is-total-fat { background: var(--mike-fat); }
 
 /* ---------- Collapsible Diary Meal Sections with Smooth Grid Accordion ---------- */
 .mike-chevron {
@@ -4546,9 +4434,9 @@ html[data-mike-large-text] .estimator-result {
 .portion-ring-track {
   stroke: var(--mike-unavailable);
 }
-.portion-ring-seg.is-protein { stroke: var(--mike-success); }
-.portion-ring-seg.is-carbohydrates { stroke: var(--mike-teal); }
-.portion-ring-seg.is-total-fat { stroke: var(--mike-amber); }
+.portion-ring-seg.is-protein { stroke: var(--mike-protein); }
+.portion-ring-seg.is-carbohydrates { stroke: var(--mike-carbs); }
+.portion-ring-seg.is-total-fat { stroke: var(--mike-fat); }
 .portion-ring-center {
   position: absolute;
   inset: 0;
@@ -4647,11 +4535,6 @@ html[data-mike-large-text] .mike-target-bar-head {
   color: var(--mike-accent);
   box-shadow: none;
 }
-
-/* "Discard this food?" (Figma 11): Discard reads in red, Keep editing is the filled pill. */
-.foodlog-exit-dialog .mike-button.mike-button-danger { color: #c8372b; font-weight: 600; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; } }
-:root[data-theme="dark"] .foodlog-exit-dialog .mike-button.mike-button-danger { color: #ff6b5e; }
 
 /* Section heading restraint so 2-word headings stay clean on 1 line */
 
@@ -5554,13 +5437,6 @@ html.kb-open .fm-overlay[data-welcome-bleed="true"] {
 .lf-cta-quiet-card {
   border: 0;
   background: var(--mike-surface);
-}
-
-.lf-saved-note {
-  margin: -6px 0 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--mike-success);
 }
 
 /* ---------- Accessibility Extra Large (AXL) Dynamic Type ---------- */
@@ -6740,6 +6616,9 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   gap: 0;
 }
 
+/* The selected-day highlight the Today surface slides along the strip. */
+.mike-week-thumb { display: none; }
+
 .mike-week-day {
   display: flex;
   flex-direction: column;
@@ -6961,8 +6840,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 /* Bars: 6px track, one fill colour per meaning */
 .mike-score-sub-track,
 .mike-kcal-track,
-.mike-macro-track,
-.mike-pin-macro-track {
+.mike-macro-track {
   display: block;
   height: 6px;
   overflow: hidden;
@@ -6972,8 +6850,7 @@ html[data-mike-large-text] .mike-streak-commit-badge {
 
 .mike-score-sub-fill,
 .mike-kcal-fill,
-.mike-macro-fill,
-.mike-pin-macro-fill {
+.mike-macro-fill {
   display: block;
   width: 100%;
   height: 100%;
@@ -7020,12 +6897,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   background: var(--mike-cta);
 }
 
-.mike-macro-columns {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-  margin-top: 18px;
-}
 
 .mike-macro {
   display: flex;
@@ -7044,85 +6915,6 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   font-weight: 600;
   color: var(--mike-ink);
   font-variant-numeric: tabular-nums;
-}
-
-/* Pinned summary: solid surface, no glass. Zero height in the flow. */
-.mike-today-pin {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  height: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.mike-today-pin-bar {
-  position: absolute;
-  top: 0;
-  left: -18px;
-  right: -18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--mike-surface);
-  border-bottom: 0;
-  opacity: 0;
-  transform: translateY(-12px);
-  transition: opacity 600ms var(--mike-ease-standard), transform 600ms var(--mike-ease-standard);
-}
-
-.mike-today-pin-bar.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-.mike-pin-ring {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  transform: rotate(-90deg);
-}
-
-.mike-pin-ring-track {
-  fill: none;
-  stroke: var(--mike-track);
-  stroke-width: 4px;
-}
-
-.mike-pin-ring-fill {
-  fill: none;
-  stroke: var(--mike-accent);
-  stroke-width: 4px;
-  stroke-linecap: round;
-}
-
-.mike-pin-micros {
-  margin-left: -6px;
-  font-size: 17px;
-  font-weight: 650;
-  color: var(--mike-ink);
-  white-space: nowrap;
-}
-
-.mike-pin-kcal {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--mike-ink-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.mike-pin-macros {
-  display: flex;
-  gap: 6px;
-  width: 78px;
-  flex: none;
-}
-
-.mike-pin-macro {
-  flex: 1;
-  min-width: 0;
 }
 
 /* Mike tip */
@@ -7249,6 +7041,9 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
 }
 
 .mike-today .mike-meal-name {
@@ -7307,9 +7102,15 @@ html[data-mike-large-text] .mike-streak-commit-badge {
   transform: scale(0.94);
 }
 
+.mike-today .mike-meal button:focus,
+.mike-today .mike-meal-title[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .mike-today .mike-meal button:focus-visible {
-  outline: 2px solid var(--mike-accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--mike-ink);
+  outline-offset: -2px;
+  border-radius: 12px;
 }
 
 .mike-today .mike-meal-rows {
@@ -7459,11 +7260,9 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
 
 @media (prefers-reduced-motion: reduce) {
   .mike-score-seg,
-  .mike-today-pin-bar,
   .mike-score-sub-fill,
   .mike-kcal-fill,
-  .mike-macro-fill,
-  .mike-pin-macro-fill {
+  .mike-macro-fill {
     animation: none;
     transition: none;
   }
@@ -8484,25 +8283,68 @@ html[data-mike-large-text] .mike-diary-streak-row {
   flex-direction: column;
 }
 
-.search-filter {
-  position: relative;
+/* Log food catalogue filter: one quiet text + chevron trigger, right-aligned on
+ * the Food results row, opening an iOS pull-down style menu. */
+.search-filter-menu { position: relative; margin-left: auto; }
+.search-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 44px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  z-index: 61;
 }
-
-.search-filter input {
-  position: absolute;
+.search-filter-trigger svg { width: 12px; height: 12px; }
+.search-filter-trigger:focus-visible { outline: 2px solid var(--mike-focus); outline-offset: 2px; border-radius: 8px; }
+.search-filter-scrim {
+  position: fixed;
   inset: 0;
+  z-index: 60;
+  /* Always a black dim (popover.css). It was built from --mike-ink, which is near-white in dark, so opening a menu
+   * washed the whole sheet grey. Fades with data-state (.mike-pop-scrim). */
+  background: var(--mike-scrim);
+}
+.search-filter-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 62;
+  width: 216px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--mike-popover-bg);
+  box-shadow: var(--mike-popover-shadow);
+  /* Grows from the trigger at its top right (.mike-pop). */
+  --mike-pop-origin: calc(100% - 20px) 0;
+}
+.search-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--mike-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
   cursor: pointer;
 }
-
-.search-filter:has(input:focus-visible) {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 2px;
-}
+.search-filter-check { display: inline-flex; width: 16px; flex: none; }
+.search-filter-item + .search-filter-item { box-shadow: inset 0 0.5px 0 var(--mike-popover-rule); }
+.search-filter-item:active,
+.search-filter-item:focus-visible { outline: none; background: var(--mike-popover-press); }
 
 .search-results-head {
   display: flex;
@@ -8886,6 +8728,11 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   background: transparent;
 }
 
+/* A closing menu never eats the next tap. */
+.mike-dropdown-layer[data-state="closing"] .mike-dropdown-backdrop {
+  pointer-events: none;
+}
+
 .mike-dropdown-menu {
   position: fixed;
   z-index: 1;
@@ -8896,18 +8743,12 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   padding: 6px;
   border-radius: 16px;
   border: 0;
-  background: var(--mike-surface);
-  box-shadow: 0 12px 32px rgba(10, 20, 26, 0.16), 0 2px 6px rgba(10, 20, 26, 0.08);
+  /* Raised surface tokens (popover.css): white / #1C1C1E, soft shadow in both themes. Motion is `.mike-pop`. */
+  background: var(--mike-popover-bg);
+  box-shadow: var(--mike-popover-shadow);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  transform-origin: top center;
-  animation: mike-dropdown-in-bottom 160ms var(--mike-ease) both;
-}
-
-.mike-dropdown-menu[data-placement="top"] {
-  transform-origin: bottom center;
-  animation: mike-dropdown-in-top 160ms var(--mike-ease) both;
 }
 
 /* Sticky quick-jump / clear header (effortless age picking on iPhone). */
@@ -8922,7 +8763,7 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   padding: 6px;
   border-bottom: 0;
   border-radius: 16px 16px 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-popover-bg);
 }
 
 .mike-dropdown-quick-jumps {
@@ -8981,19 +8822,6 @@ html.mike-search-focused .food-search-results { gap: 6px; }
 .mike-dropdown-clear:focus-visible {
   outline: 2px solid var(--mike-focus);
   outline-offset: 2px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .mike-dropdown-menu {
-    background: #1a2a32;
-    border-color: #2b4c5e;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34);
-  }
-
-  .mike-dropdown-quick-header {
-    background: #1a2a32;
-    border-bottom-color: #2b4c5e;
-  }
 }
 
 .mike-dropdown-option {
@@ -9171,31 +8999,7 @@ html.mike-search-focused .food-search-results { gap: 6px; }
   font-weight: 700;
 }
 
-@keyframes mike-dropdown-in-bottom {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes mike-dropdown-in-top {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .mike-dropdown-menu,
-  .mike-dropdown-menu[data-placement="top"],
   .mike-dropdown-chevron,
   .mike-dropdown-check,
   .mike-dropdown-trigger,
@@ -10066,7 +9870,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   position: fixed;
   inset: 0;
   z-index: 38;
-  background: rgba(8, 16, 22, 0.36);
+  background: var(--mike-scrim-strong); /* was a navy-tinted rgba(8, 16, 22, 0.36) from the pre-v7 palette */
   opacity: 0;
   pointer-events: none;
   transition: opacity 340ms ease;
@@ -10130,6 +9934,10 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px);
   padding-bottom: 4px;
   touch-action: pan-y;
+}
+
+.mike-add-sheet[data-sheet-route] > .mike-add-sheet-grab-bar {
+  touch-action: none;
 }
 
 .mike-add-sheet-grab-pill {
@@ -10217,15 +10025,8 @@ html.kb-open .mike-add-sheet-footer {
   align-items: stretch;
   border-radius: 11px;
   background: transparent;
-  opacity: 0;
   pointer-events: none;
   transition: background-color 140ms ease;
-}
-
-.mike-food-swipe.is-dragging .mike-food-swipe-tray,
-.mike-food-swipe.is-open .mike-food-swipe-tray,
-.mike-food-swipe.is-removing .mike-food-swipe-tray {
-  opacity: 1;
 }
 
 .mike-food-swipe.is-open .mike-food-swipe-tray {
@@ -10255,6 +10056,21 @@ html.kb-open .mike-add-sheet-footer {
   gap: 3px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  /* The button follows the swipe: SwipeableFoodRow writes its inline opacity
+     and transform from the row's offset (hidden and at 60% when closed, full
+     when revealed), every frame of a drag and of a settle, on its own layer.
+     No CSS transition on them. */
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  transition: background-color 140ms ease;
+}
+
+/* At rest and closed the button is not rendered at all (the row's foreground
+   is transparent on Today, so anything left would show through the food). */
+.mike-food-swipe:not(.is-open):not(.is-dragging):not(.is-settling):not(.is-commit):not(.is-removing) .mike-food-swipe-delete {
+  display: none;
 }
 
 .mike-food-swipe.is-commit .mike-food-swipe-delete {
@@ -10262,7 +10078,7 @@ html.kb-open .mike-add-sheet-footer {
 }
 
 .mike-food-swipe-delete:active {
-  transform: scale(0.94);
+  scale: 0.94;
 }
 
 .mike-food-swipe-fg {
@@ -10349,30 +10165,13 @@ html.kb-open .mike-add-sheet-footer {
   transform: scale(0.96);
 }
 
-/* Entrance for the bottom Undo removal toast. */
-.toast.toast-removal {
-  animation: mike-toast-spring-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes mike-toast-spring-up {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 /* =========================================================================
    7. Reduced Motion Overrides
    ========================================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   .mike-add-sheet.is-entering,
-  .mike-add-sheet.is-exiting,
-  .toast.toast-removal {
+  .mike-add-sheet.is-exiting {
     animation: none !important;
   }
 
@@ -10385,6 +10184,7 @@ html.kb-open .mike-add-sheet-footer {
   .phone-shell[data-mike-chat-open="true"] .mike-dock-spring-wrap,
   .mike-add-sheet-backdrop,
   .mike-food-swipe.is-settling .mike-food-swipe-fg,
+  .mike-food-swipe-delete,
   .mike-food-swipe.is-removing .mike-food-swipe-fg,
   .mike-food-swipe-motion {
     transition: none !important;
@@ -10507,14 +10307,6 @@ html.kb-open .mike-add-sheet-footer {
 .fm2-title {
   font-size: clamp(1.75rem, 7.5vw, 2rem);
   line-height: 1.2;
-}
-
-.fm2-subtitle {
-  max-width: 18rem;
-  margin: var(--mike-space-18) auto 0;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-  color: var(--mike-text-2);
 }
 
 .fm2-form {
@@ -10820,13 +10612,6 @@ html.kb-open .mike-add-sheet-footer {
   text-align: center;
 }
 
-.fm2-eyebrow {
-  margin: 0 0 12px;
-  font-size: 0.875rem;
-  line-height: 20px;
-  color: var(--mike-text-2);
-}
-
 .fm2-journey-title {
   font-size: clamp(2rem, 8.5vw, 2.5rem);
   line-height: 1.15;
@@ -10904,9 +10689,7 @@ html.kb-open .mike-add-sheet-footer {
   animation: fm2-settle 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.fm2-journey[data-played="true"][data-phase="final"] .fm2-eyebrow { animation-delay: 650ms; }
 .fm2-journey[data-played="true"][data-phase="final"] .fm2-journey-title { animation-delay: 780ms; }
-.fm2-journey[data-played="true"][data-phase="final"] .fm2-subtitle { animation-delay: 940ms; }
 
 .fm2-journey[data-played="true"][data-phase="final"] .fm2-journey-cta {
   animation: fm2-settle 700ms cubic-bezier(0.22, 1, 0.36, 1) 1250ms both;
@@ -14137,7 +13920,7 @@ html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td.mike-macro-sug
 
 .mike-brain-thought-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }
@@ -14593,7 +14376,7 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgb(6 20 30 / 45%);
+  background: var(--mike-scrim-strong); /* was a navy-tinted rgb(6 20 30 / 45%) */
   animation: mike-chat-scrim-in 280ms ease-out both;
 }
 
@@ -14862,548 +14645,6 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   .mike-thoughts-details summary::after { transition: none; }
 }
 
-/* §27 mike-meal-plan ================================================== */
-
-.mike-meal-plan {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-  width: 100%;
-  color: var(--mike-text);
-  overflow-wrap: anywhere;
-}
-
-.mmp-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
-.mmp-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  flex: none;
-}
-
-.mmp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.mmp-dayhead {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mmp-dayhead-top,
-.mmp-dayhead-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mmp-dayhead-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mmp-header h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  min-width: 0;
-}
-
-html[data-mike-large-text] .mmp-header,
-html[data-mike-large-text] .mmp-header-actions,
-html[data-mike-large-text] .mmp-dayhead-top,
-html[data-mike-large-text] .mmp-dayhead-meta {
-  flex-wrap: wrap;
-}
-
-html[data-mike-large-text] .mmp-header-actions {
-  flex: 0 1 auto;
-}
-
-.mike-meal-plan button,
-.mmp-sheet button,
-.mmp-sheet select {
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 8px 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.mike-meal-plan button:disabled,
-.mmp-sheet button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.mike-meal-plan .mmp-icon-button,
-.mmp-sheet .mmp-icon-button {
-  display: grid;
-  flex: none;
-  place-items: center;
-  padding: 0;
-}
-
-.mmp-prev svg {
-  transform: rotate(180deg);
-}
-
-.mike-meal-plan .mmp-preferences,
-.mmp-sheet .mmp-preferences {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.mike-meal-plan .mmp-header-actions .mmp-preferences {
-  background: var(--mike-quiet);
-  
-  text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.mike-meal-plan .mmp-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  background: var(--mike-coral-cta);
-  color: var(--mike-coral-ink);
-}
-
-html[data-mike-large-text] .mike-meal-plan .mmp-header-actions .mmp-preferences {
-  white-space: normal;
-}
-
-.mmp-week {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  border-bottom: 0;
-  text-align: center;
-}
-
-.mmp-week div {
-  display: grid;
-  gap: 4px;
-}
-
-.mmp-week span,
-.mmp-dayhead time,
-.mmp-mealcopy small,
-.mmp-mealcopy span,
-.mmp-controls p,
-.mmp-recipe span {
-  color: var(--mike-text-2);
-  font-size: 0.875rem;
-}
-
-.mmp-controls {
-  display: grid;
-  gap: 12px;
-  padding: 20px 16px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--mike-surface);
-  text-align: center;
-}
-
-.mmp-controls h3,
-.mmp-controls p,
-.mmp-dayhead h3,
-.mmp-sheet h3 {
-  margin: 0;
-}
-
-.mmp-days {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.mike-meal-plan .mmp-days button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  font-weight: 650;
-}
-
-.mmp-days span {
-  background: var(--mike-sunken);
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.mmp-days button[aria-pressed="true"] span {
-  background: var(--mike-coral-cta);
-  color: var(--mike-coral-ink);
-  border-color: var(--mike-coral-cta);
-}
-
-.mike-meal-plan .mmp-primary {
-  width: 100%;
-  min-height: 52px;
-  padding: 12px 20px;
-}
-
-.mmp-day {
-  min-width: 0;
-  padding: 0 0 24px;
-  border-bottom: 0;
-}
-
-.mmp-dayhead h3 {
-  font-size: 1rem;
-}
-
-.mmp-fit {
-  color: var(--mike-text-2);
-  font-size: 0.875rem;
-  min-width: 0;
-}
-
-.mmp-fit.is-on-target,
-.mmp-fit.is-over {
-  font-weight: 650;
-}
-
-.mmp-fit.is-on-target {
-  color: color-mix(in srgb, #14805A 48%, var(--mike-text));
-}
-
-.mmp-fit.is-over {
-  color: color-mix(in srgb, #B86D0B 48%, var(--mike-text));
-}
-
-.mike-meal-plan .mmp-actions button:not(.mmp-icon-button),
-.mike-meal-plan .mmp-add-btn {
-  background: var(--mike-quiet);
-  padding: 8px 16px;
-  white-space: nowrap;
-}
-
-.mike-meal-plan .mmp-tell-mike {
-  background: color-mix(in srgb, var(--mike-coral) 12%, var(--mike-quiet));
-  padding: 8px 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex: none;
-}
-
-html[data-mike-large-text] .mike-meal-plan .mmp-add-btn,
-html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
-  white-space: normal;
-}
-
-.mmp-meal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  margin-block-start: 8px;
-  padding: 12px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--mike-surface);
-}
-
-.mmp-meal-summary {
-  display: flex;
-  flex: 1 1 180px;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mmp-meal img {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  object-fit: cover;
-}
-
-.mmp-mealcopy {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.mmp-sheet {
-  position: fixed;
-  inset: auto 0 0;
-  box-sizing: border-box;
-  width: min(calc(100% - 32px), 560px);
-  max-height: 80dvh;
-  margin: 0 auto;
-  padding: 24px 16px max(24px, env(safe-area-inset-bottom));
-  overflow: auto;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-  border: 0;
-  border-radius: 20px 20px 0 0;
-  background: var(--mike-canvas);
-  color: var(--mike-text);
-}
-
-.mmp-sheet::backdrop {
-  background: rgb(0 0 0 / 0.48);
-}
-
-.mmp-sheet header,
-.mmp-check,
-.mmp-cadence {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.mmp-sheet header {
-  justify-content: space-between;
-  margin-block-end: 12px;
-}
-
-.mmp-check,
-.mmp-cadence {
-  flex-wrap: wrap;
-  min-height: 48px;
-  padding: 8px 12px;
-  border-block-end: 0;
-}
-
-.mmp-check {
-  cursor: pointer;
-}
-
-.mmp-check input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--mike-coral-cta);
-}
-
-.mmp-sheet select {
-  max-width: 100%;
-  
-  background: var(--mike-surface);
-}
-
-.mmp-sheet .mmp-recipe {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  
-  border-radius: 0;
-  text-align: start;
-}
-
-.mike-meal-plan button:focus-visible,
-.mmp-sheet :is(button, input, select):focus-visible {
-  outline: 2px solid var(--mike-focus);
-  outline-offset: 4px;
-}
-
-/* §28 mike-food-particles ================================================== */
-
-/* Mike · On-Device Food Subject Isolation + Background Particle Dispersion
- * Keeps the segmented foreground food crisp while background pixels dissolve
- * into fine color-sampled sand grains over a smooth scene-matched matte canvas. */
-
-.food-particle-hero {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border-radius: 20px;
-  overflow: hidden;
-  margin-bottom: 14px;
-  isolation: isolate;
-  transition: background-color 280ms var(--mike-ease);
-}
-
-.food-particle-base,
-.food-particle-canvas,
-.food-particle-subject {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  pointer-events: none;
-}
-
-.food-particle-base {
-  z-index: 0;
-  transition: opacity 160ms ease;
-}
-
-.food-particle-base.is-hidden {
-  opacity: 0;
-}
-
-.food-particle-canvas {
-  z-index: 1;
-}
-
-.food-particle-subject {
-  z-index: 2;
-  transform-origin: center center;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.18));
-  transition: filter 420ms var(--mike-ease);
-}
-
-.food-particle-subject.is-lifted {
-  filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.34));
-}
-
-/* One row when the label and the actions fit side by side. On a narrow photo
-   the actions wrap to a row of their own (right-aligned) and the label keeps
-   its full width, so the two never overlap and the food name is never lost. */
-.food-particle-hud {
-  position: absolute;
-  inset-inline: 10px;
-  bottom: 10px;
-  z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* The status takes whatever width the Replay and Retake actions leave, so
-   the label never runs under them. Its text ellipsizes (the food name's start
-   stays visible) instead of overlapping the buttons. */
-.food-particle-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 7px 11px;
-  border-radius: 999px;
-  background: rgba(15, 25, 31, 0.78);
-  color: #f4f8fa;
-  font-size: 12.5px;
-  line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.food-particle-status > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.food-particle-status.is-settled {
-  background: rgba(15, 25, 31, 0.82);
-}
-
-.food-particle-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex: none;
-  background: #38bdf8;
-  animation: food-particle-pulse 1.1s ease-in-out infinite;
-}
-
-.food-particle-check {
-  width: 17px;
-  height: 17px;
-  border-radius: 999px;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  background: #34d399;
-  color: #062117;
-}
-
-.food-particle-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  min-width: max-content;
-  margin-left: auto;
-}
-
-.food-particle-pill {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(15, 25, 31, 0.76);
-  color: #f4f8fa;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform 90ms var(--mike-ease), background-color 140ms ease;
-}
-
-.food-particle-pill:active {
-  transform: scale(0.95);
-}
-
-@keyframes food-particle-pulse {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.85);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .food-particle-dot {
-    animation: none;
-  }
-  .food-particle-subject,
-  .food-particle-base,
-  .food-particle-hero {
-    transition: none;
-  }
-}
-
 /* §29 mike-barcode ================================================== */
 
 @keyframes barcode-dialog-enter {
@@ -15539,165 +14780,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 /* §30 mike-lockscreen ================================================== */
 
 /* §32 mike-time-field ================================================== */
-
-/* §33 photo-review ================================================== */
-/* Gemini photo scan: "Here's what I see". Hairline rows, ink CTA, no cards. */
-
-.photo-review {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mike-space-12);
-  padding: var(--mike-space-6) 0 var(--mike-space-18);
-}
-
-.photo-review-head {
-  display: flex;
-  align-items: center;
-  gap: var(--mike-space-12);
-}
-
-.photo-review-thumb {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  border-radius: var(--mike-radius-12);
-  object-fit: cover;
-  background: var(--mike-sunken);
-}
-
-.photo-review-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  color: var(--mike-ink);
-}
-
-.photo-review-sub {
-  margin: 0;
-  font-size: 13px;
-  color: var(--mike-ink-2);
-}
-
-.photo-review-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.photo-review-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mike-space-6);
-  padding: var(--mike-space-12) 0;
-  border-top: 0;
-}
-
-.photo-review-check {
-  display: flex;
-  align-items: center;
-  gap: var(--mike-space-12);
-  min-height: 30px;
-  cursor: pointer;
-}
-
-.photo-review-check input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--mike-ink);
-}
-
-.photo-review-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--mike-space-6);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--mike-ink);
-}
-
-.photo-review-row.is-unmatched .photo-review-name {
-  font-weight: 400;
-  color: var(--mike-ink-2);
-}
-
-.photo-review-unsure {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--mike-ink-2);
-}
-
-.photo-review-amount {
-  display: flex;
-  align-items: center;
-  gap: var(--mike-space-6);
-  padding-left: 32px;
-}
-
-.photo-review-step {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--mike-sunken);
-  color: var(--mike-ink);
-  cursor: pointer;
-}
-
-.photo-review-grams {
-  width: 60px;
-  height: 36px;
-  padding: 0 var(--mike-space-6);
-  border: 0;
-  border-radius: var(--mike-radius-12);
-  background: var(--mike-surface);
-  color: var(--mike-ink);
-  font: inherit;
-  font-size: 15px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.photo-review-unit {
-  font-size: 13px;
-  color: var(--mike-ink-2);
-}
-
-.photo-review-kcal {
-  margin-left: auto;
-  font-size: 14px;
-  color: var(--mike-ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.photo-review-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--mike-space-12);
-}
-
-.photo-review-log {
-  min-height: 54px;
-  border-radius: var(--mike-radius-pill);
-  background: var(--mike-cta);
-  color: var(--mike-on-cta);
-}
-
-.photo-review-manual {
-  align-self: center;
-  font-size: 14px;
-}
-
-/* While the review is up it owns the sheet: the single-food steps hide. */
-.estimator-scroll:has(> .photo-review) > :not(.photo-review) {
-  display: none;
-}
 
 /* §34 recipe-taste ================================================== */
 /* Like / Not for me under each recipe card: quiet text buttons, no chips. */
@@ -15996,7 +15078,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
    reduced-motion rule (§ base) still switches all of it off. */
 
 :root {
-  --mike-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --mike-ease-sheet: var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)); /* v9.1: one settle curve for sheets (motion-tokens.css) */
   --mike-ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
   --mike-duration-sheet: 520ms;
   --mike-duration-pop: 420ms;
@@ -16011,6 +15093,12 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 @keyframes mike-pop-in {
   from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.92); }
   to { opacity: 1; transform: none; }
+}
+
+/* mike-pop-in for the fixed, centred .toast: the translateX(-50%) that centres it stays in every keyframe. */
+@keyframes mike-toast-pop-in {
+  from { opacity: 0; transform: translate3d(-50%, 12px, 0) scale(0.92); }
+  to { opacity: 1; transform: translateX(-50%); }
 }
 
 @keyframes mike-rise-in {
@@ -16052,14 +15140,19 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   .estimator-sheet[open],
   .day-reward[open],
   .mike-confirm-dialog[open],
-  .mike-brain-popup,
-  .toast {
+  .mike-brain-popup {
     animation: mike-pop-in var(--mike-duration-pop) var(--mike-ease-pop) both;
   }
 
-  .mike-dropdown-menu {
-    animation-duration: 260ms;
-    animation-timing-function: var(--mike-ease-pop);
+  /* The fixed toast is centred with translateX(-50%); mike-pop-in ends at `transform: none`, which (fill-mode both) replaced
+     that and left the toast starting at the screen centre and clipped on the right ("Saved to My foods"). Its own keyframes keep
+     the centring. The in-flow variants (static, transform: none) keep the plain pop-in. */
+  .toast {
+    animation: mike-toast-pop-in var(--mike-duration-pop) var(--mike-ease-pop) both;
+  }
+  .fm-journey .toast.toast-inline,
+  .mike-chat-compose-band > .toast {
+    animation-name: mike-pop-in;
   }
 
   /* The streak commitment content follows its layer up. */
@@ -16089,10 +15182,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   .food-search-results > :nth-child(5) { animation-delay: 160ms; }
   .photo-review-list > :nth-child(n + 6),
   .food-search-results > :nth-child(n + 6) { animation-delay: 200ms; }
-
-  .foodlog-resume {
-    animation: mike-rise-in 420ms var(--mike-ease) both;
-  }
 
   /* ---------- chat: each new message rises in ---------- */
   .mike-ask-msg {
@@ -16224,6 +15313,11 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-macro-key.is-protein { color: var(--mike-protein); }
 .mike-macro-key.is-carbohydrates { color: var(--mike-carbs); }
 .mike-macro-key.is-total-fat { color: var(--mike-fat); }
+
+/* Search results: the P, C and F letters use the v9.1 macro colours (green, blue, coral; src/lib/macroColors.ts). */
+.search-result .mike-macro-key.is-protein { color: #5DBB3F; }
+.search-result .mike-macro-key.is-carbohydrates { color: #4C7DF0; }
+.search-result .mike-macro-key.is-total-fat { color: #F0604D; }
 
 .mike-macro-val {
   font-size: 12px;
@@ -16724,18 +15818,29 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   min-height: 44px;
 }
 
-.mike-stepper-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.mike-stepper-val {
-  min-width: 28px;
-  text-align: center;
-  font-size: 15px;
+/* Servings: a typed amount, no +/- steppers (Fin, Dec 16 2026). */
+.mike-servings-input {
+  width: 76px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--mike-sunken);
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: outline-color 160ms ease-out;
+}
+.mike-servings-input:focus-visible {
+  outline-color: var(--mike-accent);
+}
+.mike-servings-input[aria-invalid="true"] {
+  outline-color: var(--v7-red-text, #c4473a);
 }
 
 .mike-quick-macro-grid {
@@ -17492,7 +16597,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   height: auto;
   max-height: calc(var(--vv-visible, 100dvh) - 48px);
   border-radius: var(--mike-radius-24) var(--mike-radius-24) 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
 }
 
@@ -17521,7 +16626,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   z-index: 38;
   display: flex;
   align-items: flex-end;
-  background: color-mix(in srgb, var(--mike-ink) 36%, transparent);
+  background: var(--mike-scrim-strong); /* was --mike-ink 36%: a light grey wash in dark */
   animation: mike-sheet-scrim-in 220ms var(--mike-ease-standard) both;
 }
 
@@ -17531,9 +16636,9 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
   overflow-y: auto;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 18px);
   border-radius: var(--mike-radius-24) var(--mike-radius-24) 0 0;
-  background: var(--mike-surface);
+  background: var(--mike-sheet-bg);
   color: var(--mike-ink);
-  box-shadow: 0 -12px 36px color-mix(in srgb, var(--mike-ink) 22%, transparent);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.18);
   animation: mike-sheet-rise-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -17608,11 +16713,6 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-hero-dots { display: flex; justify-content: center; gap: 6px; padding-top: 12px; }
 .mike-hero-dot { width: 6px; height: 6px; border-radius: 3px; background: var(--mike-ink-3); opacity: 0.35; transition: opacity 200ms linear, transform 200ms var(--mike-ease-standard); }
 .mike-hero-dot.is-on { opacity: 1; transform: scale(1.25); }
-
-/* The pinned summary appeared and left over 600 ms, so it sat over the page
- * while the ring scrolled back in. Quick in, quicker out. */
-.mike-today-pin-bar { transition: opacity 120ms linear, transform 140ms var(--mike-ease-standard); }
-.mike-today-pin-bar:not(.is-visible) { transition-duration: 70ms, 70ms; }
 
 /* The score card's side pages fill the card: Mike's tip stands big and centred;
  * sleep & weight tiles stack large. */
@@ -17700,8 +16800,7 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 
 /* 3 · Today reads as groups: the score, the calories & macros and each meal are cards of
  * one family (surface, 1 px rule, 16 px radius) with the same 12 px between them. */
-.mike-today .mike-today-hero,
-.mike-today .mike-today-calories {
+.mike-today .mike-today-hero {
   margin: 6px 0;
   background: var(--mike-surface);
   border: 0;
@@ -17711,6 +16810,31 @@ html[data-mike-large-text] .mike-meal-plan .mmp-tell-mike {
 .mike-today .mike-today-hero .mike-hero-carousel { margin: 0; }
 .mike-today .mike-today-hero .mike-hero-page { padding: 0 16px; }
 .mike-today .mike-today-hero .mike-hero-dots { padding-top: 8px; }
-.mike-today .mike-today-calories { padding: 16px; }
 .mike-today .mike-today-meals { padding-top: 9px; }
 
+
+/* Ingredient unit picker in the custom meal builder: sits where the fixed "g" label was. */
+.mike-ing-unit-select {
+  min-height: 38px;
+  max-width: 120px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mike-surface);
+  color: var(--mike-ink-2);
+  font: inherit;
+  font-size: 13px;
+}
+
+.mike-voice-amount-input {
+  width: 64px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mike-sunken);
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}

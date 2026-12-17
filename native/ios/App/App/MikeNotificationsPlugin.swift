@@ -9,16 +9,40 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MikeNotificationsPlugin"
     public let jsName = "MikeNotifications"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setRestEnd", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNotificationAccessStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotificationAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncMealCheckInReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearMealReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendTestMealNotification", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncTodayWidgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
     ]
+
+    // One local request, replaced on every check. No lift information in the payload.
+    @objc func setRestEnd(_ call: CAPPluginCall) {
+        let end = (call.getDouble("endAt") ?? 0) / 1000
+        let sound = call.getBool("sound") ?? true
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let id = "mike-rest"
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            let access = await center.notificationSettings().authorizationStatus
+            let interval = end - Date().timeIntervalSince1970
+            if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
+                let content = UNMutableNotificationContent()
+                content.title = "Mike"
+                content.body = "Rest complete"
+                if sound { content.sound = .default }
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+                try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            }
+            call.resolve()
+        }
+    }
 
     static let categoryIdentifier = "MIKE_MEAL_CHECKIN"
     static let logMealActionIdentifier = "LOG_MEAL"
@@ -40,6 +64,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Serialize completed operations, including time spent awaiting the OS.
     private let mutationQueue = DispatchQueue(label: "com.bootsphotography.Mike.notifications")
+    private let widgetQueue = DispatchQueue(label: "com.bootsphotography.Mike.widgets")
+    private var didReloadTodayWidgetThisSession = false
     private var lastMutation: Task<Void, Never>?
 
     private func enqueue(_ operation: @escaping () async -> Void) {
@@ -100,11 +126,13 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             var desired: [String: UNNotificationRequest] = [:]
             for item in items {
                 // A meal reminder needs a valid meal slot. The weekly check-in ("weekly")
-                // has none and opens the app's default view. Anything else (such as the
-                // retired daily check-in) is skipped here, and any copy still pending from
-                // an older build is removed as stale below.
+                // has none and opens the app's default view. The opt-in daily reminder
+                // (kind "daily") may carry a slot for its deep link, or none (a snack-time
+                // reminder). Anything else (such as the retired daily check-in) is skipped
+                // here, and any copy still pending from an older build is removed as stale below.
                 let slot = Self.mealSlot(item["mealSlot"] as? String)
-                guard slot != nil || item["kind"] as? String == "weekly",
+                let daily = item["kind"] as? String == "daily"
+                guard slot != nil || item["kind"] as? String == "weekly" || daily,
                       let id = item["id"] as? String, !id.isEmpty,
                       let fireAt = item["fireAt"] as? String,
                       let date = Self.parseISO(fireAt), date > now else { continue }
@@ -121,7 +149,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                     body: item["body"] as? String,
                     showsProgress: item["privacyMode"] as? String == "progress",
                     slot: slot,
-                    weekly: item["kind"] as? String == "weekly"
+                    weekly: item["kind"] as? String == "weekly",
+                    daily: daily
                 )
                 let identifier = Self.reminderPrefix + id
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
@@ -296,29 +325,66 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc public func syncWidgetSnapshot(_ call: CAPPluginCall) {
-        enqueue {
-            guard let snapshot = call.getObject("snapshot"),
-                  let privacyMode = snapshot["privacyMode"] as? String,
-                  privacyMode == "private" || privacyMode == "progress",
-                  JSONSerialization.isValidJSONObject(snapshot),
-                  let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]),
-                  let json = String(data: data, encoding: .utf8) else {
+        guard let snapshot = call.getObject("snapshot"),
+              let privacyMode = snapshot["privacyMode"] as? String,
+              privacyMode == "private" || privacyMode == "progress",
+              JSONSerialization.isValidJSONObject(snapshot),
+              let data = try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            call.resolve()
+            return
+        }
+
+        widgetQueue.async {
+            let shared = UserDefaults(suiteName: Self.widgetSuiteName)
+            let standard = UserDefaults.standard
+            let key = Self.widgetSnapshotKey
+            let changed = shared?.string(forKey: key) != json || standard.string(forKey: key) != json
+            if changed {
+                shared?.set(json, forKey: key)
+                standard.set(json, forKey: key)
+                WidgetCenter.shared.reloadTimelines(ofKind: "MikeMealCheckIn")
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            if changed && privacyMode == "private" {
+                self.enqueue {
+                    await Self.clearVisibleProgress()
+                }
+            }
+            call.resolve()
+        }
+    }
+
+    @objc public func syncTodayWidgetSnapshot(_ call: CAPPluginCall) {
+        guard #available(iOS 17.0, *),
+              let input = call.getObject("snapshot"),
+              JSONSerialization.isValidJSONObject(input),
+              let json = try? JSONSerialization.data(withJSONObject: input),
+              let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: json),
+              (0...5).contains(snapshot.cutoffHour) else {
+            call.resolve()
+            return
+        }
+
+        widgetQueue.async {
+            guard let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup) else {
                 call.resolve()
                 return
             }
 
-            let shared = UserDefaults(suiteName: Self.widgetSuiteName)
-            let standard = UserDefaults.standard
-            let key = Self.widgetSnapshotKey
-            guard shared?.string(forKey: key) != json || standard.string(forKey: key) != json else {
-                call.resolve()
-                return
-            }
-            shared?.set(json, forKey: key)
-            standard.set(json, forKey: key)
-            WidgetCenter.shared.reloadAllTimelines()
-            if privacyMode == "private" {
-                await Self.clearVisibleProgress()
+            // Only the decoded snapshot fields cross into the App Group.
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            if let data = try? encoder.encode(snapshot) {
+                let changed = data != shared.data(forKey: TodayWidgetSnapshot.defaultsKey)
+                if changed {
+                    shared.set(data, forKey: TodayWidgetSnapshot.defaultsKey)
+                }
+                if changed || !self.didReloadTodayWidgetThisSession {
+                    self.didReloadTodayWidgetThisSession = true
+                    WidgetCenter.shared.reloadTimelines(ofKind: "MikeToday")
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
             }
             call.resolve()
         }
@@ -368,20 +434,24 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Private (lock-screen) copy. Must match PRIVATE_PAYLOAD_* in src/lib/notificationPayload.ts
     /// and WEEKLY_PRIVATE_COPY in src/lib/glp1Copy.ts.
     private static func content(
-        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool
+        title: String?, subtitle: String?, body: String?, showsProgress: Bool, slot: String?, weekly: Bool, daily: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = showsProgress ? title ?? "Mike" : "Mike"
-        let privateSubtitle = weekly ? "Your weekly check-in is ready." : "Time to log a meal."
+        // Private mode never shows the streak or the meal on the lock screen.
+        let privateSubtitle = daily ? "" : (weekly ? "Your weekly check-in is ready." : "Time to log a meal.")
         content.subtitle = showsProgress ? subtitle ?? "" : privateSubtitle
-        content.body = showsProgress ? body ?? "" : "Open Mike when you're ready."
+        content.body = showsProgress ? body ?? "" : (daily ? "Time for today’s check-in." : "Open Mike when you're ready.")
         content.sound = .default
         content.categoryIdentifier = categoryIdentifier
         var userInfo: [String: Any] = ["privacyMode": showsProgress ? "progress" : "private"]
         if let slot {
             userInfo["meal"] = slot
             userInfo["deepLink"] = "mike://log?meal=\(slot)"
+        } else if daily {
+            userInfo["deepLink"] = "mike://log"
         }
+        if daily { userInfo["kind"] = "daily" }
         content.userInfo = userInfo
         return content
     }

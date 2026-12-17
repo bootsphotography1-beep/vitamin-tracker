@@ -1,0 +1,122 @@
+/* LatticeLoader (motion/LatticeLoader.tsx), ported from ReactBits without
+ * Tailwind. Every "Mike is thinking" state uses it. Colours come from the
+ * Mike tokens: the wave and the check in the accent, the cross in the
+ * macro "fat" red that already marks errors on Today. */
+
+.ll-root {
+  --ll-peak: 1;
+  --ll-mark: var(--mike-accent);
+  --ll-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ll-ease-in-out: cubic-bezier(0.4, 0, 0.3, 1);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--ll-font) * 0.625);
+  font-family: inherit;
+  font-size: var(--ll-font);
+  line-height: 1;
+  color: var(--mike-ink);
+}
+.ll-root[data-status="error"] { --ll-mark: var(--mike-fat); }
+
+.ll-grid { display: grid; flex-shrink: 0; }
+
+.ll-run,
+.ll-mark {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(var(--ll-n), var(--ll-cell));
+  gap: var(--ll-gap);
+}
+
+.ll-cell {
+  display: block;
+  width: var(--ll-cell);
+  height: var(--ll-cell);
+  border-radius: max(1px, calc(var(--ll-cell) * 0.25));
+  background: var(--ll-color);
+  opacity: var(--ll-idle);
+}
+.ll-root[data-shape="round"] .ll-cell { border-radius: 50%; }
+
+.ll-run { transition: opacity 200ms ease; }
+.ll-run > .ll-cell[data-hole] { opacity: calc(var(--ll-idle) * 0.47); }
+.ll-run > .ll-cell[data-lit] { animation: ll-on var(--ll-cycle) var(--ll-ease-in-out) infinite; }
+.ll-run > .ll-cell[data-lit="45"] { animation-name: ll-on-45; }
+.ll-run > .ll-cell[data-lit="35"] { animation-name: ll-on-35; }
+.ll-run > .ll-cell[data-lit="25"] { animation-name: ll-on-25; }
+
+.ll-root:not([data-status="working"]) .ll-run { opacity: 0; }
+.ll-root:not([data-status="working"]) .ll-run > .ll-cell { animation-play-state: paused; }
+
+.ll-mark {
+  opacity: 0;
+  transform: scale(0.9);
+  transform-origin: center;
+  transition: opacity 160ms var(--ll-ease-out), transform 160ms var(--ll-ease-out);
+}
+.ll-root:not([data-status="working"]) .ll-mark {
+  opacity: 1;
+  transform: none;
+  transition: opacity 200ms ease, transform 200ms var(--ll-ease-out);
+}
+.ll-mark > .ll-cell { transition: opacity 200ms ease, background-color 200ms ease; }
+.ll-mark > .ll-cell[data-on] { background: var(--ll-mark); opacity: var(--ll-peak); }
+
+.ll-words {
+  display: inline-grid;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.ll-text {
+  grid-area: 1 / 1;
+  align-self: center;
+  white-space: nowrap;
+  opacity: 0;
+  filter: blur(2px);
+  transition: opacity 200ms ease, filter 200ms ease;
+}
+.ll-text[data-active] { opacity: 1; filter: blur(0); }
+
+.ll-timer {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-radius: 6px;
+  padding: 0.32em 0.5em;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: var(--mike-ink-2);
+  font-size: calc(var(--ll-font) * 0.84);
+}
+
+.ll-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes ll-on { 0%, 100% { opacity: var(--ll-idle); transform: scale(0.78); } 18%, 42% { opacity: var(--ll-peak); transform: scale(1); } 62% { opacity: var(--ll-idle); transform: scale(0.78); } }
+@keyframes ll-on-45 { 0%, 100% { opacity: var(--ll-idle); transform: scale(0.78); } 13%, 31% { opacity: var(--ll-peak); transform: scale(1); } 45% { opacity: var(--ll-idle); transform: scale(0.78); } }
+@keyframes ll-on-35 { 0%, 100% { opacity: var(--ll-idle); transform: scale(0.78); } 10%, 24% { opacity: var(--ll-peak); transform: scale(1); } 35% { opacity: var(--ll-idle); transform: scale(0.78); } }
+@keyframes ll-on-25 { 0%, 100% { opacity: var(--ll-idle); transform: scale(0.78); } 7%, 17% { opacity: var(--ll-peak); transform: scale(1); } 25% { opacity: var(--ll-idle); transform: scale(0.78); } }
+
+/* Reduce Motion: a calm, static grid; the words swap without blur. */
+@media (prefers-reduced-motion: reduce) {
+  .ll-root { --ll-peak: 0.7; }
+  .ll-run > .ll-cell[data-lit] { animation: none; opacity: 0.7; }
+  .ll-mark { transform: none !important; }
+  .ll-text { filter: none !important; }
+  .ll-root span { transition-duration: 0ms !important; }
+}
+
+/* Hosts. Meal ideas: the latest thought can be long, so it wraps. */
+.mike-brain-thought-latest.ll-root { display: flex; align-items: center; min-width: 0; }
+.mike-brain-thought-latest .ll-words { min-width: 0; flex: 0 1 auto; }
+.mike-brain-thought-latest .ll-text { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.mc-thinking .ll-root { color: inherit; }
+.dmk-thinking { display: flex; align-items: center; }
