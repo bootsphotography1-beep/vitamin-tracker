@@ -178,6 +178,15 @@ private final class MikeBarcodeScannerContainerViewController: UIViewController 
     var onEscape: (() -> Void)?
     var updateScanRegion: (() -> Void)?
 
+    /// Build 158: the container is always opaque. Without a background, any frame where the camera
+    /// view is not drawing (starting up, or torn out during dismissal) showed the scrim, scan line,
+    /// Flashlight and Type barcode floating transparently over the web page underneath.
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        view.isOpaque = true
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateScanRegion?()
@@ -455,6 +464,9 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         // Dedicated full-screen container with proper containment and edge pins.
         let container = MikeBarcodeScannerContainerViewController()
         container.modalPresentationStyle = .fullScreen
+        // The whole opaque scanner fades as one piece, in and out, so no part of its
+        // chrome ever travels over the web content on its own.
+        container.modalTransitionStyle = .crossDissolve
         container.onEscape = { [weak self] in
             self?.finish(.cancelled)
         }
@@ -762,17 +774,22 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         fallbackWork?.cancel()
         torch.stop()
 
-        if let scanner {
-            if scanner.isScanning { scanner.stopScanning() }
-            scanner.delegate = nil
+        let detach: () -> Void = { [scanner] in
+            guard let scanner else { return }
             scanner.willMove(toParent: nil)
             scanner.view.removeFromSuperview()
             scanner.removeFromParent()
         }
-        if let container {
-            if container.presentingViewController != nil {
-                container.dismiss(animated: true)
-            }
+        if let scanner {
+            if scanner.isScanning { scanner.stopScanning() }
+            scanner.delegate = nil
+        }
+        // The camera view stays inside the opaque container until the fade-out has finished
+        // (build 158: tearing it out first left the chrome see-through over the results).
+        if let container, container.presentingViewController != nil {
+            container.dismiss(animated: true, completion: detach)
+        } else {
+            detach()
         }
         // If presentation was still animating, its completion dismisses.
         self.container = nil

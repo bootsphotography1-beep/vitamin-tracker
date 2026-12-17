@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
@@ -17,6 +17,8 @@ import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { AppDepthLayer } from "./AppDepthLayer";
+import { LogMenu, type LogMenuAction } from "./LogMenu";
+import { quickLogEnabled } from "../lib/mikeFeatures";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -570,13 +572,65 @@ export function BottomNav({ onNavigate, onAdd }: {
     selectTab(item.id, true);
   };
 
-  /** The floating "+" opens food search. It is outside the pill, so a
-   *  scrub across the tabs can never reach it. */
-  const openLog = (event: ReactMouseEvent<HTMLButtonElement>) => {
+  /** The floating "+" opens the log menu (Search food, Scan barcode,
+   *  Custom food). It is outside the pill, so a scrub across the tabs can
+   *  never reach it. A second tap closes it, or catches it mid-melt and
+   *  pulls it back out: nothing queues. */
+  const [logMenuOpen, setLogMenuOpen] = useState(false);
+  const [logMenuOut, setLogMenuOut] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const toggleLogMenu = useCallback(() => {
+    setLogMenuOpen((open) => {
+      if (!open) setLogMenuOut(true);
+      return !open;
+    });
+  }, []);
+  const openLog = () => {
     haptic("medium");
-    if (onAdd) onAdd(event.currentTarget);
-    else dispatch({ type: "openDockSearch" });
+    toggleLogMenu();
   };
+  const closeLogMenu = useCallback((reason: "dismiss" | "action") => {
+    setLogMenuOpen(false);
+    if (reason === "dismiss") addRef.current?.focus({ preventScroll: true });
+  }, []);
+  const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
+  const logActions = useMemo<LogMenuAction[]>(() => {
+    const actions: LogMenuAction[] = [
+      {
+        id: "search",
+        label: "Search food",
+        icon: "search",
+        run: () => {
+          const trigger = addRef.current;
+          if (onAdd && trigger) onAdd(trigger);
+          else dispatch({ type: "openDockSearch" });
+        },
+      },
+      {
+        id: "scan",
+        label: "Scan barcode",
+        icon: "barcode",
+        run: () => dispatch({ type: "openDockSearch", autoScan: true }),
+      },
+      {
+        id: "custom",
+        label: "Custom food",
+        icon: "custom",
+        run: () => dispatch({ type: "openCustom" }),
+      },
+    ];
+    if (quickLogEnabled()) {
+      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => dispatch({ type: "openQuickLog" }) });
+    }
+    return actions;
+  }, [dispatch, onAdd]);
+  // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
+  const viewRef = useRef(state.view);
+  useEffect(() => {
+    if (viewRef.current === state.view) return;
+    viewRef.current = state.view;
+    setLogMenuOpen(false);
+  }, [state.view]);
 
   /** The click a drag generates lands on the dock itself, because the
    *  pointer was captured. It is consumed here: it never opens anything,
@@ -590,7 +644,7 @@ export function BottomNav({ onNavigate, onAdd }: {
   };
 
   return (
-    <div className="ms-tabbar">
+    <div className="ms-tabbar" data-log-menu={logMenuOpen ? "open" : logMenuOut ? "closing" : undefined}>
     <AppDepthLayer />
     <nav
       ref={navRef}
@@ -631,15 +685,26 @@ export function BottomNav({ onNavigate, onAdd }: {
       ))}
     </nav>
     <button
+      ref={addRef}
       type="button"
       className="ms-add-button"
       aria-label={NAV_ADD_LABEL}
+      aria-haspopup="menu"
+      aria-expanded={logMenuOpen}
       data-testid="ms-add-button"
       data-tour="log-plus"
       onClick={openLog}
     >
       <Icon name="plus" size={24} />
     </button>
+    <LogMenu
+      open={logMenuOpen}
+      anchor={addRef.current}
+      actions={logActions}
+      onClose={closeLogMenu}
+      onToggle={toggleLogMenu}
+      onSettled={settleLogMenu}
+    />
     </div>
   );
 }

@@ -92,6 +92,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await navigate("Today");
     await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-search").click();
     await expect(page.locator(".mike-add-sheet")).toBeVisible();
     // Search-first: the Log sheet's search is a door into the full search (QuickLogScreen SearchDoor).
     await page.locator(".mike-add-sheet .qla-search-door").click();
@@ -149,6 +150,7 @@ test("compact Log sheet search keeps the first match above the keyboard", async 
   await seedReturningDiary(page, false);
   await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await expect(page.locator(".mike-add-sheet")).toBeVisible();
   await page.locator(".mike-add-sheet .qla-search-door").click();
   await page.getByPlaceholder("Search foods").fill("banana");

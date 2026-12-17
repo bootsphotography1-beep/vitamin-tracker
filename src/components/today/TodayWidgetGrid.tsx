@@ -45,8 +45,10 @@ const ENTER_SPRING = springCss(0.5, 0.8);
 const HOLD_MS = 180;
 const HOLD_SLOP_PX = 8;
 const MOUSE_SLOP_PX = 4;
-const EDGE_PX = 56;
-const EDGE_BOTTOM_PX = 140;
+/** How deep the auto-scroll band reaches in from the visible top and bottom edges. */
+export const AUTO_SCROLL_BAND_PX = 96;
+/** Top speed, reached with the finger at (or past) the very edge. */
+export const AUTO_SCROLL_MAX_PX_PER_S = 1100;
 /** Removal: the shrink and fade, before the others close the gap. */
 export const WIDGET_REMOVE_MS = 200;
 
@@ -83,6 +85,41 @@ interface DragState {
   timer: number;
   raf: number;
   moved: boolean;
+  /** Last auto-scroll frame time, and the sub-pixel scroll not yet applied. */
+  scrollAt: number;
+  scrollCarry: number;
+}
+
+/** The part of the scroller the person can actually see: under the app header, above the edit bar or dock. */
+export function visibleScrollBand(scroller: HTMLElement): { top: number; bottom: number } {
+  const box = scroller.getBoundingClientRect();
+  let top = box.top;
+  let bottom = box.bottom;
+  const header = document.querySelector<HTMLElement>(".app-header");
+  if (header) {
+    const h = header.getBoundingClientRect();
+    if (h.height > 0 && h.bottom > top && h.top <= top + 1) top = h.bottom;
+  }
+  const bar = document.querySelector<HTMLElement>('.tw-edit-bar[data-state="open"]');
+  if (bar) {
+    const b = bar.getBoundingClientRect();
+    if (b.height > 0 && b.top < bottom) bottom = b.top;
+  }
+  return { top, bottom: Math.max(top + 1, bottom) };
+}
+
+/** Auto-scroll speed (px/s, signed) for a finger at `y`: zero outside the edge bands, easing up as it nears an edge. */
+export function autoScrollVelocity(y: number, band: { top: number; bottom: number }, size = AUTO_SCROLL_BAND_PX, max = AUTO_SCROLL_MAX_PX_PER_S): number {
+  const reach = Math.min(size, (band.bottom - band.top) / 3);
+  if (reach <= 0) return 0;
+  const intoTop = band.top + reach - y;
+  const intoBottom = y - (band.bottom - reach);
+  const depth = intoTop > 0 ? intoTop : intoBottom > 0 ? intoBottom : 0;
+  if (depth <= 0) return 0;
+  const t = Math.min(1, depth / reach);
+  // Ease in: a gentle start just inside the band, full speed at the edge.
+  const speed = max * t * t;
+  return intoTop > 0 ? -speed : speed;
 }
 
 function scrollerOf(el: HTMLElement | null): HTMLElement | null {
@@ -267,21 +304,33 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
     setDragOrder(next);
   }, [snapshot]);
 
-  const autoScroll = useCallback(() => {
+  /* Build 158: holding a lifted widget near the top or bottom of what is visible scrolls Today
+   * smoothly, so a widget can travel the whole page. Time based (the same speed at 60 and 120 Hz),
+   * eased in from the band's inner edge, with sub-pixel carry so slow speeds never stutter. */
+  const autoScroll = useCallback((time?: number) => {
     const d = drag.current;
     if (!d || !d.active) return;
     const scroller = scrollerOf(gridRef.current);
-    if (scroller) {
-      const box = scroller.getBoundingClientRect();
-      let step = 0;
-      if (d.lastY < box.top + EDGE_PX) step = -Math.ceil((box.top + EDGE_PX - d.lastY) / 5);
-      else if (d.lastY > box.bottom - EDGE_BOTTOM_PX) step = Math.ceil((d.lastY - (box.bottom - EDGE_BOTTOM_PX)) / 5);
-      if (step) {
-        const before = scroller.scrollTop;
-        scroller.scrollTop += step;
-        if (scroller.scrollTop !== before) {
-          placeDragged();
-          retarget();
+    const now = typeof time === "number" ? time : performance.now();
+    const dt = d.scrollAt ? Math.min(48, Math.max(0, now - d.scrollAt)) : 0;
+    d.scrollAt = now;
+    if (scroller && dt > 0) {
+      const velocity = autoScrollVelocity(d.lastY, visibleScrollBand(scroller));
+      if (velocity === 0) {
+        d.scrollCarry = 0;
+      } else {
+        const exact = d.scrollCarry + (velocity * dt) / 1000;
+        const whole = exact < 0 ? Math.ceil(exact) : Math.floor(exact);
+        d.scrollCarry = exact - whole;
+        if (whole !== 0) {
+          const before = scroller.scrollTop;
+          scroller.scrollTop = before + whole;
+          if (scroller.scrollTop !== before) {
+            placeDragged();
+            retarget();
+          } else {
+            d.scrollCarry = 0;
+          }
         }
       }
     }
@@ -337,7 +386,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
     const d: DragState = {
       id, pointerId: e.pointerId, pointerType: e.pointerType,
       startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
-      grabX: 0, grabY: 0, active: false, timer: 0, raf: 0, moved: false,
+      grabX: 0, grabY: 0, active: false, timer: 0, raf: 0, moved: false, scrollAt: 0, scrollCarry: 0,
     };
     drag.current = d;
     if (e.pointerType !== "mouse") {

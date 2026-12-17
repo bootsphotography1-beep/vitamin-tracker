@@ -411,7 +411,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <ExerciseThumb exerciseId={exercise.id} size={38}/>
               <div className="tr-lift-head-text">
                 <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: l })}>{exercise.name}</button>
-                {l.added && <small className="tr-added">Added to this workout</small>}
               </div>
               <button aria-label={"Options for " + exercise.name} onClick={() => openPanel({ type: "actions", lift: l })}><Icon name="more"/></button>
             </div>
@@ -453,14 +452,17 @@ export function Workout({ draft: d }: { draft: Draft }) {
           </section>
           </div></div>;
         })}
-      </div>
-      <div className="tr-glassbar">
-        <button type="button" className="tr-glassbar-add" onClick={() => openPanel({ type: "add" })}>
+        {/* Build 158: Add exercise is the last thing in the list, reached by scrolling to the end,
+            never attached to the floating rest timer. */}
+        <button type="button" className="tr-add-exercise" data-testid="workout-add-exercise"
+          onClick={() => openPanel({ type: "add" })}>
           <Icon name="plus"/>Add exercise</button>
-        {restRowId && <button type="button" className="tr-glassbar-rest" aria-label="Rest countdown"
-          onClick={() => openRestFor(restRowId)}>
-          <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>}
       </div>
+      {restRowId && <div className="tr-glassbar" data-testid="workout-rest-bar">
+        <button type="button" className="tr-glassbar-rest" aria-label="Rest countdown"
+          onClick={() => { haptic("light"); openRestFor(restRowId); }}>
+          <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>
+      </div>}
     </div>
     <Sheet open={!!panel} close={close} label="Workout options">
       {panel?.type === "rest" && freshLift && (() => {

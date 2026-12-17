@@ -13,6 +13,7 @@ import { Coach, Progress } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
 import { HubDock } from "./HubDock";
+import { MuscleMapCard } from "./MuscleMap";
 import "./hub.css";
 import "./polish.css";
 
@@ -181,6 +182,7 @@ function Hub() {
           <i key={i} data-empty={!v} style={{ transform: "scaleY(" + (v ? Math.max(.18, v / max) : .12) + ")", animationDelay: i * 30 + "ms" }}/>)}</span>
       </span>
     </button>
+    <MuscleMapCard sessions={data.sessions} today={today}/>
     <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
       <span className="tr-tile"><Icon name="history"/></span>
       <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionMinutes(last) + " min" : "Finish a workout to see it here"}</small></span>

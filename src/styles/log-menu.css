@@ -1,0 +1,302 @@
+/* Build 158 · the melting log menu behind the main +. See LogMenu.tsx.
+ *
+ * Only transform and opacity move. Every moving part uses a transition, so a
+ * tap mid-flight retargets from where it is. Transform lists match in every
+ * state (translate then scale, in pixels) so WebKit interpolates them
+ * component by component instead of falling back to a matrix blend. */
+
+.mlm {
+  --mlm-blob: var(--mike-hero, #f3eee7);
+  --mlm-blob-ink: var(--mike-hero-ink, #12100e);
+  --mlm-glass: rgba(27, 24, 21, 0.72);
+  --mlm-glass-ink: #f3eee7;
+  --mlm-glass-rule: rgba(243, 238, 231, 0.12);
+  position: fixed;
+  inset: 0;
+  z-index: 1180;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- the frosted scrim ---------- */
+
+.mlm-scrim {
+  position: absolute;
+  inset: 0;
+  /* A plain tint: WebKit pops a full-screen backdrop-filter layer on and off in
+   * one frame instead of fading it, so the frost lives on the capsules, which
+   * blur what is behind them, and the scrim only dims. */
+  background: rgba(10, 9, 8, 0.66);
+  opacity: 0;
+  /* Out with the melt: the same in-out curve and length as the blobs going home. */
+  transition: opacity var(--mlm-close-ms) var(--mlm-close-ease);
+}
+
+.mlm[data-state="open"] .mlm-scrim {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ---------- the goo layer ---------- */
+
+.mlm-goo {
+  position: absolute;
+  overflow: visible;
+  /* The soft elevation shadow follows the liquid outline, necks included. */
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.34));
+}
+
+.mlm-blob {
+  fill: var(--mlm-blob);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(0px, 0px) scale(0.55, 0.55);
+  /* Closing: the strong in-out melt, farthest blob first, squeezed into a teardrop. */
+  transition: transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms);
+}
+
+.mlm-blob.mlm-blob-fab {
+  transform: none;
+  transition: none;
+}
+
+.mlm[data-state="closing"] .mlm-blob:not(.mlm-blob-fab) {
+  transform: translate(0px, 0px) scale(0.46, 0.66);
+}
+
+.mlm[data-state="open"] .mlm-blob:not(.mlm-blob-fab) {
+  transform: translate(0px, var(--mlm-lift)) scale(1, 1);
+  /* Opening: an elastic spring pulls each blob out of the +, nearest first. */
+  transition: transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms);
+}
+
+/* ---------- the + copy ---------- */
+
+.mlm-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mlm-fab {
+  position: absolute;
+  left: calc(var(--mlm-x) - var(--mlm-r));
+  top: calc(var(--mlm-y) - var(--mlm-r));
+  width: calc(var(--mlm-r) * 2);
+  height: calc(var(--mlm-r) * 2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mlm-blob-ink);
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mlm-fab:focus-visible,
+.mlm-item:focus-visible .mlm-icon {
+  outline: 2px solid var(--mike-accent, #f3eee7);
+  outline-offset: 3px;
+}
+
+.mlm-fab-icon {
+  display: inline-flex;
+  transform: rotate(0deg);
+  transition: transform 220ms var(--mlm-close-ease);
+}
+
+.mlm-fab-icon svg {
+  stroke-width: 2.25;
+}
+
+.mlm[data-state="open"] .mlm-fab-icon {
+  transform: rotate(45deg);
+  transition: transform var(--mlm-icon-ms) var(--mlm-icon-ease);
+}
+
+/* ---------- the actions ---------- */
+
+.mlm-item {
+  position: absolute;
+  /* The icon circle sits exactly over its blob, centred on the +. */
+  right: calc(100vw - var(--mlm-x) - 26px);
+  top: calc(var(--mlm-y) - 26px);
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mlm-glass-ink);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: none;
+  transform: translate(0px, 0px);
+  transition: transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mlm[data-state="open"] .mlm-item {
+  pointer-events: auto;
+  transform: translate(0px, var(--mlm-lift));
+  transition: transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms);
+}
+
+.mlm-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  color: var(--mlm-blob-ink);
+  opacity: 0;
+  transform: scale(0.55, 0.55);
+  transition:
+    transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms);
+}
+
+.mlm[data-state="open"] .mlm-icon {
+  opacity: 1;
+  transform: scale(1, 1);
+  transition:
+    transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms),
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--mlm-in, 0ms) + 60ms);
+}
+
+/* The frosted capsule: the same glass, shadow and spring as the bar. */
+.mlm-label {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--mlm-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--mlm-glass-rule),
+    0 8px 22px rgba(0, 0, 0, 0.32);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(14px, 0px) scale(0.96, 0.96);
+  transform-origin: right center;
+  transition:
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms),
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms);
+}
+
+.mlm[data-state="open"] .mlm-label {
+  opacity: 1;
+  transform: translate(0px, 0px) scale(1, 1);
+  transition:
+    transform var(--mlm-icon-ms) var(--mlm-icon-ease) var(--mlm-label-in, 0ms),
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-in, 0ms);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mlm[data-state="open"] .mlm-item:hover .mlm-label {
+    background: rgba(46, 42, 37, 0.82);
+  }
+}
+
+.mlm[data-state="open"] .mlm-item:active .mlm-label {
+  background: rgba(46, 42, 37, 0.86);
+}
+
+/* ---------- the tab bar, while the menu is out ---------- */
+
+/* The pill draws in and drops back under the glass, like a droplet pulling
+ * away from the one that grew; it springs back when the menu melts home.
+ * The rules exist only while the menu is out, so the dock's own swipe and
+ * scrub motion is never touched. Individual translate/scale properties keep
+ * this off the dock's transform. */
+.phone-bottom .ms-tabbar[data-log-menu] .ms-dock {
+  translate: 0px 0px;
+  scale: 1;
+  opacity: 1;
+  transition:
+    translate 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    scale 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.phone-bottom .ms-tabbar[data-log-menu="open"] .ms-dock {
+  translate: -10px 0px;
+  scale: 0.92;
+  opacity: 0.6;
+  transition:
+    translate var(--mlm-dock-ms, 520ms) var(--mlm-dock-ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    scale var(--mlm-dock-ms, 520ms) var(--mlm-dock-ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ---------- reduced motion: no travel, no goo, a quiet fade ---------- */
+
+.mlm[data-still] .mlm-blob:not(.mlm-blob-fab),
+.mlm[data-still][data-state="open"] .mlm-blob:not(.mlm-blob-fab),
+.mlm[data-still][data-state="closing"] .mlm-blob:not(.mlm-blob-fab) {
+  transform: translate(0px, var(--mlm-lift)) scale(1, 1);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.mlm[data-still][data-state="open"] .mlm-blob:not(.mlm-blob-fab) {
+  opacity: 1;
+}
+
+.mlm[data-still] .mlm-item,
+.mlm[data-still][data-state="open"] .mlm-item {
+  transform: translate(0px, var(--mlm-lift));
+  transition: none;
+}
+
+.mlm[data-still] .mlm-icon,
+.mlm[data-still] .mlm-label,
+.mlm[data-still] .mlm-fab-icon {
+  transform: none;
+  transition: opacity 160ms ease;
+}
+
+.mlm[data-still][data-state="open"] .mlm-icon,
+.mlm[data-still][data-state="open"] .mlm-label {
+  transform: none;
+  transition: opacity 160ms ease;
+}
+
+.mlm[data-still][data-state="open"] .mlm-fab-icon {
+  transform: rotate(45deg);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-bottom .ms-tabbar[data-log-menu] .ms-dock,
+  .phone-bottom .ms-tabbar[data-log-menu="open"] .ms-dock {
+    translate: none;
+    scale: none;
+    transition: opacity 160ms ease;
+  }
+}
+
+/* A minimized workout's mini-bar is the brightest surface on the page and sits
+ * where the labels land, so it steps aside while the menu is open (as it does
+ * for the Train hub card) and comes back as the menu melts into the +. */
+body:has(.ms-tabbar[data-log-menu="open"]) .tr.tr-bubble {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s 160ms;
+}

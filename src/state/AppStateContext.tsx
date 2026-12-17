@@ -296,7 +296,7 @@ export type Action =
   | { type: "closePortion" }
   | { type: "backToSearch" }
   | { type: "openSearch"; meal?: MealId; autoScan?: boolean }
-  | { type: "openDockSearch" }
+  | { type: "openDockSearch"; autoScan?: boolean }
   | { type: "consumeSearchAutoScan" }
   | { type: "closeSearch" }
   | { type: "setSearchQuery"; query: string }
@@ -811,7 +811,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "openDockSearch": {
       const { meal } = logMealAtOpen(state.quickLog);
       const closed = state.quickLog.open ? reduceCore(state, { type: "closeQuickLog" }) : state;
-      return reduceCore({ ...closed, customOpen: false }, { type: "openSearch", meal });
+      return reduceCore({ ...closed, customOpen: false }, { type: "openSearch", meal, autoScan: action.autoScan });
     }
     case "openSearch":
       return {

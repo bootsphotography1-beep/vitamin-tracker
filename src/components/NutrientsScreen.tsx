@@ -30,6 +30,8 @@ import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import { haptic } from "../lib/haptics";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
+import { MuscleFocusCard } from "./train/MuscleFocus";
+import { useTrainingOptional } from "./train/TrainingContext";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
 import { MacrosMeter, MicrosMeter } from "./ChartsRingCards";
 import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
@@ -53,6 +55,8 @@ export function NutrientsScreen() {
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets, update } = useNutritionProfile();
+  /** Logged workouts, for the muscle focus chart (mobile only: the Train provider wraps the phone app). */
+  const training = useTrainingOptional();
   // The Today ring (and `/trends/micros`) lands here with the Micros page
   // already pushed; a preview of this page never opens it.
   const arrivalPage = preview ? null : (state.trendsPage ?? null);
@@ -254,6 +258,11 @@ export function NutrientsScreen() {
         onNavigateNutrients={() => setOpenPage("micros")}
         onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
       />
+      {training ? (
+        <div className="tr trends-focus">
+          <MuscleFocusCard sessions={training.data.sessions} today={training.today} />
+        </div>
+      ) : null}
 
       <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "macros" ? (

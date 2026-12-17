@@ -1,0 +1,114 @@
+/* Build 158 · Train hub "Muscle map" (MuscleMap.tsx).
+   Light grey figures on the dark card; worked muscles fill from yellow (light,
+   or only a secondary mover) through light green to deep green (max).
+   Only transform and opacity animate; every change is a retargetable transition. */
+
+.tr .tr-mmap {
+  --mm-body: light-dark(#e4e7ea, #33393e);
+  --mm-idle: light-dark(#c9ced3, #8b939a);
+  --mm-1: #e9cd4c;
+  --mm-2: #a8e27c;
+  --mm-3: #3fca72;
+  --mm-4: #14864a;
+  --mm-spring: cubic-bezier(.34, 1.26, .64, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tr .tr-mmap-head b { font-size: 17px; font-weight: 650; }
+.tr .tr-mmap .tr-pilltabs { align-self: flex-start; }
+
+/* The workout picker: one chip per recent workout, newest first. */
+.tr .tr-mmap-workouts {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 0 16px 2px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.tr .tr-mmap-workouts::-webkit-scrollbar { display: none; }
+.tr .tr-mmap-workouts button {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 48px;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: var(--tr-field);
+  box-shadow: inset 0 0 0 1px var(--tr-line);
+  scroll-snap-align: start;
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out, transform 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.tr .tr-mmap-workouts button:active { transform: scale(.97); }
+.tr .tr-mmap-workouts button b { font-size: 14px; font-weight: 600; color: var(--tr-ink); white-space: nowrap; }
+.tr .tr-mmap-workouts button small { font-size: 12px; color: var(--tr-muted); white-space: nowrap; }
+.tr .tr-mmap-workouts button[aria-pressed="true"] {
+  background: var(--tr-tint);
+  box-shadow: inset 0 0 0 1.5px var(--tr-green);
+}
+
+.tr-mmap-figures { display: flex; justify-content: center; gap: 6%; margin: 4px 0 0; }
+.tr-mmap-figures figure { margin: 0; width: 40%; max-width: 150px; text-align: center; }
+.tr-mmap-figures svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tr .tr-mmap-figures figcaption { margin-top: 6px; font-size: 12px; color: var(--tr-faint); }
+
+.tr-mmap-body { fill: var(--mm-body); }
+.tr-mmap-base { fill: var(--mm-idle); }
+.tr-mmap-fill {
+  opacity: 0;
+  transform: scale(.96);
+  transform-box: fill-box;
+  transform-origin: center;
+  /* Outgoing: a quick fade back to grey. */
+  transition: opacity 260ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms), transform 260ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms);
+}
+.tr-mmap-fill[data-on="true"] {
+  opacity: 1;
+  transform: scale(1);
+  /* Incoming: the fill cross-fades in and the shape settles from 0.96 with a little give. */
+  transition: opacity 320ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms), transform 520ms var(--mm-spring) var(--d, 0ms);
+}
+.tr-mmap-fill[data-fill="1"] { fill: var(--mm-1); }
+.tr-mmap-fill[data-fill="2"] { fill: var(--mm-2); }
+.tr-mmap-fill[data-fill="3"] { fill: var(--mm-3); }
+.tr-mmap-fill[data-fill="4"] { fill: var(--mm-4); }
+
+.tr .tr-mmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--tr-muted);
+}
+.tr .tr-mmap-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.tr .tr-mmap-legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--mm-idle); }
+.tr .tr-mmap-legend i[data-level="1"] { background: var(--mm-1); }
+.tr .tr-mmap-legend i[data-level="2"] { background: var(--mm-2); }
+.tr .tr-mmap-legend i[data-level="3"] { background: var(--mm-3); }
+.tr .tr-mmap-legend i[data-level="4"] { background: var(--mm-4); }
+
+.tr .tr-mmap-foot { font-size: 14px; color: var(--tr-muted); min-height: 1.4em; }
+.tr .tr-mmap-foot b { color: var(--tr-ink); font-weight: 650; }
+
+/* Reduced motion: no scale, a short fade without the sweep. */
+.tr-mmap-figures[data-still="true"] .tr-mmap-fill,
+.tr-mmap-figures[data-still="true"] .tr-mmap-fill[data-on="true"] {
+  transform: none;
+  transition: opacity 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-mmap-fill, .tr-mmap-fill[data-on="true"] { transform: none; transition: opacity 160ms ease; }
+}
+
+/* Holds the figures' space while they mount after the tab switch (122:250 each, 40% wide). */
+.tr-mmap-figures-pending { aspect-ratio: 8 / 7; }

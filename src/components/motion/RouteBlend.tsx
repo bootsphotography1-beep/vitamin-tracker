@@ -68,6 +68,12 @@ export class RouteBlend extends Component<RouteBlendProps> {
   private interruptedFrame: Keyframe | undefined;
   /** An adopted hop waiting for its destination to be ready (see `playHop`). */
   private hop: RouteHop | null = null;
+  /** Where the outgoing screen sat on screen (its top edge, in px) when it was
+   *  captured, and the clone's top margin. The new route can move the page area
+   *  (Train has no Today header strip above it): the snapshot is pinned to where
+   *  the old screen really was, so it never jumps or slides up as it leaves. */
+  private snapTop: number | null = null;
+  private snapMargin = 0;
 
   getSnapshotBeforeUpdate(previous: RouteBlendProps) {
     if (previous.routeKey === this.props.routeKey) return null;
@@ -93,6 +99,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
     }
     this.cancelAnimations();
 
+    this.snapTop = pane.getBoundingClientRect().top;
+    this.snapMargin = 0;
     const clone = cloneForMotion(pane);
     clone.style.removeProperty("transform");
     clone.style.removeProperty("opacity");
@@ -102,7 +110,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
     overlay.setAttribute("aria-hidden", "true");
     const scroller = container.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner");
     if (scroller) {
-      clone.style.marginBlockStart = `-${this.visibleOffset(container, scroller)}px`;
+      this.snapMargin = -this.visibleOffset(container, scroller);
+      clone.style.marginBlockStart = `${this.snapMargin}px`;
       overlay.style.height = `${scroller.clientHeight}px`;
     }
     overlay.append(clone);
@@ -261,7 +270,15 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const container = this.container.current;
     if (!container) return;
     const scroller = container.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner");
-    if (scroller) overlay.style.top = `${this.visibleOffset(container, scroller)}px`;
+    let top = scroller ? this.visibleOffset(container, scroller) : 0;
+    if (this.snapTop != null) {
+      // Measured once, on the first mount; a later mount (play after Suspense) reuses it.
+      const drift = this.snapTop - (container.getBoundingClientRect().top + top + this.snapMargin);
+      overlay.dataset.drift = Math.abs(drift) >= 0.5 ? String(drift) : "0";
+      this.snapTop = null;
+    }
+    top += Number(overlay.dataset.drift || 0);
+    if (scroller || top) overlay.style.top = `${top}px`;
     if (this.overlay !== overlay) container.append(overlay);
     this.overlay = overlay;
   }

@@ -16,7 +16,7 @@ import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { SearchFilterMenu } from "./SearchFilterMenu";
 import { databaseName } from "./FoodSourceLine";
-import { filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
+import { blankQueryPool, filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
   learnedStandingsForQuery,
@@ -252,8 +252,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     const local = [...custom, ...remembered, ...(needsCatalog && catalogFoods ? catalogFoods : [])];
     return mergeSearchFoods(local, onlineFoods);
   }, [custom, remembered, catalogFoods, needsCatalog, onlineFoods]);
-  /** A blank query keeps showing the curated picks, as before. */
-  const curated = useMemo<Food[]>(() => [...custom, ...FOODS], [custom]);
+  /** A blank query shows the curated picks. Custom foods join after them instead of being
+   *  pinned on top (build 158); a frequently logged food, custom or not, still leads. */
+  const curated = useMemo<Food[]>(() => blankQueryPool(custom, FOODS), [custom]);
 
   /* The keyboard is up AND there is text to search: compact the chrome to the
    * design's focused results state. An empty query and a dismissed keyboard

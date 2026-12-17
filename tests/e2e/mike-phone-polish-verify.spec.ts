@@ -78,6 +78,7 @@ async function openStoredBanana(page: Page) {
 
 async function openQuickLog(page: Page) {
   await page.getByTestId("ms-add-button").tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByTestId("ql-context-pill")).toBeVisible();
   // The sheet's entrance mounts the commit control late; let it settle before counting.
   await page.waitForTimeout(1000);

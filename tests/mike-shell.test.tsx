@@ -216,12 +216,15 @@ describe("the rendered dock", () => {
     unmount();
   });
 
-  it("opens food search on a deliberate tap on the floating plus", () => {
+  it("opens the log menu on a deliberate tap on the floating plus, and Search food opens search", async () => {
     const { host, state, unmount } = renderDock();
     const add = host.querySelector(`[aria-label='${NAV_ADD_LABEL}']`) as HTMLElement;
     act(() => {
       add.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
+    expect(add.getAttribute("aria-expanded")).toBe("true");
+    expect(state().search.open).toBe(false);
+    await openLogItem("search");
     expect(state().quickLog.open).toBe(false);
     expect(state().search.open).toBe(true);
     unmount();
@@ -277,7 +280,7 @@ describe("the rendered dock", () => {
     unmount();
   });
 
-  it("never swallows a keyboard activation after a drag", () => {
+  it("never swallows a keyboard activation after a drag", async () => {
     const { host, state, unmount } = renderDock();
     const nav = host.querySelector(".ms-dock") as HTMLElement;
     const mikeCentre = DOCK_PADDING + 2 * (CELL_WIDTH + CELL_GAP) + CELL_WIDTH / 2;
@@ -296,11 +299,12 @@ describe("the rendered dock", () => {
     act(() => {
       add.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
     });
+    expect(add.getAttribute("aria-expanded")).toBe("true");
+    await openLogItem("search");
     expect(state().search.open).toBe(true);
     unmount();
   });
 });
-
 /* ------------------------------------------------------------------ */
 /* the top-of-page pull                                                */
 /* ------------------------------------------------------------------ */
@@ -482,3 +486,16 @@ describe("leaving the Mike tab wipes its saved chat", () => {
     unmount();
   });
 });
+
+/** The log menu opens on a two-frame handoff; its items take taps once open. */
+async function openLogItem(id: string) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  const item = document.querySelector(`[data-testid='log-menu-${id}']`) as HTMLElement | null;
+  expect(item).not.toBeNull();
+  expect(item!.closest("[data-testid='log-menu']")?.getAttribute("data-state")).toBe("open");
+  act(() => {
+    item!.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+}

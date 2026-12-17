@@ -205,15 +205,17 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("add picker multi-selects and the added exercise shows planned rows with an Added line", () => {
+  it("add picker multi-selects and the added exercise shows planned rows without an Added line", () => {
     seed();
     const view = renderLogger();
     try {
       openLogger();
-      const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".tr-glassbar-add button, button.tr-glassbar-add")]
-        .find(b => b.textContent?.includes("Add exercise"))
-        ?? [...document.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === "Add exercise" && b.closest(".tr-glassbar"));
+      const addBtn = document.querySelector<HTMLButtonElement>("[data-testid='workout-add-exercise']");
       expect(addBtn).toBeTruthy();
+      // Build 158: Add exercise is the last item of the scroll list, not part of the floating rest bar.
+      expect(addBtn!.closest(".tr-scroll")).toBeTruthy();
+      expect(addBtn!.closest(".tr-glassbar")).toBeNull();
+      expect(addBtn!.parentElement!.lastElementChild).toBe(addBtn);
       act(() => addBtn!.click());
       const picker = document.querySelector(".tr-picker");
       expect(picker).toBeTruthy();
@@ -227,7 +229,7 @@ describe("workout logger", () => {
       expect(confirm).toBeTruthy();
       act(() => confirm!.click());
       expect(document.body.textContent).toContain("Cable chest fly");
-      expect(document.body.textContent).toContain("Added to this workout");
+      expect(document.body.textContent).not.toContain("Added to this workout");
       expect(byLabel("Cable chest fly weight 1")).toBeTruthy();
       expect(byLabel("Cable chest fly reps 1")).toBeTruthy();
     } finally { view.unmount(); }

@@ -213,8 +213,11 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       // Waiting for the next frame loses the trusted tap on iOS.
       let activeDuringClick: Element | null = null;
       const captureFocus = () => { activeDuringClick = document.activeElement; };
-      document.addEventListener("click", captureFocus, { once: true });
+      // The + opens the log menu; Search food is the trusted tap that focuses the field.
       act(() => dockButton.click());
+      const searchItem = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')!;
+      document.addEventListener("click", captureFocus, { once: true });
+      act(() => searchItem.click());
       document.removeEventListener("click", captureFocus);
 
       const sheet = shell.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]')!;
@@ -328,6 +331,10 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
 
       const sheet = () => mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
       expect(sheet()?.className).toContain("is-entering");
@@ -369,6 +376,10 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
       // Straight after the open commit: the sheet is up with its entering class and the
       // real search screen, with no `mike-route-status` fallback and no wait for a chunk.
       const sheet = mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]')!;
@@ -404,6 +415,10 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      act(() => {
         vi.advanceTimersByTime(700);
       });
       expect(sheet()?.className).not.toContain("is-entering");
@@ -419,6 +434,10 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
 
       act(() => {
         addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       // The same node stays: no remount, no is-entering restart from the bottom edge,
       // and it is interactive again straight away.

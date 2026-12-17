@@ -34,13 +34,12 @@
 @keyframes wl-check { from { stroke-dashoffset: 25; } to { stroke-dashoffset: 0; } }
 @keyframes wl-accept-pop { from { transform: scale(1.04); } to { transform: scale(1); } }
 
-/* Exercise cards: round thumbnail left of the name, "Added to this workout" line. */
+/* Exercise cards: round thumbnail left of the name. */
 .tr.tr-logger .tr-lift { animation: wl-card-in 240ms ease-out; }
 .tr-lift-head { display: flex; align-items: center; gap: 10px; padding: 2px 8px 0; }
 .tr-lift-head .tr-lift-head-text { flex: 1; min-width: 0; }
 .tr-lift-head .tr-title { justify-content: flex-start; text-align: left; }
 .tr-lift-head > button:last-child { width: 44px; margin-right: -8px; flex: none; }
-.tr-added { color: var(--tr-green); font-size: 12.5px; font-weight: 600; padding-top: 1px; }
 @keyframes wl-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 .tr-ready { text-align: center; padding: 28px 20px; margin: 8px 0 16px; animation: wl-card-in 240ms ease-out; }
@@ -58,10 +57,18 @@
 }
 .tr-bubble-x { flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; margin-right: -4px; }
 
-/* Glass bottom bar (change 6): frosted capsule pinned to the logger bottom. */
-.tr.tr-logger .tr-scroll { padding-bottom: calc(102px + var(--safe-bottom, 0px)); }
+/* Build 158: Add exercise closes the scroll list as its last row. */
+.tr-add-exercise {
+  width: 100%; min-height: 56px; margin: 4px 0 8px; border-radius: 20px; gap: 8px;
+  font-weight: 600; font-size: 16px; color: var(--tr-ink);
+  background: var(--tr-card); border: 1px dashed var(--tr-line);
+}
+
+/* Glass rest bar (change 6): a compact frosted capsule that floats only while a rest runs.
+   The scroll keeps enough room below the last row for it, so Add exercise is never covered. */
+.tr.tr-logger .tr-scroll { padding-bottom: calc(96px + var(--safe-bottom, 0px)); }
 .tr-glassbar {
-  position: absolute; left: calc(var(--tr-gutter) + 2px); right: calc(var(--tr-gutter) + 2px);
+  position: absolute; right: calc(var(--tr-gutter) + 2px);
   bottom: calc(var(--safe-bottom, 0px) + 10px); z-index: 5;
   display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 28px;
   background: light-dark(rgba(255, 255, 255, .62), rgba(40, 40, 44, .52));
@@ -74,7 +81,6 @@
 }
 .tr.tr-logger[data-open=true] .tr-glassbar { animation: wl-glass-in 200ms ease-out; }
 @keyframes wl-glass-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.tr-glassbar-add { flex: 1; min-height: 48px; border-radius: 20px; font-weight: 600; font-size: 16px; background: transparent; }
 .tr-glassbar-rest {
   flex: none; min-height: 48px; padding: 0 14px; border-radius: 20px; gap: 5px;
   background: light-dark(rgba(13, 118, 69, .12), rgba(57, 203, 134, .18)); color: var(--tr-green);

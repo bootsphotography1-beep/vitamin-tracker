@@ -4,7 +4,7 @@ import { byId, plans } from "../../lib/train/workout";
 import { useTraining } from "./TrainingContext";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { Burst } from "./shared";
-import { Muscles } from "./Muscles";
+import { WorkoutMuscleMap } from "./MuscleMap";
 import { Icon } from "../ui/Icon";
 
 export function Completion() {
@@ -44,7 +44,7 @@ export function Completion() {
         })}
         <p>Volume is weight × reps for one set or the total across your working sets for that exercise.</p>
       </> : <>
-        <article className="tr-card tr-body"><h3>Muscles worked</h3><Muscles worked={worked}/><small>{[...worked].map(m=>m.replace("-"," ")).join(", ")}</small></article>
+        <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>Muscles worked</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>m.replace("-"," ")).join(", ")}</small></article>
         {coaching && <NutritionReview/>}
         <button className="tr-card tr-line" onClick={()=>show(records.length?"records":null)}>
           <span className="tr-tile tr-green"><Icon name="trophy"/></span>

@@ -249,6 +249,7 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
 
   // Quick Log has All / Favourites / Meals (no Saved tab). The pinned portion is folded into All, tagged "Saved portion".
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.locator(".ql-row").filter({ hasText: "Banana" }).getByText("Saved portion", { exact: true }).first()).toBeVisible();
   // The saved portion is a row with its own Add button (owner feedback: Quick Log adds with a +).

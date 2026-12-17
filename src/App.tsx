@@ -984,7 +984,10 @@ function MobileApp({ suspended }: { suspended: boolean }) {
             ref={blend}
             className="page-motion-clip"
             routeKey={`${state.view}/${baseRoute}`}
-            enabled={!reduced && dockScrubTarget.current !== state.view}
+            // Arriving on Trends with a page pushed on top (Today's summary card opens
+            // Micros): the page's push is the one motion. Blending Today into Trends
+            // underneath at the same time raced it on device and could land on Trends.
+            enabled={!reduced && dockScrubTarget.current !== state.view && !(state.view === "nutrients" && state.trendsPage)}
             paneRef={page}
             takeHop={takeNutrientHop}
           >

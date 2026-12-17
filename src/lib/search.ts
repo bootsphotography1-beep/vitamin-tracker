@@ -1519,6 +1519,17 @@ export function scoreFood(
  * word order, ranking from most common / intended everyday foods to least
  * common niche/derived products. Ties keep the order of the list passed in.
  */
+/**
+ * The candidates a blank query lists, in their resting order: Mike's curated
+ * picks first, then the person's custom foods. Custom foods are never pinned
+ * above the picks; `filterFoods` then lifts whatever is logged most often,
+ * custom or not, to the top (build 158 phone test).
+ */
+export function blankQueryPool(custom: readonly Food[], curated: readonly Food[]): Food[] {
+  const curatedIds = new Set(curated.map((food) => food.id));
+  return [...curated, ...custom.filter((food) => !curatedIds.has(food.id))];
+}
+
 export function filterFoods(
   foods: Food[],
   query: string,

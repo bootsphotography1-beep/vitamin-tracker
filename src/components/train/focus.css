@@ -1,0 +1,79 @@
+/* Build 158 · Train hub "Muscle focus" polar chart (MuscleFocus.tsx).
+   Dark-first: wedges in the Train green on the near-black card, hairline rings,
+   muted axis labels. Only transform and opacity animate. */
+
+.tr .tr-focus { display: flex; flex-direction: column; gap: 12px; }
+.tr .tr-focus-head b { font-size: 17px; font-weight: 650; }
+.tr .tr-focus-head small { display: inline; font-size: 14px; }
+.tr .tr-focus .tr-pilltabs { align-self: flex-start; }
+
+.tr-focus-chart { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; }
+.tr-focus-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.tr-focus-grid circle, .tr-focus-grid line { fill: none; stroke: var(--tr-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.tr-focus-hub { fill: var(--tr-faint); }
+
+.tr-focus-wedge {
+  fill: var(--tr-active);
+  stroke: var(--tr-card);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transform-box: view-box;
+  transform-origin: 150px 150px;
+  /* A spring with a gentle overshoot; transitions retarget, so switching period mid-growth glides on. */
+  transition: transform 640ms cubic-bezier(.34, 1.32, .64, 1), opacity 320ms ease, fill 200ms ease;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tr-focus-wedge[data-top="true"] { fill: var(--tr-green); }
+.tr-focus-wedge[data-picked="true"] { fill: var(--tr-ink); opacity: 1 !important; }
+.tr-focus-wedge[data-dim="true"] { opacity: .22 !important; }
+.tr-focus-wedge:active { transition-duration: 120ms, 320ms, 120ms; }
+
+.tr-focus[data-shown="false"] .tr-focus-wedge { transition: none; }
+
+.tr-focus-labels text {
+  font: 500 12px Inter, -apple-system, sans-serif;
+  letter-spacing: -.01em;
+  fill: var(--tr-faint);
+  transition: fill 200ms ease, opacity 300ms ease;
+  cursor: pointer;
+  -webkit-user-select: none; user-select: none;
+}
+.tr-focus-labels text[data-worked="true"] { fill: var(--tr-muted); }
+.tr-focus-labels text[data-picked="true"] { fill: var(--tr-ink); font-weight: 650; }
+
+.tr-focus-empty {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 0 76px;
+  text-align: center; font-size: 14px !important; color: var(--tr-muted); pointer-events: none;
+}
+
+.tr .tr-focus-foot p { font-size: 14px; min-height: 2.9em; }
+.tr .tr-focus-foot b { color: var(--tr-ink); font-weight: 650; }
+
+/* Reduced motion: no travel, the wedges simply fade to their size. */
+.tr-focus[data-still="true"] .tr-focus-wedge { transition: opacity 200ms ease, fill 200ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-focus-wedge { transition: opacity 200ms ease, fill 200ms ease; }
+}
+
+/* On Trends: the chart wears the Trends card glass and Mike's ink, keeping
+ * Train's green for the wedges so the two tabs read as one training story. */
+.tr.trends-focus {
+  margin-top: 12px;
+  --tr-ink: var(--mike-ink);
+  --tr-muted: var(--mike-ink-2, var(--mike-ink));
+  --tr-faint: var(--mike-ink-3, var(--mike-ink));
+  --tr-line: var(--mike-rule);
+  color: var(--mike-ink);
+}
+.tr.trends-focus .tr-card.tr-focus {
+  border: 1px solid var(--cb-edge, var(--mike-rule));
+  border-radius: 24px;
+  background-color: var(--cb-glass, var(--mike-surface));
+  background-image: var(--cb-sheen, none);
+  box-shadow: var(--cb-shadow, none);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+.tr.trends-focus .tr-focus-wedge { stroke: var(--mike-surface); }

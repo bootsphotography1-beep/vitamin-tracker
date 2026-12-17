@@ -1,7 +1,7 @@
 import type { MuscleGroup } from "../../lib/train/types";
 
 // Paths from the approved front/back vector layers 351:14002 and 351:14025.
-const figures = [
+export const FIGURE_PATHS = [
   [
     "M60.75 1C68 1 72 6 72 14C73.3333 13.3333 73.3333 15.3333 72 20L71 21C70.3333 23.6667 69.3333 25.6667 68 27L68.4 33C74 38 87 38 92 44C95.3333 46.6667 97 52 97 60C99.6667 64 101.333 70.3333 102 79C109 88 109 101 114 111L119 118C121 122.667 121.333 125.667 120 127L116 122L117 133C116.333 135 114.667 135 112 133L108 126V117C101 106 97 98 95 87C90.3333 81 87.3333 73.6667 86 65C83.3333 70.3333 81.3333 77.6667 80 87L82 100C86 111.333 87.3333 124 86 138C85.3333 146 84 154 82 162V173C84.6667 181 85 190 83 200L79 223V232L86 243C88 247 84.6667 248.667 76 248C72.6667 247.333 71 245.667 71 243L72 226C71 213 65 196 68 181L70 169C67.3333 161.667 65.6667 153.667 65 145L61 123H60.75V1Z",
     "M79.0004 177C83.0004 182.333 83.3337 190.333 80.0004 201L76.0004 220V199L79.0004 177ZM71.0004 176C68.3337 185.333 69.0004 194.333 73.0004 203L75.0004 196L71.0004 176ZM99.0004 85C103.667 90.3333 107 98.6667 109 110C103 104 99.6671 95.6667 99.0004 85Z",
@@ -47,14 +47,14 @@ const figures = [
     "M45 129L37 126C37 142 39 154.667 43 164C46.3333 158 47 146.333 45 129Z"
   ]
 ];
-const muscles: (MuscleGroup | null)[][] = [
+export const FIGURE_MUSCLES: (MuscleGroup | null)[][] = [
   [null,"calves","shoulders","chest","biceps","core","core","quads","adductors",null],
   [null,"calves","upper-back","rear-delts","lats","triceps","upper-back","glutes","hamstrings","hamstrings"]
 ];
 export function Muscles({worked}:{worked:Set<MuscleGroup>}) {
-  return <div className="tr-figures">{figures.map((paths,i)=>
+  return <div className="tr-figures">{FIGURE_PATHS.map((paths,i)=>
     <div key={i}><svg viewBox="0 0 122 250" aria-hidden="true">{paths.map((d,j)=>{
-      const group=muscles[i][j%10];
+      const group=FIGURE_MUSCLES[i][j%10];
       const active=group && worked.has(group);
       return <path key={j} d={d} className={active ? "tr-trained" : ""} style={{animationDelay: (j%10)*30+180+"ms"}}
         fill={j%10===0 ? "var(--tr-body)" : "var(--tr-muscle)"}/>;

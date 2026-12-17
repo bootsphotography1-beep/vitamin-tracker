@@ -58,6 +58,7 @@ async function seedAndOpenLog(page: Page, saved = SAVED) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await expect(page.getByTestId("ql-context-pill")).toBeVisible();
 }
 
@@ -234,6 +235,7 @@ test("reopening the Log sheet after a save starts empty again", async ({ page })
   await commit(page).click();
   await expect(footer(page)).toHaveCount(0);
   await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-search").click();
   await expect(commit(page)).toHaveCount(0);
   await expect(summary(page)).toHaveCount(0);
 });
