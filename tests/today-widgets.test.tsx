@@ -121,14 +121,31 @@ describe("widget layout persistence", () => {
     expect(isModuleVisible(layout, "score")).toBe(true);
   });
 
-  it("ignores junk in storage and never hides Meals", () => {
+  it("ignores junk in storage and keeps a saved layout with Meals absent", () => {
     localStorage.setItem(todayWidgetsKey("local"), JSON.stringify({ order: ["nope", 4, "meals"], hidden: ["meals", "body"], sizes: { score: "medium", macros: "giant" } }));
     const layout = loadWidgetLayout();
-    expect(visibleWidgets(layout)).toContain("meals");
+    expect(visibleWidgets(layout)).not.toContain("meals");
+    expect(layout.hidden).toContain("meals");
     expect(layout.order).toHaveLength(TODAY_WIDGETS.length);
     expect(layout.sizes).toEqual({});
+    // A layout saved while Meals was removed (order without it, marked removed) loads back the same way.
+    const raw = { order: TODAY_WIDGETS.map((w) => w.id).filter((id) => id !== "meals"), hidden: ["meals"], removed: ["meals"], sizes: {} };
+    localStorage.setItem(todayWidgetsKey("local"), JSON.stringify(raw));
+    const absent = loadWidgetLayout();
+    expect(visibleWidgets(absent)).not.toContain("meals");
+    expect(hiddenWidgets(absent)).toContain("meals");
+    expect(absent.removed).toEqual(["meals"]);
     localStorage.setItem(todayWidgetsKey("local"), "{not json");
     expect(isWidgetLayoutDefault(loadWidgetLayout())).toBe(true);
+  });
+
+  it("migrates the section layout with Meals hidden on Today", () => {
+    localStorage.setItem(LEGACY_TODAY_LAYOUT_KEY, JSON.stringify({ order: ["week", "score", "summary", "meals"], hidden: ["meals"] }));
+    const layout = loadWidgetLayout();
+    expect(visibleWidgets(layout)).not.toContain("meals");
+    expect(hiddenWidgets(layout)).toContain("meals");
+    // The old editor only hid Meals on Today, so it is not counted as removed across the app.
+    expect(layout.removed).toEqual([]);
   });
 
   it("Reset Today to default clears the person's choices", () => {
@@ -139,13 +156,13 @@ describe("widget layout persistence", () => {
 });
 
 describe("remove, hide across the app, add back", () => {
-  it("removing Workout hides the Train module; adding it back brings it back", () => {
+  it("removing Workout takes no module with it, and adding it back restores it", () => {
     const removed = removeWidget(DEFAULT_WIDGET_LAYOUT, "workout");
-    expect(isModuleVisible(DEFAULT_WIDGET_LAYOUT, "training")).toBe(true);
-    expect(isModuleVisible(removed, "training")).toBe(false);
-    expect(removedMessage(DEFAULT_WIDGET_LAYOUT, "workout")).toBe("Workout removed, Train tab hidden too");
-    const back = addWidget(removed, "workout");
-    expect(isModuleVisible(back, "training")).toBe(true);
+    expect(widgetDef("workout").modules).toEqual([]);
+    expect(hiddenWidgets(removed)).toContain("workout");
+    expect(removedMessage(DEFAULT_WIDGET_LAYOUT, "workout")).toBe("Workout removed");
+    const back = addWidget(removed, "workout", { at: visibleWidgets(DEFAULT_WIDGET_LAYOUT).indexOf("workout") });
+    expect(visibleWidgets(back)).toEqual(visibleWidgets(DEFAULT_WIDGET_LAYOUT));
     expect(back.removed).toEqual([]);
   });
 
@@ -171,9 +188,17 @@ describe("remove, hide across the app, add back", () => {
     expect(isModuleVisible(removedAfterAdding, "glucose")).toBe(false);
   });
 
-  it("Meals cannot be removed", () => {
-    expect(widgetDef("meals").required).toBe(true);
-    expect(removeWidget(DEFAULT_WIDGET_LAYOUT, "meals")).toBe(DEFAULT_WIDGET_LAYOUT);
+  it("Meals can be removed and added back like any other widget", () => {
+    expect("required" in widgetDef("meals")).toBe(false);
+    const removed = removeWidget(DEFAULT_WIDGET_LAYOUT, "meals");
+    expect(visibleWidgets(removed)).not.toContain("meals");
+    expect(hiddenWidgets(removed)).toContain("meals");
+    expect(removed.removed).toEqual(["meals"]);
+    expect(removedMessage(DEFAULT_WIDGET_LAYOUT, "meals")).toBe("Meals removed");
+    const back = addWidget(removed, "meals", { at: visibleWidgets(DEFAULT_WIDGET_LAYOUT).indexOf("meals") });
+    expect(visibleWidgets(back)).toEqual(visibleWidgets(DEFAULT_WIDGET_LAYOUT));
+    expect(back.hidden).toEqual(DEFAULT_WIDGET_LAYOUT.hidden);
+    expect(back.removed).toEqual([]);
   });
 
   it("Undo puts a widget back at the same place and size", () => {
@@ -267,17 +292,58 @@ describe("Today edit mode", () => {
     resetDockVisibilityForTests();
   });
 
-  it("Edit shows minus badges (none on Meals) and the Add widget / Done bar", async () => {
+  it("Edit shows a minus badge on every widget including Meals, and the Add widget / Done bar", async () => {
     await mountToday();
     expect(byTestId("widget-remove-streak")).toBeNull();
     await act(async () => byTestId("today-edit-toggle")!.click());
     expect(byTestId("widget-remove-streak")).not.toBeNull();
     expect(byTestId("widget-remove-workout")).not.toBeNull();
-    expect(byTestId("widget-remove-meals")).toBeNull();
+    expect(byTestId("widget-remove-meals")).not.toBeNull();
     expect(byTestId("today-edit-add")?.textContent).toMatch(/Add widget/);
     expect(byTestId("today-edit-done")?.textContent).toMatch(/Done/);
     await act(async () => byTestId("today-edit-done")!.click());
     expect(byTestId("widget-remove-streak")).toBeNull();
+  });
+
+  it("Meals removes with the shrink/fade and Undo puts it back in place", async () => {
+    await mountToday();
+    await act(async () => byTestId("today-edit-toggle")!.click());
+    await act(async () => byTestId("widget-remove-meals")!.click());
+    // Shrinking and fading before the layout changes.
+    expect(byTestId("widget-meals")?.closest(".tw-cell")?.className).toMatch(/is-removing/);
+    expect(loadWidgetLayout().hidden).not.toContain("meals");
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+    expect(byTestId("widget-meals")).toBeNull();
+    expect(loadWidgetLayout().hidden).toContain("meals");
+    expect(loadWidgetLayout().removed).toEqual(["meals"]);
+    expect(byTestId("undo-toast")?.textContent).toMatch(/Meals removed/);
+
+    await act(async () => byTestId("undo-toast-action")!.click());
+    expect(byTestId("widget-meals")).not.toBeNull();
+    expect(visibleWidgets(loadWidgetLayout())).toEqual(visibleWidgets(DEFAULT_WIDGET_LAYOUT));
+    expect(loadWidgetLayout().removed).toEqual([]);
+  });
+
+  it("Meals can be re-added from the Add widget sheet", async () => {
+    await mountToday();
+    await act(async () => byTestId("today-edit-toggle")!.click());
+    await act(async () => byTestId("widget-remove-meals")!.click());
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+    expect(byTestId("widget-meals")).toBeNull();
+
+    await act(async () => byTestId("today-edit-add")!.click());
+    expect(byTestId("add-widget-item-meals")).not.toBeNull();
+    await act(async () => byTestId("add-widget-cat-nutrition")!.click());
+    expect(byTestId("add-widget-item-meals")).not.toBeNull();
+    await act(async () => byTestId("add-widget-add-meals")!.click());
+    expect(byTestId("add-widget-confirm")?.textContent).toMatch(/Meals added to Today/);
+    expect(loadWidgetLayout().hidden).not.toContain("meals");
+    expect(loadWidgetLayout().removed).toEqual([]);
+    expect(byTestId("widget-meals")).not.toBeNull();
   });
 
   it("minus removes a widget with an Undo toast; Undo brings it back in place", async () => {
@@ -343,5 +409,32 @@ describe("Today edit mode and tab swipes", () => {
   it("turns tab swipes off while the dock is swapped for Add widget / Done, so a sideways widget drag never changes tabs", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toMatch(/const swipeEnabled = !suspended && !dockSwapped &&/);
+  });
+});
+
+
+describe("Train tab stays visible", () => {
+  it("keeps the Train tab in the dock after the Workout widget is removed from Today", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { BottomNav } = await import("../src/components/AppShell");
+    saveWidgetLayout(removeWidget(DEFAULT_WIDGET_LAYOUT, "workout"));
+    expect(visibleWidgets(loadWidgetLayout())).not.toContain("workout");
+    const box = document.createElement("div");
+    document.body.appendChild(box);
+    const navRoot = createRoot(box);
+    await act(async () => {
+      navRoot.render(
+        <AppStateProvider>
+          <BottomNav />
+        </AppStateProvider>,
+      );
+    });
+    const train = box.querySelector<HTMLButtonElement>('[data-testid="nav-tab-recommendations"]');
+    expect(train).not.toBeNull();
+    expect(train?.hidden).toBe(false);
+    expect(Array.from(box.querySelectorAll(".ms-dock .nav-label")).map((el) => el.textContent)).toEqual(["Today", "Trends", "Train"]);
+    await act(async () => navRoot.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
   });
 });

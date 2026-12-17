@@ -8,7 +8,6 @@ import type {
 } from "react";
 import { useAppState, type View } from "../state/AppStateContext";
 import { NAV_ADD_LABEL, NAV_ITEMS, type NavItem, type NavItemId } from "./navItems";
-import { useTrainTabVisible } from "./today/useTrainTabVisible";
 import { useAppModuleVisible } from "../lib/todayWidgets";
 import "../styles/today-widgets.css";
 import { haptic } from "../lib/haptics";
@@ -321,8 +320,6 @@ export function BottomNav({ onNavigate, onAdd }: {
   const selected = useRef<NavItemId | null>(activeNavId(state.view));
 
   const activeId = activeNavId(state.view);
-  /** Removing the Workout widget from Today takes the Train tab with it (todayWidgets.ts). */
-  const trainVisible = useTrainTabVisible();
   const measure = useCallback(() => {
     const nav = navRef.current;
     if (!nav) return;
@@ -367,7 +364,7 @@ export function BottomNav({ onNavigate, onAdd }: {
   useLayoutEffect(() => {
     if (isDockSwiping(navRef.current)) clearDockSwipe(navRef.current, "commit");
   }, [activeId]);
-  useLayoutEffect(measure, [activeId, measure, trainVisible]);
+  useLayoutEffect(measure, [activeId, measure]);
   useLayoutEffect(() => {
     window.addEventListener("resize", measure);
     const nav = navRef.current;
@@ -625,7 +622,6 @@ export function BottomNav({ onNavigate, onAdd }: {
         <NavTab
           key={item.id}
           item={item}
-          hidden={item.id === "recommendations" && !trainVisible && item.id !== activeId}
           active={item.id === activeId}
           register={(el) => {
             itemRefs.current[index] = el;
@@ -673,14 +669,11 @@ const NAV_TAB_ICON: Record<NavItemId, "today" | "trends" | "train"> = {
 function NavTab({
   item,
   active,
-  hidden = false,
   register,
   onActivate,
 }: {
   item: NavItem;
   active: boolean;
-  /** Taken out of the dock (its Today widget was removed). */
-  hidden?: boolean;
   register: (el: HTMLButtonElement | null) => void;
   onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
@@ -690,7 +683,6 @@ function NavTab({
       ref={register}
       type="button"
       className={`nav-item${active ? " nav-item-active" : ""}`}
-      hidden={hidden}
       data-testid={`nav-tab-${item.id}`}
       aria-label={label}
       aria-current={active ? "page" : undefined}

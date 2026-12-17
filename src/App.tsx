@@ -83,7 +83,6 @@ import { getMealConfig } from "./lib/diaryMeals";
 import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
 import { useDockHidden, useDockSwapped } from "./lib/dockVisibility";
 import { useAppModuleVisible, useTodayWidgetsOwner } from "./lib/todayWidgets";
-import { useTrainTabVisible } from "./components/today/useTrainTabVisible";
 import { useAuthOptional } from "./state/AuthContext";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
@@ -408,10 +407,9 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const { state, dispatch } = useAppState();
   // Today's widget layout is kept per signed-in person.
   useTodayWidgetsOwner(useAuthOptional()?.user?.id ?? null);
-  // A removed widget's module leaves the app: the Workout widget carries Train, Streak the streak pop-ups.
-  const trainVisible = useTrainTabVisible();
+  // A removed widget's module leaves the app: removing Streak turns streak pop-ups off.
+  // The Train tab stays visible whatever Today's widgets are.
   const streaksOn = useAppModuleVisible("streaks");
-  const PRIMARY_TABS = trainVisible ? ALL_PRIMARY_TABS : TABS_WITHOUT_TRAIN;
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -437,7 +435,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     if (logMotionId) scrollTodayToTop(scroller);
   }, [logMotionId, scroller]);
 
-  const tabIndex = PRIMARY_TABS.indexOf(state.view);
+  const tabIndex = ALL_PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
     state.search.open ||
     state.customOpen ||
@@ -552,7 +550,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     enabled: swipeEnabled,
     edgeBackEnabled: !suspended && isPushedSubpage,
     canGoPrevious: tabIndex > 0,
-    canGoNext: tabIndex >= 0 && tabIndex < PRIMARY_TABS.length - 1,
+    canGoNext: tabIndex >= 0 && tabIndex < ALL_PRIMARY_TABS.length - 1,
     reduced,
     stageRef,
     currentRef: page,
@@ -561,7 +559,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     onDragStart: () => blend.current?.interrupt(),
     onNeighborPeek: setPeekDir,
     onCommitSwipe: (direction, release) => {
-      const target = PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
+      const target = ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
       if (!target) return;
       if (showSwipeHint) {
         setShowSwipeHint(false);
@@ -946,9 +944,9 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 
   const peekView: View | null =
     peekDir === "next"
-      ? (PRIMARY_TABS[tabIndex + 1] ?? null)
+      ? (ALL_PRIMARY_TABS[tabIndex + 1] ?? null)
       : peekDir === "previous"
-        ? (PRIMARY_TABS[tabIndex - 1] ?? null)
+        ? (ALL_PRIMARY_TABS[tabIndex - 1] ?? null)
         : null;
 
   /* While the Add food sheet is open it is a modal: the page and dock behind it are
@@ -1036,7 +1034,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 }
 
 const ALL_PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
-const TABS_WITHOUT_TRAIN: View[] = ["diary", "nutrients"];
 
 function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
   useLayoutEffect(onPresent, [onPresent]);

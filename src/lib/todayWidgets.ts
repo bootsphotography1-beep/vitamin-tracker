@@ -6,13 +6,14 @@
  *  size for the widgets that come in two sizes. It lives in localStorage, one
  *  layout per signed-in person (a guest's layout carries over the first time
  *  they sign in). Unknown ids are dropped, widgets added in a later build
- *  appear in their default place, and Meals can be moved but never removed (it
- *  is where food is logged; owner 2026-12-08).
+ *  appear in their default place, and every widget — Meals included — can be
+ *  removed and added back.
  *
  *  Removing a widget hides its module across the app (Fin, Pass 2: "Remove one
  *  and it's gone from the rest of the app"): `useAppModuleVisible` answers for
- *  Trends cards, the header streak and the Train tab. Nothing the person logged
- *  is touched, so adding the widget back brings everything back.
+ *  Trends cards and the header streak. The Train tab stays whatever Today
+ *  shows. Nothing the person logged is touched, so adding the widget back
+ *  brings everything back.
  *
  *  Privacy: layout events name a widget and an action only, never a value. */
 
@@ -38,7 +39,7 @@ export type WidgetCategory = "nutrition" | "training" | "progress" | "health";
 
 /** Parts of the app a widget stands for. A module is shown anywhere in the app
  *  while at least one widget that carries it is on Today. */
-export type AppModule = "micros" | "score" | "calories" | "glucose" | "streaks" | "training";
+export type AppModule = "micros" | "score" | "calories" | "glucose" | "streaks";
 
 export interface WidgetDef {
   readonly id: WidgetId;
@@ -50,8 +51,6 @@ export interface WidgetDef {
   readonly defaultSize: WidgetSize;
   /** On Today on a fresh install. */
   readonly defaultOn: boolean;
-  /** Can be moved but not removed. */
-  readonly required?: boolean;
   readonly modules: readonly AppModule[];
   /** Extra words the Add widget search matches. */
   readonly keywords: string;
@@ -70,9 +69,9 @@ export const WIDGET_CATEGORIES: readonly { id: WidgetCategory | "all"; label: st
 export const TODAY_WIDGETS: readonly WidgetDef[] = [
   { id: "week", label: "Week", detail: "The seven days to switch between", category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "days date calendar strip" },
   { id: "summary", label: "Today summary", detail: "Calories, vitamins, minerals and electrolytes, and your score", category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: ["calories", "micros", "score"], keywords: "kcal macros protein carbs fat score micronutrients" },
-  { id: "meals", label: "Meals", detail: "Your meals, in your order", category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, required: true, modules: [], keywords: "food log breakfast lunch dinner snacks diary" },
+  { id: "meals", label: "Meals", detail: "Your meals, in your order", category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "food log breakfast lunch dinner snacks diary" },
   { id: "streak", label: "Streak", detail: "Days and meals in a row", category: "progress", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: ["streaks"], keywords: "days in a row habit flame" },
-  { id: "workout", label: "Workout", detail: "This week's training at a glance", category: "training", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: ["training"], keywords: "train lifting gym sessions volume" },
+  { id: "workout", label: "Workout", detail: "This week's training at a glance", category: "training", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: [], keywords: "train lifting gym sessions volume" },
   { id: "daySummary", label: "Day summary", detail: "How complete today's log is", category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "complete finish day" },
   { id: "calories", label: "Calories", detail: "Calories left today", category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "kcal energy left eaten" },
   { id: "macros", label: "Macros", detail: "Protein, carbs and fat", category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "protein carbs fat grams" },
@@ -177,7 +176,7 @@ export function normalizeWidgetLayout(raw: unknown): TodayWidgetLayout {
   }
   const hidden = new Set<WidgetId>();
   for (const id of Array.isArray(r.hidden) ? r.hidden : []) {
-    if (isWidgetId(id) && !widgetDef(id).required) hidden.add(id);
+    if (isWidgetId(id)) hidden.add(id);
   }
   // A widget new to this layout starts in its default state.
   const known = new Set(Array.isArray(r.known) ? r.known.filter(isWidgetId) : order.filter((id) => !missing.includes(id)));
@@ -295,9 +294,9 @@ export function hiddenWidgets(layout: TodayWidgetLayout): WidgetId[] {
   return WIDGET_IDS.filter((id) => layout.hidden.includes(id));
 }
 
-/** Take a widget off Today. Meals stays. */
+/** Take a widget off Today. */
 export function removeWidget(layout: TodayWidgetLayout, id: WidgetId): TodayWidgetLayout {
-  if (widgetDef(id).required || layout.hidden.includes(id)) return layout;
+  if (layout.hidden.includes(id)) return layout;
   const hidden = [...layout.hidden, id];
   const removed = [...(layout.removed ?? []), id];
   return { ...layout, hidden: layout.order.filter((o) => hidden.includes(o)), removed: layout.order.filter((o) => removed.includes(o)) };
@@ -368,14 +367,13 @@ export function modulesLostWithout(layout: TodayWidgetLayout, id: WidgetId): App
   return widgetDef(id).modules.filter((m) => isModuleVisible(layout, m) && !isModuleVisible(after, m));
 }
 
-/** What else leaves with a module, for the remove toast ("Workout removed, Train tab hidden too"). */
+/** What else leaves with a module, for the remove toast ("Streak removed, streak pop-ups off too"). */
 export const MODULE_EFFECT: Record<AppModule, string> = {
   micros: "hidden in Trends too",
   score: "hidden in Trends too",
   calories: "hidden in Trends too",
   glucose: "hidden in Trends too",
   streaks: "streak pop-ups off too",
-  training: "Train tab hidden too",
 };
 
 /** The remove toast's message. */
@@ -413,7 +411,7 @@ export function useTodayWidgetLayout(): TodayWidgetLayout {
   return layout;
 }
 
-/** Whether a module shows outside Today (Trends cards, the header streak, the Train tab). */
+/** Whether a module shows outside Today (Trends cards, the header streak). */
 export function useAppModuleVisible(module: AppModule): boolean {
   return isModuleVisible(useTodayWidgetLayout(), module);
 }

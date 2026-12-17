@@ -63,19 +63,39 @@
 .tr-hub-dock {
   --dock: 1;
   position: sticky; z-index: 6;
-  bottom: calc(var(--safe-bottom, 0px) + 96px);
+  /* The scroll viewport already ends above the tab bar, so the docked card
+     rests just above it instead of floating over the list. */
+  bottom: 12px;
   margin-top: 12px;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
   gap: 4px; padding: 8px 8px 8px 12px;
   min-height: 64px;
   border-radius: calc(32px - 6px * var(--dock));
-  background: var(--tr-ink); color: var(--tr-bg);
-  box-shadow: 0 calc(10px * (1 - var(--dock))) calc(28px * (1 - var(--dock))) rgba(0, 0, 0, calc(.28 * (1 - var(--dock))));
+  color: var(--tr-bg);
   /* Docked it floats a touch in from the list edges; inline it is full width. */
   translate: 0 0;
   scale: calc(.97 + .03 * var(--dock));
   transform-origin: center bottom;
   animation: tr-in 260ms var(--tr-ease) both;
+}
+/* The card surface and its docked canvas band paint below the content as
+   separate layers: while docked, the band spans the full phone width and
+   masks the list as it scrolls underneath, then fades as the card reaches its
+   own slot and joins the list. */
+.tr-hub-dock::before {
+  content: "";
+  position: absolute; z-index: -2; pointer-events: none;
+  top: -28px; bottom: -20px;
+  left: calc(var(--tr-gutter) * -1 - 16px); right: calc(var(--tr-gutter) * -1 - 16px);
+  background: linear-gradient(to bottom, transparent 0, var(--mike-canvas) 24px);
+  opacity: calc(1 - var(--dock));
+}
+.tr-hub-dock::after {
+  content: "";
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: inherit;
+  background: var(--tr-ink);
+  box-shadow: 0 calc(10px * (1 - var(--dock))) calc(28px * (1 - var(--dock))) rgba(0, 0, 0, calc(.28 * (1 - var(--dock))));
 }
 .tr-hub-dock .tr-hub-dock-main {
   display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; min-height: 48px;
@@ -102,6 +122,12 @@
 }
 .tr-hub-dock-track > i { display: block; height: 100%; border-radius: inherit; background: #25be84; transform-origin: left; transition: transform 360ms var(--tr-spring); }
 .tr-hub-dock-slot { height: 0; }
+
+/* The hub leaves room under its last card for the docked card and band, so
+   every card scrolls clear of them and the card joins the list at the end. */
+.phone-shell[data-route=recommendations] .page-content:has(.tr-home .tr-hub-dock) {
+  padding-bottom: calc(120px + var(--safe-bottom)) !important;
+}
 
 /* The hub shows its own card, so the global bubble steps aside there. */
 body:has(.phone-shell[data-route=recommendations] .tr-hub-dock) .tr.tr-bubble {

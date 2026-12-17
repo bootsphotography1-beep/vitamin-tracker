@@ -372,7 +372,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
   };
 
   const remove = (id: WidgetId) => {
-    if (widgetDef(id).required || removing) return;
+    if (removing) return;
     haptic("light");
     const index = saved.indexOf(id);
     // Keyboard and VoiceOver: focus sits on this minus and is about to leave with it.
@@ -395,7 +395,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
   const focusAfterRemove = (id: WidgetId, index: number, hadFocus: boolean) => {
     setAnnounce(`${widgetDef(id).label} removed.`);
     if (!hadFocus) return;
-    // The nearest widget after it that has a minus (Meals has none), else before it, else Add widget.
+    // The nearest widget after it, else before it, else Add widget.
     const others = saved.filter((w) => w !== id);
     const candidates = [...others.slice(index), ...others.slice(0, index).reverse()];
     requestAnimationFrame(() => {
@@ -478,17 +478,15 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
             {editing ? (
               <>
                 <span className="tw-empty" aria-hidden="true">{def.label}<small>Shows when there is something to show</small></span>
-                {def.required ? null : (
-                  <button
-                    type="button"
-                    className="tw-remove"
-                    aria-label={`Remove ${def.label}`}
-                    data-testid={`widget-remove-${id}`}
-                    onClick={() => remove(id)}
-                  >
-                    <Icon name="minus" size={16} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="tw-remove"
+                  aria-label={`Remove ${def.label}`}
+                  data-testid={`widget-remove-${id}`}
+                  onClick={() => remove(id)}
+                >
+                  <Icon name="minus" size={16} />
+                </button>
                 <span className="tw-keys">
                   <button type="button" className="tw-key" data-widget-move={`${id}:-1`} disabled={index === 0} onClick={() => moveBy(id, -1)}>
                     Move {def.label} earlier

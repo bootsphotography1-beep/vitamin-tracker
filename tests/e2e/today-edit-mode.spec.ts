@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/* Today's widget grid (Mike Pass 2): Edit shows a minus on every widget but
- * Meals, the dock swaps for an Add widget / Done bar, minus removes (Undo puts
- * it back), the Add widget sheet adds one, holding and dragging reorders, and
- * the layout survives a reload.
+/* Today's widget grid (Mike Pass 2): Edit shows a minus on every widget
+ * including Meals, the dock swaps for an Add widget / Done bar, minus removes
+ * (Undo puts it back), the Add widget sheet adds one, holding and dragging
+ * reorders, and the layout survives a reload.
  * Set SHOTS_DIR to also save screenshots for design review. */
 
 test.use({ timezoneId: "America/Denver" });
@@ -41,7 +41,7 @@ test("edit Today: remove, undo, add from the sheet, drag to reorder, done, and i
   await page.getByTestId("today-edit-toggle").click();
   await expect(page.getByTestId("today-edit-bar")).toBeVisible();
   expect(await widgetOrder(page)).toEqual(["week", "summary", "meals", "streak", "workout", "daySummary"]);
-  await expect(page.getByTestId("widget-remove-meals")).toHaveCount(0);
+  await expect(page.getByTestId("widget-remove-meals")).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, "20-edit-mode");
 
