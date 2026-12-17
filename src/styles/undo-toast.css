@@ -296,3 +296,82 @@
     animation: none;
   }
 }
+
+/* ---------- notice: Barcode not found over Search foods (Fin, 2026-12-17) ----------
+ * A floating card in the refreshed UI's language rather than the old teal pill:
+ * light = white raised card with a hairline and soft drop; hybrid dark = raised
+ * #282623 with the top rim and float sheen (the --hd-* tokens only exist in dark).
+ * Title 15/600 over the digits 13 tabular; the action is the hero pill (black /
+ * warm off-white), then a round 36 pt close. No timeout: it stays until tapped. */
+.mike-undo-toast--notice {
+  --mike-undo-toast-fill: var(--hd-raised, var(--mike-canvas, #ffffff));
+  --mike-undo-toast-ink: var(--mike-ink, #000000);
+  --mike-undo-toast-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent), 0 0 0 1px color-mix(in srgb, var(--mike-ink, #000) 9%, transparent), 0 14px 34px -8px rgba(0, 0, 0, var(--hd-toast-drop-a, 0.22)), 0 2px 6px rgba(0, 0, 0, 0.1);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-notice, 24px));
+  width: calc(100% - 32px);
+  max-width: 420px;
+  min-height: 64px;
+  padding: 10px 10px 10px 18px;
+  gap: 10px;
+  border-radius: 22px;
+  background-image: var(--hd-sheen-float, none);
+}
+/* Hybrid dark: over the raised sheet the card lifts one more step (#312E2A) with a deeper drop. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mike-undo-toast--notice { --mike-undo-toast-fill: #312E2A; --hd-toast-drop-a: 0.6; }
+}
+:root[data-theme="dark"] .mike-undo-toast--notice { --mike-undo-toast-fill: #312E2A; --hd-toast-drop-a: 0.6; }
+.mike-undo-toast__copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mike-undo-toast--notice .mike-undo-toast__message { font-size: 15px; line-height: 20px; font-weight: 600; }
+.mike-undo-toast__detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2, #4d4d4d);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mike-undo-toast--notice .mike-undo-toast__action {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--mike-hero, #000000);
+  color: var(--mike-hero-ink, #ffffff);
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong, transparent);
+  font-size: 15px;
+  font-weight: 600;
+}
+.mike-undo-toast--notice .mike-undo-toast__action:active { opacity: 1; transform: scale(0.96); }
+.mike-undo-toast--notice .mike-undo-toast__action:focus-visible { outline: 2px solid var(--mike-ink, #000); outline-offset: 2px; }
+.mike-undo-toast__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -2px 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mike-ink-2, #4d4d4d);
+  cursor: pointer;
+  position: relative;
+  transition: transform var(--mike-duration-press, 90ms) linear;
+}
+.mike-undo-toast__close::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  /* Light: the v7 pill grey; hybrid dark: the recessed well (the toast portals to <body>, outside .v7). */
+  background: var(--hd-well, #f0f0f0);
+  box-shadow: inset 0 0 0 1px var(--hd-edge, transparent);
+}
+.mike-undo-toast__close > svg { position: relative; }
+.mike-undo-toast__close:active { transform: scale(0.94); }
+.mike-undo-toast__close:focus-visible { outline: 2px solid var(--mike-ink, #000); outline-offset: -2px; }

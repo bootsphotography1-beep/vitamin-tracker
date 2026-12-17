@@ -58,6 +58,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "./useReducedMotion";
+import { Icon } from "../ui/Icon";
 import {
   UndoToastController,
   type UndoToastHandle,
@@ -226,9 +227,16 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) release("focus");
       }}
     >
-      <p className="mike-undo-toast__message" id={messageId}>
-        {item.message}
-      </p>
+      {item.detail ? (
+        <div className="mike-undo-toast__copy" id={messageId}>
+          <p className="mike-undo-toast__message">{item.message}</p>
+          <p className="mike-undo-toast__detail">{item.detail}</p>
+        </div>
+      ) : (
+        <p className="mike-undo-toast__message" id={messageId}>
+          {item.message}
+        </p>
+      )}
       {item.variant === "compact" ? (
         <span className="mike-undo-toast__dot" aria-hidden="true">
           ·
@@ -244,6 +252,18 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
       >
         {item.undoLabel}
       </button>
+      {item.closable ? (
+        <button
+          type="button"
+          className="mike-undo-toast__close"
+          aria-label="Dismiss"
+          data-testid="undo-toast-close"
+          disabled={closing}
+          onClick={() => controller.dismiss(id)}
+        >
+          <Icon name="close" size={16} />
+        </button>
+      ) : null}
       {item.countdownMs != null ? (
         <span
           className="mike-undo-toast__countdown"

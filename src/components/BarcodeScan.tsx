@@ -10,7 +10,7 @@ import type { CustomFood } from "../lib/storage";
 import { scaleFood } from "../lib/nutrition";
 import { databaseName } from "./FoodSourceLine";
 import { FoodTile } from "./v7/FoodTile";
-import { canonicalizeProductBarcode } from "../../backend/food-data/gtin";
+import { formatBarcodeDigits, missBarcode, type BarcodeMiss } from "../lib/barcodeMiss";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/barcode-scan.css";
@@ -29,13 +29,6 @@ const TITLES: Record<ScanPage, string> = {
   unavailable: "Barcode lookup unavailable",
 };
 
-/** "0 73141 00241 2": the printed grouping of a 12-digit code; any other length is shown as typed. */
-function formatBarcodeDigits(digits: string): string {
-  const clean = digits.replace(/\D/g, "");
-  if (clean.length === 12) return `${clean[0]} ${clean.slice(1, 6)} ${clean.slice(6, 11)} ${clean[11]}`;
-  if (clean.length === 13) return `${clean[0]} ${clean.slice(1, 7)} ${clean.slice(7)}`;
-  return digits;
-}
 
 export function BarcodeScan({
   onClose,
@@ -44,6 +37,7 @@ export function BarcodeScan({
   onCreateWithDraft,
   customFoods,
   desktop = false,
+  onNotFound,
 }: {
   onClose: () => void;
   onSelect: (food: Food) => void;
@@ -51,6 +45,9 @@ export function BarcodeScan({
   onCreateWithDraft?: (draft: CustomFoodDraft) => void;
   customFoods?: CustomFood[];
   desktop?: boolean;
+  /** When given, a barcode no database knows closes the scanner and is handed back here (Search foods shows
+   *  it as a toast with Add food and close, Fin 2026-12-17) instead of the full "Barcode not found" page. */
+  onNotFound?: (miss: BarcodeMiss) => void;
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
   const hasNativeCamera = !desktop && Boolean(nativeBarcodePlugin());
@@ -71,6 +68,9 @@ export function BarcodeScan({
   const delivered = useRef(false);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onNotFoundRef = useRef(onNotFound);
+  onNotFoundRef.current = onNotFound;
+  const closeRef = useRef<(afterClose?: () => void) => void>(() => {});
   /** Key (digits + format) of the lookup now in flight, so a repeated scan callback is ignored. */
   const pending = useRef<string | null>(null);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
@@ -128,6 +128,7 @@ export function BarcodeScan({
     }
     afterClose();
   }, [onClose]);
+  closeRef.current = close;
 
   useEffect(() => {
     scanMark(`ui:page-${page}`);
@@ -177,6 +178,13 @@ export function BarcodeScan({
         setPage("match");
         return;
       }
+      const handMiss = onNotFoundRef.current;
+      if (result.status === "not-found" && handMiss) {
+        haptic("warning");
+        const miss: BarcodeMiss = { digits: code.digits, ...(code.format === "ean8" || code.format === "upc_e" ? { format: code.format } : {}) };
+        closeRef.current(() => handMiss(miss));
+        return;
+      }
       setError(result.status === "invalid" ? barcodeEntryError(result.reason) : result.message);
       if (result.status === "not-found" || result.status === "invalid") haptic("warning");
       setPage(result.status === "invalid" ? "manual" : result.status);
@@ -185,11 +193,10 @@ export function BarcodeScan({
       settle();
       setPage("unavailable");
     });
-  }, [customFoods]);
+  }, [customFoods]); // eslint-disable-line react-hooks/exhaustive-deps -- onNotFound and close are read through refs
 
   const openManualWithBarcode = () => {
-    const barcode = canonicalizeProductBarcode(digits, shortFormat ? { format: shortFormat } : {});
-    const clean = "searchTerm" in barcode ? barcode.searchTerm : digits.replace(/\D/g, "");
+    const clean = missBarcode({ digits, ...(shortFormat ? { format: shortFormat } : {}) });
     if (onCreateWithDraft && clean) {
       close(() =>
         onCreateWithDraft({
@@ -283,8 +290,8 @@ export function BarcodeScan({
       onCancel={(event) => { event.preventDefault(); close(); }}
     >
       <div className="barcode-flow">
+        {/* The refreshed sheet header (Custom food, Log food): round close at the left, a small centred title. */}
         <div className="barcode-head">
-          <h1 id="barcode-title" className="fm-title" ref={title} tabIndex={-1}>{TITLES[page]}</h1>
           <button
             type="button"
             className="mike-close-btn"
@@ -293,17 +300,19 @@ export function BarcodeScan({
           >
             <Icon name="close" size={20} />
           </button>
+          <h1 id="barcode-title" className="barcode-title" ref={title} tabIndex={-1}>{TITLES[page]}</h1>
+          <span className="barcode-head-spacer" aria-hidden="true" />
         </div>
         {page === "camera" ? (
           <>
-            <p className="fm-body">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Line up the barcode in the clear square."}</p>
+            <p className="fm-body barcode-lede">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Line up the barcode in the clear square."}</p>
             {desktop ? null : <div className="barcode-preview">
               <video ref={video} muted playsInline aria-hidden="true" />
               <div className="barcode-cutout" data-testid="barcode-cutout" aria-hidden="true" />
             </div>}
             {desktop ? <>
               <input ref={barcodeImageInput} type="file" accept="image/*" className="sr-only" data-testid="barcode-image-input" onChange={handleBarcodeImage} />
-              <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => barcodeImageInput.current?.click()}>Choose barcode image</button>
+              <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => barcodeImageInput.current?.click()}>Choose barcode image</button>
               {barcodeImageError ? <p role="alert" className="fm-error">{barcodeImageError}</p> : null}
             </> : null}
             <div className="barcode-camera-actions">
@@ -328,7 +337,7 @@ export function BarcodeScan({
           </>
         ) : page === "manual" ? (
           <form className="barcode-form" onSubmit={submit}>
-            <p className="fm-body">Type the numbers printed under the barcode.</p>
+            <p className="fm-body barcode-lede">Type the numbers printed under the barcode.</p>
             <label className="barcode-field">
               Barcode number
               <input
@@ -365,17 +374,17 @@ export function BarcodeScan({
               </div>
             ) : null}
             {error ? <p id="barcode-error" className="fm-error" role="alert">{error}</p> : null}
-            <button type="submit" className="mike-button mike-button-full" onClick={() => haptic("selection")}>Find food</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => show("camera")}>Scan barcode</button>
+            <button type="submit" className="mike-button mike-button-full barcode-primary" onClick={() => haptic("selection")}>Find food</button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => show("camera")}>Scan barcode</button>
           </form>
         ) : page === "checking" ? (
-          <>
-            <p className="barcode-digits">{digits}</p>
-            <div className="barcode-card mike-lookup" role="status">
-              <span className="mike-loading-indicator" aria-hidden="true" />
-              Looking up product…
-            </div>
-          </>
+          <div className="barcode-status mike-lookup" role="status">
+            <span className="barcode-status-tile" aria-hidden="true"><span className="mike-loading-indicator" /></span>
+            <span className="barcode-status-copy">
+              <span className="barcode-digits">{formatBarcodeDigits(digits)}</span>
+              <span className="barcode-status-sub">Looking up product…</span>
+            </span>
+          </div>
         ) : page === "match" ? (
           <section className="v7 barcode-matches" data-testid="barcode-matches" aria-label={`${foods.length} matches for ${digits}`}>
             <span className="barcode-matches-grab" aria-hidden="true" />
@@ -413,15 +422,28 @@ export function BarcodeScan({
             <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>None of these · add custom food</button>
           </section>
         ) : page === "no-camera" ? (
-          <>
-            <p className="fm-body">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>
-            <button type="button" className="mike-button mike-button-full" onClick={() => show("manual")}>Type barcode</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={() => close()}>Search foods</button>
-          </>
+          <div className="mike-barcode-not-found" data-state="no-camera">
+            <div className="barcode-status">
+              <span className="barcode-status-tile" aria-hidden="true"><Icon name="camera" size={24} /></span>
+              <span className="barcode-status-copy">
+                <span className="barcode-status-head">{cameraPermissionDenied ? "Camera is off" : "No camera here"}</span>
+                <span className="barcode-status-sub">The barcode number works just as well</span>
+              </span>
+            </div>
+            <p className="fm-body barcode-lede">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>
+            <button type="button" className="mike-button mike-button-full barcode-primary" onClick={() => show("manual")}>Type barcode</button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => close()}>Search foods</button>
+          </div>
         ) : page === "not-found" || page === "unavailable" ? (
           <div className="mike-barcode-not-found" data-testid="barcode-not-found" data-state={page}>
-            {digits ? <p className="barcode-code" data-testid="barcode-not-found-digits">{formatBarcodeDigits(digits)}</p> : null}
-            <p className="fm-body">
+            <div className="barcode-status">
+              <span className="barcode-status-tile" aria-hidden="true"><Icon name="barcode" size={24} /></span>
+              <span className="barcode-status-copy">
+                {digits ? <span className="barcode-code" data-testid="barcode-not-found-digits">{formatBarcodeDigits(digits)}</span> : null}
+                <span className="barcode-status-sub">Barcode number</span>
+              </span>
+            </div>
+            <p className="fm-body barcode-lede">
               {page === "unavailable"
                 ? "We couldn’t reach the food databases. Try again, or add this food yourself."
                 : "This product isn’t in the food databases yet. Add it once and it comes up every time you scan it."}
@@ -429,7 +451,7 @@ export function BarcodeScan({
             {page === "unavailable" ? (
               <button
                 type="button"
-                className="mike-button mike-button-full"
+                className="mike-button mike-button-full barcode-primary"
                 data-testid="barcode-retry"
                 onClick={() => { haptic("selection"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }, { fresh: true }); }}
               >
@@ -438,13 +460,13 @@ export function BarcodeScan({
             ) : null}
             <button
               type="button"
-              className={`mike-button mike-button-full${page === "unavailable" ? " mike-button-quiet" : ""}`}
+              className={`mike-button mike-button-full${page === "unavailable" ? " mike-button-quiet barcode-secondary" : " barcode-primary"}`}
               data-testid="barcode-add-custom-food"
               onClick={() => { haptic("selection"); openManualWithBarcode(); }}
             >
               Add custom food
             </button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet" data-testid="barcode-scan-again" onClick={() => { haptic("selection"); show("camera"); }}>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" data-testid="barcode-scan-again" onClick={() => { haptic("selection"); show("camera"); }}>
               Scan again
             </button>
             <button type="button" className="barcode-text-action" data-testid="barcode-search-by-name" onClick={() => close()}>

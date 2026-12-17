@@ -515,14 +515,28 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         }
     }
 
-    /// A circular SF Symbol X close button matching Mike's unified close icon.
+    /// New UI chrome (2026-12-17): the scanner is always dark, so its controls use the warm frosted
+    /// capsule of the + log menu (#2B2923 at 84%, hairline #F3EEE7 at 12%) with warm off-white ink,
+    /// in light and dark alike. Replaces the white systemBackground close and the cool white-16% tools.
+    static let chromeFill = UIColor(red: 43.0 / 255, green: 41.0 / 255, blue: 35.0 / 255, alpha: 0.84)
+    static let chromeEdge = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 0.12)
+    static let chromeInk = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 1)
+    /// Warm off-white "on" pill (#F2EFEA) with near-black ink (#151412), as the dock pill and hero buttons.
+    static let chromeOn = UIColor(red: 242.0 / 255, green: 239.0 / 255, blue: 234.0 / 255, alpha: 1)
+    static let chromeOnInk = UIColor(red: 21.0 / 255, green: 20.0 / 255, blue: 18.0 / 255, alpha: 1)
+
+    /// A round SF Symbol X close at the top left with "Scan barcode" centred beside it, like the
+    /// refreshed sheets (Custom food, Log food): 40 pt round control inside a 44 pt tap target.
     private func addCancelButton(to container: UIViewController) {
         var config = UIButton.Configuration.plain()
         let symbol = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         config.image = UIImage(systemName: "xmark", withConfiguration: symbol)
-        config.baseForegroundColor = .label
-        config.background.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.78)
-        config.background.cornerRadius = 22
+        config.baseForegroundColor = Self.chromeInk
+        config.background.backgroundColor = Self.chromeFill
+        config.background.strokeColor = Self.chromeEdge
+        config.background.strokeWidth = 1
+        config.background.cornerRadius = 20
+        config.background.backgroundInsets = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2)
         let button = UIButton(configuration: config)
         button.accessibilityLabel = "Close barcode scanner"
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -531,9 +545,21 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         container.view.addSubview(button)
         NSLayoutConstraint.activate([
             button.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            button.trailingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            button.leadingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
             button.widthAnchor.constraint(equalToConstant: 44),
             button.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        let title = UILabel()
+        title.text = "Scan barcode"
+        title.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        title.textColor = Self.chromeInk
+        title.accessibilityTraits.insert(.header)
+        title.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(title)
+        NSLayoutConstraint.activate([
+            title.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
+            title.centerYAnchor.constraint(equalTo: button.centerYAnchor)
         ])
     }
 
@@ -586,8 +612,10 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         var label = AttributedString(title)
         label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         config.attributedTitle = label
-        config.baseForegroundColor = .white
-        config.background.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        config.baseForegroundColor = Self.chromeInk
+        config.background.backgroundColor = Self.chromeFill
+        config.background.strokeColor = Self.chromeEdge
+        config.background.strokeWidth = 1
         config.background.cornerRadius = 18
         config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
         let button = UIButton(configuration: config)
@@ -626,8 +654,9 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                 systemName: reached ? "flashlight.on.fill" : "flashlight.off.fill",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
             )
-            config?.baseForegroundColor = reached ? .black : .white
-            config?.background.backgroundColor = reached ? UIColor.white : UIColor.white.withAlphaComponent(0.16)
+            config?.baseForegroundColor = reached ? Self.chromeOnInk : Self.chromeInk
+            config?.background.backgroundColor = reached ? Self.chromeOn : Self.chromeFill
+            config?.background.strokeColor = reached ? UIColor.clear : Self.chromeEdge
             UIView.transition(with: button, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 button.configuration = config
             }

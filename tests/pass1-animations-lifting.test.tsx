@@ -101,7 +101,8 @@ describe("set swipe", () => {
   it("opens on distance or a flick, deletes on a long swipe, and closes otherwise", () => {
     expect(swipeRelease(-10, 340, 0, false)).toBe("close");
     expect(swipeRelease(-SET_REVEAL_PX * 0.6, 340, 0, false)).toBe("open");
-    expect(swipeRelease(-20, 340, -0.8, false)).toBe("open");
+    // A fast flick opens once the row has really moved (a short slip is not a swipe: train-set-swipe-check.test.tsx).
+    expect(swipeRelease(-32, 340, -0.8, false)).toBe("open");
     expect(swipeRelease(-SET_REVEAL_PX, 340, 0.8, true)).toBe("close");
     expect(swipeRelease(-200, 340, 0, false)).toBe("delete");
   });

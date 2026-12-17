@@ -437,7 +437,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   <Icon name="timer" size={16}/><Odometer value={clock(running ? left : r.rest)}/>
                   {running && timer && <i style={{ transform: "scaleX(" + restProgress(timer.endAt, timer.seconds, now) + ")" }}/>}
                 </button>
-                <button type="button" className="tr-check-btn" aria-label={"Complete set " + (i + 1)} aria-pressed={!!r.done}
+                <button type="button" className="tr-check-btn" data-swipe-protect aria-label={"Complete set " + (i + 1)} aria-pressed={!!r.done}
                   onClick={() => check(l, r, exercise)}><Icon name="check" size={20}/></button>
               </div>
               </SwipeRow>

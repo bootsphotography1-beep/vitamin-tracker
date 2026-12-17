@@ -23,7 +23,7 @@ import {
   UNDO_TOAST_RESUME_FLOOR_MS,
 } from "./motionTokens";
 
-export type UndoToastVariant = "compact" | "wide" | "train";
+export type UndoToastVariant = "compact" | "wide" | "train" | "notice";
 export type UndoToastDismissReason = "timeout" | "undo" | "replaced" | "dismissed";
 export type UndoToastHold = "hover" | "press" | "focus" | "hidden";
 
@@ -42,6 +42,12 @@ export interface UndoToastOptions {
   variant?: UndoToastVariant;
   /** Shows a thin bar that shrinks over the toast's time (account deletion's 5 s Undo). */
   countdown?: boolean;
+  /** A second, quieter line under the message (e.g. the barcode digits). */
+  detail?: string;
+  /** Adds a close (×) button that dismisses the toast without running the action. */
+  closable?: boolean;
+  /** Stays up until the action or close is tapped, or it is replaced or dismissed: no timeout. */
+  sticky?: boolean;
 }
 
 export interface UndoToastItem {
@@ -57,6 +63,8 @@ export interface UndoToastItem {
   countdownMs?: number;
   /** True while the timer is paused (pressed, focused, hovered or backgrounded): the bar pauses too. */
   held?: boolean;
+  detail?: string;
+  closable?: boolean;
 }
 
 export interface UndoToastHandle {
@@ -131,6 +139,8 @@ export class UndoToastController {
         state: "open",
         enterDelayMs,
         ...(options.countdown ? { countdownMs: duration, held: this.pageHidden } : {}),
+        ...(options.detail ? { detail: options.detail } : {}),
+        ...(options.closable ? { closable: true } : {}),
       },
       options,
       holds: new Set(this.pageHidden ? ["hidden"] : []),
@@ -224,7 +234,7 @@ export class UndoToastController {
   /* ---------- internals ---------- */
 
   private runTimer(entry: Entry): void {
-    if (entry.holds.size > 0 || entry.timer != null) return;
+    if (entry.holds.size > 0 || entry.timer != null || entry.options.sticky) return;
     entry.startedAt = this.scheduler.now();
     entry.timer = this.scheduler.setTimeout(() => {
       entry.timer = null;

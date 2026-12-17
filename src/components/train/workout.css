@@ -177,18 +177,21 @@
 .tr .tr-set label:has(input:placeholder-shown) > span { color: var(--tr-faint); }
 .tr .tr-set[data-done=true] label > span { color: inherit; }
 
-/* Swipe a set left to reveal Delete (Pass 1, item 6). The row is opaque over
- * a red tray; Delete fades and grows in with the reveal (SwipeRow.tsx). */
+/* Swipe a set left to reveal Delete (Pass 1, item 6). The row is opaque and
+ * slides 84px; Delete is its own red pill in the last 76px with an 8px gap,
+ * so nothing red ever sits behind or touches the check (fix 2026-12-17).
+ * Delete fades and grows in with the reveal (SwipeRow.tsx). */
 .tr .tr-swipe { position: relative; margin-top: 6px; border-radius: 12px; overflow: hidden; isolation: isolate; }
 .tr .tr-swipe > .tr-swipe-front { position: relative; z-index: 1; background: var(--tr-card); touch-action: pan-y; border-radius: inherit; }
 .tr .tr-swipe .tr-set { margin-top: 0; }
 .tr .tr-swipe-tray {
   position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: stretch;
-  background: var(--tr-red); border-radius: inherit; visibility: hidden;
+  background: transparent; border-radius: inherit; visibility: hidden;
 }
 .tr .tr-swipe-tray[data-shown] { visibility: visible; }
 .tr .tr-swipe-tray > button.tr-swipe-delete {
-  width: 84px; min-height: 42px; flex-direction: column; gap: 2px;
+  width: 76px; min-height: 42px; flex-direction: column; gap: 2px;
+  background: var(--tr-red); border-radius: 12px;
   color: #fff; font-size: 13px; font-weight: 650; letter-spacing: -.01em;
   opacity: 0; scale: .6; transform-origin: center;
 }

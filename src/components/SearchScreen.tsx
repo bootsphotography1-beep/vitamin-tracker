@@ -52,6 +52,8 @@ import "../styles/search-inspicado.css";
 import { qualifierLine, resultTitleParts } from "../lib/foodTitle";
 export { qualifierLine, resultTitleParts };
 import type { CustomFoodDraft } from "../lib/labelOcr";
+import { customDraftForMiss, formatBarcodeDigits, type BarcodeMiss } from "../lib/barcodeMiss";
+import type { UndoToastHandle } from "./motion/undoToastController";
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
 
@@ -395,6 +397,30 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       });
     });
   };
+  /* Barcode not found (Fin, 2026-12-17): the scanner closes and the miss rises as a toast over Search foods,
+   * with Add food (Custom food, barcode filled in) and a close. It stays until one is tapped, the scanner
+   * opens again or this screen goes. */
+  const missToast = useRef<UndoToastHandle | null>(null);
+  const showBarcodeMiss = useCallback((miss: BarcodeMiss) => {
+    if (!undoToast) return;
+    missToast.current = undoToast.showUndoToast({
+      message: "Barcode not found",
+      detail: formatBarcodeDigits(miss.digits),
+      undoLabel: "Add food",
+      variant: "notice",
+      closable: true,
+      sticky: true,
+      onUndo: () => {
+        haptic("selection");
+        const custom = customDraftForMiss(miss);
+        if (draft) draft.onCreateCustom(custom);
+        else dispatch({ type: "openCustom", draft: custom });
+      },
+      onDismiss: () => { missToast.current = null; },
+    });
+  }, [undoToast, draft, dispatch]);
+  useEffect(() => () => missToast.current?.dismiss(), []);
+  useEffect(() => { if (scannerOpen) missToast.current?.dismiss(); }, [scannerOpen]);
   const canDelete = (food: Food) => food.custom === true && (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals");
 
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
@@ -630,6 +656,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           customFoods={state.customFoods}
           desktop={desktop}
           onClose={closeScanner}
+          onNotFound={!desktop && undoToast ? (miss) => { setScannerOpen(false); showBarcodeMiss(miss); } : undefined}
           onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
           onCreateWithDraft={(customDraft) => {
             setScannerOpen(false);
