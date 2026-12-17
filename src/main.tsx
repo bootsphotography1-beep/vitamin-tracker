@@ -23,6 +23,7 @@ import "./styles/v7/run21.css";
 import "./styles/v7/type.css";
 import "./styles/motion-tokens.css";
 import "./styles/popover.css";
+import "./styles/v7/hybrid-dark.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { registerMascotHandoff } from "./lib/splashMascotHandoff";
 import { installGlobalTapHaptics } from "./lib/haptics";
