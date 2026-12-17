@@ -426,17 +426,19 @@ button.tw-card:active {
   font-weight: 600;
   align-self: center;
   cursor: pointer;
-  transition: transform 160ms var(--tw-ease-out), background-color 200ms ease, color 200ms ease;
+  transition: transform 160ms var(--tw-ease-out), background-color 200ms ease, color 200ms ease,
+    opacity 200ms ease, visibility 200ms;
 }
 
 .tw-head-edit:active {
   transform: scale(0.95);
 }
 
-.tw-head-edit[aria-pressed="true"] {
-  background: var(--v7-primary);
-  border-color: var(--v7-primary);
-  color: var(--v7-on-primary);
+/* Edit mode: the bottom bar carries Done, so this button steps aside (space kept, no shift). */
+.tw-head-edit[data-editing="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .tw-grid.is-editing {

@@ -302,8 +302,14 @@ describe("Today edit mode", () => {
     expect(byTestId("widget-remove-meals")).not.toBeNull();
     expect(byTestId("today-edit-add")?.textContent).toMatch(/Add widget/);
     expect(byTestId("today-edit-done")?.textContent).toMatch(/Done/);
+    // One Done only: the top-right Edit button steps aside while editing.
+    const doneButtons = Array.from(document.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Done");
+    expect(doneButtons).toHaveLength(1);
+    expect(byTestId("today-edit-toggle")?.textContent).toBe("Edit");
+    expect(byTestId("today-edit-toggle")?.hasAttribute("inert")).toBe(true);
     await act(async () => byTestId("today-edit-done")!.click());
     expect(byTestId("widget-remove-streak")).toBeNull();
+    expect(byTestId("today-edit-toggle")?.hasAttribute("inert")).toBe(false);
   });
 
   it("Meals removes with the shrink/fade and Undo puts it back in place", async () => {

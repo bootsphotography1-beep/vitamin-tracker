@@ -566,14 +566,17 @@ export function DiaryScreen() {
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
+        {/* While editing, the bottom Add widget / Done bar is the only Done. This Edit button fades out
+            and goes inert (it keeps its space and stays the focus target for when editing ends). */}
         <button
           type="button"
           className="tw-head-edit"
           data-testid="today-edit-toggle"
-          aria-pressed={editing}
-          onClick={editing ? stopEditing : startEditing}
+          data-editing={editing ? "true" : undefined}
+          {...(editing ? { inert: "", "aria-hidden": true } : {})}
+          onClick={startEditing}
         >
-          {editing ? "Done" : "Edit"}
+          Edit
         </button>
       </header>
 
