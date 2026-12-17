@@ -91,7 +91,10 @@ describe("Round 13 · tours removed (regression)", () => {
     // The unified Charts page has no tabs; Edit lives in the Micros detail page.
     expect(mounted.host.querySelector('[data-testid="stats-mode-tabs"]')).toBeNull();
     act(() => {
-      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!.click();
+      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-toggle"]')!.click();
+    });
+    act(() => {
+      mounted!.host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-details"]')!.click();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 80));

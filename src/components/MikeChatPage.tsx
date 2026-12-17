@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { LatticeLoader, latticeLabel } from "./motion/LatticeLoader";
 import { loggedAmountFromQuantity } from "../lib/loggedAmount";
 import { useDisclosureState } from "../lib/disclosureState";
 import { trackEvent } from "../lib/analytics";
@@ -1001,9 +1002,8 @@ export function MikeChatPage() {
           );
         })}
         {busy ? (
-          <div className="mc-line mc-thinking" role="status" data-testid="mc-thinking">
-            <span className="mc-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
-            <span>{thought ?? "Thinking…"}</span>
+          <div className="mc-line mc-thinking" data-testid="mc-thinking">
+            <LatticeLoader label={latticeLabel(thought)} testId="mc-thinking-loader" />
           </div>
         ) : null}
         {showWhen ? <WhenControl testId="mc-when" value={when} onChange={(next) => setLogWhen((current) => ({ ...current, ...next }))} /> : null}

@@ -3,7 +3,7 @@ import type { NutrientId } from "../../data/nutrients";
 import type { BuddyId } from "../../state/buddyStore";
 import { addDays } from "../../lib/dates";
 import { haptic, type HapticKind } from "../../lib/haptics";
-import { collectionLine, foodSaved, fullLine, greeting, groupLine, hiddenLine, itemLine, nodLine, welcomeBack } from "./copy";
+import { collectionLine, foodSaved, fullLine, greeting, groupLine, hiddenLine, itemLine, nodLine } from "./copy";
 import { cosmeticName, TRICK_LADDER } from "./catalog";
 import { emptyDayRecord, evaluateDay, MOMENT_GAP_MS, newlyCovered, type DayInputs, type MomentPlan } from "./evaluateCompletion";
 import { getMascotDay, useMascotDay } from "./mascotDay";
@@ -268,10 +268,13 @@ class MascotController {
     if (!greeted && !night && this.inputs.reactions && !this.stationary) {
       greeted = true;
       const last = this.inputs.latestLoggingDay;
+      // Reopening after a gap stays quiet: no "welcome back" bubble (Fin, Pass 1).
       const back = last && last <= addDays(this.inputs.dayKey, -3);
-      this.say(back ? welcomeBack[this.inputs.buddy] : greeting[this.inputs.buddy]);
-      this.play("tap", "wave");
-      return;
+      if (!back) {
+        this.say(greeting[this.inputs.buddy]);
+        this.play("tap", "wave");
+        return;
+      }
     }
     if (!this.stationary) this.schedule(first ? random(3000, 12000) : random(6000, 14000), () => this.direct());
   }

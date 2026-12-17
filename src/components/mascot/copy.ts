@@ -19,7 +19,6 @@ export const nodLine = "Micronutrients covered today.";
 export const itemLine = (name: string, buddyName: string) => `New: ${name}. See it in your ${buddyName} items.`;
 export const stickerLine = "New sticker in your collection.";
 export const collectionLine = v("Collection complete. Thanks for the company!", "Collection complete. Thank you.", "Collection complete.");
-export const welcomeBack = v("Welcome back!", "Welcome back.", "Welcome back.");
 export const hiddenLine = v("Taking a break. Bring me back in settings.", "Resting. I'm in settings when you want me.", "Paused. Settings brings me back.");
 export const greeting = v("Morning! Ready when you are.", "Good morning. No rush.", "Morning. Let's log.");
 export const foodSaved = v("Nice one!", "Lovely. Added.", "Logged.");

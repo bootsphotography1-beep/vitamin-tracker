@@ -408,7 +408,7 @@ export function PreferencesScreen() {
                 }}
               />
               <MoRow icon="heart" title="Apple Health" detail={healthDetail} arrow testId="open-apple-health" onClick={() => setShowHealth(true)} />
-              <MoRow icon="reminders" title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} arrow testId="open-glp1-settings" onClick={() => setShowGlp1(true)} />
+              <MoRow icon="syringe" title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} arrow testId="open-glp1-settings" onClick={() => setShowGlp1(true)} />
               <MoRow icon="mealGeneric" title="Meals" detail={mealCountLabel(mealCount)} arrow testId="open-meals" onClick={() => setShowMeals(true)} />
             </MoCard>
           </MoSection>
@@ -440,7 +440,7 @@ export function PreferencesScreen() {
               ) : null}
               {nudges ? (
                 <MoRow
-                  icon="reminders"
+                  icon="leaf"
                   title="Nutrient nudges"
                   detail={nudges.effectiveEnabled ? "On" : nudges.access === "denied" ? "Off in iOS Settings" : "Off"}
                   arrow

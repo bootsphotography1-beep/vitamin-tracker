@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { MikeFigure } from "./MikeFigure";
+import { LatticeLoader, latticeLabel } from "./LatticeLoader";
 
 export function MikeBrainIcon({ size = 28 }: { size?: number }) {
   return (
@@ -38,7 +38,6 @@ export function MikeBrainThinking({
       <div className="mike-brain-popup-inner">
         <span className="sr-only">Thinking</span>
         <div className="mike-brain-thought-row">
-          <MikeFigure expression="thinking" size={48} className="mike-brain-figure" label="Mike is thinking" />
           <button
             type="button"
             className="mike-brain-thoughts-toggle"
@@ -47,12 +46,12 @@ export function MikeBrainThinking({
             aria-controls={expanded ? listId : undefined}
             onClick={() => setExpanded((previous) => !previous)}
           >
-            <span
-              key={thoughts.length}
-              className="mike-brain-thought-latest mike-brain-thought-enter"
-            >
-              {latest}
-            </span>
+            <LatticeLoader
+              label={latticeLabel(latest)}
+              className="mike-brain-thought-latest"
+              testId="mike-brain-lattice"
+              quiet
+            />
             {thoughts.length > 1 ? (
               <span className="mike-brain-thought-count" aria-hidden="true">{thoughts.length}</span>
             ) : null}

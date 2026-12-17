@@ -108,6 +108,24 @@
   line-height: 20px;
 }
 
+/* ---------- workout mini-bar ----------
+ * A workout in progress, minimized, shows the mini-bar (.tr-bubble in
+ * train.css) 96 pt above the bottom edge, 60 pt tall. While it is on screen the
+ * toast clears it: the bottom edge sits at 166 pt (96 + 60 + a 10 pt gap),
+ * above the bar's top edge. With no mini-bar every variant keeps its own
+ * position. */
+
+:root:has(.tr-bubble) .mike-undo-toast--compact,
+:root:has(.tr-bubble) .mike-undo-toast--wide,
+:root:has(.tr-bubble) .mike-undo-toast[data-countdown="true"] {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 166px);
+}
+
+/* The train variant reads --safe-bottom in train.css, so it does here too. */
+:root:has(.tr-bubble) .mike-undo-toast.mike-undo-toast--train {
+  bottom: calc(var(--safe-bottom, 0px) + 166px);
+}
+
 .mike-undo-toast__message {
   margin: 0;
   min-width: 0;

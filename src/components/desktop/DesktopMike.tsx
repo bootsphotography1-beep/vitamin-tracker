@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { LatticeLoader } from "../motion/LatticeLoader";
 import { useDisclosureState } from "../../lib/disclosureState";
 import { trackEvent } from "../../lib/analytics";
 import { NUTRIENT_MAP } from "../../data/nutrients";
@@ -479,7 +480,7 @@ export function DesktopMikeContext({ ask, online, cloudAvailable }: DesktopMikeC
             ) : null}
           </div>
         ))}
-        {pending ? <p className="dmk-meta" role="status">Mike is thinking…</p> : null}
+        {pending ? <p className="dmk-meta dmk-thinking"><LatticeLoader label="Mike is thinking" testId="dmk-thinking-loader" /></p> : null}
       </div>
 
       {error ? <p className="dmk-error" role="alert">{error}</p> : null}

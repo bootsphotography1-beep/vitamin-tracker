@@ -12,7 +12,9 @@ import { useTraining } from "./TrainingContext";
 import { Coach, Progress } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
+import { HubDock } from "./HubDock";
 import "./hub.css";
+import "./polish.css";
 
 /** Train tab: the hub plus its pushed pages (plans, stats, past lifts, exercise, settings). */
 export function TrainScreen() {
@@ -191,6 +193,7 @@ function Hub() {
       <span className="tr-line"><span className="tr-tile tr-green"><Icon name="gift"/></span><span>Free week of Premium<small>Last 14 days · {shortDate(addDays(today, -13))} – {shortDate(today)}</small></span><Icon name="chevronRight"/></span>
       <Progress/>
     </button>)}
+    {data.draft && <HubDock draft={data.draft}/>}
     {!live.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
     <div className="tr-links"><button onClick={() => push({ name: "settings" })}>Train settings</button></div>
   </div>;

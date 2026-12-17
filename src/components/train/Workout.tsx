@@ -15,7 +15,11 @@ import { useTraining } from "./TrainingContext";
 import { ExercisePicker } from "./Exercises";
 import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
+import { Odometer } from "../motion/Odometer";
+import { SwipeRow } from "./SwipeRow";
+import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
+import "./polish.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
   { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" };
@@ -72,7 +76,7 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
         <circle className="tr-rest-prog" cx="90" cy="90" r={r}
           strokeDasharray={c} strokeDashoffset={c * (1 - progress)}/>
       </svg>
-      <div className="tr-rest-digits">{clock(display)}</div>
+      <div className="tr-rest-digits"><Odometer value={clock(display)} testId="rest-odometer"/></div>
     </div>
     {ended ? <span className="tr-rest-slot" aria-hidden="true"/>
       : running ? <button type="button" className="tr-secondary" onClick={onSkip}>Skip rest</button>
@@ -188,7 +192,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const reduce = useReducedMotion();
   const minimize = () => { haptic("light"); (document.activeElement as HTMLElement)?.blur(); show(null); };
   const { ref, handle, gestureMoved } = useMinimize(open, minimize);
-  const swipe = useRef({ x: 0, y: 0 });
+  const [swiped, setSwiped] = useState("");
   const timer = d.timer;
   const left = timer ? secondsLeft(timer.endAt, now) : 0;
   const elapsed = clock(Math.floor((now - d.start) / 1000));
@@ -270,15 +274,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
       day: plan ? (old.day + 1) % plan.days.length : old.day }));
     show("summary"); haptic("success");
   };
-  // Discard lives ONLY on the minimized bubble's X (change 4): instant, Undo toast.
-  const discard = () => {
-    haptic("warning");
-    show(null); setData(old => ({ ...old, draft: undefined }));
-    showUndoToast({ variant: "train", message: "Workout discarded", durationMs: 6000, onUndo: () => {
-      haptic("light");
-      setData(old => ({ ...old, draft: d })); show("logger");
-    } });
-  };
+  // Discard lives on the minimized bubble's X and the hub's dock card (change 4): instant, Undo toast.
+  const discardWorkout = useDiscardWorkout();
+  const discard = () => discardWorkout(d);
   const remove = (l: Lift, row?: Row) => {
     haptic("warning");
     const finishRemove = () => {
@@ -381,7 +379,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       </button>
       {restRowId && <button type="button" className="tr-bubble-rest" aria-label="Rest countdown"
         onClick={() => openRestFor(restRowId)}>
-        <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : clock(left)}</button>}
+        <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>}
       <button type="button" className="tr-bubble-x" aria-label="Discard workout"
         onClick={e => { e.stopPropagation(); discard(); }}><Icon name="close" size={20}/></button>
     </div>}
@@ -417,10 +415,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
               const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, i, d.unit) : undefined);
               const running = timer?.id === r.id && left > 0;
               return <div key={r.id} className="tr-collapse" data-open={leaving.rowId !== r.id}><div>
+              <SwipeRow open={swiped === r.id} label={"Delete set " + (i + 1)}
+                onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
+                onDelete={() => { setSwiped(""); remove(l, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
-                data-just-accepted={accepted === r.id}
-                onTouchStart={e => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
-                onTouchEnd={e => { if (swipe.current.x - e.changedTouches[0].clientX > 95 && Math.abs(swipe.current.y - e.changedTouches[0].clientY) < 40) remove(l, r); }}>
+                data-just-accepted={accepted === r.id}>
                 <button aria-label={"Set " + (i + 1) + " actions"} onClick={() => openPanel({ type: "set", lift: l, row: r })}>{r.kind === "working" ? i + 1 : r.kind === "warmup" ? "W" : "D"}</button>
                 {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={exercise.name + " weight " + (i + 1)}
                   placeholder={hint?.weight ?? ""} value={r.weight}
@@ -430,12 +429,13 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   onChange={e => edit(l, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: l, row: r })}
                   aria-label={"Rest after set " + (i + 1) + ", " + clock(running ? left : r.rest)}>
-                  <Icon name="timer" size={16}/>{clock(running ? left : r.rest)}
+                  <Icon name="timer" size={16}/><Odometer value={clock(running ? left : r.rest)}/>
                   {running && timer && <i style={{ transform: "scaleX(" + restProgress(timer.endAt, timer.seconds, now) + ")" }}/>}
                 </button>
                 <button type="button" className="tr-check-btn" aria-label={"Complete set " + (i + 1)} aria-pressed={!!r.done}
                   onClick={() => check(l, r, exercise)}><Icon name="check" size={20}/></button>
               </div>
+              </SwipeRow>
               </div></div>;
             })}
             <div className="tr-lift-actions">
@@ -453,7 +453,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           <Icon name="plus"/>Add exercise</button>
         {restRowId && <button type="button" className="tr-glassbar-rest" aria-label="Rest countdown"
           onClick={() => openRestFor(restRowId)}>
-          <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : clock(left)}</button>}
+          <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>}
       </div>
     </div>
     <Sheet open={!!panel} close={close} label="Workout options">

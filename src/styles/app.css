@@ -13917,7 +13917,7 @@ html[data-mike-large-text] .mike-macro-table tr.mike-macro-row td.mike-macro-sug
 
 .mike-brain-thought-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }

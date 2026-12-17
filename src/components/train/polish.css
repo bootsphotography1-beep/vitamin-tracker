@@ -1,0 +1,119 @@
+/* Pass 1 · lifting polish, after Fin's 60fps.design lifting reference:
+ * high-contrast pill shapes, a bold geometric hierarchy, one spring for tabs,
+ * and the hub's workout card that docks above the tab bar and compresses
+ * into the list. Mike's dark identity and its macro and accent colours stay:
+ * "high contrast" is always --tr-ink on --tr-bg, so it inverts with the theme
+ * (ink pill on white in light, white pill on black in dark). */
+
+.tr {
+  --tr-spring: var(--mike-spring-360, cubic-bezier(.22,1,.36,1));
+  --tr-spring-ms: var(--mike-spring-360-ms, 360ms);
+}
+
+/* ---- Hierarchy: big, tight, bold ---- */
+.tr.tr-home h1.mike-page-title { font-size: 36px; font-weight: 800; letter-spacing: -.04em; line-height: 1.05; }
+.tr-home > header small { font-size: 13px; font-weight: 600; letter-spacing: -.005em; color: var(--tr-muted); }
+.tr .tr-hub-stats b { font-size: 18px; font-weight: 750; letter-spacing: -.025em; }
+.tr .tr-hub-row strong { font-size: 26px; font-weight: 800; letter-spacing: -.045em; line-height: 1.05; }
+.tr .tr-hub-row small { font-size: 12px; font-weight: 600; }
+.tr .tr-line, button.tr.tr-line { font-weight: 650; letter-spacing: -.02em; }
+.tr .tr-lift .tr-title { font-weight: 750; letter-spacing: -.03em; }
+
+/* ---- Pill shapes ---- */
+.tr .tr-card, button.tr.tr-card { border-radius: 26px; }
+.tr-home > .tr-primary,
+.tr .tr-primary,
+.tr .tr-secondary { border-radius: 999px; }
+.tr-home > .tr-primary { min-height: 60px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.tr .tr-tile { border-radius: 999px; }
+.tr .tr-today-start { border-radius: 999px; min-height: 40px; padding: 0 16px; font-weight: 650; }
+.tr-header button.tr-primary { border-radius: 999px; }
+.tr .tr-lift { border-radius: 26px; }
+.tr .tr-set label, .tr .tr-set > input { border-radius: 12px; }
+.tr .tr-rest-chip { border-radius: 999px; }
+.tr .tr-avatar { box-shadow: inset 0 0 0 1px var(--tr-line); }
+
+/* ---- Sliding pill tabs (PillTabs.tsx) ---- */
+.tr .tr-pilltabs {
+  position: relative; display: flex; gap: 2px; margin: 12px 0; padding: 4px;
+  border-radius: 999px; background: var(--tr-card); overflow-x: auto; scrollbar-width: none;
+}
+.tr .tr-pilltabs::-webkit-scrollbar { display: none; }
+.tr-pilltabs-thumb {
+  position: absolute; top: 0; left: 0; z-index: 0; border-radius: 999px; background: var(--tr-ink);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .14);
+  transition: transform var(--tr-spring-ms) var(--tr-spring), width var(--tr-spring-ms) var(--tr-spring),
+    height var(--tr-spring-ms) var(--tr-spring), opacity 160ms ease;
+  will-change: transform;
+}
+.tr .tr-pilltabs > button {
+  position: relative; z-index: 1; flex: 1 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 650; letter-spacing: -.015em; white-space: nowrap; color: var(--tr-muted);
+  transition: color 200ms ease, scale 175ms var(--tr-ease);
+}
+.tr .tr-pilltabs > button[aria-pressed="true"] { color: var(--tr-bg); }
+
+/* The units toggle keeps its own thumb, now a pill on the same spring. */
+.tr-tset-seg, .tr-tset-seg button { border-radius: 999px; }
+.tr-tset-seg-thumb { border-radius: 999px; transition: transform var(--tr-spring-ms) var(--tr-spring); }
+
+/* ---- The hub's workout card: sticky dock -> inline card ----
+ * --dock is 0 docked above the tab bar, 1 resting in the list (HubDock.tsx).
+ * It sits at the bubble's spot, and the hub hides the bubble meanwhile. */
+.tr-hub-dock {
+  --dock: 1;
+  position: sticky; z-index: 6;
+  bottom: calc(var(--safe-bottom, 0px) + 96px);
+  margin-top: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 4px; padding: 8px 8px 8px 12px;
+  min-height: 64px;
+  border-radius: calc(32px - 6px * var(--dock));
+  background: var(--tr-ink); color: var(--tr-bg);
+  box-shadow: 0 calc(10px * (1 - var(--dock))) calc(28px * (1 - var(--dock))) rgba(0, 0, 0, calc(.28 * (1 - var(--dock))));
+  /* Docked it floats a touch in from the list edges; inline it is full width. */
+  translate: 0 0;
+  scale: calc(.97 + .03 * var(--dock));
+  transform-origin: center bottom;
+  animation: tr-in 260ms var(--tr-ease) both;
+}
+.tr-hub-dock .tr-hub-dock-main {
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; min-height: 48px;
+  text-align: left; color: inherit;
+}
+.tr-hub-dock .tr-tile { width: 40px; height: 40px; background: #25be84; color: #fff; }
+.tr-hub-dock-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tr-hub-dock-text b { font-size: 15px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr .tr-hub-dock-text small {
+  display: flex; align-items: center; gap: 3px; margin-top: 2px; color: inherit; opacity: .72;
+  font-size: 13px; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums;
+}
+.tr-hub-dock-rest {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 34px; padding: 0 10px;
+  border-radius: 999px; font-size: 14px; font-weight: 700;
+  background: color-mix(in srgb, var(--tr-bg) 18%, transparent);
+}
+.tr-hub-dock .tr-hub-dock-main > svg:last-child { flex: none; opacity: .7; rotate: calc(90deg * var(--dock)); }
+.tr .tr-hub-dock-x { width: 44px; height: 44px; border-radius: 999px; color: inherit; opacity: .8; }
+.tr-hub-dock-track {
+  grid-column: 1 / -1; display: block; height: 4px; margin: 0 4px 2px; border-radius: 999px;
+  background: color-mix(in srgb, var(--tr-bg) 20%, transparent); overflow: hidden;
+  opacity: var(--dock); max-height: calc(4px * var(--dock));
+}
+.tr-hub-dock-track > i { display: block; height: 100%; border-radius: inherit; background: #25be84; transform-origin: left; transition: transform 360ms var(--tr-spring); }
+.tr-hub-dock-slot { height: 0; }
+
+/* The hub shows its own card, so the global bubble steps aside there. */
+body:has(.phone-shell[data-route=recommendations] .tr-hub-dock) .tr.tr-bubble {
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms ease, visibility 0s 160ms;
+}
+/* An Undo toast clears the docked card the same way it clears the bubble. */
+:root:has(.tr-hub-dock[data-docked="true"]) .mike-undo-toast.mike-undo-toast--train,
+:root:has(.tr-hub-dock[data-docked="true"]) .mike-undo-toast--compact {
+  bottom: calc(var(--safe-bottom, 0px) + 172px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-pilltabs-thumb, .tr-tset-seg-thumb { transition-duration: 0ms; }
+  .tr-hub-dock { animation: tr-fade 160ms linear both; }
+}

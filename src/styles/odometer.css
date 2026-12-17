@@ -1,0 +1,35 @@
+/* Odometer (motion/Odometer.tsx): one fixed-width tabular column per digit,
+ * clipped to exactly one line, so a roll never shows a neighbour or bleeds
+ * outside the line. The host sets font size and colour. */
+.odo {
+  --odo-lh: 1.15em;
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: var(--odo-lh);
+}
+.odo-face { display: inline-flex; align-items: center; }
+.odo-col {
+  display: inline-block;
+  width: 1ch;
+  height: var(--odo-lh);
+  overflow: hidden;
+  text-align: center;
+  /* Clip strictly to the column, including the motion smear. */
+  clip-path: inset(0);
+}
+.odo-strip { display: flex; flex-direction: column; }
+.odo-col[data-rolling] .odo-strip { will-change: transform, filter; }
+.odo-cell { display: block; height: var(--odo-lh); line-height: var(--odo-lh); }
+.odo-sep { display: inline-block; line-height: var(--odo-lh); }
+.odo-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

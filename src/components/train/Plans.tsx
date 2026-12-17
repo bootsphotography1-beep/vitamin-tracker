@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { PillTabs } from "./PillTabs";
 import { haptic } from "../../lib/haptics";
 import { canSavePlan, draftFromPlan, move, newPlan, newPlanExercise, newPlanSet, planSummary, type CustomPlan, type PlanExercise } from "../../lib/train/plans";
 import type { Program } from "../../lib/train/types";
@@ -208,9 +209,8 @@ export function PlansPage() {
     <Sheet open={!!preview} close={() => setPreview(undefined)} label="Program detail">
       {preview && <>
         <h2>{preview.name}</h2><p>{preview.summary}</p>
-        <div className="tr-tabs">{preview.days.map((d, i) => (
-          <button type="button" key={d.id} aria-pressed={day === i} onClick={() => { haptic("selection"); setDay(i); }}>{d.name}</button>
-        ))}</div>
+        <PillTabs label="Program days" testId="program-day-tabs" value={day} onChange={setDay}
+          items={preview.days.map((d, i) => ({ id: i, label: d.name }))}/>
         {(preview.days[day] ?? preview.days[0]).slots.map(s => (
           <div className="tr-detail" key={s.id}>{byId.get(s.exerciseId)?.name} <span>{s.sets} × {s.reps.min}–{s.reps.max}</span></div>
         ))}

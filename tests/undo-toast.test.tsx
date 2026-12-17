@@ -470,4 +470,27 @@ describe("motion CSS", () => {
   it("app.css sheets share the settle curve", () => {
     expect(read("src/styles/app.css")).toMatch(/--mike-ease-sheet: var\(--mike-motion-ease-out, cubic-bezier\(0\.22, 1, 0\.36, 1\)\);/);
   });
+
+  it("clears the workout mini-bar while it is on screen, and stays put without it", () => {
+    // The mini-bar (.tr-bubble, train.css) sits 96 pt up and is at least 60 pt
+    // tall: the toast's bottom edge goes to 96 + 60 + a 10 pt gap = 166 pt, above
+    // the bar's top edge (156 pt).
+    const barBottom = 96;
+    const barHeight = 60;
+    const gap = 10;
+    expect(barBottom + barHeight).toBe(156);
+    const lifted = toastCss.slice(toastCss.indexOf("/* ---------- workout mini-bar"));
+    expect(lifted.length).toBeGreaterThan(0);
+    const rules = lifted.slice(0, lifted.indexOf(".mike-undo-toast__message"));
+    expect(rules).toMatch(/:root:has\(\.tr-bubble\) \.mike-undo-toast--compact/);
+    expect(rules).toMatch(/:root:has\(\.tr-bubble\) \.mike-undo-toast--wide/);
+    expect(rules).toMatch(/:root:has\(\.tr-bubble\) \.mike-undo-toast\.mike-undo-toast--train/);
+    const offsets = rules.match(/bottom:\s*calc\([^;]*\);/g) ?? [];
+    expect(offsets).toHaveLength(2);
+    for (const rule of offsets) expect(rule).toContain(`${barBottom + barHeight + gap}px`);
+    // Without the mini-bar the variants keep their own offsets and motion.
+    expect(toastCss).toContain("bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-compact, 42px));");
+    expect(toastCss).toContain("bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mike-undo-toast-bottom-wide, 16px));");
+    expect(rules).not.toMatch(/animation|transition/);
+  });
 });

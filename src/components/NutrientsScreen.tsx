@@ -31,7 +31,7 @@ import { haptic } from "../lib/haptics";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
-import { MacrosRingCard, MicrosRingCard } from "./ChartsRingCards";
+import { MacrosMeter, MicrosMeter } from "./ChartsRingCards";
 import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
 import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
@@ -229,8 +229,8 @@ export function NutrientsScreen() {
         weightText={weightText}
         topCards={(
           <>
-            <MacrosRingCard split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} />
-            <MicrosRingCard score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} />
+            <MacrosMeter split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} />
+            <MicrosMeter score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} />
           </>
         )}
         bottomCards={(
