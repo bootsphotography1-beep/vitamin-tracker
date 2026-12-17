@@ -50,6 +50,21 @@
       radial-gradient(ellipse 62% 58% at 38% 40%, rgba(76, 125, 240, 0.10) 0%, rgba(76, 125, 240, 0.05) 45%, rgba(76, 125, 240, 0) 80%),
       radial-gradient(ellipse 62% 58% at 62% 62%, rgba(93, 187, 63, 0.10) 0%, rgba(93, 187, 63, 0.05) 45%, rgba(93, 187, 63, 0) 80%);
 
+    /* Glass (PM-37): barely there. Fills are pre-compensated, so over the plain canvas they land on the
+       same colour as the solid surface; only what passes behind (the wash, scrolling content) changes them. */
+    --hd-glass-card: rgba(32, 31, 29, 0.92);
+    --hd-glass-raised: rgba(43, 41, 38, 0.9);
+    --hd-glass-dock: rgba(35, 34, 32, 0.78);
+    --hd-glass-capsule: rgba(43, 41, 35, 0.84);
+    --hd-glass-pill: rgba(255, 253, 248, 0.94);
+    --hd-frost: blur(20px) saturate(1.35);
+    --hd-frost-soft: blur(12px) saturate(1.25);
+    /* Specular sheen: light caught along the top of the glass, gone by mid-height. */
+    --hd-sheen: linear-gradient(180deg, rgba(255, 246, 234, 0.034) 0%, rgba(255, 246, 234, 0.012) 30%, rgba(255, 246, 234, 0) 56%);
+    --hd-sheen-float: linear-gradient(180deg, rgba(255, 246, 234, 0.06) 0%, rgba(255, 246, 234, 0.018) 42%, rgba(255, 246, 234, 0) 70%);
+    /* Thickness: a faint shade inside the lower edge. */
+    --hd-inner-shade: inset 0 -12px 20px -16px rgba(0, 0, 0, 0.42);
+
     /* Bone Mono / v7 tokens re-pointed at the hybrid surfaces. */
     --mike-canvas: var(--hd-canvas);
     --mike-surface: var(--hd-card);
@@ -267,6 +282,89 @@
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-focus-grid :is(circle, line) { stroke: #3A3631; }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.trends-focus .tr-focus-wedge,
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-focus-wedge { stroke: var(--hd-card); }
+
+  /* ---------- 11 · glass (PM-37): a whisper of translucency, frost and sheen ---------- */
+  /* Cards: pre-compensated translucent fill, a specular sheen and a little lower-edge thickness.
+     No backdrop-filter on cards: what sits behind them is the smooth canvas and wash, where a blur
+     changes nothing visible but costs WebKit a layer per card (the source of scroll jank and pop-in). */
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today :is(.mike-get-started, .mike-meal, .mike-meal--empty, .mike-week),
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .chart-bento-card,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .ring-meter,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.trends-focus .tr-card.tr-focus {
+    background-color: var(--hd-glass-card);
+    background-image: var(--hd-sheen);
+    box-shadow: var(--hd-card-shadow), var(--hd-inner-shade);
+  }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-bento-card,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-card:not(.tr-focus),
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.tr-card {
+    background-color: var(--hd-glass-card);
+    background-image: var(--hd-sheen);
+    box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+  }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance {
+    background-color: var(--hd-glass-card);
+    box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+    background-image:
+      var(--hd-sheen),
+      radial-gradient(circle 120px at 82% 34%, rgba(255, 236, 214, 0.07) 0%, rgba(93, 187, 63, 0.03) 45%, rgba(255, 236, 214, 0) 100%),
+      radial-gradient(circle 130px at 14% 30%, rgba(255, 236, 214, 0.045) 0%, rgba(255, 236, 214, 0) 100%);
+  }
+
+  /* Floating chrome gets the real frost: content scrolls behind it, so the blur has something to soften. */
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .bottom-nav.ms-dock,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom nav.bottom-nav.ms-dock {
+    background-color: var(--hd-glass-dock);
+    background-image: var(--hd-sheen-float);
+    -webkit-backdrop-filter: var(--hd-frost);
+    backdrop-filter: var(--hd-frost);
+    box-shadow: inset 0 1px 0 var(--hd-rim-strong), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+  }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-add-button {
+    background-color: var(--hd-glass-pill);
+    -webkit-backdrop-filter: var(--hd-frost-soft);
+    backdrop-filter: var(--hd-frost-soft);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -6px 10px -6px rgba(0, 0, 0, 0.2), var(--hd-drop);
+  }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) :is(.mike-header-avatar, .tw-head-edit),
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-avatar {
+    background-color: var(--hd-glass-raised);
+    background-image: var(--hd-sheen-float);
+    -webkit-backdrop-filter: var(--hd-frost-soft);
+    backdrop-filter: var(--hd-frost-soft);
+  }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mlm { --mlm-glass: var(--hd-glass-capsule); }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mlm-label {
+    background-image: var(--hd-sheen-float);
+    box-shadow: inset 0 1px 0 var(--hd-rim-strong), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Pills: the warm off-white, a hair translucent, with a bright top edge and a soft lower shade. */
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-pilltabs-thumb,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-dock .ms-dock-pill {
+    background-color: var(--hd-glass-pill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Reduce Transparency: solid fills, no frost; the sheen and rims stay. */
+  @media (prefers-reduced-transparency: reduce) {
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .bottom-nav.ms-dock,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom nav.bottom-nav.ms-dock { background-color: var(--hd-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-add-button { background-color: var(--hd-pill-on); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) :is(.mike-header-avatar, .tw-head-edit),
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-avatar { background-color: var(--hd-raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mlm { --mlm-glass: var(--hd-capsule); }
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today :is(.mike-get-started, .mike-meal, .mike-meal--empty, .mike-week),
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .chart-bento-card,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .ring-meter,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.trends-focus .tr-card.tr-focus,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-bento-card,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-card:not(.tr-focus),
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.tr-card,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance { background-color: var(--hd-card); }
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-pilltabs-thumb,
+    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-dock .ms-dock-pill { background-color: var(--hd-pill-on); }
+  }
 }
 
 /* ---------- forced dark (data-theme="dark"): the same rules ---------- */
@@ -306,6 +404,21 @@
   --hd-glow-trends:
     radial-gradient(ellipse 62% 58% at 38% 40%, rgba(76, 125, 240, 0.10) 0%, rgba(76, 125, 240, 0.05) 45%, rgba(76, 125, 240, 0) 80%),
     radial-gradient(ellipse 62% 58% at 62% 62%, rgba(93, 187, 63, 0.10) 0%, rgba(93, 187, 63, 0.05) 45%, rgba(93, 187, 63, 0) 80%);
+
+  /* Glass (PM-37): barely there. Fills are pre-compensated, so over the plain canvas they land on the
+     same colour as the solid surface; only what passes behind (the wash, scrolling content) changes them. */
+  --hd-glass-card: rgba(32, 31, 29, 0.92);
+  --hd-glass-raised: rgba(43, 41, 38, 0.9);
+  --hd-glass-dock: rgba(35, 34, 32, 0.78);
+  --hd-glass-capsule: rgba(43, 41, 35, 0.84);
+  --hd-glass-pill: rgba(255, 253, 248, 0.94);
+  --hd-frost: blur(20px) saturate(1.35);
+  --hd-frost-soft: blur(12px) saturate(1.25);
+  /* Specular sheen: light caught along the top of the glass, gone by mid-height. */
+  --hd-sheen: linear-gradient(180deg, rgba(255, 246, 234, 0.034) 0%, rgba(255, 246, 234, 0.012) 30%, rgba(255, 246, 234, 0) 56%);
+  --hd-sheen-float: linear-gradient(180deg, rgba(255, 246, 234, 0.06) 0%, rgba(255, 246, 234, 0.018) 42%, rgba(255, 246, 234, 0) 70%);
+  /* Thickness: a faint shade inside the lower edge. */
+  --hd-inner-shade: inset 0 -12px 20px -16px rgba(0, 0, 0, 0.42);
 
   /* Bone Mono / v7 tokens re-pointed at the hybrid surfaces. */
   --mike-canvas: var(--hd-canvas);
@@ -524,3 +637,86 @@
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-focus-grid :is(circle, line) { stroke: #3A3631; }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.trends-focus .tr-focus-wedge,
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-focus-wedge { stroke: var(--hd-card); }
+
+/* ---------- 11 · glass (PM-37): a whisper of translucency, frost and sheen ---------- */
+/* Cards: pre-compensated translucent fill, a specular sheen and a little lower-edge thickness.
+   No backdrop-filter on cards: what sits behind them is the smooth canvas and wash, where a blur
+   changes nothing visible but costs WebKit a layer per card (the source of scroll jank and pop-in). */
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today :is(.mike-get-started, .mike-meal, .mike-meal--empty, .mike-week),
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .chart-bento-card,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .ring-meter,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.trends-focus .tr-card.tr-focus {
+  background-color: var(--hd-glass-card);
+  background-image: var(--hd-sheen);
+  box-shadow: var(--hd-card-shadow), var(--hd-inner-shade);
+}
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-bento-card,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-card:not(.tr-focus),
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.tr-card {
+  background-color: var(--hd-glass-card);
+  background-image: var(--hd-sheen);
+  box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+}
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance {
+  background-color: var(--hd-glass-card);
+  box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+  background-image:
+    var(--hd-sheen),
+    radial-gradient(circle 120px at 82% 34%, rgba(255, 236, 214, 0.07) 0%, rgba(93, 187, 63, 0.03) 45%, rgba(255, 236, 214, 0) 100%),
+    radial-gradient(circle 130px at 14% 30%, rgba(255, 236, 214, 0.045) 0%, rgba(255, 236, 214, 0) 100%);
+}
+
+/* Floating chrome gets the real frost: content scrolls behind it, so the blur has something to soften. */
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .bottom-nav.ms-dock,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom nav.bottom-nav.ms-dock {
+  background-color: var(--hd-glass-dock);
+  background-image: var(--hd-sheen-float);
+  -webkit-backdrop-filter: var(--hd-frost);
+  backdrop-filter: var(--hd-frost);
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), var(--hd-drop);
+}
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-add-button {
+  background-color: var(--hd-glass-pill);
+  -webkit-backdrop-filter: var(--hd-frost-soft);
+  backdrop-filter: var(--hd-frost-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -6px 10px -6px rgba(0, 0, 0, 0.2), var(--hd-drop);
+}
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] :is(.mike-header-avatar, .tw-head-edit),
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-avatar {
+  background-color: var(--hd-glass-raised);
+  background-image: var(--hd-sheen-float);
+  -webkit-backdrop-filter: var(--hd-frost-soft);
+  backdrop-filter: var(--hd-frost-soft);
+}
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mlm { --mlm-glass: var(--hd-glass-capsule); }
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mlm-label {
+  background-image: var(--hd-sheen-float);
+  box-shadow: inset 0 1px 0 var(--hd-rim-strong), inset 0 0 0 1px var(--hd-edge), var(--hd-inner-shade), 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+/* Pills: the warm off-white, a hair translucent, with a bright top edge and a soft lower shade. */
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-pilltabs-thumb,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-dock .ms-dock-pill {
+  background-color: var(--hd-glass-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Reduce Transparency: solid fills, no frost; the sheen and rims stay. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .bottom-nav.ms-dock,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom nav.bottom-nav.ms-dock { background-color: var(--hd-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-add-button { background-color: var(--hd-pill-on); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] :is(.mike-header-avatar, .tw-head-edit),
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-avatar { background-color: var(--hd-raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mlm { --mlm-glass: var(--hd-capsule); }
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today :is(.mike-get-started, .mike-meal, .mike-meal--empty, .mike-week),
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .chart-bento-card,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .ring-meter,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.trends-focus .tr-card.tr-focus,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-bento-card,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-card:not(.tr-focus),
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.tr-card,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance { background-color: var(--hd-card); }
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-pilltabs-thumb,
+  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-dock .ms-dock-pill { background-color: var(--hd-pill-on); }
+}
