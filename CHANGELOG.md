@@ -2,6 +2,26 @@
 
 Mike iOS app. Newest build first. User-facing notes are in `docs/release/build-<n>/whats-new.md`.
 
+## Build 158 (marketing version 1.0), 2026-12-16
+
+Local release branch `release/mike-158-testflight`, cut from `feat/mike-today-widgets` at `79f0f00a`. Ships everything since build 157: barcode and search, Profile, animations and lifting pass 1, the customizable Today widget grid (pass 2), and the Today polish commits. No database, edge function or flag changes.
+
+### What's new for people using Mike
+
+- Faster food search and a smarter barcode scanner.
+- A refreshed lifting screen with a new rest timer and swipe-to-delete sets.
+- A customizable Today screen with widgets.
+
+Full list: `docs/release/build-158/whats-new.md`.
+
+### Internal
+
+- Build number 157 to 158 (`CURRENT_PROJECT_VERSION`, app and widget, Debug and Release). Marketing version stays 1.0.
+- Barcode not found and custom food, torch, Type barcode, custom food delete with Undo, minimal Profile (`7b222028`).
+- Animations and lifting pass 1 (`dd841659`). Today widget grid pass 2 (`ea5e3af9`), then polish (`80679e89`, `73f4c3f2`, `79f0f00a`).
+- `tests/premium-paywall-flow.test.tsx` test 3 polls a bounded number of ticks for the paywall to appear after the barcode overlay closes. The old single flush was one macrotask short after the new async work, so the test was flaky (2 of 6 runs failed on the release tip, 0 of 6 on build 157). Paywall behaviour unchanged.
+- `FoodTile`, `iconForFood` and the paywall date gate untouched.
+
 ## Build 157 (marketing version 1.0), 2026-12-16
 
 Local release branch `release/mike-157-testflight`, from the build 156 tip `release/mike-156-testflight` (`98d78e28`). Merged locally with `--no-ff`: `fix/mike-156-glitches` (`90a6477d`). The source branch is unchanged. No database, edge function or flag changes.
