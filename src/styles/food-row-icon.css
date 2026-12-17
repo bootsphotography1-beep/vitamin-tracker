@@ -49,8 +49,27 @@ img.food-row-icon {
   transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* A starred food is gold in light and dark (owner, build 158). Light mode
+   rims the gold fill with a deeper gold so the star keeps 3:1 against white. */
+:root {
+  --mike-star-fill: #f5b301;
+  --mike-star-edge: #b98300;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mike-star-fill: #f7c23a;
+    --mike-star-edge: #f7c23a;
+  }
+}
+
 .food-star.is-on {
-  color: var(--mike-accent);
+  color: var(--mike-star-fill);
+}
+
+.food-star.is-on svg {
+  fill: var(--mike-star-fill);
+  stroke: var(--mike-star-edge);
 }
 
 .food-star:active svg {

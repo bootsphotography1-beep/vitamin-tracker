@@ -132,11 +132,11 @@ describe("Meals filter: filtering", () => {
 });
 
 describe("Meals filter: the search screen", () => {
-  it("offers Meals as the third filter beside All foods and My foods", () => {
+  it("offers Custom meals as the last filter, after All foods, My favorites and Custom foods", () => {
     seed([FOOD, MEAL_A]);
     const host = renderSearch();
     click(host.querySelector('[data-testid="search-filter-trigger"]'));
-    expect([...host.querySelectorAll('[role="menuitemradio"]')].map((t) => t.textContent)).toEqual(["All foods", "Custom foods", "Custom meals"]);
+    expect([...host.querySelectorAll('[role="menuitemradio"]')].map((t) => t.textContent)).toEqual(["All foods", "My favorites", "Custom foods", "Custom meals"]);
   });
 
   it("lists custom meals with the Custom meal label, no chip and no privacy wording", () => {

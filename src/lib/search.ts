@@ -2,7 +2,8 @@ import type { Food } from "../data/foodTypes";
 import { FOODS } from "../data/foods";
 import { COMPLETE_FOOD_WORDS, FLAVOR_WORDS, FOOD_FAMILY_SIZE } from "./searchLexicon";
 
-export type FoodSearchTab = "all" | "my" | "meals";
+/** "favorites" searches only the starred foods (the pool SearchScreen hands in). */
+export type FoodSearchTab = "all" | "favorites" | "my" | "meals";
 
 /** The search screen never renders more rows than this. */
 export const MAX_SEARCH_RESULTS = 50;
@@ -1543,6 +1544,8 @@ export function filterFoods(
       ? foods.filter((f) => f.custom && !f.customMeal)
       : foods;
   if (!trimmed) {
+    // Favorites keep the order they were starred in, newest first.
+    if (tab === "favorites") return inTab;
     if (!options?.frequency || options.frequency.size === 0) return inTab;
     return [...inTab].sort((a, b) => {
       const fa = options.frequency?.get(a.id) ?? 0;

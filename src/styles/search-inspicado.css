@@ -111,7 +111,7 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-sea
   position: absolute; top: 5px; right: -11px; width: 44px; height: 44px; opacity: 1; color: var(--ins-ink-2);
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star svg { width: 21px; height: 21px; }
-.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star.is-on { color: var(--ins-ink); }
+.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star.is-on { color: var(--mike-star-fill); }
 
 /* Delete (custom foods and meals in their own tab): under the star, at the macros line. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-delete {

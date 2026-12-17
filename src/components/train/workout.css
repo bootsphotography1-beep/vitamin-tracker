@@ -193,3 +193,14 @@
   opacity: 0; scale: .6; transform-origin: center;
 }
 .tr .tr-swipe-tray > button.tr-swipe-delete:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+/* A food sheet (Log food, a meal's menu, Copy meal) shares the bar's layer
+ * (z-index 40) and comes earlier in the page, so the bar used to sit on top
+ * of the results and take their taps (a star tap could hit Discard). The bar
+ * steps aside while a sheet is open and returns when it closes. */
+body:has(.mike-add-sheet-backdrop.is-open) .tr.tr-bubble {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s 160ms;
+}

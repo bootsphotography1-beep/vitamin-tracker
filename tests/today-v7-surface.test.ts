@@ -55,14 +55,15 @@ describe("Today v7 surface tokens", () => {
     expect(numberRule).not.toMatch(/serif|newsreader/i);
   });
 
-  it("has no warm-theme orange: accents and links are ink, stars and micros are ink or grey", () => {
+  it("has no warm-theme orange: accents and links are ink, micros are grey, a starred food is gold", () => {
     expect(light).toMatch(/--mike-accent: #000000/);
     expect(light).toMatch(/--mike-accent-text: #000000/);
     expect(dark).toMatch(/--mike-accent: #ffffff/);
     expect(css.toLowerCase()).not.toContain("#e8691a");
     // Vitamins are orange #FF8A3D (owner, Dec 12): the vitamin gauge tokens are the ONLY place orange appears here.
     expect(css.toLowerCase().replace(/--gauge-vitamin: #ff8a3d;/g, "")).not.toContain("#ff8a3d");
-    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--v7-ink-3\)/);
+    // Starred foods are gold in light and dark (owner, build 158), replacing the grey star of Dec 10.
+    expect(css).toMatch(/\.food-star\.is-on \{ color: var\(--mike-star-fill\)/);
     expect(css).toMatch(/\.mike-food-micros[^{]*\{ color: var\(--v7-ink-3\)/);
   });
 

@@ -6,7 +6,7 @@ import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { rememberBarcodeFood, rememberedBarcodeFoods } from "../lib/barcodeLookup";
-import { useFavouriteFoods } from "../lib/foodFavourites";
+import { useFavouriteCatalogReady, useFavouriteFoods, type FavouriteFood } from "../lib/foodFavourites";
 import { CustomFoodRowChip } from "./CustomFoodRowChip";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
@@ -73,6 +73,7 @@ export interface SearchDraftProps {
  *  stylesheet uses it to demote the scanner, filters and custom-food actions
  *  until Done or clear, and to render the design's compact search heading. */
 const SEARCH_FOCUSED_CLASS = "mike-search-focused";
+const NO_FAVOURITES: FavouriteFood[] = [];
 /** The app shell listens for this to re-reveal after the focused layout flips. */
 const REVEAL_EVENT = "mike:reveal-focused";
 const TOUCH_CLICK_TIMEOUT_MS = 500;
@@ -280,6 +281,25 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
    * history boost as the diary frequency (see search.ts). */
   const favouriteFoods = useFavouriteFoods();
   const favouriteIds = useMemo(() => new Set(favouriteFoods.map((fav) => fav.foodId)), [favouriteFoods]);
+  /* My favorites: the starred foods, newest star first, resolved to their live
+   * records (catalogue favourites resolve once the catalogue has loaded). A food
+   * un-starred here keeps its row, with an empty star, until the person leaves
+   * the tab, so a mistaken tap is one more tap to undo. */
+  const favouritesCatalogReady = useFavouriteCatalogReady(tab === "favorites" ? favouriteFoods : NO_FAVOURITES);
+  const favouriteOrder = useRef<string[]>([]);
+  const favouritePool = useMemo<Food[]>(() => {
+    if (tab !== "favorites") {
+      favouriteOrder.current = [];
+      return [];
+    }
+    const starred = favouriteFoods.map((fav) => fav.foodId);
+    const seen = new Set(favouriteOrder.current);
+    const order = [...starred.filter((id) => !seen.has(id)), ...favouriteOrder.current];
+    favouriteOrder.current = order;
+    // A deleted custom food stays deleted here too.
+    const archived = new Set(state.customFoods.filter((c) => c.archived).map((c) => c.id));
+    return order.filter((id) => !archived.has(id)).map((id) => getFood(id)).filter((food): food is Food => food != null);
+  }, [tab, favouriteFoods, getFood, state.customFoods, favouritesCatalogReady]); // the ready counter re-resolves catalogue favourites once they load
   const matchingExclusions = (food: Food): string[] =>
     matchingExclusionLabels(food, state.preferences.exclusions);
   /* What the user taught the search, on this device only (see usualFoods.ts):
@@ -300,7 +320,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     [usualStandings],
   );
   const results = useMemo(() => {
-    const pool = tab === "meals" ? mealFoods : hasQuery ? all : curated;
+    const pool = tab === "meals" ? mealFoods : tab === "favorites" ? favouritePool : hasQuery ? all : curated;
     const ranking = { frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
     let ranked = filterFoods(pool, query, tab, ranking);
     // A learned food the sources did not return (an online food saved on this
@@ -319,7 +339,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, mealFoods, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
+  }, [all, curated, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   /* The serving every result is compared at ("Results for 5.5 oz"), or null for per 100 g. One switch:
    * SEARCH_RESULTS_BASIS in src/lib/searchBasis.ts. Only a typed search has a basis; the blank-query picks and
@@ -801,6 +821,17 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             </button>
           ) : null}
         </section>
+      ) : results.length === 0 && tab === "favorites" ? (
+        <section className="food-search-empty" data-testid="favorites-empty">
+          {favouriteFoods.length === 0 ? (
+            <>
+              <p className="strong">No favorites yet</p>
+              <p className="card-body">Tap the star on any food and it shows up here.</p>
+            </>
+          ) : (
+            <p className="strong">No favorites match this search.</p>
+          )}
+        </section>
       ) : results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
           <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
@@ -842,7 +873,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </section>
       ) : (
         <>
-          {!draft ? (
+          {!draft && tab !== "favorites" ? (
             <button
               type="button"
               className={desktop ? "btn btn-primary btn-full search-secondary" : "ins-create-food search-secondary"}

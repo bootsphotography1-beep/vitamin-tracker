@@ -74,14 +74,14 @@ describe("Log food filter dropdown", () => {
     expect(t.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("opens a menu with three options and a checkmark on the current one", () => {
+  it("opens a menu with four options and a checkmark on the current one", () => {
     seed([FOOD, MEAL]);
     const host = render();
     click(trigger(host));
     expect(host.querySelector('[role="menu"]')).not.toBeNull();
-    expect(items(host).map((i) => i.textContent)).toEqual(["All foods", "Custom foods", "Custom meals"]);
-    expect(items(host).map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
-    expect(items(host).map((i) => i.querySelector("svg") !== null)).toEqual([true, false, false]);
+    expect(items(host).map((i) => i.textContent)).toEqual(["All foods", "My favorites", "Custom foods", "Custom meals"]);
+    expect(items(host).map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+    expect(items(host).map((i) => i.querySelector("svg") !== null)).toEqual([true, false, false, false]);
   });
 
   it("My foods lists custom foods only, with the Custom food label", () => {
@@ -144,13 +144,14 @@ describe("Log food filter dropdown", () => {
     expect(document.activeElement).toBe(items(host)[1]);
     key(document.activeElement!, "ArrowDown");
     key(document.activeElement!, "ArrowDown");
+    key(document.activeElement!, "ArrowDown");
     expect(document.activeElement).toBe(items(host)[0]);
     key(document.activeElement!, "ArrowUp");
-    expect(document.activeElement).toBe(items(host)[2]);
+    expect(document.activeElement).toBe(items(host)[3]);
     key(document.activeElement!, "Home");
     expect(document.activeElement).toBe(items(host)[0]);
     key(document.activeElement!, "End");
-    expect(document.activeElement).toBe(items(host)[2]);
+    expect(document.activeElement).toBe(items(host)[3]);
     // A native button turns Enter into a click.
     click(document.activeElement);
     expect(trigger(host).textContent).toBe("Custom meals");

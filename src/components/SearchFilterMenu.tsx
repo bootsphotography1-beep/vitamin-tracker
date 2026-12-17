@@ -6,13 +6,14 @@ import { usePresence } from "./motion/usePresence";
 
 const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
   { value: "all", label: "All foods" },
+  { value: "favorites", label: "My favorites" },
   { value: "my", label: "Custom foods" },
   { value: "meals", label: "Custom meals" },
 ];
 
 /**
  * The Log food catalogue filter: one quiet text + chevron trigger that opens an
- * iOS pull-down style menu (All foods, My foods, Meals). The app has no native
+ * iOS pull-down style menu (All foods, My favorites, Custom foods, Custom meals). The app has no native
  * menu bridge, so this is an in-app popover; a true UIMenu would need a native
  * Capacitor plugin. The trigger sits above a dimming scrim while open.
  */

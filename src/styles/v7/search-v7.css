@@ -43,7 +43,7 @@
 .mike-add-sheet.v7[data-sheet-route="search"] .food-kcal { font-family: var(--v7-num); font-variant-numeric: tabular-nums; }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-usual-badge, .mike-add-sheet.v7[data-sheet-route="search"] .food-allergen-pill { background: var(--v7-pill); color: var(--v7-ink-2); text-transform: none; letter-spacing: 0; border: 0; }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-star { color: var(--v7-ink-3); }
-.mike-add-sheet.v7[data-sheet-route="search"] .food-star.is-on { color: var(--v7-ink-3); }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-star.is-on { color: var(--mike-star-fill); }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty { color: var(--v7-ink-2); }
 .mike-add-sheet.v7[data-sheet-route="search"] .btn.btn-primary { background: var(--v7-primary); color: var(--v7-on-primary); border: 0; border-radius: 28px; min-height: 56px; }
 

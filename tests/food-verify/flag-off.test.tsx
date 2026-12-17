@@ -254,7 +254,7 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     const host = mount(createElement(Providers, null, createElement(SearchScreen), createElement(Probe)));
     click(host.querySelector('[data-testid="search-filter-trigger"]'));
     const tabs = [...host.querySelectorAll('[role="menuitemradio"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "Custom foods", "Custom meals"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "My favorites", "Custom foods", "Custom meals"]);
     click(tabs.find((t) => t.textContent === "Custom meals") ?? null);
     const names = [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
     expect(names).toEqual(["Chicken rice bowl"]);
