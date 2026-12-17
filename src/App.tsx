@@ -81,7 +81,10 @@ import "./styles/desktop.css";
 import { mealIdeasEnabled } from "./lib/mikeFeatures";
 import { getMealConfig } from "./lib/diaryMeals";
 import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
-import { useDockHidden } from "./lib/dockVisibility";
+import { useDockHidden, useDockSwapped } from "./lib/dockVisibility";
+import { useAppModuleVisible, useTodayWidgetsOwner } from "./lib/todayWidgets";
+import { useTrainTabVisible } from "./components/today/useTrainTabVisible";
+import { useAuthOptional } from "./state/AuthContext";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const TrainScreen = deferredScreen(async () => (await import("./components/train/TrainScreen")).TrainScreen);
@@ -400,7 +403,15 @@ export function useWipeMikeChatOnLeave(view: View): void {
 function MobileApp({ suspended }: { suspended: boolean }) {
   // Export brings its own bottom action bar, so the dock steps aside while it is open.
   const dockHidden = useDockHidden();
+  // Today's edit mode puts its own Add widget / Done bar where the dock is.
+  const dockSwapped = useDockSwapped();
   const { state, dispatch } = useAppState();
+  // Today's widget layout is kept per signed-in person.
+  useTodayWidgetsOwner(useAuthOptional()?.user?.id ?? null);
+  // A removed widget's module leaves the app: the Workout widget carries Train, Streak the streak pop-ups.
+  const trainVisible = useTrainTabVisible();
+  const streaksOn = useAppModuleVisible("streaks");
+  const PRIMARY_TABS = trainVisible ? ALL_PRIMARY_TABS : TABS_WITHOUT_TRAIN;
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -462,7 +473,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     if (view === state.view) dispatchTabReselect(view);
     dockScrubTarget.current = animate ? null : view;
     swipeRelease.current = undefined;
-    dispatch({ type: "navigate", view, immediate: PRIMARY_TABS.includes(view) });
+    dispatch({ type: "navigate", view, immediate: ALL_PRIMARY_TABS.includes(view) });
   }, [dispatch, state.view]);
 
   const openDockAdd = (trigger: HTMLButtonElement) => {
@@ -499,7 +510,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   }, [suspended]);
 
   const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
-  const swipeEnabled = !suspended && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
+  // Editing Today (dock swapped for Add widget / Done): a sideways widget drag must not change tabs.
+  const swipeEnabled = !suspended && !dockSwapped && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
 
   const popSubpage = useCallback(() => {
     if (isEditingPortion) {
@@ -1008,7 +1020,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         searchInputRef={dockSearchInput}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
-      <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} {...behindSheetInert}>
+      <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
           <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
@@ -1017,13 +1029,14 @@ function MobileApp({ suspended }: { suspended: boolean }) {
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
-      <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} />
+      {streaksOn ? <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} /> : null}
     </div>
     </RouteFooterContext.Provider>
   );
 }
 
-const PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
+const ALL_PRIMARY_TABS: View[] = ["diary", "nutrients", "recommendations"];
+const TABS_WITHOUT_TRAIN: View[] = ["diary", "nutrients"];
 
 function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void) }) {
   useLayoutEffect(onPresent, [onPresent]);

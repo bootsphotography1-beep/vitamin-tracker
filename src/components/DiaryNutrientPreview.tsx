@@ -111,7 +111,7 @@ export interface DiaryNutrientPreviewProps {
   variant?: "phone" | "web";
   /** Optional Today reminder banner rendered directly above the Today bento. */
   premiumBanner?: ReactNode;
-  /** Phone only, for the configurable Today (src/lib/todayLayout.ts). Each
+  /** Phone only, for the configurable Today (src/lib/todayWidgets.ts). Each
    *  defaults to true. With the score off, the side cards fill the row; with no
    *  side cards, the score does. */
   showScore?: boolean;

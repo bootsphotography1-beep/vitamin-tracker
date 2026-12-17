@@ -22,15 +22,29 @@ import { DiaryNutrientPreview } from "./DiaryNutrientPreview";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { TodayPremiumBanner } from "./premium/TodayPremiumBanner";
 import {
-  useTodayLayout,
-  visibleTodaySections,
-  type TodaySectionId,
-} from "../lib/todayLayout";
-import { TodayEditBar, TodayEditSections } from "./TodayLayoutEditor";
+  addWidget,
+  loadWidgetLayout,
+  removedMessage,
+  removeWidget,
+  reorderWidgets,
+  resetWidgetLayout,
+  saveWidgetLayout,
+  useTodayWidgetLayout,
+  visibleWidgets,
+  widgetDef,
+  widgetSize,
+  type WidgetId,
+  type WidgetSize,
+} from "../lib/todayWidgets";
+import { TodayWidgetGrid, trackWidget } from "./today/TodayWidgetGrid";
+import { TodayEditBar } from "./today/TodayEditBar";
+import { AddWidgetSheet } from "./today/AddWidgetSheet";
+import { CaloriesWidget, MacrosWidget, MicrosWidget, ScoreWidget, StreakWidget, WorkoutWidget } from "./today/TodayWidgets";
+import { useUndoToastOptional } from "./motion/UndoToast";
+import "../styles/today-widgets.css";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
 import { GetStartedCard } from "./GetStartedCard";
 import { agentSourceOf } from "../lib/agentSource";
-import "../styles/today-layout.css";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
@@ -171,6 +185,9 @@ function useJustLoggedEntry(pending: PendingLogMotion | null): string | null {
  *  the streak pill (no reward badges), a week strip, the
  *  micronutrient hero, calories left with macro columns, Mike's tip, the body
  *  tiles, and meal rows with food photos. Unknown is always the em dash. */
+/** How long a press on Today must hold, still, to start editing widgets. */
+const LONG_PRESS_MS = 480;
+
 /** Only play the initial Bone Mono blur-reveal on first Today entry or when the user changes date,
  *  never when swiping back from another tab (eliminates a 420-670ms post-swipe fade-in delay). */
 let todayHasRevealedOnce = false;
@@ -309,19 +326,100 @@ export function DiaryScreen() {
     : null;
 
   const heroRef = useRef<HTMLElement | null>(null);
-  /* The configurable Today (src/lib/todayLayout.ts): which sections show, in what order. */
-  const todayLayout = useTodayLayout();
-  const sections = visibleTodaySections(todayLayout);
-  /** Edit mode: Today's sections wiggle in place, iPhone home-screen style. */
+  /* Today is a grid of widgets the person chooses (src/lib/todayWidgets.ts). */
+  const widgetLayout = useTodayWidgetLayout();
+  /** Edit mode: "−" on every widget, drag to move, and the Add widget / Done bar in place of the dock. */
   const [editing, setEditing] = useState(false);
-  const startEditing = () => {
+  const [addOpen, setAddOpen] = useState(false);
+  const [arriving, setArriving] = useState<WidgetId | null>(null);
+  const undoToast = useUndoToastOptional();
+  const startEditing = useCallback(() => {
     haptic("medium");
     setEditing(true);
-    requestAnimationFrame(() => document.querySelector(".scroll-viewport")?.scrollTo({ top: 0 }));
-  };
+    trackWidget("all", "edit_open");
+  }, []);
   const stopEditing = useCallback(() => {
     haptic("light");
+    // Done goes inert as the bar leaves: keep keyboard and VoiceOver focus on Today's Edit button.
+    const fromBar = Boolean((document.activeElement as HTMLElement | null)?.closest?.(".tw-edit-bar, .tw-grid"));
     setEditing(false);
+    setAddOpen(false);
+    if (fromBar) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="today-edit-toggle"]')?.focus({ preventScroll: true }));
+  }, []);
+  const removeFromToday = useCallback((id: WidgetId, index: number) => {
+    const before = loadWidgetLayout();
+    const size = widgetSize(before, id);
+    const message = removedMessage(before, id);
+    saveWidgetLayout(removeWidget(before, id));
+    trackWidget(id, "remove");
+    undoToast?.showUndoToast({
+      message,
+      variant: "compact",
+      onUndo: () => {
+        haptic("light");
+        saveWidgetLayout(addWidget(loadWidgetLayout(), id, { size, at: index }));
+        setArriving(id);
+        trackWidget(id, "undo");
+      },
+    });
+  }, [undoToast]);
+  const reorderToday = useCallback((order: WidgetId[], moved: WidgetId) => {
+    saveWidgetLayout(reorderWidgets(loadWidgetLayout(), order));
+    trackWidget(moved, "move");
+  }, []);
+  const addToToday = useCallback((id: WidgetId, size: WidgetSize) => {
+    saveWidgetLayout(addWidget(loadWidgetLayout(), id, { size }));
+    setArriving(id);
+    trackWidget(id, "add");
+  }, []);
+
+  /* Long-press anywhere on Today starts editing (rows that have their own hold, and text, are left alone). */
+  const longPress = useRef<{ timer: number; x: number; y: number; id: number } | null>(null);
+  /** When the long-press that opened edit mode fired: only the click that ends that press is swallowed. */
+  const suppressClickUntil = useRef(0);
+  const cancelLongPress = () => {
+    if (longPress.current) window.clearTimeout(longPress.current.timer);
+    longPress.current = null;
+  };
+  const onTodayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A new press is never the old one's release.
+    suppressClickUntil.current = 0;
+    if (editing || preview || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-entry-id], input, textarea, select, [contenteditable], .mike-motion-sheet-root, [data-long-press='off']")) return;
+    cancelLongPress();
+    const id = e.pointerId;
+    longPress.current = {
+      id, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(() => {
+        longPress.current = null;
+        // Held until this finger lifts; the release then has a short window to fire its click.
+        suppressClickUntil.current = Number.POSITIVE_INFINITY;
+        startEditing();
+      }, LONG_PRESS_MS),
+    };
+  };
+  const endTodayPress = () => {
+    cancelLongPress();
+    if (suppressClickUntil.current === Number.POSITIVE_INFINITY) suppressClickUntil.current = Date.now() + 400;
+  };
+  const onTodayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const lp = longPress.current;
+    if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 8) cancelLongPress();
+  };
+  // The tap that ends a long-press opens nothing.
+  const onTodayClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    // A keyboard activation (detail 0) or a later tap is never the press's own release.
+    if (e.detail === 0 || Date.now() > suppressClickUntil.current) return;
+    suppressClickUntil.current = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  useEffect(() => {
+    const scroller = stackRef.current?.closest(".scroll-viewport");
+    const cancel = () => cancelLongPress();
+    scroller?.addEventListener("scroll", cancel, { passive: true });
+    return () => scroller?.removeEventListener("scroll", cancel);
   }, []);
   const [glucoseOpen, setGlucoseOpen] = useState(false);
   const paywall = usePremiumPaywallOptional();
@@ -433,7 +531,22 @@ export function DiaryScreen() {
     <JustLoggedContext.Provider value={justLoggedId}>
     <LandedRowsContext.Provider value={landedIds}>
     <RestoredRowsContext.Provider value={restoring ? restoredIds : EMPTY_IDS}>
-    <div className="mike-diary-stack mike-today v7" data-testid="today-screen" ref={stackRef}>
+    <div
+      className="mike-diary-stack mike-today v7"
+      data-testid="today-screen"
+      data-editing={editing ? "true" : undefined}
+      ref={stackRef}
+      onPointerDown={onTodayPointerDown}
+      onPointerMove={onTodayPointerMove}
+      onPointerUp={endTodayPress}
+      onPointerCancel={endTodayPress}
+      onClickCapture={onTodayClickCapture}
+      onContextMenu={(e) => {
+        // iOS: no callout or text selection menu on a long-press over Today.
+        if ((e.target as HTMLElement).closest("input, textarea")) return;
+        e.preventDefault();
+      }}
+    >
       {logMotionNode}
       <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
 
@@ -448,113 +561,150 @@ export function DiaryScreen() {
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
+        <button
+          type="button"
+          className="tw-head-edit"
+          data-testid="today-edit-toggle"
+          aria-pressed={editing}
+          onClick={editing ? stopEditing : startEditing}
+        >
+          {editing ? "Done" : "Edit"}
+        </button>
       </header>
 
-      {editing ? <TodayEditBar layout={todayLayout} onDone={stopEditing} /> : null}
+      <TodayEditBar open={editing} concealed={addOpen} onAdd={() => setAddOpen(true)} onDone={stopEditing} />
 
       {(() => {
-      const renderers: TodaySectionRenderers = {
-        week: () => <WeekStrip key="week" />,
-        lead: () => (
-          <TodayLead key="lead">
-            <ResumeCard />
-            <GetStartedCard />
-            {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
-          </TodayLead>
-        ),
-        hero: () => (
-          <TodayLead key="hero">
-          <DiaryNutrientPreview
-            key="hero"
-            score={score}
-            deltaText={deltaText}
-            calories={calories}
-            macros={macros}
-            hasEntries={hasEntries}
-            heroRef={heroRef}
-            displayScoreOverride={ring?.displayScoreOverride}
-            segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
-            segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
-            stageRef={stageRef}
-            onOpenNutrient={(nutrientId, map) => {
-              // Pin the outgoing map before entering the detail under Trends in one commit.
-              armNutrientHop(nutrientId, map);
-              clearTabScroll("nutrients");
-              dispatch({ type: "openNutrient", nutrientId, fromMap: true });
-            }}
-            onOpenMicros={() => {
-              // The ring goes to Trends with every micronutrient already listed.
-              clearTabScroll("nutrients");
-              dispatch({ type: "openTrendsMicros" });
-            }}
-            proteinFocus={proteinFocus}
-            showCalories
-            showBanner={false}
-          />
-          <QuickEntry date={date} />
-          </TodayLead>
-        ),
-        glucose: () => (
-          <TodayGlucoseCard
-            key="glucose"
-            connected={healthOn}
-            date={date}
-            entries={entries}
-            getFood={getFood}
-            onOpen={() => setGlucoseOpen(true)}
-          />
-        ),
-        meals: () => (
-          <TodayLead key="meals">
-            {savedMeal ? (
-              <div className="diary-saved-actions">
-                <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
-                  View logged {labelMeal(savedMeal).toLowerCase()}
-                  <Icon name="chevronDown" size={16} />
-                </button>
-                <SavedMealUndo />
-              </div>
-            ) : null}
-
-            <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
-              <div className="mike-today-row">
-                <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
-                <span className="mike-today-meta" data-testid="today-meals-total">
-                  {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
-                </span>
-              </div>
-              <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
-                {mealGroups.map((group) => (
-                  <MealGroup
-                    key={group.id}
-                    meal={group.id}
-                    label={group.name}
-                    date={date}
-                    entries={mealLists[group.id] ?? EMPTY_ENTRIES}
-                    tag={group.tag}
-                    isLogTarget={group.isLogTarget}
-                  />
-                ))}
-              </DiaryMealDrag>
-              {/* Blood Buddy suggestions that name no meal (shadow foods). */}
-              <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
-            </section>
-          </TodayLead>
-        ),
-        summary: () => <DayCompletion key="summary" entries={summaryEntries} energy={totals.totals.energy} />,
+      const openTrends = () => {
+        clearTabScroll("nutrients");
+        dispatch({ type: "navigate", view: "nutrients", immediate: true });
       };
-      return editing ? (
-        <TodayEditSections
-          layout={todayLayout}
-          onDone={stopEditing}
-          render={(id) => {
-            switch (id) {
-              case "score": return renderers.hero();
-              default: return renderers[id]();
-            }
-          }}
-        />
-      ) : renderTodaySections(sections, renderers);
+      const openMicros = () => {
+        clearTabScroll("nutrients");
+        dispatch({ type: "openTrendsMicros" });
+      };
+      const renderWidget = (id: WidgetId, size: WidgetSize): React.ReactNode => {
+        switch (id) {
+          case "week": return <WeekStrip />;
+          case "summary": return (
+            <>
+              <DiaryNutrientPreview
+                score={score}
+                deltaText={deltaText}
+                calories={calories}
+                macros={macros}
+                hasEntries={hasEntries}
+                heroRef={heroRef}
+                displayScoreOverride={ring?.displayScoreOverride}
+                segmentCoverageOverrides={ring?.segmentCoverageOverrides ?? null}
+                segmentPulseTimestamps={ring?.segmentPulseTimestamps ?? null}
+                stageRef={stageRef}
+                onOpenNutrient={(nutrientId, map) => {
+                  // Pin the outgoing map before entering the detail under Trends in one commit.
+                  armNutrientHop(nutrientId, map);
+                  clearTabScroll("nutrients");
+                  dispatch({ type: "openNutrient", nutrientId, fromMap: true });
+                }}
+                onOpenMicros={openMicros}
+                proteinFocus={proteinFocus}
+                showCalories
+                showBanner={false}
+              />
+              {/* Quick Log stays behind its own switch (mikeFeatures.ts); it is not a widget. */}
+              <QuickEntry date={date} />
+            </>
+          );
+          case "meals": return (
+            <>
+              {savedMeal ? (
+                <div className="diary-saved-actions">
+                  <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
+                    View logged {labelMeal(savedMeal).toLowerCase()}
+                    <Icon name="chevronDown" size={16} />
+                  </button>
+                  <SavedMealUndo />
+                </div>
+              ) : null}
+
+              <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
+                <div className="mike-today-row">
+                  <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+                  <span className="mike-today-meta" data-testid="today-meals-total">
+                    {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
+                  </span>
+                </div>
+                <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
+                  {mealGroups.map((group) => (
+                    <MealGroup
+                      key={group.id}
+                      meal={group.id}
+                      label={group.name}
+                      date={date}
+                      entries={mealLists[group.id] ?? EMPTY_ENTRIES}
+                      tag={group.tag}
+                      isLogTarget={group.isLogTarget}
+                    />
+                  ))}
+                </DiaryMealDrag>
+                {/* Blood Buddy suggestions that name no meal (shadow foods). */}
+                <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
+              </section>
+            </>
+          );
+          case "glucose": return (
+            <TodayGlucoseCard
+              connected={healthOn}
+              date={date}
+              entries={entries}
+              getFood={getFood}
+              onOpen={() => setGlucoseOpen(true)}
+            />
+          );
+          case "daySummary": return <DayCompletion entries={summaryEntries} energy={totals.totals.energy} />;
+          case "calories": return <CaloriesWidget size={size} calories={calories} onOpen={openTrends} />;
+          case "macros": return <MacrosWidget size={size} macros={macros} onOpen={openTrends} />;
+          case "micros": return <MicrosWidget size={size} score={score} hasEntries={hasEntries} onOpen={openMicros} />;
+          case "score": return <ScoreWidget size={size} score={score} hasEntries={hasEntries} onOpen={openMicros} />;
+          case "streak": return <StreakWidget size={size} entries={state.diary} />;
+          case "workout": return (
+            <WorkoutWidget size={size} today={todayKey()} onOpen={() => dispatch({ type: "navigate", view: "recommendations", immediate: true })} />
+          );
+        }
+      };
+      const shown = visibleWidgets(widgetLayout);
+      const lead = (
+        <TodayLead key="lead">
+          <ResumeCard />
+          <GetStartedCard />
+          {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
+        </TodayLead>
+      );
+      return (
+        <>
+          {/* Resume cards and the premium banner sit above the widgets (under the week strip when it leads). */}
+          {!editing && shown[0] !== "week" ? lead : null}
+          <TodayWidgetGrid
+            layout={widgetLayout}
+            editing={editing}
+            arriving={arriving}
+            render={renderWidget}
+            leadAfterFirst={shown[0] === "week" && !editing ? lead : null}
+            onRemove={removeFromToday}
+            onReorder={reorderToday}
+          />
+          <AddWidgetSheet
+            open={addOpen}
+            layout={widgetLayout}
+            onClose={() => setAddOpen(false)}
+            onAdd={addToToday}
+            onReset={() => {
+              resetWidgetLayout();
+              trackWidget("all", "reset");
+            }}
+            preview={(id, size) => (widgetDef(id).sizes.includes("small") ? renderWidget(id, size) : <WidgetPreview id={id} />)}
+          />
+        </>
+      );
       })()}
 
       {editing ? null : (
@@ -1138,35 +1288,14 @@ function TodayLead({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-interface TodaySectionRenderers {
-  week: () => React.ReactNode;
-  /** Resume cards and the premium banner: they sit just above the first card. */
-  lead: () => React.ReactNode;
-  hero: () => React.ReactNode;
-  glucose: () => React.ReactNode;
-  meals: () => React.ReactNode;
-  summary: () => React.ReactNode;
-}
-
-/** Today's sections in the person's order. The resume cards and banner sit above the first section after the
- *  week strip. */
-export function renderTodaySections(ids: readonly TodaySectionId[], r: TodaySectionRenderers): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  let leadDone = false;
-  for (let i = 0; i < ids.length; i += 1) {
-    const id = ids[i];
-    if (id !== "week" && !leadDone) {
-      out.push(r.lead());
-      leadDone = true;
-    }
-    switch (id) {
-      case "week": out.push(r.week()); break;
-      case "score": out.push(r.hero()); break;
-      case "glucose": out.push(r.glucose()); break;
-      case "meals": out.push(r.meals()); break;
-      case "summary": out.push(r.summary()); break;
-    }
-  }
-  if (!leadDone) out.push(r.lead());
-  return out;
+/** Add widget: a quiet picture of a full-width widget (the real one is heavy,
+ *  e.g. the 3D score ring), with its name. */
+function WidgetPreview({ id }: { id: WidgetId }) {
+  const def = widgetDef(id);
+  return (
+    <div className="tw-preview-card" data-widget-preview={id}>
+      <span className="tw-preview-title">{def.label}</span>
+      <span className="tw-preview-lines" aria-hidden="true"><i /><i /><i /></span>
+    </div>
+  );
 }

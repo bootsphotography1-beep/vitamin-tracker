@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/* Today's in-place edit mode (owner 2026-12-08: "like the iPhone home screen"):
- * Edit Today makes the sections wiggle in place, "−" removes one, "+" adds it
- * back, dragging moves one, ✓ finishes, and the layout survives a reload.
+/* Today's widget grid (Mike Pass 2): Edit shows a minus on every widget but
+ * Meals, the dock swaps for an Add widget / Done bar, minus removes (Undo puts
+ * it back), the Add widget sheet adds one, holding and dragging reorders, and
+ * the layout survives a reload.
  * Set SHOTS_DIR to also save screenshots for design review. */
 
 test.use({ timezoneId: "America/Denver" });
@@ -18,6 +19,7 @@ async function seed(page: Page) {
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     localStorage.setItem("bloom:v1", JSON.stringify({
@@ -31,108 +33,67 @@ async function seed(page: Page) {
   await page.reload();
 }
 
-const frameOrder = (page: Page) =>
-  page.locator("[data-edit-frame]").evaluateAll((els) => els.map((el) => el.getAttribute("data-edit-frame")));
+const widgetOrder = (page: Page) =>
+  page.locator("[data-widget]").evaluateAll((els) => els.map((el) => el.getAttribute("data-widget")));
 
-test("edit Today in place: remove, add back, drag to reorder, done, and it persists", async ({ page }) => {
+test("edit Today: remove, undo, add from the sheet, drag to reorder, done, and it persists", async ({ page }) => {
   await seed(page);
-  await page.getByTestId("today-edit-layout").click();
+  await page.getByTestId("today-edit-toggle").click();
   await expect(page.getByTestId("today-edit-bar")).toBeVisible();
-  await expect(page.getByTestId("today-edit-layout")).toHaveCount(0);
-  expect(await frameOrder(page)).toEqual(["week", "score", "body", "calories", "meals", "summary"]);
-  // Meals is where food is logged: it can move but has no "−".
-  await expect(page.getByTestId("today-edit-remove-meals")).toHaveCount(0);
+  expect(await widgetOrder(page)).toEqual(["week", "summary", "meals", "streak", "workout", "daySummary"]);
+  await expect(page.getByTestId("widget-remove-meals")).toHaveCount(0);
   await page.waitForTimeout(400);
   await shot(page, "20-edit-mode");
 
-  // − removes Sleep & weight.
-  await page.getByTestId("today-edit-remove-body").click();
-  await expect(page.getByTestId("today-edit-frame-body")).toHaveCount(0);
+  await page.getByTestId("widget-remove-streak").click();
+  await expect(page.getByTestId("widget-streak")).toHaveCount(0);
+  await expect(page.getByTestId("undo-toast")).toContainText("Streak removed");
+  await page.getByTestId("undo-toast-action").click();
+  await expect(page.getByTestId("widget-streak")).toBeVisible();
 
-  // + lists hidden sections; add Glucose back.
   await page.getByTestId("today-edit-add").click();
-  await expect(page.getByTestId("today-edit-add-menu")).toBeVisible();
-  await expect(page.getByTestId("today-edit-add-body")).toBeVisible();
-  await page.waitForTimeout(300);
-  await shot(page, "21-add-menu");
-  await page.getByTestId("today-edit-add-glucose").click();
-  await expect(page.getByTestId("today-edit-frame-glucose")).toBeVisible();
-  // Adding scrolls the new section into view; let that settle before measuring.
-  await page.waitForTimeout(700);
+  await expect(page.getByTestId("add-widget-sheet")).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot(page, "21-add-sheet");
+  await page.getByTestId("add-widget-add-calories").click();
+  await expect(page.getByTestId("add-widget-confirm")).toContainText("Calories added to Today");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("widget-calories")).toBeVisible();
+  await page.waitForTimeout(500);
 
-  // Drag Calories (mouse: press and move) above the score.
-  const calories = page.getByTestId("today-edit-frame-calories");
-  const score = page.getByTestId("today-edit-frame-score");
-  // Both cards on screen, as a person would have them before dragging.
-  await score.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(150);
+  // Hold Calories, then drag it onto Streak.
+  const calories = page.getByTestId("widget-calories");
+  const streak = page.getByTestId("widget-streak");
+  await streak.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(200);
   const from = (await calories.boundingBox())!;
-  const to = (await score.boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + 40);
+  const to = (await streak.boundingBox())!;
+  const ax = from.x + from.width / 2, ay = from.y + from.height / 2;
+  const bx = to.x + to.width / 2, by = to.y + to.height / 2;
+  await page.mouse.move(ax, ay);
   await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2, from.y + 20, { steps: 4 });
-  // Land the dragged card's centre just above the score card's centre.
-  const delta = (to.y + to.height / 2) - (from.y + from.height / 2) - 20;
-  await page.mouse.move(from.x + from.width / 2, from.y + 40 + delta, { steps: 12 });
+  await page.waitForTimeout(260);
+  for (let i = 1; i <= 14; i += 1) {
+    await page.mouse.move(ax + ((bx - ax) * i) / 14, ay + ((by - ay) * i) / 14);
+    await page.waitForTimeout(30);
+  }
   await shot(page, "22-dragging");
   await page.mouse.up();
-  await expect.poll(() => frameOrder(page)).toEqual(["week", "calories", "score", "glucose", "meals", "summary"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "calories", "streak", "workout", "daySummary"]);
 
-  // ✓ finishes; Today shows the new layout, and it survives a reload.
   await page.getByTestId("today-edit-done").click();
   await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
-  await expect(page.getByTestId("today-glucose")).toBeVisible();
-  await expect(page.getByTestId("score-page-body")).toHaveCount(0);
   await page.reload();
-  const tops = await Promise.all(["calories-macros", "diary-nutrient-preview"].map(async (id) => (await page.getByTestId(id).boundingBox())!.y));
-  expect(tops[0]).toBeLessThan(tops[1]);
-  await page.evaluate(() => document.querySelector(".scroll-viewport")?.scrollTo(0, 0));
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "calories", "streak", "workout", "daySummary"]);
   await shot(page, "23-after-edit");
 });
 
 test("keyboard: move buttons reorder, Escape finishes", async ({ page }) => {
   await seed(page);
-  await page.getByTestId("today-edit-layout").click();
-  await page.getByRole("button", { name: "Move Day summary up" }).focus();
+  await page.getByTestId("today-edit-toggle").click();
+  await page.getByRole("button", { name: "Move Day summary earlier" }).focus();
   await page.keyboard.press("Enter");
-  await expect.poll(() => frameOrder(page)).toEqual(["week", "score", "body", "calories", "summary", "meals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "streak", "daySummary", "workout"]);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
-});
-
-// Owner report on build 123 (2026-12-08): "the top bar gets bugged whenever I
-// move items around". Leaving edit mode remounted the calorie card and the pin
-// effect kept measuring the detached one, so the summary bar latched on.
-test("the pinned summary never latches on at the top after leaving edit mode", async ({ page }) => {
-  await seed(page);
-  const pin = page.getByTestId("pinned-summary");
-  const scrollTo = (top: number) =>
-    page.evaluate((y) => { document.querySelector<HTMLElement>(".scroll-viewport")!.scrollTop = y; }, top);
-
-  await expect(page.getByTestId("today-edit-layout")).toBeVisible();
-  await scrollTo(0);
-  await expect(pin).not.toHaveClass(/is-visible/);
-
-  await page.getByTestId("today-edit-layout").click();
-  await expect(page.getByTestId("today-edit-bar")).toBeVisible();
-  await page.getByRole("button", { name: "Move Day summary up" }).focus();
-  await page.keyboard.press("Enter");
-  await page.getByTestId("today-edit-done").click();
-  await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
-
-  await scrollTo(3);
-  await expect(pin).not.toHaveClass(/is-visible/);
-  await scrollTo(0);
-  await expect(pin).not.toHaveClass(/is-visible/);
-
-  // It still pins once the card really leaves the top edge.
-  await page.evaluate(() => {
-    const spacer = document.createElement("div");
-    spacer.style.cssText = "height:2000px;flex:none";
-    document.querySelector(".page-content")!.appendChild(spacer);
-  });
-  await scrollTo(900);
-  await expect(pin).toHaveClass(/is-visible/);
-  await scrollTo(0);
-  await expect(pin).not.toHaveClass(/is-visible/);
 });

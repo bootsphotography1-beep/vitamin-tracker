@@ -200,7 +200,8 @@ describe("popover colours: raised surface, black scrims, soft shadows, in light 
     }
     expect(app).not.toContain("#1a2a32");
     expect(css("guidance.css")).not.toMatch(/background: color-mix\(in srgb, var\(--mike-ink\) 46%/);
-    expect(css("today-layout.css")).not.toMatch(/\.tle-pop \{[^}]*backdrop-filter/s);
+    // Today's widget editor (today-widgets.css) is built from v7 tokens only.
+    expect(css("today-widgets.css")).not.toMatch(/--mike-ink|rgba\(8, 16, 22|#1a2a32/);
   });
 
   it("the meal menu's centring composes with the menu scale instead of being replaced by it", () => {

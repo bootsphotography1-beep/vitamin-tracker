@@ -35,6 +35,7 @@ import { MacrosMeter, MicrosMeter } from "./ChartsRingCards";
 import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from "./ChartsBodyCards";
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
 import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
+import { isModuleVisible, useTodayWidgetLayout } from "../lib/todayWidgets";
 
 /** The detail page a Charts card opens. */
 type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
@@ -103,6 +104,11 @@ export function NutrientsScreen() {
     return () => window.removeEventListener(APPLE_HEALTH_ENABLED_EVENT, refresh);
   }, []);
 
+  // A module removed from Today leaves Trends too (todayWidgets.ts); the data stays.
+  const widgetLayout = useTodayWidgetLayout();
+  const showMacros = isModuleVisible(widgetLayout, "calories");
+  const showMicros = isModuleVisible(widgetLayout, "micros") || isModuleVisible(widgetLayout, "score");
+  const showGlucose = isModuleVisible(widgetLayout, "glucose");
   const weightSeries = useMergedWeightSeries(healthOn && !preview);
   const glucose = useGlucoseOverview(healthOn && !preview);
   const [glucoseUnit] = useGlucoseUnit();
@@ -229,8 +235,8 @@ export function NutrientsScreen() {
         weightText={weightText}
         topCards={(
           <>
-            <MacrosMeter split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} />
-            <MicrosMeter score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} />
+            {showMacros ? <MacrosMeter split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} /> : null}
+            {showMicros ? <MicrosMeter score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} /> : null}
           </>
         )}
         bottomCards={(
@@ -241,7 +247,7 @@ export function NutrientsScreen() {
               onLogWeight={() => setWeightLogOpen(true)}
             />
             <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
-            <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} />
+            {showGlucose ? <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} /> : null}
             {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} connecting={connectingHealth} />}
           </>
         )}
