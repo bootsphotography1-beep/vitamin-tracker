@@ -11,8 +11,7 @@ import type { MuscleGroup, WorkoutSession } from "./types";
  * gives a full set to every primary muscle of its exercise and half a set to
  * every secondary one. The weighted total sets the muscle's level against
  * fixed per-scope bands, so a light week looks light instead of being
- * stretched to fill the scale. A muscle that only ever came up as a secondary
- * mover is always Light: that is the yellow on the map.
+ * stretched to fill the scale.
  */
 export type MapScope = "workout" | "week" | "month";
 
@@ -23,12 +22,10 @@ export const LEVEL_LABELS = ["Not worked", "Light", "Moderate", "Strong", "Max"]
 
 /** Weighted sets at which a muscle reaches Moderate, Strong and Max. */
 export const LEVEL_BANDS: Record<MapScope, readonly [number, number, number]> = {
-  // One session: 3 sets is a real dose, 9 or more is everything that muscle had.
-  workout: [3, 6, 9],
-  // A week: about 10 to 20 hard sets per muscle is the usual growth range.
-  week: [4, 10, 16],
-  // A month: the weekly bands over about four weeks.
-  month: [16, 40, 64],
+  // Equal steps, scaled to two sessions per week and four weeks per month.
+  workout: [2, 4, 6],
+  week: [4, 8, 12],
+  month: [16, 32, 48],
 };
 
 export interface MuscleLoad {
@@ -48,9 +45,9 @@ export interface MuscleMapData {
   ranking: MuscleGroup[];
 }
 
-export function levelFor(sets: number, primary: boolean, scope: MapScope): MuscleLevel {
+export function levelFor(sets: number, scope: MapScope): MuscleLevel {
   if (sets <= 0) return 0;
-  if (!primary) return 1;
+  // Secondary work is already discounted when credited.
   const [moderate, strong, max] = LEVEL_BANDS[scope];
   if (sets >= max) return 4;
   if (sets >= strong) return 3;
@@ -91,7 +88,7 @@ export function muscleMap(sessions: readonly WorkoutSession[], scope: MapScope):
   const muscles: Partial<Record<MuscleGroup, MuscleLoad>> = {};
   sets.forEach((value, m) => {
     const rounded = Math.round(value * 10) / 10;
-    muscles[m] = { sets: rounded, primary: primary.has(m), level: levelFor(rounded, primary.has(m), scope) };
+    muscles[m] = { sets: rounded, primary: primary.has(m), level: levelFor(rounded, scope) };
   });
   const ranking = [...sets.keys()].sort((a, b) => (sets.get(b) ?? 0) - (sets.get(a) ?? 0));
   return { scope, workouts, muscles, ranking };

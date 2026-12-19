@@ -21,23 +21,22 @@ function session(date: string, exercises: [string, LoggedSet[]][], extra: Partia
 }
 
 describe("muscle map data", () => {
-  it("levels by weighted sets against per-scope bands", () => {
-    expect(levelFor(0, true, "workout")).toBe(0);
-    expect(levelFor(2, true, "workout")).toBe(1);
-    expect(levelFor(3, true, "workout")).toBe(2);
-    expect(levelFor(6, true, "workout")).toBe(3);
-    expect(levelFor(9, true, "workout")).toBe(4);
-    expect(levelFor(9, true, "week")).toBe(2);
-    expect(levelFor(16, true, "week")).toBe(4);
-    expect(levelFor(16, true, "month")).toBe(2);
+  it.each([
+    ["workout", 2, 4, 6],
+    ["week", 4, 8, 12],
+    ["month", 16, 32, 48],
+  ] as const)("levels half sets consistently for %s", (scope, moderate, strong, max) => {
+    expect(levelFor(0, scope)).toBe(0);
+    [moderate, strong, max].forEach((threshold, index) => {
+      expect(levelFor(threshold - 0.5, scope)).toBe(index + 1);
+      expect(levelFor(threshold, scope)).toBe(index + 2);
+    });
   });
 
-  it("a muscle only ever worked as a secondary mover stays Light (the yellow)", () => {
-    expect(levelFor(20, false, "workout")).toBe(1);
+  it("credits secondary movers at half weight without capping their level", () => {
     const map = muscleMap([session("2026-12-15", [["barbell-bench-press", sets(10)]])], "workout");
     expect(map.muscles.chest).toEqual({ sets: 10, primary: true, level: 4 });
-    expect(map.muscles.triceps?.primary).toBe(false);
-    expect(map.muscles.triceps?.level).toBe(1);
+    expect(map.muscles.triceps).toEqual({ sets: 5, primary: false, level: 3 });
     expect(map.ranking[0]).toBe("chest");
   });
 
@@ -128,7 +127,7 @@ describe("muscle map rendering", () => {
     // Same nodes, new targets: nothing remounts mid-animation.
     expect(host.querySelectorAll(".tr-mmap-fill").length).toBe(before);
     expect(chestOn()).toHaveLength(0);
-    expect(host.querySelector("[data-muscle='quads'] .tr-mmap-fill[data-on='true']")?.getAttribute("data-fill")).toBe("2");
-    expect(host.querySelector("[role='img']")?.getAttribute("aria-label")).toContain("Quads moderate");
+    expect(host.querySelector("[data-muscle='quads'] .tr-mmap-fill[data-on='true']")?.getAttribute("data-fill")).toBe("3");
+    expect(host.querySelector("[role='img']")?.getAttribute("aria-label")).toContain("Quads strong");
   });
 });
