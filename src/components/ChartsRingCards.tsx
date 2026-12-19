@@ -1,6 +1,5 @@
 import { Icon } from "./ui/Icon";
 import { RingMeter, type RingMeterPart } from "./RingMeter";
-import { MicronutrientRing } from "./DiaryNutrientPreview";
 import {
   RING_BAND,
   RING_CENTER_X,
@@ -15,17 +14,6 @@ import { MACRO_IDS, macroSlug, normalizedShares, type MacroId, type MacroSplitMo
 import type { MicronutrientScore } from "./diaryNutrientPreviewModel";
 import "../styles/phone-trends.css";
 import "../styles/charts-macro-legend.css";
-
-/** The two "today" cards of the unified Charts page (owner request 2026-12-07:
- *  "get rid of the overview and make it all into one page that is just labeled
- *  Charts").
- *
- *  Both are the same glass bento card as the over-time charts (.chart-bento-card
- *  and the --cb-* tokens in phone-trends.css / chart-detail.css), and both draw
- *  the rings the app already owns: the macro ring's sectors come from
- *  macroRingLayout/macroTotalsModel, the micronutrient ring is the Today score
- *  ring (DiaryNutrientPreview's MicronutrientRing over micronutrientRingGeometry),
- *  scaled to the card. No new geometry, colours or fonts. */
 
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -167,39 +155,6 @@ function srSummary(split: MacroSplitModel, hasData: boolean): string {
     .filter((row) => percents[row.id] != null)
     .map((row) => `${row.label} ${percents[row.id]}%`);
   return `Today: ${split.energyLoggedText} kcal${parts.length ? `, ${parts.join(", ")}` : ""}.`;
-}
-
-export function MicrosRingCard({ score, hasEntries, onOpen }: RingCardProps & {
-  score: MicronutrientScore;
-  hasEntries: boolean;
-}) {
-  const caption = hasEntries ? `${score.covered} of ${score.total} covered` : "Log food to see vitamins";
-  return (
-    <button
-      type="button"
-      className="chart-bento-card charts-ring-card"
-      data-testid="charts-card-micros"
-      aria-haspopup="dialog"
-      onClick={(event) => onOpen(event.currentTarget)}
-    >
-      <span className="chart-bento-kick">
-        <span className="chart-bento-title">Micros</span>
-        <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-      </span>
-      <span className="charts-ring-art">
-        <MicronutrientRing segments={score.segments} />
-      </span>
-      <span className="chart-bento-foot">
-        <span className="chart-bento-foot-target">{caption}</span>
-      </span>
-      <span className="sr-only">
-        {hasEntries
-          ? `Vitamins and minerals today: ${score.covered} of ${score.total} covered.`
-          : "No vitamins or minerals logged today."}
-        {" "}Opens your vitamins and minerals for today.
-      </span>
-    </button>
-  );
 }
 
 /* ---- Pass 1: the macro and micronutrient circles as RingMeters ----

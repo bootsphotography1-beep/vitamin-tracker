@@ -49,12 +49,4 @@
   color: var(--mike-text);
 }
 
-/* The donut shrinks from 128 px to 112 px so the three-row legend fits under it
- * inside a half-width card at 390 px. Loaded after phone-trends.css, so it
- * overrides the ring size there for the Macros and Micros cards alike, which
- * keeps the two donuts the same size side by side. */
-.phone-shell .charts-ring,
-.phone-shell .charts-ring-art .mike-score-ring {
-  width: 112px;
-  height: 112px;
-}
+.phone-shell .charts-ring { width: 112px; height: 112px; }

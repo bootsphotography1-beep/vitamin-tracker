@@ -235,8 +235,13 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
 button.mo-row {
   cursor: pointer;
 }
-button.mo-row:active:not(:disabled) {
-  background: color-mix(in srgb, var(--mo-card) 88%, var(--mo-ink));
+/* Let the card paint one continuous surface. Touch scrolling can leave
+   WebKit's active row tinted after a sheet opens. */
+.mo-card .mo-row { background: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  button.mo-row:active:not(:disabled) {
+    background: color-mix(in srgb, var(--mo-card) 88%, var(--mo-ink));
+  }
 }
 button.mo-row:disabled {
   cursor: default;

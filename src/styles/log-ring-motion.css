@@ -97,27 +97,12 @@
   }
 }
 
-/* ---- The row a log landed on (Figma "06"): a 2 pt ring and a 3 pt halo in ink, in over 150 ms, held, gone by 1.85 s ---- *
- * Today scrolls to the row first, so the highlight is seen where it lands. Reduce Motion keeps the same
- * highlight (it is only colour and opacity); only the scroll jump differs. */
-
+/* Keep the confirmation inside the row. An outer halo crosses the meal
+   dividers and gets clipped by the swipe container. */
 .mike-today .mike-meal-rows [data-landed="true"] .mike-food-swipe-fg {
-  animation: log-row-landed 1850ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: log-row-landed 1850ms ease-out;
 }
 
 @keyframes log-row-landed {
-  0% {
-    background-color: transparent;
-    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
-  }
-  8%, 72% {
-    background-color: var(--v7-hover, var(--mike-accent-soft));
-    box-shadow:
-      0 0 0 2px color-mix(in srgb, var(--v7-ink, var(--mike-ink)) 85%, transparent),
-      0 0 0 5px color-mix(in srgb, var(--v7-ink, var(--mike-ink)) 28%, transparent);
-  }
-  100% {
-    background-color: transparent;
-    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
-  }
+  8%, 40% { background-color: color-mix(in srgb, var(--mike-accent) 10%, transparent); }
 }

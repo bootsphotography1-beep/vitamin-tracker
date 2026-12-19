@@ -61,9 +61,11 @@
   opacity: 0.5;
 }
 
-.desktop-you-sections button:hover {
-  background: var(--mike-sunken);
-  color: var(--mike-ink);
+@media (hover: hover) and (pointer: fine) {
+  .desktop-you-sections button:hover {
+    background: var(--mike-sunken);
+    color: var(--mike-ink);
+  }
 }
 
 .desktop-you-sections button[aria-current="page"] {
@@ -214,8 +216,10 @@
   color: var(--mike-on-cta);
 }
 
-.desktop-you button:hover {
-  filter: brightness(0.97);
+@media (hover: hover) and (pointer: fine) {
+  .desktop-you button:hover {
+    filter: brightness(0.97);
+  }
 }
 
 .desktop-you input[type="radio"]:focus-visible,

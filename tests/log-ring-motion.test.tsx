@@ -1232,9 +1232,11 @@ describe("log-ring-motion.css", () => {
     expect(dot).toMatch(/height:\s*8px/);
     expect(dot).toMatch(/background:\s*var\(--mike-accent\)/);
     expect(dot).toMatch(/box-shadow:/);
-    // The row a log landed on (Figma 06): ring and halo in ink, in by 8%, held to 72%, gone at 1.85 s.
+    // Keep the confirmation inside the row and in sync with the landing timer.
     expect(css).toMatch(/\[data-landed="true"\][^{]*{[^}]*log-row-landed\s+1850ms/);
-    expect(css).toMatch(/@keyframes log-row-landed[\s\S]*0 0 0 2px[\s\S]*0 0 0 5px/);
+    const landing = css.split("@keyframes log-row-landed")[1].split("}")[0];
+    expect(landing).toContain("background-color:");
+    expect(landing).not.toContain("box-shadow:");
   });
 
   it("has no save confirmation notice to hold back: the row highlight is the confirmation", () => {

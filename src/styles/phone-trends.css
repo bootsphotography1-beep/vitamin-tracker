@@ -416,15 +416,6 @@
 .phone-shell .charts-ring-arc.is-carbohydrates { stroke: var(--mike-carbs); }
 .phone-shell .charts-ring-arc.is-total-fat { stroke: var(--mike-fat); }
 
-/* The reused Today score ring (DiaryNutrientPreview's MicronutrientRing over
- * micronutrientRingGeometry), scaled from its 204px stage to the card. Its
- * segment states and colours come from app.css unchanged. */
-.phone-shell .charts-ring-art .mike-score-ring {
-  width: 128px;
-  height: 128px;
-  margin: 0;
-}
-
 /* ---- Trends: the quiet "Log weight +" line under "No weigh-ins yet" ---- */
 
 .phone-shell .chart-bento-weight-wrap {

@@ -6,6 +6,7 @@
   --rm-t: var(--mike-spring-360-ms, 360ms);
   --rm-spring: var(--mike-spring-360, cubic-bezier(0.22, 1, 0.36, 1));
   --rm-closed: 44px;
+  --rm-growth: calc(var(--rm-open) - var(--rm-closed));
   --rm-open: 80px;
   position: relative;
   box-sizing: border-box;
@@ -43,23 +44,28 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 56px;
-  padding: 6px 10px 6px 6px;
-  border-radius: 18px;
-  transition: scale 160ms var(--mike-ease-standard, ease);
-}
-.ring-meter-head:active { scale: 0.985; transition-duration: 90ms; }
-
-.ring-meter-ring {
   position: relative;
+  min-height: calc(var(--rm-closed) + 12px);
+  padding: 6px 10px 6px calc(20px + var(--rm-open));
+  border-radius: 18px;
+  transition: min-height var(--rm-t) var(--rm-spring);
+}
+.ring-meter[data-open="true"] .ring-meter-head { min-height: calc(var(--rm-open) + 12px); }
+
+/* Keep the SVG viewport fixed. Its top edge stays pinned as the panel unfolds. */
+.ring-meter-ring {
+  position: absolute;
+  top: 6px;
+  left: 6px;
   display: grid;
   place-items: center;
-  flex: none;
-  width: var(--rm-closed);
-  height: var(--rm-closed);
-  transition: width var(--rm-t) var(--rm-spring), height var(--rm-t) var(--rm-spring);
+  width: var(--rm-open);
+  height: var(--rm-open);
+  transform-origin: top left;
+  transform: scale(0.55); /* 44 / 80 */
+  transition: transform var(--rm-t) var(--rm-spring);
 }
-.ring-meter[data-open="true"] .ring-meter-ring { width: var(--rm-open); height: var(--rm-open); }
+.ring-meter[data-open="true"] .ring-meter-ring { transform: scale(1); }
 .ring-meter-ring svg { display: block; overflow: visible; }
 
 /* Ticks: drawn 12 long from the rim inward and scaled. Closed they are long
@@ -101,7 +107,15 @@
 .ring-meter[data-open="true"] .ring-meter-pct { opacity: 1; scale: 1; }
 
 /* Words: the closed and open lines share one grid cell and cross-fade. */
-.ring-meter-words { display: grid; flex: 1; min-width: 0; }
+.ring-meter-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  transform: translateX(calc(-1 * var(--rm-growth)));
+  transition: transform var(--rm-t) var(--rm-spring);
+}
+.ring-meter[data-open="true"] .ring-meter-words { transform: translateX(0); }
+.ring-meter-closed { margin-right: calc(-1 * var(--rm-growth)); }
 .ring-meter-closed,
 .ring-meter-opened {
   grid-area: 1 / 1;
