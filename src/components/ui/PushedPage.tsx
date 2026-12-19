@@ -1,3 +1,4 @@
+import { readTranslateX } from "../motion/swipeMotion";
 import {
   createContext,
   useCallback,
@@ -116,6 +117,12 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function readOpacity(el: HTMLElement): number {
+  const raw = (typeof getComputedStyle === "function" ? getComputedStyle(el).opacity : "") || el.style.opacity;
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) ? clamp(value, 0, 1) : 1;
+}
+
 export interface PushedPageProps {
   /** Controlled visibility. `true` pushes the page; `false` pops it and keeps the
    *  children mounted for the pop before unmounting on `transitionend` (or the
@@ -162,10 +169,12 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
   const framesRef = useRef<number[]>([]);
   /** The last drag's start, used to compute the release velocity. */
   const dragRef = useRef<{
+    pointerId: number;
     startX: number;
     startY: number;
     startedAt: number;
     width: number;
+    baseDx: number;
     active: boolean;
     ticked: boolean;
   } | null>(null);
@@ -342,7 +351,8 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
 
       let duration: number = popMs;
       if (from) {
-        const start = clamp(from.dx / viewportWidth(), 0, 1);
+        const width = screen.getBoundingClientRect?.().width || viewportWidth();
+        const start = clamp(from.dx / width, 0, 1);
         duration = Math.max(140, Math.round((1 - start) * popMs));
       }
 
@@ -355,7 +365,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
           scrim.style.opacity = "0";
         }
         if (shell) {
-          shell.style.transition = `transform ${reducedMs}ms ease`;
+          shell.style.transition = "none";
           shell.style.transform = "translateX(0%)";
         }
         return;
@@ -460,36 +470,42 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
 
   /* ---------------------------------------------------------------- swipe ---- */
 
-  const applyDrag = (progress: number, dx: number) => {
+  const applyDrag = (progress: number, dx: number, width: number) => {
     const screen = screenRef.current;
     const scrim = scrimRef.current;
     const shell = shellRef.current;
     const reduced = prefersReducedMotion();
+    const clampedProgress = clamp(progress, 0, 1);
+    const remaining = 1 - clampedProgress;
+    const clampedDx = clamp(dx, 0, width);
     if (screen) {
       if (reduced) {
         screen.style.transform = "none";
-        screen.style.opacity = String(1 - progress);
+        screen.style.opacity = String(remaining);
       } else {
-        screen.style.transform = `translateX(${dx}px)`;
+        screen.style.transform = `translateX(${clampedDx}px)`;
         screen.style.opacity = "1";
       }
     }
-    if (scrim) scrim.style.opacity = String(progress);
+    if (scrim) scrim.style.opacity = String(remaining);
     if (shell) {
       if (reduced) shell.style.transform = "translateX(0%)";
-      else shell.style.transform = `translateX(${(shellShiftPercent * progress).toFixed(4)}%)`;
+      else shell.style.transform = `translateX(${(shellShiftPercent * remaining).toFixed(4)}%)`;
     }
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (phaseRef.current === "exiting" || phaseRef.current === "closed") return;
+    if (dragRef.current) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.clientX > edgePx) return;
     dragRef.current = {
+      pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       startedAt: now(),
-      width: viewportWidth(),
+      width: screenRef.current?.getBoundingClientRect?.().width || viewportWidth(),
+      baseDx: 0,
       active: false,
       ticked: false,
     };
@@ -497,7 +513,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
 
@@ -513,10 +529,21 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
         dragRef.current = null;
         return;
       }
-      drag.active = true;
       const screen = screenRef.current;
       const scrim = scrimRef.current;
       const shell = shellRef.current;
+      const reduced = prefersReducedMotion();
+      if (screen) {
+        drag.baseDx = reduced
+          ? clamp(1 - readOpacity(screen), 0, 1) * drag.width
+          : clamp(readTranslateX(screen, drag.width), 0, drag.width);
+        drag.ticked = clamp(drag.baseDx / drag.width, 0, 1) >= commitRatio;
+      }
+      // Cancel any pending enter frames/timers so they cannot snap the active drag back.
+      ++tokenRef.current;
+      clearScheduled();
+      if (phaseRef.current === "entering") setPhase("open");
+      drag.active = true;
       if (screen) screen.style.transition = "none";
       if (scrim) scrim.style.transition = "none";
       if (shell) shell.style.transition = "none";
@@ -527,8 +554,9 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       }
     }
 
-    const progress = clamp(dx / drag.width, 0, 1);
-    applyDrag(progress, dx);
+    const totalDx = clamp(drag.baseDx + dx, 0, drag.width);
+    const progress = clamp(totalDx / drag.width, 0, 1);
+    applyDrag(progress, totalDx, drag.width);
     if (!drag.ticked && progress >= commitRatio) {
       drag.ticked = true;
       haptic("selection");
@@ -541,40 +569,44 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
     const shell = shellRef.current;
     const reduced = prefersReducedMotion();
     const duration = reduced ? reducedMs : springMs;
+    const easing = reduced ? "ease" : easePush;
     if (screen) {
       screen.style.transition = reduced ? `opacity ${duration}ms ease` : `transform ${duration}ms ${easePush}`;
-      if (reduced) screen.style.opacity = "1";
-      else screen.style.transform = "translateX(0%)";
+      screen.style.transform = reduced ? "none" : "translateX(0%)";
+      screen.style.opacity = "1";
     }
     if (scrim) {
-      scrim.style.transition = `opacity ${duration}ms ease`;
+      scrim.style.transition = `opacity ${duration}ms ${easing}`;
       scrim.style.opacity = "1";
     }
     if (shell) {
-      shell.style.transition = `transform ${duration}ms ${easePush}`;
+      shell.style.transition = reduced ? "none" : `transform ${duration}ms ${easePush}`;
       shell.style.transform = reduced ? "translateX(0%)" : `translateX(${shellShiftPercent}%)`;
     }
   }, []);
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     dragRef.current = null;
-    if (!drag || !drag.active) return;
-    const dx = Math.max(0, event.clientX - drag.startX);
+    if (!drag.active) return;
+    const rawDx = event.clientX - drag.startX;
+    const totalDx = clamp(drag.baseDx + rawDx, 0, drag.width);
     const elapsed = Math.max(1, now() - drag.startedAt);
-    const progress = clamp(dx / drag.width, 0, 1);
-    const velocity = dx / elapsed;
+    const progress = clamp(totalDx / drag.width, 0, 1);
+    const velocity = rawDx / elapsed;
     if (progress >= commitRatio || velocity > commitVelocity) {
-      closeWithSwipe(dx);
+      closeWithSwipe(totalDx);
     } else {
       springBack();
     }
   };
 
-  const onPointerCancel = () => {
+  const onPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     dragRef.current = null;
-    if (drag?.active) springBack();
+    if (drag.active) springBack();
   };
 
   if (!present || typeof document === "undefined") return null;

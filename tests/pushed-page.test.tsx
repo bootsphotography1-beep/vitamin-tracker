@@ -58,7 +58,12 @@ function endTransition(propertyName = "transform") {
   });
 }
 
-function firePointer(type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", x: number, y: number) {
+function firePointer(
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  x: number,
+  y: number,
+  pointerId = 1,
+) {
   const el = screen();
   expect(el).not.toBeNull();
   act(() => {
@@ -66,10 +71,10 @@ function firePointer(type: "pointerdown" | "pointermove" | "pointerup" | "pointe
     Object.assign(event, {
       clientX: x,
       clientY: y,
-      pointerId: 1,
+      pointerId,
       pointerType: "touch",
       button: 0,
-      isPrimary: true,
+      isPrimary: pointerId === 1,
     });
     el!.dispatchEvent(event);
   });
@@ -257,6 +262,75 @@ describe("PushedPage: left-edge swipe", () => {
     firePointer("pointerup", 250, 170);
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("tracks scrim opacity and shell parallax continuously from open to exit without inversion", async () => {
+    document.body.innerHTML = "";
+    const shell = document.createElement("div");
+    shell.className = "phone-shell";
+    document.body.appendChild(shell);
+    const host = document.createElement("div");
+    host.id = "root";
+    document.body.appendChild(host);
+    root = createRoot(host);
+    window.innerWidth = 400;
+    act(() => root!.render(renderPage(true)));
+    await settlePush();
+
+    firePointer("pointerdown", 10, 100);
+    firePointer("pointermove", 210, 100); // 200px = 50%
+    expect(screen()!.style.transform).toBe("translateX(200px)");
+    expect(scrim()!.style.opacity).toBe("0.5");
+    expect(shell.style.transform).toBe("translateX(-12.0000%)");
+
+    // Dragging back left past startX clamps at 0 instead of going off-screen left.
+    firePointer("pointermove", -30, 100);
+    expect(screen()!.style.transform).toBe("translateX(0px)");
+    expect(scrim()!.style.opacity).toBe("1");
+    expect(shell.style.transform).toBe("translateX(-24.0000%)");
+
+    // Cancelling restores all three layers smoothly with the same easing.
+    firePointer("pointercancel", -30, 100);
+    expect(screen()!.style.transform).toBe("translateX(0%)");
+    expect(scrim()!.style.opacity).toBe("1");
+    expect(shell.style.transform).toBe("translateX(-24%)");
+    expect(scrim()!.style.transition).toContain(PUSHED_PAGE_MOTION.easePush);
+    expect(shell.style.transition).toContain(PUSHED_PAGE_MOTION.easePush);
+  });
+
+  it("continues from current matrix offset when re-grabbed mid-settle and ignores other pointers", async () => {
+    window.innerWidth = 400;
+    const onClose = vi.fn();
+    mount(renderPage(true, onClose));
+    await settlePush();
+    const el = screen()!;
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) => {
+      const style = origGetComputedStyle(target, pseudo);
+      if (target === el) {
+        return new Proxy(style, {
+          get(obj, prop) {
+            if (prop === "transform") return "matrix(1, 0, 0, 1, 100, 0)";
+            const value = Reflect.get(obj, prop);
+            return typeof value === "function" ? value.bind(obj) : value;
+          },
+        });
+      }
+      return style;
+    });
+
+    firePointer("pointerdown", 10, 100, 1);
+    firePointer("pointermove", 50, 100, 1); // base 100 + 40 = 140px (35%)
+    expect(el.style.transform).toBe("translateX(140px)");
+
+    // Second finger cannot steal or cancel the active drag.
+    firePointer("pointermove", 20, 100, 2);
+    firePointer("pointerup", 20, 100, 2);
+    expect(onClose).not.toHaveBeenCalled();
+
+    firePointer("pointerup", 50, 100, 1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(el.style.transform).toBe("translateX(100%)");
+  });
 });
 
 describe("PushedPage: reduced motion", () => {
@@ -302,5 +376,43 @@ describe("PushedPage: reduced motion", () => {
     firePointer("pointermove", 240, 100);
     firePointer("pointerup", 240, 100);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("fades screen and scrim together on drag and cancel without translating the shell", async () => {
+    document.body.innerHTML = "";
+    const shell = document.createElement("div");
+    shell.className = "phone-shell";
+    document.body.appendChild(shell);
+    const host = document.createElement("div");
+    host.id = "root";
+    document.body.appendChild(host);
+    root = createRoot(host);
+    window.innerWidth = 400;
+    let clock = 1_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    act(() => root!.render(renderPage(true)));
+    await settlePush();
+
+    firePointer("pointerdown", 10, 100);
+    clock = 1_600;
+    firePointer("pointermove", 110, 100); // 100px = 25%
+    expect(screen()!.style.transform).toBe("none");
+    expect(screen()!.style.opacity).toBe("0.75");
+    expect(scrim()!.style.opacity).toBe("0.75");
+    expect(shell.style.transform).toBe("translateX(0%)");
+
+    firePointer("pointercancel", 110, 100);
+    expect(screen()!.style.transform).toBe("none");
+    expect(screen()!.style.opacity).toBe("1");
+    expect(scrim()!.style.opacity).toBe("1");
+    expect(screen()!.style.transition).toContain(`${PUSHED_PAGE_MOTION.reducedMs}ms`);
+    expect(shell.style.transition).toBe("none");
+    expect(hapticMock).not.toHaveBeenCalled();
+
+    // Crossing commit threshold still fires selection haptic once.
+    firePointer("pointerdown", 10, 100);
+    firePointer("pointermove", 210, 100);
+    expect(hapticMock).toHaveBeenCalledTimes(1);
+    expect(hapticMock).toHaveBeenCalledWith("selection");
   });
 });

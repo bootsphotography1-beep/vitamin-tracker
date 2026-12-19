@@ -66,6 +66,7 @@ export class RouteBlend extends Component<RouteBlendProps> {
   private outgoing: Animation | undefined;
   private pending: HTMLDivElement | null = null;
   private interruptedFrame: Keyframe | undefined;
+  private queuedRelease: SwipeRelease | null = null;
   /** An adopted hop waiting for its destination to be ready (see `playHop`). */
   private hop: RouteHop | null = null;
   /** Where the outgoing screen sat on screen (its top edge, in px) when it was
@@ -86,7 +87,10 @@ export class RouteBlend extends Component<RouteBlendProps> {
     }
     const pane = this.props.paneRef.current;
     const container = this.container.current;
-    if (!this.props.enabled || !pane?.animate || !container) return null;
+    if (!this.props.enabled || !pane?.animate || !container) {
+      this.queuedRelease = null;
+      return null;
+    }
     if (this.pending) return null;
 
     if (this.incoming?.playState === "running") {
@@ -125,8 +129,11 @@ export class RouteBlend extends Component<RouteBlendProps> {
       this.cancelAnimations();
       this.pending = null;
       this.interruptedFrame = undefined;
+      this.queuedRelease = null;
     } else if (this.pending && this.props.direction) {
-      this.play(this.props.direction);
+      const release = this.queuedRelease ?? undefined;
+      this.queuedRelease = null;
+      this.play(this.props.direction, release);
     } else if (this.pending) {
       // The shell plays after Suspense reveals the new screen. Until then the
       // outgoing snapshot holds the frame it was released at instead of
@@ -143,6 +150,17 @@ export class RouteBlend extends Component<RouteBlendProps> {
   componentWillUnmount() {
     this.cancelAnimations();
     this.clearHop();
+    this.queuedRelease = null;
+  }
+
+  /** Stage a swipe release frame for the next route transition. */
+  stageRelease(release: SwipeRelease) {
+    this.queuedRelease = release;
+  }
+
+  /** Discard any staged swipe release frame that did not commit a route change. */
+  clearRelease() {
+    this.queuedRelease = null;
   }
 
   private clearHop() {
@@ -157,6 +175,7 @@ export class RouteBlend extends Component<RouteBlendProps> {
     this.cancelAnimations();
     this.pending = null;
     this.interruptedFrame = undefined;
+    this.queuedRelease = null;
     this.hop = hop;
   }
 

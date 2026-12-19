@@ -6,6 +6,7 @@ import { SearchScreen } from "./SearchScreen";
 import { PortionScreen } from "./PortionScreen";
 import { DeferredScreen } from "./DeferredScreen";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { readTranslateX, swipeDurationMs } from "./motion/swipeMotion";
 import "../styles/v7/v7.css";
 /* Kept in this position: log-food.css sets the sheet body padding the search and portion screens rely on, and its place in the cascade must not move. */
 import "../styles/v7/log-food.css";
@@ -139,17 +140,59 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     lastX: number;
     lastTime: number;
     width: number;
+    baseDx: number;
     vx: number;
     dx: number;
     active: boolean;
   } | null>(null);
-  const edgePopped = useRef(false);
   const suppressClickUntil = useRef(0);
+  /** Push/pop and edge-settle animations on the body pane, tracked so a new drag can
+   *  cancel them: a running animation overrides the drag's inline transform. */
+  const bodyAnim = useRef<Animation | null>(null);
+  /** Finger position handed to the pop animation when an edge-back commits, so the
+   *  incoming pane releases from where the drag was let go instead of a fixed offset. */
+  const edgeRelease = useRef<{ dx: number; width: number; vx: number } | null>(null);
 
   const canEdgeBackToSearch =
     open &&
     ((subRoute === "portion" && Boolean(state.portion?.fromSearch)) ||
       (subRoute === "custom" && Boolean(state.customFromSearch)));
+
+  /** Cancel the body pane's running push/pop or settle animation, if any. */
+  const stopBodyAnim = () => {
+    const anim = bodyAnim.current;
+    bodyAnim.current = null;
+    anim?.cancel();
+  };
+
+  // The drag already owns the inline transform. Start its return from the
+  // last painted offset and let a subsequent drag interrupt the animation.
+  const settleBody = (fromDx: number) => {
+    const body = bodyRef.current;
+    if (!body) return;
+    stopBodyAnim();
+    const fromOpacity = Number(body.style.opacity || 1);
+    body.style.removeProperty("transform");
+    body.style.removeProperty("opacity");
+    if (reduced || (fromDx <= 0.5 && fromOpacity >= 0.995) || typeof body.animate !== "function") return;
+    const anim = body.animate(
+      [
+        { transform: `translate3d(${fromDx.toFixed(1)}px, 0, 0)`, opacity: fromOpacity },
+        { transform: "translate3d(0, 0, 0)", opacity: 1 },
+      ],
+      { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    bodyAnim.current = anim;
+    const clear = () => {
+      // A newer drag or animation owns the pane now; leave its inline styles alone.
+      if (bodyAnim.current !== anim) return;
+      bodyAnim.current = null;
+      body.style.removeProperty("transform");
+      body.style.removeProperty("opacity");
+    };
+    anim.addEventListener?.("finish", clear, { once: true });
+    anim.addEventListener?.("cancel", clear, { once: true });
+  };
 
   // Lifecycle: the open side only records the opener (the sheet itself mounts during
   // render, see above); the close side hands focus back and slides the sheet out.
@@ -254,23 +297,31 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   useLayoutEffect(() => {
     const from = prevSubRoute.current;
     prevSubRoute.current = open ? subRoute : null;
-    const fromEdge = edgePopped.current;
-    edgePopped.current = false;
+    const release = edgeRelease.current;
+    edgeRelease.current = null;
     if (!open || reduced || !from || from === subRoute) return;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
 
     const el = bodyRef.current;
     if (!el) return;
     const pushing = SUBROUTE_DEPTH[subRoute] > SUBROUTE_DEPTH[from];
+    /* An edge-back commit releases from the finger position: the incoming pane
+     * starts at the parallax offset the drag had reached (scaled by the remaining
+     * distance) instead of the fixed -18%, and settles in a duration that matches
+     * the release distance and velocity. */
+    const releaseProgress = release ? Math.max(0, Math.min(1, release.dx / Math.max(1, release.width))) : 0;
     const keyframes: Keyframe[] = pushing
       ? [
           { opacity: 0.9, transform: "translate3d(92%, 0, 0)" },
           { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ]
-      : fromEdge
+      : release
         ? [
-            { opacity: 0.94, transform: "translate3d(-18%, 0, 0)" },
+            {
+              opacity: 0.94 + 0.06 * releaseProgress,
+              transform: `translate3d(${(-0.18 * release.width * (1 - releaseProgress)).toFixed(1)}px, 0, 0)`,
+            },
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ]
         : [
@@ -278,11 +329,16 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
             { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ];
+    stopBodyAnim();
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 320 : fromEdge ? 220 : 280,
+      duration: pushing ? 320 : release ? swipeDurationMs(release.dx, release.width, release.vx) : 280,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
-    return () => anim?.cancel();
+    if (anim) bodyAnim.current = anim;
+    return () => {
+      if (bodyAnim.current === anim) bodyAnim.current = null;
+      anim?.cancel();
+    };
   }, [subRoute, open, reduced]);
 
   const dismissSheet = () => {
@@ -297,7 +353,10 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     pull.current = null;
+    // The second touchstart arrives before the next move, sometimes with no move at all.
+    if (edgeBack.current?.active) settleBody(edgeBack.current.dx);
     edgeBack.current = null;
+    edgeRelease.current = null;
     if (!open || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const target = event.target as Element | null;
@@ -318,6 +377,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         lastX: t.clientX,
         lastTime: now,
         width: sheetRef.current?.clientWidth || window.innerWidth || 390,
+        baseDx: 0,
         vx: 0,
         dx: 0,
         active: false,
@@ -342,11 +402,14 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
 
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     if (event.touches.length !== 1) {
-      if (edgeBack.current?.active && bodyRef.current) {
-        bodyRef.current.style.removeProperty("transform");
-        bodyRef.current.style.removeProperty("opacity");
-      }
+      const eb = edgeBack.current;
       edgeBack.current = null;
+      // A second finger interrupts the drag: settle from the finger position
+      // instead of snapping the pane back.
+      if (eb?.active) {
+        pull.current = null;
+        settleBody(eb.dx);
+      }
       return;
     }
     const t = event.touches[0];
@@ -361,6 +424,10 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         } else if (dx > 8 && dx > Math.abs(dy) * 1.1) {
           eb.active = true;
           pull.current = null;
+          // Read the painted position before cancelling an in-flight push or settle.
+          const body = bodyRef.current;
+          eb.baseDx = body ? Math.max(0, Math.min(eb.width, readTranslateX(body, eb.width))) : 0;
+          stopBodyAnim();
         }
       }
       if (eb.active) {
@@ -369,7 +436,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         eb.vx = (t.clientX - eb.lastX) / Math.max(1, now - eb.lastTime);
         eb.lastX = t.clientX;
         eb.lastTime = now;
-        eb.dx = Math.max(0, Math.min(eb.width, dx));
+        eb.dx = Math.max(0, Math.min(eb.width, eb.baseDx + dx));
         if (!reduced && bodyRef.current) {
           const progress = eb.dx / Math.max(1, eb.width);
           bodyRef.current.style.transform = `translate3d(${eb.dx.toFixed(1)}px, 0, 0)`;
@@ -413,33 +480,21 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     if (eb?.active) {
       pull.current = null;
       const body = bodyRef.current;
-      const shouldBack = !cancelled && (eb.dx >= eb.width * 0.25 || (eb.vx > 0.35 && eb.dx >= 32));
+      /* A finger that rested before release has no fling: a velocity sampled more
+       * than a moment ago is stale and must not commit the swipe. */
+      const effectiveVx = performance.now() - eb.lastTime > 120 ? 0 : eb.vx;
+      const shouldBack = !cancelled && (eb.dx >= eb.width * 0.25 || (effectiveVx > 0.35 && eb.dx >= 32));
       if (shouldBack) {
         suppressClickUntil.current = Date.now() + 400;
         haptic("selection");
+        // Hand the finger position to the pop animation so the incoming pane
+        // releases from where the drag was let go, not from a fixed offset.
+        edgeRelease.current = { dx: eb.dx, width: eb.width, vx: effectiveVx };
         body?.style.removeProperty("transform");
         body?.style.removeProperty("opacity");
-        edgePopped.current = true;
         dispatch({ type: "backToSearch" });
-      } else if (body && !reduced && body.animate) {
-        const startTransform = body.style.transform || `translate3d(${eb.dx.toFixed(1)}px, 0, 0)`;
-        const startOpacity = Number(body.style.opacity || 1);
-        const anim = body.animate(
-          [
-            { transform: startTransform, opacity: startOpacity },
-            { transform: "translate3d(0, 0, 0)", opacity: 1 },
-          ],
-          { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-        const clear = () => {
-          body.style.removeProperty("transform");
-          body.style.removeProperty("opacity");
-        };
-        anim.addEventListener("finish", clear, { once: true });
-        anim.addEventListener("cancel", clear, { once: true });
       } else {
-        body?.style.removeProperty("transform");
-        body?.style.removeProperty("opacity");
+        settleBody(eb.dx);
       }
       return;
     }

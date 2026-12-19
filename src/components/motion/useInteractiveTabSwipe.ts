@@ -1,3 +1,4 @@
+import { swipeDurationMs } from "./swipeMotion";
 import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject, type TouchEvent } from "react";
 import { restingFrame, routeEase, slideFrame, type SwipeRelease } from "./RouteBlend";
 import { beginDockSwipe, clearDockSwipe, isDockSwiping, paintDockSwipe } from "./dockSwipeFollow";
@@ -251,12 +252,6 @@ export function useInteractiveTabSwipe({
         clearFrames();
       }
       onNeighborPeek(null);
-    };
-
-    const swipeDurationMs = (movedPx: number, widthPx: number, velocityPxPerMs: number): number => {
-      const remaining = Math.max(0, 1 - Math.min(1, Math.abs(movedPx) / Math.max(1, widthPx)));
-      const speedFactor = Math.max(0.55, 1 - Math.min(0.45, Math.abs(velocityPxPerMs) * 0.35));
-      return Math.round(Math.max(150, Math.min(280, (160 + remaining * 130) * speedFactor)));
     };
 
     if (active.mode === "edge-back" && !cancelled && (dx >= active.width * 0.28 || (active.vx > 0.45 && dx >= 36))) {
