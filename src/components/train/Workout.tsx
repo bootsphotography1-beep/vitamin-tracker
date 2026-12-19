@@ -14,6 +14,7 @@ import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/res
 import { unitLabel } from "../../lib/train/units";
 import { Coach, Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
+import { useHeartRatePrompt } from "./useHeartRate";
 import { ExercisePicker } from "./Exercises";
 import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
@@ -22,6 +23,7 @@ import { SwipeRow } from "./SwipeRow";
 import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
+import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
   { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" };
@@ -206,6 +208,25 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const sub = elapsed + "  ·  " + countedSets(d) + " of " + rows.length + " sets";
   const tier = premium ? "Premium" : "Free";
   const restText = restEndedFor ? "  ·  rest is up" : left ? "  ·  rest " + clock(left) : "";
+  const hr = useHeartRatePrompt(data.settings.heartRate, d);
+  const suggestedLift = hr.rowId ? d.lifts.find(l => l.rows.some(r => r.id === hr.rowId)) : undefined;
+  const suggestedRow = suggestedLift?.rows.find(r => r.id === hr.rowId && !r.done);
+  const showPrompt = open && !panel && !sheet && !!suggestedRow && !leaving.liftId && !leaving.rowId;
+  const hrPill = usePresence<HTMLDivElement>(showPrompt);
+  // Keep the label through the exit transition, but never keep a stale action.
+  const promptLabel = useRef("");
+  if (showPrompt && suggestedLift && suggestedRow) {
+    const exercise = byId.get(suggestedLift.slot.exerciseId)!;
+    const row = rowWithHint(suggestedLift, suggestedRow, exercise);
+    const { weight, reps, unit } = acceptHint(row);
+    const load = weight ? weight + " " + unitLabel(unit ?? d.unit) + (reps ? " × " + reps : "") : reps ? reps + " reps" : "";
+    promptLabel.current = exercise.name + " · set " + (suggestedLift.rows.indexOf(suggestedRow) + 1) + (load ? " · " + load : "");
+  }
+  function confirmHr() {
+    if (!showPrompt || !suggestedLift || !suggestedRow) return;
+    check(suggestedLift, suggestedRow, byId.get(suggestedLift.slot.exerciseId)!);
+    hr.dismiss();
+  }
   const save = (draft: Draft) => setData(old => ({ ...old, draft }));
   const patch = (lift: Lift, update: Partial<Lift>, time = d.timer) =>
     save({ ...d, lifts: d.lifts.map(l => l.id === lift.id ? { ...l, ...update } : l), timer: time });
@@ -320,6 +341,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
     setLeaving(row ? { rowId: row.id } : { liftId: l.id });
     setTimeout(finishRemove, 230);
   };
+  function rowWithHint(l: Lift, r: Row, exercise: Exercise): Row {
+    if (r.hint) return r;
+    const sets = lastSets(exercise.id, data.sessions, d.sourceSessionId);
+    const index = l.rows.findIndex(b => b.id === r.id);
+    return sets ? { ...r, hint: hintFromSets(sets, Math.max(0, index), d.unit) } : r;
+  }
   function check(l: Lift, r: Row, exercise: Exercise) {
     if (r.done) {
       haptic("light");
@@ -328,10 +355,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...b, done: undefined } : b) } : a) });
       return;
     }
-    const sets = lastSets(exercise.id, data.sessions, d.sourceSessionId);
-    const index = l.rows.findIndex(b => b.id === r.id);
-    const effective: Row = r.hint ? r : (sets ? { ...r, hint: hintFromSets(sets, Math.max(0, index), d.unit) } : r);
-    const acceptedRow = acceptHint(effective);
+    const acceptedRow = acceptHint(rowWithHint(l, r, exercise));
     if (!canComplete(acceptedRow, exercise, acceptedRow.unit ?? d.unit)) { highlight(r); return; }
     const at = Date.now(); tick(at); mark("");
     const done = new Date(at).toISOString();
@@ -393,7 +417,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       <div className="tr-header">
         <button className="tr-grab" aria-label="Minimize workout" {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
         <button aria-label="Minimize" onClick={minimize}><Icon name="chevronDown" size={24}/></button>
-        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}</small></div>
+        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{hr.message && <span className="tr-hr-status">{hr.message}</span>}</small></div>
         <button className="tr-primary" onClick={finish}>Finish</button>
       </div>
       <div className="tr-scroll" ref={scroll}>
@@ -462,6 +486,18 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button type="button" className="tr-glassbar-rest" aria-label="Rest countdown"
           onClick={() => { haptic("light"); openRestFor(restRowId); }}>
           <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>
+      </div>}
+      {hrPill.mounted && <div ref={hrPill.panelRef} data-state={hrPill.phase} className="tr tr-hr-pill"
+        role="group" aria-label="Log set prompt" aria-hidden={!showPrompt}
+        style={{ bottom: "calc(var(--safe-bottom, 0px) + " + (restEndedFor ? "86px" : "16px") + ")" }}>
+        <button type="button" className="tr-hr-pill-main" disabled={!showPrompt} onClick={confirmHr} aria-label={"Log set? " + promptLabel.current}>
+          <Icon name="heart" size={16} filled className="tr-hr-heart" />
+          <span>Log set?<small>{promptLabel.current}</small></span>
+          <Icon name="check" size={20} />
+        </button>
+        <button type="button" className="tr-hr-pill-x" aria-label="Dismiss log set prompt" disabled={!showPrompt} onClick={() => { haptic("light"); hr.dismiss(); }}>
+          <Icon name="close" size={20} />
+        </button>
       </div>}
     </div>
     <Sheet open={!!panel} close={close} label="Workout options">

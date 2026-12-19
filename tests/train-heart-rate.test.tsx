@@ -1,0 +1,265 @@
+// @vitest-environment happy-dom
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppStateProvider } from "../src/state/AppStateContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
+import { TrainingProvider } from "../src/components/train/TrainingContext";
+import { TrainSettingsPage } from "../src/components/train/TrainSettings";
+import { TrainNavContext } from "../src/components/train/nav";
+import { COACH_STORAGE_KEY, type CoachSettings } from "../src/lib/coach/types";
+import { initialTraining, newLift, newRow, readTraining, startDraft } from "../src/lib/train/workout";
+import { mockHeartRate } from "../src/lib/train/heartRateMock";
+
+function bridge() {
+  const listeners = new Map<string, Set<(data: unknown) => void>>();
+  return {
+    addListener: vi.fn((event: string, receive: (data: unknown) => void) => {
+      const entries = listeners.get(event) ?? new Set();
+      entries.add(receive);
+      listeners.set(event, entries);
+      return Promise.resolve({ remove: () => entries.delete(receive) });
+    }),
+    emit(event: string, data: unknown) { listeners.get(event)?.forEach(handler => handler(data)); },
+    count(event: string) { return listeners.get(event)?.size ?? 0; },
+    startHeartRate: vi.fn(async () => {}),
+    stopHeartRate: vi.fn(async () => {}),
+    requestHeartRateAccess: vi.fn(async () => {}),
+    latestRestingHeartRate: vi.fn(async () => ({restingBpm: 68})),
+    heartRateStatus: vi.fn(async () => ({ needsRequest: true })),
+    getStatus: vi.fn(async () => ({ state: "idle" })),
+    scan: vi.fn(async () => {}),
+    stopScan: vi.fn(async () => {}),
+    connect: vi.fn(async () => {}),
+    disconnect: vi.fn(async () => {}),
+  };
+}
+
+let root: Root;
+let health: ReturnType<typeof bridge>;
+let strap: ReturnType<typeof bridge>;
+const button = (label: RegExp) => [...document.querySelectorAll("button")].find(el =>
+  label.test(el.getAttribute("aria-label") || el.textContent?.trim() || ""));
+const click = async (el?: Element | null) => {
+  expect(el).toBeTruthy();
+  await act(async () => { (el as HTMLElement).click(); });
+};
+
+function Settings() {
+  const [visible, show] = useState(true);
+  return visible ? <TrainNavContext.Provider value={{ route: { name: "settings" }, back: () => show(false), home: vi.fn(), push: vi.fn(), replace: vi.fn() }}>
+    <TrainSettingsPage />
+  </TrainNavContext.Provider> : null;
+}
+
+async function render(source?: CoachSettings["heartRate"], settings = false) {
+  const training = initialTraining();
+  training.settings.heartRate = source;
+  const lift = newLift("barbell-bench-press");
+  lift.rows.push(newRow(90));
+  training.draft = { ...startDraft("kg"), lifts: [lift] };
+  training.sessions.push({
+    id: "previous", date: "2026-12-01", startedAt: "2026-12-01T08:00:00Z", endedAt: "2026-12-01T08:30:00Z",
+    updatedAt: "2026-12-01T08:30:00Z", editVersion: 1, deletedAt: null, deload: false,
+    exercises: [{ exerciseId: lift.slot.exerciseId, sets: [
+      { id: "earlier", kind: "working", load: { amount: 95, unit: "lb" }, reps: 8, completedAt: "2026-12-01T08:15:00Z" },
+    ] }],
+  });
+  localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(training));
+  const host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  await act(async () => {
+    root.render(<PremiumProvider><AppStateProvider><UndoToastProvider><TrainingProvider suspended={false}>
+      {settings && <Settings />}
+    </TrainingProvider></UndoToastProvider></AppStateProvider></PremiumProvider>);
+  });
+  if (!settings) await click(document.querySelector(".tr-bubble-main"));
+}
+
+function spike(plugin = health) {
+  const now = vi.spyOn(Date, "now");
+  const samples = mockHeartRate({ start: Date.now(), sets: 1 });
+  act(() => {
+    for (const reading of samples) {
+      now.mockReturnValue(reading.t);
+      plugin.emit("heartRate", reading);
+    }
+  });
+}
+
+describe("Train heart rate", () => {
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    Element.prototype.animate ??= vi.fn(() => ({ cancel() {}, finish() {} })) as never;
+    Element.prototype.getAnimations ??= () => [];
+    health = bridge();
+    strap = bridge();
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios", Plugins: { MikeHealth: health, MikeHeartStrap: strap } });
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+    localStorage.clear();
+    vi.useRealTimers();
+    history.replaceState(null, "", "/");
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves both plugins untouched by default", async () => {
+    await render();
+    expect(health.addListener).not.toHaveBeenCalled();
+    expect(strap.getStatus).not.toHaveBeenCalled();
+    expect(strap.connect).not.toHaveBeenCalled();
+    expect(health.requestHeartRateAccess).not.toHaveBeenCalled();
+    expect(button(/Log set\?/)).toBeUndefined();
+  });
+
+  it("waits for confirmation, accepts previous units and reps, and starts rest exactly once", async () => {
+    await render({ source: "health" });
+    expect(health.startHeartRate).toHaveBeenCalledTimes(1);
+    spike();
+    expect(readTraining().draft?.timer).toBeUndefined();
+    expect(readTraining().draft?.lifts[0].rows[0].done).toBeUndefined();
+    await click(button(/Log set\?/i));
+    const { timer, lifts } = readTraining().draft!;
+    const [first, second] = lifts[0].rows;
+    expect(first).toMatchObject({ weight: "95", unit: "lb", reps: "8", done: expect.any(String) });
+    expect(second.done).toBeUndefined();
+    expect(timer).toMatchObject({ id: first.id, seconds: 90 });
+    expect(document.querySelector(".tr-glassbar-rest")).toBeTruthy();
+    expect(button(/^Undo$/)).toBeUndefined();
+    expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toMatch(/"bpm"|restingBpm/);
+  });
+
+  it("uses the strap alone and dismisses without editing or starting rest", async () => {
+    await render({ source: "strap", strapId: "strap-1" });
+    expect(strap.connect).toHaveBeenCalledWith({ id: "strap-1" });
+    expect(health.startHeartRate).not.toHaveBeenCalled();
+    act(() => strap.emit("status", { state: "connected" }));
+    const before = readTraining().draft;
+    spike(strap);
+    expect(button(/Log set\?/i)).toBeTruthy();
+    await click(button(/dismiss.*set|dismiss.*suggestion/i));
+    expect(readTraining().draft).toEqual(before);
+    expect(document.querySelector(".tr-glassbar-rest")).toBeNull();
+    expect(document.querySelector(".tr-hr-pill")?.getAttribute("aria-hidden")).toBe("true");
+    expect(button(/Log set\?/i)?.disabled).toBe(true);
+  });
+
+  it("rejects delayed samples and never toggles a row back off after a manual check", async () => {
+    await render({ source: "health" });
+    act(() => mockHeartRate({ start: Date.now() - 600_000, sets: 1 }).forEach(s => health.emit("heartRate", s)));
+    expect(button(/Log set\?/i)).toBeUndefined();
+    spike();
+    expect(button(/Log set\?/i)).toBeTruthy();
+    await click(button(/^Complete set 1$/));
+    expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
+    expect(document.querySelector('[data-state="open"] button[aria-label^="Log set"]')).toBeNull();
+  });
+
+  it("switches sources, deduplicates scan results and releases the shared connection when disabled", async () => {
+    await render(undefined, true);
+    const toggle = document.querySelector('[aria-label="Heart rate"] [role="switch"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await click(toggle);
+    expect(health.requestHeartRateAccess).not.toHaveBeenCalled();
+    await click(button(/Connect Apple Health/));
+    expect(health.requestHeartRateAccess).toHaveBeenCalledOnce();
+    await click(button(/^Bluetooth strap/));
+    expect(health.stopHeartRate).toHaveBeenCalled();
+    expect(health.count("heartRate")).toBe(0);
+    await click(button(/Scan for straps/));
+    expect(strap.scan).toHaveBeenCalledOnce();
+    act(() => {
+      strap.emit("status", {state: "scanning"});
+      strap.emit("device", {id: "id1", name: "Chest strap"});
+      strap.emit("device", {id: "id1", name: "Chest strap"});
+    });
+    expect(document.querySelectorAll(".tr-hr-device")).toHaveLength(1);
+    await click(button(/Chest strap/));
+    expect(strap.connect).toHaveBeenCalledOnce();
+    expect(strap.connect).toHaveBeenCalledWith({id: "id1"});
+    act(() => strap.emit("status", { state: "connected", id: "id1", name: "Chest strap" }));
+    expect(readTraining().settings.heartRate).toEqual({ source: "strap", strapId: "id1" });
+    expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toContain("Chest strap");
+    await click(button(/^Disconnect$/));
+    expect(strap.disconnect).toHaveBeenCalledOnce();
+    expect(readTraining().settings.heartRate?.strapId).toBeUndefined();
+    await click(toggle);
+    expect(readTraining().settings.heartRate).toBeUndefined();
+    expect(strap.count("status")).toBe(0);
+    expect(strap.count("device")).toBe(0);
+    expect(strap.count("heartRate")).toBe(0);
+  });
+
+  it("reports a missing bridge and leaves manual logging available", async () => {
+    vi.stubGlobal("Capacitor", undefined);
+    await render({source: "health"});
+    expect(document.querySelector(".tr-header")?.textContent).toContain("unavailable");
+    await click(button(/^Complete set 1$/));
+    expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
+  });
+
+  it("stops live queries on discard and ignores events after teardown", async () => {
+    await render({ source: "health" });
+    const old = health.addListener.mock.calls.find(([name]) => name === "heartRate")![1];
+    localStorage.removeItem(COACH_STORAGE_KEY);
+    await act(async () => { window.dispatchEvent(new Event("mike:training-erased")); });
+    expect(health.stopHeartRate).toHaveBeenCalledOnce();
+    expect(health.count("heartRate")).toBe(0);
+    act(() => old({ t: Date.now(), bpm: 95 }));
+    expect(readTraining().draft).toBeUndefined();
+  });
+
+  it("reports denied Bluetooth access and suppresses stale callbacks after changing source", async () => {
+    await render({ source: "strap", strapId: "strap-1" }, true);
+    const old = strap.addListener.mock.calls.find(([name]) => name === "heartRate")![1];
+    act(() => strap.emit("status", { state: "denied" }));
+    expect(document.querySelector(".tr-hr-msg")?.textContent).toContain("Allow Bluetooth");
+    await click(button(/^Apple Health$/));
+    expect(strap.disconnect).toHaveBeenCalledOnce();
+    expect(strap.count("heartRate")).toBe(0);
+    act(() => old({ t: Date.now(), bpm: 90 }));
+    expect(document.querySelector(".tr-header")?.textContent).toContain("Waiting for heart rate");
+    act(() => health.emit("heartRateError", { message: "error" }));
+    expect(document.querySelector(".tr-header")?.textContent).toContain("unavailable");
+  });
+
+  it("keeps the development waveform separate from native streams and never logs by itself", async () => {
+    vi.useFakeTimers();
+    history.replaceState(null, "", "/?mockHeartRate=1");
+    await render({ source: "health" });
+    await vi.dynamicImportSettled();
+    expect(health.startHeartRate).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(85_000); });
+    expect(button(/Log set\?/i)).toBeTruthy();
+    expect(readTraining().draft?.lifts[0].rows.some(r => r.done)).toBe(false);
+    await click(button(/Log set\?/i));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(button(/Log set\?/i)).toBeUndefined();
+    await act(async () => { await vi.advanceTimersByTimeAsync(130_000); });
+    expect(button(/Log set\?/i)?.getAttribute("aria-label")).toContain("set 2");
+  });
+
+  it("keeps listening when settings closes over a minimized workout", async () => {
+    await render({ source: "strap", strapId: "id1" }, true);
+    expect(strap.connect).toHaveBeenCalledOnce();
+    act(() => strap.emit("status", { state: "connected", id: "id1", name: "Chest strap" }));
+    await click(document.querySelector(".tr-detail-back"));
+    expect(strap.disconnect).not.toHaveBeenCalled();
+    expect(strap.count("heartRate")).toBe(1);
+    await click(document.querySelector(".tr-bubble-main"));
+    spike(strap);
+    expect(button(/Log set\?/i)).toBeTruthy();
+  });
+
+  it("does not interpret a completed permission request as a live reading", async () => {
+    health.heartRateStatus.mockResolvedValue({ needsRequest: false });
+    await render({ source: "health" }, true);
+    expect(button(/Connect Apple Health/)).toBeUndefined();
+    expect(document.querySelector(".tr-hr-msg")?.textContent).toContain("check Mike’s heart rate access");
+    expect(document.querySelector(".tr-header")?.textContent).toContain("Waiting for heart rate");
+  });
+});

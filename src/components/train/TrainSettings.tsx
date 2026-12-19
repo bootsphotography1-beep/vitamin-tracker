@@ -13,7 +13,9 @@ import { Icon } from "../ui/Icon";
 import { useTrainNav } from "./nav";
 import { Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
+import { useHeartRateSettings } from "./useHeartRate";
 import "./detail.css";
+import "./heartRate.css";
 
 const INCREMENT_ROWS: { key: keyof CoachSettings["increments"]; label: string }[] = [
   { key: "barbellUpper", label: "Upper body barbell" },
@@ -41,9 +43,23 @@ export function TrainSettingsPage() {
   const [msg, setMsg] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const s = data.settings;
+  // PM-39: heart-rate source (Apple Health or a Bluetooth strap). Undefined is off.
+  const hr = useHeartRateSettings(s.heartRate);
 
   function patch(next: Partial<CoachSettings>) {
     setData(old => ({ ...old, settings: { ...old.settings, ...next } }));
+  }
+
+  const hrSource = s.heartRate?.source;
+  function selectSource(source: "health" | "strap") {
+    if (hrSource === source) return;
+    haptic("selection");
+    patch({ heartRate: { source } });
+  }
+  function connectStrap(id: string) {
+    haptic("selection");
+    if (id === s.heartRate?.strapId) hr.reconnect(id);
+    else patch({ heartRate: { source: "strap", strapId: id } });
   }
 
   function changeUnit(unit: WeightUnit) {
@@ -101,6 +117,53 @@ export function TrainSettingsPage() {
           <span>Allow rest alerts</span>
           <Icon name="chevronRight" size={20} />
         </button>
+      </section>
+
+      <section className="tr-card tr-tset-card" aria-label="Heart rate">
+        <SwitchRow label="Detect sets from heart rate" checked={!!s.heartRate}
+          onToggle={() => patch({ heartRate: s.heartRate ? undefined : { source: "health" } })} />
+        <p className="tr-tset-copy-muted">When your heart rate drops after a set, Mike asks before logging it.</p>
+        {s.heartRate && <>
+          <div className="tr-tset-rule" role="separator" />
+          <div role="radiogroup" aria-label="Heart rate source">
+            <button type="button" role="radio" aria-checked={hrSource === "health"} className="tr-tset-row tr-hr-src" onClick={() => selectSource("health")}>
+              <span>Apple Health</span>
+              <Icon name={hrSource === "health" ? "check" : "chevronRight"} size={20} />
+            </button>
+            <button type="button" role="radio" aria-checked={hrSource === "strap"} className="tr-tset-row tr-hr-src tr-tset-row-divided" onClick={() => selectSource("strap")}>
+              <span>Bluetooth strap</span>
+              <Icon name={hrSource === "strap" ? "check" : "chevronRight"} size={20} />
+            </button>
+          </div>
+          {hrSource === "health" && (hr.state === "idle" || hr.state === "error") &&
+            <button type="button" className="tr-tset-row tr-hr-connect tr-tset-row-divided" onClick={() => { haptic("light"); hr.requestHealth(); }}>
+              <span>Connect Apple Health</span>
+              <Icon name="heart" size={20} />
+            </button>}
+          {hrSource === "strap" && <>
+            {(hr.state === "connected" || hr.state === "connecting") &&
+              <div className="tr-tset-row tr-hr-device-row tr-tset-row-divided">
+                <span>{hr.name || hr.devices.find(x => x.id === s.heartRate?.strapId)?.name || "Heart rate strap"}<small>{hr.state === "connecting" ? "Connecting…" : "Connected"}</small></span>
+                <button type="button" className="tr-hr-disconnect" onClick={() => { haptic("light"); patch({ heartRate: { source: "strap" } }); }}>{hr.state === "connecting" ? "Cancel" : "Disconnect"}</button>
+              </div>}
+            {(hr.state === "idle" || hr.state === "disconnected" || hr.state === "error" || hr.state === "scanning" || (hr.state === "unavailable" && hr.canScan)) && <>
+              {hr.devices.length > 0 && <div className="tr-hr-devices">
+                {hr.devices.map(dev => <button key={dev.id} type="button" className="tr-hr-device"
+                  onClick={() => connectStrap(dev.id)}>
+                  <Icon name="rhythm" size={16} />
+                  <span>{dev.name}</span>
+                  <span className="tr-hr-device-cta">Connect</span>
+                </button>)}
+              </div>}
+              <button type="button" className="tr-tset-row tr-hr-connect tr-tset-row-divided"
+                onClick={() => { haptic("light"); if (hr.state === "scanning") hr.stopScan(); else hr.scan(); }}>
+                <span>{hr.state === "scanning" ? "Stop scanning" : "Scan for straps"}</span>
+                <Icon name="scan" size={20} />
+              </button>
+            </>}
+          </>}
+          {hr.message && (hrSource === "health" || (hr.state !== "connected" && hr.state !== "connecting")) ? <small className="tr-tset-msg tr-hr-msg" data-error={hr.state === "denied" || hr.state === "error" ? "true" : "false"} role="status">{hr.message}</small> : null}
+        </>}
       </section>
 
       <section className="tr-card tr-tset-card" aria-label="Export and acknowledgements">

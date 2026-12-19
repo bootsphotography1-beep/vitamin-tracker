@@ -23,6 +23,15 @@ import Capacitor
 ///   - `bloodGlucoseSamples({startIso, endIso})` -> `{ status: ok|empty|denied|unavailable,
 ///                                 samples: [{t, mgDl, mealTime?, userEntered?, source?}] }`
 ///   - `bloodGlucoseDaily({days})` -> `{ status, days: [{date, avgMgDl, minMgDl, maxMgDl}] }`
+///   - `heartRateStatus()` -> { needsRequest: boolean }
+///   - `requestHeartRateAccess()` -> void
+///   - `latestRestingHeartRate()` -> { restingBpm?: number }
+///   - `startHeartRate()`    -> void; live events follow (see below)
+///   - `stopHeartRate()`     -> void
+///
+/// Events, emitted only while `startHeartRate()` is active:
+///   - `heartRate`     `{ t: unix milliseconds, bpm: number }`
+///   - `heartRateError` `{ message: string }`
 ///
 /// Blood glucose is READ ONLY, read when a screen opens, and never cached,
 /// logged or sent anywhere: it stays on the device (owner decision 2026-12-08,
@@ -59,7 +68,12 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bloodGlucoseSamples", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bloodGlucoseDaily", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "heartRateStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestHeartRateAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "latestRestingHeartRate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startHeartRate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopHeartRate", returnType: CAPPluginReturnPromise)
     ]
 
     /// The HealthKit types this app reads or optionally writes.
@@ -102,6 +116,9 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let healthStore = HKHealthStore()
+
+    /// Only the main queue touches the live query.
+    private var liveHeartRateQuery: HKAnchoredObjectQuery?
 
     // MARK: - Methods
 
@@ -833,6 +850,112 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["status": out.isEmpty ? "empty" : "ok", "days": out])
         }
         healthStore.execute(query)
+    }
+
+    // MARK: - Live heart rate
+
+    private var heartRateTypes: Set<HKObjectType>? {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let rate = HKQuantityType.quantityType(forIdentifier: .heartRate),
+              let rest = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else { return nil }
+        return [rate, rest]
+    }
+
+    @objc func heartRateStatus(_ call: CAPPluginCall) {
+        guard let types = heartRateTypes else {
+            call.reject("Heart rate is unavailable.", "UNAVAILABLE")
+            return
+        }
+        healthStore.getRequestStatusForAuthorization(toShare: [], read: types) { status, _ in
+            call.resolve(["needsRequest": status != .unnecessary])
+        }
+    }
+
+    /// Only the explicit connection button may ask for access. HealthKit
+    /// doesn't expose read authorization, so success still means waiting.
+    @objc func requestHeartRateAccess(_ call: CAPPluginCall) {
+        guard let types = heartRateTypes else {
+            call.reject("Heart rate is unavailable.", "UNAVAILABLE")
+            return
+        }
+        healthStore.requestAuthorization(toShare: [], read: types) { success, _ in
+            if success { call.resolve() }
+            else { call.reject("Could not request heart rate access.", "AUTHORIZATION_FAILED") }
+        }
+    }
+
+    @objc func latestRestingHeartRate(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let type = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else {
+            call.resolve([:])
+            return
+        }
+        let recent = HKQuery.predicateForSamples(withStart: Date(timeIntervalSinceNow: -7 * 86400), end: Date())
+        let newest = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+        let query = HKSampleQuery(sampleType: type, predicate: recent, limit: 1, sortDescriptors: [newest]) { _, samples, _ in
+            guard let sample = samples?.first as? HKQuantitySample else { call.resolve([:]); return }
+            let bpm = sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+            call.resolve(["restingBpm": bpm])
+        }
+        healthStore.execute(query)
+    }
+
+    @objc func startHeartRate(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let type = HKQuantityType.quantityType(forIdentifier: .heartRate) else {
+            call.reject("Heart rate is unavailable.", "UNAVAILABLE")
+            return
+        }
+        DispatchQueue.main.async { [self] in
+            self.stopLiveHeartRateQuery()
+            let predicate = HKQuery.predicateForSamples(withStart: Date(), end: nil, options: .strictStartDate)
+            let receive: @Sendable (HKAnchoredObjectQuery, [HKSample]?, [HKDeletedObject]?, HKQueryAnchor?, Error?) -> Void = {
+                [weak self] query, samples, _, _, error in
+                DispatchQueue.main.async {
+                    // A callback already queued when the workout ended must
+                    // never reach the next workout's listeners.
+                    guard let self, self.liveHeartRateQuery === query else { return }
+                    if error != nil {
+                        self.notifyListeners("heartRateError", data: ["message": "Could not read live heart rate."])
+                        return
+                    }
+                    let unit = HKUnit.count().unitDivided(by: .minute())
+                    let readings = (samples as? [HKQuantitySample]) ?? []
+                    for sample in readings.sorted(by: { $0.startDate < $1.startDate }) {
+                        let bpm = sample.quantity.doubleValue(for: unit)
+                        guard bpm.isFinite, bpm > 0 else { continue }
+                        let t = (sample.startDate.timeIntervalSince1970 * 1000).rounded()
+                        self.notifyListeners("heartRate", data: ["t": t, "bpm": bpm])
+                    }
+                }
+            }
+            let query = HKAnchoredObjectQuery(type: type, predicate: predicate, anchor: nil,
+                                              limit: HKObjectQueryNoLimit, resultsHandler: receive)
+            query.updateHandler = receive
+            self.liveHeartRateQuery = query
+            self.healthStore.execute(query)
+            call.resolve()
+        }
+    }
+
+    @objc func stopHeartRate(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.stopLiveHeartRateQuery()
+            call.resolve()
+        }
+    }
+
+    private func stopLiveHeartRateQuery() {
+        if let query = liveHeartRateQuery {
+            healthStore.stop(query)
+        }
+        liveHeartRateQuery = nil
+    }
+
+    deinit {
+        if let query = liveHeartRateQuery {
+            healthStore.stop(query)
+        }
     }
 
     @objc func saveFoodEntry(_ call: CAPPluginCall) {

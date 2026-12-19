@@ -27,13 +27,13 @@ private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerW
 
 /// The Capacitor bridge view controller for Mike.
 ///
-/// It exists for one reason: the `MikeHealth` and `MikeBarcode` plugins ship
+/// It exists for one reason: the `MikeHealth`, `MikeHeartStrap` and `MikeBarcode` plugins ship
 /// inside the APP target, not inside a plugin package. App-local plugins are
 /// therefore not in Capacitor's auto-registration list, so the bridge has to
 /// be told about them by hand. Registering them here means each plugin is
 /// registered on BOTH paths that can create the bridge — the storyboard's
 /// initial view controller and the one this scene delegate installs — so
-/// `window.Capacitor.Plugins.MikeHealth` and `...MikeBarcode` exist either way.
+/// `window.Capacitor.Plugins.MikeHealth`, `...MikeHeartStrap` and `...MikeBarcode` exist either way.
 ///
 /// The class is deliberately NOT renamed with `@objc(...)`: the storyboard
 /// refers to it as `customModule="App"`, which resolves the Objective-C
@@ -459,6 +459,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             configureScrollView(in: webView)
         }
         bridge?.registerPluginInstance(MikeHealthPlugin())
+        bridge?.registerPluginInstance(MikeHeartStrapPlugin())
         bridge?.registerPluginInstance(MikeBarcodePlugin())
         bridge?.registerPluginInstance(MikeFoundationModelsPlugin())
         bridge?.registerPluginInstance(MikeNotificationsPlugin())

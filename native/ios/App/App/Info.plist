@@ -28,12 +28,14 @@
 	<true/>
 	<key>SuperwallAPIKey</key>
 	<string>pk_6o-_j3P_N7OPUVVZKMAcC</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Mike uses your Bluetooth strap’s heart rate readings to suggest when to log a set.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mike uses the camera to scan barcodes and to photograph meals and nutrition labels. Meal photos are read on your iPhone by Apple Vision and are not uploaded. If you allow Mike’s cloud AI, a nutrition label photo is sent through Mike’s server to Google Gemini to read the numbers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mike lets you choose a meal or nutrition label photo from your library. Meal photos are read on your iPhone and are not uploaded. If you allow Mike’s cloud AI, a nutrition label photo is sent through Mike’s server to Google Gemini to read the numbers.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, heart rate, and blood glucose from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, your glucose readings next to the meals you log, and activity summaries. Your Health records stay on your iPhone and are never used for advertising.</string>
+	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, heart rate, and blood glucose from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, your glucose readings next to the meals you log, and activity summaries. During workouts, Mike can use heart rate to suggest when to log a set. Your Health records stay on your iPhone and are never used for advertising.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) to Apple Health when you turn on Save meals to Apple Health.</string>
 	<key>NSMicrophoneUsageDescription</key>
