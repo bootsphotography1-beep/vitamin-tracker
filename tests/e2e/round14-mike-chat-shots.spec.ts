@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 test.use({ ...devices["iPhone 13"], browserName: "chromium", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: "America/Chicago" });
 
 const pictures = {
-  salmon: "src/assets/food/salmon-spinach.jpg",
-  grain: "src/assets/food/salmon-bowl.jpg",
-  avocado: "src/assets/food/guacamole-cup.jpg",
+  salmon: "src/assets/food/salmon-spinach.webp",
+  grain: "src/assets/food/salmon-bowl.webp",
+  avocado: "src/assets/food/guacamole-cup.webp",
 };
 const recipe = (id: string, title: string, image: keyof typeof pictures, calories: number, category: string) => ({
   id, title, image: `https://mike-recipes.test/photos/${image}`, category,
@@ -55,7 +55,7 @@ async function seed(page: Page) {
   });
   await page.route("https://mike-recipes.test/photos/*", async (route) => {
     const image = new URL(route.request().url()).pathname.split("/").at(-1) as keyof typeof pictures;
-    await route.fulfill({ path: resolve(pictures[image]), contentType: "image/jpeg" });
+    await route.fulfill({ path: resolve(pictures[image]), contentType: "image/webp" });
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 20_000 });

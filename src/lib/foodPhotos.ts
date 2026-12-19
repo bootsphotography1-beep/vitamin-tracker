@@ -1,9 +1,9 @@
-import guacamoleCup from "../assets/food/guacamole-cup.jpg";
-import greekYogurtKiwi from "../assets/food/greek-yogurt-kiwi.jpg";
-import pumpkinSeeds from "../assets/food/pumpkin-seeds.jpg";
-import salmonBowl from "../assets/food/salmon-bowl.jpg";
-import salmonSpinach from "../assets/food/salmon-spinach.jpg";
-import yogurtBerriesOats from "../assets/food/yogurt-berries-oats.jpg";
+import guacamoleCup from "../assets/food/guacamole-cup.webp";
+import greekYogurtKiwi from "../assets/food/greek-yogurt-kiwi.webp";
+import pumpkinSeeds from "../assets/food/pumpkin-seeds.webp";
+import salmonBowl from "../assets/food/salmon-bowl.webp";
+import salmonSpinach from "../assets/food/salmon-spinach.webp";
+import yogurtBerriesOats from "../assets/food/yogurt-berries-oats.webp";
 
 /**
  * Food photo lookup. Matches a food id, name, or keyword against specific
