@@ -46,7 +46,7 @@ import {
 } from "../lib/keyboardViewport";
 import { CompactMacros } from "./CompactMacroLine";
 import { basisGrams, chooseSearchBasis, SEARCH_RESULTS_BASIS } from "../lib/searchBasis";
-import { formatLoggedAmount, type LoggedAmount } from "../lib/loggedAmount";
+import { formatLoggedAmount, loggedAmountOf, formatRowAmount, type LoggedAmount } from "../lib/loggedAmount";
 import { dayName } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
 import { qualifierLine, resultTitleParts } from "../lib/foodTitle";
@@ -446,7 +446,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         meal: destinationMeal,
         ...(presetGrams ? { presetGrams } : {}),
         // The search's chosen serving opens food details at the same amount and unit (Figma: 5.5 oz → 5.5 oz).
-        ...(presetAmount ? { presetAmount } : basis && !food.customMeal && !presetGrams ? { presetAmount: basis } : {}),
+        ...(presetAmount ? { presetAmount } : basis && !food.custom && !food.customMeal && !presetGrams ? { presetAmount: basis } : {}),
       },
     });
   };
@@ -657,7 +657,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           desktop={desktop}
           onClose={closeScanner}
           onNotFound={!desktop && undoToast ? (miss) => { setScannerOpen(false); showBarcodeMiss(miss); } : undefined}
-          onSelect={(food) => { setScannerOpen(false); selectFood(food); }}
+          onSelect={(food) => {
+            setScannerOpen(false);
+            // A query left behind the scanner must not override the package serving.
+            selectFood(food, food.custom ? undefined : food.servings[0]?.grams ?? 100);
+          }}
           onCreateWithDraft={(customDraft) => {
             setScannerOpen(false);
             if (draft) draft.onCreateCustom(customDraft);
@@ -712,13 +716,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
           const usual = index === usualTop?.index ? usualTop.standing : undefined;
           if (!desktop) {
-            const rowGrams = basis ? basisGrams(basis, f) : f.custom ? (f.servings[0]?.grams ?? 100) : 100;
+            const rowGrams = basisGrams(basis, f);
             return (
               <InspicadoResultRow
                 key={f.id}
                 food={f}
                 grams={rowGrams}
-                basisText={basis ? `for ${formatLoggedAmount(basis)}` : f.custom ? "per serving" : "per 100 g"}
+                basisText={f.custom ? "per serving" : basis ? `for ${formatLoggedAmount(basis)}` : "per 100 g"}
                 usual={usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null}
                 exclusions={matchingExclusions(f)}
                 focusFirst={index === 0}
@@ -798,11 +802,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
       {desktop && desktopTab === "recent" ? <div className="food-search-results">{desktopRecents.map((entry) => {
         const food = getFood(entry.foodId);
-        return food ? <button key={`${entry.foodId}-${entry.addedAt}`} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, entry.grams)}><span className="food-content"><span className="food-name">{food.name}</span><span className="food-sub">Recent · {entry.grams} g</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * entry.grams / 100)} kcal</span></button> : null;
+        return food ? <button key={`${entry.foodId}-${entry.addedAt}`} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, entry.grams, loggedAmountOf(entry))}><span className="food-content"><span className="food-name">{food.name}</span><span className="food-sub">Recent · {formatRowAmount(entry)}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * entry.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
       {desktop && desktopTab === "saved" ? <div className="food-search-results">{[...state.savedPortions].sort((a,b) => b.savedAt-a.savedAt).map((portion) => {
         const food = getFood(portion.foodId);
-        return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams)}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">Saved portion · {portion.grams} g</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
+        return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams, loggedAmountOf(portion))}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">Saved portion · {formatRowAmount(portion)}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
 
       {results.length > 0 && onlinePending && needsCatalog ? (

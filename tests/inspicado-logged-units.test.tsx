@@ -125,6 +125,14 @@ describe("search results basis (the switch)", () => {
     expect(chooseSearchBasis([yogurt, lowfat], [], "serving")).toEqual({ amount: 5.5, unit: "oz" });
   });
 
+  it("custom foods keep their own serving even alongside a weight comparison", () => {
+    const oil = food({ id: "oil", name: "Oil", custom: true, servings: [{ label: "1 tbsp", grams: 14.79 }] });
+    expect(chooseSearchBasis([oil], [])).toBeNull();
+    const basis = chooseSearchBasis([oil, yogurt], []);
+    expect(basis).toEqual({ amount: 5.5, unit: "oz" });
+    expect(basisGrams(basis, oil)).toBe(14.79);
+  });
+
   it("per 100 g mode keeps the old path", () => {
     expect(chooseSearchBasis([yogurt, lowfat], [], "per100g")).toBeNull();
     expect(basisGrams(null, yogurt)).toBe(100);

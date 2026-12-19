@@ -47,6 +47,7 @@ import { NutritionInServing } from "./NutritionInServing";
 import { MeasureGuideSheet } from "./MeasureGuideSheet";
 import { setPendingHelpAnchor } from "../data/measuringGuides";
 import { CustomFoodVerificationBlock } from "./CustomFoodVerificationBlock";
+import { draftFromFood } from "../lib/barcodeMiss";
 import { FoodSourceLine } from "./FoodSourceLine";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { resultTitleParts } from "../lib/foodTitle";
@@ -259,21 +260,27 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const startingBasis = draft?.portion?.basis;
   /* The amount and unit the row was logged in (an entry being edited) or the search's chosen serving (a new log): the
    * field opens in that unit, so 5.5 oz stays 5.5 oz. Grams, and a unit this food can no longer resolve, open in grams. */
-  const startingLogged: LoggedAmount | null = draft
-    ? null
-    : existing
-      ? (isLoggedAmount(existing) && existing.unit !== "g" ? { amount: existing.amount, unit: existing.unit } : null)
-      : (target?.presetAmount && target.presetAmount.unit !== "g" && target.presetAmount.amount > 0 ? target.presetAmount : null);
-  const startingUnit = startingLogged && food ? resolveServingUnit(pickerValueForUnit(startingLogged.unit), food.servings) : undefined;
-  const presetLoggedGrams = startingLogged && startingUnit ? startingLogged.amount * startingUnit.grams : undefined;
-  const startingGrams = existing?.grams ?? target?.presetGrams ?? (target?.presetAmount?.unit === "g" ? target.presetAmount.amount : undefined)
-    ?? presetLoggedGrams ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
-  const initialMode: "grams" | "servings" = (startingBasis?.kind === "serving" || startingUnit ? "servings" : "grams");
-  const initialServingLabel = startingUnit
-    ? startingUnit.label
-    : (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
+  const customUnit = food?.customServingUnitId && !draft && !existing && !target?.presetGrams && !target?.presetAmount
+    ? CUSTOM_FOOD_UNITS.find((u) => u.id === food.customServingUnitId)
+    : undefined;
+  const startingLogged: LoggedAmount | undefined = draft ? undefined
+    : existing ? (isLoggedAmount(existing) ? existing : undefined)
+    : target?.presetAmount ?? (customUnit && food?.customServingAmount
+      ? { amount: food.customServingAmount, unit: customUnit.shortLabel }
+      : undefined);
+  const startingUnit = startingLogged && startingLogged.unit !== "g" && food
+    ? resolveServingUnit(pickerValueForUnit(startingLogged.unit), food.servings)
+    : undefined;
+  const startingGrams = existing?.grams ?? target?.presetGrams
+    ?? (customUnit ? food?.servings[0]?.grams : undefined)
+    ?? (startingLogged?.unit === "g" ? startingLogged.amount : undefined)
+    ?? (startingLogged && startingUnit ? startingLogged.amount * startingUnit.grams : undefined)
+    ?? draft?.presetGrams ?? food?.servings[0]?.grams ?? 100;
+  const initialMode = startingBasis?.kind === "serving" || startingUnit ? "servings" : "grams";
+  const initialServingLabel = startingUnit?.label
+    ?? (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
   const initialAmount = startingLogged && startingUnit
-    ? String(Math.round(startingLogged.amount * 1000) / 1000)
+    ? String(startingLogged.amount)
     : String(draft?.portion?.amount ?? startingGrams);
   const initialGrams = draft?.portion
       ? rowGrams(draft.portion.amount, draft.portion.basis)
@@ -576,6 +583,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         ? `Log to ${diaryMeals.nameOf(meal).toLowerCase()}`
         : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
 
+  const correctionBarcode = !draft && !existing && !food.custom ? food.gtinUpc : undefined;
   const phoneTitle = resultTitleParts(food);
   const forLabel = error
     ? "—"
@@ -721,6 +729,19 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
       </>
       )}
+
+      {correctionBarcode ? (
+        <button
+          type="button"
+          className="text-link portion-correct-label"
+          onClick={() => {
+            haptic("selection");
+            dispatch({ type: "openCustom", draft: draftFromFood(food, correctionBarcode) });
+          }}
+        >
+          Correct package values
+        </button>
+      ) : null}
 
       {v7Phone && matchingExclusionLabels(food, state.preferences.exclusions).length === 0 ? null : (
       <div className="portion-meta-strip">

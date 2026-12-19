@@ -38,6 +38,10 @@ export interface CustomFood {
   /** Grams per label serving. */
   servingGrams: number;
   servingLabel: string;
+  /** The serving amount as originally typed (e.g. 1 for "1 tbsp"). Preserved so the food's own unit survives logging, edit and re-log. */
+  servingAmount?: number;
+  /** The unit id the serving was entered in (e.g. "tbsp", "oz", "g"). Preserved so the portion screen opens in the food's own unit. */
+  servingUnitId?: string;
   /** True for fast macro-only quick logs so Search & My foods don't clutter. */
   quickMacro?: boolean;
   /** Per-food opt-out from shared custom-food verification (typed foods; default false/absent). */

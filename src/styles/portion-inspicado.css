@@ -158,3 +158,10 @@
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer::before { background: linear-gradient(to top, var(--ins-bg), transparent); }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer .portion-commit-lane.portion-commit-lane { max-width: none !important; width: 100%; margin: 0; padding-inline: 0; }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant { width: 100%; max-width: none; }
+
+.food-detail .portion-correct-label {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 0;
+  color: var(--mike-accent-text);
+}

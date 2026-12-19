@@ -4,12 +4,12 @@ import { loggedAmountOf, type LoggedAmount } from "./loggedAmount";
 /**
  * THE SWITCH for how food search compares results.
  *
- *  - "serving"  (default, the Figma behaviour): every result is shown for the same chosen serving,
+ *  - "serving"  (default, the Figma behaviour): catalogue results share a comparison serving,
  *               "Results for 5.5 oz", and tapping a result opens food details at that amount and unit.
  *  - "per100g"  (the previous behaviour): every result is shown per 100 g, "Per 100 g".
  *
  * Fin has not decided yet (Dec 14 2026). Flip this one constant to change it everywhere; both paths are kept
- * working and tested (tests/search-basis.test.ts).
+ * working and tested (tests/inspicado-logged-units.test.tsx).
  */
 export type SearchResultsBasisMode = "serving" | "per100g";
 export const SEARCH_RESULTS_BASIS: SearchResultsBasisMode = "serving";
@@ -42,7 +42,7 @@ export function chooseSearchBasis(
   mode: SearchResultsBasisMode = SEARCH_RESULTS_BASIS,
 ): LoggedAmount | null {
   if (mode !== "serving") return null;
-  const candidates = results.filter((food) => !food.customMeal).slice(0, HISTORY_WINDOW);
+  const candidates = results.filter((food) => !food.custom && !food.customMeal).slice(0, HISTORY_WINDOW);
   if (candidates.length === 0) return null;
   const ids = new Set(candidates.map((food) => food.id));
   let latest: { addedAt: number; logged: LoggedAmount } | null = null;
@@ -60,9 +60,9 @@ export function chooseSearchBasis(
   return oz > 0 ? { amount: oz, unit: "oz" } : null;
 }
 
-/** Grams a result is scaled to: the basis in grams, or 100 for per 100 g (and for a custom meal, its own serving). */
-export function basisGrams(basis: LoggedAmount | null, food: Pick<Food, "customMeal" | "servings">): number {
-  if (food.customMeal) return food.servings[0]?.grams ?? 100;
+/** Grams a result is scaled to: the basis in grams, or 100 for per 100 g (custom foods and meals keep their own serving). */
+export function basisGrams(basis: LoggedAmount | null, food: Pick<Food, "custom" | "customMeal" | "servings">): number {
+  if (food.custom || food.customMeal) return food.servings[0]?.grams ?? 100;
   if (!basis) return 100;
   const perUnit = weightUnitGrams(basis.unit);
   return perUnit == null ? 100 : basis.amount * perUnit;

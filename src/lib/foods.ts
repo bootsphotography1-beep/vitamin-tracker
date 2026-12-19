@@ -3,6 +3,7 @@ import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { getCatalogFood } from "../data/catalogAccess";
 import type { Food } from "../data/foodTypes";
 import { getRememberedFood } from "./barcodeLookup";
+import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { netCarbsOf } from "./netCarbs";
 
 /** Turn a custom food into a Food with per-100g values derived from the
@@ -17,6 +18,13 @@ export function customToFood(c: CustomFood): Food {
   // Net carbs is always derived from the carbs and fiber the person entered, so an old food gains it too.
   const net = netCarbsOf(per100.carbohydrates, per100.fiber);
   if (net !== null) per100.netCarbs = net;
+  // Older and synced records carry the original unit in the label only.
+  // Recognize only the form's exact format, never infer a volume from grams.
+  const label = /^(\d+(?:\.\d+)?) (.+)$/.exec(c.servingLabel);
+  const unit = CUSTOM_FOOD_UNITS.find((u) => c.servingUnitId ? u.id === c.servingUnitId : u.shortLabel === label?.[2]);
+  const amount = c.servingAmount ?? Number(label?.[1]);
+  // When the label already states the gram weight ("100 g"), don't repeat it as "100 g (100 g)".
+  const servingLabel = /\d\s*g$/i.test(c.servingLabel) ? c.servingLabel : `${c.servingLabel} (${c.servingGrams} g)`;
   return {
     id: c.id,
     name: c.name,
@@ -24,8 +32,14 @@ export function customToFood(c: CustomFood): Food {
     ...(c.gtinUpc ? { gtinUpc: c.gtinUpc } : {}),
     source: "label",
     per100g: per100,
-    servings: [{ label: `${c.servingLabel} (${c.servingGrams} g)`, grams: c.servingGrams }, { label: "100 g", grams: 100 }],
+    servings: [
+      { label: servingLabel, grams: c.servingGrams },
+      ...(servingLabel === "100 g" ? [] : [{ label: "100 g", grams: 100 }]),
+    ],
     custom: true,
+    ...(unit && Number.isFinite(amount) && amount > 0
+      ? { customServingAmount: amount, customServingUnitId: unit.id }
+      : {}),
   };
 }
 

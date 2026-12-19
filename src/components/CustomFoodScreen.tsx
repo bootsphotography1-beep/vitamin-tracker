@@ -107,7 +107,9 @@ export function CustomFoodScreen({
       // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
       ...(!draft.gtinUpc && draft.shareOptOut === true ? { shareOptOut: true } : {}),
       servingGrams: servingGramsOf(draft),
-      servingLabel: servingUnitId === "g" ? "1 serving" : `${servingInput} ${selectedUnit.shortLabel}`,
+      servingLabel: `${servingInput} ${selectedUnit.shortLabel}`,
+      servingAmount: servingInput,
+      servingUnitId,
       perServing,
       createdAt: Date.now(),
     };

@@ -50,6 +50,10 @@ export interface Food {
   tags?: ExclusionTag[];
   /** Is it a user-created custom food? */
   custom?: boolean;
+  /** For custom foods: the serving amount as originally typed (e.g. 1 for "1 tbsp"). Preserved so the portion screen opens in the food's own unit, not grams. */
+  customServingAmount?: number;
+  /** For custom foods: the unit id the serving was entered in (e.g. "tbsp", "oz", "g"). */
+  customServingUnitId?: string;
   /** A custom meal (a quick-macro entry): listed under the Meals filter, never in My foods. */
   customMeal?: boolean;
   /** Set on a shared, verified food (a copy built only from public source data).

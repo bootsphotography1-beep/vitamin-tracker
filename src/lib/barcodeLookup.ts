@@ -406,7 +406,7 @@ export async function lookupBarcode(
 ): Promise<BarcodeResult> {
   const result = await lookupBarcodeSources(raw, format, signal, options);
   if (result.status !== "match" || result.foods.length < 2) return result;
-  // Hits for one barcode are one product: show it once, from the best source, with the others as fallbacks.
+  // Prefer one source unless the records disagree materially on calories.
   const merged = mergeBarcodeFoods(result.foods);
   return { status: "match", foods: merged.foods, ...(merged.fallbacks.length > 0 ? { fallbacks: merged.fallbacks } : {}) };
 }
