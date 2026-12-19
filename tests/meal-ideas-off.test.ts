@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { FOODS } from "../src/data/foods";
 import { CONSENT_VERSION } from "../src/data/planVersions";
 import { AppStateProvider, applyWebRoute, initialAppState, reducer } from "../src/state/AppStateContext";
@@ -161,7 +161,7 @@ describe("every meal-idea entry point is gated", () => {
   it("each file that names a meal-idea surface either checks the flag or is a definition", () => {
     const root = join(__dirname, "..");
     const offenders = sourceFiles(join(root, "src"))
-      .map((file) => relative(root, file))
+      .map((file) => relative(root, file).split(sep).join("/"))
       .filter((file) => !DEFINITIONS.has(file) && !ENGINE.has(file))
       .filter((file) => {
         const text = readFileSync(join(root, file), "utf8");

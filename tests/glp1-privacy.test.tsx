@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 
 /* GLP-1 answers stay on this device. They are never sent to product analytics
  * (PostHog), Superwall, the AI services, or the account sync. The analytics wrapper is
@@ -75,7 +75,7 @@ function sourceFiles(dir: string): string[] {
 describe("GLP-1 data never leaves the device", () => {
   it("is mentioned only by the on-device files on the allowlist", () => {
     const offenders = sourceFiles(join(ROOT, "src"))
-      .map((file) => relative(ROOT, file))
+      .map((file) => relative(ROOT, file).split(sep).join("/"))
       .filter((file) => GLP1_MENTION.test(readFileSync(join(ROOT, file), "utf8")))
       .filter((file) => !ALLOWED.has(file));
     expect(offenders).toEqual([]);

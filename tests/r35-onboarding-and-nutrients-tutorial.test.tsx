@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -305,7 +305,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     walk(resolve(process.cwd(), "src/components/firstmeal/FirstMealWelcome.tsx"));
     // ...and neither is anything the entry module loads before the app does.
     walk(resolve(process.cwd(), "src/main.tsx"));
-    const files = [...seen].map((file) => file.replace(`${process.cwd()}/`, ""));
+    const files = [...seen].map((file) => relative(process.cwd(), file).split(sep).join("/"));
     expect(files).toContain("src/components/firstmeal/WelcomeNutrientRing.tsx");
     expect(files).toContain("src/components/micronutrientRingGeometry.ts");
     for (const heavy of ["ScoreRing3D", "DiaryNutrientPreview", "diaryNutrientPreviewModel", "nutrientProgressModel"]) {

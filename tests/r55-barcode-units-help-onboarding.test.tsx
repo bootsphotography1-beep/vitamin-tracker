@@ -329,7 +329,7 @@ describe("R55 · Food scale onboarding tip, Amazon affiliate link helper, Help &
     expect(barcodePlugin).not.toContain('config.title = "Cancel"');
 
     const sceneDelegate = readFileSync(resolve(process.cwd(), "native/ios/App/App/SceneDelegate.swift"), "utf8");
-    expect(sceneDelegate).toContain("override var supportedInterfaceOrientations: UIInterfaceOrientationMask {\n        MikeOrientationLock.currentMask");
+    expect(sceneDelegate.replace(/\r\n/g, "\n")).toContain("override var supportedInterfaceOrientations: UIInterfaceOrientationMask {\n        MikeOrientationLock.currentMask");
     expect(sceneDelegate).toContain("private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = true");
     expect(sceneDelegate).toContain("veil.isUserInteractionEnabled = false");

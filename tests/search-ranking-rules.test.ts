@@ -210,7 +210,7 @@ describe("the Kirkland case from PR #16", () => {
 describe("generated lexicon", () => {
   it("matches what scripts/build-search-lexicon.ts derives from the catalogue", () => {
     const root = join(__dirname, "..");
-    const out = execFileSync(join(root, "node_modules/.bin/vite-node"), ["scripts/build-search-lexicon.ts", "--check"], {
+    const out = execFileSync(process.execPath, [join(root, "node_modules/vite-node/vite-node.mjs"), "scripts/build-search-lexicon.ts", "--check"], {
       cwd: root,
       encoding: "utf8",
     });

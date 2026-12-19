@@ -1,0 +1,4 @@
+# Keep byte-checked artifacts and the Node shebang stable on Windows.
+docs/contracts/food_suggestions.v1.json text eol=lf
+supabase/migrations/202612040008_account_documents.sql text eol=lf
+scripts/check-rls-initplan.mjs text eol=lf

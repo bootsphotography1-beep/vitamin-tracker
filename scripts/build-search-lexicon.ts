@@ -198,7 +198,7 @@ ${list(families.map(([noun, count]) => `${noun}:${count}`)).replace(/"([a-z0-9]+
 `;
 
 if (process.argv.includes("--check")) {
-  const current = readFileSync(OUT, "utf8");
+  const current = readFileSync(OUT, "utf8").replace(/\r\n/g, "\n");
   if (current !== source) {
     console.error("src/lib/searchLexicon.ts is stale. Run: npx vite-node scripts/build-search-lexicon.ts");
     process.exit(1);

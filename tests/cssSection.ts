@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 /** The whole app stylesheet (src/styles/app.css). */
 export function appCss(): string {
-  return readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8");
+  return readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8").replace(/\r\n/g, "\n");
 }
 
 /** One named section of app.css: the rules under the banner
