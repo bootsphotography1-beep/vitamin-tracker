@@ -54,8 +54,33 @@ export type NativeFoodVisionCaptureResult =
   | { status: "camera_unavailable"; permission?: CameraPermissionState; message?: string }
   | { status: "error"; message?: string };
 
+/** One step of the package camera: the instruction at the top and the shape of the frame. */
+export interface PackageCaptureStep {
+  title: string;
+  hint?: string;
+  /** "label": a tall frame for the nutrition facts panel. "package": a wider frame for the front of the box. */
+  shape: "label" | "package";
+}
+
+/** A package photo: a small preview for the screen and an upload copy (JPEG data URLs, no metadata). */
+export interface PackagePhoto {
+  previewDataUrl: string;
+  uploadDataUrl: string;
+}
+
+export type NativePackageCaptureResult =
+  | { status: "captured"; photos: PackagePhoto[] }
+  /** The person tapped Type it in: the photos taken so far (maybe none). */
+  | { status: "manual"; photos: PackagePhoto[] }
+  | { status: "cancelled" }
+  | { status: "permission_denied"; message?: string }
+  | { status: "camera_unavailable"; message?: string }
+  | { status: "error"; message?: string };
+
 export interface NativeFoodVisionPlugin {
   captureAndEstimate(options: { source: "camera" | "library"; uploadMaxDimension?: number }): Promise<NativeFoodVisionCaptureResult>;
+  /** One camera session for every step (label, then front of the package). Absent on builds before it shipped. */
+  capturePackage?(options: { steps: PackageCaptureStep[]; uploadMaxDimension?: number; manualLabel?: string }): Promise<NativePackageCaptureResult>;
 }
 
 type NativeWindow = Window & {

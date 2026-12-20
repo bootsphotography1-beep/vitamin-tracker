@@ -827,7 +827,7 @@ const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
 const COLUMN_KEYS: ReadonlySet<string> = new Set(CUSTOM_KEYS);
 /** `extra` entries that are NOT per-serving amounts. Every other `extra` key is an amount outside the 10 columns, kept
  *  locally for as long as the server has no `per_serving` column (see SyncCustomFood.fullPerServing). */
-const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "quickMacro", "shareOptOut", "archived"]);
+const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "sourceLabelPhotoScanned", "category", "quickMacro", "shareOptOut", "archived"]);
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -852,6 +852,7 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
   if (food.brand) extra.brand = food.brand;
   if (food.gtinUpc) extra.gtinUpc = food.gtinUpc;
   if (food.sourceLabelPhotoScanned) extra.sourceLabelPhotoScanned = true;
+  if (food.category) extra.category = food.category;
   if (food.quickMacro) extra.quickMacro = true;
   if (food.shareOptOut) extra.shareOptOut = true;
   if (food.archived) extra.archived = true;
@@ -897,6 +898,7 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     ...(typeof extra.brand === "string" && extra.brand ? { brand: extra.brand } : {}),
     ...(typeof extra.gtinUpc === "string" && extra.gtinUpc ? { gtinUpc: extra.gtinUpc } : {}),
     ...(extra.sourceLabelPhotoScanned === true ? { sourceLabelPhotoScanned: true } : {}),
+    ...(typeof extra.category === "string" && extra.category ? { category: extra.category } : {}),
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),

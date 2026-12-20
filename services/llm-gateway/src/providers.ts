@@ -14,6 +14,8 @@ export interface JsonRequest {
   system: string;
   text: string;
   image?: { mime: string; base64: string };
+  /** Extra images, sent after `image` (e.g. the label panel first, then the package front). */
+  images?: Array<{ mime: string; base64: string }>;
   /** Gemini OpenAPI-subset schema. */
   geminiSchema: unknown;
   /** JSON Schema for Workers AI `response_format`. */
@@ -67,7 +69,8 @@ export function assertAllowed(route: ModelRoute, deps: Pick<ProviderDeps, "gemin
 
 export function geminiJsonBody(request: JsonRequest): Record<string, unknown> {
   const parts: unknown[] = [{ text: request.text }];
-  if (request.image) parts.push({ inline_data: { mime_type: request.image.mime, data: request.image.base64 } });
+  const images = [...(request.image ? [request.image] : []), ...(request.images ?? [])];
+  for (const image of images) parts.push({ inline_data: { mime_type: image.mime, data: image.base64 } });
   return {
     systemInstruction: { parts: [{ text: request.system }] },
     contents: [{ role: "user", parts }],
@@ -76,7 +79,7 @@ export function geminiJsonBody(request: JsonRequest): Record<string, unknown> {
       maxOutputTokens: request.maxOutputTokens,
       responseMimeType: "application/json",
       responseSchema: request.geminiSchema,
-      ...(request.image ? { mediaResolution: request.resolution === "high" ? "MEDIA_RESOLUTION_HIGH" : "MEDIA_RESOLUTION_MEDIUM" } : {}),
+      ...(images.length ? { mediaResolution: request.resolution === "high" ? "MEDIA_RESOLUTION_HIGH" : "MEDIA_RESOLUTION_MEDIUM" } : {}),
     },
   };
 }
@@ -135,17 +138,19 @@ async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<
 
 /** Workers AI chat input for a vision or text model. */
 export function workersAiInput(model: string, request: JsonRequest): Record<string, unknown> {
-  const dataUrl = request.image ? `data:${request.image.mime};base64,${request.image.base64}` : "";
+  const images = [...(request.image ? [request.image] : []), ...(request.images ?? [])];
+  const dataUrls = images.map((image) => `data:${image.mime};base64,${image.base64}`);
   const legacyVision = /llama-3\.2-11b-vision/.test(model);
-  const userContent = request.image && !legacyVision
-    ? [{ type: "text", text: request.text }, { type: "image_url", image_url: { url: dataUrl } }]
+  const userContent = dataUrls.length && !legacyVision
+    ? [{ type: "text", text: request.text }, ...dataUrls.map((url) => ({ type: "image_url", image_url: { url } }))]
     : request.text;
   return {
     messages: [
       { role: "system", content: request.system },
       { role: "user", content: userContent },
     ],
-    ...(legacyVision && request.image ? { image: dataUrl } : {}),
+    // The legacy vision model takes a single top-level image: the first one only.
+    ...(legacyVision && dataUrls.length ? { image: dataUrls[0] } : {}),
     response_format: { type: "json_schema", json_schema: request.jsonSchema },
     max_tokens: request.maxOutputTokens,
     temperature: request.temperature ?? 0.1,

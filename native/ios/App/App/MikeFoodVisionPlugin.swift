@@ -34,6 +34,7 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "MikeFoodVision"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "captureAndEstimate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "capturePackage", returnType: CAPPluginReturnPromise),
     ]
 
     private var openingPicker = false
@@ -89,6 +90,61 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
             } else {
                 self.presentLibraryPicker(from: presenter, call: call)
             }
+        }
+    }
+
+    @objc func capturePackage(_ call: CAPPluginCall) {
+        let steps = MikePackageCaptureStep.parse(call.getArray("steps"))
+        let requested = call.getInt("uploadMaxDimension") ?? 1280
+        let uploadMaxDimension = CGFloat(min(max(requested, 512), 1280))
+        let rawManualLabel = call.getString("manualLabel")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let manualLabel = rawManualLabel.isEmpty ? "Type it in" : rawManualLabel
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard !self.openingPicker, self.activeCall == nil else {
+                call.resolve(["status": "error", "message": "A photo picker is already open."])
+                return
+            }
+            self.openingPicker = true
+            defer { self.openingPicker = false }
+
+            guard let presenter = self.bridge?.viewController, presenter.presentedViewController == nil else {
+                call.resolve([
+                    "status": "error",
+                    "message": "Could not open the camera view."
+                ])
+                return
+            }
+
+            let authStatus = await self.ensureCameraPermission()
+            guard authStatus == .authorized else {
+                call.resolve([
+                    "status": "permission_denied",
+                    "message": "Camera access is off for Mike. Enable Camera in iOS Settings or enter the food by hand."
+                ])
+                return
+            }
+
+            guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                call.resolve([
+                    "status": "camera_unavailable",
+                    "message": "Camera unavailable. Enter the food by hand."
+                ])
+                return
+            }
+
+            guard presenter.presentedViewController == nil else {
+                call.resolve(["status": "cancelled"])
+                return
+            }
+            self.presentPackageCamera(
+                from: presenter,
+                call: call,
+                steps: steps,
+                uploadMaxDimension: uploadMaxDimension,
+                manualLabel: manualLabel
+            )
         }
     }
 
@@ -148,6 +204,75 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @MainActor
+    private func presentPackageCamera(
+        from presenter: UIViewController,
+        call: CAPPluginCall,
+        steps: [MikePackageCaptureStep],
+        uploadMaxDimension: CGFloat,
+        manualLabel: String
+    ) {
+        sessionID += 1
+        let id = sessionID
+        activeCall = call
+
+        let camera = MikePlateCameraViewController(
+            steps: steps,
+            manualLabel: manualLabel
+        ) { [weak self] outcome in
+            Task { @MainActor in
+                guard let self, self.sessionID == id else { return }
+                self.handlePackageOutcome(outcome, uploadMaxDimension: uploadMaxDimension)
+            }
+        }
+        presenter.present(camera, animated: true)
+    }
+
+    @MainActor
+    private func handlePackageOutcome(_ outcome: MikePackageCameraOutcome, uploadMaxDimension: CGFloat) {
+        guard let call = activeCall else { return }
+        activeCall = nil
+        activeCoordinator = nil
+
+        switch outcome {
+        case .cancelled:
+            call.resolve(["status": "cancelled"])
+        case .failed(let message):
+            call.resolve(["status": "error", "message": message])
+        case .captured(let images):
+            Self.resolvePackageImages(images, status: "captured", uploadMaxDimension: uploadMaxDimension, call: call)
+        case .manual(let images):
+            Self.resolvePackageImages(images, status: "manual", uploadMaxDimension: uploadMaxDimension, call: call)
+        }
+    }
+
+    @MainActor
+    private static func resolvePackageImages(
+        _ images: [UIImage],
+        status: String,
+        uploadMaxDimension: CGFloat,
+        call: CAPPluginCall
+    ) {
+        guard !images.isEmpty else {
+            if status == "captured" {
+                call.resolve(["status": "error", "message": "No photos were captured."])
+            } else {
+                call.resolve(["status": status, "photos": [[String: String]]()])
+            }
+            return
+        }
+        Task { @MainActor in
+            let photos = await Task.detached(priority: .userInitiated) {
+                MikePackagePhotoEncoder.encode(images, uploadMaxDimension: uploadMaxDimension)
+            }.value
+            if status == "captured", photos.isEmpty {
+                call.resolve(["status": "error", "message": "Could not prepare captured photos."])
+            } else {
+                call.resolve(["status": status, "photos": photos])
+            }
+        }
+    }
+
+    @MainActor
     private func handlePickerOutcome(_ outcome: MikeFoodVisionPickerOutcome, source: String, camera: MikePlateCameraViewController? = nil) {
         guard let call = activeCall else { return }
         activeCall = nil
@@ -187,6 +312,95 @@ private enum MikeFoodVisionPickerOutcome {
     case picked(UIImage, framed: Bool)
     case cancelled
     case failed(String)
+}
+
+private enum MikePackageCameraOutcome {
+    case captured([UIImage])
+    case manual([UIImage])
+    case cancelled
+    case failed(String)
+}
+
+private enum MikePackageFrameShape: String {
+    case label
+    case package
+}
+
+private struct MikePackageCaptureStep {
+    let title: String
+    let hint: String?
+    let shape: MikePackageFrameShape
+
+    static let defaults: [MikePackageCaptureStep] = [
+        MikePackageCaptureStep(
+            title: "Take picture of nutrition label",
+            hint: "Fill the frame with the nutrition facts",
+            shape: .label
+        ),
+        MikePackageCaptureStep(
+            title: "Now take a picture of the front of the package",
+            hint: "Show the name and brand",
+            shape: .package
+        ),
+    ]
+
+    static func parse(_ raw: [Any]?) -> [MikePackageCaptureStep] {
+        guard let raw, !raw.isEmpty else { return defaults }
+        let parsed = raw.compactMap { item -> MikePackageCaptureStep? in
+            guard let dict = item as? [String: Any] else { return nil }
+            let title = (dict["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { return nil }
+            let rawShape = (dict["shape"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            guard let shape = MikePackageFrameShape(rawValue: rawShape) else { return nil }
+            let rawHint = (dict["hint"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return MikePackageCaptureStep(
+                title: title,
+                hint: rawHint.isEmpty ? nil : rawHint,
+                shape: shape
+            )
+        }
+        guard !parsed.isEmpty else { return defaults }
+        return Array(parsed.prefix(3))
+    }
+}
+
+/// Metadata-free JPEG encoding for package photos. Never writes to disk or runs Vision analysis.
+private enum MikePackagePhotoEncoder {
+    static let previewMaxDimension: CGFloat = 640
+    static let previewQuality: CGFloat = 0.7
+    static let uploadQuality: CGFloat = 0.82
+
+    static func encode(_ images: [UIImage], uploadMaxDimension: CGFloat) -> [[String: String]] {
+        let clampedUpload = min(max(uploadMaxDimension, 512), 1280)
+        return images.compactMap { image -> [String: String]? in
+            guard let previewDataUrl = renderJPEGDataURL(image, maxDimension: previewMaxDimension, quality: previewQuality),
+                  let uploadDataUrl = renderJPEGDataURL(image, maxDimension: clampedUpload, quality: uploadQuality) else {
+                return nil
+            }
+            return [
+                "previewDataUrl": previewDataUrl,
+                "uploadDataUrl": uploadDataUrl,
+            ]
+        }
+    }
+
+    private static func renderJPEGDataURL(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat) -> String? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1.0, maxDimension / max(size.width, size.height))
+        let target = CGSize(
+            width: max(1, (size.width * scale).rounded()),
+            height: max(1, (size.height * scale).rounded())
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        guard let jpeg = rendered.jpegData(compressionQuality: quality) else { return nil }
+        return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+    }
 }
 
 /// Library picks. They arrive whole; the web layer frames them (src/lib/plateFrame.ts).
@@ -243,9 +457,21 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
 /// the same way.
 @MainActor
 private final class MikePlateCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
+    enum Mode {
+        case plate
+        case package
+    }
+
     static let frameFraction: CGFloat = 0.88
 
-    private let completion: (MikePlateCameraViewController, MikeFoodVisionPickerOutcome) -> Void
+    private let mode: Mode
+    private let plateCompletion: ((MikePlateCameraViewController, MikeFoodVisionPickerOutcome) -> Void)?
+    private let packageCompletion: ((MikePackageCameraOutcome) -> Void)?
+    private let packageSteps: [MikePackageCaptureStep]?
+    private let manualLabel: String
+    private var stepIndex = 0
+    private var capturedImages: [UIImage] = []
+    private var isTransitioningLabels = false
     private var finished = false
     private var capturing = false
     private let session = AVCaptureSession()
@@ -254,8 +480,15 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     private let preview = MikeCameraPreviewView()
     private let guide = MikePlateGuideView()
     private let still = UIImageView()
+    private let hintGlass = UIVisualEffectView(effect: nil)
+    private let labelContainer = UIView()
+    private let titleLabel = UILabel()
+    private let hintLabel = UILabel()
     private let closeGlass = UIVisualEffectView(effect: nil)
     private let closeButton = UIButton(type: .system)
+    private let manualGlass = UIVisualEffectView(effect: nil)
+    private let manualButton = UIButton(type: .system)
+    private let thumbnailView = UIImageView()
     private let shutter = UIButton(type: .custom)
     private let shutterDisc = UIView()
     private let flash = UIView()
@@ -263,11 +496,40 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     private var currentZoom: CGFloat = 1
     private var pinchStartZoom: CGFloat = 1
 
+    private var isPackageMode: Bool {
+        if case .package = mode { return true }
+        return false
+    }
+
+    private var currentPackageStep: MikePackageCaptureStep? {
+        guard let packageSteps, packageSteps.indices.contains(stepIndex) else { return nil }
+        return packageSteps[stepIndex]
+    }
+
     init(completion: @escaping (MikePlateCameraViewController, MikeFoodVisionPickerOutcome) -> Void) {
-        self.completion = completion
+        self.mode = .plate
+        self.plateCompletion = completion
+        self.packageCompletion = nil
+        self.packageSteps = nil
+        self.manualLabel = "Type it in"
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         // One opaque piece fades in and out, like the barcode scanner.
+        modalTransitionStyle = .crossDissolve
+    }
+
+    init(
+        steps: [MikePackageCaptureStep],
+        manualLabel: String,
+        completion: @escaping (MikePackageCameraOutcome) -> Void
+    ) {
+        self.mode = .package
+        self.plateCompletion = nil
+        self.packageCompletion = completion
+        self.packageSteps = steps.isEmpty ? MikePackageCaptureStep.defaults : Array(steps.prefix(3))
+        self.manualLabel = manualLabel.isEmpty ? "Type it in" : manualLabel
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
         modalTransitionStyle = .crossDissolve
     }
 
@@ -297,6 +559,29 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         view.addSubview(still)
         view.addSubview(guide)
 
+        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.text = currentPackageStep?.title
+        titleLabel.textColor = Self.chromeInk
+        titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
+        titleLabel.accessibilityTraits.insert(.header)
+
+        hintLabel.font = .preferredFont(forTextStyle: .subheadline)
+        hintLabel.adjustsFontForContentSizeCategory = true
+        hintLabel.text = currentPackageStep?.hint
+        hintLabel.textColor = Self.chromeInk.resolvedColor(with: traitCollection).withAlphaComponent(0.8)
+        hintLabel.textAlignment = .center
+        hintLabel.numberOfLines = 0
+        hintLabel.isHidden = !isPackageMode || (currentPackageStep?.hint ?? "").isEmpty
+
+        labelContainer.addSubview(titleLabel)
+        labelContainer.addSubview(hintLabel)
+        hintGlass.contentView.addSubview(labelContainer)
+        hintGlass.layer.cornerCurve = .continuous
+        hintGlass.layer.masksToBounds = true
+        if isPackageMode { view.addSubview(hintGlass) }
+
         view.addSubview(closeGlass)
         var close = UIButton.Configuration.plain()
         let closeSymbol = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
@@ -305,12 +590,33 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         close.background.backgroundColor = .clear
         closeButton.configuration = close
         closeButton.accessibilityLabel = "Close camera"
-        closeButton.accessibilityHint = "Cancels taking a photo"
+        closeButton.accessibilityHint = isPackageMode ? "Cancels taking package photos" : "Cancels taking a photo"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         view.addSubview(closeButton)
 
+        if isPackageMode {
+            thumbnailView.contentMode = .scaleAspectFill
+            thumbnailView.clipsToBounds = true
+            thumbnailView.layer.cornerRadius = 12
+            thumbnailView.layer.cornerCurve = .continuous
+            thumbnailView.layer.borderWidth = 1
+            thumbnailView.layer.borderColor = Self.warmWhite.cgColor
+            thumbnailView.isHidden = true
+            thumbnailView.isAccessibilityElement = true
+            thumbnailView.accessibilityTraits = .image
+            view.addSubview(thumbnailView)
+
+            view.addSubview(manualGlass)
+            configureManualButton()
+            manualButton.accessibilityLabel = manualLabel
+            manualButton.addTarget(self, action: #selector(manualTapped), for: .touchUpInside)
+            view.addSubview(manualButton)
+        }
+
         shutter.accessibilityLabel = "Take photo"
-        shutter.accessibilityHint = "Center your food inside the four corners. Take a photo to review the meal."
+        shutter.accessibilityHint = isPackageMode
+            ? "Takes photo 1 of \(packageSteps?.count ?? 1)"
+            : "Center your food inside the four corners. Take a photo to review the meal."
         shutter.layer.borderColor = Self.warmWhite.cgColor
         shutter.layer.borderWidth = 4
         shutter.layer.shadowColor = UIColor.black.cgColor
@@ -344,7 +650,11 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         let bounds = view.bounds
         let safe = view.safeAreaInsets
         let bottomBar: CGFloat = 132
-        let topBar: CGFloat = 60
+        // The hint grows with Dynamic Type; the photo area starts below the
+        // pill so large text never covers the frame. In package mode the bar
+        // stays tall enough for the longest step so the preview never jumps.
+        let hintAvailableWidth = max(1, bounds.width - 144)
+        let topBar = currentTopBarHeight(in: bounds)
         // The 3:4 photo area, as wide as the screen when it fits between the bars.
         let available = CGRect(x: 0, y: safe.top + topBar, width: bounds.width, height: max(1, bounds.height - safe.top - topBar - safe.bottom - bottomBar))
         let width = min(available.width, available.height * 3 / 4)
@@ -352,8 +662,10 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         preview.frame = CGRect(x: available.midX - width / 2, y: available.midY - height / 2, width: width, height: height)
         still.frame = preview.frame
         guide.frame = preview.frame
-        let side = width * Self.frameFraction
-        guide.frameRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
+        let frameRect = currentFrameRect(in: preview.bounds.size)
+        if guide.frameRect != frameRect {
+            guide.frameRect = frameRect
+        }
 
         closeButton.frame = CGRect(x: safe.left + 14, y: safe.top + (topBar - 44) / 2, width: 44, height: 44)
         closeGlass.frame = closeButton.frame
@@ -361,15 +673,158 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         closeGlass.layer.cornerCurve = .continuous
         closeGlass.layer.masksToBounds = true
 
+        if isPackageMode && !isTransitioningLabels {
+            let pill = measureCurrentHintPill(in: bounds, safeTop: safe.top, topBar: topBar, hintAvailableWidth: hintAvailableWidth)
+            hintGlass.frame = pill.glassFrame
+            hintGlass.layer.cornerRadius = min(24, pill.glassFrame.height / 2)
+            labelContainer.bounds = CGRect(origin: .zero, size: pill.contentSize)
+            labelContainer.center = CGPoint(x: pill.glassFrame.width / 2, y: pill.glassFrame.height / 2)
+            titleLabel.frame = pill.titleFrame
+            hintLabel.frame = pill.hintFrame
+        }
+
         let shutterSide: CGFloat = 76
+        let shutterCenterY = bounds.height - safe.bottom - bottomBar / 2
         shutter.bounds = CGRect(x: 0, y: 0, width: shutterSide, height: shutterSide)
-        shutter.center = CGPoint(x: bounds.midX, y: bounds.height - safe.bottom - bottomBar / 2)
+        shutter.center = CGPoint(x: bounds.midX, y: shutterCenterY)
         shutter.layer.cornerRadius = shutterSide / 2
         shutter.layer.shadowPath = UIBezierPath(ovalIn: shutter.bounds).cgPath
         shutterDisc.bounds = CGRect(x: 0, y: 0, width: shutterSide - 16, height: shutterSide - 16)
         shutterDisc.center = CGPoint(x: shutterSide / 2, y: shutterSide / 2)
         shutterDisc.layer.cornerRadius = (shutterSide - 16) / 2
         flash.frame = preview.frame
+
+        if isPackageMode {
+            let thumbSide: CGFloat = 52
+            thumbnailView.frame = CGRect(
+                x: safe.left + 20,
+                y: shutterCenterY - thumbSide / 2,
+                width: thumbSide,
+                height: thumbSide
+            )
+
+            let maxManualWidth = max(44, bounds.width - shutter.frame.maxX - safe.right - 24)
+            let fitting = manualButton.sizeThatFits(CGSize(width: maxManualWidth, height: .greatestFiniteMagnitude))
+            let manualWidth = min(maxManualWidth, max(44, ceil(fitting.width)))
+            let manualHeight = max(44, ceil(fitting.height))
+            let manualFrame = CGRect(
+                x: bounds.width - safe.right - 16 - manualWidth,
+                y: shutterCenterY - manualHeight / 2,
+                width: manualWidth,
+                height: manualHeight
+            )
+            manualButton.frame = manualFrame
+            manualGlass.frame = manualFrame
+            manualGlass.layer.cornerRadius = manualHeight / 2
+            manualGlass.layer.cornerCurve = .continuous
+            manualGlass.layer.masksToBounds = true
+        }
+    }
+
+    private struct HintPillLayout {
+        let glassFrame: CGRect
+        let contentSize: CGSize
+        let titleFrame: CGRect
+        let hintFrame: CGRect
+    }
+
+    private func currentFrameRect(in previewSize: CGSize) -> CGRect {
+        let previewW = previewSize.width
+        let previewH = previewSize.height
+        guard let step = currentPackageStep else {
+            let side = previewW * Self.frameFraction
+            return CGRect(x: (previewW - side) / 2, y: (previewH - side) / 2, width: side, height: side)
+        }
+        let width: CGFloat
+        let height: CGFloat
+        switch step.shape {
+        case .label:
+            width = previewW * 0.78
+            height = min(previewH * 0.86, width * 1.45)
+        case .package:
+            width = previewW * 0.86
+            height = min(previewH * 0.86, width * 1.15)
+        }
+        return CGRect(x: (previewW - width) / 2, y: (previewH - height) / 2, width: width, height: height)
+    }
+
+    private func currentTopBarHeight(in bounds: CGRect) -> CGFloat {
+        let hintAvailableWidth = max(1, bounds.width - 144)
+        if let steps = packageSteps {
+            let maxHintHeight = steps.map { step -> CGFloat in
+                let maxTextWidth = max(1, hintAvailableWidth - 28)
+                let tSize = Self.measureText(step.title, font: titleLabel.font, maxWidth: maxTextWidth)
+                let hSize = Self.measureText(step.hint, font: hintLabel.font, maxWidth: maxTextWidth)
+                let contentH = ceil(tSize.height) + (hSize.height > 0 ? 2 + ceil(hSize.height) : 0)
+                return contentH + 16
+            }.max() ?? 0
+            return max(60, maxHintHeight + 16)
+        }
+        return 60
+    }
+
+    private func measureCurrentHintPill(
+        in bounds: CGRect,
+        safeTop: CGFloat,
+        topBar: CGFloat,
+        hintAvailableWidth: CGFloat
+    ) -> HintPillLayout {
+        let maxTextWidth = max(1, hintAvailableWidth - 28)
+        let titleSize = titleLabel.sizeThatFits(CGSize(width: maxTextWidth, height: .greatestFiniteMagnitude))
+        let showHint = isPackageMode && !hintLabel.isHidden && !(hintLabel.text ?? "").isEmpty
+        let hintSize = showHint ? hintLabel.sizeThatFits(CGSize(width: maxTextWidth, height: .greatestFiniteMagnitude)) : .zero
+        let textWidth = max(titleSize.width, hintSize.width)
+        let titleHeight = ceil(titleSize.height)
+        let hintHeight = showHint ? ceil(hintSize.height) : 0
+        let contentHeight = titleHeight + (showHint ? 2 + hintHeight : 0)
+        let glassWidth = min(hintAvailableWidth, ceil(textWidth) + 28)
+        let glassHeight = contentHeight + 16
+        let contentWidth = max(1, glassWidth - 28)
+        let glassFrame = CGRect(
+            x: bounds.midX - glassWidth / 2,
+            y: safeTop + (topBar - glassHeight) / 2,
+            width: glassWidth,
+            height: glassHeight
+        )
+        let titleFrame = CGRect(x: 0, y: 0, width: contentWidth, height: max(1, titleHeight))
+        let hintFrame = CGRect(x: 0, y: titleHeight + 2, width: contentWidth, height: max(1, hintHeight))
+        return HintPillLayout(
+            glassFrame: glassFrame,
+            contentSize: CGSize(width: contentWidth, height: max(1, contentHeight)),
+            titleFrame: titleFrame,
+            hintFrame: hintFrame
+        )
+    }
+
+    private static func measureText(_ text: String?, font: UIFont?, maxWidth: CGFloat) -> CGSize {
+        guard let text, !text.isEmpty, let font else { return .zero }
+        let rect = (text as NSString).boundingRect(
+            with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil
+        )
+        return CGSize(width: ceil(rect.width), height: ceil(rect.height))
+    }
+
+    private func configureManualButton() {
+        var config = UIButton.Configuration.plain()
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        config.image = UIImage(systemName: "keyboard", withConfiguration: symbolConfig)
+        config.imagePadding = 6
+        config.titleLineBreakMode = .byTruncatingTail
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
+        config.baseForegroundColor = Self.chromeInk
+        config.background.backgroundColor = .clear
+        var label = AttributedString(manualLabel)
+        let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+            for: UIFont.systemFont(ofSize: 13, weight: .semibold),
+            maximumPointSize: 18
+        )
+        label.font = font
+        config.attributedTitle = label
+        manualButton.configuration = config
+        manualButton.titleLabel?.adjustsFontForContentSizeCategory = true
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -382,11 +837,17 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         guide.setCapturing(false)
         let session = self.session
         sessionQueue.async { if session.isRunning { session.stopRunning() } }
+        if isBeingDismissed && !finished {
+            finishCancelled()
+        }
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         guard isViewLoaded else { return }
+        if isPackageMode {
+            configureManualButton()
+        }
         refreshChrome()
         view.setNeedsLayout()
     }
@@ -397,6 +858,9 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
             shutterDisc.layer.removeAllAnimations()
             shutterDisc.transform = .identity
             shutterDisc.alpha = 1
+            labelContainer.layer.removeAllAnimations()
+            labelContainer.transform = .identity
+            labelContainer.alpha = 1
         }
         guide.refreshAppearance()
     }
@@ -405,10 +869,14 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         let solid = UIAccessibility.isReduceTransparencyEnabled
         let fill = Self.chromeFill.resolvedColor(with: traitCollection)
         let edge = Self.chromeInk.resolvedColor(with: traitCollection).withAlphaComponent(0.14)
-        closeGlass.effect = solid ? nil : UIBlurEffect(style: .systemThinMaterial)
-        closeGlass.contentView.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.8)
-        closeGlass.layer.borderWidth = 1
-        closeGlass.layer.borderColor = edge.cgColor
+        let glassViews: [UIVisualEffectView] = isPackageMode ? [hintGlass, closeGlass, manualGlass] : [closeGlass]
+        for glass in glassViews {
+            glass.effect = solid ? nil : UIBlurEffect(style: .systemThinMaterial)
+            glass.contentView.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.8)
+            glass.layer.borderWidth = 1
+            glass.layer.borderColor = edge.cgColor
+        }
+        hintLabel.textColor = Self.chromeInk.resolvedColor(with: traitCollection).withAlphaComponent(0.8)
     }
 
     // MARK: Session
@@ -423,7 +891,12 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
                   let input = try? AVCaptureDeviceInput(device: device),
                   session.canAddInput(input), session.canAddOutput(output) else {
                 session.commitConfiguration()
-                Task { @MainActor in self?.finish(.failed("Camera unavailable. Choose a meal photo from your library.")) }
+                Task { @MainActor in
+                    let message = self?.isPackageMode == true
+                        ? "Camera unavailable. Enter the food by hand."
+                        : "Camera unavailable. Choose a meal photo from your library."
+                    self?.finishFailed(message)
+                }
                 return
             }
             session.addInput(input)
@@ -466,6 +939,9 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         capturing = true
         shutter.isEnabled = false
         closeButton.isEnabled = false
+        if isPackageMode {
+            manualButton.isEnabled = false
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         shutter.alpha = 0.45
         UIAccessibility.post(notification: .announcement, argument: "Checking photo")
@@ -543,22 +1019,171 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
 
     private func captured(_ data: Data?) {
         guard let data, let image = UIImage(data: data) else {
-            finish(.failed("No photo was captured."))
+            finishFailed("No photo was captured.")
             return
         }
-        still.image = image
-        still.isHidden = false
+        if !isPackageMode {
+            still.image = image
+            still.isHidden = false
+        }
         let fraction = frameShare(of: image.size)
+        let packageMode = isPackageMode
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let cropped = MikePlateCrop.crop(image, toFraction: fraction)
-            Task { @MainActor in
-                // Never fall back to the whole shot: the person framed only their plate.
-                if let cropped {
-                    self?.finish(.picked(cropped, framed: true))
-                } else {
-                    self?.finish(.failed("Couldn’t frame that photo. Try again or choose one from your library."))
+            if packageMode {
+                let cropped = MikePlateCrop.cropRect(image, toFraction: fraction, expandBy: 0.06) ?? image
+                Task { @MainActor in
+                    self?.handlePackageShot(cropped)
+                }
+            } else {
+                let cropped = MikePlateCrop.crop(image, toFraction: fraction)
+                Task { @MainActor in
+                    // Never fall back to the whole shot: the person framed only their plate.
+                    if let cropped {
+                        self?.finish(.picked(cropped, framed: true))
+                    } else {
+                        self?.finish(.failed("Couldn’t frame that photo. Try again or choose one from your library."))
+                    }
                 }
             }
+        }
+    }
+
+    private func handlePackageShot(_ image: UIImage) {
+        guard !finished, let steps = packageSteps else { return }
+        capturedImages.append(image)
+
+        let nextIndex = stepIndex + 1
+        guard nextIndex < steps.count else {
+            finishPackage(.captured(capturedImages))
+            return
+        }
+
+        stepIndex = nextIndex
+        let nextStep = steps[nextIndex]
+        capturing = false
+        shutter.isEnabled = captureDevice != nil
+        shutter.accessibilityHint = "Takes photo \(nextIndex + 1) of \(steps.count)"
+        closeButton.isEnabled = true
+        shutter.alpha = 1
+        manualButton.isEnabled = true
+        guide.setCapturing(false)
+
+        animateThumbnail(with: image, count: capturedImages.count)
+        let nextFrame = currentFrameRect(in: preview.bounds.size)
+        guide.setFrameRect(nextFrame, animated: true)
+        transitionStepText(to: nextStep)
+        UIAccessibility.post(notification: .announcement, argument: nextStep.title)
+    }
+
+    private func applyStepText(_ step: MikePackageCaptureStep) {
+        titleLabel.text = step.title
+        let hint = step.hint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        hintLabel.text = hint.isEmpty ? nil : hint
+        hintLabel.isHidden = hint.isEmpty
+    }
+
+    private func transitionStepText(to step: MikePackageCaptureStep) {
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        isTransitioningLabels = true
+        labelContainer.layer.removeAllAnimations()
+
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
+            self.labelContainer.alpha = 0
+            if !reduce {
+                self.labelContainer.transform = CGAffineTransform(translationX: 0, y: -6)
+            }
+        } completion: { [weak self] _ in
+            guard let self, !self.finished else { return }
+            self.labelContainer.transform = .identity
+            self.applyStepText(step)
+
+            let bounds = self.view.bounds
+            let hintAvailableWidth = max(1, bounds.width - 144)
+            let topBar = self.currentTopBarHeight(in: bounds)
+            let pill = self.measureCurrentHintPill(
+                in: bounds,
+                safeTop: self.view.safeAreaInsets.top,
+                topBar: topBar,
+                hintAvailableWidth: hintAvailableWidth
+            )
+            self.labelContainer.bounds = CGRect(origin: .zero, size: pill.contentSize)
+            self.titleLabel.frame = pill.titleFrame
+            self.hintLabel.frame = pill.hintFrame
+
+            if reduce {
+                self.hintGlass.frame = pill.glassFrame
+                self.hintGlass.layer.cornerRadius = min(24, pill.glassFrame.height / 2)
+                self.labelContainer.center = CGPoint(x: pill.glassFrame.width / 2, y: pill.glassFrame.height / 2)
+                UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                    self.labelContainer.alpha = 1
+                } completion: { [weak self] _ in
+                    self?.isTransitioningLabels = false
+                }
+            } else {
+                self.labelContainer.transform = CGAffineTransform(translationX: 0, y: 6)
+                UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                    self.hintGlass.frame = pill.glassFrame
+                    self.hintGlass.layer.cornerRadius = min(24, pill.glassFrame.height / 2)
+                    self.labelContainer.center = CGPoint(x: pill.glassFrame.width / 2, y: pill.glassFrame.height / 2)
+                    self.labelContainer.alpha = 1
+                    self.labelContainer.transform = .identity
+                } completion: { [weak self] _ in
+                    self?.isTransitioningLabels = false
+                }
+            }
+        }
+    }
+
+    private func animateThumbnail(with image: UIImage, count: Int) {
+        let label = "Captured photo \(count)"
+        if UIAccessibility.isReduceMotionEnabled {
+            thumbnailView.image = image
+            thumbnailView.accessibilityLabel = label
+            thumbnailView.isHidden = false
+            thumbnailView.alpha = 0
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.thumbnailView.alpha = 1
+            }
+            return
+        }
+
+        let slotFrame = thumbnailView.frame
+        let flyer = UIImageView(frame: slotFrame)
+        flyer.image = image
+        flyer.contentMode = .scaleAspectFill
+        flyer.clipsToBounds = true
+        flyer.layer.cornerRadius = 12
+        flyer.layer.cornerCurve = .continuous
+        flyer.layer.borderWidth = 1
+        flyer.layer.borderColor = Self.warmWhite.cgColor
+        flyer.isUserInteractionEnabled = false
+
+        let frameCenterInView = guide.convert(CGPoint(x: guide.frameRect.midX, y: guide.frameRect.midY), to: view)
+        let dx = frameCenterInView.x - slotFrame.midX
+        let dy = frameCenterInView.y - slotFrame.midY
+        flyer.transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: 1.35, y: 1.35)
+        flyer.alpha = 0
+        view.addSubview(flyer)
+
+        UIView.animate(
+            withDuration: 0.42,
+            delay: 0,
+            usingSpringWithDamping: 0.86,
+            initialSpringVelocity: 0,
+            options: [.curveEaseOut, .allowUserInteraction]
+        ) {
+            flyer.transform = .identity
+            flyer.alpha = 1
+        } completion: { [weak self] _ in
+            guard let self, !self.finished else {
+                flyer.removeFromSuperview()
+                return
+            }
+            self.thumbnailView.image = image
+            self.thumbnailView.accessibilityLabel = label
+            self.thumbnailView.alpha = 1
+            self.thumbnailView.isHidden = false
+            flyer.removeFromSuperview()
         }
     }
 
@@ -579,7 +1204,28 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     }
 
     @objc private func closeTapped() {
-        finish(.cancelled)
+        finishCancelled()
+    }
+
+    @objc private func manualTapped() {
+        guard isPackageMode, !capturing, !finished else { return }
+        finishPackage(.manual(capturedImages))
+    }
+
+    private func finishCancelled() {
+        if isPackageMode {
+            finishPackage(.cancelled)
+        } else {
+            finish(.cancelled)
+        }
+    }
+
+    private func finishFailed(_ message: String) {
+        if isPackageMode {
+            finishPackage(.failed(message))
+        } else {
+            finish(.failed(message))
+        }
     }
 
     private func finish(_ outcome: MikeFoodVisionPickerOutcome) {
@@ -587,13 +1233,27 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         finished = true
         let session = self.session
         sessionQueue.async { if session.isRunning { session.stopRunning() } }
+        guard let completion = plateCompletion else { return }
         if case .picked = outcome {
             // The plugin dismisses after Vision returns, avoiding a flash of Quick log.
             completion(self, outcome)
-        } else if presentingViewController != nil {
-            dismiss(animated: true) { self.completion(self, outcome) }
+        } else if presentingViewController != nil && !isBeingDismissed {
+            dismiss(animated: true) { completion(self, outcome) }
         } else {
             completion(self, outcome)
+        }
+    }
+
+    private func finishPackage(_ outcome: MikePackageCameraOutcome) {
+        guard !finished else { return }
+        finished = true
+        let session = self.session
+        sessionQueue.async { if session.isRunning { session.stopRunning() } }
+        guard let completion = self.packageCompletion else { return }
+        if presentingViewController != nil && !isBeingDismissed {
+            dismiss(animated: true) { completion(outcome) }
+        } else {
+            completion(outcome)
         }
     }
 
@@ -691,6 +1351,96 @@ private final class MikePlateGuideView: UIView {
         setCapturing(capturing)
     }
 
+    func setFrameRect(_ newRect: CGRect, animated: Bool) {
+        let previousRect = frameRect
+        guard previousRect != newRect else { return }
+        guard animated, bounds.width > 0, bounds.height > 0, previousRect.width > 0, previousRect.height > 0 else {
+            frameRect = newRect
+            return
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            frameRect = newRect
+            layoutIfNeeded()
+            strokes.alpha = 0.25
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.strokes.alpha = 1
+            }
+            return
+        }
+
+        let oldFrostPath = frostMask.path
+        let oldCornersPath = corners.path
+        let oldGlowPaths = glows.map { $0.path }
+
+        frameRect = newRect
+        layoutIfNeeded()
+
+        let timing = CAMediaTimingFunction(name: .easeOut)
+        let duration: CFTimeInterval = 0.28
+        Self.animatePath(on: frostMask, from: oldFrostPath, to: frostMask.path, duration: duration, timing: timing)
+        Self.animatePath(on: vignetteMask, from: oldFrostPath, to: vignetteMask.path, duration: duration, timing: timing)
+        Self.animatePath(on: corners, from: oldCornersPath, to: corners.path, duration: duration, timing: timing)
+        Self.animatePath(on: keyline, from: oldCornersPath, to: keyline.path, duration: duration, timing: timing)
+        for (index, glow) in glows.enumerated() {
+            Self.animatePath(on: glow, from: oldGlowPaths[index], to: glow.path, duration: duration, timing: timing)
+        }
+    }
+
+    private static func animatePath(
+        on layer: CAShapeLayer,
+        from oldPath: CGPath?,
+        to newPath: CGPath?,
+        duration: CFTimeInterval,
+        timing: CAMediaTimingFunction
+    ) {
+        guard let oldPath, let newPath else { return }
+        let animation = CABasicAnimation(keyPath: "path")
+        animation.fromValue = oldPath
+        animation.toValue = newPath
+        animation.duration = duration
+        animation.timingFunction = timing
+        layer.add(animation, forKey: "frameShape")
+    }
+
+    /// Builds one round-capped bracket directly at each corner so rectangles and squares both align cleanly.
+    private static func makeCornerBrackets(for rect: CGRect) -> [UIBezierPath] {
+        guard rect.width > 0, rect.height > 0 else { return [] }
+        let radius = min(15, rect.width / 2, rect.height / 2)
+        let arm = min(36, max(24, rect.width * 0.1))
+        let minX = rect.minX, maxX = rect.maxX
+        let minY = rect.minY, maxY = rect.maxY
+
+        let topLeft = UIBezierPath()
+        topLeft.move(to: CGPoint(x: minX, y: minY + arm))
+        topLeft.addLine(to: CGPoint(x: minX, y: minY + radius))
+        topLeft.addArc(withCenter: CGPoint(x: minX + radius, y: minY + radius), radius: radius,
+                       startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
+        topLeft.addLine(to: CGPoint(x: minX + arm, y: minY))
+
+        let topRight = UIBezierPath()
+        topRight.move(to: CGPoint(x: maxX - arm, y: minY))
+        topRight.addLine(to: CGPoint(x: maxX - radius, y: minY))
+        topRight.addArc(withCenter: CGPoint(x: maxX - radius, y: minY + radius), radius: radius,
+                        startAngle: 1.5 * .pi, endAngle: 2 * .pi, clockwise: true)
+        topRight.addLine(to: CGPoint(x: maxX, y: minY + arm))
+
+        let bottomRight = UIBezierPath()
+        bottomRight.move(to: CGPoint(x: maxX, y: maxY - arm))
+        bottomRight.addLine(to: CGPoint(x: maxX, y: maxY - radius))
+        bottomRight.addArc(withCenter: CGPoint(x: maxX - radius, y: maxY - radius), radius: radius,
+                           startAngle: 0, endAngle: 0.5 * .pi, clockwise: true)
+        bottomRight.addLine(to: CGPoint(x: maxX - arm, y: maxY))
+
+        let bottomLeft = UIBezierPath()
+        bottomLeft.move(to: CGPoint(x: minX + arm, y: maxY))
+        bottomLeft.addLine(to: CGPoint(x: minX + radius, y: maxY))
+        bottomLeft.addArc(withCenter: CGPoint(x: minX + radius, y: maxY - radius), radius: radius,
+                          startAngle: 0.5 * .pi, endAngle: .pi, clockwise: true)
+        bottomLeft.addLine(to: CGPoint(x: minX, y: maxY - arm))
+
+        return [topLeft, topRight, bottomRight, bottomLeft]
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -714,26 +1464,20 @@ private final class MikePlateGuideView: UIView {
         keyline.frame = bounds
         corners.strokeColor = (dark ? MikePlateCameraViewController.warmWhite : UIColor.white).cgColor
 
-        // Rotate a single round-capped bracket around the centre, clockwise from top left.
-        let arm = min(36, max(24, frameRect.width * 0.1))
-        let x = frameRect.minX, y = frameRect.minY
-        let bracket = UIBezierPath()
-        bracket.move(to: CGPoint(x: x, y: y + arm))
-        bracket.addLine(to: CGPoint(x: x, y: y + 15))
-        bracket.addArc(withCenter: CGPoint(x: x + 15, y: y + 15), radius: 15,
-                       startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
-        bracket.addLine(to: CGPoint(x: x + arm, y: y))
-        let turn = CGAffineTransform(translationX: frameRect.midX, y: frameRect.midY)
-            .rotated(by: .pi / 2).translatedBy(x: -frameRect.midX, y: -frameRect.midY)
+        let brackets = Self.makeCornerBrackets(for: frameRect)
         let all = UIBezierPath()
-        for glow in glows {
+        for (index, glow) in glows.enumerated() {
             glow.frame = bounds
-            glow.path = bracket.cgPath
-            all.append(bracket)
-            bracket.apply(turn)
+            if index < brackets.count {
+                let bracket = brackets[index]
+                glow.path = bracket.cgPath
+                all.append(bracket)
+            } else {
+                glow.path = nil
+            }
         }
-        corners.path = all.cgPath
-        keyline.path = all.cgPath
+        corners.path = brackets.isEmpty ? nil : all.cgPath
+        keyline.path = brackets.isEmpty ? nil : all.cgPath
     }
 
     func setTightened(_ active: Bool) {
@@ -811,6 +1555,34 @@ private enum MikePlateCrop {
         // Drawing the UIImage applies its orientation, and the renderer writes fresh pixels with no metadata.
         return UIGraphicsImageRenderer(size: CGSize(width: output, height: output), format: format).image { _ in
             image.draw(in: CGRect(x: -x * scale, y: -y * scale, width: size.width * scale, height: size.height * scale))
+        }
+    }
+
+    /// Cuts the framed rectangle out of an upright photo, expanded by `expandBy` on each side and clamped to the image.
+    static func cropRect(_ image: UIImage, toFraction fraction: CGRect, expandBy: CGFloat = 0.06) -> UIImage? {
+        let size = image.size
+        guard size.width > 0, size.height > 0, fraction.width > 0, fraction.height > 0 else { return nil }
+        let padX = fraction.width * expandBy
+        let padY = fraction.height * expandBy
+        let minX = max(0, fraction.minX - padX)
+        let minY = max(0, fraction.minY - padY)
+        let maxX = min(1, fraction.maxX + padX)
+        let maxY = min(1, fraction.maxY + padY)
+        let cropX = minX * size.width
+        let cropY = minY * size.height
+        let cropW = (maxX - minX) * size.width
+        let cropH = (maxY - minY) * size.height
+        guard cropW >= 64, cropH >= 64 else { return nil }
+        let scale = min(1.0, maxSide / max(cropW, cropH))
+        let output = CGSize(
+            width: max(1, (cropW * scale).rounded()),
+            height: max(1, (cropH * scale).rounded())
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: output, format: format).image { _ in
+            image.draw(in: CGRect(x: -cropX * scale, y: -cropY * scale, width: size.width * scale, height: size.height * scale))
         }
     }
 }

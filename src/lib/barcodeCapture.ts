@@ -332,6 +332,8 @@ export function startBarcodeCapture(
       if (terminated || decodePending) return;
       const activeDecoder = decoder;
       if (!activeDecoder) return;
+      // A torch switch can pause the element on some WebViews: wake it rather than decode a still frame.
+      keepPlaying(video);
       decodePending = true;
       try {
         const code = await activeDecoder.decode(video);
@@ -440,12 +442,26 @@ export function torchTrackOf(video: HTMLVideoElement | null): MediaStreamTrack |
   }
 }
 
-/** Switch the web preview's torch. Resolves false when the camera refused. */
-export async function setTorch(track: MediaStreamTrack, on: boolean): Promise<boolean> {
+/** A preview element some WebViews pause while its track reconfigures (a torch switch). Playing it again keeps the
+ *  picture live; decoding a paused element would read the same frozen frame forever. */
+function keepPlaying(video: HTMLVideoElement | null | undefined): void {
+  if (!video || !video.paused || video.ended) return;
+  try {
+    void video.play()?.catch(() => undefined);
+  } catch {
+    // Best effort: the next frame tries again.
+  }
+}
+
+/** Switch the web preview's torch. Resolves false when the camera refused. Pass the preview so a WebView that paused
+ *  it during the switch starts it again (Fin 2026-12-20: flashlight froze the scanner). Call through
+ *  `createTorchToggle` (src/lib/torchToggle.ts) so switches never overlap. */
+export async function setTorch(track: MediaStreamTrack, on: boolean, video?: HTMLVideoElement | null): Promise<boolean> {
   try {
     await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
-    return true;
   } catch {
     return false;
   }
+  keepPlaying(video);
+  return true;
 }

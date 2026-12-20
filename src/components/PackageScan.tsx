@@ -1,0 +1,627 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { LABEL_CATEGORIES } from "../../services/llm-gateway/src/shared/labelScan";
+import type { NutrientId } from "../data/nutrients";
+import { formatBarcodeDigits } from "../lib/barcodeMiss";
+import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
+import { MACRO_ROWS, MINERAL_ROWS, OTHER_ROWS, VITAMIN_ROWS, errorSummary, type FormErrors, type FormRow } from "../lib/customFoodForm";
+import { haptic } from "../lib/haptics";
+import { submitBarcodeLabel, type CustomFoodDraft } from "../lib/labelOcr";
+import { nativeFoodVisionPlugin, type NativePackageCaptureResult } from "../lib/nativeFoodVision";
+import {
+  FRONT_UPLOAD_EDGE,
+  LABEL_UPLOAD_EDGE,
+  PACKAGE_STEPS,
+  PackageScanError,
+  TYPE_IT_IN,
+  preparePackagePhoto,
+  readPackage,
+  type PackagePhotos,
+} from "../lib/packageScan";
+import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
+import type { CustomFood } from "../lib/storage";
+import { useAppState } from "../state/AppStateContext";
+import { useReducedMotion } from "./motion/useReducedMotion";
+import { Icon } from "./ui/Icon";
+import { MikeSelect } from "./ui/MikeSelect";
+import "./train/train.css";
+import "./train/localLog.css";
+import "./train/mealReview.css";
+import "../styles/mike-chat.css";
+import "../styles/package-scan.css";
+
+/**
+ * Add a food the barcode databases don't know (Fin, 2026-12-20). Two photos (the nutrition label, then the front of
+ * the package), Mike reads them, and the person checks an editable food that is saved under the barcode, so the next
+ * scan of that product opens it straight away. Looks and moves like Quick Log. "Type it in" is on every step.
+ *
+ * On the iPhone the camera is native (MikeFoodVision.capturePackage); elsewhere it is the web camera, or a photo
+ * picker when no camera is available.
+ */
+export interface PackageScanProps {
+  /** The scanned barcode (digits). */
+  barcode: string;
+  fromFirstMeal?: boolean;
+  onClose: () => void;
+  /** Open the typed Custom food form with this draft (the barcode is always in it). */
+  onTypeIn: (draft: CustomFoodDraft) => void;
+  /** The food is saved on this iPhone: open it. */
+  onSaved: (food: CustomFood) => void;
+}
+
+type Phase =
+  | { kind: "native" }
+  | { kind: "camera"; notice?: string }
+  | { kind: "reading" }
+  | { kind: "failed"; error: PackageScanError }
+  | { kind: "review" };
+
+const NO_CAMERA_ACCESS = "Camera access is off for Mike. Choose photos instead, or type it in.";
+
+/** Full-screen pages go to <body>: inside the Add food sheet its transform would make position: fixed scroll with
+ *  the sheet (the search results showed through after the first photo). */
+function layer(node: ReactNode) {
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
+}
+
+export function PackageScan(props: PackageScanProps) {
+  return layer(<PackageScanPages {...props} />);
+}
+
+function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, onSaved }: PackageScanProps) {
+  const [phase, setPhase] = useState<Phase>(() => (nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" }));
+  const [photos, setPhotos] = useState<PackagePhotos>();
+  const [draft, setDraft] = useState<CustomFoodDraft>();
+  const [attempt, setAttempt] = useState(0);
+  const reading = useRef<AbortController | null>(null);
+  // Set in the effect body, not only at creation: StrictMode (and React re-showing a hidden tree) runs the cleanup
+  // and then the effect again, and a flag only ever cleared would drop every read result after that.
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      reading.current?.abort();
+    };
+  }, []);
+  // One native camera session per attempt, even when the effect below runs twice for one mount (StrictMode).
+  const session = useRef<{ attempt: number; result: Promise<NativePackageCaptureResult> } | null>(null);
+
+  const blank = (): CustomFoodDraft => ({ name: "", gtinUpc: barcode, submitToDb: true, servingGrams: "", servingUnitId: "g", values: {} });
+  const typeIn = (from?: CustomFoodDraft) => {
+    reading.current?.abort();
+    haptic("selection");
+    onTypeIn(from ?? blank());
+  };
+
+  const read = (next: PackagePhotos) => {
+    reading.current?.abort();
+    const request = new AbortController();
+    reading.current = request;
+    setPhotos(next);
+    setPhase({ kind: "reading" });
+    void readPackage(next, barcode, request.signal).then((result) => {
+      if (!alive.current || request.signal.aborted) return;
+      haptic("success");
+      setDraft(result);
+      setPhase({ kind: "review" });
+    }, (err: unknown) => {
+      if (!alive.current || request.signal.aborted) return;
+      haptic("warning");
+      setPhase({
+        kind: "failed",
+        error: err instanceof PackageScanError ? err : new PackageScanError("Couldn’t read the label. Try again, or type it in.", "error"),
+      });
+    });
+  };
+
+  // The native camera: one session for both steps. Retake opens it again (attempt).
+  useEffect(() => {
+    if (phase.kind !== "native") return;
+    const plugin = nativeFoodVisionPlugin();
+    if (!plugin?.capturePackage) {
+      setPhase({ kind: "camera" });
+      return;
+    }
+    if (session.current?.attempt !== attempt) {
+      session.current = {
+        attempt,
+        result: plugin.capturePackage({ steps: [...PACKAGE_STEPS], uploadMaxDimension: LABEL_UPLOAD_EDGE, manualLabel: TYPE_IT_IN })
+          .catch((): NativePackageCaptureResult => ({ status: "error" })),
+      };
+    }
+    let current = true;
+    void session.current.result
+      .then((result) => {
+        if (!current || !alive.current) return;
+        if (result.status === "captured" && result.photos[0]) {
+          const [label, front] = result.photos;
+          read({
+            label: label.uploadDataUrl,
+            labelPreview: label.previewDataUrl,
+            ...(front ? { front: front.uploadDataUrl, frontPreview: front.previewDataUrl } : {}),
+          });
+        } else if (result.status === "manual") typeIn();
+        else if (result.status === "cancelled") onClose();
+        else setPhase({ kind: "camera", ...(result.status === "permission_denied" ? { notice: NO_CAMERA_ACCESS } : {}) });
+      });
+    return () => { current = false; };
+  }, [phase.kind, attempt]); // eslint-disable-line react-hooks/exhaustive-deps -- one native session per attempt
+
+  const retake = () => {
+    reading.current?.abort();
+    haptic("selection");
+    setAttempt((n) => n + 1);
+    setPhase(nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" });
+  };
+
+  if (phase.kind === "native") {
+    // The native camera covers the screen; this quiet page is all that shows while it opens and closes.
+    return <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label="Add food" data-testid="package-scan-native" />;
+  }
+  if (phase.kind === "camera") {
+    return <PackageCamera key={attempt} notice={phase.notice} onClose={onClose} onTypeIn={() => typeIn()} onCaptured={read} />;
+  }
+  if ((phase.kind === "reading" || phase.kind === "failed") && photos) {
+    const failed = phase.kind === "failed" ? phase.error : null;
+    return (
+      <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? "Label not read" : "Reading label"} data-testid="package-scan-reading">
+        <header className="tr-between">
+          <button className="tr-back" onClick={retake}><Icon name="chevronLeft" />Retake</button>
+          <button className="tr-accent package-type-in" onClick={() => typeIn()}><Icon name="keypad" size={20} />{TYPE_IT_IN}</button>
+        </header>
+        <div className="tr-scroll package-reading">
+          <h1 tabIndex={-1}>{failed ? "Label not read" : "Reading label"}</h1>
+          <div className="plate-frame" data-checking={failed ? undefined : true}>
+            <div className="plate-frame-still">
+              <img src={photos.labelPreview} alt="Nutrition label" draggable={false} />
+              <div className="plate-frame-box" aria-hidden="true"><FrameCorners /></div>
+              <span className="plate-frame-status" role="status">{failed ? null : <><Icon name="scan" size={16} />Reading label…</>}</span>
+            </div>
+            {photos.frontPreview ? <img className="package-front" src={photos.frontPreview} alt="Front of the package" draggable={false} /> : null}
+          </div>
+          {failed
+            ? <p role="alert">{failed.message}</p>
+            : <p>Mike reads the label and the front of the package. You check everything next.</p>}
+        </div>
+        {failed ? (
+          <div className="package-actions">
+            {failed.code !== "unavailable" ? <button className="tr-primary" onClick={() => read(photos)}>Try again</button> : null}
+            <button className="tr-secondary" onClick={() => typeIn()}>{TYPE_IT_IN}</button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (phase.kind === "review" && draft && photos) {
+    return (
+      <PackageReview
+        draft={draft}
+        photos={photos}
+        fromFirstMeal={fromFirstMeal}
+        onChange={setDraft}
+        onClose={onClose}
+        onRetake={retake}
+        onReadAgain={() => read(photos)}
+        onEditAll={() => typeIn(draft)}
+        onSaved={onSaved}
+      />
+    );
+  }
+  return null;
+}
+
+/** Quick Log's four frame corners (PlateFramer), for inside a .plate-frame-box. */
+function FrameCorners() {
+  const arm = 30;
+  const bracket = `M0 ${arm} V15 A15 15 0 0 1 15 0 H${arm}`;
+  return (
+    <>
+      {["tl", "tr", "br", "bl"].map((corner) => (
+        <svg key={corner} data-corner={corner} width={arm} height={arm} aria-hidden="true">
+          <path className="plate-frame-keyline" d={bracket} />
+          <path d={bracket} />
+          <path className="plate-frame-glow" d={bracket} />
+        </svg>
+      ))}
+    </>
+  );
+}
+
+/** The same errors without one key (an edited field clears its own error at once). */
+function without(errors: FormErrors, key: keyof FormErrors): FormErrors {
+  if (!errors[key]) return errors;
+  const next = { ...errors };
+  delete next[key];
+  return next;
+}
+
+/* --------------------------------- Camera --------------------------------- */
+
+interface Shot { upload: string; preview: string }
+
+/** The visible part of a cover-fitted video inside `frame`, as a canvas (plus a 6% margin, like the native crop). */
+function cropFrame(video: HTMLVideoElement, stage: DOMRect, frame: DOMRect): HTMLCanvasElement {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const scale = Math.max(stage.width / vw, stage.height / vh);
+  const offsetX = (stage.width - vw * scale) / 2;
+  const offsetY = (stage.height - vh * scale) / 2;
+  const margin = 0.06;
+  const fx = frame.left - stage.left - frame.width * margin;
+  const fy = frame.top - stage.top - frame.height * margin;
+  const fw = frame.width * (1 + 2 * margin);
+  const fh = frame.height * (1 + 2 * margin);
+  const sx = Math.max(0, (fx - offsetX) / scale);
+  const sy = Math.max(0, (fy - offsetY) / scale);
+  const sw = Math.min(vw - sx, fw / scale);
+  const sh = Math.min(vh - sy, fh / scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(sw));
+  canvas.height = Math.max(1, Math.round(sh));
+  canvas.getContext("2d")?.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
+  notice?: string;
+  onClose: () => void;
+  onTypeIn: () => void;
+  onCaptured: (photos: PackagePhotos) => void;
+}) {
+  const reduced = useReducedMotion();
+  const [step, setStep] = useState(0);
+  const [shownStep, setShownStep] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [live, setLive] = useState<"starting" | "live" | "off">("starting");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(notice ?? "");
+  const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  const current = PACKAGE_STEPS[shownStep];
+
+  useEffect(() => {
+    const media = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (!media?.getUserMedia) {
+      setLive("off");
+      return undefined;
+    }
+    let stream: MediaStream | null = null;
+    let cancelled = false;
+    media.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
+      .then((s) => {
+        if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream = s;
+        const el = video.current;
+        if (el) {
+          el.srcObject = s;
+          void el.play()?.catch(() => undefined);
+        }
+        setLive("live");
+      }, () => { if (!cancelled) setLive("off"); });
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // The instruction leaves (up and out) before the next one arrives (up and in), like the native camera.
+  useLayoutEffect(() => {
+    if (step === shownStep) return undefined;
+    if (reduced) { setShownStep(step); return undefined; }
+    setLeaving(true);
+    const timer = window.setTimeout(() => { setShownStep(step); setLeaving(false); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [step, shownStep, reduced]);
+  useEffect(() => { if (shownStep > 0) heading.current?.focus({ preventScroll: true }); }, [shownStep]);
+
+  const accept = async (source: string | Blob) => {
+    const edge = shots.length === 0 ? LABEL_UPLOAD_EDGE : FRONT_UPLOAD_EDGE;
+    try {
+      const upload = await preparePackagePhoto(source, edge);
+      const next = [...shots, { upload, preview: upload }];
+      if (next.length >= PACKAGE_STEPS.length) {
+        const [label, front] = next;
+        onCaptured({ label: label.upload, labelPreview: label.preview, front: front.upload, frontPreview: front.preview });
+        return;
+      }
+      setShots(next);
+      setStep(next.length);
+      setError("");
+    } catch {
+      setError("Couldn’t use that photo. Try another one.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shoot = () => {
+    const el = video.current;
+    const box = frame.current;
+    const area = stage.current;
+    if (busy || !el || !box || !area || !el.videoWidth) return;
+    setBusy(true);
+    haptic("light");
+    let still: string;
+    try {
+      still = cropFrame(el, area.getBoundingClientRect(), box.getBoundingClientRect()).toDataURL("image/jpeg", 0.92);
+    } catch {
+      setBusy(false);
+      setError("Couldn’t take that picture. Try again.");
+      return;
+    }
+    void accept(still);
+  };
+
+  const choose = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || busy) return;
+    setBusy(true);
+    void accept(file);
+  };
+
+  const back = () => {
+    if (step > 0) {
+      haptic("selection");
+      setShots([]);
+      setStep(0);
+      return;
+    }
+    onClose();
+  };
+
+  return (
+    <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
+      <header className="tr-between">
+        <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{step > 0 ? "Back" : "Search"}</button>
+        <button className="tr-accent package-type-in" onClick={onTypeIn}><Icon name="keypad" size={20} />{TYPE_IT_IN}</button>
+      </header>
+      <div className="tr-scroll package-camera">
+        <div className="package-heading" data-leaving={leaving || undefined} key={shownStep}>
+          <p className="package-step">{shownStep + 1} of {PACKAGE_STEPS.length}</p>
+          <h1 id={titleId} ref={heading} tabIndex={-1} data-testid="package-camera-title">{current.title}</h1>
+          {current.hint ? <p>{current.hint}</p> : null}
+        </div>
+        <div ref={stage} className="package-stage" data-shape={PACKAGE_STEPS[step].shape} data-live={live}>
+          <video ref={video} muted playsInline autoPlay aria-hidden="true" />
+          {live === "off" ? (
+            <div className="package-stage-off"><Icon name="camera" size={24} /><span>Choose a photo of the {step === 0 ? "nutrition label" : "front of the package"}</span></div>
+          ) : null}
+          <div ref={frame} className="plate-frame-box" aria-hidden="true">
+            <FrameCorners />
+          </div>
+        </div>
+        {error ? <p role="alert">{error}</p> : null}
+      </div>
+      <div className="package-controls">
+        {shots[0] ? <img className="package-thumb" src={shots[0].preview} alt="Nutrition label photo" /> : <span />}
+        {live !== "off" ? (
+          <button className="package-shutter" disabled={busy || live !== "live"} onClick={shoot} data-testid="package-shutter"
+            aria-label={step === 0 ? "Take picture of nutrition label" : "Take picture of the front of the package"}>
+            <span />
+          </button>
+        ) : (
+          <button className="tr-primary package-choose" disabled={busy} onClick={() => picker.current?.click()}>Choose photo</button>
+        )}
+        {live !== "off" ? (
+          <button className="package-library" aria-label="Choose photo" disabled={busy} onClick={() => picker.current?.click()}><Icon name="library" /></button>
+        ) : <span />}
+      </div>
+      <input ref={picker} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="package-photo-input" onChange={choose} />
+    </div>
+  );
+}
+
+/* --------------------------------- Review --------------------------------- */
+
+const MACRO_CELLS: Array<{ id: NutrientId; label: string; unit: string }> = [
+  { id: "energy", label: "Calories", unit: "" },
+  { id: "protein", label: "Protein", unit: "g" },
+  { id: "carbohydrates", label: "Carbs", unit: "g" },
+  { id: "totalFat", label: "Fat", unit: "g" },
+];
+const IN_CELLS = new Set<string>(MACRO_CELLS.map((cell) => cell.id));
+
+/** The label's other rows, grouped as the Custom food form groups them. Only rows the label printed are shown. */
+const DETAIL_GROUPS: Array<{ title: string; rows: FormRow[] }> = [
+  { title: "Fats, carbs and sodium", rows: MACRO_ROWS.filter((r) => !r.derived && !IN_CELLS.has(r.id)) },
+  { title: "Vitamins", rows: VITAMIN_ROWS },
+  { title: "Minerals", rows: MINERAL_ROWS },
+  { title: "Other", rows: OTHER_ROWS },
+];
+
+const CATEGORY_OPTIONS = LABEL_CATEGORIES.map((c) => ({ value: c, label: c }));
+const UNIT_OPTIONS = CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }));
+
+function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onRetake, onReadAgain, onEditAll, onSaved }: {
+  draft: CustomFoodDraft;
+  photos: PackagePhotos;
+  fromFirstMeal: boolean;
+  onChange: (draft: CustomFoodDraft) => void;
+  onClose: () => void;
+  onRetake: () => void;
+  onReadAgain: () => void;
+  onEditAll: () => void;
+  onSaved: (food: CustomFood) => void;
+}) {
+  const { state, dispatch } = useAppState();
+  const [editingName, setEditingName] = useState(!draft.name.trim());
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [saving, setSaving] = useState<CustomFood | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const sheet = useRef<HTMLElement>(null);
+  // Rows the label printed stay listed while they are edited, even when cleared.
+  const [shown] = useState(() => new Set(Object.keys(draft.values)));
+  const update = (patch: Partial<CustomFoodDraft>) => onChange({ ...draft, ...patch });
+  const setValue = (id: string, raw: string) => {
+    const text = raw.replace(",", ".");
+    const values = { ...draft.values };
+    if (text.trim() === "") delete values[id];
+    else values[id] = text;
+    update({ values });
+    if (id === "saturatedFat" || id === "totalFat") setErrors((prev) => without(prev, "saturatedFat"));
+  };
+
+  const save = () => {
+    if (saving) return;
+    const errs = draftErrors(draft);
+    setErrors(errs);
+    setSaveError("");
+    if (Object.keys(errs).length > 0) {
+      haptic("warning");
+      if (errs.name) setEditingName(true);
+      // The first field that needs attention takes focus, so the error is never off screen.
+      requestAnimationFrame(() => sheet.current?.querySelector<HTMLElement>("[aria-invalid=\"true\"]")?.focus());
+      return;
+    }
+    const food = customFoodFromDraft(draft);
+    setSaving(food);
+    dispatch({ type: "saveCustomFood", food, fromFirstMeal });
+  };
+
+  // Saved once the new food is in state; a failed write leaves the review open to try again.
+  useEffect(() => {
+    if (!saving) return;
+    const saved = state.customFoods.find((c) => c.id === saving.id);
+    if (saved) {
+      haptic("success");
+      // Barcode foods are always shared with the food databases (never blocks the save).
+      if (saved.gtinUpc && draft.submitToDb !== false) void submitBarcodeLabel(saved, { warnings: draft.ocrWarnings });
+      onSaved(saved);
+      return;
+    }
+    if (state.storageError) {
+      setSaving(null);
+      setSaveError("Couldn’t save this food. Check device storage and try again.");
+    }
+  }, [saving, state.customFoods, state.storageError]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const name = draft.name.trim();
+  const meta = [draft.brand?.trim(), draft.category].filter(Boolean).join(" · ");
+  const summary = errorSummary(Object.keys(errors).length);
+  const detailRow = (row: FormRow) => {
+    const inputId = `package-${row.id}`;
+    const err = row.id === "saturatedFat" ? errors.saturatedFat : undefined;
+    return (
+      <div key={row.id}>
+        <div className="package-row">
+          <label htmlFor={inputId}>{row.label}</label>
+          <span className="package-row-field">
+            <input id={inputId} inputMode="decimal" value={draft.values[row.id] ?? ""} placeholder="—" autoComplete="off"
+              aria-invalid={err ? true : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(row.id, e.target.value)} />
+            <span aria-hidden="true">{row.unit}</span>
+          </span>
+        </div>
+        {err ? <p className="package-row-error" role="alert">{err}</p> : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="tr tr-full local-log photo-result package-scan" role="dialog" aria-modal="true" aria-label="Review food" data-testid="package-review">
+      <section ref={sheet} className="meal-review review-photo package-review">
+        <div className="mc-detail-scroll">
+          <header className="mc-detail-hero">
+            <img className="mc-recipe-photo local-preview" alt={photos.frontPreview ? "Front of the package" : "Nutrition label"}
+              src={photos.frontPreview ?? photos.labelPreview} />
+            <button className="mc-icon-btn mc-back" aria-label="Close" disabled={!!saving} onClick={onClose}><Icon name="chevronLeft" size={24} /></button>
+          </header>
+          <div className="mc-detail-copy package-copy">
+            <div className="review-title">
+              {editingName ? (
+                <input aria-label="Food name" autoFocus={!!name} maxLength={80} value={draft.name} placeholder="Name this food"
+                  aria-invalid={errors.name ? true : undefined}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => { update({ name: e.target.value }); setErrors((prev) => without(prev, "name")); }}
+                  onBlur={() => { if (draft.name.trim()) setEditingName(false); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+              ) : (
+                <h2><button aria-label={`Edit name, ${name}`} onClick={() => setEditingName(true)}>{name} <Icon name="edit" size={16} /></button></h2>
+              )}
+            </div>
+            {errors.name ? <p className="package-row-error package-name-error" role="alert">{errors.name}</p> : null}
+            {meta ? <p className="mc-detail-meta">{meta}</p> : null}
+
+            {draft.ocrWarnings?.length ? (
+              <div className="package-warnings" role="status" data-testid="package-warnings">
+                {draft.ocrWarnings.map((w) => <p key={w}><Icon name="info" size={16} />{w}</p>)}
+              </div>
+            ) : null}
+
+            <div className="package-macros" role="group" aria-label="Per serving">
+              {MACRO_CELLS.map((cell) => (
+                <label key={cell.id}>
+                  <input inputMode="decimal" value={draft.values[cell.id] ?? ""} placeholder="—" autoComplete="off"
+                    aria-label={`${cell.label} per serving${cell.unit ? ` (${cell.unit})` : ""}`}
+                    onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(cell.id, e.target.value)} />
+                  <span>{cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
+                </label>
+              ))}
+            </div>
+
+            <section className="package-section" aria-label="Food details">
+              <h3>Details</h3>
+              <div className="package-row">
+                <label htmlFor="package-serving">Serving</label>
+                <span className="package-row-field">
+                  <input id="package-serving" inputMode="decimal" value={draft.servingGrams} placeholder="—" autoComplete="off"
+                    aria-invalid={errors.serving ? true : undefined} aria-describedby={errors.serving ? "package-serving-error" : undefined}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => { update({ servingGrams: e.target.value.replace(",", ".") }); setErrors((prev) => without(prev, "serving")); }} />
+                  <MikeSelect id="package-serving-unit" ariaLabel="Serving unit" compact value={draft.servingUnitId ?? "g"}
+                    options={UNIT_OPTIONS} onChange={(next) => update({ servingUnitId: next })} />
+                </span>
+              </div>
+              {errors.serving ? <p className="package-row-error" id="package-serving-error" role="alert">{errors.serving}</p> : null}
+              <div className="package-row">
+                <label htmlFor="package-brand">Brand</label>
+                <input id="package-brand" className="package-text" value={draft.brand ?? ""} placeholder="Optional" autoComplete="off"
+                  maxLength={60} onChange={(e) => update({ brand: e.target.value })} />
+              </div>
+              <div className="package-row">
+                <span id="package-category-label">Category</span>
+                <MikeSelect id="package-category" ariaLabelledBy="package-category-label" compact value={draft.category ?? ""}
+                  placeholder="Choose" options={CATEGORY_OPTIONS} onChange={(next) => update({ category: next })} />
+              </div>
+              {draft.gtinUpc ? (
+                <div className="package-row">
+                  <span>Barcode</span>
+                  <span className="package-barcode" data-testid="package-barcode">{formatBarcodeDigits(draft.gtinUpc)}</span>
+                </div>
+              ) : null}
+            </section>
+
+            {DETAIL_GROUPS.map((group) => {
+              const rows = group.rows.filter((r) => shown.has(r.id));
+              return rows.length ? (
+                <section key={group.title} className="package-section" aria-label={group.title}>
+                  <h3>{group.title}</h3>
+                  {rows.map(detailRow)}
+                </section>
+              ) : null;
+            })}
+
+            <button className="package-all-fields" onClick={onEditAll}><Icon name="edit" size={16} />Edit all fields</button>
+            <div className="review-photo-actions">
+              <button disabled={!!saving} onClick={onRetake}><Icon name="camera" size={16} />Retake</button>
+              <button disabled={!!saving} onClick={onReadAgain}><Icon name="syncing" size={16} />Read again</button>
+            </div>
+          </div>
+        </div>
+        <footer className="review-footer">
+          {summary ? <p role="alert">{summary}</p> : null}
+          {saveError ? <p role="alert">{saveError}</p> : null}
+          <button className="mc-log-recipe" disabled={!!saving} aria-busy={saving ? true : undefined} onClick={save} data-testid="package-save">
+            {saving ? "Saving…" : "Save food"}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}

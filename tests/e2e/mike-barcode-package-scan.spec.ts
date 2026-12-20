@@ -1,0 +1,218 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+/**
+ * Barcode not recognized → Add food → two package photos → an editable food tied to the barcode (Fin, 2026-12-20).
+ * Light and dark at 320 and 390 px. The barcode databases, Supabase and Mike's LLM gateway are all mocked; nothing
+ * leaves the machine. Chrome's fake camera stands in for the phone camera. Screenshots go to SHOTS_DIR when set.
+ */
+
+test.use({
+  hasTouch: true,
+  permissions: ["camera"],
+  launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+});
+
+const GATEWAY = "https://llm-gateway.test.invalid";
+const TOKEN = "e2e.header.signature";
+const BARCODE = "036000291452";
+
+const LABEL_REPLY = {
+  name: "Honey oat clusters",
+  brand: "Northfield",
+  category: "Breakfast cereal",
+  serving: { text: "1 cup (40 g)", amount: 1, unit: "cup", metricAmount: 40, metricUnit: "g", perHundred: false },
+  servingsPerContainer: 9,
+  perServing: { energy: 160, protein: 3, carbohydrates: 33, fiber: 3, sugar: 12, totalFat: 2, saturatedFat: 0, sodium: 140, iron: 3.6, vitaminD: 2, calcium: 20, potassium: 95 },
+  convertedFromDv: [],
+  confidence: 0.92,
+  warnings: [],
+  barcode: BARCODE,
+  model: "gemini-3.5-flash-lite",
+  escalated: false,
+  latencyMs: 900,
+};
+
+const UNREADABLE = { error: { code: "unreadable", message: "Couldn’t read that label. Try again in better light, or type it in." } };
+
+interface Seen { labelScan: Array<Record<string, unknown>> }
+
+async function seed(page: Page, width: number, height: number): Promise<Seen> {
+  const seen: Seen = { labelScan: [] };
+  await page.setViewportSize({ width, height });
+  // The phone camera stays off until the package camera opens (the barcode is typed in, like the manual path).
+  await page.addInitScript(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.getUserMedia) return;
+    const original = media.getUserMedia.bind(media);
+    media.getUserMedia = (constraints?: MediaStreamConstraints) =>
+      (window as unknown as { __mikeCamera?: boolean }).__mikeCamera
+        ? original(constraints)
+        : Promise.reject(new DOMException("Denied", "NotAllowedError"));
+  });
+  await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+  // Supabase (fake origin): the USDA barcode function knows nothing, sync answers empty, auth answers the user.
+  await page.route("https://sync-test.invalid/**", (route: Route) => {
+    const url = route.request().url();
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (/\/functions\/v1\/usda-barcode/.test(url)) return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ status: "not-found" }) });
+    return route.fulfill({
+      status: 200, headers: cors, contentType: "application/json",
+      body: /\/auth\/v1\/user/.test(url) ? JSON.stringify({ id: "e2e-user", email: "person@example.invalid" }) : "[]",
+    });
+  });
+  // Open Food Facts doesn't know the product either.
+  await page.route(/openfoodfacts\.org/, route => route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ status: 0, status_verbose: "product not found" }) }));
+  // The first read can't make out the label; Try again reads it.
+  await page.route(GATEWAY + "/**", async (route: Route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (!request.url().endsWith("/label-scan")) return route.fulfill({ status: 404, headers: cors, body: "{}" });
+    const body = JSON.parse(request.postData() ?? "{}") as Record<string, unknown>;
+    seen.labelScan.push(body);
+    await new Promise(r => setTimeout(r, 900));
+    return seen.labelScan.length === 1
+      ? route.fulfill({ status: 422, headers: cors, contentType: "application/json", body: JSON.stringify(UNREADABLE) })
+      : route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(LABEL_REPLY) });
+  });
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
+  await page.goto("/");
+  await page.evaluate(token => {
+    localStorage.clear();
+    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
+    localStorage.setItem("mike:cloud-ai-consent:v1", "granted");
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid" } }));
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+  }, TOKEN);
+  await page.reload();
+  return seen;
+}
+
+async function checkLayout(page: Page, label: string) {
+  await page.waitForTimeout(500);
+  // Scroll areas and clipped boxes only: the front-of-package photo hangs over the frame corner on purpose.
+  const overflow = await page.locator("html, .package-scan, .package-scan .tr-scroll, .package-stage, .package-controls, .package-heading, .package-review, .mc-detail-scroll, .package-macros, .package-section, .package-row, .package-actions, .review-footer, .plate-frame-still, .mike-undo-toast")
+    .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
+  expect(overflow, `${label}: nothing overflows sideways`).toEqual([]);
+  const offscreen = await page.locator(".package-scan button:visible, .mike-undo-toast button:visible").evaluateAll(nodes =>
+    nodes.filter(node => { const r = node.getBoundingClientRect(); return r.left < -1 || r.right > window.innerWidth + 1; }).map(n => n.getAttribute("aria-label") || n.textContent));
+  expect(offscreen, `${label}: every button is on screen`).toEqual([]);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${label}.png` });
+}
+
+async function scanByNumber(page: Page) {
+  await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
+  await page.getByRole("dialog", { name: "Use the barcode number" }).getByRole("button", { name: "Type barcode" }).click();
+  await page.getByRole("textbox", { name: "Barcode number" }).fill(BARCODE);
+  await page.getByRole("button", { name: "Find food" }).click();
+}
+
+for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {
+  const mode = dark ? "dark" : "light";
+  test(`barcode not recognized → package photos → saved food at ${width} ${mode}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
+    const seen = await seed(page, width, height);
+    await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
+      await dialog.getByRole("button", { name: "Close" }).click();
+    });
+
+    // 1. The miss slides up as a toast with Add food.
+    await scanByNumber(page);
+    const toast = page.locator(".mike-undo-toast--notice");
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText("Barcode not recognized");
+    await expect(toast).toContainText("Would you like to add food?");
+    await expect(toast).toHaveAttribute("data-state", "open");
+    await checkLayout(page, `01-miss-toast-${width}-${mode}`);
+
+    // 2. Add food opens the package camera on the nutrition label.
+    await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = true; });
+    await toast.getByRole("button", { name: "Add food" }).click();
+    const camera = page.getByTestId("package-camera");
+    await expect(camera).toBeVisible();
+    await expect(page.getByTestId("package-camera-title")).toHaveText("Take picture of nutrition label");
+    await expect(camera.getByRole("button", { name: "Type it in" })).toBeVisible();
+    await expect(camera.locator(".package-stage")).toHaveAttribute("data-live", "live", { timeout: 10_000 });
+    await expect(camera.locator(".package-stage")).toHaveAttribute("data-shape", "label");
+    await checkLayout(page, `02-camera-label-${width}-${mode}`);
+
+    // 3. The shutter takes the label; the instruction moves on to the front of the package.
+    await page.getByTestId("package-shutter").click();
+    await expect(page.getByTestId("package-camera-title")).toHaveText("Now take a picture of the front of the package");
+    await expect(camera.locator(".package-stage")).toHaveAttribute("data-shape", "package");
+    await expect(camera.locator(".package-thumb")).toBeVisible();
+    await expect(camera.getByRole("button", { name: "Type it in" })).toBeVisible();
+    await checkLayout(page, `03-camera-front-${width}-${mode}`);
+
+    // 4. Reading: both photos go to the gateway with the barcode.
+    await page.getByTestId("package-shutter").click();
+    const reading = page.getByTestId("package-scan-reading");
+    await expect(reading.getByRole("heading", { name: "Reading label" })).toBeVisible();
+    await expect(reading.getByRole("button", { name: "Type it in" })).toBeVisible();
+    await checkLayout(page, `04-reading-${width}-${mode}`);
+
+    // 5. An unreadable label says so, with Try again and Type it in.
+    await expect(reading.getByRole("heading", { name: "Label not read" })).toBeVisible();
+    await expect(reading.getByRole("alert")).toHaveText("Couldn’t read that label. Try again in better light, or type it in.");
+    await checkLayout(page, `05-not-read-${width}-${mode}`);
+    expect(seen.labelScan[0]).toMatchObject({ barcode: BARCODE });
+    expect(String((seen.labelScan[0].label as { data: string }).data)).toMatch(/^data:image\//);
+    expect(String((seen.labelScan[0].front as { data: string }).data)).toMatch(/^data:image\//);
+
+    // 6. Try again reads it into an editable food.
+    await reading.getByRole("button", { name: "Try again" }).click();
+    const review = page.getByTestId("package-review");
+    await expect(review).toBeVisible({ timeout: 10_000 });
+    await expect(review.getByRole("button", { name: /^Edit name, Honey oat clusters/ })).toBeVisible();
+    await expect(review).toContainText("Northfield · Breakfast cereal");
+    await expect(review.getByRole("textbox", { name: "Calories per serving" })).toHaveValue("160");
+    await expect(review.getByRole("textbox", { name: "Protein per serving (g)" })).toHaveValue("3");
+    await expect(review.locator("#package-serving")).toHaveValue("40");
+    await expect(review.getByTestId("package-barcode")).toBeVisible();
+    await checkLayout(page, `06-review-${width}-${mode}`);
+    await review.locator(".mc-detail-scroll").evaluate(node => node.scrollTo({ top: node.scrollHeight }));
+    await checkLayout(page, `07-review-details-${width}-${mode}`);
+
+    // A corrected value is kept.
+    await review.getByRole("textbox", { name: "Protein per serving (g)" }).fill("4");
+
+    // 7. Save opens the new food on its portion page.
+    await page.getByTestId("package-save").click();
+    const add = page.getByRole("button", { name: /^Log to breakfast/ });
+    await expect(add).toBeVisible();
+    await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
+    await checkLayout(page, `08-saved-portion-${width}-${mode}`);
+    await add.click();
+    await expect(page.getByRole("button", { name: /food logged$/ }).first()).toBeVisible();
+
+    // 8. The next scan of the same barcode opens the saved food straight away.
+    await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = false; });
+    await scanByNumber(page);
+    await expect(page.getByRole("button", { name: /^Log to breakfast/ })).toBeVisible();
+    await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
+    await expect(page.locator(".mike-undo-toast--notice")).toHaveCount(0);
+    expect(seen.labelScan).toHaveLength(2);
+  });
+}
+
+test("Type it in from the package camera opens Custom food with the barcode filled in", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await seed(page, 390, 844);
+  await scanByNumber(page);
+  const toast = page.locator(".mike-undo-toast--notice");
+  await expect(toast).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = true; });
+  await toast.getByRole("button", { name: "Add food" }).click();
+  await expect(page.getByTestId("package-camera")).toBeVisible();
+  await page.getByTestId("package-camera").getByRole("button", { name: "Type it in" }).click();
+  await expect(page.getByTestId("package-camera")).toHaveCount(0);
+  await expect(page.getByTestId("custom-food-gtin")).toHaveText(BARCODE);
+});

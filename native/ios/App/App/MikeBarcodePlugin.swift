@@ -338,12 +338,40 @@ private final class MikeBarcodeScrimView: UIView {
 /// The scanner's flashlight, switched by the person (Flashlight button). Every AVCaptureDevice call
 /// (lockForConfiguration can block while the scanner's capture session reconfigures) runs on a private
 /// serial queue, never on the main thread. `stop()` always forces the torch off.
+///
+/// Fin, 2026-12-20: "whenever I open the barcode scanner and turn the flashlight on, the camera freezes and stops
+/// working". Root cause: this class used to lock `AVCaptureDevice.default(for: .video)`, which is the PHYSICAL
+/// wide-angle camera. DataScannerViewController does not stream from that device on iPhones with more than one back
+/// camera: it runs the back VIRTUAL device (triple, dual wide or dual camera) so it can zoom and switch to the
+/// ultra-wide for close-up codes. Switching the torch on a constituent camera underneath a running virtual device
+/// stalls the capture stream (Apple developer forums 817977, and 773581 for the ultra-wide case): the preview froze and
+/// VisionKit stopped reporting barcodes, with no error to recover from. iPads, with one back camera, never froze.
+/// The torch is now switched on the same device the scanner streams from, chosen in the order VisionKit prefers.
 private final class MikeTorch {
     private let queue = DispatchQueue(label: "mike.barcode.torch", qos: .userInitiated)
 
-    /// True when the back camera has a torch the scanner can switch.
+    /// The back cameras DataScannerViewController can stream from, best first: a virtual device when the iPhone has
+    /// one, else the single wide-angle camera. Keep this order: it must name the device the scanner is using.
+    static let scannerDeviceTypes: [AVCaptureDevice.DeviceType] = [
+        .builtInTripleCamera,
+        .builtInDualWideCamera,
+        .builtInDualCamera,
+        .builtInWideAngleCamera
+    ]
+
+    static func scannerDevice() -> AVCaptureDevice? {
+        for type in scannerDeviceTypes {
+            if let device = AVCaptureDevice.default(type, for: .video, position: .back) { return device }
+        }
+        return nil
+    }
+
+    /// Looked up once, on the torch queue, and reused for every switch of this scan.
+    private lazy var device: AVCaptureDevice? = MikeTorch.scannerDevice()
+
+    /// True when the scanner's camera has a torch it can switch.
     static var isAvailable: Bool {
-        guard let device = AVCaptureDevice.default(for: .video) else { return false }
+        guard let device = scannerDevice() else { return false }
         return device.hasTorch && device.isTorchModeSupported(.on)
     }
 
@@ -360,13 +388,15 @@ private final class MikeTorch {
     }
 
     private func apply(_ mode: AVCaptureDevice.TorchMode) -> AVCaptureDevice.TorchMode {
-        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch,
-              device.isTorchModeSupported(mode) else { return .off }
-        if mode == .on && !device.isTorchAvailable { return .off }
+        guard let device, device.hasTorch, device.isTorchModeSupported(mode) else { return .off }
+        // Already there (a repeated tap, or off at teardown): never lock the camera for nothing.
+        guard device.torchMode != mode else { return mode }
+        // Too hot or otherwise unavailable: report what the hardware has.
+        if mode == .on && !device.isTorchAvailable { return device.torchMode }
         do {
             try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
             device.torchMode = mode
-            device.unlockForConfiguration()
             return mode
         } catch {
             return device.torchMode
@@ -388,6 +418,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     private var starting = false
     private let torch = MikeTorch()
     private var torchOn = false
+    /// Bumped on every Flashlight tap; a torch result only counts when it answers the newest tap.
+    private var torchRequest: UInt64 = 0
     private weak var torchButton: UIButton?
     private var pendingRead: (value: String, at: Date)?
     /// How long a single valid read waits for a confirming second read before it is accepted.
@@ -642,26 +674,46 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         button.addAction(release, for: .touchCancel)
     }
 
+    /// The button answers at once with the state the person asked for; the switch itself runs on the torch queue.
+    /// Taps queue in order there, and only the newest one's result can correct the button, so quick double taps
+    /// never leave the icon and the hardware disagreeing.
     @objc private func torchTapped() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let next = !torchOn
-        torch.set(next) { [weak self] reached in
-            guard let self, !self.finished else { return }
-            self.torchOn = reached
-            guard let button = self.torchButton else { return }
-            var config = button.configuration
-            config?.image = UIImage(
-                systemName: reached ? "flashlight.on.fill" : "flashlight.off.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
-            )
-            config?.baseForegroundColor = reached ? Self.chromeOnInk : Self.chromeInk
-            config?.background.backgroundColor = reached ? Self.chromeOn : Self.chromeFill
-            config?.background.strokeColor = reached ? UIColor.clear : Self.chromeEdge
-            UIView.transition(with: button, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                button.configuration = config
+        torchRequest &+= 1
+        let request = torchRequest
+        let wanted = !torchOn
+        torchOn = wanted
+        renderTorch(on: wanted)
+        torch.set(wanted) { [weak self] reached in
+            guard let self, !self.finished, self.torchRequest == request else { return }
+            if reached != wanted {
+                self.torchOn = reached
+                self.renderTorch(on: reached)
             }
-            button.accessibilityLabel = reached ? "Turn flashlight off" : "Turn flashlight on"
+            self.keepScanning()
         }
+    }
+
+    private func renderTorch(on: Bool) {
+        guard let button = torchButton else { return }
+        var config = button.configuration
+        config?.image = UIImage(
+            systemName: on ? "flashlight.on.fill" : "flashlight.off.fill",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+        )
+        config?.baseForegroundColor = on ? Self.chromeOnInk : Self.chromeInk
+        config?.background.backgroundColor = on ? Self.chromeOn : Self.chromeFill
+        config?.background.strokeColor = on ? UIColor.clear : Self.chromeEdge
+        UIView.transition(with: button, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            button.configuration = config
+        }
+        button.accessibilityLabel = on ? "Turn flashlight off" : "Turn flashlight on"
+    }
+
+    /// Detection must outlive a torch switch: if the scanner stopped while the camera reconfigured, start it again.
+    private func keepScanning() {
+        guard !finished, let scanner, !scanner.isScanning else { return }
+        try? scanner.startScanning()
     }
 
     @objc private func manualTapped() {

@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { Food } from "../src/data/foodTypes";
-import { BarcodeScan } from "../src/components/BarcodeScan";
+import { BarcodeScan, QUIET_CHECK_MS } from "../src/components/BarcodeScan";
 import { clearBarcodeLookupCache, lookupBarcode } from "../src/lib/barcodeLookup";
 import { mapOpenFoodFactsItem } from "../src/lib/onlineFoodSearch";
 
@@ -188,16 +188,53 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toMatch(/if MikeTorch\.isAvailable \{[\s\S]*?toolButton\(symbol: "flashlight\.off\.fill", title: "Flashlight"\)/);
     expect(swift).toContain("flashlight.isEnabled = false");
     expect(swift).toContain("self.torchButton?.isEnabled = true");
-    // Tapping flips it with a light haptic; the icon follows what the hardware actually reached.
+    // Tapping flips it with a light haptic; the icon and label follow the state it renders.
     expect(swift).toMatch(/@objc private func torchTapped\(\) \{\s+UIImpactFeedbackGenerator\(style: \.light\)\.impactOccurred\(\)/);
-    expect(swift).toContain('reached ? "flashlight.on.fill" : "flashlight.off.fill"');
-    expect(swift).toContain('reached ? "Turn flashlight off" : "Turn flashlight on"');
+    expect(swift).toContain('on ? "flashlight.on.fill" : "flashlight.off.fill"');
+    expect(swift).toContain('on ? "Turn flashlight off" : "Turn flashlight on"');
     // Every AVCaptureDevice call runs on the torch's private queue, not the main thread.
     expect(swift).toContain('DispatchQueue(label: "mike.barcode.torch", qos: .userInitiated)');
     expect(swift).toMatch(/func set\(_ on: Bool, completion: @escaping \(Bool\) -> Void\) \{\s+queue\.async/);
     expect(swift).toMatch(/func stop\(\) \{\s+queue\.async/);
     // Forced off on every teardown path.
     expect(swift).toMatch(/private func finish\([\s\S]*?torch\.stop\(\)/);
+  });
+
+  /* Regression, Fin 2026-12-20: "whenever I open the barcode scanner and turn the flashlight on, the camera freezes
+   * and stops working". Root cause: MikeTorch locked `AVCaptureDevice.default(for: .video)`, the PHYSICAL wide-angle
+   * camera, while DataScannerViewController streams from the back VIRTUAL device (triple, dual wide or dual camera,
+   * which it uses for zoom and close-up macro switching). Switching the torch on a constituent camera under a running
+   * virtual device stalls the stream (Apple forums 817977, and 773581 for the ultra-wide case), so the preview froze
+   * and VisionKit stopped reporting barcodes. iPads (one back camera) never froze. */
+  it("torch switches the same back camera the scanner streams from: virtual device first, never the default wide camera", () => {
+    const torch = swift.slice(swift.indexOf("private final class MikeTorch"), swift.indexOf("// MARK: - iOS 16 scanner session"));
+    expect(torch).toMatch(
+      /scannerDeviceTypes: \[AVCaptureDevice\.DeviceType\] = \[\s*\.builtInTripleCamera,\s*\.builtInDualWideCamera,\s*\.builtInDualCamera,\s*\.builtInWideAngleCamera\s*\]/,
+    );
+    expect(torch).toMatch(/for type in scannerDeviceTypes \{[\s\S]*?AVCaptureDevice\.default\(type, for: \.video, position: \.back\)/);
+    // The old lookup (the physical wide camera, whatever the scanner runs) is gone from the torch entirely.
+    expect(torch).not.toContain("AVCaptureDevice.default(for: .video)");
+    // Availability asks the same device the switch uses.
+    expect(torch).toMatch(/static var isAvailable: Bool \{\s+guard let device = scannerDevice\(\)/);
+    // A switch that is already where it should be never locks the device (no needless reconfiguration).
+    expect(torch).toMatch(/guard device\.torchMode != mode else \{ return mode \}/);
+    expect(torch).toMatch(/try device\.lockForConfiguration\(\)\s+defer \{ device\.unlockForConfiguration\(\) \}/);
+  });
+
+  it("torch taps never stack: the newest tap wins, stale results are ignored and the scanner keeps scanning", () => {
+    const session = swift.slice(swift.indexOf("@objc private func torchTapped()"), swift.indexOf("@objc private func manualTapped()"));
+    // The button answers at once with the requested state; the hardware result only corrects it.
+    expect(session).toMatch(/torchRequest &\+= 1/);
+    expect(session).toMatch(/let wanted = !torchOn\s+torchOn = wanted\s+renderTorch\(on: wanted\)/);
+    expect(session).toMatch(/guard let self, !self\.finished, self\.torchRequest == request else \{ return \}/);
+    expect(session).toMatch(/if reached != wanted \{\s+self\.torchOn = reached\s+self\.renderTorch\(on: reached\)/);
+    // Detection must survive the switch: a scanner that stopped is started again.
+    expect(session).toContain("self.keepScanning()");
+    expect(swift).toMatch(/private func keepScanning\(\) \{\s+guard !finished, let scanner, !scanner\.isScanning else \{ return \}\s+try\? scanner\.startScanning\(\)/);
+    // Rendering is main-thread UI only: no AVCaptureDevice in it.
+    const render = swift.slice(swift.indexOf("private func renderTorch(on: Bool)"), swift.indexOf("private func keepScanning()"));
+    expect(render).not.toContain("AVCaptureDevice");
+    expect(render).toContain("UIView.transition(with: button");
   });
 
   it("Type barcode ends the native scan as manual, and the web opens the typed-barcode page", () => {
@@ -270,6 +307,27 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     expect(text()).not.toContain("Confirm the food");
   });
 
+  /* Fin, 2026-12-20: a recognized barcode opens the food immediately. On the iPhone the sheet ("Checking barcode…")
+   * used to flash between the native camera and the food page; a quick lookup now never shows it. */
+  it("a quick native lookup opens the food without the Checking barcode sheet ever appearing", async () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    seams.lookup = vi.fn(async () => ({ status: "match", foods: [food("usda-1")] }));
+    seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
+    await mount();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(showModal).not.toHaveBeenCalled();
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(text()).not.toContain("Checking barcode");
+  });
+
+  it("the quiet window is short and only for native scans", () => {
+    expect(QUIET_CHECK_MS).toBeGreaterThanOrEqual(250);
+    expect(QUIET_CHECK_MS).toBeLessThanOrEqual(500);
+    const src = readFileSync("src/components/BarcodeScan.tsx", "utf8");
+    expect(src).toMatch(/if \(result\.status === "matched"\) \{\s+setQuietCheck\(true\);\s+search\(result\);/);
+    expect(src).toMatch(/hasNativeCamera && \(page === "camera" \|\| \(page === "checking" && quietCheck\)\)/);
+  });
+
   it("a web camera that reports the same code twice looks up and selects once", async () => {
     let release: (value: any) => void = () => undefined;
     const lookup = vi.fn(() => new Promise((resolve) => { release = resolve; }));
@@ -327,6 +385,9 @@ describe("barcode scanner routes a found food straight to its portion page", () 
     seams.lookup = vi.fn(() => new Promise((resolve) => { release = resolve; }));
     seams.native = { startScan: vi.fn(async () => ({ status: "matched", digits: "016000275287", format: "upc12" })), cancelScan: vi.fn(async () => undefined) };
     await mount();
+    // A slow lookup only shows "Checking barcode…" once the quiet window has passed.
+    expect(text()).not.toContain("Checking barcode");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, QUIET_CHECK_MS + 30)); });
     expect(text()).toContain("Checking barcode");
     const close = host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
     await act(async () => { close.dispatchEvent(new MouseEvent("click", { bubbles: true })); });

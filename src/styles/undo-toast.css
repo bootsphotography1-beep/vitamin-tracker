@@ -253,6 +253,20 @@
   transition: opacity var(--mike-motion-toast-fade, 200ms) linear var(--mike-undo-toast-enter-delay, 0ms);
 }
 
+/* The notice's slide rules above are later and more specific: reduced motion still only fades it. */
+@media (prefers-reduced-motion: reduce) {
+  .mike-undo-toast--notice,
+  .mike-undo-toast--notice[data-state] {
+    transform: none !important;
+    transition: opacity var(--mike-motion-toast-fade, 200ms) linear !important;
+  }
+}
+.mike-undo-toast-viewport[data-motion="reduced"] .mike-undo-toast--notice,
+.mike-undo-toast-viewport[data-motion="reduced"] .mike-undo-toast--notice[data-state] {
+  transform: none;
+  transition: opacity var(--mike-motion-toast-fade, 200ms) linear;
+}
+
 /* ---------- countdown (account deletion, Figma 303:6619 / 304:6908) ----------
  * A lime 2 pt bar along the bottom inside the pill that shrinks over the toast's
  * time and pauses whenever the timer does. Linear, transform only. */
@@ -316,6 +330,32 @@
   border-radius: 22px;
   background-image: var(--hd-sheen-float, none);
 }
+/* Barcode not recognized (Fin, 2026-12-20): the card slides up from below the screen edge as one piece, on the
+ * drawer curve (Emil Kowalski's vaul: cubic-bezier(.32,.72,0,1)), with no scale and no pop. It leaves the same way,
+ * faster, and follows a downward drag (--mike-undo-toast-drag, set while the finger is down) so it can be flicked
+ * away. Because these are transitions on data-state, a dismiss mid-entrance turns around from where the card is. */
+.mike-undo-toast--notice {
+  --mike-undo-toast-away: calc(100% + 24px + env(safe-area-inset-bottom, 0px));
+  /* The drag is the card's own: a vertical swipe on it never scrolls the page underneath. */
+  touch-action: none;
+  transform: translate3d(0, var(--mike-undo-toast-away), 0);
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.mike-undo-toast--notice[data-state="open"] {
+  transform: translate3d(0, var(--mike-undo-toast-drag, 0px), 0);
+  transition:
+    transform 460ms cubic-bezier(0.32, 0.72, 0, 1) var(--mike-undo-toast-enter-delay, 0ms),
+    opacity 300ms cubic-bezier(0.32, 0.72, 0, 1) var(--mike-undo-toast-enter-delay, 0ms);
+}
+.mike-undo-toast--notice[data-state="closing"] {
+  transform: translate3d(0, var(--mike-undo-toast-away), 0);
+}
+/* The finger moves it: no easing between the touch and the card. */
+.mike-undo-toast--notice[data-dragging="true"] {
+  transition: none;
+}
 /* Hybrid dark: over the raised sheet the card lifts one more step (#312E2A) with a deeper drop. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .mike-undo-toast--notice { --mike-undo-toast-fill: #312E2A; --hd-toast-drop-a: 0.6; }
@@ -334,7 +374,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The notice reads as a sentence ("Would you like to add food?"): it wraps instead of cutting off. */
+.mike-undo-toast--notice .mike-undo-toast__message,
+.mike-undo-toast--notice .mike-undo-toast__detail {
+  white-space: normal;
+  overflow: visible;
+  text-wrap: pretty;
+}
+.mike-undo-toast--notice .mike-undo-toast__detail { letter-spacing: 0; }
 .mike-undo-toast--notice .mike-undo-toast__action {
+  flex: none;
   min-height: 44px;
   margin: 0;
   padding: 0 18px;

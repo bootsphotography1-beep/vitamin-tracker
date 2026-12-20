@@ -5,6 +5,7 @@ One Cloudflare Worker that serves Mike's three AI routes, plus the accuracy stre
 | Route | What it does | Default model |
 |---|---|---|
 | `POST /photo-log` | Plate photo (+ optional caption) → strict JSON items → USDA / Open Food Facts macros | Gemini 3.5 Flash-Lite (paid), `media_resolution: medium`; escalates to Gemini 3.8 Flash at high resolution; fallback Workers AI Llama 4 Scout |
+| `POST /label-scan` | Nutrition panel (+ optional package front) → transcribed label → Mike's units | Gemini 3.5 Flash-Lite (paid) at high resolution; escalates to Gemini 3.8 Flash; fallback Workers AI Llama 4 Scout |
 | `POST /type-log` | Typed line → foods/exercises → USDA macros; barcodes skip the model | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Qwen3-30B-A3B |
 | `POST /coach` | Streaming Coach chat (SSE) with recent workout context | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Gemma 4 26B-A4B |
 | `GET /health` | Liveness only | — |
@@ -19,6 +20,10 @@ The vision reply carries a `count` for food that comes in pieces (nigiri, roll p
 
 The reply also marks each food `main`: true for the plate the photo is framed on, false for other dishes in the frame (a friend's pad thai behind the pho, a second roll at the edge, a drink on the table). Off-plate food comes back unticked with "Beside your plate. Tick it if you ate it." and stays out of the totals and the fat questions until the person ticks it. A reply that marks nothing as main counts everything.
 
+## Label scan
+
+`POST /label-scan` handles a barcode no food database knows: the person photographs the nutrition facts panel and, optionally, the front of the package. Unlike /photo-log, the vision model only **transcribes** what is printed (amounts, units, % Daily Value, the serving line, the product name and brand); it never estimates nutrition. The Worker then converts deterministically (`src/shared/labelScan.ts`, never trusting the model for maths): kJ to kcal, IU to mcg or mg, g/mg/mcg scaling into Mike's units, EU salt to sodium, and rows printed only as % Daily Value into amounts using the FDA daily values. Impossible values (energy over 3000 kcal, a gram nutrient heavier than the serving itself) are dropped with a warning, and the calories are checked against the 4/4/9 macro estimate. The route runs at high media resolution (labels are small print), shares the per-user **photo** cap and the vision model routes with /photo-log, strips EXIF from both images, and logs token counts only.
+
 ## Privacy and provider rules (enforced in code)
 
 - **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only workouts and units.
@@ -32,7 +37,7 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 
 ## Limits
 
-- Daily caps per user (Durable Object `UsageLimiter`, UTC day): photo 30, type 150, coach 80 (`DAILY_PHOTO_CAP`, `DAILY_TYPE_CAP`, `DAILY_COACH_CAP`).
+- Daily caps per user (Durable Object `UsageLimiter`, UTC day): photo 30 (shared by /photo-log and /label-scan), type 150, coach 80 (`DAILY_PHOTO_CAP`, `DAILY_TYPE_CAP`, `DAILY_COACH_CAP`).
 - Global daily spend cap: `GLOBAL_DAILY_SPEND_USD` (default $5). Each request reserves an upper-bound cost and settles to the real token cost afterwards.
 - USDA FoodData Central: `USDA_HOURLY_CAP` (default 900, hard max 950), under USDA's 1,000 requests per hour per IP. Lookups are cached in Supabase `food_lookup_cache` (hits 30 days, misses 1 day).
 - Without the `USAGE_LIMITER` binding the Worker fails closed (503).

@@ -165,6 +165,8 @@ export interface AppState {
     gtinUpc?: string;
     ocrWarnings?: string[];
     sourceLabelPhotoScanned?: boolean;
+    /** The scanned package's shelf, kept through the form so the saved food carries it. */
+    category?: string;
     submitToDb?: boolean;
     /** Typed foods only: "Don’t add to public database" is on. Absent = off. */
     shareOptOut?: boolean;

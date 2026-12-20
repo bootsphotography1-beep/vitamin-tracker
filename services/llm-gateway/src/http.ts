@@ -39,7 +39,7 @@ export function fail(code: ErrorCode, headers: Record<string, string> = {}): Res
 }
 
 export interface UsageLine {
-  route: "photo-log" | "type-log" | "coach";
+  route: "photo-log" | "type-log" | "coach" | "label-scan";
   provider: string;
   model: string;
   inputTokens: number;

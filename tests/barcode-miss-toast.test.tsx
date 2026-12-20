@@ -111,12 +111,75 @@ describe("scanner hands a miss back instead of showing the page", () => {
     expect(host.querySelector('[data-testid="barcode-not-found"]')).not.toBeNull();
   });
 
-  it("Search foods shows the miss as a sticky notice toast with Add food and close", () => {
+  /* Fin, 2026-12-20: "Barcode not recognized. Would you like to add food?" with an Add food button. */
+  it("Search foods shows the miss as a sticky notice toast: Barcode not recognized, Would you like to add food?, Add food", () => {
     const src = readFileSync("src/components/SearchScreen.tsx", "utf8");
     expect(src).toMatch(/onNotFound=\{!desktop && undoToast \?/);
-    expect(src).toMatch(/message: "Barcode not found"/);
-    expect(src).toMatch(/undoLabel: "Add food"/);
+    expect(src).toMatch(/message: "Barcode not recognized",\s+detail: "Would you like to add food\?",\s+undoLabel: "Add food"/);
+    expect(src).not.toMatch(/message: "Barcode not found"/);
     expect(src).toMatch(/variant: "notice"[\s\S]{0,40}closable: true[\s\S]{0,40}sticky: true/);
-    expect(src).toMatch(/customDraftForMiss\(miss\)/);
+    // Add food photographs the package where a label reader is set up; otherwise the typed form, barcode filled in.
+    expect(src).toMatch(/if \(packageScanAvailable\(\)\) \{[\s\S]{0,80}setPackageMiss\(miss\);\s+\} else createCustom\(customDraftForMiss\(miss\)\);/);
+  });
+});
+
+describe("notice slides up and can be swiped away", () => {
+  const css = readFileSync("src/styles/undo-toast.css", "utf8");
+
+  it("slides from below the screen edge on the drawer curve, with no scale, and leaves the same way", () => {
+    const notice = css.slice(css.indexOf("/* Barcode not recognized (Fin, 2026-12-20)"));
+    expect(notice).toMatch(/--mike-undo-toast-away: calc\(100% \+ 24px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+    expect(notice).toMatch(/\.mike-undo-toast--notice \{[\s\S]*?transform: translate3d\(0, var\(--mike-undo-toast-away\), 0\);/);
+    expect(notice).toMatch(/\.mike-undo-toast--notice\[data-state="open"\] \{\s+transform: translate3d\(0, var\(--mike-undo-toast-drag, 0px\), 0\);/);
+    expect(notice).toMatch(/transform 460ms cubic-bezier\(0\.32, 0\.72, 0, 1\)/);
+    expect(notice).toMatch(/\.mike-undo-toast--notice\[data-state="closing"\] \{\s+transform: translate3d\(0, var\(--mike-undo-toast-away\), 0\);/);
+    expect(notice).toMatch(/\.mike-undo-toast--notice\[data-dragging="true"\] \{\s+transition: none;/);
+    // Reduced motion: still only a fade.
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s+\.mike-undo-toast--notice,\s+\.mike-undo-toast--notice\[data-state\] \{\s+transform: none !important;/);
+  });
+
+  async function showNotice(onUndo = vi.fn()) {
+    let api: UndoToastApi | null = null;
+    function Grab() { const t = useUndoToast(); useEffect(() => { api = t; }, [t]); return null; }
+    await act(async () => { root.render(createElement(UndoToastProvider, null, createElement(Grab))); });
+    await act(async () => {
+      api!.showUndoToast({ message: "Barcode not recognized", detail: "Would you like to add food?", undoLabel: "Add food", variant: "notice", closable: true, sticky: true, onUndo });
+    });
+    return document.querySelector<HTMLDivElement>('[data-testid="undo-toast"]')!;
+  }
+  const touch = (el: Element, type: string, y: number) => {
+    const event = new Event(type, { bubbles: true }) as Event & { touches: unknown; changedTouches: unknown };
+    const point = [{ clientY: y, clientX: 0 }];
+    Object.assign(event, { touches: type === "touchend" ? [] : point, changedTouches: point });
+    el.dispatchEvent(event);
+  };
+
+  it("a downward drag follows the finger and a long enough one dismisses", async () => {
+    const toastEl = await showNotice();
+    expect(toastEl.querySelector(".mike-undo-toast__message")?.textContent).toBe("Barcode not recognized");
+    expect(toastEl.querySelector(".mike-undo-toast__detail")?.textContent).toBe("Would you like to add food?");
+    await act(async () => { touch(toastEl, "touchstart", 600); touch(toastEl, "touchmove", 640); });
+    expect(toastEl.dataset.dragging).toBe("true");
+    expect(toastEl.style.getPropertyValue("--mike-undo-toast-drag")).toBe("40px");
+    await act(async () => { touch(toastEl, "touchmove", 700); });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await act(async () => { touch(toastEl, "touchend", 700); });
+    expect(toastEl.dataset.dragging).toBeUndefined();
+    expect(document.querySelector('[data-testid="undo-toast"]')?.getAttribute("data-state")).toBe("closing");
+  });
+
+  it("a short slow drag springs back; a tap never moves it; upward barely gives", async () => {
+    const onUndo = vi.fn();
+    const toastEl = await showNotice(onUndo);
+    await act(async () => { touch(toastEl, "touchstart", 600); touch(toastEl, "touchmove", 602); });
+    expect(toastEl.dataset.dragging).toBeUndefined();
+    await act(async () => { touch(toastEl, "touchmove", 560); });
+    expect(toastEl.style.getPropertyValue("--mike-undo-toast-drag")).toBe("-8px");
+    await act(async () => { touch(toastEl, "touchmove", 620); });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    await act(async () => { touch(toastEl, "touchend", 620); });
+    expect(toastEl.getAttribute("data-state")).toBe("open");
+    expect(toastEl.style.getPropertyValue("--mike-undo-toast-drag")).toBe("0px");
+    expect(onUndo).not.toHaveBeenCalled();
   });
 });
