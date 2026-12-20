@@ -1,5 +1,6 @@
 import AVFoundation
 import Capacitor
+import CoreML
 import Foundation
 import PhotosUI
 import UIKit
@@ -265,13 +266,15 @@ private enum MikeAppleVisionAnalyzer {
             ]
         }
 
-        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
-
+        // A failed Vision request can cancel subsequent requests on the same
+        // handler. Keep optional segmentation independent of classification.
         // 1. On-device foreground portion segmentation (area ratio + mask + tight bbox)
-        let seg = segmentForeground(cgImage: cgImage, with: handler)
+        let seg = segmentForeground(cgImage: cgImage)
 
         // 2. Multi-view image classification (full frame + tight foreground subject crop)
-        let labels = classifyFoodLabelsMultiView(cgImage: cgImage, fullHandler: handler, cropRectPixels: seg.boundingBoxPixels)
+        guard let labels = classifyFoodLabelsMultiView(cgImage: cgImage, cropRectPixels: seg.boundingBoxPixels) else {
+            return ["status": "error", "message": "Could not classify this photo."]
+        }
 
         // 3. On-device foreground visual cues (crumb lightness, crust contrast, brownness, greens)
         let visualCues = extractVisualCues(cgImage: cgImage, maskBuffer: seg.maskBuffer, bboxPixels: seg.boundingBoxPixels)
@@ -301,7 +304,26 @@ private enum MikeAppleVisionAnalyzer {
         return payload
     }
 
-    private static func runClassifyRequest(with handler: VNImageRequestHandler) -> [(String, Double)] {
+    // Simulator can fail to create the default inference context. Prefer
+    // CPU stages where supported. Leave device selection to Vision on real phones.
+    private static func perform(_ request: VNRequest, with handler: VNImageRequestHandler) throws {
+        #if targetEnvironment(simulator)
+        if #available(iOS 17.0, *) {
+            for (stage, devices) in try request.supportedComputeStageDevices {
+                for case let .cpu(cpu) in devices {
+                    request.setComputeDevice(.cpu(cpu), for: stage)
+                    break
+                }
+            }
+        } else {
+            request.usesCPUOnly = true
+        }
+        #endif
+        try handler.perform([request])
+    }
+
+    private static func runClassifyRequest(on image: CGImage) -> [(String, Double)]? {
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
         let request = VNClassifyImageRequest()
         if #available(iOS 17.0, *) {
             if VNClassifyImageRequest.supportedRevisions.contains(VNClassifyImageRequestRevision2) {
@@ -309,24 +331,25 @@ private enum MikeAppleVisionAnalyzer {
             }
         }
         do {
-            try handler.perform([request])
-            guard let observations = request.results else { return [] }
+            try perform(request, with: handler)
+            guard let observations = request.results else { return nil }
             return observations
                 .filter { $0.confidence >= 0.03 }
                 .prefix(25)
                 .map { ($0.identifier.replacingOccurrences(of: "_", with: " ").lowercased(), Double($0.confidence)) }
         } catch {
-            return []
+            return nil
         }
     }
 
     private static func classifyFoodLabelsMultiView(
         cgImage: CGImage,
-        fullHandler: VNImageRequestHandler,
         cropRectPixels: CGRect?
-    ) -> [[String: Any]] {
+    ) -> [[String: Any]]? {
         var merged: [String: Double] = [:]
-        for (id, conf) in runClassifyRequest(with: fullHandler) {
+        let full = runClassifyRequest(on: cgImage)
+        var classified = full != nil
+        for (id, conf) in full ?? [] {
             merged[id] = max(merged[id] ?? 0, conf)
         }
 
@@ -337,15 +360,17 @@ private enum MikeAppleVisionAnalyzer {
             let cropArea = Double(rect.width * rect.height)
             let coverage = fullArea > 0 ? cropArea / fullArea : 1.0
             if coverage >= 0.08 && coverage <= 0.85,
-               let cropped = cgImage.cropping(to: rect.integral) {
-                let cropHandler = VNImageRequestHandler(cgImage: cropped, orientation: .up, options: [:])
-                for (id, conf) in runClassifyRequest(with: cropHandler) {
+               let cropped = cgImage.cropping(to: rect.integral),
+               let labels = runClassifyRequest(on: cropped) {
+                classified = true
+                for (id, conf) in labels {
                     let boosted = min(1.0, conf * 1.15)
                     merged[id] = max(merged[id] ?? 0, boosted)
                 }
             }
         }
 
+        guard classified else { return nil }
         return merged
             .sorted { $0.value > $1.value }
             .prefix(25)
@@ -357,15 +382,16 @@ private enum MikeAppleVisionAnalyzer {
             }
     }
 
-    private static func segmentForeground(cgImage: CGImage, with handler: VNImageRequestHandler) -> ForegroundSegmentation {
+    private static func segmentForeground(cgImage: CGImage) -> ForegroundSegmentation {
         let imgW = CGFloat(cgImage.width)
         let imgH = CGFloat(cgImage.height)
 
         // Primary: iOS 17+ onboard neural foreground instance mask
         if #available(iOS 17.0, *) {
+            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
             let maskRequest = VNGenerateForegroundInstanceMaskRequest()
             do {
-                try handler.perform([maskRequest])
+                try perform(maskRequest, with: handler)
                 if let observation = maskRequest.results?.first,
                    !observation.allInstances.isEmpty {
                     let maskBuffer = try observation.generateScaledMaskForImage(
@@ -388,9 +414,10 @@ private enum MikeAppleVisionAnalyzer {
         }
 
         // Fallback: onboard attention-based saliency bounding box coverage
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
         let saliencyRequest = VNGenerateAttentionBasedSaliencyImageRequest()
         do {
-            try handler.perform([saliencyRequest])
+            try perform(saliencyRequest, with: handler)
             if let observation = saliencyRequest.results?.first,
                let objects = observation.salientObjects,
                !objects.isEmpty {

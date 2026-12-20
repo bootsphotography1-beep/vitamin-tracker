@@ -9,20 +9,22 @@
  * still in the document, just before removing it. At that moment a deep copy is inserted in its place (same parent,
  * or <body> for a modal <dialog>, whose top-layer placement a copy cannot keep), so nothing flickers. The copy is
  * inert, aria-hidden and stripped of ids and test ids, never replays its enter keyframes (popover.css
- * `.mike-exit-ghost`), plays the exit with the Web Animations API and removes itself. React never sees it.
+ * `.mike-exit-ghost`), plays a CSS transition or Web Animations exit and removes itself. React never sees it.
  *
  * Kinds: "sheet" slides the panel back down off the screen, "dialog" settles a centred card out (scale 0.97 and
- * fade), "drawer" slides a side panel back out to the left, "fade" only fades. Scrims fade with the panel.
+ * fade), "drawer" slides left, "page" returns right, "fade" only fades. Scrims fade with the panel.
  * Reduce Motion: a short fade for every kind. With no Web Animations API (unit tests), nothing is copied.
  */
 
 import { useCallback, useLayoutEffect, useRef, type RefCallback } from "react";
 
-export type ExitGhostKind = "sheet" | "dialog" | "drawer" | "fade";
+export type ExitGhostKind = "sheet" | "dialog" | "drawer" | "page" | "fade";
 
 export interface ExitGhostOptions {
   /** Selector (inside the root) for the moving panel when the root is a full-screen scrim wrapper. */
   panel?: string;
+  /** Optional nested scroller whose offset cloneNode cannot preserve. */
+  scrollContainer?: string;
 }
 
 /** What a modal <dialog> looked like while it was still open: some dialogs close() themselves in a layout-effect
@@ -43,7 +45,7 @@ function snapshotModal(node: HTMLElement): ModalSnapshot {
 
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 /** Sheet close matches MotionSheet (320 ms); centred cards and fades are quicker. */
-export const EXIT_GHOST_MS: Record<ExitGhostKind, number> = { sheet: 320, drawer: 280, dialog: 200, fade: 180 };
+export const EXIT_GHOST_MS: Record<ExitGhostKind, number> = { sheet: 320, drawer: 280, page: 200, dialog: 200, fade: 180 };
 export const EXIT_GHOST_REDUCED_MS = 150;
 
 function prefersReduced(): boolean {
@@ -73,7 +75,7 @@ function stripIdentity(root: HTMLElement) {
 /** Keyframes with the same transform function list at both ends and pixel distances. WKWebView runs these on the
  *  compositor; a mismatched list (matrix → matrix translateY(100%)) or a percentage made Core Animation jump straight
  *  to the end state on device, so the panel vanished while the scrim faded, even though desktop WebKit looked right. */
-function exitKeyframes(kind: ExitGhostKind, base: string, size: { width: number; height: number }): Keyframe[] {
+function exitKeyframes(kind: Exclude<ExitGhostKind, "page">, base: string, size: { width: number; height: number }): Keyframe[] {
   const pre = base && base !== "none" ? `${base} ` : "";
   // Clear the panel's own box plus its soft shadow.
   const dy = Math.ceil(size.height) + 40;
@@ -155,6 +157,37 @@ export function playExitGhost(
     parent.insertBefore(ghost, node);
   }
 
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    ghost.remove();
+    scrim?.remove();
+  };
+
+  if (kind === "page") {
+    const source = options.scrollContainer ? node.querySelector(options.scrollContainer) : node;
+    const copy = options.scrollContainer ? ghost.querySelector(options.scrollContainer) : ghost;
+    // WKWebView can skip the first paint of a new full-screen WAAPI layer.
+    // Establish the current frame (even mid-entry) before changing the target.
+    const style = getComputedStyle(node);
+    ghost.style.opacity = style.opacity || "1";
+    ghost.style.transform = style.transform || "none";
+    const transition = reduced ? `opacity ${ms}ms linear` : `opacity ${ms}ms ease-out, transform ${ms}ms ease-out`;
+    ghost.style.setProperty("transition", transition, "important");
+    if (source && copy) copy.scrollTop = source.scrollTop;
+    ghost.getBoundingClientRect();
+    if (!reduced) ghost.style.transform = "translate3d(24px, 0px, 0px)";
+    ghost.style.opacity = "0";
+    const timeout = window.setTimeout(remove, ms + 120);
+    ghost.addEventListener("transitionend", event => {
+      if (event.target !== ghost || event.propertyName !== "opacity") return;
+      window.clearTimeout(timeout);
+      remove();
+    });
+    return true;
+  }
+
   const panel = options.panel ? ghost.querySelector<HTMLElement>(options.panel) : null;
   const timing: KeyframeAnimationOptions = { duration: ms, easing: reduced ? "linear" : EASE_OUT, fill: "forwards" };
   const animations: Animation[] = [];
@@ -175,18 +208,10 @@ export function playExitGhost(
     }
     if (scrim) animations.push(scrim.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, easing: "linear" }));
   } catch {
-    ghost.remove();
-    scrim?.remove();
+    remove();
     return false;
   }
 
-  let removed = false;
-  const remove = () => {
-    if (removed) return;
-    removed = true;
-    ghost.remove();
-    scrim?.remove();
-  };
   const fallback = window.setTimeout(remove, ms + 120);
   void Promise.all(animations.map((a) => a.finished)).then(
     () => {

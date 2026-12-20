@@ -162,6 +162,25 @@ describe("exit ghosts for overlays React removes in one commit", () => {
     expect(document.querySelector(".mike-exit-ghost")).toBeNull();
   });
 
+  it.each([undefined, ".tr-scroll"])("preserves the page scroll during the return transition (%s)", scrollContainer => {
+    stubAnimate();
+    const page = document.createElement("div");
+    page.style.position = "fixed";
+    page.innerHTML = '<div class="tr-scroll"></div>';
+    document.body.appendChild(page);
+    const scroller = scrollContainer ? page.firstElementChild! : page;
+    scroller.scrollTop = 120;
+    expect(playExitGhost(page, "page", { scrollContainer })).toBe(true);
+    const ghost = document.querySelector<HTMLElement>(".mike-exit-ghost")!;
+    expect((scrollContainer ? ghost.firstElementChild! : ghost).scrollTop).toBe(120);
+    expect(ghost.style.transition).toContain("transform");
+    expect(ghost.style.transform).toBe("translate3d(24px, 0px, 0px)");
+    expect(ghost.style.opacity).toBe("0");
+    ghost.dispatchEvent(Object.assign(new Event("transitionend"), { propertyName: "opacity" }));
+    expect(ghost.isConnected).toBe(false);
+    page.remove();
+  });
+
   it("skips in-flow elements, and does nothing without the Web Animations API", () => {
     const inFlow = document.createElement("div");
     document.body.appendChild(inFlow);

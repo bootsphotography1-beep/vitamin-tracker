@@ -33,6 +33,15 @@ describe("meal review", () => {
     expect(matchAppleVisionLabelsToFoods(labels.map(identifier => ({ identifier, confidence: 0.9 })), FOODS)).toEqual([]);
   });
 
+  it("distinguishes failed classification from an image without food matches", async () => {
+    const captureAndEstimate = vi.fn()
+      .mockResolvedValueOnce({ status: "error" })
+      .mockResolvedValueOnce({ status: "analyzed", labels: [] });
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate } } });
+    await expect(scanMeal("library")).rejects.toThrow(/read that photo/);
+    await expect(scanMeal("library")).rejects.toThrow(/No food recognized/);
+  });
+
   it("keeps the preview and labels out of diary entries, with no network request", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

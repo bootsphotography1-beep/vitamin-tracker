@@ -159,6 +159,22 @@ describe("Train heart rate", () => {
     expect(document.querySelector('[data-state="open"] button[aria-label^="Log set"]')).toBeNull();
   });
 
+  it("keeps the last source visible but inert during collapse and reverses on a second tap", async () => {
+    await render({ source: "health" }, true);
+    const toggle = document.querySelector('[aria-label="Heart rate"] [role="switch"]')!;
+    const connect = button(/Connect Apple Health/);
+    const panel = connect?.closest(".mike-inline-reveal");
+    expect(panel).toBeTruthy();
+    await click(toggle);
+    expect(readTraining().settings.heartRate).toBeUndefined();
+    expect(connect?.isConnected).toBe(true);
+    expect(connect?.closest('[aria-hidden="true"][inert]')).toBeTruthy();
+    await click(toggle);
+    expect(button(/Connect Apple Health/)?.closest(".mike-inline-reveal")).toBe(panel);
+    expect(panel?.getAttribute("data-state")).toBe("open");
+    expect(panel?.hasAttribute("inert")).toBe(false);
+  });
+
   it("switches sources, deduplicates scan results and releases the shared connection when disabled", async () => {
     await render(undefined, true);
     const toggle = document.querySelector('[aria-label="Heart rate"] [role="switch"]')!;

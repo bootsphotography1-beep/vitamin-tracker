@@ -53,11 +53,15 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
         }
       });
     });
+    // Match the reduced visible height above the iOS keyboard.
+    await page.locator(".local-log").evaluate(el => el.style.setProperty("--vv-visible", "440px"));
     await field.fill("ban");
     await expect(page.locator(".local-options button").first()).toBeVisible();
+    await expect(page.locator(".local-options button").first()).toBeInViewport({ ratio: 0.99 });
     await checkLayout(page, width + "-suggest");
     await page.locator(".local-options button").first().click();
     await expect(field).toHaveValue(/Banana /i);
+    await page.locator(".local-log").evaluate(el => el.style.removeProperty("--vv-visible"));
     await expect(page.locator(".local-options")).toHaveCount(0);
     const folds = await page.locator("body").getAttribute("data-folds");
     if (!dark) {

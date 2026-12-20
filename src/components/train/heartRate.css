@@ -60,11 +60,5 @@
   .tr-hr-pill[data-state="pre"], .tr-hr-pill[data-state="closing"] { transform: none; }
 }
 
-.tr-hr-fold { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 230ms var(--tr-ease), opacity 150ms ease-out; }
-.tr-hr-fold[data-open=true] { grid-template-rows:1fr; opacity:1; }
-.tr-hr-fold > div { min-height:0; overflow:hidden; }
 .tr-hr-device-row > span:first-child { overflow-wrap:anywhere; }
 .tr-hr-device, .tr-hr-connect, .tr-hr-msg, .tr-hr-device-row { animation:tr-fade 160ms ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  .tr-hr-fold { transition:opacity 120ms linear; }
-}

@@ -1,8 +1,10 @@
 /* Connect an agent (v7 frame 13). Section gap 10, side margin 20. */
 .v7-connect {
-  position: fixed; inset: 0; z-index: 120; overflow-y: auto; overscroll-behavior: contain;
+  position: fixed; inset: env(safe-area-inset-top, 0px) 0 0; z-index: 120; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 10px; background: var(--v7-bg); color: var(--v7-ink);
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) max(20px, calc((100vw - 393px) / 2)) calc(env(safe-area-inset-bottom, 0px) + 32px);
+  /* Keep scrolling text below the clock and cover the underlying header. */
+  box-shadow: 0 calc(-1 * env(safe-area-inset-top, 0px)) var(--v7-bg);
+  padding: 12px max(20px, calc((100vw - 393px) / 2)) calc(env(safe-area-inset-bottom, 0px) + 32px);
 }
 .v7-connect > * { flex: none; }
 .v7-connect-head { display: flex; align-items: center; gap: 12px; }
@@ -12,6 +14,7 @@
 .v7-connect-error { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--v7-ink-2); }
 .v7-connect-error p, .v7-connect-error-line { margin: 0; }
 .v7-connect-error-line { font-size: 12px; color: var(--v7-red-text); }
+.v7-connect-empty p { margin: 0; }
 .v7-connect-empty { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .v7-agent-list { display: flex; flex-direction: column; gap: 10px; }
 .v7-connect-grant { display: flex; flex-direction: column; gap: 10px; }
@@ -41,7 +44,7 @@
 .agent-workouts button, .agent-reload button { min-height:44px; font:inherit; font-size:15px; font-weight:600; }
 .agent-workouts button { background:var(--v7-bg); border:none; border-radius:14px; padding:8px 12px; color:var(--v7-ink); }
 .v7-connect button { transition:scale 160ms ease-out, background-color 180ms ease-out, opacity 160ms ease-out; }
-.v7-connect button:active { scale:.97; }
+.v7-connect button:active { scale:.97; transition-duration:100ms; }
 .v7-connect button:disabled { opacity:.5; }
 .v7-revoke-confirm, .v7-agent-list, .v7-connect-grant, .v7-connect-error, .v7-connect-empty { animation:agent-reveal 180ms ease-out; }
 @keyframes agent-enter { from { opacity:0; transform:translateX(24px); } }

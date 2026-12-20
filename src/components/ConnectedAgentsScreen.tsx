@@ -76,7 +76,7 @@ function permissionsFor(grant: AgentGrant): Permission[] {
 /** More › Connect an agent (v7 frame 13): the server address for setup, who is connected, what they may do, and a way to cut any of them off. */
 export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
   const { dispatch } = useAppState();
-  const exit = useExitGhost<HTMLDivElement>("drawer");
+  const exit = useExitGhost<HTMLDivElement>("page");
   const [now, setNow] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);

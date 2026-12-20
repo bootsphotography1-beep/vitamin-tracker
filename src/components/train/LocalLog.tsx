@@ -30,8 +30,9 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const [busy, setBusy] = useState("");
   const [submitted, setSubmitted] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  const [options, setOptions] = useState<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const exit = useExitGhost<HTMLDivElement>("drawer");
+  const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
   const input = text.split(workout ? /[;\n]/ : /[,;\n]|\band\s+/i).at(-1) ?? "";
   const query = workout ? input.trimStart() : input.trimStart().replace(/^\d+(?:\.\d+)?\s*(?:(?:kg|g|oz|cups?)\s+)?/i, "");
   const suggestions = useMemo(() => {
@@ -44,6 +45,36 @@ export function LocalLog({ workout }: { workout: boolean }) {
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView?.({ block: "nearest" });
   }, [!!review]);
+
+  // WKWebView resizes the visible scroll area as the keyboard arrives. Keep
+  // the first match reachable above the fixed review button without moving
+  // the whole page or scrolling again for each character.
+  const hasSuggestions = !!suggestions.length && !busy && !review;
+  useEffect(() => {
+    const input = field.current;
+    const scroller = input?.parentElement;
+    if (!hasSuggestions || !input || !options || !scroller || !window.ResizeObserver) return;
+    const reveal = () => {
+      const first = options.firstElementChild;
+      if (!first || document.activeElement !== input) return;
+      const overflow = first.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+      if (overflow > 0) scroller.scrollBy({ top: overflow + 8,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(scroller);
+    // The grid clips the list until its opening transition finishes.
+    scroller.addEventListener("transitionend", afterExpand);
+    function afterExpand(event: TransitionEvent) {
+      if (event.propertyName === "grid-template-rows") reveal();
+    }
+    input.addEventListener("focus", reveal);
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("transitionend", afterExpand);
+      input.removeEventListener("focus", reveal);
+    };
+  }, [hasSuggestions, options]);
 
   useEffect(() => {
     if (!submitted) return;
@@ -97,7 +128,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const invalid = selected.some(i => !validGrams(i.grams));
   const disabled = !!submitted || (!workout && (!selected.length || invalid ||
     (review && "when" in review && !isLogTarget(meals.config, review.when.meal))));
-  const title = review ? (workout ? "Review workout" : "Review meal") : workout ? "Type a workout" : "Quick Log";
+  const title = review ? (workout ? "Review workout" : "Review meal") : workout ? "Type a workout" : "Quick log";
   return <div ref={exit} className="tr tr-full local-log" role="dialog" aria-modal="true" aria-label={title}>
     <header className="tr-between">
       <button className="tr-back" onClick={() => {
@@ -119,8 +150,9 @@ export function LocalLog({ workout }: { workout: boolean }) {
           placeholder={workout ? "Bench press 60kg 3x8\nPush-ups 2x10" : "2 eggs and a banana for breakfast"}
           onChange={e => { type(e.target.value); report(""); }}/>
         <InlineReveal>
-          {!!suggestions.length && !busy && <div className="local-options">
+          {hasSuggestions && <div ref={setOptions} className="local-options">
             {suggestions.map((name, i) => <button key={name + i} disabled={!!busy} onClick={() => {
+              haptic("selection");
               type(text.slice(0, -query.length) + name.replaceAll(",", "") + " ");
               field.current?.focus();
             }}>{name}<Icon name="plus" size={16}/></button>)}
@@ -138,7 +170,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
           } });
           const kcal = validGrams(item.grams) ? scaleFood(item.food, Number(item.grams)).energy : null;
           return <div key={index} className="local-item tr-card">
-            <button role="checkbox" aria-checked={item.selected} onClick={() => update({ selected: !item.selected })}>
+            <button role="checkbox" aria-checked={item.selected} onClick={() => { haptic("selection"); update({ selected: !item.selected }); }}>
               <i>{item.selected && <Icon name="check" size={16}/>}</i>
               <span>{item.food.name}<small>{item.food.qualifier && item.food.qualifier + " · "}{kcal != null && Math.round(kcal) + " kcal"}</small></span>
             </button>

@@ -1,5 +1,5 @@
 .tr.tr-full.local-log { z-index: 170; animation: local-arrive 260ms var(--tr-ease); }
-@keyframes local-arrive { from { transform: translateX(28px); opacity: 0; } }
+@keyframes local-arrive { from { transform: translateX(24px); opacity: 0; } }
 @keyframes local-reveal { from { transform: translateY(6px); opacity: 0; } }
 .local-log .tr-scroll { display:flex; flex-direction:column; gap:16px; padding-top:12px; animation: local-reveal 200ms var(--tr-ease); }
 .local-log .tr-scroll > * { flex:none; min-width:0; }
@@ -19,10 +19,12 @@
 .local-options button { width:100%; min-height:44px; justify-content:space-between; text-align:left; font-size:15px; padding:6px 0; }
 .local-options button + button { border-top:1px solid var(--tr-line); }
 .local-options svg { color:var(--tr-green); }
-.local-preview { width:100%; height:clamp(112px,22dvh,200px); border-radius:20px; object-fit:cover; }
+.local-preview { width:100%; height:clamp(112px,22dvh,200px); border-radius:20px; object-fit:contain; background:var(--tr-card); }
 .tr .local-item { display:flex; gap:8px; align-items:center; padding:12px; }
 .local-item button { flex:1; min-width:0; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; font-size:15px; }
-.local-item i { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--tr-line); transition:background-color 160ms ease-out; }
+.local-item i { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--tr-line); transition:background-color 160ms var(--tr-ease); }
+.local-item i svg { animation:local-check 160ms var(--tr-ease); }
+@keyframes local-check { from { opacity:0; transform:scale(.9); } }
 .local-item [aria-checked=true] i { color:var(--tr-bg); background:var(--tr-green); }
 .local-item label { flex:none; font-size:14px; }
 .local-item input { text-align:right; width:74px; height:46px; box-shadow:inset 0 0 0 1px var(--tr-line); background:var(--tr-field); padding:4px 7px; border-radius:12px; }
@@ -33,5 +35,6 @@
 .workout-preview p { margin:6px 0 0; line-height:1.5; font-size:15px; }
 @media (prefers-reduced-motion: reduce) {
   .tr.tr-full.local-log, .local-log .tr-scroll, .local-log .local-feedback { animation:tr-fade 130ms linear !important; }
+  .local-item i svg { animation:tr-fade 120ms linear; }
   .local-log button:active { scale:1; }
 }
