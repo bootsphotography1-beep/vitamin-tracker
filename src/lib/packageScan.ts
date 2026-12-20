@@ -144,6 +144,12 @@ function transient(err: GatewayError): boolean {
   return err.status === 0 || err.status >= 500;
 }
 
+/** A gateway from before /label-scan answers 404: the route is missing, not the label. The app can ship before the
+ *  worker, so this falls back to the older reader like an outage, and is never shown as a reading error. */
+function missingRoute(err: GatewayError): boolean {
+  return err.status === 404;
+}
+
 function gatewayFailure(err: GatewayError): PackageScanError {
   if (err.status === 0) return new PackageScanError(err.message, "offline");
   if (err.status === 429) return new PackageScanError(err.message, "busy");
@@ -177,7 +183,8 @@ export async function readPackage(photos: PackagePhotos, barcode: string, signal
     } catch (err) {
       if (isAbort(err) || err instanceof PackageScanError) throw err;
       if (!(err instanceof GatewayError)) throw new PackageScanError(GENERIC, "error");
-      if (!transient(err) || !cloudLabelOcrAvailable()) throw gatewayFailure(err);
+      if (missingRoute(err) && !cloudLabelOcrAvailable()) throw new PackageScanError(UNAVAILABLE, "unavailable");
+      if (!(transient(err) || missingRoute(err)) || !cloudLabelOcrAvailable()) throw gatewayFailure(err);
       // Unreachable or failing: the older reader may still be up.
       gatewayError = err;
     }
@@ -187,7 +194,7 @@ export async function readPackage(photos: PackagePhotos, barcode: string, signal
       return await readWithCloudOcr(photos, barcode, signal);
     } catch (err) {
       // Both readers failed for no reason of the label's: say what the first one hit (offline, most often).
-      if (gatewayError && err instanceof PackageScanError && err.code === "error") throw gatewayFailure(gatewayError);
+      if (gatewayError && !missingRoute(gatewayError) && err instanceof PackageScanError && err.code === "error") throw gatewayFailure(gatewayError);
       throw err;
     }
   }

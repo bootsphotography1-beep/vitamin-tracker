@@ -200,6 +200,21 @@ describe("reading the photos", () => {
     expect(draft).toMatchObject({ name: "Oat clusters", submitToDb: true });
   });
 
+  it("a gateway from before /label-scan (404) falls back to the older reader, or offers Type it in; never a 404 message", async () => {
+    seams.labelScan = async () => { throw new GatewayError("Not found", 404, "not_found"); };
+    seams.cloudAvailable = true;
+    seams.cloudRead = vi.fn(async () => ({ name: "Oat clusters", gtinUpc: "016000275287", submitToDb: false, servingGrams: "40", servingUnitId: "g", values: { energy: "160" } }));
+    await expect(readPackage(PHOTOS, "016000275287")).resolves.toMatchObject({ name: "Oat clusters", submitToDb: true });
+
+    seams.cloudRead = vi.fn(async () => { throw new Error("down"); });
+    const failed = await readPackage(PHOTOS, "016000275287").catch((e: unknown) => e as PackageScanError);
+    expect(failed).toBeInstanceOf(PackageScanError);
+    expect(failed.message).not.toMatch(/not found/i);
+
+    seams.cloudAvailable = false;
+    await expect(readPackage(PHOTOS, "016000275287")).rejects.toMatchObject({ code: "unavailable" });
+  });
+
   it("a label the gateway can't read is said plainly, without a second reader", async () => {
     seams.labelScan = async () => { throw new GatewayError("Couldn’t read that label. Try again in better light, or type it in.", 422, "unreadable"); };
     seams.cloudAvailable = true;
