@@ -106,7 +106,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
       {signedIn ? (
         <MoSection label="Sign-in" testId="account-signed-in">
           <MoCard>
-            <MoRow icon="user" title={signInTitle(auth.hasAppleIdentity === true, auth.configured)} detail={accountEmailLabel(auth.user?.email)} testId="account-identity" />
+            <MoRow icon="user" title={signInTitle(auth.hasAppleIdentity === true, auth.configured, auth.hasGoogleIdentity === true)} detail={accountEmailLabel(auth.user?.email)} testId="account-identity" />
             {sync.phase !== "disabled" ? (
               <MoRow
                 icon="syncing"

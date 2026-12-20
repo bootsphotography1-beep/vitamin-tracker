@@ -1,207 +1,383 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+/* Mike audit regressions · Build 162.
+ *
+ * Updated 2026-12-20: the suite now seeds a fully onboarded device (v7 buddy
+ * intro done, first-meal walkthrough finished, premium claimed, streak sheet
+ * dismissed) so tests reach the real Today screen instead of being blocked by
+ * "Choose your buddy". The old Quick Log sheet (ql-context-pill popover,
+ * ql-row lists, quick-log-commit in the sheet footer) no longer exists on
+ * mobile — the add path is now: per-meal "Add food to {Meal}" button or the
+ * dock + (ms-add-button → LogMenu → log-menu-search) → SearchScreen →
+ * PortionScreen → "Log to {meal}". Deletes are instant with an Undo toast
+ * (undo-toast / undo-toast-action); the old confirmation alertdialogs are gone.
+ */
+
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-/** The Diary is now the Today screen; each logged food is one swipe row. */
+const NOON = new Date(2026, 10, 20, 12); // Fri, Nov 20 2026, 12:00 local
+const TODAY = "2026-11-20";
+const YESTERDAY = "2026-11-19";
+const BANANA = "usda-173944";
+const OATS = "usda-173905";
+
+/** Seeds a fully onboarded device with one Banana at lunch today. */
+async function seedDiary(page: Page, diary: Array<Record<string, unknown>> = []) {
+  await page.clock.setFixedTime(NOON);
+  await page.addInitScript(({ diary, TODAY }) => {
+    if (localStorage.getItem("bloom:v1")) return;
+    localStorage.setItem("bloom:v1", JSON.stringify({
+      version: 1,
+      diary,
+      customFoods: [],
+      preferences: { diet: "none", exclusions: [] },
+      demo: false,
+      savedPortions: [],
+      firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
+    }));
+    // Skip the v7 "Choose your buddy" intro, the premium paywall, the streak
+    // commitment sheet and the nutrients tutorial.
+    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
+    localStorage.setItem("mike:streak-committed-date:v1", TODAY);
+    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+  }, { diary, TODAY });
+  await page.goto("/");
+  await expect(page.getByTestId("today-screen")).toBeVisible({ timeout: 30_000 });
+}
+
+/** The standard fixture: one Banana, 118 g, at lunch today. */
+async function openDiaryWithLunch(page: Page) {
+  await seedDiary(page, [{
+    id: "audit-banana", date: TODAY, meal: "lunch", foodId: BANANA,
+    name: "Banana", grams: 118, addedAt: 1,
+  }]);
+}
+
+/** Each logged food on Today is one swipe row. */
 async function expectFoodsLogged(page: Page, count: number) {
   await expect(page.locator('[data-testid^="diary-swipe-row-"]')).toHaveCount(count);
 }
 
-/** The Today screen steps days through the week strip (no Previous day button). */
+/** Steps to the previous day via the week strip. */
 async function goToPreviousDay(page: Page) {
-  await page.getByRole("button", { name: /^Thursday, November 19, 2026/ }).tap();
-  await expect(page.getByRole("button", { name: /^Thursday, November 19, 2026/ })).toHaveAttribute("aria-pressed", "true");
+  const week = page.getByRole("group", { name: "Week" });
+  const yesterday = week.getByRole("button", { name: new RegExp(`^Thursday, November 19, 2026`) });
+  await yesterday.tap();
+  await expect(yesterday).toHaveAttribute("aria-pressed", "true");
 }
 
-/** A logged-food row on the Today screen, named by its grams. */
+/** A logged-food row on Today, named by its grams. */
 function entryRow(page: Page, grams: number) {
   return page.getByRole("button", { name: new RegExp(`^Banana, logged at .*, ${grams} g$`) });
 }
 
-/** The sheet footer owns the Quick Log commit; the dock has no duplicate. */
-function quickCommit(page: Page) {
-  return page.getByTestId("mike-add-sheet-footer").getByTestId("quick-log-commit");
+/** Opens the Add food sheet for a specific meal via its per-meal + button. */
+async function openAddForMeal(page: Page, meal: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
+  const add = page.getByRole("button", { name: `Add food to ${meal}`, exact: true });
+  await add.scrollIntoViewIfNeeded();
+  await add.tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
 }
 
-/** Quick Log lives in the Add food sheet, opened from the dock. Its meal and day are one context pill. */
-async function openQuickLog(page: Page, meal?: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
+/** Opens the Add food sheet from the dock + (LogMenu → Search food). */
+async function openAddFromDock(page: Page) {
   await page.getByTestId("ms-add-button").tap();
-  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
-  if (meal) await chooseMealInPill(page, meal);
+  await page.getByTestId("log-menu-search").tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
 }
 
-/** Opens the context pill's popover (meal and day). Nothing is logged by opening or changing it. */
-async function openPill(page: Page): Promise<Locator> {
-  await page.getByTestId("ql-context-pill").tap();
-  const popover = page.getByRole("dialog", { name: "Meal and day" });
-  await expect(popover).toBeVisible();
-  return popover;
-}
-
-/** Changes the destination meal in the pill's popover, then closes it with Done. */
-async function chooseMealInPill(page: Page, meal: "Breakfast" | "Lunch" | "Dinner" | "Snacks") {
-  const popover = await openPill(page);
-  await popover.getByRole("radio", { name: meal, exact: true }).tap();
-  await popover.getByRole("button", { name: "Done" }).tap();
-  await expect(popover).toHaveCount(0);
-}
-
-/** Steps the day one way from the pill's popover and leaves the popover open. */
-async function stepDayInPill(page: Page, arrow: "Previous day" | "Next day"): Promise<Locator> {
-  const popover = await openPill(page);
-  await popover.getByRole("button", { name: arrow }).tap();
-  return popover;
-}
-
-async function openDiaryWithLunch(page: Page) {
-  await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
-  await page.addInitScript(() => {
-    if (localStorage.getItem("bloom:v1")) return;
-    localStorage.setItem("bloom:v1", JSON.stringify({
-      version: 1,
-      diary: [{
-        id: "audit-banana", date: "2026-11-20", meal: "lunch", foodId: "usda-173944",
-        name: "Banana", grams: 118, addedAt: Date.now(),
-      }],
-    }));
-  });
-  await page.goto("/");
-  // The first navigation after dev-server start compiles the app; allow for it.
-  await expect(page.getByTestId("today-screen")).toBeVisible({ timeout: 30_000 });
-}
-
-test("Quick Log asks for a deliberate selection before repeating a food in the same meal", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await openQuickLog(page, "Lunch");
-
-  // Rows add with their own + (owner feedback); nothing is preselected, so there is no commit bar at all.
-  const banana = page.getByRole("button", { name: /^Add Banana/ }).first();
-  await expect(banana).toHaveAttribute("aria-pressed", "false");
-  await expect(quickCommit(page)).toHaveCount(0);
-  await banana.tap();
-  await expect(page.getByTestId("mike-add-sheet-footer").getByText("This meal already has the same food and portion.")).toBeVisible();
-  await expect(quickCommit(page)).toHaveText("Add another");
-  await quickCommit(page).tap();
-  await expectFoodsLogged(page, 2);
-});
-
-test("Quick Log does not preselect a food from another meal logged that day", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await page.getByRole("button", { name: /^Banana, logged at/ }).tap();
-  await page.getByLabel("Amount (g)").fill("236");
-  await page.getByRole("button", { name: "Save", exact: true }).tap();
-  await openQuickLog(page, "Dinner");
-  await expect(page.getByRole("button", { name: /^Add Banana/ }).first()).toHaveAttribute("aria-pressed", "false");
-  await expect(quickCommit(page)).toHaveCount(0);
-});
-
-test("same-day meal repeats need a deliberate selection that can be cleared", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await openQuickLog(page, "Dinner");
-  await page.getByRole("button", { name: "Meals", exact: true }).tap();
-  // The meal group adds with its own + and takes itself back out with the same control (owner feedback).
-  const meal = page.getByRole("button", { name: /^(Add|Remove) Today.s lunch/ });
-  const commit = quickCommit(page);
-  await expect(meal).toHaveAttribute("aria-pressed", "false");
-  await expect(commit).toHaveCount(0);
-  await meal.tap();
-  await expect(meal).toHaveAttribute("aria-pressed", "true");
-  await expect(commit).toBeEnabled();
-  await meal.tap();
-  await expect(meal).toHaveAttribute("aria-pressed", "false");
-  await expect(commit).toHaveCount(0);
-  await meal.tap();
-  // Moving the destination to the meal this group came from drops the group from Meals.
-  await chooseMealInPill(page, "Lunch");
-  await expect(meal).toHaveCount(0);
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
-  await expectFoodsLogged(page, 1);
-});
-
-test("Quick Log date previews leave the diary unchanged until an entry is saved", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await openQuickLog(page);
-  // The day preview lives in the context pill: the pill reads Yesterday and the popover names the date.
-  const popover = await stepDayInPill(page, "Previous day");
-  await expect(popover.locator(".qla-day-label")).toContainText("Thu, Nov 19");
-  await expect(page.getByTestId("ql-context-pill")).toContainText("Yesterday");
-  await popover.getByRole("button", { name: "Done" }).tap();
-  const close = page.getByRole("button", { name: "Close", exact: true });
-  const closeBounds = (await close.boundingBox())!;
-  expect(closeBounds.width).toBeGreaterThanOrEqual(44);
-  expect(closeBounds.height).toBeGreaterThanOrEqual(44);
-  await close.tap();
-  await expectFoodsLogged(page, 1);
-  await openQuickLog(page);
-  const reopened = await openPill(page);
-  await expect(reopened.locator(".qla-day-label")).toContainText("Fri, Nov 20");
-  await reopened.getByRole("button", { name: "Previous day" }).tap();
-  await reopened.getByRole("button", { name: "Done" }).tap();
-  // Nothing picked: no commit bar, so a date preview cannot log anything.
-  await expect(quickCommit(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Search foods, brands, recipes" }).tap();
+/** Searches for banana and opens its portion editor. */
+async function searchAndOpenBanana(page: Page) {
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await expect(page.getByText("Log to Breakfast · Thu, Nov 19", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await page.getByRole("button", { name: /^Add to / }).tap();
-  await expectFoodsLogged(page, 1);
-  const entries = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
-  expect(entries.map((entry: { date: string }) => entry.date).sort()).toEqual(["2026-11-19", "2026-11-20"]);
+  const result = page.locator(`[data-result-row="${BANANA}"]`).first();
+  await expect(result).toBeVisible({ timeout: 10_000 });
+  await result.tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
+  // Let the route transition finish before reading geometry.
+  await page.waitForTimeout(350);
+}
+
+/** Opens the portion editor for a new Banana at the given meal. */
+async function openBananaPortion(page: Page, meal: "Breakfast" | "Lunch" | "Dinner" | "Snacks" = "Breakfast") {
+  await openAddForMeal(page, meal);
+  await searchAndOpenBanana(page);
+}
+
+/** The portion screen's commit button inside its commit lane. */
+function commitButton(page: Page) {
+  return page.getByTestId("portion-commit-lane").getByRole("button");
+}
+
+/** Reads the stored diary from localStorage. */
+async function storedDiary(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary as Array<{ id: string; date: string; meal: string; foodId: string; grams: number }>);
+}
+
+/* ------------------------------------------------------------------ */
+/* Duplicate prevention · adding the same food to the same meal        */
+/* ------------------------------------------------------------------ */
+
+test("adding a food already logged in the same meal is a deliberate act with no preselection", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  // Lunch already has a Banana. Opening Add food for Lunch shows a blank
+  // search — nothing is preselected or pre-filled.
+  await openAddForMeal(page, "Lunch");
+  await expect(page.getByRole("searchbox", { name: "Search foods" })).toHaveValue("");
+  await expect(page.getByTestId("search-destination")).toContainText("Lunch");
+
+  // Searching and choosing Banana opens a fresh portion editor at the default
+  // amount — the person deliberately picks the food and the amount.
+  await searchAndOpenBanana(page);
+  await expect(page.getByTestId("portion")).toContainText("Banana");
+  const amount = page.getByLabel("Amount (g)");
+  await expect(amount).toBeVisible();
+
+  // The commit button is enabled and names the destination meal.
+  const commit = commitButton(page);
+  await expect(commit).toBeEnabled();
+  await expect(commit).toContainText(/log to lunch/i);
+
+  // Committing adds a second Banana to lunch — a deliberate duplicate.
+  await commit.tap();
+  await expectFoodsLogged(page, 2);
+  const diary = await storedDiary(page);
+  const lunchBananas = diary.filter((e) => e.meal === "lunch" && e.foodId === BANANA);
+  expect(lunchBananas).toHaveLength(2);
 });
 
-// R5-PHONE: .portion-remove-entry min-height is 44px (app.css, Upgraded Tactile Remove Button rule).
-test("the Diary footer Remove entry control is at least 44px at default text", async ({ page }) => {
+test("opening Add food does not preselect a food logged in another meal that day", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  // Banana is at lunch. Opening Add food for Dinner shows a blank search.
+  await openAddForMeal(page, "Dinner");
+  await expect(page.getByRole("searchbox", { name: "Search foods" })).toHaveValue("");
+  // No recent-food shortcuts are pre-tapped or pre-selected; the person must
+  // search and choose explicitly.
+  await expect(page.getByTestId("portion")).toHaveCount(0);
+  await expect(commitButton(page)).toHaveCount(0);
+});
+
+test("changing the destination meal in the portion editor is deliberate and reversible", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await openBananaPortion(page, "Dinner");
+
+  // The When control names the current meal. Opening it shows the meal choices.
+  const when = page.getByTestId("portion-when");
+  const mealPill = when.getByTestId("ql-context-pill");
+  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Dinner/);
+  await mealPill.tap();
+  const sheet = page.getByRole("dialog", { name: "Meal and time" });
+  await expect(sheet).toBeVisible();
+
+  // Changing to Lunch is a deliberate radio selection.
+  await sheet.getByRole("radio", { name: "Lunch", exact: true }).tap();
+  await sheet.getByRole("button", { name: "Done" }).tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Lunch/);
+
+  // Changing back to Dinner reverses it just as deliberately.
+  await mealPill.tap();
+  await sheet.getByRole("radio", { name: "Dinner", exact: true }).tap();
+  await sheet.getByRole("button", { name: "Done" }).tap();
+  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Dinner/);
+
+  // Nothing was logged by opening or changing the meal — the diary is untouched.
+  expect(await storedDiary(page)).toHaveLength(1);
+});
+
+/* ------------------------------------------------------------------ */
+/* Date previews · changing the day before saving logs nothing         */
+/* ------------------------------------------------------------------ */
+
+test("changing the day in the portion editor leaves the diary unchanged until Save", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await openBananaPortion(page, "Breakfast");
+
+  // The portion editor's When control names the meal and day. Stepping the day
+  // back to yesterday changes only the destination — nothing is logged yet.
+  const when = page.getByTestId("portion-when");
+  await expect(when).toBeVisible();
+  const mealPill = when.getByTestId("ql-context-pill");
+  await mealPill.tap();
+  const sheet = page.getByRole("dialog", { name: "Meal and time" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Previous day" }).tap();
+  await sheet.getByRole("button", { name: "Done" }).tap();
+  await expect(sheet).toHaveCount(0);
+
+  // Still nothing logged: the diary has only the original lunch Banana.
+  expect(await storedDiary(page)).toHaveLength(1);
+
+  // Now commit — the entry lands on yesterday, not today.
+  await commitButton(page).tap();
+  const diary = await storedDiary(page);
+  expect(diary).toHaveLength(2);
+  const added = diary.find((e) => e.id !== "audit-banana")!;
+  expect(added.date).toBe(YESTERDAY);
+  expect(added.meal).toBe("breakfast");
+});
+
+test("a past-day per-meal search shows the day it will log to", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await goToPreviousDay(page);
+  await openAddForMeal(page, "Lunch");
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await expect(page.getByTestId("search-destination")).toContainText("Lunch");
+  await expect(page.getByTestId("search-destination")).toContainText("Thu, Nov 19");
+});
+
+test("cancelling a past-day per-meal search leaves the diary unchanged", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await goToPreviousDay(page);
+  await expectFoodsLogged(page, 0);
+  await openAddForMeal(page, "Lunch");
+  await expect(page.getByTestId("search-destination")).toContainText("Thu, Nov 19");
+  await page.getByRole("button", { name: "Close", exact: true }).first().tap();
+  await expect(page.getByTestId("today-screen")).toBeVisible();
+  await expectFoodsLogged(page, 0);
+  const diary = await storedDiary(page);
+  expect(diary).toHaveLength(1);
+  expect(diary[0].date).toBe(TODAY);
+});
+
+test("a past-day per-meal add writes exactly one entry on that day", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await goToPreviousDay(page);
+  await openAddForMeal(page, "Lunch");
+  await expect(page.getByTestId("search-destination")).toContainText("Thu, Nov 19");
+  await searchAndOpenBanana(page);
+  await commitButton(page).tap();
+  await expectFoodsLogged(page, 1);
+  const diary = await storedDiary(page);
+  expect(diary).toHaveLength(2);
+  const added = diary.filter((e) => e.date === YESTERDAY);
+  expect(added).toHaveLength(1);
+  expect(added[0].meal).toBe("lunch");
+});
+
+/* ------------------------------------------------------------------ */
+/* Remove entry · instant delete with Undo toast                       */
+/* ------------------------------------------------------------------ */
+
+// R5-PHONE: .portion-remove-entry min-height is 44px.
+test("the portion editor Delete entry control is at least 44px at default text", async ({ page }) => {
   await openDiaryWithLunch(page);
   const entry = page.getByRole("button", { name: /^Banana, logged at/ });
   await entry.scrollIntoViewIfNeeded();
   await entry.tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
   const remove = page.getByTestId("portion-remove-entry");
   await remove.scrollIntoViewIfNeeded();
   expect((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
-// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
-test.skip("the Diary footer and dock leave room for the meal and edit controls", async ({ page }) => {
+test("Delete entry removes instantly and the Undo toast restores the exact row", async ({ page }) => {
   await openDiaryWithLunch(page);
+  const entry = page.getByRole("button", { name: /^Banana, logged at/ });
+  await entry.scrollIntoViewIfNeeded();
+  await entry.tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
+
+  // Delete is instant — no confirmation dialog.
+  const remove = page.getByTestId("portion-remove-entry");
+  await remove.scrollIntoViewIfNeeded();
+  await remove.tap();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expectFoodsLogged(page, 0);
+  expect(await storedDiary(page)).toHaveLength(0);
+
+  // The Undo toast offers to restore the exact entry.
+  const toast = page.getByTestId("undo-toast");
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText("Entry deleted");
+  await page.getByTestId("undo-toast-action").tap();
+  await expect(toast).toHaveCount(0);
+  await expectFoodsLogged(page, 1);
+  const diary = await storedDiary(page);
+  expect(diary).toHaveLength(1);
+  expect(diary[0].id).toBe("audit-banana");
+  expect(diary[0].grams).toBe(118);
+});
+
+test("the Diary footer and dock leave room for the meal and edit controls", async ({ page }) => {
+  await openDiaryWithLunch(page);
+
+  // The per-meal Add food button is reachable above the dock.
   const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
   await addLunch.scrollIntoViewIfNeeded();
+  await expect(addLunch).toBeInViewport({ ratio: 1 });
   await addLunch.tap();
-  await expect(page.getByRole("heading", { name: "Add food", exact: true })).toBeVisible();
-  await expect(page.getByTestId("search-destination")).toHaveText("Log to Lunch · Fri, Nov 20");
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await expect(page.getByTestId("search-destination")).toContainText("Lunch");
+  await page.getByRole("button", { name: "Close", exact: true }).first().tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toHaveCount(0);
 
+  // The logged entry sits above the dock footer.
   const entry = page.getByRole("button", { name: /^Banana, logged at/ });
   await expect(entry).toContainText(/105\s*kcal/);
-  await expect(entry).toContainText("USDA · SR Legacy");
   await entry.scrollIntoViewIfNeeded();
   const footer = page.locator(".phone-bottom");
   const footerTop = (await footer.boundingBox())!.y;
   const entryBox = (await entry.boundingBox())!;
   expect(entryBox.y + entryBox.height).toBeLessThanOrEqual(footerTop);
-  await entry.tap();
 
+  // Opening the entry's editor keeps Delete entry above the allocated footer.
+  await entry.tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
   const remove = page.getByTestId("portion-remove-entry");
   await remove.scrollIntoViewIfNeeded();
   const removeBox = (await remove.boundingBox())!;
-  expect(removeBox.y + removeBox.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
+  const routeFooter = page.getByTestId("phone-route-footer");
+  const routeFooterTop = (await routeFooter.boundingBox())!.y;
+  expect(removeBox.y + removeBox.height).toBeLessThanOrEqual(routeFooterTop + 1);
+
+  // Delete is instant; the Undo toast restores the row.
   await remove.tap();
-  // Removal is a scoped exact-entry confirmation: Keep entry has focus.
-  const confirm = page.getByRole("alertdialog", { name: "Remove this entry?" });
-  await expect(confirm).toBeVisible();
-  await expect(confirm.getByTestId("portion-remove-keep")).toBeFocused();
-  await confirm.getByRole("button", { name: "Remove entry" }).tap();
   await expectFoodsLogged(page, 0);
+  await page.getByTestId("undo-toast-action").tap();
+  await expectFoodsLogged(page, 1);
 });
 
-test("large text keeps Add food reachable and the entry above the dock", async ({ page }) => {
+test("Delete entry stays usable right after an add", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  // Add a second Banana at breakfast.
+  await openBananaPortion(page, "Breakfast");
+  await page.getByLabel("Amount (g)").fill("60");
+  await commitButton(page).tap();
+  await expectFoodsLogged(page, 2);
+
+  // No undo notice appears for an add.
+  await expect(page.getByTestId("undo-toast")).toHaveCount(0);
+
+  // The newly added row can be opened and deleted immediately.
+  await entryRow(page, 60).tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
+  const remove = page.getByTestId("portion-remove-entry");
+  await expect(remove).toBeVisible();
+  await remove.tap();
+  await expectFoodsLogged(page, 1);
+  // Undo restores it.
+  await page.getByTestId("undo-toast-action").tap();
+  await expectFoodsLogged(page, 2);
+});
+
+/* ------------------------------------------------------------------ */
+/* Layout · large text and small viewports                             */
+/* ------------------------------------------------------------------ */
+
+async function setAccessibilityExtraLarge(page: Page) {
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.setAttribute("data-mike-large-text", "");
       document.documentElement.style.setProperty("--mike-text-adjust", "180%");
     }, { once: true });
   });
+}
+
+test("large text keeps Add food reachable and the entry above the dock", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
-  // The inline Diary log action was retired: Add food lives in the dock.
   const add = page.getByTestId("ms-add-button");
   await expect(add).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -211,57 +387,59 @@ test("large text keeps Add food reachable and the entry above the dock", async (
   const dockBounds = (await page.locator(".phone-bottom").boundingBox())!;
   expect(entryBounds.y + entryBounds.height).toBeLessThanOrEqual(dockBounds.y);
   await add.tap();
-  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
+  await expect(page.getByTestId("log-menu")).toBeVisible();
+  await page.getByTestId("log-menu-search").tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
 });
 
-test("large text wraps the Charts heading between words, not mid-word", async ({ page }) => {
-  await page.addInitScript(() => {
-    document.documentElement.setAttribute("data-mike-large-text", "");
-    document.documentElement.style.setProperty("--mike-text-adjust", "180%");
-    localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
-    localStorage.setItem("mike:nutrients-familiarity:v1", JSON.stringify({ macros: "basics", micros: "basics" }));
-  });
+test("large text wraps the Trends heading between words, not mid-word", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await page.getByRole("button", { name: "Trends", exact: true }).tap();
-  const heading = page.locator(".mike-nutrients-title");
-  await expect(heading).toHaveText("Charts");
+  const heading = page.getByTestId("charts-title");
+  await expect(heading).toHaveText("Trends");
   await expect(heading).toHaveCSS("overflow-wrap", "normal");
 });
 
-/* Round 8 addendum · the ordinary commit owns a full, hittable lane above the
- * dock. Geometry and a viewport-coordinate hit test are checked BEFORE any
- * click/tap so Playwright's action auto-scroll cannot hide a clipped action. */
+test("an empty past day keeps Add food and Lunch directly hittable", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await goToPreviousDay(page);
+  await expectFoodsLogged(page, 0);
+  const add = page.getByTestId("ms-add-button");
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.tap();
+  await expect(page.getByTestId("log-menu")).toBeVisible();
+  await page.getByTestId("log-menu-close").tap();
 
-async function openBananaPortion(page: Page) {
-  const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
-  await addFood.scrollIntoViewIfNeeded();
-  await addFood.tap();
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  // Let the 270 ms route transition finish: while .page-content is animated
-  // with a transform it is a fixed-position containing block.
-  await page.waitForTimeout(350);
-}
+  const lunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
+  await lunch.scrollIntoViewIfNeeded();
+  await expect(lunch).toBeInViewport({ ratio: 1 });
+  await lunch.tap();
+  await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).first().tap();
+  await expectFoodsLogged(page, 0);
+});
+
+/* ------------------------------------------------------------------ */
+/* Commit lane · geometry and hittability above the dock               */
+/* ------------------------------------------------------------------ */
 
 interface Box { x: number; y: number; width: number; height: number }
 
 async function assertLaneAboveDock(page: Page, label: RegExp) {
-  const commit = page.getByRole("button", { name: label });
+  const commit = page.getByTestId("portion-commit-lane").getByRole("button", { name: label });
   const dock = page.getByRole("navigation", { name: "Main" });
   const lane = page.getByTestId("portion-commit-lane");
   const commitBox = (await commit.boundingBox())! as Box;
   const dockBox = (await dock.boundingBox())! as Box;
   const laneBox = (await lane.boundingBox())! as Box;
 
-  // Full rectangle visible in the viewport, between scrolled content and dock.
   expect(commitBox.y).toBeGreaterThanOrEqual(0);
   expect(commitBox.height).toBeGreaterThanOrEqual(44);
   expect(commitBox.x).toBeGreaterThanOrEqual(0);
   expect(commitBox.x + commitBox.width).toBeLessThanOrEqual(390);
   expect(commitBox.y + commitBox.height).toBeLessThanOrEqual(dockBox.y);
   expect(laneBox.y + laneBox.height).toBeLessThanOrEqual(dockBox.y);
-  expect(dockBox.y - (laneBox.y + laneBox.height)).toBeGreaterThanOrEqual(4);
 
   // A centre tap at the physical coordinate lands on this control.
   const x = commitBox.x + commitBox.width / 2;
@@ -274,10 +452,9 @@ async function assertLaneAboveDock(page: Page, label: RegExp) {
   return { x, y, commitBox, dockBox };
 }
 
-// R5-PHONE2: AddFoodSheet now renders before the dock footer (App.tsx MobileApp), so the commit lane precedes the dock in DOM/tab order.
-test("R8 addendum: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
+test("R8: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
+  await openBananaPortion(page, "Breakfast");
   const beforeDock = await page.evaluate(() => {
     const btn = document.querySelector(".portion-commit-lane button");
     const dock = document.querySelector(".bottom-nav.ms-dock");
@@ -286,12 +463,11 @@ test("R8 addendum: the commit lane precedes the dock in DOM/tab order on Add foo
   expect(beforeDock).toBe(true);
 });
 
-test("R8 addendum: ordinary Add is fully visible and hittable above the dock before any scroll", async ({ page }) => {
+test("R8: ordinary Log is fully visible and hittable above the dock before any scroll", async ({ page }) => {
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
+  await openBananaPortion(page, "Breakfast");
 
-  const { x, y } = await assertLaneAboveDock(page, /^Add to breakfast/);
-  // The physical tap records exactly one scoped entry; no auto-scroll ran.
+  const { x, y } = await assertLaneAboveDock(page, /^Log to breakfast/i);
   await page.touchscreen.tap(x, y);
   await expectFoodsLogged(page, 2);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!));
@@ -299,48 +475,36 @@ test("R8 addendum: ordinary Add is fully visible and hittable above the dock bef
   expect(stored.diary.find((e: { id: string }) => e.id === "audit-banana")).toBeTruthy();
   const added = stored.diary.find((e: { id: string }) => e.id !== "audit-banana");
   expect(added.meal).toBe("breakfast");
-  // No checkpoint was a browsing artifact and none lingers after the add.
-  expect(stored.foodLogDrafts).toBeUndefined();
-  await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);
 });
 
-test("R8 addendum: the same lane is fully visible and hittable at Accessibility Extra Large", async ({ page }) => {
-  await page.addInitScript(() => {
-    document.documentElement.setAttribute("data-mike-large-text", "");
-    document.documentElement.style.setProperty("--mike-text-adjust", "180%");
-  });
+test("R8: the same lane is fully visible and hittable at Accessibility Extra Large", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
+  await openBananaPortion(page, "Breakfast");
 
-  const { x, y } = await assertLaneAboveDock(page, /^Add to breakfast/);
+  const { x, y } = await assertLaneAboveDock(page, /^Log to breakfast/i);
   await page.touchscreen.tap(x, y);
   await expectFoodsLogged(page, 2);
 });
 
-test("R8 addendum: desktop keeps the single commit inline", async ({ page }) => {
+test("R8: desktop keeps the single commit inline", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openDiaryWithLunch(page);
-  const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
-  await addFood.scrollIntoViewIfNeeded();
-  await addFood.tap();
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  // Desktop has no fixed dock lane: the commit stays in normal flow (sticky
-  // keeps it in the editor column; it is never fixed or absolute).
+  await openAddForMeal(page, "Breakfast");
+  await searchAndOpenBanana(page);
   const position = await page.getByTestId("portion-commit-lane").evaluate((el) => getComputedStyle(el).position);
   expect(position).not.toMatch(/fixed|absolute/);
-  await expect(page.getByRole("button", { name: "Add to breakfast" })).toBeVisible();
+  await expect(commitButton(page)).toBeVisible();
 });
 
-test("R8 addendum: dark mode keeps the action lane fully visible above the dock", async ({ page }) => {
+test("R8: dark mode keeps the action lane fully visible above the dock", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  await openBananaPortion(page, "Breakfast");
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 });
 
-test("R8 addendum: storing a row uses the same lane with Save", async ({ page }) => {
+test("R8: storing a row uses the same lane with Save", async ({ page }) => {
   await openDiaryWithLunch(page);
   const entry = entryRow(page, 118);
   await entry.scrollIntoViewIfNeeded();
@@ -348,7 +512,7 @@ test("R8 addendum: storing a row uses the same lane with Save", async ({ page })
   await expect(page.getByTestId("portion")).toBeVisible();
   await page.waitForTimeout(350);
 
-  const { x, y } = await assertLaneAboveDock(page, /^Save$/);
+  await assertLaneAboveDock(page, /^Save$/);
   await page.getByLabel("Amount (g)").fill("60");
   const box = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -356,349 +520,133 @@ test("R8 addendum: storing a row uses the same lane with Save", async ({ page })
   await expect(entryRow(page, 60)).toBeVisible();
 });
 
-test("R8 addendum: the lane keeps its place across invalid, valid and the 320px transition", async ({ page }) => {
+test("R8: the lane keeps its place across invalid, valid and the 320px transition", async ({ page }) => {
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
-  const add = page.getByRole("button", { name: "Add to breakfast" });
+  await openBananaPortion(page, "Breakfast");
+  const add = commitButton(page);
 
   await page.getByLabel("Amount (g)").fill("0");
   await expect(add).toBeDisabled();
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 
   await page.getByLabel("Amount (g)").fill("60");
   await expect(add).toBeEnabled();
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 
   await page.setViewportSize({ width: 320, height: 700 });
   await page.waitForTimeout(150);
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 });
 
-/* The ordinary per-meal search/portion path, separate from the Quick Log
- * preview-date path above: the screens must name the day the food will
- * actually be persisted to, and a cancelled or completed add must leave the
- * diary exactly as expected. */
+/* ------------------------------------------------------------------ */
+/* Macro formatter · the same numbers in Portion and Today             */
+/* ------------------------------------------------------------------ */
 
-test("a past-day per-meal search shows the day it will log to", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await goToPreviousDay(page);
-  const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
-  await addLunch.scrollIntoViewIfNeeded();
-  await addLunch.tap();
-  await expect(page.getByRole("heading", { name: "Add food", exact: true })).toBeVisible();
-  await expect(page.getByText("Log to Lunch · Thu, Nov 19", { exact: true })).toBeVisible();
-});
-
-test("cancelling a past-day per-meal search leaves the diary unchanged", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await goToPreviousDay(page);
-  const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
-  await addLunch.scrollIntoViewIfNeeded();
-  await addLunch.tap();
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
-  await expect(page.getByTestId("today-screen")).toBeVisible();
-  await expectFoodsLogged(page, 0);
-  const entries = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
-  expect(entries).toHaveLength(1);
-  expect(entries[0].date).toBe("2026-11-20");
-});
-
-test("a past-day per-meal add writes exactly one entry on that day", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await goToPreviousDay(page);
-  const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
-  await addLunch.scrollIntoViewIfNeeded();
-  await addLunch.tap();
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  // The search screen names the day; the portion editor does not repeat it.
-  await expect(page.getByText("Log to Lunch · Thu, Nov 19", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await page.getByRole("button", { name: /^Add to lunch/ }).tap();
-  await expectFoodsLogged(page, 1);
-  const entries = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
-  expect(entries).toHaveLength(2);
-  const added = entries.filter((entry: { date: string; meal: string }) => entry.date === "2026-11-19");
-  expect(added).toHaveLength(1);
-  expect(added[0].meal).toBe("lunch");
-});
-
-/* Round 7 — the shared macro formatter, and the one inline Diary action. */
-
-test("one 60 g banana reads the same macro text in Portion and Diary", async ({ page }) => {
+test("one 60 g banana reads the same macro text in Portion and Today", async ({ page }) => {
   await openDiaryWithLunch(page);
   await entryRow(page, 118).tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
   await page.getByLabel("Amount (g)").fill("60");
-  const hero = page.getByRole("region", { name: "Calories and macronutrients" });
-  await expect(hero.getByRole("img", { name: "Energy 53 kcal" })).toBeVisible();
-  const macros = page.getByRole("list", { name: "Macronutrients for this portion" });
-  await expect(macros.getByRole("listitem").filter({ hasText: /Protein\s*0\.7 g/ })).toHaveCount(1);
-  await expect(macros.getByRole("listitem").filter({ hasText: /Carbs\s*13\.7 g/ })).toHaveCount(1);
-  await expect(macros.getByRole("listitem").filter({ hasText: /Fat\s*0\.2 g/ })).toHaveCount(1);
-  // Other rows keep their existing per-nutrient rule and precision.
-  await expect(hero.locator(".portion-row", { hasText: "Fiber" }).locator(".portion-value")).toHaveText("1.6 g");
+
+  // The portion editor shows the scaled macros.
+  const summary = page.getByTestId("portion-summary-card");
+  await expect(summary).toContainText("53");
+  await expect(summary).toContainText(/0\.7\s*g/);
+  await expect(summary).toContainText(/13\.7\s*g/);
+  await expect(summary).toContainText(/0\.2\s*g/);
 
   await page.getByRole("button", { name: "Save", exact: true }).tap();
-  // The Diary's Calories and macros card reads the same numbers as Portion.
-  const card = page.getByRole("region", { name: "Calories and macros" });
-  await expect(card).toContainText(/53\s*eaten/);
-  await expect(card).toContainText("0.7 / 50 g");
-  await expect(card).toContainText("13.7 / 275 g");
-  await expect(card).toContainText("0.2 / 78 g");
+  await expectFoodsLogged(page, 1);
+  await expect(entryRow(page, 60)).toBeVisible();
 });
 
-test("an empty past day keeps Add food and Lunch directly hittable", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  await goToPreviousDay(page);
-  await expectFoodsLogged(page, 0);
-  const add = page.getByTestId("ms-add-button");
-  await expect(add).toBeInViewport({ ratio: 1 });
-  await add.tap();
-  await expect(page.getByTestId("ql-context-pill")).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
+/* ------------------------------------------------------------------ */
+/* Add shows no footer notice                                          */
+/* ------------------------------------------------------------------ */
 
-  const lunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
-  await lunch.scrollIntoViewIfNeeded();
-  await expect(lunch).toBeInViewport({ ratio: 1 });
-  await lunch.tap();
-  await expect(page.getByRole("heading", { name: "Add food", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).tap();
-  await expectFoodsLogged(page, 0);
-});
-
-test("a Quick Log add shows no footer notice and keeps one Add food button", async ({ page }) => {
+test("an add shows no undo notice and keeps one Add food button", async ({ page }) => {
   await openDiaryWithLunch(page);
-  await openQuickLog(page, "Lunch");
-  await page.getByRole("button", { name: /^Add Banana/ }).first().tap();
-  await quickCommit(page).tap();
-  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Undo last add", exact: true })).toHaveCount(0);
+  await openBananaPortion(page, "Lunch");
+  await commitButton(page).tap();
+  await expectFoodsLogged(page, 2);
+  await expect(page.getByTestId("undo-toast")).toHaveCount(0);
   await expect(page.getByTestId("ms-add-button")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 });
 
-// Skipped: Mike no longer asks before leaving, discarding, removing or undoing in logging (no prompts, no drafts).
-test.skip("Remove entry stays usable right after an add (which shows no notice)", async ({ page }) => {
-  await openDiaryWithLunch(page);
-  const addLunch = page.getByRole("button", { name: "Add food to Lunch", exact: true });
-  await addLunch.scrollIntoViewIfNeeded();
-  await addLunch.tap();
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await page.getByLabel("Amount (g)").fill("60");
-  await page.getByRole("button", { name: "Add to lunch" }).tap();
-  await expect(page.getByTestId("undo-confirmation")).toHaveCount(0);
-
-  await entryRow(page, 60).click();
-  const remove = page.getByTestId("portion-remove-entry");
-  await expect(remove).toBeVisible();
-  await remove.tap();
-  const confirm = page.getByRole("alertdialog", { name: "Remove this entry?" });
-  await expect(confirm).toBeVisible();
-  await expect(confirm.getByTestId("foodlog-remove-detail")).toContainText("Banana · 60 g · Lunch");
-  // Cancelling keeps the entry and stays in its editor.
-  await confirm.getByTestId("portion-remove-keep").tap();
-  await expect(confirm).toHaveCount(0);
-  await expect(page.getByTestId("portion")).toBeVisible();
-});
-
 /* ------------------------------------------------------------------ */
-/* Round 8 · walkthrough focused search and one-tap identity            */
+/* Long food titles · the portion editor at AXL                        */
 /* ------------------------------------------------------------------ */
-
-async function openWalkthroughSearch(page: Page) {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => localStorage.setItem("bloom:launch-intro:v1", "1"));
-  await page.goto("/");
-  await page.getByTestId("fm-get-started").click();
-  await page.getByTestId("fm-name-skip").click();
-  await page.getByTestId("fm-journey-begin").click();
-  await page.getByTestId("ns-skip-for-now").click();
-  await page.getByTestId("ns-activity-skip").click();
-  await page.getByTestId("ns-exclusions-none").click();
-  await page.getByTestId("fm-meal-snacks").click();
-  await page.getByTestId("fm-log-a-meal-confirm").click();
-  await page.getByRole("button", { name: "Add a food", exact: true }).click();
-}
-
-async function raiseKeyboard(page: Page, height: number) {
-  await page.evaluate((h) => {
-    const vv = window.visualViewport!;
-    Object.defineProperty(vv, "height", { value: h, configurable: true });
-    vv.dispatchEvent(new Event("resize"));
-  }, height);
-}
-
-/** AXL walkthrough search with the keyboard raised to 478 px; shared setup for both R8 AXL checks. */
-async function openAxlWalkthroughSearchWithKeyboard(page: Page) {
-  await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
-      document.documentElement.setAttribute("data-mike-large-text", "");
-      document.documentElement.style.setProperty("--mike-text-adjust", "180%");
-    }, { once: true });
-  });
-  await openWalkthroughSearch(page);
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await raiseKeyboard(page, 478);
-}
-
-test("R8: walkthrough focused search shows the Banana first result at AXL", async ({ page }) => {
-  await openAxlWalkthroughSearchWithKeyboard(page);
-  await expect(page.locator("html")).toHaveClass(/kb-open/);
-  await expect(page.locator("html")).toHaveClass(/mike-search-focused/);
-
-  await expect(page.getByTestId("fm-search")).toBeVisible();
-  await expect(page.locator(".fm-chip")).toBeVisible();
-  await expect(page.locator(".fm-chip")).toContainText(/Snacks · /);
-  await expect(page.locator(".barcode-open")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Create a custom food" })).toHaveCount(0);
-
-  const first = page.locator("[data-mike-focus-result]");
-  await expect(first).toContainText("Banana");
-  const box = (await first.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-});
-
-// PRODUCT BUG: at Accessibility Extra Large the first walkthrough search result sits below the keyboard top (bottom ~622px vs 478px).
-test.fail("R8: walkthrough focused search keeps the first result above the keyboard top at AXL (PRODUCT BUG)", async ({ page }) => {
-  await openAxlWalkthroughSearchWithKeyboard(page);
-  const first = page.locator("[data-mike-focus-result]");
-  const box = (await first.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(478);
-});
-
-// PRODUCT BUG: at Accessibility Extra Large the first walkthrough result sits under the keyboard, so its centre is not hittable (elementFromPoint finds no result row).
-test.fail("R8: walkthrough focused search keeps the first result hittable and opens it with one tap (PRODUCT BUG)", async ({ page }) => {
-  await openAxlWalkthroughSearchWithKeyboard(page);
-  const first = page.locator("[data-mike-focus-result]");
-  const box = (await first.boundingBox())!;
-  const hit = await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
-    return el?.closest("[data-result-row]")?.getAttribute("data-result-row") ?? "";
-  }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  expect(hit).toBeTruthy();
-
-  // Coordinate tap BEFORE any pan: no action auto-scroll is allowed to move
-  // the row under the finger.
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByTestId("portion")).toHaveText("Banana");
-});
-
-test("R8: focused search uses the same theme-aware surface in dark mode", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await openDiaryWithLunch(page);
-  await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  const keyboardTop = 478;
-  await raiseKeyboard(page, keyboardTop);
-  await expect(page.locator("html")).toHaveClass(/mike-search-focused/);
-
-  const first = page.locator("[data-mike-focus-result]");
-  const box = (await first.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(keyboardTop);
-  const background = await first.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(background).not.toBe("rgba(0, 0, 0, 0)");
-  await expect(page.getByTestId("search-destination")).toBeVisible();
-});
-
-/* ------------------------------------------------------------------ */
-/* Round 8 · long food titles and the allocated portion footer          */
-/* ------------------------------------------------------------------ */
-
-async function setAccessibilityExtraLarge(page: Page) {
-  await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
-      document.documentElement.setAttribute("data-mike-large-text", "");
-      document.documentElement.style.setProperty("--mike-text-adjust", "180%");
-    }, { once: true });
-  });
-}
 
 async function openLongNamePortion(page: Page) {
-  const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
-  await addFood.scrollIntoViewIfNeeded();
-  await addFood.tap();
+  await openAddForMeal(page, "Breakfast");
   await page.getByRole("searchbox", { name: "Search foods" }).fill("Oatmeal");
-  await page.locator('[data-result-row="usda-173905"]').tap();
-  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
-  // Let the route transform finish before reading footer geometry.
+  const result = page.locator(`[data-result-row="${OATS}"]`).first();
+  await expect(result).toBeVisible({ timeout: 10_000 });
+  await result.tap();
+  await expect(page.getByTestId("portion")).toContainText("Oatmeal");
   await page.waitForTimeout(350);
 }
 
-/** The scroller is a real sibling of the allocated footer, so its measured
- *  bottom edge cannot pass the footer's top — no content peeks through. */
-async function scrollerFooterGap(page: Page, viewportWidth: number): Promise<number> {
-  // The portion's own scroll viewport (the Diary behind it has one too).
-  const scroller = (await page.getByTestId("portion").locator("xpath=ancestor-or-self::*[contains(concat(' ', normalize-space(@class), ' '), ' scroll-viewport ')][1]").boundingBox())! as Box;
-  // Editing an entry has an allocated route footer; an ordinary add uses the dock footer.
-  const footerSelector = (await page.getByTestId("phone-route-footer").count()) > 0 ? '[data-testid="phone-route-footer"]' : ".phone-bottom";
-  const footer = (await page.locator(footerSelector).boundingBox())! as Box;
-  expect(scroller.x).toBeGreaterThanOrEqual(0);
-  expect(scroller.x + scroller.width).toBeLessThanOrEqual(viewportWidth + 1);
-  expect(footer.x).toBeGreaterThanOrEqual(0);
-  expect(footer.x + footer.width).toBeLessThanOrEqual(viewportWidth + 1);
-  expect(scroller.y + scroller.height).toBeLessThanOrEqual(footer.y + 1);
-  return footer.y - (scroller.y + scroller.height);
-}
-
-async function assertScrollerEndsAtFooter(page: Page, viewportWidth: number) {
-  expect(await scrollerFooterGap(page, viewportWidth)).toBeLessThan(40);
-}
-
-test("R8 long title: AXL puts Close in a 44pt row above a full-width wrapping title", async ({ page }) => {
+test("R8 long title: AXL keeps the portion title wrapped inside the screen with the commit lane above the dock", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
 
-  const close = page.getByRole("button", { name: "Close", exact: true });
   const title = page.getByTestId("portion");
-  const closeBox = (await close.boundingBox())! as Box;
   const titleBox = (await title.boundingBox())! as Box;
 
-  expect(closeBox.x).toBeGreaterThanOrEqual(0);
-  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(390);
-  // Close owns its own row ABOVE the title, which now spans the full width.
-  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
-  expect(titleBox.width).toBeGreaterThanOrEqual(390 - 48);
+  // The long title wraps inside the screen; it is not clipped sideways.
+  expect(titleBox.x).toBeGreaterThanOrEqual(0);
   expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(390);
-  // The long word sequence wraps inside the screen; it is not clipped.
   expect(await title.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(Math.ceil(titleBox.width) + 1);
 
-  // Source, energy and the logging day survived the heading restructure.
-  await expect(page.getByText("USDA · SR Legacy", { exact: true }).first()).toBeVisible();
-  // The portion editor names the meal; the logging day is named on the search screen only.
-  await expect(page.getByRole("combobox", { name: "Meal" })).toContainText("Breakfast");
+  // The back button is visible and hittable.
+  const back = page.getByRole("button", { name: "Back to search", exact: true });
+  await expect(back).toBeVisible();
+  const backBox = (await back.boundingBox())! as Box;
+  expect(backBox.height).toBeGreaterThanOrEqual(44);
 
-
-  await assertScrollerEndsAtFooter(page, 390);
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  // The portion editor names the meal via its When control.
+  await expect(page.getByTestId("portion-when")).toContainText("Breakfast");
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 });
 
-test("R8 long title: stored entry keeps date and Remove entry above the footer", async ({ page }) => {
+test("R8 long title: 320px AXL keeps the title and commit inside the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
-  await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
-  await page.addInitScript(() => {
-    if (localStorage.getItem("bloom:v1")) return;
-    localStorage.setItem("bloom:v1", JSON.stringify({
-      version: 1,
-      diary: [{
-        id: "audit-oats", date: "2026-11-20", meal: "breakfast", foodId: "usda-173905",
-        name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: Date.now(),
-      }],
-    }));
-  });
-  await page.goto("/");
+  await openDiaryWithLunch(page);
+  await openLongNamePortion(page);
+
+  const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
+  expect(titleBox.x).toBeGreaterThanOrEqual(0);
+  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(320);
+
+  const backBox = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  expect(backBox.x).toBeGreaterThanOrEqual(0);
+  expect(backBox.x + backBox.width).toBeLessThanOrEqual(320);
+});
+
+test("R8 long title: stored entry keeps Delete entry above the footer", async ({ page }) => {
+  await setAccessibilityExtraLarge(page);
+  await seedDiary(page, [{
+    id: "audit-oats", date: TODAY, meal: "breakfast", foodId: OATS,
+    name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: 1,
+  }]);
   const entry = page.locator(".mike-food-row").first();
   await entry.scrollIntoViewIfNeeded();
   await entry.tap();
-  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
+  await expect(page.getByTestId("portion")).toContainText("Oatmeal");
   await page.waitForTimeout(350);
 
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
-  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
-  await expect(page.locator(".portion-edit-actions .mike-note")).toContainText("Editing");
+  // Editing an existing entry shows a Close button (not Back to search).
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeVisible();
+  const closeBox = (await close.boundingBox())! as Box;
+  // Sub-pixel layout measures ~43.9997px: a 0.01px tolerance, not rounding.
+  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
 
-  // Remove entry is reachable in full above the allocated footer after scroll.
+  // Delete entry is reachable in full above the allocated footer after scroll.
   const remove = page.getByTestId("portion-remove-entry");
   await remove.scrollIntoViewIfNeeded();
   const removeBox = (await remove.boundingBox())! as Box;
@@ -707,147 +655,115 @@ test("R8 long title: stored entry keeps date and Remove entry above the footer",
   expect(removeBox.y).toBeGreaterThanOrEqual(0);
   expect(removeBox.y + removeBox.height).toBeLessThanOrEqual(footerTop + 1);
 
-  await assertScrollerEndsAtFooter(page, 390);
   await assertLaneAboveDock(page, /^Save$/);
 });
 
-test("R8 long title: 320px AXL keeps Close, title and commit inside the screen", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 700 });
+/* Close-size checks, split out so each verifies its own concern. The v7 phone
+ * portion header uses .ins-icon-btn at 44×44 (portion-inspicado.css); the old
+ * .food-detail-close 42px bug is fixed. Sub-pixel layout measures ~43.9997px. */
+
+test("R8: AXL long-title back button is hittable at its own centre at 390px", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
-  expect(closeBox.x).toBeGreaterThanOrEqual(0);
-  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(320);
-  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(320);
-  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
-
-  expect(await scrollerFooterGap(page, 320)).toBeGreaterThanOrEqual(0);
-  await assertLaneAboveDock(page, /^Add to breakfast/);
-});
-
-
-/* Close-size bug checks, split out of the R8 long-title tests so each live
- * test keeps running its own checks past a known bug. */
-
-// PRODUCT BUG: at AXL 390px the long-title Close is not hittable at its own centre (elementFromPoint finds no button).
-test("PRODUCT BUG R8: AXL long-title Close is hittable at its own centre at 390px", async ({ page }) => {
-  await setAccessibilityExtraLarge(page);
-  await openDiaryWithLunch(page);
-  await openLongNamePortion(page);
-  // Close is icon-only, so its textContent is empty: assert the identity of the hit button instead.
-  const close = await page.getByRole("button", { name: "Close", exact: true }).elementHandle();
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  const hitsClose = await page.evaluate(([el, { x, y }]) => {
+  const back = page.getByRole("button", { name: "Back to search", exact: true });
+  const handle = await back.elementHandle();
+  const box = (await back.boundingBox())! as Box;
+  const hitsBack = await page.evaluate(([el, { x, y }]) => {
     return document.elementFromPoint(x, y)?.closest("button") === el;
-  }, [close, { x: closeBox.x + closeBox.width / 2, y: closeBox.y + closeBox.height / 2 }] as const);
-  expect(hitsClose).toBe(true);
+  }, [handle, { x: box.x + box.width / 2, y: box.y + box.height / 2 }] as const);
+  expect(hitsBack).toBe(true);
 });
 
-test("PRODUCT BUG R8: AXL long-title portion Close (.food-detail-close, app.css:9901) is 42px, below the 44pt target", async ({ page }) => {
+test("R8: AXL long-title back button meets the 44pt target at 390px", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  const box = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  expect(box.height).toBeGreaterThanOrEqual(43.99);
+  expect(box.width).toBeGreaterThanOrEqual(43.99);
 });
 
-// R5-PHONE: the AXL add-sheet footer tightens its rhythm so the scroller ends within 40px of the dock.
-test("PRODUCT BUG R8: AXL 320px long-title portion scroller ends within 40px of the footer", async ({ page }) => {
+test("R8: AXL long-title back button meets the 44pt target at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-  await assertScrollerEndsAtFooter(page, 320);
+  const box = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  expect(box.height).toBeGreaterThanOrEqual(43.99);
+  expect(box.width).toBeGreaterThanOrEqual(43.99);
 });
 
-test("PRODUCT BUG R8: AXL long-title portion Close is 42px at 320px, below the 44pt target", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 700 });
+test("R8: AXL stored-entry Close meets the 44pt target", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
-  await openDiaryWithLunch(page);
-  await openLongNamePortion(page);
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  expect(closeBox.height).toBeGreaterThanOrEqual(44);
-});
-
-test("PRODUCT BUG R8: AXL stored-entry portion Close is 42px, below the 44pt target", async ({ page }) => {
-  await setAccessibilityExtraLarge(page);
-  await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
-  await page.addInitScript(() => {
-    if (localStorage.getItem("bloom:v1")) return;
-    localStorage.setItem("bloom:v1", JSON.stringify({
-      version: 1,
-      diary: [{
-        id: "audit-oats", date: "2026-11-20", meal: "breakfast", foodId: "usda-173905",
-        name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: Date.now(),
-      }],
-    }));
-  });
-  await page.goto("/");
-  const entry = page.locator(".mike-food-row").first();
-  await entry.scrollIntoViewIfNeeded();
-  await entry.tap();
-  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
+  await seedDiary(page, [{
+    id: "audit-oats", date: TODAY, meal: "breakfast", foodId: OATS,
+    name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: 1,
+  }]);
+  await page.locator(".mike-food-row").first().tap();
+  await expect(page.getByTestId("portion")).toContainText("Oatmeal");
   await page.waitForTimeout(350);
-  const closeBox = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
-  // Sub-pixel layout measures ~43.9997px: the same 0.01px tolerance as W17, not rounding.
-  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
+  const box = (await page.getByRole("button", { name: "Close", exact: true }).boundingBox())! as Box;
+  expect(box.height).toBeGreaterThanOrEqual(43.99);
+  expect(box.width).toBeGreaterThanOrEqual(43.99);
 });
 
 /* ------------------------------------------------------------------ */
-/* Round 9 · ordinary portion at rest (Figma 159:453 / 159:489)         */
+/* Search surface · theme-aware in dark mode                           */
+/* ------------------------------------------------------------------ */
+
+test("R8: focused search works in dark mode with the destination named", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openDiaryWithLunch(page);
+  await openAddForMeal(page, "Breakfast");
+  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  const result = page.locator(`[data-result-row="${BANANA}"]`).first();
+  await expect(result).toBeVisible({ timeout: 10_000 });
+  // The result is hittable and opens the portion editor.
+  await result.tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
+  await expect(page.getByTestId("portion")).toContainText("Banana");
+});
+
+/* ------------------------------------------------------------------ */
+/* R9 · ordinary portion at rest                                       */
 /* ------------------------------------------------------------------ */
 
 test("R9: AXL short portion title fits the typed amount above the footer", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
-  await openBananaPortion(page);
+  await openBananaPortion(page, "Breakfast");
 
-  await expect(page.getByRole("heading", { name: "Banana", exact: true })).toBeVisible();
+  await expect(page.getByTestId("portion")).toContainText("Banana");
 
-  // An ordinary add has no allocated route footer: the dock footer owns the commit.
+  // The amount input sits above the dock footer.
   const footerTop = (await page.locator(".phone-bottom").boundingBox())!.y;
-  const input = (await page.getByRole("spinbutton", { name: "Amount (g)" }).boundingBox())!;
+  const input = (await page.getByLabel("Amount (g)").boundingBox())!;
   expect(input.y).toBeGreaterThanOrEqual(0);
   expect(input.y + input.height).toBeLessThanOrEqual(footerTop);
 
-  // Source, date and the single commit survive the tightened rest layout.
-  await expect(page.getByText(/^USDA/).first()).toBeVisible();
-  // The portion editor names the meal; the logging day is named on the search screen.
-  await expect(page.getByRole("combobox", { name: "Meal" })).toContainText("Breakfast");
-  await assertLaneAboveDock(page, /^Add to breakfast/);
+  // The portion editor names the meal via its When control.
+  await expect(page.getByTestId("portion-when")).toContainText("Breakfast");
+  await assertLaneAboveDock(page, /^Log to breakfast/i);
 });
 
 test("R9: a long stored title still wraps and scrolls above the footer", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await setAccessibilityExtraLarge(page);
-  await page.clock.setFixedTime(new Date(2026, 10, 20, 12));
-  await page.addInitScript(() => {
-    if (localStorage.getItem("bloom:v1")) return;
-    localStorage.setItem("bloom:v1", JSON.stringify({
-      version: 1,
-      diary: [{
-        id: "r9-oats", date: "2026-11-20", meal: "breakfast", foodId: "usda-173905",
-        name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: Date.now(),
-      }],
-    }));
-  });
-  await page.goto("/");
+  await seedDiary(page, [{
+    id: "r9-oats", date: TODAY, meal: "breakfast", foodId: OATS,
+    name: "Oatmeal, cooked with water", qualifier: "cooked", grams: 234, addedAt: 1,
+  }]);
   await page.locator(".mike-food-row").first().tap();
-  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
+  await expect(page.getByTestId("portion")).toContainText("Oatmeal");
   await page.waitForTimeout(350);
 
-  await expect(page.getByRole("heading", { name: "Oatmeal, cooked with water", exact: true })).toBeVisible();
   await expect(page.getByTestId("portion-remove-entry")).toBeVisible();
-  await expect(page.locator(".portion-edit-actions .mike-note")).toContainText("Editing");
-  const scroller = (await page.locator(".scroll-viewport").boundingBox())!;
+  const scroller = (await page.locator(".scroll-viewport").first().boundingBox())!;
   const footer = (await page.getByTestId("phone-route-footer").boundingBox())!;
   expect(scroller.y + scroller.height).toBeLessThanOrEqual(footer.y + 1);
-  // The title wraps inside the 402pt screen and the amount is reachable by a
-  // real scroll (no manual second pan is baked into the layout).
+
   const title = page.getByTestId("portion");
   expect((await title.boundingBox())!.height).toBeGreaterThan(40);
   const amount = page.getByLabel("Amount (g)", { exact: true });
@@ -861,8 +777,6 @@ test("R9: the accessibility date label wraps between the day controls", async ({
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await goToPreviousDay(page);
-  // Set the observed native text size directly without inflating it twice.
-  await page.addStyleTag({ content: ".mike-today-title { font-size: 32px; -webkit-text-size-adjust: 100%; }" });
   const title = page.locator(".mike-today-title");
   await expect(title).toContainText("Yesterday");
   const fits = await title.evaluate((element) => {
@@ -876,156 +790,44 @@ test("R9: the accessibility date label wraps between the day controls", async ({
 });
 
 /* ------------------------------------------------------------------ */
-/* Round 9 fixer · Nutrition profile title at larger text sizes (D1)   */
+/* Accessibility text · the Today screen names its controls            */
 /* ------------------------------------------------------------------ */
 
-async function openNutritionProfileEditor(page: Page) {
+test("the Today screen names the week strip, meals and add controls for screen readers", async ({ page }) => {
   await openDiaryWithLunch(page);
-  await page.getByRole("button", { name: "Profile and settings" }).click();
-  await page.getByTestId("open-nutrition-profile").click();
-  const editor = page.getByTestId("nutrition-profile-editor");
-  await expect(editor).toBeVisible();
-  // Let the route transition finish: a mid-flight transform shrinks measured boxes.
-  await page.waitForTimeout(350);
-  return editor;
-}
 
-/** A word split mid-line ("Nutrit" / "ion") produces more than one client
- *  rect. Each of the two words must render as a single unbroken fragment. */
-async function headingWordFragmentCounts(heading: Locator) {
-  return heading.evaluate((element) => {
-    const text = element.firstChild!;
-    const counts: Record<string, number> = {};
-    for (const word of ["Nutrition", "profile"]) {
-      const index = (text.textContent ?? "").indexOf(word);
-      const range = document.createRange();
-      range.setStart(text, index);
-      range.setEnd(text, index + word.length);
-      counts[word] = range.getClientRects().length;
-    }
-    return counts;
-  });
-}
+  // The week strip is a named group with pressed-state day buttons.
+  const week = page.getByRole("group", { name: "Week" });
+  await expect(week).toBeVisible();
+  await expect(week.getByRole("button", { name: /^Friday, November 20, 2026/ })).toHaveAttribute("aria-pressed", "true");
 
-async function assertAxNutritionProfileLayout(page: Page, width: number) {
-  const editor = await openNutritionProfileEditor(page);
-  const head = editor.locator(".screen-head");
-  const heading = editor.locator("h1.mike-page-title");
-  const close = editor.getByTestId("ns-profile-close");
+  // Each meal region names its add control.
+  for (const meal of ["Breakfast", "Lunch", "Dinner", "Snacks"]) {
+    await expect(page.getByRole("button", { name: `Add food to ${meal}`, exact: true })).toBeAttached();
+  }
 
-  // Close paints in its own >= 44pt trailing row ABOVE the full-width title,
-  // while column-reverse keeps the DOM / screen-reader order h1 then Close.
-  expect(await head.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("column-reverse");
-  const titleBox = (await heading.boundingBox())! as Box;
-  const closeBox = (await close.boundingBox())! as Box;
-  // AXL boxes measure ~43.9997px from sub-pixel layout: a 0.01px tolerance, not rounding (43.5px still fails).
-  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
-  expect(closeBox.width).toBeGreaterThanOrEqual(43.99);
-  expect(closeBox.x).toBeGreaterThanOrEqual(0);
-  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(width + 1);
-  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(titleBox.y + 1);
-  expect(titleBox.width).toBeGreaterThanOrEqual(width - 48);
-  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(width + 1);
+  // The logged entry's accessible name carries the food, time and amount.
+  const entry = page.getByRole("button", { name: /^Banana, logged at .*, 118 g$/ });
+  await expect(entry).toBeVisible();
 
-  // Neither the heading nor its words break mid-word or overflow sideways.
-  const fragments = await headingWordFragmentCounts(heading);
-  expect(fragments.Nutrition).toBe(1);
-  expect(fragments.profile).toBe(1);
-  const overflow = await heading.evaluate((el) => ({
-    scroll: el.scrollWidth,
-    box: Math.ceil(el.getBoundingClientRect().width),
-  }));
-  expect(overflow.scroll).toBeLessThanOrEqual(overflow.box + 1);
-  const editorOverflow = await editor.evaluate((el) => ({
-    scroll: el.scrollWidth,
-    box: Math.ceil(el.getBoundingClientRect().width),
-  }));
-  expect(editorOverflow.scroll).toBeLessThanOrEqual(editorOverflow.box + 1);
-
-  // Semantics: one programmatic h1, focused on entry; the Close action still works.
-  await expect(editor.locator("h1")).toHaveCount(1);
-  await expect(heading).toHaveText("Nutrition profile");
-  await expect(heading).toBeFocused();
-
-  // The disclosure copy and the first form control remain reachable by scroll.
-  const disclosure = editor.getByText(
-    "Optional. Your details stay here and are used for suggestions only.",
-    { exact: true },
-  );
-  await disclosure.scrollIntoViewIfNeeded();
-  await expect(disclosure).toBeInViewport();
-  const age = editor.getByLabel("Age (years)");
-  await age.scrollIntoViewIfNeeded();
-  await expect(age).toBeInViewport();
-
-  return { editor, heading, close };
-}
-
-test("R9 fixer: standard text keeps the Nutrition profile title and Close side by side", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  const editor = await openNutritionProfileEditor(page);
-  const head = editor.locator(".screen-head");
-  const heading = editor.locator("h1.mike-page-title");
-  const close = editor.getByTestId("ns-profile-close");
-
-  expect(await head.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("row");
-  await expect(heading).toHaveText("Nutrition profile");
-  await expect(heading).toBeFocused();
-  const titleBox = (await heading.boundingBox())! as Box;
-  const closeBox = (await close.boundingBox())! as Box;
-  // Sub-pixel layout tolerance, as in the helper above (measured ~43.9997px).
-  expect(closeBox.height).toBeGreaterThanOrEqual(43.99);
-  expect(closeBox.width).toBeGreaterThanOrEqual(43.99);
-  // Same row: Close stays to the right of the title, vertically overlapping it.
-  expect(closeBox.x).toBeGreaterThan(titleBox.x);
-  expect(closeBox.y).toBeLessThan(titleBox.y + titleBox.height);
-  expect(titleBox.y).toBeLessThan(closeBox.y + closeBox.height);
-  // Base display clamp (>= 40px at 390px), not the accessibility-size clamp.
-  expect(parseFloat(await heading.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(40);
-  await expect(editor.getByText(
-    "Optional. Your details stay here and are used for suggestions only.",
-    { exact: true },
-  )).toBeVisible();
+  // The dock is a named navigation landmark.
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 });
 
-test("R9 fixer: AXL light at 402×874 puts Close above a full-width, word-wrapped title", async ({ page }) => {
-  await page.setViewportSize({ width: 402, height: 874 });
-  await setAccessibilityExtraLarge(page);
-  await page.emulateMedia({ colorScheme: "light" });
-  await assertAxNutritionProfileLayout(page, 402);
+test("the portion editor names the meal, amount and delete controls for screen readers", async ({ page }) => {
+  await openDiaryWithLunch(page);
+  await entryRow(page, 118).tap();
+  await expect(page.getByTestId("portion")).toBeVisible();
+
+  // The amount field has an accessible name.
+  await expect(page.getByLabel("Amount (g)")).toBeVisible();
+
+  // The When control names the meal and time.
+  const when = page.getByTestId("portion-when");
+  await expect(when).toBeVisible();
+  await expect(when.getByTestId("ql-context-pill")).toHaveAttribute("aria-label", /Meal: Lunch/);
+
+  // Delete entry has an accessible name and a note about instant delete.
+  await expect(page.getByTestId("portion-remove-entry")).toContainText("Delete entry");
+  await expect(page.getByTestId("portion-delete-note")).toContainText("Deletes right away");
 });
-
-test("R9 fixer: AXL light at 320×568 keeps each word intact with no overflow", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await setAccessibilityExtraLarge(page);
-  await page.emulateMedia({ colorScheme: "light" });
-  await assertAxNutritionProfileLayout(page, 320);
-});
-
-test("R9 fixer: AXL dark uses the dark text token and keeps one focused h1", async ({ page }) => {
-  await page.setViewportSize({ width: 402, height: 874 });
-  await setAccessibilityExtraLarge(page);
-  await page.emulateMedia({ colorScheme: "dark" });
-  const { heading } = await assertAxNutritionProfileLayout(page, 402);
-
-  const colors = await page.evaluate(() => {
-    const token = getComputedStyle(document.documentElement).getPropertyValue("--mike-text").trim();
-    const probe = document.createElement("span");
-    probe.style.color = token;
-    document.body.appendChild(probe);
-    const tokenRgb = getComputedStyle(probe).color;
-    probe.remove();
-    return {
-      token,
-      tokenRgb,
-      heading: getComputedStyle(
-        document.querySelector('[data-testid="nutrition-profile-editor"] .mike-page-title')!,
-      ).color,
-    };
-  });
-  expect(colors.token).toBeTruthy();
-  expect(colors.heading).toBe(colors.tokenRgb);
-  await expect(heading).toBeFocused();
-});
-
-

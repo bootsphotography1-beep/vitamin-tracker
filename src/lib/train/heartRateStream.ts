@@ -10,6 +10,12 @@ export type Status = {
   name?: string;
 };
 
+/** Whether a status links the strap to the configured device, so its readings
+ * may be accepted. A status without an id names no other device. */
+export function statusLinked(status: Status, id: string | undefined): boolean {
+  return status.state === "connected" && (!status.id || status.id === id);
+}
+
 type Handle = { remove(): Promise<void> | void };
 interface Events {
   heartRate: Reading;

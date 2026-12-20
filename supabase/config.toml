@@ -34,6 +34,10 @@ site_url = "http://localhost:5173"
 additional_redirect_urls = [
   "http://localhost:5173/auth/callback",
   "http://127.0.0.1:5173/auth/callback",
+  # Native iOS OAuth return: ASWebAuthenticationSession callbackScheme "mike"
+  # (registered in native/ios/App/App/Info.plist CFBundleURLTypes) receives
+  # mike://auth-callback?code=... from the Google PKCE flow.
+  "mike://auth-callback",
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
@@ -52,20 +56,40 @@ enable_confirmations = true
 enabled = false
 client_id = ""
 secret = ""
-# To enable later: create a Services ID in Apple Developer console, configure
-# the redirect URI, then set enabled = true with the Services ID as client_id
-# and the generated secret. See docs/backend/env-setup.md.
+# Safe defaults: disabled with blank IDs/secrets, so `supabase start` works with
+# no credentials and nothing secret is committed. Opt-in local setup (exact
+# steps in docs/backend/env-setup.md): create a Services ID in the Apple
+# Developer console, register the redirect URI below with it, then set
+#   enabled   = true
+#   client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+#   secret    = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+# and export those two variables (the CLI also reads a gitignored .env at the
+# repo root). The CLI errors when an env() variable is unset, which is why the
+# committed values stay blank. For native iOS Sign in with Apple the id_token
+# audience is the app bundle ID com.bootsphotography.Mike, so client_id must
+# list the Services ID and the bundle ID (comma-separated).
 # Redirect URI to register in Apple Developer console:
-#   https://<project-ref>.supabase.co/auth/v1/callback
+#   local:  http://localhost:54321/auth/v1/callback
+#   prod:   https://<project-ref>.supabase.co/auth/v1/callback
 redirect_uri = "http://localhost:54321/auth/v1/callback"
 
 [auth.external.google]
 enabled = false
 client_id = ""
 secret = ""
-# To enable later: create an OAuth 2.0 client in Google Cloud console, configure
-# the redirect URI, then set enabled = true with the client ID and secret.
-# See docs/backend/env-setup.md.
+# Safe defaults: disabled with blank IDs/secrets, so `supabase start` works with
+# no credentials and nothing secret is committed. Opt-in local setup (exact
+# steps in docs/backend/env-setup.md): create an OAuth 2.0 Web client in Google
+# Cloud console, register the redirect URI below, then set
+#   enabled   = true
+#   client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+#   secret    = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+# and export those two variables (the CLI also reads a gitignored .env at the
+# repo root). The CLI errors when an env() variable is unset, which is why the
+# committed values stay blank.
+# Redirect URI to register in Google Cloud console:
+#   local:  http://localhost:54321/auth/v1/callback
+#   prod:   https://<project-ref>.supabase.co/auth/v1/callback
 redirect_uri = "http://localhost:54321/auth/v1/callback"
 
 [realtime]

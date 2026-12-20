@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { startTransition, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
@@ -174,6 +174,24 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   const [mode, setMode] = useState<DesktopAddFoodMode>("Search");
   const [voiceText, setVoiceText] = useState("");
   const [voiceError, setVoiceError] = useState("");
+  const [voiceListening, setVoiceListening] = useState(false);
+  // The one live recognition session. Tracked so a second tap, a mode switch or a close can
+  // cancel it instead of leaving the microphone running, and so a late result from an
+  // abandoned session can never write into Search.
+  const voiceSessionRef = useRef<{ recognition: any; cancelled: boolean } | null>(null);
+  const cancelVoice = useCallback(() => {
+    const session = voiceSessionRef.current;
+    voiceSessionRef.current = null;
+    setVoiceListening(false);
+    if (!session) return;
+    session.cancelled = true;
+    // Detach the handlers before aborting: a result or error that arrives late from the
+    // abandoned session must not touch state.
+    session.recognition.onresult = null;
+    session.recognition.onerror = null;
+    session.recognition.onend = null;
+    try { session.recognition.abort(); } catch { /* already ended */ }
+  }, []);
   const activeMode = state.customOpen ? "Custom"
     : state.quickLog.open && !state.search.open && !state.portion ? "Quick log"
     : mode;
@@ -213,9 +231,27 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
         dialog.close();
         restoreFocus();
       }
+      // Closing releases the microphone and clears the voice transcript and error.
+      cancelVoice();
+      setVoiceText("");
+      setVoiceError("");
       setMode("Search");
     }
-  }, [open, returnFocusRef]);
+  }, [open, returnFocusRef, cancelVoice]);
+
+  // Switching away from Voice entry releases the microphone: the live session is cancelled so
+  // no late result can write into Search, and the transcript does not follow the person into
+  // the next method.
+  useEffect(() => {
+    if (activeMode !== "Voice") {
+      cancelVoice();
+      setVoiceText("");
+      setVoiceError("");
+    }
+  }, [activeMode, cancelVoice]);
+
+  // Unmounting (the shell removes the dialog) must not leave the microphone running either.
+  useEffect(() => () => cancelVoice(), [cancelVoice]);
 
   // A nested modal (Barcode, Photo) returns focus to the mode menu button when it closes, unless focus already
   // landed inside Add food (for example on a food picked from the scanner).
@@ -284,6 +320,9 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
   }, [state.logReward, state.portion, open]);
 
   const close = () => {
+    cancelVoice();
+    setVoiceText("");
+    setVoiceError("");
     if (state.search.open) dispatch({ type: "closeSearch" });
     if (state.portion) dispatch({ type: "closePortion" });
     if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
@@ -311,18 +350,45 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
 
   const beginVoice = () => {
     setVoiceError("");
+    // One session at a time: a tap while listening stops it instead of stacking a second
+    // recognizer on the microphone.
+    if (voiceSessionRef.current) { cancelVoice(); return; }
     const speech = window as Window & { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
     const Recognition = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
     if (!Recognition) { setVoiceError("Voice entry isn’t supported in this browser. Type your food in Search."); return; }
     const recognition = new Recognition();
+    const session = { recognition, cancelled: false };
+    voiceSessionRef.current = session;
     recognition.lang = navigator.language || "en-US";
     recognition.onresult = (event: any) => {
+      // A cancelled or replaced session must never write into Search.
+      if (session.cancelled || voiceSessionRef.current !== session) return;
       const text = String(event.results?.[0]?.[0]?.transcript ?? "").trim();
       setVoiceText(text);
-      if (text) { dispatch({ type: "setSearchQuery", query: text }); setMode("Search"); }
+      if (!text) return;
+      // The words move to Search, so this session is done: release the microphone now.
+      cancelVoice();
+      dispatch({ type: "setSearchQuery", query: text });
+      setMode("Search");
     };
-    recognition.onerror = () => setVoiceError("We couldn’t hear that. Try again or search by typing.");
-    recognition.start();
+    recognition.onerror = () => {
+      if (session.cancelled || voiceSessionRef.current !== session) return;
+      cancelVoice();
+      setVoiceError("We couldn’t hear that. Try again or search by typing.");
+    };
+    recognition.onend = () => {
+      if (voiceSessionRef.current !== session) return;
+      voiceSessionRef.current = null;
+      setVoiceListening(false);
+    };
+    try {
+      recognition.start();
+      setVoiceListening(true);
+    } catch {
+      voiceSessionRef.current = null;
+      setVoiceListening(false);
+      setVoiceError("Voice entry couldn’t start. Try again or search by typing.");
+    }
   };
 
   return (
@@ -351,8 +417,8 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen key={activeMode === "Barcode" ? "barcode" : "search"} desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>
         </div> : null}
-        {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>Start voice entry</button>{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
-        {activeMode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen />{state.quickLog.open && !state.quickLog.reviewingMeal ? <DesktopQuickLogActions /> : null}</section> : null}
+        {activeMode === "Voice" ? <section className="desktop-add-mode-panel"><h2>Voice entry</h2><p>Say a food and amount. We’ll put the words into Search so you can choose the matching food and check its portion.</p><button className="mike-button" type="button" onClick={beginVoice}>{voiceListening ? "Stop listening" : "Start voice entry"}</button>{voiceListening ? <p role="status" className="desktop-add-voice-status">Listening…</p> : null}{voiceText ? <p role="status">Heard: {voiceText}</p> : null}{voiceError ? <p role="alert">{voiceError}</p> : null}</section> : null}
+        {activeMode === "Quick log" ? <section className="desktop-add-mode-panel"><QuickLogScreen onSelectMode={selectMode} />{state.quickLog.open && !state.quickLog.reviewingMeal ? <DesktopQuickLogActions /> : null}</section> : null}
         {activeMode === "Custom" ? <section className="desktop-add-mode-panel"><CustomFoodScreen /></section> : null}
       </div>
     </dialog>

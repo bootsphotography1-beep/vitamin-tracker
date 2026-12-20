@@ -168,6 +168,60 @@ describe("Past lifts", () => {
     } finally { view.unmount(); }
   });
 
+  it("delete commits to data immediately, without waiting for the exit animation", async () => {
+    const target = legSession("s-del-now", "2026-12-13", 95);
+    const other = legSession("s-keep-now", "2026-12-11", 80);
+    const view = renderPage(dataWith([target, other]));
+    try {
+      await flush();
+      const more = view.host.querySelector<HTMLButtonElement>('button[aria-label="Workout options"]');
+      act(() => { more!.click(); });
+      act(() => { buttonByText(document.body, "Delete workout").click(); });
+      // No flush — the data commit is synchronous within the same act batch.
+      const stored = view.data().sessions.find(s => s.id === "s-del-now");
+      expect(stored?.deletedAt).toBeTruthy();
+      expect(stored?.editVersion).toBe(target.editVersion + 1);
+      // Undo toast is already up.
+      expect(document.body.textContent).toContain("Workout deleted");
+    } finally { view.unmount(); }
+  });
+
+  it("deleted sessions do not impact PRs for remaining sessions", async () => {
+    // base (80kg, oldest) stays. strong (100kg, middle) is deleted.
+    // weak (90kg, newest): with strong in history, 90 < 100 so no PR on weak's card.
+    // With strong deleted, weak's history is only base (80kg), so 90 > 80 → PR.
+    const base = legSession("s-base", "2026-12-01", 80);
+    const strong = legSession("s-strong", "2026-12-06", 100);
+    const weak = legSession("s-weak", "2026-12-13", 90);
+    const view = renderPage(dataWith([base, strong, weak]));
+    const cardWith = (dateLabel: string): string => {
+      const card = [...view.host.querySelectorAll(".tr-hist-card")]
+        .find(c => c.textContent?.includes(dateLabel));
+      return card?.textContent ?? "";
+    };
+    try {
+      await flush();
+      // Before deletion: weak's card (Dec 13) has strong (100kg) in history → no PR.
+      expect(cardWith("Dec 13")).not.toContain("PR");
+      // Strong's card (Dec 6) does have a PR (100 > 80).
+      expect(cardWith("Dec 6")).toContain("PR");
+
+      // Delete the middle session (strong, Dec 6). List is newest-first:
+      // weak (Dec 13) = index 0, strong (Dec 6) = index 1, base (Dec 1) = index 2.
+      const moreButtons = view.host.querySelectorAll<HTMLButtonElement>('button[aria-label="Workout options"]');
+      act(() => { moreButtons[1]!.click(); });
+      act(() => { buttonByText(document.body, "Delete workout").click(); });
+      await flush(280);
+
+      // After deletion: weak's history is only base (80kg). 90 > 80 → PR on weak's card.
+      expect(cardWith("Dec 13")).toContain("PR");
+      // The deleted session's card is gone.
+      expect(cardWith("Dec 6")).toBe("");
+      // Base session is untouched.
+      expect(cardWith("Dec 1")).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+
   it("copy and start builds a draft with empty rows and hints from that session", async () => {
     const source = legSession("s-copy", "2026-12-13", 95);
     const view = renderPage(dataWith([source]));

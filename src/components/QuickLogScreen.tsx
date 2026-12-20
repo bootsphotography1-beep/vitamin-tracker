@@ -39,7 +39,7 @@ import { formatRowAmount, loggedAmountOf } from "../lib/loggedAmount";
 /** Log food (v7 frame 05). A meal and time row, Barcode · Search · Quick Add, the agent entry, then
  *  favorites, this meal's picks and the latest foods. A + adds a food to the batch; Log Foods saves the
  *  batch. Opening it never records anything. */
-export function QuickLogScreen() {
+export function QuickLogScreen({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" | "Custom") => void } = {}) {
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const quickLog = useResolvedQuickLog();
@@ -53,7 +53,7 @@ export function QuickLogScreen() {
       ) : (
         <>
           <LogHead getFood={getFood} />
-          <LogTabs />
+          <LogTabs onSelectMode={onSelectMode} />
           <AgentRow />
           <LogLists getFood={getFood} />
         </>
@@ -86,20 +86,28 @@ function LogHead({ getFood }: { getFood: (id: string) => Food | undefined }) {
   );
 }
 
-/** Barcode · Search · Quick Add. Search is this screen. */
-function LogTabs() {
+/** Barcode · Search · Quick Add. Inside the desktop Add food dialog these route through its mode
+ *  selector (the same path as the mode menu); standalone they switch the app-state screens. */
+function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" | "Custom") => void }) {
   const { dispatch } = useAppState();
+  const go = (mode: "Search" | "Barcode" | "Custom") => {
+    haptic("light");
+    if (onSelectMode) { onSelectMode(mode); return; }
+    if (mode === "Barcode") dispatch({ type: "openSearch", autoScan: true });
+    else if (mode === "Custom") dispatch({ type: "openCustom" });
+    else dispatch({ type: "openSearch" });
+  };
   return (
     <div className="v7-tabs" role="tablist" aria-label="Add food by">
-      <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-barcode" onClick={() => { haptic("light"); dispatch({ type: "openSearch", autoScan: true }); }}>
+      <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-barcode" onClick={() => go("Barcode")}>
         <span className="v7-tab-label"><Icon name="barcode" size={16} />Barcode</span>
         <span className="v7-tab-line" />
       </button>
-      <button type="button" role="tab" aria-selected="true" className="v7-tab" data-testid="ql-tab-search">
+      <button type="button" role="tab" aria-selected="true" className="v7-tab" data-testid="ql-tab-search" onClick={() => go("Search")}>
         <span className="v7-tab-label"><Icon name="search" size={16} />Search</span>
         <span className="v7-tab-line" />
       </button>
-      <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-quick-add" onClick={() => { haptic("light"); dispatch({ type: "openCustom" }); }}>
+      <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-quick-add" onClick={() => go("Custom")}>
         <span className="v7-tab-label"><Icon name="custom" size={16} />Quick Add</span>
         <span className="v7-tab-line" />
       </button>

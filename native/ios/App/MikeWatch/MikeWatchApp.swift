@@ -31,6 +31,7 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
     private var workout: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
     private var token: String?
+    private var pendingStop: String?
     private var request = UUID()
     private var timeout: Task<Void, Never>?
 
@@ -38,10 +39,13 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
     // A successful sample acknowledgement renews the session.
     private func armTimeout() {
         timeout?.cancel()
+        let id = request
         timeout = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: 120_000_000_000) }
             catch { return }
-            self?.stop("Check heart rate access and the connection to iPhone.")
+            // A stale timeout must never stop a newer session.
+            guard let self, id == self.request else { return }
+            self.stop("Check heart rate access and the connection to iPhone.")
         }
     }
 
@@ -50,6 +54,9 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
         configuration = workoutConfiguration
         status = "Connecting to Mike…"
         active = true
+        // Armed from launch so a stalled activation, handshake or
+        // authorization cannot leave the active UI up indefinitely.
+        armTimeout()
         let channel = WCSession.default
         channel.delegate = self
         if channel.activationState == .activated { connect() }
@@ -64,8 +71,10 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
             DispatchQueue.main.async {
                 guard id == self.request else { return }
                 guard let token = response["token"] as? String,
-                      WCSession.default.receivedApplicationContext["stop"] as? String != token
+                      WCSession.default.receivedApplicationContext["stop"] as? String != token,
+                      self.pendingStop != token
                 else { self.stop(); return }
+                self.pendingStop = nil
                 self.token = token
                 self.authorize(configuration, token: token)
             }
@@ -113,6 +122,7 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
         timeout = nil
         request = UUID()
         configuration = nil
+        pendingStop = nil
         if let token {
             WCSession.default.sendMessage(["token": token, "ended": true], replyHandler: { _ in })
         }
@@ -139,7 +149,12 @@ extension WorkoutDelegate: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         guard let stopped = message["stop"] as? String else { return }
-        DispatchQueue.main.async { if self.token == stopped { self.stop() } }
+        DispatchQueue.main.async {
+            if self.token == stopped { self.stop() }
+            // A stop during the handshake arrives before the token is known;
+            // remember it so a late reply cannot start a stopped session.
+            else if self.active, self.token == nil { self.pendingStop = stopped }
+        }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {

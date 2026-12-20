@@ -255,7 +255,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
   let active: { route: ModelRoute; provider: "gemini" | "workers-ai" } = { route: deps.route, provider: deps.provider };
   const openRound = async (target: typeof active): Promise<AsyncIterable<StreamChunk> | StreamChunk[]> => target.provider === "gemini"
     ? await streamGeminiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps)
-    : [await workersAiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!)];
+    : [await workersAiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!, deps.providerDeps.timeoutMs)];
 
   for (let round = 0; round < MAX_ROUNDS && !retracted; round += 1) {
     const calls: StreamChunk["calls"] = [];

@@ -147,7 +147,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
 
   return (
     <div className="mo-page" data-testid="you-screen">
-      <MoPageHead title="You" onBack={onBack} />
+      <MoPageHead title="You" onBack={onBack} focusOnMount />
 
       <div className="mo-you-head">
         <MoAvatar name={name} size={56} premium={isPremium} />

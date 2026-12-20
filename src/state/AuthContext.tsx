@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushVerificationOutbox } from "../lib/foodVerification/outbox";
 import {
+  bumpAuthGeneration,
   clearStoredSession,
   consumeAuthCallbackFromUrl,
+  currentAuthGeneration,
   deleteAccount as authDeleteAccount,
   exchangePkceCode,
   fetchAuthUser,
   keepSessionFresh,
   nativeOAuthUrl,
-  oauthUrl as buildOAuthUrl,
   parseNativeOAuthCallback,
   readRefreshableSession,
   REFRESH_LEAD_MS,
@@ -17,12 +18,14 @@ import {
   refreshStoredSession,
   resendVerificationEmail as authResendVerification,
   accessTokenHasAppleIdentity,
+  accessTokenHasGoogleIdentity,
   savePaywallVariant as authSavePaywallVariant,
   signInWithAppleIdToken,
   signInWithEmail as authSignIn,
   signOut as authSignOut,
   signUpWithEmail as authSignUp,
   verifyEmailOtp as authVerifyEmailOtp,
+  webOAuthUrl,
   writeStoredSession,
   type AuthOutcome,
   type AuthSession,
@@ -30,6 +33,12 @@ import {
   type DeleteAccountOptions,
   type DeleteAccountOutcome,
 } from "../lib/supabaseAuth";
+import {
+  clearWebOAuthVerifier,
+  consumeWebOAuthCallback,
+  storeWebOAuthVerifier,
+  WEB_OAUTH_CALLBACK_PATH,
+} from "../lib/webOAuth";
 import {
   executeFoundingClaim,
   hasPendingFoundingClaim,
@@ -46,6 +55,7 @@ import {
   randomNonce,
   sha256Hex,
 } from "../lib/nativeAuth";
+
 import { identifyUser, resetAnalytics, trackEvent } from "../lib/analytics";
 import { identifySuperwallUser, resetSuperwall } from "../lib/superwall";
 
@@ -141,6 +151,8 @@ interface AuthContextValue extends AuthState {
   deleteAccount: (options?: DeleteAccountRequest) => Promise<DeleteAccountOutcome>;
   /** The account has a Sign in with Apple identity (a hint from the token, for what to offer). */
   hasAppleIdentity: boolean;
+  /** The account has a Sign in with Google identity (a hint from the token, for what to offer). */
+  hasGoogleIdentity: boolean;
   /** This surface can re-authenticate with Apple in place (native iOS). False on the web. */
   canReauthWithApple: boolean;
   /** Ask for Sign in with Apple again and return a fresh authorization code for token revocation.
@@ -151,7 +163,6 @@ interface AuthContextValue extends AuthState {
   resendVerificationEmail: (email: string) => Promise<AuthOutcome>;
   verifyEmailOtp: (email: string, token: string) => Promise<AuthOutcome>;
   clearError: () => void;
-  oauthUrl: (provider: "apple" | "google") => string | null;
   signInWithOAuth: (provider: "apple" | "google") => Promise<OAuthOutcome>;
   /** True after iOS said no Apple Account, until the app returns to the foreground: Apple taps make no call. */
   appleSignInBlocked: () => boolean;
@@ -180,6 +191,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pendingCallback = useRef<AuthSession | null>();
   const verifiedCallbackToken = useRef<string>();
   const oauthInFlight = useRef(false);
+  /** Web OAuth PKCE callback consumed on boot (StrictMode double-mount guard). */
+  const webCallbackConsumed = useRef(false);
   /** Apple said iOS can't start sign-in (no Apple Account): ignore further Apple taps until the app is foregrounded. */
   const appleSuppressed = useRef(false);
   /** Sign-in attempts started this app session, per provider (for `attempt` on `auth_oauth_failed`). */
@@ -230,16 +243,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [configured, session?.accessToken]);
 
   // Consume a real signup email callback (access/refresh tokens in the URL
-  // hash) exactly once on boot in a configured build.
+  // hash) exactly once on boot in a configured build. The dedicated web OAuth
+  // callback route is owned by the web OAuth consumer below: the legacy
+  // consumer must not run there — its fail-closed scrub would strip hash
+  // credentials before the web consumer can see and reject them, leaving a
+  // silent cancel with a lingering verifier.
   useEffect(() => {
     if (!configured) return;
+    if (window.location.pathname === WEB_OAUTH_CALLBACK_PATH) return;
     if (pendingCallback.current === undefined) pendingCallback.current = consumeAuthCallbackFromUrl();
     const callback = pendingCallback.current;
     if (!callback) return;
     let active = true;
+    const generation = currentAuthGeneration();
     setBusy(true);
     void fetchAuthUser(callback.accessToken).then((result) => {
       if (!active) return;
+      if (generation !== currentAuthGeneration()) return;
       pendingCallback.current = null;
       setBusy(false);
       if (!result.ok || result.user?.id !== callback.user.id || callback.expiresAt <= Date.now()) {
@@ -253,6 +273,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => { active = false; };
   }, [configured]);
+
+  // Consume a web OAuth PKCE callback (?code=... or ?error=... in the query
+  // string) exactly once on boot. The callback URL is scrubbed of sensitive
+  // params before any analytics or routing reads it. The verifier is
+  // single-use and lives in sessionStorage, so a stale or replayed callback
+  // cannot resurrect a session.
+  //
+  // No cleanup cancellation: the guard ref ensures the body runs once, and
+  // the async exchange writes the session to localStorage regardless of
+  // StrictMode's fake unmount — a genuine unmount means the page is gone and
+  // the persisted session is picked up on the next boot.
+  useEffect(() => {
+    if (!configured) return;
+    if (webCallbackConsumed.current) return;
+    webCallbackConsumed.current = true;
+
+    const result = consumeWebOAuthCallback();
+    if (!result) return;
+
+    if (result.kind === "canceled") {
+      if (result.provider) {
+        trackEvent("auth_oauth_canceled", { provider: result.provider, platform: "web" });
+      }
+      return;
+    }
+
+    if (result.kind === "error") {
+      const message =
+        result.reason === "missing_verifier" || result.reason === "expired_verifier"
+          ? "Your sign-in session expired. Please try again."
+          : result.provider
+            ? OAUTH_FAILURE_MESSAGE[result.provider]
+            : "Couldn’t complete sign-in. Please try again.";
+      setError(message);
+      if (result.provider) {
+        trackEvent("auth_oauth_failed", {
+          provider: result.provider,
+          platform: "web",
+          reason: result.reason === "provider_error" ? "bad_callback" : "token_exchange_failed",
+        });
+      }
+      return;
+    }
+
+    // Success: exchange the authorization code for a session.
+    const generation = currentAuthGeneration();
+    setBusy(true);
+    void exchangePkceCode(result.code, result.verifier, generation).then((outcome) => {
+      // Signed out, deleted, or unmounted while the exchange was in flight:
+      // the lib already refused to persist; also skip all state updates here.
+      if (generation !== currentAuthGeneration()) return;
+      setBusy(false);
+      if (!outcome.ok || !outcome.session) {
+        setError(OAUTH_FAILURE_MESSAGE[result.provider]);
+        trackEvent("auth_oauth_failed", {
+          provider: result.provider,
+          platform: "web",
+          reason: "token_exchange_failed",
+        });
+        return;
+      }
+      verifiedCallbackToken.current = outcome.session.accessToken;
+      syncAnalyticsIdentity(outcome.session);
+      setSession(outcome.session);
+      trackEvent("auth_oauth_succeeded", { provider: result.provider, platform: "web" });
+    });
+  }, [configured, syncAnalyticsIdentity]);
 
   // A restored session is rechecked against the live GoTrue user endpoint,
   // but ONLY for a real hosted session in a configured build. A local
@@ -352,10 +439,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUpWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authSignUp(email, password);
+      if (generation !== currentAuthGeneration()) {
+        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+      }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
         setSession(outcome.session);
@@ -369,10 +460,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authSignIn(email, password);
+      if (generation !== currentAuthGeneration()) {
+        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+      }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
         setSession(outcome.session);
@@ -385,12 +480,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [busy, syncAnalyticsIdentity]);
 
   const signOut = useCallback(async (options: SignOutOptions = {}): Promise<AuthOutcome> => {
+    // Invalidate in-flight exchanges BEFORE any await so a late response
+    // cannot persist or set a session after this sign-out.
+    bumpAuthGeneration();
     setBusy(true);
     setError(null);
     const hadSession = lastAnalyticsUserId.current !== null || lastSuperwallUserId.current !== null || readStoredSession() !== null || readRefreshableSession() !== null;
     try {
       const outcome = await authSignOut();
       clearStoredSession();
+      clearWebOAuthVerifier();
       appleSuppressed.current = false;
       eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
@@ -416,8 +515,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         : {};
       const outcome = await authDeleteAccount(request);
       if (outcome.ok) {
+        // Invalidate in-flight exchanges: the account no longer exists.
+        bumpAuthGeneration();
         // The account (and every session of it) no longer exists: same local teardown as a sign-out.
         clearStoredSession();
+        clearWebOAuthVerifier();
         // The account is gone: a kept device is "retired" (never adopted by another account), an erased one is wiped.
         eraseLocalRef.current = options.eraseLocal === true ? "erase" : "retire";
         setSession(null);
@@ -435,6 +537,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hasAppleIdentity = useMemo(
     () => !!session && accessTokenHasAppleIdentity(session.accessToken),
     // The token (not the user object) carries the identity claims; it changes on refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session?.accessToken],
+  );
+  const hasGoogleIdentity = useMemo(
+    () => !!session && accessTokenHasGoogleIdentity(session.accessToken),
+    // Same derivation as hasAppleIdentity: the token carries the app_metadata claims.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session?.accessToken],
   );
@@ -492,10 +600,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyEmailOtp = useCallback(async (email: string, token: string): Promise<AuthOutcome> => {
     if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authVerifyEmailOtp(email, token);
+      if (generation !== currentAuthGeneration()) {
+        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+      }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
         setSession(outcome.session);
@@ -508,10 +620,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [busy, syncAnalyticsIdentity]);
 
   const clearError = useCallback(() => setError(null), []);
-  const oauthUrl = useCallback(
-    (provider: "apple" | "google") => (configured ? buildOAuthUrl(provider) : null),
-    [configured],
-  );
 
   const signInWithOAuth = useCallback(async (provider: "apple" | "google"): Promise<OAuthOutcome> => {
     // `reason` is a coarse failure category (no error text), so the dashboard can
@@ -549,17 +657,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (!isNativeIOS()) {
-      const url = configured ? buildOAuthUrl(provider) : null;
-      if (!url) return fail("web", configured ? "no_auth_url" : "not_configured");
-      trackEvent("auth_oauth_started", { provider, platform: "web" });
-      window.location.assign(url);
-      return { ok: true, canceled: false, message: "", session: null, needsConfirmation: false };
+      if (!configured) return fail("web", "not_configured");
+      // Guard against a double tap starting two redirects: the ref (not just
+      // `busy` state) catches two taps in the same tick.
+      if (oauthInFlight.current) {
+        return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+      }
+      oauthInFlight.current = true;
+      const generation = currentAuthGeneration();
+      try {
+        // Web uses the authorization code flow with S256 PKCE. The verifier is
+        // stored in sessionStorage (per-tab, short-lived, single-use) and the
+        // challenge goes to Supabase. The callback lands on /auth/callback and
+        // is consumed by the boot effect above.
+        const codeVerifier = createCodeVerifier();
+        const codeChallenge = await codeChallengeS256(codeVerifier);
+        // A sign-out landed while the challenge was being computed: do not
+        // store a verifier or redirect for an attempt the user already left.
+        if (generation !== currentAuthGeneration()) {
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
+        const url = webOAuthUrl(provider, codeChallenge);
+        if (!url) return fail("web", "no_auth_url");
+        // Invalidate any prior in-flight attempt before storing the new verifier.
+        clearWebOAuthVerifier();
+        // Storage must succeed BEFORE redirecting: without the verifier the
+        // callback cannot exchange the code and the user lands on an error.
+        if (!storeWebOAuthVerifier(codeVerifier, provider)) {
+          return fail("web", "token_exchange_failed", {
+            message: "Couldn’t save sign-in state in this browser. Check your storage settings and try again.",
+          });
+        }
+        trackEvent("auth_oauth_started", { provider, platform: "web" });
+        window.location.assign(url);
+        return { ok: true, canceled: false, message: "", session: null, needsConfirmation: false };
+      } catch {
+        return fail("web", "native_error");
+      } finally {
+        oauthInFlight.current = false;
+      }
     }
 
     oauthInFlight.current = true;
     setBusy(true);
     setError(null);
     const attempt = ++oauthAttempts.current[provider];
+    const generation = currentAuthGeneration();
     trackEvent("auth_oauth_started", { provider, platform: "ios" });
     const failIos = (
       reason: OAuthFailureReason,
@@ -573,17 +716,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (provider === "apple") {
         const rawNonce = randomNonce();
         const hashedNonce = await sha256Hex(rawNonce);
+        // A sign-out landed while the nonce was being hashed: do not open the
+        // native sheet for an attempt the user already left.
+        if (generation !== currentAuthGeneration()) {
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
         const nativeResult = await plugin.signInWithApple({ nonce: hashedNonce });
         if ("canceled" in nativeResult && nativeResult.canceled === true) {
           trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
           return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
         }
+        // A sign-out landed while the sheet was open: do not exchange. The
+        // generation is passed through so the lib checks the ORIGINAL generation,
+        // not a fresh snapshot taken after the sign-out bumped it.
+        if (generation !== currentAuthGeneration()) {
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
         const idToken = "identityToken" in nativeResult ? nativeResult.identityToken : "";
         if (typeof idToken !== "string" || !idToken.trim()) return failIos("no_identity_token");
-        outcome = await signInWithAppleIdToken(idToken, rawNonce);
+        outcome = await signInWithAppleIdToken(idToken, rawNonce, generation);
       } else {
         const codeVerifier = createCodeVerifier();
         const codeChallenge = await codeChallengeS256(codeVerifier);
+        // A sign-out landed while the challenge was being computed: do not
+        // open the web auth session for an attempt the user already left.
+        if (generation !== currentAuthGeneration()) {
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
         const authUrl = nativeOAuthUrl("google", codeChallenge);
         if (!authUrl) return failIos("no_auth_url");
         const webResult = await plugin.startWebAuth({ url: authUrl, callbackScheme: NATIVE_OAUTH_CALLBACK_SCHEME });
@@ -594,10 +753,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const callbackUrl = "callbackUrl" in webResult ? webResult.callbackUrl : "";
         if (typeof callbackUrl !== "string" || !callbackUrl) return failIos("no_callback");
         const parsed = parseNativeOAuthCallback(callbackUrl);
-        if (!parsed.ok) return failIos("bad_callback");
-        outcome = await exchangePkceCode(parsed.code, codeVerifier);
+        if (!parsed.ok) {
+          // The provider recorded an explicit user cancellation (access_denied):
+          // treat it as a cancel, not a failure.
+          if (parsed.canceled) {
+            trackEvent("auth_oauth_canceled", { provider, platform: "ios" });
+            return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+          }
+          return failIos("bad_callback");
+        }
+        // A sign-out landed while the web auth session was open: do not exchange.
+        // Pass the original generation so the lib refuses to persist.
+        if (generation !== currentAuthGeneration()) {
+          return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+        }
+        outcome = await exchangePkceCode(parsed.code, codeVerifier, generation);
       }
 
+      // Signed out / deleted / unmounted while the native flow was open:
+      // the lib already refused to persist; skip all state updates here too.
+      if (generation !== currentAuthGeneration()) {
+        return { ok: false, canceled: true, message: "", session: null, needsConfirmation: false };
+      }
       if (!outcome.ok || !outcome.session) return failIos("token_exchange_failed");
       verifiedCallbackToken.current = outcome.session.accessToken;
       syncAnalyticsIdentity(outcome.session);
@@ -670,19 +847,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       deleteAccount,
       hasAppleIdentity,
+      hasGoogleIdentity,
       canReauthWithApple,
       reauthenticateWithApple,
       consumeEraseLocal,
       resendVerificationEmail,
       verifyEmailOtp,
       clearError,
-      oauthUrl,
       signInWithOAuth,
       appleSignInBlocked,
       claimFoundingPremium,
       savePaywallVariant,
     }),
-    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, oauthUrl, signInWithOAuth, appleSignInBlocked, claimFoundingPremium, savePaywallVariant],
+    [session, configured, busy, error, signUpWithEmail, signInWithEmail, signOut, deleteAccount, hasAppleIdentity, hasGoogleIdentity, canReauthWithApple, reauthenticateWithApple, consumeEraseLocal, resendVerificationEmail, verifyEmailOtp, clearError, signInWithOAuth, appleSignInBlocked, claimFoundingPremium, savePaywallVariant],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

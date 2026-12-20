@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { usePresence } from "../motion/usePresence";
+import { useReducedMotion } from "../motion/useReducedMotion";
 
 export interface MikeSelectOption {
   value: string;
@@ -89,6 +90,13 @@ export function MikeSelect({
   const quickHeaderRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const openedAtRef = useRef(0);
+  const reducedMotion = useReducedMotion();
+  // Latest-value mirrors: the native document listeners below must never read
+  // stale state, and no focus call may hide inside a setState updater.
+  const openRef = useRef(open);
+  openRef.current = open;
+  const highlightedRef = useRef(highlightedIndex);
+  highlightedRef.current = highlightedIndex;
 
   const selectedOption = options.find((o) => o.value === value) ?? null;
 
@@ -131,7 +139,11 @@ export function MikeSelect({
   const closeMenu = useCallback((returnFocus = false) => {
     setOpen(false);
     if (returnFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        // Rapid close → reopen: a stale frame must not pull focus back to the trigger.
+        if (openRef.current) return;
+        triggerRef.current?.focus({ preventScroll: true });
+      });
     }
   }, []);
 
@@ -143,6 +155,50 @@ export function MikeSelect({
     setCoords(computeCoords());
     setOpen(true);
   }, [disabled, options, value, computeCoords]);
+
+  /** Scroll the menu itself just enough to reveal an option — never the page.
+   *  `smooth` glides, unless Reduce Motion is on, in which case it jumps. */
+  const revealInMenu = useCallback(
+    (index: number, smooth: boolean) => {
+      const menu = menuRef.current;
+      const option = optionRefs.current[index];
+      if (!menu || !option) return;
+      const menuRect = menu.getBoundingClientRect();
+      const optionRect = option.getBoundingClientRect();
+      // The sticky quick header overlays the top of the scroll area.
+      const viewTop = menuRect.top + (quickHeaderRef.current?.offsetHeight ?? 0);
+      let delta = 0;
+      if (optionRect.top < viewTop) delta = optionRect.top - viewTop;
+      else if (optionRect.bottom > menuRect.bottom) delta = optionRect.bottom - menuRect.bottom;
+      if (delta === 0) return;
+      const top = menu.scrollTop + delta;
+      if (smooth && !reducedMotion && typeof menu.scrollTo === "function") {
+        menu.scrollTo({ top, behavior: "smooth" });
+      } else {
+        menu.scrollTop = top;
+      }
+    },
+    [reducedMotion],
+  );
+
+  /** Focus an option without scrolling the page, then reveal it inside the menu. */
+  const focusOption = useCallback(
+    (index: number, smooth: boolean) => {
+      optionRefs.current[index]?.focus({ preventScroll: true });
+      revealInMenu(index, smooth);
+    },
+    [revealInMenu],
+  );
+
+  /** Keyboard highlight move: state first, focus after — never inside an updater. */
+  const highlightOption = useCallback(
+    (index: number) => {
+      highlightedRef.current = index;
+      setHighlightedIndex(index);
+      focusOption(index, true);
+    },
+    [focusOption],
+  );
 
   const selectIndex = useCallback(
     (index: number) => {
@@ -160,13 +216,15 @@ export function MikeSelect({
     (targetValue: string) => {
       const idx = options.findIndex((o) => o.value === targetValue);
       if (idx < 0) return;
+      highlightedRef.current = idx;
       setHighlightedIndex(idx);
       const option = optionRefs.current[idx];
       const menu = menuRef.current;
       if (option && menu) {
         const headerHeight = quickHeaderRef.current?.offsetHeight ?? 0;
         const top = Math.max(0, option.offsetTop - headerHeight - 4);
-        if (typeof menu.scrollTo === "function") {
+        // Reduce Motion: land on the option instantly instead of gliding.
+        if (!reducedMotion && typeof menu.scrollTo === "function") {
           menu.scrollTo({ top, behavior: "smooth" });
         } else {
           menu.scrollTop = top;
@@ -174,7 +232,7 @@ export function MikeSelect({
       }
       option?.focus({ preventScroll: true });
     },
-    [options],
+    [options, reducedMotion],
   );
 
   // Runs again once the menu is in the DOM (it mounts a commit after `open`, in its starting pose).
@@ -182,9 +240,9 @@ export function MikeSelect({
     if (!open || !presence.mounted) return;
     setCoords(computeCoords());
     const idx = options.findIndex((o) => o.value === value);
-    const target = optionRefs.current[idx >= 0 ? idx : 0];
-    target?.scrollIntoView?.({ block: "nearest" });
-  }, [open, presence.mounted, computeCoords, options, value]);
+    // Reveal inside the menu only: scrollIntoView would scroll the page behind the portal too.
+    revealInMenu(idx >= 0 ? idx : 0, false);
+  }, [open, presence.mounted, computeCoords, options, value, revealInMenu]);
 
   useEffect(() => {
     if (!open) return;
@@ -198,30 +256,23 @@ export function MikeSelect({
       } else if (event.key === "ArrowDown") {
         event.preventDefault();
         event.stopPropagation();
-        setHighlightedIndex((prev) => {
-          const next = (prev + 1) % options.length;
-          optionRefs.current[next]?.focus({ preventScroll: true });
-          return next;
-        });
+        if (options.length === 0) return;
+        highlightOption((highlightedRef.current + 1) % options.length);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         event.stopPropagation();
-        setHighlightedIndex((prev) => {
-          const next = (prev - 1 + options.length) % options.length;
-          optionRefs.current[next]?.focus({ preventScroll: true });
-          return next;
-        });
+        if (options.length === 0) return;
+        highlightOption((highlightedRef.current - 1 + options.length) % options.length);
       } else if (event.key === "Home") {
         event.preventDefault();
         event.stopPropagation();
-        setHighlightedIndex(0);
-        optionRefs.current[0]?.focus({ preventScroll: true });
+        if (options.length === 0) return;
+        highlightOption(0);
       } else if (event.key === "End") {
         event.preventDefault();
         event.stopPropagation();
-        const last = options.length - 1;
-        setHighlightedIndex(last);
-        optionRefs.current[last]?.focus({ preventScroll: true });
+        if (options.length === 0) return;
+        highlightOption(options.length - 1);
       }
     };
     const onFocusIn = (event: FocusEvent) => {
@@ -252,7 +303,7 @@ export function MikeSelect({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, options.length, closeMenu, computeCoords]);
+  }, [open, options.length, closeMenu, computeCoords, highlightOption]);
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
@@ -261,7 +312,7 @@ export function MikeSelect({
       if (!open) {
         openMenu();
       } else {
-        optionRefs.current[highlightedIndex]?.focus({ preventScroll: true });
+        focusOption(highlightedRef.current, true);
       }
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -274,6 +325,10 @@ export function MikeSelect({
     typeof document !== "undefined"
       ? (triggerRef.current?.closest("dialog") ?? document.body)
       : null;
+
+  // The menu stays mounted through its exit animation; while closing it must not
+  // take focus (or taps) even though it is still in the DOM.
+  const closingInert = presence.phase === "closing" ? { inert: "" } : {};
 
   return (
     <div className={`mike-dropdown${compact ? " mike-dropdown--compact" : ""}${className ? ` ${className}` : ""}`}>
@@ -336,6 +391,7 @@ export function MikeSelect({
                 className="mike-dropdown-menu mike-pop"
                 data-state={presence.phase}
                 aria-hidden={presence.phase === "closing" ? true : undefined}
+                {...closingInert}
                 style={
                   coords
                     ? {

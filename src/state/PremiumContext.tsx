@@ -6,8 +6,9 @@
  * attributes to Superwall, and exposes the feature-gating engine
  * (`checkFeatureAccess` / `recordFeatureUse`) to feature call sites.
  *
- * Never sends email or name; safe to mount outside an `AuthProvider`
- * (`useAuthOptional`) and without an `AppStateProvider`.
+ * Never sends email, name or health data (diet is accepted as a prop for
+ * caller compatibility but is never forwarded to Superwall). Safe to mount
+ * outside an `AuthProvider` (`useAuthOptional`) and without an `AppStateProvider`.
  */
 
 import {
@@ -38,7 +39,6 @@ import {
 } from "../lib/superwall";
 import { useAuthOptional } from "./AuthContext";
 
-const DEFAULT_DIET = "none";
 const INACTIVE_SUBSCRIPTION: SuperwallSubscriptionStatus = { active: false, entitlements: [] };
 
 export interface PremiumContextValue {
@@ -57,11 +57,11 @@ const PremiumContext = createContext<PremiumContextValue | null>(null);
 
 export function PremiumProvider({
   children,
-  diet,
   onboardingFinished,
   nowOverride,
 }: {
   children: ReactNode;
+  /** Accepted for caller compatibility but NEVER forwarded to Superwall (health data). */
   diet?: string;
   onboardingFinished?: boolean;
   nowOverride?: number | Date;
@@ -72,7 +72,6 @@ export function PremiumProvider({
     useState<SuperwallSubscriptionStatus>(INACTIVE_SUBSCRIPTION);
 
   const signedIn = auth?.status === "authenticated";
-  const dietValue = diet ?? DEFAULT_DIET;
   const onboardingValue = Boolean(onboardingFinished);
   // A claim saved offline (pending retry) counts as founding membership too.
   const isFoundingMember =
@@ -98,9 +97,10 @@ export function PremiumProvider({
     };
   }, []);
 
-  // Audience attributes: strict allowlist (no email / name / health data),
-  // deduped by serialized key so repeated renders never re-send identical values.
-  const attributeKey = JSON.stringify([isFoundingMember, signedIn, dietValue, onboardingValue]);
+  // Audience attributes: strict allowlist (no email / name / health data —
+  // diet is explicitly never forwarded). Deduped by serialized key so
+  // repeated renders never re-send identical values.
+  const attributeKey = JSON.stringify([isFoundingMember, signedIn, onboardingValue]);
   const lastAttributeKey = useRef<string | null>(null);
   useEffect(() => {
     if (lastAttributeKey.current === attributeKey) return;
@@ -108,10 +108,9 @@ export function PremiumProvider({
     void setSuperwallUserAttributes({
       foundingMember: isFoundingMember,
       signedIn,
-      diet: dietValue,
       onboardingFinished: onboardingValue,
     });
-  }, [attributeKey, isFoundingMember, signedIn, dietValue, onboardingValue]);
+  }, [attributeKey, isFoundingMember, signedIn, onboardingValue]);
 
   const restorePurchases = useCallback(async (): Promise<SuperwallRestoreResult> => {
     const result = await restoreSuperwallPurchases();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { toKg, type LiftRecord } from "../../lib/train/progress";
@@ -93,49 +93,127 @@ interface MenuActions {
   onDelete: () => void;
 }
 
-function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: () => void }) {
+type CloseReason = "escape" | "backdrop" | "tab" | "action";
+
+function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: (reason: CloseReason) => void }) {
+  const reduced = useReducedMotion();
   const [closing, setClosing] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Guards against double actions while the exit plays.
+  const closingRef = useRef(false);
+  const closeReasonRef = useRef<CloseReason>("escape");
 
-  const requestClose = () => {
+  // Focus the first item so keyboard users land inside the menu.
+  useEffect(() => {
+    itemRefs.current[0]?.focus();
+  }, []);
+
+  const requestClose = useCallback((reason: CloseReason) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    closeReasonRef.current = reason;
+    if (reduced) { onCloseRef.current(reason); return; }
     setClosing(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => onCloseRef.current(), 130);
+  }, [reduced]);
+
+  // Wait for the actual exit animation after React commits the closing class.
+  // This runs in an effect (not inside requestClose) so the exit animation is
+  // already applied when we listen — calling getAnimations() synchronously in
+  // requestClose would see the finished enter animation and snap the exit off.
+  // The cleanup cancels the bounded timeout and listener on unmount so a stale
+  // callback cannot close a newer menu or steal focus from a pushed page.
+  useEffect(() => {
+    if (!closing) return;
+    const el = menuRef.current;
+    const reason = closeReasonRef.current;
+    let cancelled = false;
+    let timeoutId: number | null = null;
+
+    const finish = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (timeoutId !== null) { window.clearTimeout(timeoutId); timeoutId = null; }
+      onCloseRef.current(reason);
+    };
+
+    // Bounded fallback: if animationend never fires, close anyway.
+    // 180ms > 140ms CSS exit duration, leaving buffer for the event.
+    timeoutId = window.setTimeout(finish, 180);
+
+    if (!el) {
+      return () => {
+        cancelled = true;
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+      };
+    }
+
+    const onAnimEnd = (event: AnimationEvent) => {
+      if (event.target === el) finish();
+    };
+    el.addEventListener("animationend", onAnimEnd);
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      el.removeEventListener("animationend", onAnimEnd);
+    };
+  }, [closing]);
+
+  // Commit the action immediately, then play the exit. No stale delay.
+  const run = (fn: () => void) => () => {
+    if (closingRef.current) return;
+    fn();
+    requestClose("action");
+  };
+
+  const runEdit = () => {
+    if (closingRef.current) return;
+    haptic("selection");
+    actions.onEdit();
+    requestClose("action");
   };
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") requestClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); window.clearTimeout(timer.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const run = (fn: () => void) => () => { onClose(); fn(); };
-
-  // Edit pushes a new page, so let the menu play its exit first (130ms, board 15).
-  const runEdit = () => {
-    haptic("selection");
-    setClosing(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { onCloseRef.current(); actions.onEdit(); }, 130);
-  };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // Capture phase + stopPropagation so Escape never bubbles to parents.
+        event.preventDefault();
+        event.stopPropagation();
+        requestClose("escape");
+        return;
+      }
+      if (event.key === "Tab") { requestClose("tab"); return; }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const items = itemRefs.current.filter((el): el is HTMLButtonElement => !!el);
+        if (!items.length) return;
+        const current = items.findIndex(el => el === document.activeElement);
+        const next = event.key === "ArrowDown"
+          ? (current + 1) % items.length
+          : (current - 1 + items.length) % items.length;
+        items[next]?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [requestClose]);
 
   return <>
-    <button type="button" className="tr-hist-menu-backdrop" aria-label="Close menu" onClick={requestClose} />
-    <div role="menu" aria-label="Workout options" className={"tr-hist-menu" + (closing ? " tr-hist-menu-out" : "")}>
-      <button type="button" role="menuitem" className="tr-hist-menu-item" onClick={run(actions.onCopy)}>
+    <button type="button" className="tr-hist-menu-backdrop" aria-label="Close menu" onClick={() => requestClose("backdrop")} tabIndex={-1} />
+    <div ref={menuRef} role="menu" aria-label="Workout options" className={"tr-hist-menu" + (closing ? " tr-hist-menu-out" : "")}>
+      <button ref={el => { itemRefs.current[0] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={run(actions.onCopy)}>
         <Icon name="copy" size={20} /> Copy and start
       </button>
-      <button type="button" role="menuitem" className="tr-hist-menu-item" onClick={run(actions.onSavePlan)}>
+      <button ref={el => { itemRefs.current[1] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={run(actions.onSavePlan)}>
         <Icon name="library" size={20} /> Save as custom plan
       </button>
-      <button type="button" role="menuitem" className="tr-hist-menu-item" onClick={runEdit}>
+      <button ref={el => { itemRefs.current[2] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={runEdit}>
         <Icon name="edit" size={20} /> Edit workout
       </button>
       <div className="tr-hist-menu-line" role="separator" />
-      <button type="button" role="menuitem" className="tr-hist-menu-item tr-hist-menu-danger" onClick={run(actions.onDelete)}>
+      <button ref={el => { itemRefs.current[3] = el; }} type="button" role="menuitem" className="tr-hist-menu-item tr-hist-menu-danger" tabIndex={-1} onClick={run(actions.onDelete)}>
         <Icon name="trash" size={20} /> Delete workout
       </button>
     </div>
@@ -152,18 +230,31 @@ export function PastLiftsPage() {
   const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const cardRefs = useRef(new Map<string, HTMLElement>());
+  const menuButtonRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  const sessions = useMemo(() => liveSessions(data.sessions).sort((a, b) =>
-    (a.endedAt! < b.endedAt! ? 1 : a.endedAt! > b.endedAt! ? -1 : a.date < b.date ? 1 : -1)), [data.sessions]);
+  const byEndedAtDesc = (a: WorkoutSession, b: WorkoutSession) =>
+    (a.endedAt! < b.endedAt! ? 1 : a.endedAt! > b.endedAt! ? -1 : a.date < b.date ? 1 : -1);
+
+  // Live (non-deleted) sessions drive stats, PRs, weeks and the subtitle.
+  const live = useMemo(() => liveSessions(data.sessions).sort(byEndedAtDesc), [data.sessions]);
+
+  // The render list also keeps recently-deleted sessions just long enough to
+  // play their cosmetic exit; they are inert and excluded from all stats.
+  const sessions = useMemo(() => {
+    if (!leavingIds.size) return live;
+    const leaving = data.sessions.filter(s => s.deletedAt && s.endedAt && leavingIds.has(s.id));
+    return [...live, ...leaving].sort(byEndedAtDesc);
+  }, [live, data.sessions, leavingIds]);
 
   const recordsBySession = useMemo(() => {
     const map = new Map<string, LiftRecord[]>();
-    for (const s of sessions) {
-      const history = data.sessions.filter(h => h.endedAt && s.endedAt && h.endedAt < s.endedAt);
+    for (const s of live) {
+      // Deleted sessions never count toward another session's PRs.
+      const history = data.sessions.filter(h => !h.deletedAt && h.endedAt && s.endedAt && h.endedAt < s.endedAt);
       map.set(s.id, sessionPRs(s, history));
     }
     return map;
-  }, [sessions, data.sessions]);
+  }, [live, data.sessions]);
 
   const weeks = useMemo(() => {
     const groups = new Map<string, WorkoutSession[]>();
@@ -177,12 +268,12 @@ export function PastLiftsPage() {
   }, [sessions]);
 
   const subtitle = useMemo(() => {
-    if (!sessions.length) return "";
-    const latest = sessions[0]!;
+    if (!live.length) return "";
+    const latest = live[0]!;
     const month = Number(latest.date.slice(5, 7));
-    const inMonth = sessions.filter(s => Number(s.date.slice(5, 7)) === month && s.date.slice(0, 4) === latest.date.slice(0, 4)).length;
-    return `${sessions.length} ${sessions.length === 1 ? "workout" : "workouts"} · ${inMonth} in ${MONTHS_LONG[month - 1]}`;
-  }, [sessions]);
+    const inMonth = live.filter(s => Number(s.date.slice(5, 7)) === month && s.date.slice(0, 4) === latest.date.slice(0, 4)).length;
+    return `${live.length} ${live.length === 1 ? "workout" : "workouts"} · ${inMonth} in ${MONTHS_LONG[month - 1]}`;
+  }, [live]);
 
   const copyAndStart = (session: WorkoutSession, name: string) => {
     haptic("success");
@@ -207,7 +298,6 @@ export function PastLiftsPage() {
 
   const applyDelete = (id: string) => {
     const now = new Date().toISOString();
-    setLeavingIds(old => { const next = new Set(old); next.delete(id); return next; });
     setData(old => ({
       ...old,
       sessions: old.sessions.map(s => s.id === id
@@ -218,6 +308,8 @@ export function PastLiftsPage() {
       onUndo: () => {
         haptic("light");
         const at = new Date().toISOString();
+        // Drop any in-flight exit so a restored session is fully interactive.
+        setLeavingIds(old => { const next = new Set(old); next.delete(id); return next; });
         setData(old => ({
           ...old,
           sessions: old.sessions.map(s => s.id === id
@@ -229,9 +321,12 @@ export function PastLiftsPage() {
 
   const deleteSession = (session: WorkoutSession) => {
     haptic("warning");
+    // Commit the delete immediately so navigation can never lose it.
+    applyDelete(session.id);
+    // The exit below is purely cosmetic; the data is already committed.
     const el = cardRefs.current.get(session.id);
     const canAnimate = !reduced && el && typeof el.animate === "function";
-    if (!canAnimate) { applyDelete(session.id); return; }
+    if (!canAnimate) return;
     setLeavingIds(old => new Set(old).add(session.id));
     const height = el!.offsetHeight;
     try {
@@ -239,8 +334,10 @@ export function PastLiftsPage() {
         [{ height: height + "px", opacity: 1, marginBottom: "12px" }, { height: "0px", opacity: 0, marginBottom: "0px" }],
         { duration: 220, easing: EASE, fill: "backwards" },
       );
-    } catch { /* fall through to the timed removal below */ }
-    window.setTimeout(() => applyDelete(session.id), 230);
+    } catch { /* cosmetic only */ }
+    window.setTimeout(() => {
+      setLeavingIds(old => { const next = new Set(old); next.delete(session.id); return next; });
+    }, 230);
   };
 
   const openMenu = (id: string) => {
@@ -249,7 +346,7 @@ export function PastLiftsPage() {
     setOpenMenuId(id);
   };
 
-  if (!sessions.length) {
+  if (!live.length) {
     return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
@@ -300,7 +397,7 @@ export function PastLiftsPage() {
             const shownExercises = session.exercises.slice(0, 3);
             const extra = session.exercises.slice(3);
             return <div key={session.id} className="tr-hist-cardwrap" ref={el => { if (el) cardRefs.current.set(session.id, el); else cardRefs.current.delete(session.id); }}>
-              <article className={"tr-card tr-hist-card" + (leavingIds.has(session.id) ? " tr-hist-leaving" : "")} aria-hidden={leavingIds.has(session.id) || undefined}>
+              <article className={"tr-card tr-hist-card" + (leavingIds.has(session.id) ? " tr-hist-leaving" : "")} aria-hidden={leavingIds.has(session.id) || undefined} {...(leavingIds.has(session.id) ? { inert: "" } : {})}>
                 <div className="tr-hist-card-top">
                   <div className="tr-hist-card-title">
                     <h2>{name}</h2>
@@ -312,11 +409,21 @@ export function PastLiftsPage() {
                     {note ? <p className="tr-hist-note">{note}</p> : null}
                   </div>
                   <button type="button" className="tr-hist-more" aria-label="Workout options" aria-haspopup="menu" aria-expanded={openMenuId === session.id}
+                    ref={el => { if (el) menuButtonRefs.current.set(session.id, el); else menuButtonRefs.current.delete(session.id); }}
                     onClick={() => openMenu(session.id)}>
                     <Icon name="more" size={20} />
                   </button>
                   {openMenuId === session.id ? <SessionMenu
-                    onClose={() => setOpenMenuId(null)}
+                    onClose={(reason) => {
+                      setOpenMenuId(null);
+                      // Restore focus to the trigger only for deliberate
+                      // dismissals (Escape, backdrop). Tab keeps its natural
+                      // focus movement; actions may navigate away (edit pushes
+                      // a page) and must not be overridden.
+                      if (reason === "escape" || reason === "backdrop") {
+                        menuButtonRefs.current.get(session.id)?.focus();
+                      }
+                    }}
                     onCopy={() => copyAndStart(session, name)}
                     onSavePlan={() => saveAsPlan(session, name)}
                     onEdit={() => push({ name: "edit-session", id: session.id })}
@@ -361,13 +468,15 @@ export function SessionPage() {
   const { showUndoToast } = useUndoToast();
   const unit = data.settings.unit;
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const id = route.name === "session" ? route.id : "";
   const session = data.sessions.find(s => s.id === id);
 
   const records = useMemo(() => {
     if (!session?.endedAt) return [];
     const endedAt = session.endedAt;
-    const history = data.sessions.filter(h => h.endedAt && h.endedAt < endedAt);
+    // Deleted sessions never count toward this session's PRs.
+    const history = data.sessions.filter(h => !h.deletedAt && h.endedAt && h.endedAt < endedAt);
     return sessionPRs(session, history);
   }, [session, data.sessions]);
 
@@ -437,10 +546,14 @@ export function SessionPage() {
         </button>
         <span className="tr-hist-menu-anchor">
           <button type="button" className="tr-hist-more" aria-label="Workout options" aria-haspopup="menu" aria-expanded={menuOpen}
+            ref={menuButtonRef}
             onClick={() => { if (!menuOpen) haptic("medium"); setMenuOpen(v => !v); }}>
             <Icon name="more" size={20} />
           </button>
-          {menuOpen ? <SessionMenu onClose={() => setMenuOpen(false)} onCopy={copyAndStart} onSavePlan={saveAsPlan} onEdit={() => push({ name: "edit-session", id: session.id })} onDelete={deleteSession} /> : null}
+          {menuOpen ? <SessionMenu onClose={(reason) => {
+            setMenuOpen(false);
+            if (reason === "escape" || reason === "backdrop") menuButtonRef.current?.focus();
+          }} onCopy={copyAndStart} onSavePlan={saveAsPlan} onEdit={() => push({ name: "edit-session", id: session.id })} onDelete={deleteSession} /> : null}
         </span>
       </div>
       <h1>{name}</h1>

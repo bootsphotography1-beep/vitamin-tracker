@@ -519,7 +519,7 @@ describe("Superwall identity sync", () => {
 // =================================================================
 
 describe("Superwall user attributes & analytics forwarding", () => {
-  it("PremiumProvider syncs ONLY the four allowlisted attributes (never email or name)", async () => {
+  it("PremiumProvider syncs ONLY the three allowlisted attributes — diet is NEVER forwarded (health data)", async () => {
     const env = installNativeEnv();
     mount(
       <PremiumProvider diet="vegan" onboardingFinished={true}>
@@ -530,13 +530,17 @@ describe("Superwall user attributes & analytics forwarding", () => {
     const calls = env.superwall.setUserAttributes.mock.calls as Array<[{ attributes: Record<string, unknown> }]>;
     expect(calls.length).toBe(1); // deduped: repeated renders never re-send
     const attrs = calls[0][0].attributes;
-    expect(Object.keys(attrs).sort()).toEqual(["diet", "foundingMember", "onboardingFinished", "signedIn"]);
-    expect(attrs).toEqual({ foundingMember: false, signedIn: false, diet: "vegan", onboardingFinished: true });
+    expect(Object.keys(attrs).sort()).toEqual(["foundingMember", "onboardingFinished", "signedIn"]);
+    expect(attrs).toEqual({ foundingMember: false, signedIn: false, onboardingFinished: true });
+    // Negative coverage: diet must not appear anywhere in the payload.
+    expect("diet" in attrs).toBe(false);
+    expect(JSON.stringify(calls)).not.toContain("diet");
+    expect(JSON.stringify(calls)).not.toContain("vegan");
     expect(JSON.stringify(calls)).not.toContain("email");
     expect(JSON.stringify(calls)).not.toContain("name");
   });
 
-  it("setSuperwallUserAttributes strips any extra keys defensively", async () => {
+  it("setSuperwallUserAttributes strips any extra keys defensively — including diet (health data)", async () => {
     const env = installNativeEnv();
     const overflowing = {
       foundingMember: true,
@@ -546,12 +550,23 @@ describe("Superwall user attributes & analytics forwarding", () => {
       email: "member@example.com",
       name: "Alex",
       calories: 500,
+      food_name: "banana",
+      weight_kg: 80,
     } as Partial<SuperwallUserAttributes> & Record<string, unknown>;
     await setSuperwallUserAttributes(overflowing);
     expect(env.superwall.setUserAttributes).toHaveBeenCalledTimes(1);
     expect(env.superwall.setUserAttributes).toHaveBeenCalledWith({
-      attributes: { foundingMember: true, signedIn: true, diet: "vegan", onboardingFinished: false },
+      attributes: { foundingMember: true, signedIn: true, onboardingFinished: false },
     });
+    // Negative coverage: diet and all other health values must be absent.
+    const sent = env.superwall.setUserAttributes.mock.calls[0][0] as { attributes: Record<string, unknown> };
+    expect("diet" in sent.attributes).toBe(false);
+    expect("calories" in sent.attributes).toBe(false);
+    expect("food_name" in sent.attributes).toBe(false);
+    expect("weight_kg" in sent.attributes).toBe(false);
+    expect("email" in sent.attributes).toBe(false);
+    expect("name" in sent.attributes).toBe(false);
+    expect(JSON.stringify(sent)).not.toContain("vegan");
   });
 
   it("an active Superwall subscription (getSubscriptionStatus) means premium: never registers, even past allowance after deadline", async () => {

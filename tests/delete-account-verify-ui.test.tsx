@@ -20,16 +20,20 @@ const authFake = vi.hoisted(() => ({
   configured: true,
 }));
 
-vi.mock("../src/state/AuthContext", () => ({
-  useAuth: () => ({
-    status: "authenticated",
-    user: { id: "11111111-1111-4111-8111-111111111111", email: "person@example.com" },
-    configured: authFake.configured,
-    busy: false,
-    error: null,
-    deleteAccount: authFake.deleteAccount,
-  }),
-}));
+vi.mock("../src/state/AuthContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/state/AuthContext")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      status: "authenticated",
+      user: { id: "11111111-1111-4111-8111-111111111111", email: "person@example.com" },
+      configured: authFake.configured,
+      busy: false,
+      error: null,
+      deleteAccount: authFake.deleteAccount,
+    }),
+  };
+});
 
 const OK: DeleteAccountOutcome = { ok: true, status: "deleted", message: DELETE_ACCOUNT_MESSAGES.deleted };
 const NETWORK: DeleteAccountOutcome = { ok: false, status: "network", message: DELETE_ACCOUNT_MESSAGES.network };

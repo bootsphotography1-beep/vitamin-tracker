@@ -879,6 +879,27 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var handledNotificationIDs = Set<String>()
     private var isAppReady = false
 
+    /// Only Superwall's own hosted app-link URLs
+    /// (`https://<subdomain>.superwall.app/app-link/...`) are forwarded to
+    /// `Superwall.handleDeepLink`. The app's `mike://` scheme — including
+    /// `mike://auth-callback` (OAuth codes and tokens in query/hash),
+    /// `mike://log?meal=…`, `mike://gaps?note=…` and `mike://today` — and every
+    /// other URL stay local. ASWebAuthenticationSession remains the sole
+    /// consumer of the OAuth callback.
+    private func shouldForwardToSuperwall(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https",
+              let host = components.host,
+              host == "superwall.app" || host.hasSuffix(".superwall.app"),
+              components.path.hasPrefix("/app-link/"),
+              components.user == nil,
+              components.password == nil,
+              components.port == nil else {
+            return false
+        }
+        return true
+    }
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
@@ -894,11 +915,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         for context in connectionOptions.urlContexts {
             handleURL(context.url)
-            Superwall.handleDeepLink(context.url)
+            if shouldForwardToSuperwall(context.url) {
+                Superwall.handleDeepLink(context.url)
+            }
         }
         for userActivity in connectionOptions.userActivities
         where userActivity.activityType == NSUserActivityTypeBrowsingWeb {
-            if let webpageURL = userActivity.webpageURL {
+            if let webpageURL = userActivity.webpageURL, shouldForwardToSuperwall(webpageURL) {
                 Superwall.handleDeepLink(webpageURL)
             }
         }
@@ -938,14 +961,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts {
             handleURL(context.url)
-            Superwall.handleDeepLink(context.url)
+            if shouldForwardToSuperwall(context.url) {
+                Superwall.handleDeepLink(context.url)
+            }
         }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-           let webpageURL = userActivity.webpageURL {
+           let webpageURL = userActivity.webpageURL,
+           shouldForwardToSuperwall(webpageURL) {
             Superwall.handleDeepLink(webpageURL)
         }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)

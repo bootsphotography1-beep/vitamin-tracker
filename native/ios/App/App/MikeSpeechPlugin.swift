@@ -26,12 +26,14 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private let audioEngine = AVAudioEngine()
+    private var isTapInstalled = false
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var latestTranscript: String = ""
     private var pendingStopCall: CAPPluginCall?
     private var stopFallbackWork: DispatchWorkItem?
     private var isCancelled = false
+    private var sessionGeneration = 0
 
     deinit {
         teardownAudio(cancelTask: true, deactivateSession: true)
@@ -94,6 +96,7 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 
             // Clean up any previous listening session before starting a fresh one.
             self.teardownAudio(cancelTask: true, deactivateSession: false)
+            self.resolvePendingStopCall()
             self.latestTranscript = ""
             self.isCancelled = false
 
@@ -127,10 +130,10 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
 
-            inputNode.removeTap(onBus: 0)
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
                 request.append(buffer)
             }
+            self.isTapInstalled = true
 
             self.audioEngine.prepare()
             do {
@@ -142,9 +145,11 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             self.recognitionRequest = request
+            let generation = self.sessionGeneration
             self.recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
+                    guard self.sessionGeneration == generation else { return }
                     if let result {
                         let transcript = result.bestTranscription.formattedString
                         if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -189,15 +194,20 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             if self.recognitionTask == nil {
                 let text = self.latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.teardownAudio(cancelTask: false, deactivateSession: true)
+                self.resolvePendingStopCall()
                 call.resolve(["text": text])
                 return
             }
 
-            self.pendingStopCall = call
-            let work = DispatchWorkItem { [weak self] in
-                self?.finishActiveRecognition(deactivateSession: true)
-            }
             self.stopFallbackWork?.cancel()
+            self.resolvePendingStopCall()
+            self.pendingStopCall = call
+            let generation = self.sessionGeneration
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                guard self.sessionGeneration == generation else { return }
+                self.finishActiveRecognition(deactivateSession: true)
+            }
             self.stopFallbackWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
         }
@@ -207,14 +217,9 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isCancelled = true
-            self.stopFallbackWork?.cancel()
-            self.stopFallbackWork = nil
-            if let stopCall = self.pendingStopCall {
-                self.pendingStopCall = nil
-                stopCall.resolve(["text": ""])
-            }
-            self.latestTranscript = ""
             self.teardownAudio(cancelTask: true, deactivateSession: true)
+            self.resolvePendingStopCall()
+            self.latestTranscript = ""
             call.resolve(["cancelled": true])
         }
     }
@@ -225,27 +230,37 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        removeTapIfNeeded()
         recognitionRequest?.endAudio()
     }
 
     private func finishActiveRecognition(deactivateSession: Bool) {
-        stopFallbackWork?.cancel()
-        stopFallbackWork = nil
-
-        let text = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stopCall = pendingStopCall
-        pendingStopCall = nil
-
         teardownAudio(cancelTask: false, deactivateSession: deactivateSession)
-        stopCall?.resolve(["text": isCancelled ? "" : text])
+        resolvePendingStopCall()
+    }
+
+    private func resolvePendingStopCall() {
+        guard let stopCall = pendingStopCall else { return }
+        pendingStopCall = nil
+        let text = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        stopCall.resolve(["text": isCancelled ? "" : text])
+    }
+
+    private func removeTapIfNeeded() {
+        guard isTapInstalled else { return }
+        isTapInstalled = false
+        audioEngine.inputNode.removeTap(onBus: 0)
     }
 
     private func teardownAudio(cancelTask: Bool, deactivateSession: Bool) {
+        sessionGeneration += 1
+        stopFallbackWork?.cancel()
+        stopFallbackWork = nil
+
         if audioEngine.isRunning {
             audioEngine.stop()
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        removeTapIfNeeded()
         recognitionRequest?.endAudio()
         if cancelTask {
             recognitionTask?.cancel()

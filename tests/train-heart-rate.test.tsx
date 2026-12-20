@@ -11,6 +11,7 @@ import { TrainNavContext } from "../src/components/train/nav";
 import { COACH_STORAGE_KEY, type CoachSettings } from "../src/lib/coach/types";
 import { initialTraining, newLift, newRow, readTraining, startDraft } from "../src/lib/train/workout";
 import { mockHeartRate } from "../src/lib/train/heartRateMock";
+import { createHeartRateDetector } from "../src/lib/train/heartRateDetector";
 
 function bridge() {
   const listeners = new Map<string, Set<(data: unknown) => void>>();
@@ -88,6 +89,14 @@ function spike(plugin = health, range?: [number, number]) {
       plugin.emit("heartRate", reading);
     }
   });
+}
+
+// Index of the sample where the mock waveform's first set completes, so a test
+// can prime the detector just before it and batch the completing readings.
+// Mirrors the hook: no resting seed for a strap, no rest timer while priming.
+function completionIndex(samples: ReturnType<typeof mockHeartRate>) {
+  const detector = createHeartRateDetector({ maxGapMs: 12_000 });
+  return samples.findIndex(s => detector.push(s));
 }
 
 describe("Train heart rate", () => {
@@ -357,6 +366,93 @@ describe("Train heart rate", () => {
     spike(strap);
     await click(document.querySelector(".tr-bubble-main"));
     expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
+  });
+
+  it("rejects readings that share a JS batch with a strap disconnect", async () => {
+    await render({ source: "strap", strapId: "id1" });
+    act(() => strap.emit("status", { state: "connected", id: "id1" }));
+    const now = vi.spyOn(Date, "now");
+    const samples = mockHeartRate({ start: Date.now(), sets: 1 });
+    const split = completionIndex(samples);
+    expect(split).toBeGreaterThan(0);
+    const emit = (reading: (typeof samples)[number]) => {
+      now.mockReturnValue(reading.t);
+      strap.emit("heartRate", reading);
+    };
+    const logged = () => readTraining().draft?.lifts[0].rows.some(r => r.done) ?? false;
+    // Prime the effort up to just before its recovery completes.
+    act(() => samples.slice(0, split).forEach(emit));
+    expect(logged()).toBe(false);
+    // The disconnect and the completing readings land in one JS batch, before
+    // React commits the new status.
+    act(() => {
+      strap.emit("status", { state: "disconnected" });
+      samples.slice(split).forEach(emit);
+    });
+    expect(logged()).toBe(false);
+    // The gate reopens once the configured strap reconnects.
+    act(() => strap.emit("status", { state: "connected", id: "id1" }));
+    const later = mockHeartRate({ start: samples[samples.length - 1].t + 30_000, sets: 1 });
+    act(() => later.forEach(emit));
+    expect(logged()).toBe(true);
+  });
+
+  it("rejects readings that share a JS batch with an unrelated strap status", async () => {
+    await render({ source: "strap", strapId: "id1" });
+    act(() => strap.emit("status", { state: "connected", id: "id1" }));
+    const now = vi.spyOn(Date, "now");
+    const samples = mockHeartRate({ start: Date.now(), sets: 1 });
+    const split = completionIndex(samples);
+    expect(split).toBeGreaterThan(0);
+    const emit = (reading: (typeof samples)[number]) => {
+      now.mockReturnValue(reading.t);
+      strap.emit("heartRate", reading);
+    };
+    const logged = () => readTraining().draft?.lifts[0].rows.some(r => r.done) ?? false;
+    act(() => samples.slice(0, split).forEach(emit));
+    expect(logged()).toBe(false);
+    // Another strap reports connected in the same batch as the completing readings.
+    act(() => {
+      strap.emit("status", { state: "connected", id: "id2" });
+      samples.slice(split).forEach(emit);
+    });
+    expect(logged()).toBe(false);
+  });
+
+  it("suppresses a stale getStatus answer that arrives after newer status events", async () => {
+    let resolveStatus!: (status: { state: string; id?: string }) => void;
+    strap.getStatus.mockImplementation(() => new Promise<{ state: string; id?: string }>(resolve => { resolveStatus = resolve; }));
+    await render({ source: "strap", strapId: "id1" });
+    act(() => strap.emit("status", { state: "connected", id: "id1" }));
+    act(() => strap.emit("status", { state: "disconnected" }));
+    await act(async () => { resolveStatus({ state: "connected", id: "id1" }); });
+    spike(strap);
+    expect(readTraining().draft?.lifts[0].rows.some(r => r.done)).toBe(false);
+  });
+
+  it("updates a discovered strap's name in memory only", async () => {
+    await render({ source: "strap" }, true);
+    await click(button(/Scan for straps/));
+    act(() => {
+      strap.emit("device", { id: "id1", name: "Chest strap" });
+      strap.emit("device", { id: "id1", name: "Renamed strap" });
+    });
+    const devices = document.querySelectorAll(".tr-hr-device");
+    expect(devices).toHaveLength(1);
+    expect(devices[0].textContent).toContain("Renamed strap");
+    expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toContain("Renamed strap");
+  });
+
+  it("ignores a permission answer that arrives after the source changed", async () => {
+    let resolveRequest!: () => void;
+    health.requestHeartRateAccess.mockImplementation(() => new Promise<void>(resolve => { resolveRequest = resolve; }));
+    await render({ source: "health" }, true);
+    await click(button(/Connect Apple Health/));
+    await click(button(/^Bluetooth strap/));
+    await click(button(/^Apple Health$/));
+    expect(button(/Connect Apple Health/)).toBeTruthy();
+    await act(async () => { resolveRequest(); });
+    expect(button(/Connect Apple Health/)).toBeTruthy();
   });
 
   it("does not interpret a completed permission request as a live reading", async () => {

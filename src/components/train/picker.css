@@ -61,3 +61,40 @@ label.tr-picker-custom-label { display: block; }
   .tr-picker-custom, .tr .tr-picker-search-clear { animation: tr-fade 160ms linear both; }
   .tr .tr-picker-row { animation: tr-fade 160ms linear both; }
 }
+
+/* Filter menus (FilterMenu in Exercises.tsx). workout.css owns the resting look;
+ * here the menu moves on short CSS transitions anchored to its trigger, so a close
+ * reversed mid-flight turns around from where the menu is instead of restarting a
+ * keyframe animation. data-state comes from useMenuPresence: pre → open → closed.
+ * The higher specificity keeps these poses ahead of workout.css whatever the load
+ * order, including its reduced-motion animation-name overrides. */
+.tr-picker .tr-menu {
+  animation: none;
+  transition: opacity 140ms var(--tr-ease), transform 140ms var(--tr-ease);
+}
+.tr-picker .tr-menu[data-state="pre"],
+.tr-picker .tr-menu[data-state="closed"] {
+  animation: none;
+  opacity: 0;
+  transform: scale(.96) translateY(-4px);
+}
+.tr-picker .tr-menu[data-state="open"] { animation: none; opacity: 1; transform: none; }
+.tr-picker .tr-menu[data-state="closed"] { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-picker .tr-menu,
+  .tr-picker .tr-menu[data-state="pre"],
+  .tr-picker .tr-menu[data-state="open"],
+  .tr-picker .tr-menu[data-state="closed"] {
+    animation: none;
+    transition: opacity 120ms linear;
+  }
+  .tr-picker .tr-menu[data-state="pre"],
+  .tr-picker .tr-menu[data-state="closed"] { transform: none; }
+}
+
+/* 320px fit: a menu in the right-hand column grows left from its trigger's right
+ * edge instead of overflowing the sheet, and no menu exceeds the viewport. */
+.tr-picker-filters .tr-filter-wrap:last-child .tr-menu,
+.tr-picker-custom-field:last-child .tr-menu { left: auto; right: 0; }
+.tr-picker .tr-menu { max-width: calc(100vw - 32px); }

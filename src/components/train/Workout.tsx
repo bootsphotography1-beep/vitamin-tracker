@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useUndoToast } from "../motion/UndoToast";
@@ -8,7 +8,7 @@ import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
 import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
-import type { Exercise, ExerciseSlot } from "../../lib/train/types";
+import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
 import { restCue, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
 import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
@@ -182,6 +182,8 @@ function useMinimize(open: boolean, close: () => void) {
   return { ref, gestureMoved, handle: { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up } };
 }
 
+type FinishOutcome = { session: WorkoutSession } | { row: Row } | { add: true } | null;
+
 export function Workout({ draft: d }: { draft: Draft }) {
   const { data, setData, premium, coaching, page, show, sheet, heartRateMessage } = useTraining();
   const { showUndoToast, dismissUndoToast } = useUndoToast();
@@ -190,7 +192,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const [invalid, mark] = useState("");
   const [accepted, setAccepted] = useState("");
   const [restEndedFor, setRestEndedFor] = useState("");
-  const [leaving, setLeaving] = useState<{ rowId?: string; liftId?: string }>({});
+  // Visual-exit snapshot: the data is already updated when this is set; the
+  // ghost is rendered non-interactive purely for the eased collapse.
+  const [leaving, setLeaving] = useState<{ lift: Lift; row?: Row; liftIndex: number; rowIndex: number } | null>(null);
+  const removingRef = useRef<Set<string>>(new Set());
+  const leaveTimer = useRef<number | undefined>(undefined);
+  const finishingRef = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const open = page === "logger";
   const reduce = useReducedMotion();
@@ -209,14 +216,28 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const tier = premium ? "Premium" : "Free";
   const restText = restEndedFor ? "  ·  rest is up" : left ? "  ·  rest " + clock(left) : "";
   const activeLift = data.settings.heartRate && heartRateTarget(d)?.lift;
-  const save = (draft: Draft) => setData(old => ({ ...old, draft }));
-  const patch = (lift: Lift, update: Partial<Lift>, time = d.timer) =>
-    save({ ...d, lifts: d.lifts.map(l => l.id === lift.id ? { ...l, ...update } : l), timer: time });
+  // Every mutation applies to the latest draft inside the updater, guarded by
+  // draft id: a batched HR auto-log, timer change, delete or discard lands
+  // first and this edit builds on it — or no-ops when that draft is gone.
+  const save = (update: (draft: Draft) => Draft) => setData(old => {
+    const draft = old.draft;
+    if (!draft || draft.id !== d.id) return old;
+    return { ...old, draft: update(draft) };
+  });
+  const patch = (lift: Lift, update: (latest: Lift) => Partial<Lift>) =>
+    save(draft => draft.lifts.some(l => l.id === lift.id)
+      ? { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, ...update(l) } : l) }
+      : draft);
   const edit = (l: Lift, row: Row, update: Partial<Row>) => {
     if (invalid === row.id) mark("");
-    save({ ...d, activeLiftId: l.id, lifts: d.lifts.map(a => a.id === l.id ? { ...a,
-      rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: r.autoLogged ? r.done : undefined } : r) } : a),
-      timer: !row.autoLogged && timer?.id === row.id ? undefined : timer });
+    save(draft => {
+      const lift = draft.lifts.find(a => a.id === l.id);
+      const target = lift?.rows.find(r => r.id === row.id);
+      if (!lift || !target) return draft;
+      return { ...draft, activeLiftId: l.id, lifts: draft.lifts.map(a => a.id === l.id ? { ...a,
+        rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: r.autoLogged ? r.done : undefined } : r) } : a),
+        timer: !target.autoLogged && draft.timer?.id === row.id ? undefined : draft.timer };
+    });
   };
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
@@ -251,6 +272,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const t = setTimeout(() => setRestEndedFor(""), 1200);
     return () => clearTimeout(t);
   }, [restEndedFor]);
+  // The exit timer is scoped to this component: it never fires after unmount.
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   const highlight = (r: Row) => {
     const el = document.getElementById(r.id), scroller = scroll.current;
@@ -266,76 +289,185 @@ export function Workout({ draft: d }: { draft: Draft }) {
     };
     requestAnimationFrame(frame);
   };
+  // Outcome of the finish updater, consumed by the layout effect below.
+  // Effects stay outside the updater, and the summary only follows an
+  // accepted finish.
+  const finishOutcome = useRef<FinishOutcome>(null);
   const finish = () => {
-    const session = finishDraft(d);
-    if (!session) {
-      const missing = d.lifts.map(l => l.rows.find(r => needsSetDetails(d, l, r))).find(Boolean);
-      if (missing) highlight(missing); else present({ type: "add" });
-      return;
-    }
-    dismissUndoToast();
-    const plan = plans.find(p => p.id === d.programId);
-    const resets = { ...data.resets };
-    if (coaching) for (const l of d.lifts) {
-      const id = l.slot.exerciseId;
-      if (nextTarget(l.slot, data.sessions, jump(byId.get(id)!, data.settings), d.unit, resets[id] ?? 0).reason === "reset") resets[id] = (resets[id] ?? 0) + 1;
-    }
-    setData(old => ({ ...old, draft: undefined, resets, sessions: [...old.sessions, session],
-      day: plan ? (old.day + 1) % plan.days.length : old.day }));
-    show("summary"); haptic("success");
+    if (finishingRef.current) return;
+    finishOutcome.current = null;
+    // Decide inside the updater, on a transition lane: any HR auto-log,
+    // edit or delete batched ahead of this tap commits first, so the
+    // updater decides against their draft, not this render's snapshot.
+    startTransition(() => {
+      setData(old => {
+        const draft = old.draft;
+        // A batched discard or a different draft wins: no session, no summary.
+        if (!draft || draft.id !== d.id) return old;
+        // A concurrent finish already recorded this draft's session.
+        if (old.sessions.some(s => s.id === draft.id)) return old;
+        const session = finishDraft(draft);
+        if (!session) {
+          const missing = draft.lifts.map(l => l.rows.find(r => needsSetDetails(draft, l, r))).find(Boolean);
+          finishOutcome.current = missing ? { row: missing } : { add: true };
+          // Fresh identity so the commit lets the effect below react.
+          return { ...old };
+        }
+        finishOutcome.current = { session };
+        const plan = plans.find(p => p.id === draft.programId);
+        const resets = { ...old.resets };
+        if (coaching) for (const l of draft.lifts) {
+          const id = l.slot.exerciseId;
+          if (nextTarget(l.slot, old.sessions, jump(byId.get(id)!, old.settings), draft.unit, resets[id] ?? 0).reason === "reset") resets[id] = (resets[id] ?? 0) + 1;
+        }
+        // The draft itself is cleared by the effect below, once the session
+        // is committed and the summary can fire from a still-mounted logger.
+        return { ...old, resets, sessions: [...old.sessions, session],
+          day: plan ? (old.day + 1) % plan.days.length : old.day };
+      });
+    });
   };
+  // React to the committed finish outcome; verify it against the latest data
+  // so an outcome from a render that never committed never fires late.
+  useLayoutEffect(() => {
+    const outcome = finishOutcome.current;
+    if (!outcome) return;
+    finishOutcome.current = null;
+    if ("session" in outcome) {
+      if (!data.sessions.some(s => s.id === outcome.session.id)) return;
+      // One recorded finish per tap burst: a second tap inside 500 ms no-ops.
+      finishingRef.current = true;
+      window.setTimeout(() => { finishingRef.current = false; }, 500);
+      dismissUndoToast();
+      show("summary"); haptic("success");
+      setData(old => old.draft?.id === outcome.session.id && old.sessions.some(s => s.id === outcome.session.id)
+        ? { ...old, draft: undefined } : old);
+    } else if ("row" in outcome) {
+      const draft = data.draft;
+      const lift = draft?.lifts.find(l => l.rows.some(r => r.id === outcome.row.id));
+      const row = lift?.rows.find(r => r.id === outcome.row.id);
+      if (!draft || !lift || !row || !needsSetDetails(draft, lift, row)) return;
+      highlight(outcome.row);
+    } else {
+      const draft = data.draft;
+      if (!draft || finishDraft(draft) !== null) return;
+      const missing = draft.lifts.map(l => l.rows.find(r => needsSetDetails(draft, l, r))).find(Boolean);
+      if (missing) return;
+      present({ type: "add" });
+    }
+  }, [data, show]);
   // Discard lives on the minimized bubble's X and the hub's dock card (change 4): instant, Undo toast.
   const discardWorkout = useDiscardWorkout();
   const discard = () => discardWorkout(d);
   const remove = (l: Lift, row?: Row) => {
+    const targetId = row ? row.id : l.id;
+    // Guard against a double-tap landing before the re-render: the setData
+    // updater below also re-checks, so data stays correct either way.
+    if (removingRef.current.has(targetId)) return;
+    removingRef.current.add(targetId);
+    window.setTimeout(() => removingRef.current.delete(targetId), 50);
     haptic("warning");
-    const finishRemove = () => {
-      setLeaving({});
-      const keep = l.rows.filter(r => r.id !== row?.id);
-      const whole = !row || !keep.length;
-      // Apply to the latest draft, not the one from the tap: edits made during
-      // the 230 ms exit animation must survive.
+    const draftId = d.id;
+    // Snapshot from the current draft for the ghost render and Undo.
+    const liftIndex = d.lifts.findIndex(a => a.id === l.id);
+    if (liftIndex < 0) return;
+    const currentLift = d.lifts[liftIndex];
+    let currentRow: Row | undefined;
+    let rowIndex = -1;
+    let whole = !row;
+    if (row) {
+      rowIndex = currentLift.rows.findIndex(r => r.id === row.id);
+      if (rowIndex < 0) return;
+      currentRow = currentLift.rows[rowIndex];
+      whole = currentLift.rows.length === 1;
+    }
+    // Apply the deletion to the latest draft immediately — no delay, so Finish,
+    // further deletes and edits always see the current state. The updater
+    // re-finds by id and no-ops if the target is already gone.
+    setData(old => {
+      const draft = old.draft;
+      if (!draft || draft.id !== draftId) return old;
+      const li = draft.lifts.findIndex(a => a.id === l.id);
+      if (li < 0) return old;
+      const cur = draft.lifts[li];
+      let lifts: Lift[];
+      if (row) {
+        const ri = cur.rows.findIndex(r => r.id === row.id);
+        if (ri < 0) return old;
+        const keep = cur.rows.filter(r => r.id !== row.id);
+        lifts = keep.length === 0
+          ? draft.lifts.filter((_, i) => i !== li)
+          : draft.lifts.map((a, i) => i === li ? { ...a, rows: keep } : a);
+      } else {
+        lifts = draft.lifts.filter((_, i) => i !== li);
+      }
+      const t = draft.timer;
+      return { ...old, draft: { ...draft, lifts, timer: t && lifts.some(a => a.rows.some(r => r.id === t.id)) ? t : undefined } };
+    });
+    present(undefined);
+    // Visual exit only: keep a non-interactive ghost for the eased collapse.
+    // The data is already updated; this snapshot is never read for logic.
+    // Deleting the final row removes the whole lift, so the ghost is the lift
+    // itself and the parent collapses with it; a row exit ghosts just the row.
+    if (!reduce) {
+      // One exit at a time: a previous exit's timer must never clear this one.
+      window.clearTimeout(leaveTimer.current);
+      setLeaving({ lift: currentLift, row: whole ? undefined : currentRow, liftIndex, rowIndex: whole ? -1 : rowIndex });
+      leaveTimer.current = window.setTimeout(() => { leaveTimer.current = undefined; setLeaving(null); }, 230);
+    }
+    showUndoToast({ variant: "train", message: whole ? "Exercise removed" : "Set removed", durationMs: 6000, onUndo: () => {
+      haptic("light");
+      // Undo can land inside the exit window: drop the ghost and disarm its
+      // timer at once so the restored row is interactive immediately.
+      window.clearTimeout(leaveTimer.current);
+      leaveTimer.current = undefined;
+      setLeaving(null);
       setData(old => {
-        const draft = old.draft;
-        if (!draft || draft.id !== d.id) return old;
-        const lifts = whole ? draft.lifts.filter(a => a.id !== l.id)
-          : draft.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.filter(r => r.id !== row?.id) } : a);
-        const t = draft.timer;
-        return { ...old, draft: { ...draft, lifts, timer: t && lifts.some(a => a.rows.some(r => r.id === t.id)) ? t : undefined } };
+        if (!old.draft || old.draft.id !== draftId) return old;
+        const lifts = [...old.draft.lifts];
+        if (whole) {
+          if (lifts.some(a => a.id === currentLift.id)) return old;
+          lifts.splice(Math.min(liftIndex, lifts.length), 0, currentLift);
+        } else if (currentRow) {
+          const i = lifts.findIndex(a => a.id === currentLift.id);
+          if (i < 0) return old;
+          if (lifts[i].rows.some(r => r.id === currentRow.id)) return old;
+          const rows = [...lifts[i].rows];
+          rows.splice(Math.min(rowIndex, rows.length), 0, currentRow);
+          lifts[i] = { ...lifts[i], rows };
+        }
+        return { ...old, draft: { ...old.draft, lifts } };
       });
-      present(undefined);
-      showUndoToast({ variant: "train", message: whole ? "Exercise removed" : "Set removed", durationMs: 6000, onUndo: () => {
-        haptic("light");
-        setData(old => {
-          if (!old.draft || old.draft.id !== d.id) return old;
-          const lifts = [...old.draft.lifts];
-          if (whole) lifts.splice(d.lifts.findIndex(a => a.id === l.id), 0, l);
-          else {
-            const i = lifts.findIndex(a => a.id === l.id);
-            if (i < 0) return old;
-            const rows = [...lifts[i].rows]; rows.splice(l.rows.findIndex(r => r.id === row!.id), 0, row!);
-            lifts[i] = { ...lifts[i], rows };
-          }
-          return { ...old, draft: { ...old.draft, lifts } };
-        });
-      } });
-    };
-    if (reduce || (leaving.rowId || leaving.liftId)) { finishRemove(); return; }
-    setLeaving(row ? { rowId: row.id } : { liftId: l.id });
-    setTimeout(finishRemove, 230);
+    } });
   };
   function check(l: Lift, r: Row, exercise: Exercise) {
+    // The leaving ghost renders inert; ignore any stray activation of a row
+    // that is no longer part of the real draft.
+    if (!d.lifts.some(a => a.id === l.id && a.rows.some(x => x.id === r.id))) return;
     if (r.done) {
       haptic("light");
       mark("");
-      save({ ...d, timer: timer?.id === r.id ? undefined : timer,
-        lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...b, done: undefined, autoLogged: undefined } : b) } : a) });
+      save(draft => {
+        const lift = draft.lifts.find(a => a.id === l.id);
+        if (!lift || !lift.rows.some(x => x.id === r.id)) return draft;
+        return { ...draft, timer: draft.timer?.id === r.id ? undefined : draft.timer,
+          lifts: draft.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...b, done: undefined, autoLogged: undefined } : b) } : a) };
+      });
       return;
     }
     const acceptedRow = acceptHint(withRowHint(d, data.sessions, l, r));
     if (!canComplete(acceptedRow, exercise, acceptedRow.unit ?? d.unit)) { highlight(r); return; }
     const at = Date.now(); tick(at); mark("");
-    save(completeSet(d, l, acceptedRow, at));
+    save(draft => {
+      const lift = draft.lifts.find(a => a.id === l.id);
+      const row = lift?.rows.find(x => x.id === r.id);
+      // A batched HR auto-log or delete already settled this row: keep theirs.
+      if (!lift || !row || row.done) return draft;
+      const accepted = acceptHint(withRowHint(draft, data.sessions, lift, row));
+      if (!canComplete(accepted, exercise, accepted.unit ?? draft.unit)) return draft;
+      return completeSet(draft, lift, accepted, at);
+    });
+    setRestEndedFor("");
     setAccepted(r.id);
     setTimeout(() => setAccepted(cur => cur === r.id ? "" : cur), 220);
     // One haptic per tap: the set's success buzz also marks the rest start.
@@ -361,20 +493,52 @@ export function Workout({ draft: d }: { draft: Draft }) {
     }
   };
   const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean, start: boolean, keepOpen = false) => {
-    const rows = lift.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
-    const lifts = d.lifts.map(l => l.id === lift.id ? { ...l, rows } : l);
+    const at = Date.now();
     if (start) {
-      const t = startRest(row.id, seconds, Date.now());
-      save({ ...d, lifts, timer: t });
+      const t = startRest(row.id, seconds, at);
+      save(draft => {
+        const target = draft.lifts.find(l => l.id === lift.id);
+        if (!target || !target.rows.some(r => r.id === row.id)) return draft;
+        const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
+        return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l), timer: t };
+      });
+      setRestEndedFor("");
       if (t) restStarted();
-      tick(Date.now());
+      tick(at);
       return;
     }
-    const affected = timer && lift.rows.some(r => r.id === timer.id) && (all || timer.id === row.id);
-    save({ ...d, lifts, timer: affected ? startRest(timer.id, seconds, Date.now()) : timer });
-    tick(Date.now());
+    // Effects read the render snapshot; the data update re-derives everything
+    // from the latest draft so a batched timer change is never overwritten.
+    const affected = !!timer && lift.rows.some(r => r.id === timer.id) && (all || timer.id === row.id);
+    save(draft => {
+      const target = draft.lifts.find(l => l.id === lift.id);
+      if (!target || !target.rows.some(r => r.id === row.id)) return draft;
+      const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
+      const live = !!draft.timer && target.rows.some(r => r.id === draft.timer!.id) && (all || draft.timer!.id === row.id);
+      return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l),
+        timer: live ? startRest(draft.timer!.id, seconds, at) : draft.timer };
+    });
+    if (affected) setRestEndedFor("");
+    tick(at);
     if (!affected && !keepOpen) close();
   };
+  // Merge the leaving ghost into the render list (visual exit only; the data
+  // already reflects the deletion). The ghost renders non-interactive.
+  const displayLifts = (() => {
+    if (!leaving) return d.lifts;
+    const lifts = [...d.lifts];
+    const li = lifts.findIndex(l => l.id === leaving.lift.id);
+    if (li < 0) {
+      lifts.splice(Math.min(leaving.liftIndex, lifts.length), 0, leaving.lift);
+      return lifts;
+    }
+    if (leaving.row && !lifts[li].rows.some(r => r.id === leaving.row!.id)) {
+      const rows = [...lifts[li].rows];
+      rows.splice(Math.min(leaving.rowIndex, rows.length), 0, leaving.row);
+      lifts[li] = { ...lifts[li], rows };
+    }
+    return lifts;
+  })();
   return <>
     {!page && !sheet && bubble.mounted && <div ref={bubble.panelRef} data-state={bubble.phase} className="tr tr-bubble">
       <button type="button" className="tr-bubble-main" onClick={() => { haptic("light"); show("logger"); }}>
@@ -396,67 +560,88 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button className="tr-primary" onClick={finish}>Finish</button>
       </div>
       <div className="tr-scroll" ref={scroll}>
-        {!d.lifts.length && <section className="tr-card tr-ready">
+        {!displayLifts.length && <section className="tr-card tr-ready">
           <h3>Ready when you are</h3>
           <p>Add exercises as you go. Last session’s weights and reps appear as placeholders.</p>
         </section>}
-        {d.lifts.map(l => {
-          const exercise = byId.get(l.slot.exerciseId)!;
+        {displayLifts.map(l => {
+          // Every handler, label and hint reads the latest real lift; the
+          // display snapshot exists only for the exit visual and renders
+          // inert. A lift absent from the draft is a whole-lift ghost
+          // (explicit remove, or deletion of its final row).
+          const real = d.lifts.find(x => x.id === l.id);
+          const liftLeaving = !real;
+          const live = real ?? l;
+          const exercise = byId.get(live.slot.exerciseId)!;
           const suggestionSets = lastSets(exercise.id, data.sessions, d.sourceSessionId);
           const body = exercise.loadKind === "bodyweight";
-          return <div key={l.id} className="tr-collapse" data-open={leaving.liftId !== l.id}><div>
+          const hrActive = !!real && !!activeLift && activeLift.id === real.id;
+          // The leaving row is merged into the display list for the collapse
+          // visual only; it is never part of the real lift's rows.
+          const leavingRow = leaving?.row;
+          const ghostRow = real && leaving && leavingRow && leaving.lift.id === l.id && !real.rows.some(x => x.id === leavingRow.id)
+            ? leavingRow : undefined;
+          return <div key={l.id} className="tr-collapse" data-open={!liftLeaving}
+            data-leaving={liftLeaving || undefined} {...(liftLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
           <section className="tr-card tr-lift">
             <div className="tr-lift-head">
               <ExerciseThumb exerciseId={exercise.id} size={38}/>
               <div className="tr-lift-head-text">
-                <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: l })}>{exercise.name}</button>
+                <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: live })}>{exercise.name}</button>
               </div>
               {data.settings.heartRate && <button type="button" className="tr-hr-target"
-                disabled={!l.rows.some(r => r.kind === "working" && !r.done)}
-                aria-label={"Auto-log sets for " + exercise.name} aria-pressed={activeLift === l}
-                onClick={() => { haptic("selection"); save({ ...d, activeLiftId: l.id }); }}>
-                <Icon name="heart" size={20} filled={activeLift === l}/>
+                disabled={!live.rows.some(r => r.kind === "working" && !r.done)}
+                aria-label={"Auto-log sets for " + exercise.name} aria-pressed={hrActive}
+                onClick={() => { haptic("selection"); save(draft => draft.lifts.some(l => l.id === live.id) ? { ...draft, activeLiftId: live.id } : draft); }}>
+                <Icon name="heart" size={20} filled={hrActive}/>
               </button>}
-              <button aria-label={"Options for " + exercise.name} onClick={() => openPanel({ type: "actions", lift: l })}><Icon name="more"/></button>
+              <button aria-label={"Options for " + exercise.name} onClick={() => openPanel({ type: "actions", lift: live })}><Icon name="more"/></button>
             </div>
-            {coaching && <button className="tr-call" onClick={() => openPanel({ type: "target", lift: l })}><Coach size={32}/>Mike’s call · {call(l)} <Icon name="info"/></button>}
+            {coaching && <button className="tr-call" onClick={() => openPanel({ type: "target", lift: live })}><Coach size={32}/>Mike’s call · {call(live)} <Icon name="info"/></button>}
             <div className="tr-set tr-label"><span>Set</span><span>Weight</span><span>Reps</span><span>Rest</span><Icon name="check" size={16}/></div>
             {l.rows.map((r, i) => {
-              const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, i, d.unit, r.kind) : undefined);
+              // The display list can include the leaving ghost row; labels,
+              // hints and handlers always use the latest real lift positions.
+              const isGhost = !!ghostRow && r.id === ghostRow.id;
+              const liveIndex = isGhost ? (leaving?.rowIndex ?? i) : real ? real.rows.findIndex(x => x.id === r.id) : i;
+              const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, liveIndex, d.unit, r.kind) : undefined);
               const running = timer?.id === r.id && left > 0;
-              return <div key={r.id} className="tr-collapse" data-open={leaving.rowId !== r.id}><div>
-              <SwipeRow open={swiped === r.id} label={"Delete set " + (i + 1)}
+              const rowLeaving = isGhost;
+              return <div key={r.id} className="tr-collapse" data-open={!rowLeaving}
+                data-leaving={rowLeaving || undefined} {...(rowLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
+              <SwipeRow open={swiped === r.id} label={"Delete set " + (liveIndex + 1)}
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
-                onDelete={() => { setSwiped(""); remove(l, r); }}>
+                onDelete={() => { setSwiped(""); remove(live, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
                 data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
-                <button aria-label={"Set " + (i + 1) + " actions"} onClick={() => openPanel({ type: "set", lift: l, row: r })}>{r.kind === "working" ? i + 1 : r.kind === "warmup" ? "W" : "D"}</button>
-                {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={exercise.name + " weight " + (i + 1)}
+                <button aria-label={"Set " + (liveIndex + 1) + " actions"} onClick={() => openPanel({ type: "set", lift: live, row: r })}>{r.kind === "working" ? liveIndex + 1 : r.kind === "warmup" ? "W" : "D"}</button>
+                {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={exercise.name + " weight " + (liveIndex + 1)}
                   placeholder={hint?.weight ?? ""} value={r.weight}
-                  onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(l, r, { weight, unit: undefined }); }}/>
+                  onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
                   {(!r.weight || r.weight.length <= 4) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
-                <input inputMode="numeric" aria-label={exercise.name + " reps " + (i + 1)} placeholder={hint?.reps || "–"} value={r.reps}
-                  onChange={e => edit(l, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
-                <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: l, row: r })}
-                  aria-label={"Rest after set " + (i + 1) + ", " + clock(running ? left : r.rest)}>
+                <input inputMode="numeric" aria-label={exercise.name + " reps " + (liveIndex + 1)} placeholder={hint?.reps || "–"} value={r.reps}
+                  onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
+                <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
+                  aria-label={"Rest after set " + (liveIndex + 1) + ", " + clock(running ? left : r.rest)}>
                   <Icon name="timer" size={16}/><Odometer value={clock(running ? left : r.rest)}/>
                   {running && timer && <i style={{ transform: "scaleX(" + restProgress(timer.endAt, timer.seconds, now) + ")" }}/>}
                 </button>
-                <button type="button" className="tr-check-btn" data-swipe-protect aria-label={"Complete set " + (i + 1)} aria-pressed={!!r.done}
-                  onClick={() => check(l, r, exercise)}><Icon name="check" size={20}/></button>
+                <button type="button" className="tr-check-btn" data-swipe-protect aria-label={"Complete set " + (liveIndex + 1)} aria-pressed={!!r.done}
+                  onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/></button>
               </div>
               </SwipeRow>
-              <InlineReveal>{r.autoLogged && needsSetDetails(d, l, r) &&
+              <InlineReveal>{r.autoLogged && needsSetDetails(d, live, r) &&
                 <small className="tr-hr-missing">Set logged · Check {body ? "reps" : "weight and reps"} before finishing</small>}
               </InlineReveal>
               </div></div>;
             })}
             <div className="tr-lift-actions">
-              <button onClick={() => { haptic("light"); const row = newRow(l.rows.at(-1)?.rest ?? l.slot.restSeconds); const hint = hintForNewRow(l, data.sessions, d.unit, d.sourceSessionId);
-                patch(l, { rows: [...l.rows, hint ? { ...row, hint } : row] }); }}><Icon name="plus"/>Add set</button>
-              <button onClick={() => openPanel({ type: "notes", lift: l })}><Icon name="edit" size={16}/>Notes</button>
+              <button onClick={() => { haptic("light"); const row = newRow(live.rows.at(-1)?.rest ?? live.slot.restSeconds); const hint = hintForNewRow(live, data.sessions, d.unit, d.sourceSessionId);
+                patch(live, l => { const rest = l.rows.at(-1)?.rest ?? l.slot.restSeconds;
+                  return { rows: [...l.rows, hint ? { ...row, rest, hint } : { ...row, rest }] }; }); }}><Icon name="plus"/>Add set</button>
+              <button onClick={() => openPanel({ type: "notes", lift: live })}><Icon name="edit" size={16}/>Notes</button>
             </div>
-            {l.note && <p>{l.note}</p>}
+            {live.note && <p>{live.note}</p>}
           </section>
           </div></div>;
         })}
@@ -479,24 +664,25 @@ export function Workout({ draft: d }: { draft: Draft }) {
           timer={timer?.id === row.id ? timer : undefined} ended={restEndedFor === row.id}
           onClose={close}
           onStart={(seconds, all) => applyRestLength(selected, row, seconds, all, true)}
-          onSkip={() => { haptic("light"); save({ ...d, timer: undefined }); close(); }}
+          onSkip={() => { haptic("light"); save(draft => !timer || draft.timer?.id !== timer.id ? draft : { ...draft, timer: undefined }); close(); }}
           onApply={(seconds, all, keepOpen) => applyRestLength(selected, row, seconds, all, false, keepOpen)}/>;
       })()}
       {panel?.type === "set" && selected && <>
         <h2>Set type</h2>
         {(["working", "warmup", "drop"] as const).map((kind, i) => <button key={kind} className="tr-line" onClick={() => {
           haptic("selection");
-          patch(selected, { rows: selected.rows.map(r => r.id === panel.row.id ? { ...r, kind } : r) }); close();
+          const rowId = panel.row.id;
+          patch(selected, l => ({ rows: l.rows.map(r => r.id === rowId ? { ...r, kind } : r) })); close();
         }}>{["Working set", "Warm-up", "Drop set"][i]}{panel.row.kind === kind && <Icon name="check"/>}</button>)}
         <button className="tr-danger" onClick={() => remove(selected, selected.rows.find(r => r.id === panel.row.id) ?? panel.row)}>Delete set</button>
       </>}
-      {selected && panel?.type === "notes" && <form onSubmit={e => { e.preventDefault(); patch(selected, { note: String(new FormData(e.currentTarget).get("note")).trim() }); close(); }}>
+      {selected && panel?.type === "notes" && <form key={selected.id} onSubmit={e => { e.preventDefault(); const note = String(new FormData(e.currentTarget).get("note")).trim(); patch(selected, () => ({ note })); close(); }}>
         <h2>Notes</h2><textarea name="note" autoFocus defaultValue={selected.note} maxLength={500}/><button className="tr-primary">Done</button>
       </form>}
       {selected && panel?.type === "actions" && <>
         <h2>{byId.get(selected.slot.exerciseId)?.name}</h2>
         {(["detail", "swap", "pain"] as const).map((type, i) => <button key={type} className="tr-line" onClick={() => {
-          if (type === "pain") patch(selected, { rows: selected.rows.map(r => ({ ...r, pain: true })) });
+          if (type === "pain") patch(selected, l => ({ rows: l.rows.map(r => ({ ...r, pain: true })) }));
           openPanel({ type, lift: selected });
         }}>{["How to and history", "Swap exercise", "This hurt"][i]}<Icon name="chevronRight"/></button>)}
         <button className="tr-danger" onClick={() => remove(selected)}>Remove exercise</button>
@@ -509,16 +695,24 @@ export function Workout({ draft: d }: { draft: Draft }) {
       {panel?.type === "add"
         ? <ExercisePicker onClose={close} confirmAdd={ids => {
             const added = ids.map(id => ({ ...withHints(newLift(id, addedSlot(id)), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId }), added: true }));
-            save({ ...d, lifts: [...d.lifts, ...added] }); close();
+            save(draft => ({ ...draft, lifts: [...draft.lifts, ...added] })); close();
             setTimeout(() => scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }), 80);
           }}/>
         : (panel?.type === "swap" || panel?.type === "pain") &&
           <ExercisePicker pain={panel.type === "pain"} original={selected?.slot.exerciseId} onClose={close} choose={id => {
             const replacement = withHints(newLift(id, selected?.slot), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId });
-            const lifts = selected ? d.lifts.flatMap(l => l.id === selected.id ? [
-              ...(l.rows.some(r => r.done) ? [{ ...l, rows: l.rows.filter(r => r.done) }] : []), replacement
-            ] : [l]) : [...d.lifts, replacement];
-            save({ ...d, lifts }); close();
+            const targetId = selected?.id;
+            save(draft => {
+              // Replace against the latest lifts; a lift deleted in the same
+              // batch is not resurrected — the pick lands as a new lift.
+              const lifts = targetId && draft.lifts.some(l => l.id === targetId)
+                ? draft.lifts.flatMap(l => l.id === targetId ? [
+                    ...(l.rows.some(r => r.done) ? [{ ...l, rows: l.rows.filter(r => r.done) }] : []), replacement
+                  ] : [l])
+                : [...draft.lifts, replacement];
+              return { ...draft, lifts };
+            });
+            close();
             if (!selected) setTimeout(() => scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }), 80);
           }}/>}
     </Sheet>

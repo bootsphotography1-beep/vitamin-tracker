@@ -169,10 +169,14 @@ export class SvgRenderer implements BuddyRenderer {
     this.equipped = { ...slots };
     this.clear();
     this.restore();
+    // A short, gentle reveal for newly equipped accessories; while paused or quiet they simply appear.
+    if (this.paused || this.quiet) return;
     for (const slot of changed) {
       this.animate(this.part(`[data-slot="${slot}"]`),
-        this.reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: "scale(0)" }, { transform: "scale(1)" }],
-        { duration: this.reduced ? 200 : 280, easing: spring(.30, .65, 280) });
+        this.reduced
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [{ opacity: 0, transform: "scale(.95)" }, { opacity: 1, transform: "scale(1)" }],
+        { duration: this.reduced ? 200 : 280, easing: "ease-out" });
     }
   }
 

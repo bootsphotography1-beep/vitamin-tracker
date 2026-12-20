@@ -246,15 +246,25 @@ export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeL
 
 /* --------------------------------- Coach -------------------------------- */
 
-/** Read an SSE body into Coach events. Tolerates `\r\n` and split chunks. */
+/** Read an SSE body into Coach events. Tolerates `\r\n`, lone `\r`, and chunks
+ *  split at any byte — including inside a `\r\n` pair or a multi-byte character. */
 export async function* readCoachStream(body: ReadableStream<Uint8Array>): AsyncGenerator<CoachEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let completed = false;
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      buffer += decoder.decode(value, { stream: !done });
+      // Normalize line endings across chunk boundaries. A trailing `\r` is held
+      // back until the next read so a `\r\n` split between chunks still
+      // collapses to a single `\n` rather than leaving a stray `\r` that hides
+      // the blank-line event separator.
+      let end = buffer.length;
+      if (!done && buffer.endsWith("\r")) end -= 1;
+      buffer = buffer.slice(0, end).replace(/\r\n/g, "\n").replace(/\r/g, "\n") + buffer.slice(end);
+
       let split = buffer.indexOf("\n\n");
       while (split >= 0) {
         const block = buffer.slice(0, split);
@@ -264,9 +274,19 @@ export async function* readCoachStream(body: ReadableStream<Uint8Array>): AsyncG
         if (event) yield event;
         split = buffer.indexOf("\n\n");
       }
-      if (done) return;
+      if (done) {
+        completed = true;
+        // Flush a final event that arrived without a trailing blank line.
+        const data = buffer.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+        const event = data ? parseCoachEvent(data) : null;
+        if (event) yield event;
+        return;
+      }
     }
   } finally {
+    // Cancel the underlying stream when the consumer stops early (retract,
+    // unmount, error) so the connection is not left hanging.
+    if (!completed) await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

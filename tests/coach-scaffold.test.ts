@@ -30,7 +30,8 @@ describe("Coach mode", () => {
       expect(code, file).not.toMatch(/from\s+["'][^"']*(posthog|analytics|accountSync|supabase|superwall)["']|\b(trackEvent|setSuperwallUserAttributes|captureEvent)\(/i);
       if (!file.endsWith("haiku.ts")) expect(code, file).not.toMatch(/\b(fetch|sendBeacon|XMLHttpRequest)\s*\(/);
     }
-    expect(readFileSync(join(ROOT,"src/components/train/CoachScreens.tsx"),"utf8")).toMatch(/enabled:\s*false/);
+    const coachScreens = readFileSync(join(ROOT,"src/components/train/CoachScreens.tsx"),"utf8");
+    expect(coachScreens).not.toMatch(/from\s+["'][^"']*(llmGateway|coach\/haiku)["']/);
   });
 
   it("keeps Coach copy free of banned words and all-caps", () => {

@@ -13,6 +13,21 @@ import { cropToFrame, DEFAULT_VIEW, FRAME_SOURCE_EDGE, type FrameView } from "./
 import { foodFromGateway, localFoodFor, photoReview, type HiddenPrompt, type ReviewRow } from "./gatewayFoods";
 import { parsePhraseOnDevice } from "./nativeTier0";
 
+/** True when the error signals a cancelled operation, whether it came from
+ *  fetch (a DOMException) or from our own freshness guards (a plain Error). */
+export function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+/** Throw an AbortError when the caller has cancelled the operation. */
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    throw err;
+  }
+}
+
 /** A review row. Photo and cloud rows also carry their estimate and hints. */
 export type Portion = ReviewRow;
 
@@ -108,10 +123,11 @@ async function deviceMeal(text: string): Promise<MealReview | null> {
 }
 
 /** Mike's gateway splits the line; USDA or Open Food Facts supply the macros. */
-async function cloudMeal(text: string): Promise<MealReview | null> {
+async function cloudMeal(text: string, signal?: AbortSignal): Promise<MealReview | null> {
   if (!gatewayAvailable()) return null;
-  const reply = await typeLog(text);
+  const reply = await typeLog(text, signal);
   if (!reply?.foods.length) return null;
+  throwIfAborted(signal);
   await preloadCatalogFor(reply.foods.map(entry => entry.food?.id ?? "")).catch(() => {});
   const items: Portion[] = [];
   for (const entry of reply.foods.slice(0, 15)) {
@@ -130,7 +146,7 @@ async function cloudMeal(text: string): Promise<MealReview | null> {
  *   3. Apple Foundation Models on the iPhone,
  *   4. Mike's gateway, with macros from USDA (only after cloud AI consent).
  */
-export async function readMeal(text: string, customFoods: CustomFood[], localOnly = false): Promise<MealReview> {
+export async function readMeal(text: string, customFoods: CustomFood[], localOnly = false, signal?: AbortSignal): Promise<MealReview> {
   const recent = recentMeal(text, customFoods);
   if (recent) return recent;
   let offlineError: unknown;
@@ -140,9 +156,11 @@ export async function readMeal(text: string, customFoods: CustomFood[], localOnl
     if (localOnly) throw err;
     offlineError = err;
   }
+  throwIfAborted(signal);
   const device = await deviceMeal(text).catch(() => null);
   if (device) return device;
-  const cloud = await cloudMeal(text);
+  throwIfAborted(signal);
+  const cloud = await cloudMeal(text, signal);
   if (cloud) return cloud;
   throw offlineError;
 }
@@ -178,8 +196,9 @@ async function capture(source: "camera" | "library", upload: boolean): Promise<N
 }
 
 /** On-device photo review (Apple Vision labels and the bundled catalog). */
-export async function scanMeal(source: "camera" | "library"): Promise<MealReview | null> {
+export async function scanMeal(source: "camera" | "library", signal?: AbortSignal): Promise<MealReview | null> {
   const result = await capture(source, false);
+  throwIfAborted(signal);
   return result ? deviceReview(result) : null;
 }
 
@@ -193,8 +212,9 @@ export interface PhotoCapture {
 }
 
 /** Take or choose a photo for the caption step. Null when cancelled. */
-export async function capturePhoto(source: "camera" | "library"): Promise<PhotoCapture | null> {
+export async function capturePhoto(source: "camera" | "library", signal?: AbortSignal): Promise<PhotoCapture | null> {
   const result = await capture(source, gatewayAvailable());
+  throwIfAborted(signal);
   if (!result) return null;
   const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
   return { result, preview, ...(result.uploadDataUrl ? { upload: result.uploadDataUrl } : {}), ...(result.framed === true ? { framed: true } : {}) };
@@ -217,23 +237,28 @@ export async function framedUpload(photo: PhotoCapture, view: FrameView = DEFAUL
 }
 
 /** Check a captured photo with Mike's gateway, falling back to on-device matches. */
-export async function checkPhoto(photo: PhotoCapture, caption: string, view: FrameView = DEFAULT_VIEW): Promise<MealReview> {
+export async function checkPhoto(photo: PhotoCapture, caption: string, view: FrameView = DEFAULT_VIEW, signal?: AbortSignal): Promise<MealReview> {
   const meal = defaultLogMeal();
   const source = photo.upload ?? photo.preview;
   if (source && gatewayAvailable()) {
     try {
       // Only what's inside the plate frame leaves the iPhone.
       const image = await framedUpload(photo, view);
-      const reply = await photoLog({ image, caption, mealSlot: meal });
+      throwIfAborted(signal);
+      const reply = await photoLog({ image, caption, mealSlot: meal, signal });
       if (reply) {
         // Exact catalog matches carry the fiber and micronutrients absent from gateway macros.
         await preloadCatalogFor([...reply.items, ...reply.captionItems, ...reply.hidden]
           .map(entry => entry.food?.id ?? "")).catch(() => {});
+        throwIfAborted(signal);
         const { rows, prompts } = await photoReview(reply);
         if (rows.length) return { items: rows, meal, photo: true, preview: image, hidden: prompts };
       }
     } catch (err) {
+      if (isAbortError(err)) throw err;
+      throwIfAborted(signal);
       const fallback = await deviceReview(photo.result).catch(() => null);
+      throwIfAborted(signal);
       if (!fallback) throw err;
       const limit = err instanceof GatewayError && err.status === 429;
       const notice = err instanceof FrameError ? "Couldn’t prepare that photo for the check. Here are quick matches instead."
@@ -241,6 +266,7 @@ export async function checkPhoto(photo: PhotoCapture, caption: string, view: Fra
       return { ...fallback, notice };
     }
   }
+  throwIfAborted(signal);
   return deviceReview(photo.result);
 }
 

@@ -127,8 +127,15 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
   appearance: none;
   border: 0;
   background: none;
-  padding: 12px 0 12px 12px;
+  /* Flush-right button: extra leading padding widens the hit area leftwards without moving the label,
+   * and the matching negative margin keeps the head layout exactly as Figma has it. 14 px clears the
+   * 44 pt minimum target size (WCAG 2.5.5) at default text; min-width/min-height hold that floor at
+   * any font metric, and nothing clips because the button paints no background or border. */
+  padding: 12px 0 12px 14px;
   margin: -12px 0;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
   font: inherit;
   font-size: 13px;
   font-weight: 600;

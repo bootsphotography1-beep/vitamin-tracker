@@ -210,7 +210,7 @@ export function PreferencesScreen() {
 
   const signedIn = auth.status === "authenticated";
   const accountRowDetail = signedIn
-    ? moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync)
+    ? moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)
     : "Sign in to back up your diary";
 
   const subKey = showItems ? "mascotItems" : showDaily

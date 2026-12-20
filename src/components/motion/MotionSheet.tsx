@@ -33,8 +33,11 @@
  *
  * ── Accessibility ──────────────────────────────────────────────────────────
  *  role="dialog" aria-modal="true"; focus moves into the panel on open and
- *  back to the opener on close; Escape closes. Portalled to <body> so app
- *  transforms (the shell scale behind sheets) never break position: fixed.
+ *  back to the opener on close; Escape closes; Tab and Shift+Tab cycle
+ *  through the panel's focusable controls and wrap at the ends, so focus
+ *  cannot leave the sheet (nested/portalled sheets keep their own keys).
+ *  Portalled to <body> so app transforms (the shell scale behind sheets)
+ *  never break position: fixed.
  */
 
 import {
@@ -50,6 +53,39 @@ import "../../styles/motion-tokens.css";
 import "../../styles/motion-sheet.css";
 
 export type SheetPresence = Presence<HTMLDivElement>;
+
+/** Candidates for keyboard focus inside a sheet panel, in DOM order. */
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]",
+  "[tabindex]",
+].join(",");
+
+/**
+ * The panel's focusable descendants, in DOM order. Skips disabled controls,
+ * negative tabindex, and anything hidden — hidden attribute, aria-hidden,
+ * inert, or display/visibility none — on the element or an ancestor.
+ */
+function sheetFocusables(panel: HTMLElement): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+    if (el.hasAttribute("disabled")) return false;
+    if (el instanceof HTMLInputElement && el.type === "hidden") return false;
+    const tabIndex = el.getAttribute("tabindex");
+    if (tabIndex !== null && Number(tabIndex) < 0) return false;
+    for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      if (node.hasAttribute("hidden") || node.hasAttribute("inert")) return false;
+      if (node.getAttribute("aria-hidden") === "true") return false;
+      const style = window.getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+      if (node === panel) break;
+    }
+    return true;
+  });
+}
 
 /** The sheet name for the shared presence hook (usePresence.ts). */
 export function useSheetPresence(open: boolean, onExited?: () => void): SheetPresence {
@@ -113,14 +149,41 @@ export function MotionSheet({
     if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
   }, [open, mounted, panelRef]);
 
+  // Escape closes; Tab and Shift+Tab cycle inside the panel so focus cannot
+  // leave the aria-modal sheet. Events from a nested or portaled control
+  // reach this handler through the React tree (portals bubble through
+  // components, not the DOM), so only act when the event's DOM target is
+  // inside this panel — a nested sheet handles its own keys.
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Escape" && open) {
+      const panel = panelRef.current;
+      if (!panel || !(event.target instanceof Node) || !panel.contains(event.target)) return;
+      if (event.key === "Escape") {
+        if (!open) return;
         event.stopPropagation();
         onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !open || event.defaultPrevented) return;
+      const focusables = sheetFocusables(panel);
+      const active = document.activeElement;
+      // The panel itself holds focus on open; it is not in the focusables list.
+      const inside = active instanceof HTMLElement && active !== panel && panel.contains(active);
+      if (focusables.length === 0) {
+        // Nothing to tab to: keep focus on the panel itself.
+        event.preventDefault();
+        panel.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const wrap = event.shiftKey ? !inside || active === first : !inside || active === last || active === panel;
+      if (wrap) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
       }
     },
-    [open, onClose],
+    [open, onClose, panelRef],
   );
 
   if (!mounted) return null;

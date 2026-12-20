@@ -8,6 +8,7 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
     private let store: HKHealthStore
     private var token: String?
     private var pendingLaunch = false
+    private var timeout: DispatchWorkItem?
     private var receive: ((Double, Double) -> Void)?
     private var failed: (() -> Void)?
 
@@ -22,10 +23,27 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
         self.failed = failed
         token = UUID().uuidString
         pendingLaunch = true
+        // Armed from the start so a stalled activation, watch launch or
+        // handshake fails instead of waiting forever.
+        armTimeout()
         let session = WCSession.default
         session.delegate = self
         if session.activationState == .activated { launch(session) }
         else { session.activate() }
+    }
+
+    /// Fail the session when activation, the launch, the handshake or the
+    /// readings stall. Every message from the watch renews it, and the token
+    /// check keeps a stale timer from failing a newer session.
+    private func armTimeout() {
+        timeout?.cancel()
+        guard let token else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.token == token else { return }
+            self.fail()
+        }
+        timeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
     }
 
     private func launch(_ session: WCSession) {
@@ -49,6 +67,8 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
     }
 
     func stop() {
+        timeout?.cancel()
+        timeout = nil
         guard let token else { return }
         self.token = nil
         pendingLaunch = false
@@ -78,10 +98,15 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
                  replyHandler: @escaping ([String: Any]) -> Void) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let token = self.token else { replyHandler([:]); return }
-            if message["ready"] as? Bool == true { replyHandler(["token": token]); return }
+            if message["ready"] as? Bool == true {
+                replyHandler(["token": token])
+                self.armTimeout()
+                return
+            }
             guard message["token"] as? String == token else { replyHandler([:]); return }
             replyHandler(["token": token])
             if message["ended"] as? Bool == true { self.fail(); return }
+            self.armTimeout()
             guard let t = message["t"] as? Double, let bpm = message["bpm"] as? Double,
                   t.isFinite, bpm.isFinite, (30...220).contains(bpm) else { return }
             self.receive?(t, bpm)

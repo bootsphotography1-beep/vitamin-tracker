@@ -7,14 +7,39 @@
  *   2. An unconfigured build (Simulator / TestFlight without hosted env) uses
  *      a REAL on-device account store in localStorage. Credentials are
  *      validated and stored as a per-account salted SHA-256 hash, never as
- *      plaintext. OAuth is never fabricated: `oauthUrl()` stays null here. */
+ *      plaintext. OAuth is never fabricated in this mode. */
 
 import { bytesToHex, NATIVE_OAUTH_REDIRECT_URL, sha256Hex } from "./nativeAuth";
+import { WEB_OAUTH_CALLBACK_PATH } from "./webOAuth";
 
 export const AUTH_SESSION_KEY = "mike:auth-session:v1";
 
 export const NOT_CONFIGURED_MESSAGE =
   "Cloud sign-in isn’t available yet. Your account is saved here.";
+
+/* ------------------------------------------------------------------ *
+ * Auth generation counter
+ *
+ * Every sign-out, account deletion, or provider switch increments this.
+ * An async token exchange captures the generation when it starts and
+ * checks it before persisting a session: if the generation moved, the
+ * user signed out (or deleted the account) while the request was in
+ * flight, and the late response must NOT write storage or hand back a
+ * session. Clearing the verifier alone cannot stop this — the exchange
+ * already has the code and verifier in memory.
+ * ------------------------------------------------------------------ */
+
+let authGeneration = 0;
+
+/** Current auth generation. Async auth operations capture this at start. */
+export function currentAuthGeneration(): number {
+  return authGeneration;
+}
+
+/** Invalidate all in-flight auth operations (sign-out, account deletion). */
+export function bumpAuthGeneration(): number {
+  return ++authGeneration;
+}
 
 const NETWORK_MESSAGE = "Couldn’t reach the sign-in service. Check your connection and try again.";
 
@@ -307,6 +332,7 @@ function localFailure(message: string): AuthOutcome {
 }
 
 async function localSignUp(email: string, password: string): Promise<AuthOutcome> {
+  const generation = authGeneration;
   const normalized = normalizeEmail(email);
   const accounts = localAccounts();
   if (accounts.some((account) => account.email === normalized)) {
@@ -314,6 +340,7 @@ async function localSignUp(email: string, password: string): Promise<AuthOutcome
   }
   const salt = newSalt();
   const passwordHash = await sha256Hex(`${salt}:${password}`);
+  if (generation !== authGeneration) return localFailure("Signed out.");
   const id = `acct-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const account: LocalAccount = { id, email: normalized, salt, passwordHash, createdAt: Date.now() };
   if (!saveLocalAccounts([...accounts, account])) {
@@ -325,10 +352,12 @@ async function localSignUp(email: string, password: string): Promise<AuthOutcome
 }
 
 async function localSignIn(email: string, password: string): Promise<AuthOutcome> {
+  const generation = authGeneration;
   const normalized = normalizeEmail(email);
   const account = localAccounts().find((item) => item.email === normalized);
   if (!account) return localFailure("Incorrect email or password.");
   const passwordHash = await sha256Hex(`${account.salt}:${password}`);
+  if (generation !== authGeneration) return localFailure("Signed out.");
   if (passwordHash !== account.passwordHash) return localFailure("Incorrect email or password.");
   const session = localSession(account.id, account.email);
   writeStoredSession(session);
@@ -361,6 +390,7 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 }
 
 export async function signUpWithEmail(email: string, password: string): Promise<AuthOutcome> {
+  const generation = authGeneration;
   const invalid = validateCredentials(email, password);
   if (invalid) return localFailure(invalid);
   if (!readSupabaseConfig().configured) return localSignUp(email, password);
@@ -371,6 +401,10 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   const result = await call(endpoint, "POST", body);
   if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
   const session = sessionFrom(result.data);
+  // Signed out / deleted while the request was in flight: drop the session.
+  if (generation !== authGeneration) {
+    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+  }
   if (session) writeStoredSession(session);
   return {
     ok: true,
@@ -396,6 +430,7 @@ export async function resendVerificationEmail(email: string): Promise<AuthOutcom
 }
 
 export async function verifyEmailOtp(email: string, token: string): Promise<AuthOutcome> {
+  const generation = authGeneration;
   const trimmedEmail = email.trim();
   const trimmedToken = token.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return localFailure("Enter a valid email address.");
@@ -403,6 +438,9 @@ export async function verifyEmailOtp(email: string, token: string): Promise<Auth
   if (!readSupabaseConfig().configured) return localFailure(NOT_CONFIGURED_MESSAGE);
   const result = await call("/auth/v1/verify", "POST", { type: "signup", email: trimmedEmail, token: trimmedToken });
   if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  if (generation !== authGeneration) {
+    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+  }
   const session = sessionFrom(result.data);
   if (session) writeStoredSession(session);
   return {
@@ -416,6 +454,37 @@ export async function verifyEmailOtp(email: string, token: string): Promise<Auth
 export function consumeAuthCallbackFromUrl(): AuthSession | null {
   if (typeof window === "undefined" || !window.location) return null;
   if (!readSupabaseConfig().configured) return null;
+
+  // The web OAuth callback path must never admit a legacy email hash: a URL
+  // carrying both an OAuth code and email tokens is ambiguous mixed
+  // credentials. Scrub the hash tokens and fail closed — the web OAuth
+  // consumer owns this path.
+  if (window.location.pathname === WEB_OAUTH_CALLBACK_PATH) {
+    const rawHash = window.location.hash || "";
+    const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+    if (hash) {
+      const params = new URLSearchParams(hash);
+      const sensitive = new Set(["access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type"]);
+      let changed = false;
+      for (const key of sensitive) {
+        if (params.has(key)) {
+          params.delete(key);
+          changed = true;
+        }
+      }
+      if (changed) {
+        const remaining = params.toString();
+        const next = `${window.location.pathname}${window.location.search}${remaining ? `#${remaining}` : ""}`;
+        try {
+          window.history.replaceState(window.history.state, "", next);
+        } catch {
+          // Some embedded web views restrict history changes.
+        }
+      }
+    }
+    return null;
+  }
+
   const rawHash = window.location.hash || "";
   const hash = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
   if (!hash) return null;
@@ -446,11 +515,20 @@ export function consumeAuthCallbackFromUrl(): AuthSession | null {
   return { accessToken, refreshToken, expiresAt, user: userFrom({ id: sub, email, user_metadata: payload?.user_metadata }) };
 }
 
-async function exchangeToken(endpoint: string, body: object): Promise<AuthOutcome> {
+async function exchangeToken(endpoint: string, body: object, expectedGeneration?: number): Promise<AuthOutcome> {
+  // When the caller captured a generation before a user-facing step (native
+  // sheet, web redirect), pass it here: snapshotting `authGeneration` at call
+  // time would miss a sign-out that landed while the sheet was open.
+  const generation = expectedGeneration ?? authGeneration;
   const result = await call(endpoint, "POST", body);
   if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
   const session = sessionFrom(result.data);
   if (!session) return { ok: false, message: "Sign-in did not return a session. Please try again.", session: null, needsConfirmation: false };
+  // A sign-out or account deletion landed while the exchange was in flight:
+  // never persist a session the user has already left.
+  if (generation !== authGeneration) {
+    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+  }
   writeStoredSession(session);
   return { ok: true, session, needsConfirmation: false, message: "Signed in." };
 }
@@ -462,8 +540,10 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return exchangeToken("/auth/v1/token?grant_type=password", { email: email.trim(), password });
 }
 
-/** Exchange an Apple identity token + raw nonce for a GoTrue session. */
-export async function signInWithAppleIdToken(idToken: string, rawNonce: string): Promise<AuthOutcome> {
+/** Exchange an Apple identity token + raw nonce for a GoTrue session.
+ *  `expectedGeneration` pins the auth generation captured before the native
+ *  sheet opened, so a sign-out during the sheet invalidates the exchange. */
+export async function signInWithAppleIdToken(idToken: string, rawNonce: string, expectedGeneration?: number): Promise<AuthOutcome> {
   if (!idToken.trim() || !rawNonce.trim()) {
     return localFailure("Apple sign-in didn't return an identity token.");
   }
@@ -471,11 +551,13 @@ export async function signInWithAppleIdToken(idToken: string, rawNonce: string):
     provider: "apple",
     id_token: idToken,
     nonce: rawNonce,
-  });
+  }, expectedGeneration);
 }
 
-/** Exchange a Supabase PKCE authorization code + verifier for a GoTrue session. */
-export async function exchangePkceCode(authCode: string, codeVerifier: string): Promise<AuthOutcome> {
+/** Exchange a Supabase PKCE authorization code + verifier for a GoTrue session.
+ *  `expectedGeneration` pins the auth generation captured before the user-facing
+ *  step (native sheet or web redirect) so a mid-flow sign-out invalidates it. */
+export async function exchangePkceCode(authCode: string, codeVerifier: string, expectedGeneration?: number): Promise<AuthOutcome> {
   const trimmedCode = authCode.trim();
   if (!trimmedCode || !codeVerifier.trim()) {
     return localFailure("Sign-in didn't return an authorization code.");
@@ -483,23 +565,31 @@ export async function exchangePkceCode(authCode: string, codeVerifier: string): 
   return exchangeToken("/auth/v1/token?grant_type=pkce", {
     auth_code: trimmedCode,
     code_verifier: codeVerifier,
-  });
+  }, expectedGeneration);
 }
 
 export type NativeOAuthCallbackResult =
   | { ok: true; code: string }
-  | { ok: false; error: string; errorDescription?: string };
+  | { ok: false; canceled: boolean; error: string; errorDescription?: string };
 
-/** Parse a `mike://auth-callback` URL from ASWebAuthenticationSession. */
+/** Parse a `mike://auth-callback` URL from ASWebAuthenticationSession.
+ *
+ * Rejects URLs with embedded userinfo, duplicate or mixed (query+fragment)
+ * authorization codes, and wrong scheme/host. `access_denied` is surfaced as
+ * a cancellation (canceled: true), not a generic failure. */
 export function parseNativeOAuthCallback(callbackUrl: string): NativeOAuthCallbackResult {
   let parsed: URL;
   try {
     parsed = new URL(callbackUrl);
   } catch {
-    return { ok: false, error: "invalid_callback" };
+    return { ok: false, canceled: false, error: "invalid_callback" };
+  }
+  // No user:pass@ embedded in the callback URL.
+  if (parsed.username || parsed.password) {
+    return { ok: false, canceled: false, error: "invalid_callback" };
   }
   if (parsed.protocol !== "mike:" || parsed.host !== "auth-callback" || (parsed.pathname !== "" && parsed.pathname !== "/")) {
-    return { ok: false, error: "invalid_callback" };
+    return { ok: false, canceled: false, error: "invalid_callback" };
   }
 
   const query = parsed.searchParams;
@@ -511,18 +601,33 @@ export function parseNativeOAuthCallback(callbackUrl: string): NativeOAuthCallba
   if (error || errorDescription) {
     return {
       ok: false,
+      canceled: error === "access_denied",
       error: error || "oauth_error",
       ...(errorDescription ? { errorDescription } : {}),
     };
   }
 
-  const code = query.get("code")?.trim() || fragment.get("code")?.trim() || "";
-  if (!code) return { ok: false, error: "missing_code" };
-  return { ok: true, code };
+  // Duplicate or mixed codes (repeated ?code=, or code in both query and
+  // fragment) are ambiguous: reject rather than guess. Raw occurrences are
+  // counted BEFORE empty values are filtered out: a repeated ?code= is
+  // ambiguous even when one value is empty (?code=abc&code= or ?code=abc#code=),
+  // matching the web consumer's duplicate detection.
+  const rawCodeCount = query.getAll("code").length + fragment.getAll("code").length;
+  const queryCodes = query.getAll("code").map((c) => c.trim()).filter(Boolean);
+  const fragmentCodes = fragment.getAll("code").map((c) => c.trim()).filter(Boolean);
+  const allCodes = [...queryCodes, ...fragmentCodes];
+  if (rawCodeCount === 0) return { ok: false, canceled: false, error: "missing_code" };
+  if (rawCodeCount > 1) return { ok: false, canceled: false, error: "invalid_callback" };
+  // A single raw occurrence that is empty or whitespace-only carries no usable code.
+  if (allCodes.length === 0) return { ok: false, canceled: false, error: "missing_code" };
+  return { ok: true, code: allCodes[0] };
 }
 
-/** Always clears the local session; the server logout is best-effort. */
+/** Always clears the local session; the server logout is best-effort.
+ *  Bumps the auth generation first so any in-flight token exchange
+ *  cannot persist a session after this sign-out. */
 export async function signOut(): Promise<AuthOutcome> {
+  bumpAuthGeneration();
   const session = readStoredSession();
   clearStoredSession();
   if (!readSupabaseConfig().configured || !session) {
@@ -632,13 +737,36 @@ export async function savePaywallVariant(
   return { ok: true };
 }
 
-/** A real authorize URL, or null when OAuth cannot work in this build. */
-export function oauthUrl(provider: "apple" | "google"): string | null {
+/**
+ * Web PKCE authorize URL targeting `${origin}/auth/callback`.
+ *
+ * Uses the authorization code flow with S256 PKCE: the caller generates a
+ * verifier + challenge (nativeAuth helpers), stores the verifier in
+ * sessionStorage (webOAuth helpers), and passes the challenge here. Supabase
+ * redirects back to /auth/callback?code=... which the app exchanges for a
+ * session using the stored verifier.
+ *
+ * Returns null when OAuth cannot work in this build (unconfigured, no window).
+ */
+export function webOAuthUrl(provider: "apple" | "google", codeChallenge: string): string | null {
   const config = readSupabaseConfig();
   if (!config.configured) return null;
-  const params = new URLSearchParams({ provider });
-  if (typeof window !== "undefined" && window.location?.origin) {
-    params.set("redirect_to", `${window.location.origin}${window.location.pathname}`);
+  const challenge = codeChallenge.trim();
+  if (!challenge) return null;
+  if (typeof window === "undefined" || !window.location?.origin) return null;
+  const protocol = window.location.protocol;
+  if (protocol !== "http:" && protocol !== "https:") return null;
+  const redirectTo = `${window.location.origin}${WEB_OAUTH_CALLBACK_PATH}`;
+  const params = new URLSearchParams({
+    provider,
+    redirect_to: redirectTo,
+    code_challenge: challenge,
+    code_challenge_method: "s256",
+  });
+  if (provider === "google") {
+    // Always show the Google account chooser so signing out and signing back in
+    // (or switching accounts) doesn't silently auto-reuse a cached browser session.
+    params.set("prompt", "select_account");
   }
   return `${config.url}/auth/v1/authorize?${params.toString()}`;
 }
@@ -1153,14 +1281,24 @@ export interface DeleteAccountOptions {
   appleAuthorizationCode?: string;
 }
 
-/** True when a hosted access token says its account has a Sign in with Apple identity (`app_metadata`
+/** True when a hosted access token says its account has a given OAuth provider identity (`app_metadata`
  *  claims). Only a hint for what to offer in the UI: the server never trusts it. Pure: reads no storage. */
-export function accessTokenHasAppleIdentity(accessToken: string): boolean {
+export function accessTokenHasProviderIdentity(accessToken: string, provider: "apple" | "google"): boolean {
   if (!accessToken || accessToken.startsWith("local-")) return false;
   const app = decodeJwtPayload(accessToken)?.app_metadata;
   if (!app || typeof app !== "object") return false;
-  const { provider, providers } = app as { provider?: unknown; providers?: unknown };
-  return provider === "apple" || (Array.isArray(providers) && providers.includes("apple"));
+  const { provider: singular, providers } = app as { provider?: unknown; providers?: unknown };
+  return singular === provider || (Array.isArray(providers) && providers.includes(provider));
+}
+
+/** True when a hosted access token says its account has a Sign in with Apple identity. */
+export function accessTokenHasAppleIdentity(accessToken: string): boolean {
+  return accessTokenHasProviderIdentity(accessToken, "apple");
+}
+
+/** True when a hosted access token says its account has a Sign in with Google identity. */
+export function accessTokenHasGoogleIdentity(accessToken: string): boolean {
+  return accessTokenHasProviderIdentity(accessToken, "google");
 }
 
 /** Permanently delete the signed-in account on the server. Does NOT sign out or touch local

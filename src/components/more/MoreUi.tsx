@@ -54,13 +54,30 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
 }
 
 /** Page head from the More/You frames: 45 pt title on the left, "Back" on the right. */
-export function MoPageHead({ title, onBack, backLabel = "Back", titleId }: {
+export function MoPageHead({ title, onBack, backLabel = "Back", titleId, focusOnMount = false }: {
   title: string;
   onBack?: () => void;
   backLabel?: string;
   titleId?: string;
+  /** Entry focus: moves focus to the title once, when the head mounts, with preventScroll so the
+   *  scroll position is untouched. Mount-only, so rerenders never pull focus back out of an open
+   *  sheet's field, and screens that don't pass it keep their current focus behaviour. */
+  focusOnMount?: boolean;
 }) {
   const titleRef = useCompactHead(title, onBack, backLabel);
+  useEffect(() => {
+    if (!focusOnMount) return;
+    const node = titleRef.current;
+    if (!node) return;
+    // Never steal focus from a field or dialog that already has it.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active !== node &&
+      (node.contains(active) || active.closest("input, textarea, select, dialog, [role='dialog']"))) {
+      return;
+    }
+    node.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- entry focus fires once, on mount
+  }, [focusOnMount]);
   return (
     <div className="mo-head">
       <h1 ref={titleRef} id={titleId} className="mo-title mike-page-title" tabIndex={-1}>{title}</h1>

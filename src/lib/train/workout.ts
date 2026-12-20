@@ -90,32 +90,99 @@ export function initialTraining(): Training {
     settings: { enabled: true, unit, increments: DEFAULT_INCREMENTS[unit], equipment,
       excludedExercises: [], restTimerSound: true } };
 }
+/* ── Stored-state recovery ───────────────────────────────────────────── */
+/** A stored row keeps its entered values only when the fields the logger reads are sound. */
+function sanitizeRow(value: unknown): Row | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const r = value as Row;
+  if (typeof r.id !== "string" || typeof r.weight !== "string" || typeof r.reps !== "string" ||
+      typeof r.rest !== "number" || !Number.isFinite(r.rest)) return undefined;
+  const hint = r.hint;
+  return { ...r,
+    kind: r.kind === "warmup" || r.kind === "drop" || r.kind === "failure" ? r.kind : "working",
+    done: typeof r.done === "string" ? r.done : undefined,
+    pain: typeof r.pain === "boolean" ? r.pain : undefined,
+    autoLogged: typeof r.autoLogged === "boolean" ? r.autoLogged : undefined,
+    unit: r.unit === "kg" || r.unit === "lb" ? r.unit : undefined,
+    hint: hint && typeof hint === "object" && typeof hint.weight === "string" && typeof hint.reps === "string" &&
+      (hint.unit === "kg" || hint.unit === "lb") ? hint : undefined };
+}
+
+/** A stored lift survives when its exercise still resolves and its rows are usable. */
+function sanitizeLift(value: unknown): Lift | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const l = value as Lift;
+  const slot = l.slot;
+  if (typeof l.id !== "string" || !slot || typeof slot !== "object" ||
+      typeof slot.exerciseId !== "string" || !byId.has(slot.exerciseId) || !Array.isArray(l.rows)) return undefined;
+  return { ...l, rows: l.rows.map(sanitizeRow).filter((r): r is Row => r !== undefined),
+    note: typeof l.note === "string" ? l.note : undefined,
+    added: typeof l.added === "boolean" ? l.added : undefined };
+}
+
+/** A stored rest timer survives only when it is well formed, tied to a kept row and not
+ *  long past: the logger still honours a rest that ended inside its 1.5 s grace window
+ *  ("rest is up"), while anything older is a stale leftover that would only ring late. */
+function sanitizeTimer(value: unknown, lifts: readonly Lift[], now: number): Draft["timer"] {
+  if (!value || typeof value !== "object") return undefined;
+  const t = value as NonNullable<Draft["timer"]>;
+  if (typeof t.id !== "string" || typeof t.endAt !== "number" || !Number.isFinite(t.endAt) ||
+      typeof t.seconds !== "number" || !Number.isFinite(t.seconds) || t.seconds <= 0 ||
+      t.endAt <= now - 1500) return undefined;
+  return lifts.some(l => l.rows.some(r => r.id === t.id)) ? { id: t.id, endAt: t.endAt, seconds: t.seconds } : undefined;
+}
+
+/**
+ * Validates a stored draft on its own, lift by lift and row by row, so one corrupt entry
+ * cannot take the whole training log down with it: the provider writes whatever readTraining
+ * returns straight back to storage. Returns undefined when the draft itself is unusable.
+ * A draft whose every lift was corrupt carries no recoverable work, while a legitimately
+ * blank draft (no lifts) survives.
+ */
+function sanitizeDraft(value: unknown, now: number): Draft | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const d = value as Draft;
+  if (typeof d.id !== "string" || !d.id || (d.unit !== "kg" && d.unit !== "lb") ||
+      typeof d.start !== "number" || !Number.isFinite(d.start) || !Array.isArray(d.lifts)) return undefined;
+  const lifts = d.lifts.map(sanitizeLift).filter((l): l is Lift => l !== undefined);
+  if (d.lifts.length > 0 && lifts.length === 0) return undefined;
+  return { ...d,
+    name: typeof d.name === "string" ? d.name : "Workout",
+    lifts,
+    timer: sanitizeTimer(d.timer, lifts, now),
+    activeLiftId: typeof d.activeLiftId === "string" && lifts.some(l => l.id === d.activeLiftId) ? d.activeLiftId : undefined,
+    programId: typeof d.programId === "string" ? d.programId : undefined,
+    dayId: typeof d.dayId === "string" ? d.dayId : undefined,
+    customPlanId: typeof d.customPlanId === "string" ? d.customPlanId : undefined,
+    sourceSessionId: typeof d.sourceSessionId === "string" ? d.sourceSessionId : undefined };
+}
+
 export function readTraining(): Training {
+  let value: Partial<Training> | null = null;
   try {
     const raw = localStorage.getItem(COACH_STORAGE_KEY);
-    if (raw) {
-      const value = JSON.parse(raw);
-      if (value && Array.isArray(value.customExercises)) registerCustomExercises(value.customExercises);
-      if (value.v === 1 && Array.isArray(value.sessions) && value.settings &&
-         (!value.draft || (Array.isArray(value.draft.lifts) && value.draft.lifts.every((l: Lift) => byId.has(l.slot.exerciseId) && Array.isArray(l.rows))))) {
-        const base = initialTraining();
-        let draft: Draft | undefined = value.draft;
-        // Pre-156 builds prefilled "Full body A" on Start workout and persisted it immediately.
-        // Drop untouched legacy drafts (and abandoned untouched drafts from earlier days) so
-        // upgrading users start blank while preserving any workout with real logged progress.
-        if (draft && !hasLoggedDraftWork(draft)) {
-          const isLegacyPreBlank = value.blankStartVersion !== 1;
-          const startedDay = typeof draft.start === "number" && Number.isFinite(draft.start)
-            ? localDateKey(new Date(draft.start))
-            : null;
-          const isStaleDay = startedDay !== null && startedDay !== todayKey();
-          if (isLegacyPreBlank || isStaleDay) draft = undefined;
-        }
-        return { ...base, ...value, draft, blankStartVersion: 1, plans: Array.isArray(value.plans) ? value.plans : [],
-          customExercises: Array.isArray(value.customExercises) ? value.customExercises.filter(isCustomExercise) : [] };
-      }
-    }
+    if (raw) value = JSON.parse(raw) as Partial<Training>;
   } catch { /* Storage can be unavailable in private browsing. */ }
+  // Register exactly the custom exercises storage holds. Registrations live in the
+  // module-level byId map, so ids left over from an erased account or an unreadable
+  // store are dropped here or they would keep resolving after a reload.
+  const customExercises = syncCustomExercises(value?.customExercises);
+  if (value && value.v === 1 && Array.isArray(value.sessions) && value.settings) {
+    const base = initialTraining();
+    // The draft is validated independently: one malformed lift must never reset the
+    // sessions, settings and plans the provider is about to write back.
+    let draft = sanitizeDraft(value.draft, Date.now());
+    // Pre-156 builds prefilled "Full body A" on Start workout and persisted it immediately.
+    // Drop untouched legacy drafts (and abandoned untouched drafts from earlier days) so
+    // upgrading users start blank while preserving any workout with real logged progress.
+    if (draft && !hasLoggedDraftWork(draft)) {
+      const isLegacyPreBlank = value.blankStartVersion !== 1;
+      const isStaleDay = localDateKey(new Date(draft.start)) !== todayKey();
+      if (isLegacyPreBlank || isStaleDay) draft = undefined;
+    }
+    return { ...base, ...value, draft, blankStartVersion: 1,
+      plans: Array.isArray(value.plans) ? value.plans : [], customExercises };
+  }
   return initialTraining();
 }
 export function newRow(rest: number): Row {
@@ -227,12 +294,33 @@ export function jump(e: Exercise, settings: CoachSettings) {
 /* ── Custom exercises ─────────────────────────────────────────────────── */
 const isCustomExercise = (e: unknown): e is Exercise => {
   const x = e as Partial<Exercise> | null;
-  return !!x && typeof x.id === "string" && x.id.startsWith("custom-") && typeof x.name === "string"
-    && Array.isArray(x.primary) && Array.isArray(x.equipment);
+  return !!x && typeof x === "object" && typeof x.id === "string" && x.id.startsWith("custom-")
+    && typeof x.name === "string" && x.name.trim().length > 0 && typeof x.pattern === "string"
+    && Array.isArray(x.primary) && x.primary.every(m => typeof m === "string")
+    && Array.isArray(x.secondary) && x.secondary.every(m => typeof m === "string")
+    && Array.isArray(x.equipment) && x.equipment.length > 0 && x.equipment.every(q => typeof q === "string")
+    && typeof x.loadKind === "string" && typeof x.difficulty === "string" && typeof x.compound === "boolean"
+    && Array.isArray(x.cues) && x.cues.every(c => typeof c === "string")
+    && (x.media === null || x.media === undefined || typeof x.media === "object");
 };
 /** Makes custom exercises resolvable everywhere `byId` is used. Catalog ids are never overwritten. */
 export function registerCustomExercises(list: readonly unknown[] = []) {
   for (const e of list) if (isCustomExercise(e) && !exercises.some(c => c.id === e.id)) byId.set(e.id, e);
+}
+/**
+ * Makes byId match the custom exercises storage actually holds: valid stored entries are
+ * registered, and registrations left over from an earlier read (a previous account, an
+ * erased or unreadable store) are removed so their ids stop resolving. Catalog ids are
+ * never touched. Returns the valid stored entries for the Training record.
+ */
+function syncCustomExercises(list: unknown): Exercise[] {
+  const valid = (Array.isArray(list) ? list : []).filter(isCustomExercise);
+  const kept = new Set(valid.map(e => e.id));
+  for (const id of [...byId.keys()]) {
+    if (id.startsWith("custom-") && !kept.has(id) && !exercises.some(c => c.id === id)) byId.delete(id);
+  }
+  registerCustomExercises(valid);
+  return valid;
 }
 const PATTERN_FOR: Record<MuscleGroup, MovementPattern> = {
   chest: "horizontal-push", "upper-back": "horizontal-pull", lats: "vertical-pull", shoulders: "vertical-push",

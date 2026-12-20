@@ -5,7 +5,8 @@ import { countedSets, liveSessions, sessionDurationLabel, weekStart, weekStats }
 import { formatAmount, unitLabel } from "../../lib/train/units";
 import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
-import { coachEnabled } from "../../lib/mikeFeatures";
+import { coachEnabled, coachPreviewEnabled } from "../../lib/mikeFeatures";
+import { gatewayUrl } from "../../lib/llmGateway";
 import { SlideStackView } from "../motion/SlideStackView";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
@@ -149,7 +150,12 @@ function Hub() {
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
       <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
-      <button className="tr-avatar" aria-label="Coach" onClick={() => show(coachOn ? (premium ? "chat" : "intro") : "chat")}><Coach size={46}/></button>
+      <button className="tr-avatar" aria-label="Coach" onClick={() => {
+        // Preview only routes straight to chat when the coach flag is on and a
+        // gateway is configured; otherwise it falls through to the normal flow.
+        const preview = coachOn && coachPreviewEnabled() && gatewayUrl() !== null;
+        show(preview ? "chat" : (coachOn ? (premium ? "chat" : "intro") : "chat"));
+      }}><Coach size={46}/></button>
     </header>
     <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
       <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>

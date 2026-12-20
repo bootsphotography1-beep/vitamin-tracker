@@ -280,7 +280,7 @@ private final class AppleAuthCoordinator: NSObject, ASAuthorizationControllerDel
             // 1000: iOS couldn't start Sign in with Apple, most often because no Apple
             // Account is signed in on the device (closing that system prompt lands here).
             outcome = .failed(AuthPluginFailure(
-                message: "Sign in with Apple isn't available on this device.",
+                message: "Sign in with Apple isn't available.",
                 code: "APPLE_ACCOUNT_UNAVAILABLE",
                 underlying: nsError
             ))

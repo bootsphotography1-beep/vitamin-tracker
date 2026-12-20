@@ -1,4 +1,4 @@
-import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { formatRowAmount } from "../lib/loggedAmount";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState } from "../lib/storage";
@@ -6,7 +6,8 @@ import { isValidKey, todayKey } from "../lib/dates";
 import { getMealConfig, mealName, defaultLogMeal, resolveLogMeal, subscribeMealConfig, type MealId } from "../lib/diaryMeals";
 import type { NutrientId } from "../data/nutrients";
 import { sanitizeFirstMeal, shouldShowFirstRun, type FirstMealState } from "../lib/firstMeal";
-import { parseWebPath, useWebRouteSync, webRoutingAvailable, type TrendsPage, type WebRoute } from "../lib/webRoutes";
+import { isNativeShell, parseWebPath, urlCarriesWebOAuthCallback, useWebRouteSync, webRoutingAvailable, type TrendsPage, type WebRoute } from "../lib/webRoutes";
+import { useAuthOptional } from "./AuthContext";
 import {
   NO_SELECTION,
   dropDestinationMealPicks,
@@ -724,12 +725,30 @@ function applyWebRouteCore(state: AppState, route: WebRoute): AppState {
  *  default state instead of re-reading a URL it wrote itself. */
 let documentRouteConsumed = false;
 
+/** True when this document loaded on an unconsumed web OAuth callback that
+ *  the AuthProvider above will consume in its own mount effect: the exact
+ *  callback path carrying a code or provider error, in a configured web build
+ *  with an auth context present. Read-only — consuming and scrubbing the
+ *  callback stays AuthContext's job; routing only stays out of its way and
+ *  chooses the screen the flow lands on. First-run onboarding is gated by the
+ *  callers, which know the loaded state. */
+function detectWebOAuthCallbackBoot(auth: ReturnType<typeof useAuthOptional>): boolean {
+  if (!auth || !auth.configured) return false;
+  if (typeof window === "undefined" || !window.location) return false;
+  if (isNativeShell()) return false;
+  return urlCarriesWebOAuthCallback();
+}
+
 /** The first state of the provider: the stored diary on the page the URL
  *  names. A phone-width window, the native shell and first-run onboarding all
- *  start from the default page. */
-function initialAppStateForUrl(): AppState {
+ *  start from the default page. An OAuth callback boot starts on Sign-in
+ *  instead, so a cancel or failure shows retry rather than Today; the
+ *  resolution effects move to the normal diary on authenticated success. */
+function initialAppStateForUrl(webOAuthCallbackBoot: boolean): AppState {
   const base = initialAppState();
-  if (documentRouteConsumed || !webRoutingAvailable() || shouldShowFirstRun(base.firstMeal, base.diary)) return base;
+  if (shouldShowFirstRun(base.firstMeal, base.diary)) return base;
+  if (webOAuthCallbackBoot) return { ...base, view: "signin", signinMode: "signin" };
+  if (documentRouteConsumed || !webRoutingAvailable()) return base;
   const parsed = parseWebPath(window.location.pathname);
   return parsed.route.kind === "today" ? base : applyWebRoute(base, parsed.route);
 }
@@ -914,9 +933,19 @@ function reduceCore(state: AppState, action: Action): AppState {
     }
     case "saveEntries": {
       if (action.entries.length === 0) return state;
-      const ids = action.entries.map((e) => e.id);
-      const diary = sortedDiary([...removeIds(state.diary, ids), ...action.entries]);
-      const created = createdEntryIds(state, action.entries);
+      // A batch never writes two rows with the same id: the last edit of a
+      // row wins. Distinct rows that share a food (different ids) are all kept.
+      const seen = new Set<string>();
+      const entries: DiaryEntry[] = [];
+      for (let i = action.entries.length - 1; i >= 0; i--) {
+        const e = action.entries[i];
+        if (seen.has(e.id)) continue;
+        seen.add(e.id);
+        entries.unshift(e);
+      }
+      const ids = entries.map((e) => e.id);
+      const diary = sortedDiary([...removeIds(state.diary, ids), ...entries]);
+      const created = createdEntryIds(state, entries);
       stampCreated(created, []);
       const next = withSave(state, {
         diary,
@@ -927,10 +956,10 @@ function reduceCore(state: AppState, action: Action): AppState {
               nutrientDetail: null,
               mealIdeaKey: null,
               mikeChatOpen: false,
-              logLanding: { id: `landing-${created[0]}`, entryIds: created, date: action.entries[0].date },
+              logLanding: { id: `landing-${created[0]}`, entryIds: created, date: entries[0].date },
             }
           : {}),
-        selectedDate: state.quickLog.open || (action.land && created.length > 0) ? action.entries[0].date : state.selectedDate,
+        selectedDate: state.quickLog.open || (action.land && created.length > 0) ? entries[0].date : state.selectedDate,
         portion: null,
         search: { ...state.search, open: false, meal: undefined },
         customOpen: false,
@@ -941,8 +970,10 @@ function reduceCore(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
+        // The chat receipt is a plain success: the recipe card itself carries
+        // the in-message "Logged" receipt, so no Undo toast follows a food log.
         toast: action.chatConfirmation && state.mikeChatOpen && !action.land && created.length > 0
-          ? { kind: "success", message: action.chatConfirmation, undoIds: created, chatOnly: true }
+          ? { kind: "success", message: action.chatConfirmation, chatOnly: true }
           : null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
@@ -1452,7 +1483,16 @@ interface Ctx {
 const AppStateContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [state, reduce] = useReducer(reducer, undefined, initialAppStateForUrl);
+  const auth = useAuthOptional();
+  // Detected once, on the first render, while the URL still holds the
+  // callback: the auth layer above consumes it in its own mount effect, which
+  // runs after this child's effects, so routing must not canonicalize the
+  // path out from under it before then.
+  const webOAuthBootRef = useRef<boolean | null>(null);
+  if (webOAuthBootRef.current === null) {
+    webOAuthBootRef.current = detectWebOAuthCallbackBoot(auth);
+  }
+  const [state, reduce] = useReducer(reducer, undefined, () => initialAppStateForUrl(webOAuthBootRef.current === true));
   useEffect(() => {
     documentRouteConsumed = true;
   }, []);
@@ -1487,6 +1527,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     reconcileVerificationStatuses(state.customFoods);
   }, [state.customFoods]);
+  const firstRun = shouldShowFirstRun(state.firstMeal, state.diary);
+  // While the auth layer owns an OAuth callback the URL stays untouched and
+  // the screen stays on Sign-in; the resolution effects below release both
+  // once the outcome is final.
+  const [webOAuthPending, setWebOAuthPending] = useState(
+    () => webOAuthBootRef.current === true && !shouldShowFirstRun(state.firstMeal, state.diary),
+  );
+  // Fresh reads for the resolution check below: a layout effect runs at every
+  // commit, before any microtask that check schedules.
+  const authRef = useRef(auth);
+  const webOAuthPendingRef = useRef(webOAuthPending);
+  useLayoutEffect(() => {
+    authRef.current = auth;
+    webOAuthPendingRef.current = webOAuthPending;
+  });
   useWebRouteSync({
     slice: {
       view: state.view,
@@ -1501,7 +1556,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       signinMode: state.signinMode,
     },
     // First-run onboarding owns the screen; the URL stays as it was until it ends.
-    paused: shouldShowFirstRun(state.firstMeal, state.diary),
+    // An OAuth callback in flight owns it too: the auth layer scrubs the URL
+    // before routing canonicalizes it.
+    paused: firstRun || webOAuthPending,
     apply: (route) => reduce({ type: "applyWebRoute", route }),
   });
   // W-02 · another tab wrote bloom:v1: re-read it and adopt what it holds.
@@ -1551,6 +1608,51 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     reduce(action);
   }, []);
+
+  // Resolve a web OAuth callback the auth layer consumed on boot, on positive
+  // evidence only: an auth error (failure) or an authenticated session
+  // (success). Success goes to the normal diary; a failure stays on Sign-in,
+  // where the error renders next to the retry buttons. The URL is released
+  // only once the outcome is final, so the single canonicalizing rewrite
+  // happens from the callback path and keeps the params the auth layer left
+  // behind. A silent cancel sets no auth state at all — the microtask below
+  // resolves it once the mount commit has fully settled.
+  useEffect(() => {
+    if (!webOAuthPending) return;
+    if (urlCarriesWebOAuthCallback()) return; // not consumed yet
+    if (auth?.busy) return; // the code exchange is still in flight
+    if (auth?.error) {
+      setWebOAuthPending(false);
+      return;
+    }
+    if (auth?.status === "authenticated") {
+      setWebOAuthPending(false);
+      dispatch({ type: "navigate", view: "diary", immediate: true });
+    }
+  }, [auth, webOAuthPending, dispatch]);
+
+  // A silent cancel sets no auth state, so no re-render runs the effect
+  // above. Check once the mount commit has fully settled: the auth layer's
+  // own mount effect runs in the same commit after this child's, and any
+  // state it set has rendered by the time this microtask runs — so an
+  // in-flight code exchange reads as busy here, never as a cancel.
+  useEffect(() => {
+    if (!webOAuthPending) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || !webOAuthPendingRef.current) return;
+      const current = authRef.current;
+      if (!current || current.busy) return;
+      if (urlCarriesWebOAuthCallback()) return;
+      setWebOAuthPending(false);
+      if (!current.error && current.status === "authenticated") {
+        dispatch({ type: "navigate", view: "diary", immediate: true });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [webOAuthPending, dispatch]);
 
   const ctx = useMemo(() => ({ state, dispatch }), [state, dispatch]);
   return (

@@ -14,7 +14,12 @@
  *    per-event key allowlist before listeners or PostHog see it.
  *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
  *    still a placeholder.
+ *  - Disables SDK referrer/campaign persistence and scrubs raw, initial and
+ *    session URL metadata in `before_send`; only synthetic `/app/<screen>`
+ *    pageview URLs survive.
  */
+
+import type { CaptureResult } from "posthog-js";
 
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
@@ -255,6 +260,109 @@ interface PostHogClientLike {
   register?: (properties: Record<string, unknown>) => void;
   reset: () => void;
   get_distinct_id?: () => string;
+}
+
+// PostHog adds these after our wrapper's allowlist has run. Some are complete
+// URLs, while others are query/referrer values extracted from those URLs.
+const POSTHOG_SENSITIVE_PROPERTY_KEYS = new Set([
+  "$current_url", "$host", "$pathname", "$referrer", "$referring_domain",
+  "$prev_pageview_pathname", "$search_engine", "$sentry_url", "$external_click_url",
+  "$fbc", "$fbp", "current_url", "host", "pathname", "referrer",
+  "referring_domain", "url", "ph_keyword", "search_engine", "fbc", "fbp",
+  "gad_source", "mc_cid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid",
+  "fbclid", "msclkid", "twclid", "li_fat_id", "igshid", "ttclid", "rdt_cid",
+  "epik", "qclid", "sccid", "sscid", "oppref", "bfcid", "irclid", "_kx",
+]);
+const SYNTHETIC_SCREEN_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+function isSensitivePostHogProperty(key: string): boolean {
+  const normalized = key.toLowerCase();
+  return normalized.startsWith("$initial_") ||
+    normalized.startsWith("$session_entry_") ||
+    normalized.startsWith("utm_") ||
+    POSTHOG_SENSITIVE_PROPERTY_KEYS.has(normalized);
+}
+
+function syntheticPageviewPath(eventName: string, properties: Record<string, unknown>): string | null {
+  if (eventName !== "$pageview") return null;
+  const pathname = properties.$pathname;
+  const screen = properties.$screen_name ?? properties.screen;
+  if (typeof pathname !== "string" || typeof screen !== "string") return null;
+  if (!SYNTHETIC_SCREEN_NAME_RE.test(screen) || pathname !== `/app/${screen}`) return null;
+  return pathname;
+}
+
+function isSyntheticPageviewUrl(value: unknown, pathname: string): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:" || url.protocol === "capacitor:") &&
+      !url.username && !url.password && url.pathname === pathname &&
+      url.href === `${url.protocol}//${url.host}${pathname}`;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizePersonAttributes(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const safe = pickAllowlisted(value as Record<string, unknown>, IDENTIFY_TRAIT_ALLOWLIST);
+  return Object.keys(safe).length > 0 ? safe : undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function sanitizeNestedPostHogValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeNestedPostHogValue);
+  if (isPlainRecord(value)) return sanitizePostHogProperties(value, "", false);
+  return value;
+}
+
+function sanitizePostHogProperties(
+  properties: Record<string, unknown>,
+  eventName: string,
+  root: boolean,
+): Record<string, unknown> {
+  const syntheticPath = root ? syntheticPageviewPath(eventName, properties) : null;
+  const keepCurrentUrl = syntheticPath !== null && isSyntheticPageviewUrl(properties.$current_url, syntheticPath);
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    if (key === "$set" || key === "$set_once") {
+      const safe = sanitizePersonAttributes(value);
+      if (safe) out[key] = safe;
+      continue;
+    }
+    if (root && key === "$pathname" && syntheticPath !== null) {
+      out[key] = value;
+      continue;
+    }
+    if (root && key === "$current_url" && keepCurrentUrl) {
+      out[key] = value;
+      continue;
+    }
+    if (isSensitivePostHogProperty(key)) continue;
+    out[key] = sanitizeNestedPostHogValue(value);
+  }
+  return out;
+}
+
+/** Final privacy gate after PostHog has added browser, session and person metadata. */
+export function sanitizePostHogCaptureForSend(capture: CaptureResult): CaptureResult {
+  const result = {
+    ...capture,
+    properties: sanitizePostHogProperties(capture.properties, capture.event, true),
+  } as CaptureResult;
+  const set = sanitizePersonAttributes(capture.$set);
+  if (set) result.$set = set;
+  else delete result.$set;
+  const setOnce = sanitizePersonAttributes(capture.$set_once);
+  if (setOnce) result.$set_once = setOnce;
+  else delete result.$set_once;
+  return result;
 }
 
 export const ANALYTICS_ANON_ID_KEY = "mike:analytics-anon-id:v1";
@@ -632,6 +740,10 @@ function loadPostHog(cfg: PostHogConfig): void {
         autocapture: false,
         capture_pageview: false,
         capture_pageleave: false,
+        save_referrer: false,
+        save_campaign_params: false,
+        disable_capture_url_hashes: true,
+        before_send: sanitizePostHogCaptureForSend,
         disable_session_recording: true,
         // Keep Mike's privacy promise even if the PostHog project enables these
         // remotely: no web-vitals/network timing, dead clicks, heatmaps or surveys.

@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NUTRIENTS, type NutrientId } from "../data/nutrients";
 import { isValidKey, todayKey } from "./dates";
+import { WEB_OAUTH_CALLBACK_PATH } from "./webOAuth";
 
-/** URL routing for the web build (plan W-01), with no dependency.
+/** URL routing for the web build (plan W-01). Its only dependency is the web
+ *  OAuth callback path constant, so routing and the auth layer agree on which
+ *  URL is the callback.
  *
  *  The reducer keeps its flag-composed "route" (view, search, portion, ...).
  *  This module maps that state to a path and a path back to a state, and the
@@ -315,9 +318,75 @@ function hashIsAuthCallback(hash: string): boolean {
   return /(^#|&)(access_token|refresh_token|error_description|error_code)=/.test(hash);
 }
 
+/* ---------- web OAuth callback ---------- */
+
+/** True when the path is the dedicated web OAuth callback path. Uses the same
+ *  exact scoping as `consumeWebOAuthCallback`, so routing and the auth layer
+ *  always agree on which URL is the callback. */
+export function isWebOAuthCallbackPath(pathname: string): boolean {
+  return pathname === WEB_OAUTH_CALLBACK_PATH;
+}
+
+// Mirror of the private SENSITIVE_QUERY_KEYS / SENSITIVE_HASH_KEYS in
+// webOAuth.ts (they are not exported there). urlCarriesWebOAuthCallback must
+// agree with consumeWebOAuthCallback on exactly which URLs the auth layer
+// acts on, so these lists must stay identical to the consumer's: a sensitive
+// param the consumer would scrub but routing does not detect lets routing
+// canonicalize the callback path to / before the auth layer reads it,
+// leaking the param into the address bar and history. Unrelated keys never
+// count, and nothing outside the dedicated callback path is ever inspected.
+const SENSITIVE_QUERY_KEYS = new Set([
+  "code", "state", "error", "error_description", "error_code",
+  "provider_token", "provider_refresh_token",
+  // Legacy implicit-flow tokens can appear in the query on a mixed-credential
+  // callback URL; the consumer scrubs them there too.
+  "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type",
+]);
+const SENSITIVE_HASH_KEYS = new Set([
+  "access_token", "refresh_token", "expires_in", "expires_at", "token_type", "type",
+  "code", "state", "error", "error_description", "error_code",
+  "provider_token", "provider_refresh_token",
+]);
+
+/** True while the location still carries an UNCONSUMED web OAuth callback:
+ *  the exact callback path carrying anything `consumeWebOAuthCallback` would
+ *  act on — a usable authorization code or provider error in the query or
+ *  fragment, duplicate code params (even empty ones, e.g. ?code=abc&code=),
+ *  or any other sensitive auth param (state, tokens, error_code, ...) with no
+ *  usable code or error. Mirrors the consumer's "nothing to consume"
+ *  condition exactly, so routing defers to the auth layer exactly when the
+ *  auth layer will act on the URL. Read-only: it never scrubs params or
+ *  clears the verifier — consuming the callback stays the auth layer's job.
+ *  Unrelated keys (?keep=visible) and an empty ?code= on its own never
+ *  count, exactly like the consumer. */
+export function urlCarriesWebOAuthCallback(): boolean {
+  if (typeof window === "undefined" || !window.location) return false;
+  if (!isWebOAuthCallbackPath(window.location.pathname)) return false;
+  const query = new URLSearchParams(window.location.search);
+  const rawHash = window.location.hash || "";
+  const fragment = new URLSearchParams(rawHash.startsWith("#") ? rawHash.slice(1) : rawHash);
+  // Raw code occurrences, counted before empty values are filtered out: a
+  // repeated ?code= is ambiguous even when one value is empty (?code=abc&code=).
+  const rawCodeCount = query.getAll("code").length + fragment.getAll("code").length;
+  const hasCode = [...query.getAll("code"), ...fragment.getAll("code")].some((code) => code.trim().length > 0);
+  const hasError = Boolean(query.get("error")?.trim() || fragment.get("error")?.trim());
+  const hasDescription = Boolean(query.get("error_description")?.trim() || fragment.get("error_description")?.trim());
+  // Sensitive params other than code/error/error_description (state, tokens,
+  // error_code, ...): on the dedicated callback path their presence without a
+  // usable code or provider error marks a malformed OAuth response the
+  // consumer will scrub and reject.
+  const hasOtherSensitiveParams =
+    [...SENSITIVE_QUERY_KEYS].some((key) => key !== "code" && key !== "error" && key !== "error_description" && query.has(key)) ||
+    [...SENSITIVE_HASH_KEYS].some((key) => key !== "code" && key !== "error" && key !== "error_description" && fragment.has(key));
+  return hasCode || hasError || hasDescription || rawCodeCount > 1 || hasOtherSensitiveParams;
+}
+
 function urlFor(target: string): string {
   const { pathname, search, hash } = window.location;
-  const keepHash = pathname === target || hashIsAuthCallback(hash);
+  // Auth redirects land with tokens in the hash; never drop them. Leaving the
+  // OAuth callback path also keeps whatever the auth layer chose to leave
+  // behind when it scrubbed the callback params.
+  const keepHash = pathname === target || hashIsAuthCallback(hash) || isWebOAuthCallbackPath(pathname);
   return `${target}${search}${keepHash ? hash : ""}`;
 }
 

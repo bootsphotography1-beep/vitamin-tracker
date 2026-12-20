@@ -9,7 +9,6 @@ import { OnboardingProgress } from "./onboarding/OnboardingProgress";
 import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/OnboardingIdentity";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
-import { isNativeIOS } from "../lib/nativeAuth";
 import { PRIVACY_POLICY_URL } from "../lib/aiConsent";
 import { TERMS_URL } from "../lib/legalLinks";
 
@@ -164,13 +163,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
     setAppleFailed(false);
     setAppleAccountMissing(false);
     auth.clearError();
-    if (!isNativeIOS()) {
-      const url = auth.oauthUrl(provider);
-      if (!url) return;
-      trackEvent("auth_oauth_started", { provider, platform: "web" });
-      window.location.assign(url);
-      return;
-    }
+    // Both native and web flows go through signInWithOAuth: native uses the
+    // MikeAuth plugin (Apple nonce / ASWebAuthenticationSession), web uses
+    // S256 PKCE with a sessionStorage verifier and /auth/callback redirect.
     const outcome = await auth.signInWithOAuth(provider);
     if (outcome.canceled) return;
     setAppleAccountMissing(provider === "apple" && outcome.reason === "apple_account_unavailable");

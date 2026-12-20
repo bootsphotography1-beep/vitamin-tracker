@@ -9,14 +9,16 @@
 .package-camera { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
 .package-camera > * { flex: none; min-width: 0; }
 .package-step { font-size: 13px; font-weight: 600; color: var(--tr-muted); font-variant-numeric: tabular-nums; }
-.package-heading { display: grid; gap: 4px; min-height: calc(2 * 1.18em * 26 / 16 + 1.45em); }
-.package-heading h1 { font-size: 26px; text-wrap: balance; }
-.package-heading h1:focus { outline: none; }
-.package-heading > * {
-  transition: opacity 160ms var(--tr-ease), transform 200ms var(--tr-ease);
+.package-heading {
+  display: grid; gap: 4px; min-height: calc(2 * 1.18em * 26 / 16 + 1.45em);
+  /* The enter animation rides the keyed heading itself (it remounts per step), so a reversal that clears
+     data-leaving never restarts it: the latest instruction fades back in instead of dipping to invisible. */
   animation: package-step-in 260ms var(--tr-ease) backwards;
 }
-.package-heading[data-leaving] > * { opacity: 0; transform: translateY(-6px); transition-duration: 150ms; animation: none; }
+.package-heading h1 { font-size: 26px; text-wrap: balance; }
+.package-heading h1:focus { outline: none; }
+.package-heading > * { transition: opacity 160ms var(--tr-ease), transform 200ms var(--tr-ease); }
+.package-heading[data-leaving] > * { opacity: 0; transform: translateY(-6px); transition-duration: 150ms; }
 @keyframes package-step-in { from { opacity: 0; transform: translateY(8px); } }
 
 .package-stage {
@@ -135,7 +137,7 @@
   .package-controls { min-height: 84px; padding-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .package-heading > *, .package-stage, .package-thumb, .package-reading, .package-front, .package-actions, .package-warnings {
+  .package-heading, .package-stage, .package-thumb, .package-reading, .package-front, .package-actions, .package-warnings {
     animation: tr-fade 140ms linear backwards !important;
   }
   .package-heading[data-leaving] > * { transform: none; }

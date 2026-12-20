@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FOODS } from "../../data/foods";
 import { defaultLogMeal } from "../../lib/diaryMeals";
 import { haptic } from "../../lib/haptics";
-import { capturePhoto, checkPhoto, readMeal, scanMeal, type MealReview, type PhotoCapture } from "../../lib/localMeal";
+import { capturePhoto, checkPhoto, isAbortError, readMeal, scanMeal, type MealReview, type PhotoCapture } from "../../lib/localMeal";
 import { gatewayAvailable, typeLog } from "../../lib/llmGateway";
 import { filterFoods } from "../../lib/search";
 import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkout";
@@ -42,6 +42,39 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const [options, setOptions] = useState<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll, .mc-detail-scroll" });
+  // Each async operation gets a generation id and an AbortController. Starting a
+  // new operation or leaving the screen aborts the previous one, and every await
+  // checks the generation and the signal before touching state so a late resolve
+  // never overwrites a newer retake, edit, or cancel.
+  const op = useRef<{ id: number; controller: AbortController } | null>(null);
+  // Created lazily: useRef's argument is evaluated on every render, and an
+  // AbortController built there would be thrown away on all but the first.
+  function currentOp() {
+    if (!op.current) op.current = { id: 0, controller: new AbortController() };
+    return op.current;
+  }
+  function beginOp() {
+    const previous = currentOp();
+    previous.controller.abort();
+    const next = { id: previous.id + 1, controller: new AbortController() };
+    op.current = next;
+    return next;
+  }
+  function isCurrent(id: number) {
+    const current = op.current;
+    // The signal matters as much as the id: abortOp aborts without bumping the id,
+    // so a stale continuation (a swallowed typeLog rejection, the camera error
+    // fallback) must also check that its operation was never cancelled.
+    return current !== null && current.id === id && !current.controller.signal.aborted;
+  }
+  function abortOp() {
+    currentOp().controller.abort();
+    // A cancel leaves no operation in flight, so nothing may keep the screen busy.
+    setBusy("");
+  }
+  // Abort in-flight work when the screen unmounts or the mode switches; one effect
+  // covers both, because its cleanup runs on a mode change and on unmount.
+  useEffect(() => () => abortOp(), [workout]);
   const input = text.split(workout ? /[;\n]/ : /[,;\n]|\band\s+/i).at(-1) ?? "";
   const query = workout ? input.trimStart() : input.trimStart().replace(/^\d+(?:\.\d+)?\s*(?:(?:kg|g|oz|cups?)\s+)?/i, "");
   const suggestions = useMemo(() => {
@@ -112,6 +145,8 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function prepare(source?: "camera" | "library") {
     if (busy) return;
+    const { id, controller } = beginOp();
+    const signal = controller.signal;
     report("");
     field.current?.blur();
     setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
@@ -120,17 +155,20 @@ export function LocalLog({ workout }: { workout: boolean }) {
         let result = parseTypedWorkout(text, data.settings.unit);
         if (!result.draft && gatewayAvailable()) {
           // The gateway only splits the line; Mike's exercise library still matches every name.
-          const reply = await typeLog(text.trim()).catch(() => null);
+          const reply = await typeLog(text.trim(), signal).catch(() => null);
+          if (!isCurrent(id)) return;
           const lines = reply?.exercises.map(e => e.name + (e.weight_kg > 0 ? " " + e.weight_kg + "kg" : "") + " " + e.sets + "x" + e.reps) ?? [];
           if (lines.length) {
             const retry = parseTypedWorkout(lines.join("\n"), data.settings.unit);
             if (retry.draft) result = retry;
           }
         }
+        if (!isCurrent(id)) return;
         if (!result.draft) { report(result.errors[0]); return; }
         setReview({ draft: result.draft });
       } else if (source === "camera" || (source === "library" && gatewayAvailable())) {
-        const captured = await capturePhoto(source);
+        const captured = await capturePhoto(source, signal);
+        if (!isCurrent(id)) return;
         if (!captured) return;
         setCaption("");
         setFrame(DEFAULT_VIEW);
@@ -139,8 +177,10 @@ export function LocalLog({ workout }: { workout: boolean }) {
         // The shutter confirms the native crop. A library pick still needs framing.
         if (source === "camera") {
           try {
-            await analyze(captured, "", DEFAULT_VIEW);
+            await analyze(captured, "", DEFAULT_VIEW, id, signal);
           } catch (err) {
+            if (!isCurrent(id)) return;
+            if (isAbortError(err)) return;
             // A real shot is still useful for manual entry if recognition failed.
             setAnalysis(value => value + 1);
             setReview({ meal: {
@@ -150,32 +190,40 @@ export function LocalLog({ workout }: { workout: boolean }) {
           }
         }
       } else {
-        const meal = source ? await scanMeal(source) : await readMeal(text.trim(), state.customFoods);
+        const meal = source ? await scanMeal(source, signal) : await readMeal(text.trim(), state.customFoods, false, signal);
+        if (!isCurrent(id)) return;
         if (meal) { setUnmatched(false); if (meal.photo) setAnalysis(value => value + 1); setReview({ meal }); }
       }
     } catch (err) {
+      if (!isCurrent(id)) return;
+      if (isAbortError(err)) return;
       report(err instanceof Error ? err.message : "Couldn’t check this entry. Please try again.");
     } finally {
-      setBusy("");
+      if (isCurrent(id)) setBusy("");
     }
   }
 
-  async function analyze(capture: PhotoCapture, note: string, crop: FrameView) {
+  async function analyze(capture: PhotoCapture, note: string, crop: FrameView, id: number, signal: AbortSignal) {
     setBusy("Checking photo…");
-    const meal = await checkPhoto(capture, note, crop);
+    const meal = await checkPhoto(capture, note, crop, signal);
+    if (!isCurrent(id)) return;
     setAnalysis(value => value + 1);
     setReview({ meal });
   }
 
   async function check() {
     if (!photo || busy) return;
+    const { id, controller } = beginOp();
+    const signal = controller.signal;
     report("");
     try {
-      await analyze(photo, caption, frame);
+      await analyze(photo, caption, frame, id, signal);
     } catch (err) {
+      if (!isCurrent(id)) return;
+      if (isAbortError(err)) return;
       report(err instanceof Error ? err.message : "Couldn’t check this photo. Please try again.");
     } finally {
-      setBusy("");
+      if (isCurrent(id)) setBusy("");
     }
   }
 
@@ -190,32 +238,32 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   if (photo?.framed && photoSrc && busy && !meal?.photo) {
     return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label="Checking photo">
-      <button className="mc-icon-btn" aria-label="Cancel" onClick={() => show(null)}><Icon name="close"/></button>
+      <button className="mc-icon-btn" aria-label="Cancel" onClick={() => { abortOp(); show(null); }}><Icon name="close"/></button>
       <PlateFramer src={photoSrc} framed view={frame} onView={setFrame} status={busy}/>
     </div>;
   }
 
   if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label="Review meal">
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
-        onBack={() => { setReview(undefined); setPhoto(undefined); report(""); }}
+        onBack={() => { abortOp(); setReview(undefined); setPhoto(undefined); report(""); }}
         onRetake={() => void prepare("camera")} onRecheck={photo && gatewayAvailable() ? () => void check() : undefined}
-        caption={caption} onCaption={setCaption} onLogged={() => show(null)}/>
+        caption={caption} onCaption={setCaption} onLogged={() => { abortOp(); show(null); }}/>
   </div>;
 
   const title = notepad ? "Quick log" : review ? "Review workout" : photo ? "Add a note" : "Type a workout";
   return <div ref={exit} className={"tr tr-full local-log" + (notepad ? " meal-note" : "")} role="dialog" aria-modal="true" aria-label={title}>
     <header className="tr-between">
       <button className="tr-back" onClick={() => {
-        if (notepad) show(null);
-        else if (review) { setReview(undefined); report(""); }
-        else if (photo) { if (!busy) { setPhoto(undefined); report(""); } }
-        else show(null);
+        if (notepad) { abortOp(); show(null); }
+        else if (review) { abortOp(); setReview(undefined); report(""); }
+        else if (photo) { if (!busy) { abortOp(); setPhoto(undefined); report(""); } }
+        else { abortOp(); show(null); }
       }}><Icon name="chevronLeft"/>{notepad ? "Today" : review || photo ? "Back" : "Train"}</button>
       {notepad ? <div className="note-tools">
         <button disabled={!!busy || listening} aria-label="Take photo" onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">Take photo</span></button>
         <button disabled={!!busy || listening} aria-label="Library" onClick={() => void prepare("library")}><Icon name="library"/></button>
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
-      </div> : (review || photo) && <button onClick={() => show(null)}>Cancel</button>}
+      </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>Cancel</button>}
     </header>
     <div className={photo ? "tr-scroll photo-note" : "tr-scroll"} key={title}>
       <h1 className={notepad ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{title}</h1>
@@ -252,7 +300,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
       {error && <p className="local-feedback" role="alert">{error}</p>}
     </div>
     {meal && <MealReviewScreen initialMeal={meal} source="typed" stale={stale} onCheck={unmatched ? () => void prepare() : undefined}
-      busy={listening || !!busy} onLogged={() => show(null)}/>}
+      busy={listening || !!busy} onLogged={() => { abortOp(); show(null); }}/>}
     {!meal && (!notepad || unmatched) && <button className="tr-primary" disabled={!!busy || listening || (!photo && !text.trim())}
       onClick={() => review ? saveWorkout() : photo ? void check() : void prepare()}>
       {review ? "Log workout" : photo ? "Check photo" : workout ? "Review workout" : "Review meal"}

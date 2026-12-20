@@ -254,7 +254,14 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
   const stream = new TransformStream<Uint8Array, Uint8Array>();
   const writer = stream.writable.getWriter();
   const encoder = new TextEncoder();
-  const emit = (event: CoachEvent) => { void writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); };
+  // When the client disconnects, the readable side is cancelled and the writable
+  // side errors. Track that so emit stops writing and no rejection goes unhandled.
+  let disconnected = false;
+  writer.closed.catch(() => { disconnected = true; });
+  const emit = (event: CoachEvent) => {
+    if (disconnected) return;
+    writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)).catch(() => { disconnected = true; });
+  };
   const memory = supabaseMemory(c.fetch, c.config.supabaseUrl, c.config.anonKey, c.user.id, c.user.token);
   let chatCost = 0;
   const work = runCoach(request, {
@@ -291,7 +298,7 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
     admitted(chatCost);
     emit({ type: "error", code: "upstream", message: "Couldn’t finish that. Try again." });
     usage(c, { route: "coach", provider, model: route.model, inputTokens: 0, outputTokens: 0, status: "error", started });
-  }).finally(() => writer.close().catch(() => undefined));
+  }).finally(() => { if (!disconnected) writer.close().catch(() => undefined); });
   c.ctx.waitUntil(work);
   return new Response(stream.readable, {
     headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no", ...c.cors },

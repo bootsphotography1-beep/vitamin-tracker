@@ -14,9 +14,14 @@ export function accountEmailLabel(email: string | null | undefined): string {
   return `${name.slice(0, keep)}••••${domain}`;
 }
 
-export function signInTitle(apple: boolean, hosted: boolean): string {
+/** How the Sign-in row names the account. `google` marks a linked Google identity; when Apple and Google
+ *  are both linked, both are named so the copy never implies which one was used last. */
+export function signInTitle(apple: boolean, hosted: boolean, google = false): string {
   if (!hosted) return "Signed in";
-  return apple ? "Signed in with Apple" : "Signed in with email";
+  if (apple && google) return "Signed in with Apple and Google";
+  if (apple) return "Signed in with Apple";
+  if (google) return "Signed in with Google";
+  return "Signed in with email";
 }
 
 /** The Sync row's right-hand value. Routine sync stays quiet: "Up to date" once a round trip is confirmed. */
@@ -39,7 +44,7 @@ export function syncRowValue(d: { key: string }): string {
 
 /** More's Account row: how you signed in (Figma: "Signed in with Apple"). Routine sync stays quiet; only a diary
  *  that is not backed up at all says so, because that is about where the diary lives (owner, 2026-12-14). */
-export function moreAccountDetail(apple: boolean, hosted: boolean, view: SyncViewState): string {
-  const who = signInTitle(apple, hosted);
+export function moreAccountDetail(apple: boolean, hosted: boolean, view: SyncViewState, google = false): string {
+  const who = signInTitle(apple, hosted, google);
   return view.phase === "disabled" ? `${who} · ${describeSyncCompact(view)}` : who;
 }

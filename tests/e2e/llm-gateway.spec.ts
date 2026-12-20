@@ -57,7 +57,7 @@ const COACH_REPLY = sse([
 
 interface Seen { photo: Record<string, unknown>[]; type: Record<string, unknown>[]; coach: Record<string, unknown>[]; auth: string[] }
 
-async function seed(page: Page, width: number, height: number, path = "/", photoReply = PHOTO_REPLY): Promise<Seen> {
+async function seed(page: Page, width: number, height: number, path = "/", photoReply = PHOTO_REPLY, premium = true): Promise<Seen> {
   const seen: Seen = { photo: [], type: [], coach: [], auth: [] };
   await page.setViewportSize({ width, height });
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
@@ -92,8 +92,25 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
   }, TOKEN);
-  await page.reload();
+  // Navigation waits get an explicit timeout: some tests set a tight default
+  // (8 s) before seeding, but a cold Vite dev server can take longer to
+  // transform the module graph on the first load. No assertion is relaxed.
+  await page.reload({ timeout: 30000 });
   await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
+  if (premium) {
+    // Build 162 gates Quick log and Coach behind Premium: a free user who taps
+    // .tr-quick gets the Coach offer, not the logger. Paid paths seed an active
+    // earned week through the existing mike:coach:v1 state (the pattern
+    // mike-next-log.spec.ts uses) so .tr-quick opens Quick log.
+    await page.evaluate(() => {
+      const key = "mike:coach:v1";
+      const training = JSON.parse(localStorage.getItem(key)!);
+      training.earnedOn = new Date().toLocaleDateString("sv-SE");
+      localStorage.setItem(key, JSON.stringify(training));
+    });
+    await page.reload({ timeout: 30000 });
+    await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
+  }
   return seen;
 }
 
@@ -239,6 +256,27 @@ test("a dictated line joins the tab, follows the clock and preserves a chosen me
   await page.locator(".tab-done").click();
   await expect(page.locator(".review-typed")).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal: "dinner" }, { meal: "dinner" }]);
+});
+
+test("a free user sees the Quick log offer, not the logger", async ({ page }) => {
+  const seen = await seed(page, 390, 844, "/", PHOTO_REPLY, false);
+  const quick = page.locator(".tr-quick");
+  await expect(quick).toContainText("Unlock with Premium");
+  await quick.click();
+  // Build 162 gates Quick log behind Premium: the offer opens, no logger.
+  const offer = page.locator(".tr-offer");
+  await expect(offer).toBeVisible();
+  await expect(offer).toContainText("Premium");
+  await expect(offer).toContainText("Or earn a free week");
+  await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
+  expect(seen.photo).toHaveLength(0);
+  expect(seen.type).toHaveLength(0);
+  expect(seen.coach).toHaveLength(0);
+  // The gate is unchanged: closing the offer returns to Today, still locked.
+  await offer.getByRole("button", { name: "Close" }).click();
+  await expect(offer).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
+  await expect(page.locator(".tr-quick")).toContainText("Unlock with Premium");
 });
 
 for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {

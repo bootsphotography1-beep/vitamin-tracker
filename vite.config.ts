@@ -38,6 +38,19 @@ export default defineConfig({
   build: {
     target: "es2022",
   },
+  optimizeDeps: {
+    // Pre-bundle only from the Mike app entry. The paywall QA harness under
+    // qa/ runs on its own Vite root with aliases (@/, superwall/hooks) that
+    // this config does not define, so the default all-HTML scan fails on it.
+    entries: ["index.html"],
+    // Bare specifiers reached only through dynamic import() inside lazy chunks
+    // (deferredScreen → BarcodeScan → barcodeCapture, analytics, 3D rings). The
+    // esbuild scanner can miss these on a cold crawl; when one is discovered late
+    // during dev, Vite re-runs the optimizer and full-reloads the page, which
+    // kills any open dialog mid-test. Pre-bundling them up front keeps cold E2E
+    // runs deterministic.
+    include: ["@zxing/browser", "posthog-js", "three"],
+  },
   server: {
     port: 5173,
     strictPort: true,

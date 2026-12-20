@@ -20,26 +20,37 @@ export function TrainOverlays() {
     if(!shell || (!page && !sheet)) return;
     shell.inert=true;
     const escape=(e:KeyboardEvent)=>{
-      if(e.key==="Escape" && !document.querySelector(".tr-sheet[data-state=open]")) show(null);
+      if(e.key!=="Escape") return;
+      // A mounted sheet (pre/open/closing) is the topmost layer. MotionSheet
+      // handles Escape itself when focus is inside its panel; close it from
+      // here only when focus is elsewhere so the page behind stays put.
+      const sheetEl=document.querySelector<HTMLElement>(".tr-sheet");
+      if(sheetEl) {
+        if(!sheetEl.contains(document.activeElement)) present(null);
+        return;
+      }
+      show(null);
     };
     document.addEventListener("keydown",escape);
     return ()=>{shell.inert=false;document.removeEventListener("keydown",escape);};
-  },[page,sheet,show]);
+  },[page,sheet,show,present]);
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
   // Coach chat runs through Mike's LLM gateway once it is configured.
   const chatLive=gatewayUrl()!==null;
-  const preview=chatLive && coachPreviewEnabled();
+  // Preview only bypasses the paywall when Coach itself is enabled and a
+  // gateway is configured; a disabled Coach always shows Under construction.
+  const preview=chatLive && coachPreviewEnabled() && coachOn;
   return createPortal(<>
     {(page==="mealEntry" || page==="workoutEntry") && <LocalLog workout={page==="workoutEntry"}/>}
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
     {page==="quick"
-      ? (quickLogOn ? (premium ? <LocalLog workout={false}/> : <Offer/>) : <UnderConstruction source="quick"/>)
+      ? (quickLogOn ? (premium ? <LocalLog workout={false}/> : <Offer source="quick"/>) : <UnderConstruction source="quick"/>)
       : (page==="chat" && preview) ? <CoachChat/>
       : (page==="intro" || page==="reward" || page==="offer" || page==="chat")
         ? (coachOn
-          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : chatLive ? <CoachChat/> : <PremiumDraft/>)
+          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer source="coach"/> : chatLive ? <CoachChat/> : <PremiumDraft/>)
           : <UnderConstruction source="coach"/>)
         : null}
     <Sheet open={sheet==="progress"} close={()=>present(null)} label="Reward progress">

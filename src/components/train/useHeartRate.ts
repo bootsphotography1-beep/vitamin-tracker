@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { CoachSettings } from "../../lib/coach/types";
 import { createHeartRateDetector } from "../../lib/train/heartRateDetector";
-import { acquireStrap, heartRatePlugins, listen, type Reading, type Status, type Strap } from "../../lib/train/heartRateStream";
+import { acquireStrap, heartRatePlugins, listen, statusLinked, type Reading, type Status, type Strap } from "../../lib/train/heartRateStream";
 import { useUndoToastOptional, type UndoToastHandle } from "../motion/UndoToast";
 import { haptic } from "../../lib/haptics";
 import { heartRateTarget, logDetectedSet, undoDetectedSet, type Draft, type Row, type Training } from "../../lib/train/workout";
@@ -24,26 +24,38 @@ const strapMessages: Record<Status["state"], string> = {
   waiting: "Waiting for heart rate",
 };
 
-function useStrap(config: Source) {
+function useStrap(config: Source, onDrop?: () => void) {
   const strap = config?.source === "strap" ? heartRatePlugins().strap : undefined;
   const id = config?.strapId;
   const [status, report] = useState<Status>({ state: "idle" });
+  // Mirrored synchronously in the listeners below: React state only lands on
+  // commit, but a drop and the readings it invalidates can share one JS batch.
+  const live = useRef<Status>({ state: "idle" });
   useEffect(() => {
+    live.current = { state: "idle" };
     if (config?.source !== "strap") return;
     report({ state: strap ? "idle" : "unavailable" });
     if (!strap) return;
     let current = true;
     let updated = false;
     const failed = () => { if (current && !updated) report({ state: "error" }); };
+    const drop = (next: Status) => { if (!statusLinked(next, id)) onDrop?.(); };
     const remove = listen(strap, "status", next => {
       updated = true;
+      live.current = next;
+      drop(next);
       report(next);
     }, failed);
-    void strap.getStatus().then(next => { if (current && !updated) report(next); }, failed);
+    void strap.getStatus().then(next => {
+      if (!current || updated) return;
+      live.current = next;
+      drop(next);
+      report(next);
+    }, failed);
     const release = id && acquireStrap(strap, id, failed);
-    return () => { current = false; remove(); if (release) release(); };
-  }, [config?.source, strap, id]);
-  return { strap, status, report };
+    return () => { current = false; live.current = { state: "idle" }; onDrop?.(); remove(); if (release) release(); };
+  }, [config?.source, strap, id, onDrop]);
+  return { strap, status, report, live };
 }
 
 export function useHeartRateSettings(config: Source) {
@@ -52,6 +64,10 @@ export function useHeartRateSettings(config: Source) {
   const [healthStatus, setHealth] = useState<Status>({ state: "idle" });
   const source = config?.source;
   const health = heartRatePlugins().health;
+  // A permission answer that lands after the source changed or the page closed
+  // is stale: it must not overwrite fresher state or restart the health stream.
+  const healthRequest = useRef(0);
+  useEffect(() => () => { healthRequest.current += 1; }, [source, health]);
   useEffect(() => {
     if (source !== "health") return;
     let active = true;
@@ -72,7 +88,12 @@ export function useHeartRateSettings(config: Source) {
     setDevices([]);
     if (!strap) return;
     const remove = listen(strap, "device", device => {
-      setDevices(old => old.some(d => d.id === device.id) ? old : [...old, device]);
+      setDevices(old => {
+        const known = old.find(d => d.id === device.id);
+        if (!known) return [...old, device];
+        // A renamed strap updates in memory only; device names are never stored.
+        return known.name === device.name ? old : old.map(d => d.id === device.id ? { ...d, name: device.name } : d);
+      });
     }, () => report({ state: "error" }));
     return () => { remove(); void strap.stopScan().catch(() => {}); };
   }, [strap, report]);
@@ -87,12 +108,17 @@ export function useHeartRateSettings(config: Source) {
     message: active.state === "denied" ? strapMessages.denied : active.message || strapMessages[active.state],
     requestHealth() {
       if (!health) return;
+      const request = ++healthRequest.current;
       setHealth({ state: "connecting", message: "Requesting access…" });
       void health.requestHeartRateAccess().then(() => {
+        if (request !== healthRequest.current) return;
         // HealthKit deliberately doesn't reveal whether read access was granted.
         window.dispatchEvent(new Event(accessChanged));
         setHealth(waitingForHealth);
-      }, () => setHealth({ state: "error", message: "Couldn’t request access. Check Apple Health settings." }));
+      }, () => {
+        if (request !== healthRequest.current) return;
+        setHealth({ state: "error", message: "Couldn’t request access. Check Apple Health settings." });
+      });
     },
     scan() {
       setDevices([]);
@@ -105,14 +131,19 @@ export function useHeartRateSettings(config: Source) {
 
 /** Owned by the active draft, even while another screen covers the logger. */
 export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, setData: Dispatch<SetStateAction<Training>>) {
-  const { strap, status } = useStrap(config);
   const source = config?.source;
   const id = config?.strapId;
   const draftId = draft?.id;
   const latest = useRef(draft);
   const acceptAfter = useRef(0);
-  const connected = useRef(false);
   const detector = useRef<ReturnType<typeof createHeartRateDetector>>();
+  // A dropped or unrelated strap status invalidates the acceptance window and
+  // breaks any effort in progress now, not at the next React commit.
+  const onStrapDrop = useCallback(() => {
+    acceptAfter.current = Date.now();
+    detector.current?.cancelEffort();
+  }, []);
+  const { strap, status, live } = useStrap(config, onStrapDrop);
   const [message, setMessage] = useState("");
   const [access, refresh] = useState(0);
   const undo = useUndoToastOptional();
@@ -126,7 +157,6 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
   const targetId = draft && source ? heartRateTarget(draft)?.row.id : undefined;
   useLayoutEffect(() => { latest.current = draft; }, [draft]);
   useLayoutEffect(() => {
-    connected.current = source !== "strap" || (status.state === "connected" && (!status.id || status.id === id));
     acceptAfter.current = Date.now();
     detector.current?.cancelEffort();
   }, [source, id, targetId, draft?.timer?.endAt, status.state, status.id]);
@@ -188,7 +218,10 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     };
     const sample = (reading: Reading) => {
       const d = latest.current;
-      if (!reading || !d || d.id !== draftId || !connected.current) return;
+      if (!reading || !d || d.id !== draftId) return;
+      // Gate on the live status mirror, not committed React state: a drop and
+      // the readings it invalidates can arrive in the same JS batch.
+      if (source === "strap" && !statusLinked(live.current, id)) return;
       const { t, bpm } = reading;
       const now = Date.now();
       if (!Number.isFinite(t) || t <= lastTime || t < Math.max(d.start, acceptAfter.current) || t < now - 15_000 || t > now + 1000 ||

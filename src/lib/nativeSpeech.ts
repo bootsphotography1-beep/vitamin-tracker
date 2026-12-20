@@ -113,32 +113,29 @@ export function hasAnySpeechSupport(): boolean {
   return capacitorSpeechPlugin() !== null || webSpeechConstructor() !== null;
 }
 
+/** Claim on the shared native capture. The native plugin is a singleton
+ *  shared by every session, so each session claims it synchronously — before
+ *  the first await — and every callback, permission result, start step and
+ *  stop/cancel checks it, so a superseded session cannot touch a newer
+ *  session's capture. The claim also carries the holding session's listener
+ *  cleanup, so a takeover drops the superseded session's listeners
+ *  explicitly instead of leaving them abandoned on the shared plugin. */
+interface NativeSessionClaim {
+  cleanupListeners: () => Promise<void>;
+}
+
+let activeNativeClaim: NativeSessionClaim | null = null;
+
 export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promise<SpeechCaptureSession> {
   const native = capacitorSpeechPlugin();
   if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "Dictation unavailable.");
   if (native && native.startListening && native.stopListening) {
-    const avail = native.availability ? await native.availability(handlers.locale ? { locale: handlers.locale } : undefined) : null;
-    if ((handlers.requireOnDevice && !avail?.onDeviceSupported) || (avail && avail.available === false)) {
-      throw new SpeechCaptureError(
-        "unavailable",
-        "Speech recognition isn’t ready right now — you can still type or use your keyboard mic.",
-      );
-    }
-    const needsAuth =
-      !avail ||
-      avail.speechStatus !== "authorized" ||
-      avail.micStatus !== "granted";
-    if (needsAuth && native.requestPermission) {
-      const perm = await native.requestPermission();
-      if (!perm?.granted) {
-        throw new SpeechCaptureError(
-          "permission_denied",
-          "Microphone or speech permission is off. Allow it in iOS Settings to talk to Mike, or type what you ate.",
-        );
-      }
-    }
-
     let latestText = "";
+    let terminal = false;
+    /** True from the moment this session dispatches startListening; until
+     *  then (availability, permission, listener registration) any plugin
+     *  event can still be the superseded session's audio. */
+    let listening = false;
     const removals: Array<() => Promise<void> | void> = [];
     const register = async (
       event: string,
@@ -151,25 +148,127 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
 
     const cleanup = async () => {
       const copy = removals.splice(0, removals.length);
-      await Promise.allSettled(copy.map((fn) => Promise.resolve(fn())));
+      await Promise.allSettled(
+        copy.map((fn) => {
+          try {
+            return Promise.resolve(fn());
+          } catch {
+            // A remove() that throws synchronously must not skip the remaining
+            // removals or reject the whole cleanup.
+            return Promise.resolve();
+          }
+        }),
+      );
     };
 
-    await register("transcript", (data) => {
-      if (typeof data?.text === "string") {
-        const text = data.text.trim();
-        if (text) latestText = text;
-        handlers.onPartial?.(text || latestText);
-        if (data.isFinal === true && text) handlers.onFinal?.(text);
+    // Claim the shared capture synchronously, before the first await, so a
+    // slower older start can never reclaim it once a newer session has begun.
+    const claim: NativeSessionClaim = { cleanupListeners: cleanup };
+    const supersededClaim = activeNativeClaim;
+    activeNativeClaim = claim;
+    // Drop the superseded session's listeners explicitly so an abandoned
+    // session cannot keep receiving the shared plugin's events.
+    if (supersededClaim) void supersededClaim.cleanupListeners();
+
+    const isCurrent = () => activeNativeClaim === claim;
+    /** Drop this session's claim on the shared capture if it still holds it. */
+    const releaseClaim = () => {
+      if (isCurrent()) activeNativeClaim = null;
+    };
+    /** A newer session took the shared capture while this one was starting. */
+    const ensureCurrent = () => {
+      if (!isCurrent()) {
+        throw new SpeechCaptureError("failed", "Another recording took over the microphone — try again.");
       }
-    });
-    await register("speechError", (data) => {
-      handlers.onError?.(data?.message || "Mike couldn’t catch that — try again or type it.");
-    });
+    };
 
     try {
+      const avail = native.availability ? await native.availability(handlers.locale ? { locale: handlers.locale } : undefined) : null;
+      ensureCurrent();
+      if ((handlers.requireOnDevice && !avail?.onDeviceSupported) || (avail && avail.available === false)) {
+        throw new SpeechCaptureError(
+          "unavailable",
+          "Speech recognition isn’t ready right now — you can still type or use your keyboard mic.",
+        );
+      }
+      const needsAuth =
+        !avail ||
+        avail.speechStatus !== "authorized" ||
+        avail.micStatus !== "granted";
+      if (needsAuth && native.requestPermission) {
+        const perm = await native.requestPermission();
+        ensureCurrent();
+        if (!perm?.granted) {
+          throw new SpeechCaptureError(
+            "permission_denied",
+            "Microphone or speech permission is off. Allow it in iOS Settings to talk to Mike, or type what you ate.",
+          );
+        }
+      }
+
+      await register("transcript", (data) => {
+        if (terminal || !isCurrent() || !listening) return;
+        const text = typeof data?.text === "string" ? data.text.trim() : null;
+        if (text !== null) {
+          if (text) latestText = text;
+          handlers.onPartial?.(text || latestText);
+        }
+        if (data?.isFinal === true) {
+          // Any final event — even an empty one — ends the native recognition:
+          // Swift has already torn it down, so gate the callbacks and drop the
+          // listeners so a later session's events cannot reach these handlers.
+          // The last valid transcript stays in latestText for stop() to return.
+          terminal = true;
+          if (text) handlers.onFinal?.(text);
+          void cleanup();
+        }
+      });
+      ensureCurrent();
+      await register("speechError", (data) => {
+        if (terminal || !isCurrent() || !listening) return;
+        terminal = true;
+        handlers.onError?.(data?.message || "Mike couldn’t catch that — try again or type it.");
+        void cleanup();
+      });
+      ensureCurrent();
+      // Open the gate at dispatch, not after the await: the plugin can emit
+      // transcripts synchronously inside startListening, and those events
+      // already belong to this session — its listeners are registered and it
+      // holds the claim. Everything before this point (registration included)
+      // stays gated, since those events can still be the superseded session's
+      // audio. No await sits between the gate and the call, so no newer
+      // session can claim in between.
+      listening = true;
       await native.startListening({ locale: handlers.locale, preferOnDevice: true, ...(handlers.requireOnDevice ? { requireOnDevice: true } : {}) });
+      ensureCurrent();
     } catch (error) {
+      // Roll back the claim and any listener that registered before the failure
+      // so a partially started session cannot leak stale callbacks into the
+      // next session.
+      const heldClaim = isCurrent();
+      releaseClaim();
+      // This session held the shared capture but never started it, so the
+      // superseded session's mic may still be live with no session able to
+      // reach it — release it rather than strand it. Dispatch before any
+      // await so a newer session cannot claim and start in between; when a
+      // newer claim exists, a newer session owns the mic — never touch it.
+      let micRelease: Promise<unknown> | null = null;
+      if (heldClaim) {
+        try {
+          micRelease = native.cancelListening ? native.cancelListening() : native.stopListening?.() ?? null;
+        } catch {
+          micRelease = null;
+        }
+      }
       await cleanup();
+      if (micRelease) {
+        try {
+          await micRelease;
+        } catch {
+          // Best-effort release; the original failure still propagates.
+        }
+      }
+      if (error instanceof SpeechCaptureError) throw error;
       const message =
         error instanceof Error && error.message
           ? error.message
@@ -177,20 +276,34 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
       throw new SpeechCaptureError("failed", message);
     }
 
+    // Memoized so concurrent stop calls share one native stop and one result.
+    let stopPromise: Promise<string> | null = null;
+
     return {
       source: "native",
-      stop: async () => {
-        try {
-          const res = await native.stopListening?.();
-          const finalText = typeof res?.text === "string" && res.text.trim() ? res.text.trim() : latestText.trim();
-          return finalText;
-        } finally {
-          await cleanup();
+      stop: () => {
+        if (!stopPromise) {
+          stopPromise = (async () => {
+            // Only the latest session may drive the shared native capture; a
+            // stale session settles locally so it cannot cut off a newer one.
+            const current = isCurrent();
+            if (current) releaseClaim();
+            try {
+              if (!current) return latestText.trim();
+              const res = await native.stopListening?.();
+              return typeof res?.text === "string" && res.text.trim() ? res.text.trim() : latestText.trim();
+            } finally {
+              await cleanup();
+            }
+          })();
         }
+        return stopPromise;
       },
       cancel: async () => {
+        const current = isCurrent();
+        if (current) releaseClaim();
         try {
-          await native.cancelListening?.();
+          if (current) await native.cancelListening?.();
         } finally {
           await cleanup();
         }
@@ -214,9 +327,32 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
   let latestText = "";
   let settled = false;
   let cancelled = false;
-  let resolveStop: ((value: string) => void) | null = null;
+  let done = false;
+  let stopPromise: Promise<string> | null = null;
+  let pendingStop: { resolve: (text: string) => void; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  const detachHandlers = () => {
+    recognition.onresult = null;
+    recognition.onerror = null;
+    recognition.onend = null;
+  };
+
+  /** Terminal transition: forward no further events and settle any pending stop. */
+  const finalize = (text: string) => {
+    if (settled) return;
+    settled = true;
+    done = true;
+    detachHandlers();
+    const pending = pendingStop;
+    pendingStop = null;
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending.resolve(text);
+    }
+  };
 
   recognition.onresult = (event) => {
+    if (done || cancelled) return;
     let combined = "";
     for (let i = 0; i < event.results.length; i += 1) {
       const piece = event.results[i]?.[0]?.transcript ?? "";
@@ -224,12 +360,12 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
     }
     const text = combined.trim();
     if (text) latestText = text;
-    if (!cancelled) handlers.onPartial?.(latestText);
+    handlers.onPartial?.(latestText);
     if (event.results[event.results.length - 1]?.isFinal && text) handlers.onFinal?.(text);
   };
 
   recognition.onerror = (event) => {
-    if (cancelled) return;
+    if (done || cancelled) return;
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       handlers.onError?.("Microphone permission was denied.");
     } else if (event.error && event.error !== "aborted" && event.error !== "no-speech") {
@@ -238,9 +374,8 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
   };
 
   recognition.onend = () => {
-    settled = true;
-    resolveStop?.(cancelled ? "" : latestText);
-    resolveStop = null;
+    if (done) return;
+    finalize(cancelled ? "" : latestText);
   };
 
   try {
@@ -251,37 +386,35 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
 
   return {
     source: "web",
-    stop: () =>
-      new Promise<string>((resolve) => {
+    stop: () => {
+      if (stopPromise) return stopPromise;
+      stopPromise = new Promise<string>((resolve) => {
         if (settled) {
           resolve(latestText);
           return;
         }
-        const timer = setTimeout(() => {
-          resolve(latestText);
-          resolveStop = null;
-        }, 1200);
-        resolveStop = (text) => {
-          clearTimeout(timer);
-          resolve(text);
-        };
+        // If the engine never confirms, settle with what we have and drop the
+        // handlers so late results cannot reach the caller.
+        const timer = setTimeout(() => finalize(latestText), 1200);
+        pendingStop = { resolve, timer };
         try {
           recognition.stop();
         } catch {
-          clearTimeout(timer);
-          resolve(latestText);
+          finalize(latestText);
         }
-      }),
+      });
+      return stopPromise;
+    },
     cancel: async () => {
+      if (done) return;
       cancelled = true;
       latestText = "";
+      finalize("");
       try {
         recognition.abort();
       } catch {
         // ignore
       }
-      resolveStop?.("");
-      resolveStop = null;
     },
   };
 }

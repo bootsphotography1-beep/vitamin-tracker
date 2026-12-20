@@ -80,6 +80,14 @@ export function BarcodeScan({
   const closeRef = useRef<(afterClose?: () => void) => void>(() => {});
   /** Key (digits + format) of the lookup now in flight, so a repeated scan callback is ignored. */
   const pending = useRef<string | null>(null);
+  /** A newer entry or teardown invalidates every older image decode and lookup continuation. */
+  const entryGeneration = useRef(0);
+  const nextEntry = useCallback(() => {
+    entryGeneration.current += 1;
+    lookup.current?.abort();
+    pending.current = null;
+    return entryGeneration.current;
+  }, []);
   const isShortCode = /^[0-9]{8}$/.test(digits.replace(/[\s-]/g, ""));
   const [barcodeImageError, setBarcodeImageError] = useState("");
   /** The web preview's torch track, when this camera has one; the native scanner has its own button. */
@@ -90,18 +98,22 @@ export function BarcodeScan({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    const generation = nextEntry();
+    const current = () => entryGeneration.current === generation;
     setBarcodeImageError("");
     const imageUrl = URL.createObjectURL(file);
     try {
       const { BarcodeFormat, BrowserMultiFormatReader } = await import("@zxing/browser");
+      if (!current()) return;
       const result = await new BrowserMultiFormatReader().decodeFromImageUrl(imageUrl);
+      if (!current()) return;
       const formats = new Map<number, CapturedBarcode["format"]>([
         [BarcodeFormat.EAN_8, "ean8"], [BarcodeFormat.EAN_13, "ean13"],
         [BarcodeFormat.UPC_A, "upc12"], [BarcodeFormat.UPC_E, "upc_e"],
       ]);
       search({ digits: result.getText(), format: formats.get(result.getBarcodeFormat()) });
     } catch {
-      setBarcodeImageError("We couldn’t read a barcode from that image. Try another image or enter the printed digits.");
+      if (current()) setBarcodeImageError("We couldn’t read a barcode from that image. Try another image or enter the printed digits.");
     } finally {
       URL.revokeObjectURL(imageUrl);
     }
@@ -112,9 +124,9 @@ export function BarcodeScan({
     // The camera takes a moment to start; open the lookup connections meanwhile.
     warmBarcodeLookup();
     return () => {
-      lookup.current?.abort();
+      nextEntry();
     };
-  }, []);
+  }, [nextEntry]);
 
   // Only open the modal dialog when web UI is actually shown; on native iOS, the
   // native VisionKit scanner presents directly so the web viewfinder never flashes.
@@ -125,16 +137,15 @@ export function BarcodeScan({
   }, [hideForNativeCamera]);
 
   const close = useCallback((afterClose = onClose) => {
-    pending.current = null;
+    nextEntry();
     camera.current?.abort();
-    lookup.current?.abort();
     // The dialog closes here, before React unmounts it, so its exit starts here (motion/exitGhost.ts).
     if (dialog.current?.open) {
       playExitGhost(dialog.current, "sheet");
       dialog.current.close();
     }
     afterClose();
-  }, [onClose]);
+  }, [nextEntry, onClose]);
   closeRef.current = close;
 
   useEffect(() => {
@@ -164,11 +175,11 @@ export function BarcodeScan({
     // The same code reported again while its lookup is running (duplicate
     // camera callback, double submit) must not start a second lookup.
     if (pending.current === key) return;
-    lookup.current?.abort();
+    const generation = nextEntry();
     const request = new AbortController();
     lookup.current = request;
     pending.current = key;
-    const current = () => lookup.current === request && !request.signal.aborted;
+    const current = () => entryGeneration.current === generation && lookup.current === request && !request.signal.aborted;
     const settle = () => { if (pending.current === key) pending.current = null; };
     setDigits(code.digits);
     setShortFormat(code.format === "ean8" || code.format === "upc_e" ? code.format : "");
@@ -200,7 +211,7 @@ export function BarcodeScan({
       settle();
       setPage("unavailable");
     });
-  }, [customFoods]); // eslint-disable-line react-hooks/exhaustive-deps -- onNotFound and close are read through refs
+  }, [customFoods, nextEntry]); // eslint-disable-line react-hooks/exhaustive-deps -- onNotFound and close are read through refs
 
   const openManualWithBarcode = () => {
     const clean = missBarcode({ digits, ...(shortFormat ? { format: shortFormat } : {}) });
@@ -290,9 +301,8 @@ export function BarcodeScan({
   };
 
   const show = (next: ScanPage) => {
+    nextEntry();
     camera.current?.abort();
-    lookup.current?.abort();
-    pending.current = null;
     setError("");
     setPage(next);
   };
@@ -300,6 +310,7 @@ export function BarcodeScan({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!digits.replace(/\D/g, "")) {
+      nextEntry();
       haptic("warning");
       setError(barcodeEntryError("empty"));
       return;
@@ -378,7 +389,7 @@ export function BarcodeScan({
                 maxLength={30}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? "barcode-error" : undefined}
-                onChange={(event) => { setDigits(event.target.value); setError(""); }}
+                onChange={(event) => { nextEntry(); setDigits(event.target.value); setError(""); }}
               />
             </label>
             {isShortCode ? (
@@ -396,6 +407,7 @@ export function BarcodeScan({
                     { value: "upc_e", label: "UPC-E" },
                   ]}
                   onChange={(value) => {
+                    nextEntry();
                     setShortFormat(value === "ean8" || value === "upc_e" ? value : "");
                     setError("");
                   }}

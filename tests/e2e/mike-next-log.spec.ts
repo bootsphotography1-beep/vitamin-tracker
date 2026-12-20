@@ -17,7 +17,10 @@ async function seed(page: Page, width: number, height: number) {
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
   });
-  await page.reload();
+  // Navigation waits get an explicit timeout: tests set a tight default (7 s)
+  // before seeding, but a cold Vite dev server can take longer to transform
+  // the module graph on the first load. No assertion is relaxed.
+  await page.reload({ timeout: 30000 });
   await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
 }
 
@@ -44,13 +47,13 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
       training.earnedOn = new Date().toLocaleDateString("sv-SE");
       localStorage.setItem(key, JSON.stringify(training));
     });
-    await page.reload();
+    await page.reload({ timeout: 30000 });
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.locator(".tr-quick").click();
-    const field = page.locator(".local-log textarea");
+    const field = page.locator(".local-log:not(.mike-exit-ghost) textarea");
     await page.evaluate(() => {
       const phases: string[] = [];
       document.addEventListener("transitionrun", event => {
@@ -62,14 +65,14 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
       });
     });
     // Match the reduced visible height above the iOS keyboard.
-    await page.locator(".local-log").evaluate(el => el.style.setProperty("--vv-visible", "440px"));
+    await page.locator(".local-log:not(.mike-exit-ghost)").evaluate(el => el.style.setProperty("--vv-visible", "440px"));
     await field.fill("ban");
     await expect(page.locator(".local-options button").first()).toBeVisible();
     await expect(page.locator(".local-options button").first()).toBeInViewport({ ratio: 0.99 });
     await checkLayout(page, width + "-suggest");
     await page.locator(".local-options button").first().click();
     await expect(field).toHaveValue(/Banana /i);
-    await page.locator(".local-log").evaluate(el => el.style.removeProperty("--vv-visible"));
+    await page.locator(".local-log:not(.mike-exit-ghost)").evaluate(el => el.style.removeProperty("--vv-visible"));
     await expect(page.locator(".local-options")).toHaveCount(0);
     const folds = await page.locator("body").getAttribute("data-folds");
     if (!dark) {
@@ -93,7 +96,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.locator(".local-item [role=checkbox]").first().click();
     await page.locator(".tab-done").click();
-    await expect(page.locator(".local-log")).toHaveCount(0);
+    await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal:"lunch", foodId:"usda-173944" }]);
     await page.locator(".tr-quick").click();
     await page.evaluate(() => {

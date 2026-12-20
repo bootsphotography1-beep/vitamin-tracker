@@ -31,8 +31,10 @@ export interface OwnedTable {
  *
  *  `account_deletion_jobs` is deliberately absent: it references auth.users with
  *  `on delete cascade`, so it is removed with the user. It is used for status only
- *  (see `DeletionDb.beginJob` / `failJob`). Tables from migrations 005, 007, 008 and
- *  202612060001 may not be applied remotely yet; a missing table is skipped, never an error.
+ *  (see `DeletionDb.beginJob` / `failJob`). If a table does not exist where the
+ *  function runs, its step is skipped, never an error (index.ts `isMissingTable`:
+ *  PGRST205 / PGRST200 / 42P01); this plan claims nothing about where any
+ *  migration is applied.
  *
  *  A test (`tests/delete-account-plan.test.ts`) reads every migration and fails if
  *  a new `references auth.users` column appears that is not listed here. */
@@ -48,9 +50,13 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   { table: "reminder_preferences", column: "owner_id", action: "delete", why: "reminder consent and preferences" },
   // 008 · account documents (held migration from ticket D1; skipped while it is not applied)
   { table: "account_documents", column: "owner_id", action: "delete", why: "synced profile, diet preferences, custom recipes and saved portions" },
-  // 202612060001 · shadow-food suggestions pushed by Blood Buddy (names only; no children). Skipped while it is not applied.
-  // TODO(build 152): migration 202612060001 is HELD and NOT on production for 152. index.ts treats a missing table (PGRST205 /
-  // 42P01) as "skipped", so this step is harmless until the table ships. Keep it: it must run once 202612060001 is applied.
+  // 202612060001 · shadow-food suggestions pushed by Blood Buddy (names only; no children).
+  // Missing-table handling is mechanical and claims nothing about where any migration is
+  // applied: index.ts `isMissingTable` maps a PostgREST 404/400 carrying PGRST205 (schema
+  // cache), PGRST200 or 42P01 (relation does not exist) to { status: "missing" }, and
+  // runAccountDeletion records the table in `skipped` and continues — a missing table
+  // never fails the run and never blocks the auth-user delete. The step stays in the
+  // plan so these rows are deleted whenever the table exists.
   { table: "food_suggestions", column: "owner_id", action: "delete", why: "shadow-food suggestions Blood Buddy pushed for the user (food names and search terms only)" },
   // 002 · diary
   // 202612190001 · Coach chat memory (rolling summary, last turns, compact profile)

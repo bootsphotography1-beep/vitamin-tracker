@@ -192,8 +192,8 @@
 .v7-check-disc {
   flex: none; width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center;
   background: var(--v7-ink); color: var(--v7-bg);
-  transform: scale(0); opacity: 0;
-  transition: transform var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease), opacity 120ms ease;
+  transform: scale(0.9); opacity: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out;
 }
 [aria-checked="true"] > .v7-check-disc { transform: scale(1); opacity: 1; }
 
@@ -216,9 +216,9 @@
   display: grid; place-items: center; color: var(--v7-bg);
   transition: background-color var(--v7-sel-dur, 300ms) ease, border-color var(--v7-sel-dur, 300ms) ease;
 }
-.v7-radio svg { transform: scale(0); transition: transform var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease); }
+.v7-radio svg { transform: scale(0.9); opacity: 0; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out; }
 [aria-checked="true"] > .v7-radio { background: var(--v7-ink); border-color: var(--v7-ink); }
-[aria-checked="true"] > .v7-radio svg { transform: scale(1); }
+[aria-checked="true"] > .v7-radio svg { transform: scale(1); opacity: 1; }
 .v7-followup { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease), opacity 200ms ease; }
 .v7-followup[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .v7-followup > div { overflow: hidden; min-height: 0; }
@@ -413,6 +413,7 @@
   .v7-dropdown { transform: none !important; transition: opacity 150ms ease; }
   .v7-buddy-card, .v7-choice, .v7-check-disc, .v7-radio svg, .v7-followup, .v7-unit-pill svg { transition-property: opacity, background-color, border-color; transition-duration: 150ms; transition-timing-function: ease; }
   .v7-check-disc { transform: none; }
+  [aria-checked="true"] > .v7-check-disc { transform: none; }
   [aria-checked="true"] > .v7-radio svg { transform: none; }
   .v7-radio svg { transform: none; opacity: 0; }
   [aria-checked="true"] > .v7-radio svg { opacity: 1; }

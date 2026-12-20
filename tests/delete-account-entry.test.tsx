@@ -30,17 +30,21 @@ vi.mock("../src/state/SyncContext", () => ({
   }),
 }));
 
-vi.mock("../src/state/AuthContext", () => ({
-  useAuth: () => ({
-    ...authFake.value,
-    configured: true,
-    busy: false,
-    error: null,
-    clearError: () => {},
-    signOut: async () => ({ ok: true }),
-    deleteAccount: (...args: unknown[]) => deleteSpy(...args),
-  }),
-}));
+vi.mock("../src/state/AuthContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/state/AuthContext")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      ...authFake.value,
+      configured: true,
+      busy: false,
+      error: null,
+      clearError: () => {},
+      signOut: async () => ({ ok: true }),
+      deleteAccount: (...args: unknown[]) => deleteSpy(...args),
+    }),
+  };
+});
 
 let host: HTMLDivElement;
 let root: Root;

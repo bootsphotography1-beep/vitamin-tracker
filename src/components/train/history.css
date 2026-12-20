@@ -34,7 +34,7 @@
 .tr-hist-details { min-height: 44px; justify-content: flex-end; gap: 1px; font-size: 15.5px; font-weight: 600; color: var(--tr-muted); padding: 0 0 0 6px; }
 .tr-hist-details:active { scale: .96; }
 
-/* Menu popover (board 15): scale .95→1 + opacity 180ms from top-right, exit 130ms. */
+/* Menu popover (board 15): scale .95→1 + opacity 180ms from top-right, eased exit 140ms. */
 .tr-hist-menu-anchor { position: relative; flex: none; }
 .tr-hist-menu-backdrop { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; min-height: 0; background: transparent; cursor: default; }
 .tr-hist-menu-backdrop:active { scale: none; }
@@ -42,9 +42,9 @@
   padding: 8px; border-radius: 18px; background: light-dark(#fff, #262628); color: var(--tr-ink);
   box-shadow: 0 16px 40px rgba(0,0,0,.18), 0 3px 10px rgba(0,0,0,.10), inset 0 0 0 1px var(--tr-line);
   transform-origin: top right; animation: tr-hist-menu-in 180ms cubic-bezier(.23,1,.32,1) both; }
-.tr-hist-menu-out { animation: tr-hist-menu-out 130ms cubic-bezier(.23,1,.32,1) both; }
+.tr-hist-menu-out { animation: tr-hist-menu-out 140ms cubic-bezier(.4,0,.6,1) both; pointer-events: none; }
 @keyframes tr-hist-menu-in { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
-@keyframes tr-hist-menu-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.95); } }
+@keyframes tr-hist-menu-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.96); } }
 .tr-hist-menu-item { width: 100%; min-height: 48px; justify-content: flex-start; gap: 11px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 550; text-align: left; }
 .tr-hist-menu-item:active { scale: .98; background: var(--tr-card); }
 .tr-hist-menu-danger { color: var(--tr-red); }
@@ -75,7 +75,9 @@
 .tr-hist-sticky .tr-primary { width: 100%; }
 @media (prefers-color-scheme: light) { .tr-hist-menu { box-shadow: 0 16px 40px rgba(16,17,19,.16), 0 3px 10px rgba(16,17,19,.08), inset 0 0 0 1px rgba(16,17,19,.05); } }
 @media (prefers-reduced-motion: reduce) {
-  .tr-hist-menu, .tr-hist-menu-out { animation: tr-fade 160ms linear both; transform: none; }
+  .tr-hist-menu { animation: tr-fade 160ms linear both; transform: none; }
+  /* Reduced motion: the exit is instant, never the enter fade. */
+  .tr-hist-menu-out { animation: none; opacity: 0; transform: none; }
   .tr-hist-card, .tr-hist-detail-card, .tr-hist-empty, .tr-history.tr-page { animation: tr-fade 160ms linear both; }
 }
 /* Volume reads right-aligned, like the frame (09). */

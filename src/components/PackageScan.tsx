@@ -263,7 +263,7 @@ function cropFrame(video: HTMLVideoElement, stage: DOMRect, frame: DOMRect): HTM
   return canvas;
 }
 
-function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
+function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: {
   notice?: string;
   onClose: () => void;
   onTypeIn: () => void;
@@ -284,6 +284,16 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const current = PACKAGE_STEPS[shownStep];
+  // A photo still being prepared when the person leaves the step (Back, Type it in, close, unmount) is stale:
+  // its accept must never reach onCaptured (and the upload) or repaint the camera after it moved on.
+  const generation = useRef(0);
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; generation.current += 1; };
+  }, []);
+  const invalidate = () => { generation.current += 1; setBusy(false); };
+  const onTypeIn = () => { invalidate(); onTypeInProp(); };
 
   useEffect(() => {
     const media = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
@@ -300,7 +310,25 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
         const el = video.current;
         if (el) {
           el.srcObject = s;
-          void el.play()?.catch(() => undefined);
+          // A refused play (autoplay policy, interrupted load) must not leave a frozen frame behind a live
+          // shutter: stop the camera and fall back to the photo picker, which stays usable. A synchronous
+          // throw from play() is a refusal too — it must not fall through to setLive("live").
+          const refuse = () => {
+            if (cancelled) return;
+            s.getTracks().forEach((t) => t.stop());
+            stream = null;
+            if (el.srcObject === s) el.srcObject = null;
+            setLive("off");
+          };
+          let played: Promise<void> | undefined;
+          try { played = el.play(); } catch { refuse(); return; }
+          if (played && typeof played.then === "function") {
+            void played.then(
+              () => { if (!cancelled) setLive("live"); },
+              refuse,
+            );
+            return;
+          }
         }
         setLive("live");
       }, () => { if (!cancelled) setLive("off"); });
@@ -311,9 +339,11 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
   }, []);
 
   // The instruction leaves (up and out) before the next one arrives (up and in), like the native camera.
+  // A reversal (Back during the 150ms exit) or a switch to reduced motion mid-exit clears `leaving` again,
+  // so the latest step's heading is never left hidden.
   useLayoutEffect(() => {
-    if (step === shownStep) return undefined;
-    if (reduced) { setShownStep(step); return undefined; }
+    if (step === shownStep) { setLeaving(false); return undefined; }
+    if (reduced) { setShownStep(step); setLeaving(false); return undefined; }
     setLeaving(true);
     const timer = window.setTimeout(() => { setShownStep(step); setLeaving(false); }, 150);
     return () => window.clearTimeout(timer);
@@ -322,8 +352,10 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
 
   const accept = async (source: string | Blob) => {
     const edge = shots.length === 0 ? LABEL_UPLOAD_EDGE : FRONT_UPLOAD_EDGE;
+    const gen = generation.current;
     try {
       const upload = await preparePackagePhoto(source, edge);
+      if (!alive.current || gen !== generation.current) return;
       const next = [...shots, { upload, preview: upload }];
       if (next.length >= PACKAGE_STEPS.length) {
         const [label, front] = next;
@@ -334,9 +366,10 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
       setStep(next.length);
       setError("");
     } catch {
+      if (!alive.current || gen !== generation.current) return;
       setError("Couldn’t use that photo. Try another one.");
     } finally {
-      setBusy(false);
+      if (alive.current && gen === generation.current) setBusy(false);
     }
   };
 
@@ -367,10 +400,13 @@ function PackageCamera({ notice, onClose, onTypeIn, onCaptured }: {
   };
 
   const back = () => {
+    // Leaving the step invalidates any photo still being prepared, so a late accept cannot upload or advance.
+    invalidate();
     if (step > 0) {
       haptic("selection");
       setShots([]);
       setStep(0);
+      setError("");
       return;
     }
     onClose();

@@ -131,14 +131,14 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func requestAccess(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
-            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
             return
         }
         guard
             let activeEnergyType = HKQuantityType.quantityType(forIdentifier: MikeHealthPlugin.energyTypeIdentifier),
             let restingEnergyType = HKQuantityType.quantityType(forIdentifier: MikeHealthPlugin.restingEnergyTypeIdentifier)
         else {
-            call.reject("Energy types are not available on this device.", "UNAVAILABLE")
+            call.reject("Energy types are not available.", "UNAVAILABLE")
             return
         }
 
@@ -146,7 +146,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             HKQuantityType.quantityType(forIdentifier: $0.identifier)
         }
         guard dietaryShareTypes.count == MikeHealthPlugin.dietaryNutrientSpecs.count else {
-            call.reject("Dietary nutrition types are not available on this device.", "UNAVAILABLE")
+            call.reject("Dietary nutrition types are not available.", "UNAVAILABLE")
             return
         }
 
@@ -979,7 +979,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func saveFoodEntry(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
-            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
             return
         }
         guard
@@ -1010,7 +1010,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         guard let foodType = HKObjectType.correlationType(forIdentifier: .food) else {
-            call.reject("Food correlation type is not available on this device.", "UNAVAILABLE")
+            call.reject("Food correlation type is not available.", "UNAVAILABLE")
             return
         }
 
@@ -1113,7 +1113,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func deleteFoodEntry(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
-            call.reject("Apple Health is not available on this device.", "UNAVAILABLE")
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
             return
         }
         guard

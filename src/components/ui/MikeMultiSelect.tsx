@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { usePresence } from "../motion/usePresence";
+import { useReducedMotion } from "../motion/useReducedMotion";
 
 export interface MikeMultiSelectOption {
   value: string;
@@ -72,6 +73,15 @@ export function MikeMultiSelect({
   const menuRef = presence.panelRef;
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const openedAtRef = useRef(0);
+  // The options scroll in their own area inside the menu; the footer stays pinned.
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  // Latest-value mirrors: the native document listeners below must never read
+  // stale state, and no focus call may hide inside a setState updater.
+  const openRef = useRef(open);
+  openRef.current = open;
+  const highlightedRef = useRef(highlightedIndex);
+  highlightedRef.current = highlightedIndex;
 
   const selectedSet = new Set(values);
   const selectedLabels = options
@@ -123,7 +133,11 @@ export function MikeMultiSelect({
   const closeMenu = useCallback((returnFocus = false) => {
     setOpen(false);
     if (returnFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        // Rapid close → reopen: a stale frame must not pull focus back to the trigger.
+        if (openRef.current) return;
+        triggerRef.current?.focus({ preventScroll: true });
+      });
     }
   }, []);
 
@@ -134,6 +148,48 @@ export function MikeMultiSelect({
     setCoords(computeCoords());
     setOpen(true);
   }, [disabled, options.length, computeCoords]);
+
+  /** Scroll the options area just enough to reveal an option — never the page.
+   *  `smooth` glides, unless Reduce Motion is on, in which case it jumps. */
+  const revealInMenu = useCallback(
+    (index: number, smooth: boolean) => {
+      const scroller = scrollerRef.current;
+      const option = optionRefs.current[index];
+      if (!scroller || !option) return;
+      const viewRect = scroller.getBoundingClientRect();
+      const optionRect = option.getBoundingClientRect();
+      let delta = 0;
+      if (optionRect.top < viewRect.top) delta = optionRect.top - viewRect.top;
+      else if (optionRect.bottom > viewRect.bottom) delta = optionRect.bottom - viewRect.bottom;
+      if (delta === 0) return;
+      const top = scroller.scrollTop + delta;
+      if (smooth && !reducedMotion && typeof scroller.scrollTo === "function") {
+        scroller.scrollTo({ top, behavior: "smooth" });
+      } else {
+        scroller.scrollTop = top;
+      }
+    },
+    [reducedMotion],
+  );
+
+  /** Focus an option without scrolling the page, then reveal it inside the menu. */
+  const focusOption = useCallback(
+    (index: number, smooth: boolean) => {
+      optionRefs.current[index]?.focus({ preventScroll: true });
+      revealInMenu(index, smooth);
+    },
+    [revealInMenu],
+  );
+
+  /** Keyboard highlight move: state first, focus after — never inside an updater. */
+  const highlightOption = useCallback(
+    (index: number) => {
+      highlightedRef.current = index;
+      setHighlightedIndex(index);
+      focusOption(index, true);
+    },
+    [focusOption],
+  );
 
   const toggleValue = useCallback(
     (optionValue: string) => {
@@ -185,32 +241,25 @@ export function MikeMultiSelect({
       } else if (event.key === "ArrowDown") {
         event.preventDefault();
         event.stopPropagation();
+        if (options.length === 0) return;
         const fromTrigger = document.activeElement === triggerRef.current;
-        setHighlightedIndex((prev) => {
-          const next = fromTrigger ? 0 : (prev + 1) % options.length;
-          optionRefs.current[next]?.focus({ preventScroll: true });
-          return next;
-        });
+        highlightOption(fromTrigger ? 0 : (highlightedRef.current + 1) % options.length);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         event.stopPropagation();
+        if (options.length === 0) return;
         const fromTrigger = document.activeElement === triggerRef.current;
-        setHighlightedIndex((prev) => {
-          const next = fromTrigger ? options.length - 1 : (prev - 1 + options.length) % options.length;
-          optionRefs.current[next]?.focus({ preventScroll: true });
-          return next;
-        });
+        highlightOption(fromTrigger ? options.length - 1 : (highlightedRef.current - 1 + options.length) % options.length);
       } else if (event.key === "Home") {
         event.preventDefault();
         event.stopPropagation();
-        setHighlightedIndex(0);
-        optionRefs.current[0]?.focus({ preventScroll: true });
+        if (options.length === 0) return;
+        highlightOption(0);
       } else if (event.key === "End") {
         event.preventDefault();
         event.stopPropagation();
-        const last = options.length - 1;
-        setHighlightedIndex(last);
-        optionRefs.current[last]?.focus({ preventScroll: true });
+        if (options.length === 0) return;
+        highlightOption(options.length - 1);
       }
     };
     const onFocusIn = (event: FocusEvent) => {
@@ -241,18 +290,17 @@ export function MikeMultiSelect({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, options.length, closeMenu, computeCoords]);
+  }, [open, options.length, closeMenu, computeCoords, highlightOption]);
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      if (options.length === 0) return;
       if (!open) {
         openMenu();
       } else {
-        const idx = event.key === "ArrowUp" ? options.length - 1 : 0;
-        setHighlightedIndex(idx);
-        optionRefs.current[idx]?.focus({ preventScroll: true });
+        highlightOption(event.key === "ArrowUp" ? options.length - 1 : 0);
       }
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -265,6 +313,10 @@ export function MikeMultiSelect({
     typeof document !== "undefined"
       ? (triggerRef.current?.closest("dialog") ?? document.body)
       : null;
+
+  // The menu stays mounted through its exit animation; while closing it must not
+  // take focus (or taps) even though it is still in the DOM.
+  const closingInert = presence.phase === "closing" ? { inert: "" } : {};
 
   return (
     <div className={`mike-dropdown${className ? ` ${className}` : ""}`}>
@@ -321,6 +373,7 @@ export function MikeMultiSelect({
                 className="mike-dropdown-menu mike-dropdown-menu--multi mike-pop"
                 data-state={presence.phase}
                 aria-hidden={presence.phase === "closing" ? true : undefined}
+                {...closingInert}
                 style={
                   coords
                     ? {
@@ -336,7 +389,7 @@ export function MikeMultiSelect({
                     : undefined
                 }
               >
-                <div className="mike-dropdown-options-scroll">
+                <div ref={scrollerRef} className="mike-dropdown-options-scroll">
                   {options.map((opt, index) => {
                     const selected = selectedSet.has(opt.value);
                     const active = index === highlightedIndex;

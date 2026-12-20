@@ -322,10 +322,17 @@ describe("PremiumPaywallController end-to-end flow", () => {
 
     const closeBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="close-barcode"]')!;
     act(() => closeBtn.click());
-    // The paywall opens a macrotask or two after the overlay closes (observer, then state, then effect).
-    // Poll a bounded number of ticks instead of assuming a single flush is enough.
-    for (let tick = 0; tick < 10 && queryDialog("Free Founding Member Premium") === null; tick += 1) {
-      await flushMicrotasks();
+    // Bounded wait for the paywall to actually render. happy-dom delivers
+    // MutationObserver callbacks via a debounced setTimeout (macrotask), so the
+    // overlay removal, the setDomBlocked(false) update, and the auto-show effect
+    // each need their own event-loop turn plus an act() flush. Poll the real DOM
+    // condition against a deadline instead of racing a fixed number of
+    // setTimeout(0) turns, which the observer's macrotask can consistently lose.
+    const paywallDeadline = Date.now() + 5000;
+    while (queryDialog("Free Founding Member Premium") === null && Date.now() < paywallDeadline) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
     }
 
     expect(queryDialog("Free Founding Member Premium")).not.toBeNull();

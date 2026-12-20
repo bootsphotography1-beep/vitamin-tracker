@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useTraining } from "./TrainingContext";
 import { addCustomExercise, allExercises, byId, customExercise, equipment } from "../../lib/train/workout";
 import { trend, toKg, epleyE1rm } from "../../lib/train/progress";
@@ -8,6 +8,7 @@ import { addDays } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { nextSheetPhase } from "../motion/sheetPresence";
 import { haptic } from "../../lib/haptics";
 import { ExerciseThumb } from "./ExerciseThumb";
 
@@ -53,11 +54,13 @@ function Movement({exercise:e}:{exercise:Exercise}) {
 
 export function HowTo({exercise:e,swap}:{exercise:Exercise;swap?:()=>void}) {
   const {data,coaching}=useTraining();
-  const history=data.sessions.flatMap(s=>s.exercises.filter(x=>x.exerciseId===e.id).map(x=>({...x,date:s.date})));
+  const reduced=useReducedMotion();
+  // Deleted sessions are kept for undo, but they are not history.
+  const history=data.sessions.filter(s=>!s.deletedAt).flatMap(s=>s.exercises.filter(x=>x.exerciseId===e.id).map(x=>({...x,date:s.date})));
   const values=history.map(x=>Math.max(0,...x.sets.map(s=>s.kind==="working" && s.load ? epleyE1rm(toKg(s.load),s.reps)??0 : 0)));
   return <>
     <h2>{e.name}</h2><p>{e.primary.join(", ")} · {e.equipment.join(", ")}</p>
-    {e.media ? <video playsInline muted autoPlay loop poster={e.media.poster} src={e.media.clip}/> : <><Movement exercise={e}/><small>Movement guide · {e.pattern.replaceAll("-"," ")}</small></>}
+    {e.media ? <video playsInline muted autoPlay={!reduced} loop={!reduced} controls={reduced} poster={e.media.poster} src={e.media.clip}/> : <><Movement exercise={e}/><small>Movement guide · {e.pattern.replaceAll("-"," ")}</small></>}
     {e.cues.map(c=><p key={c}>{c}</p>)}
     {swap && <button className="tr-primary" onClick={swap}>Swap exercise</button>}
     <h3>Progress</h3>
@@ -73,33 +76,158 @@ function prettify(s: string) {
   return s.replaceAll("-", " ").replace(/^\w/, c => c.toUpperCase());
 }
 
-/** Keeps a closing menu mounted long enough to play its exit animation. */
-const MENU_EXIT_MS = 150;
+/** Menu presence: the menu stays mounted through its exit and unmounts on the menu's
+ * own transitionend, with a fallback for engines that run no transitions. The poses
+ * are short CSS transitions in picker.css (never keyframe animations), so a close
+ * reversed mid-flight — reopened, or the other trigger tapped — turns around from
+ * where the menu is instead of jumping back to a starting pose. */
+const MENU_EXIT_FALLBACK_MS = 170;
 function useMenuPresence(open: boolean) {
-  const [mounted, setMounted] = useState(open);
-  useEffect(() => {
-    if (open) { setMounted(true); return; }
-    const t = window.setTimeout(() => setMounted(false), MENU_EXIT_MS);
-    return () => window.clearTimeout(t);
+  const [phase, dispatch] = useReducer(nextSheetPhase, open ? "pre" : "unmounted");
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Follow `open` in the same commit (layout effect: before paint).
+  useLayoutEffect(() => {
+    dispatch(open ? "open" : "close");
   }, [open]);
-  return open || mounted;
+
+  // pre → open: flush the starting pose, then take the resting pose before the first paint.
+  useLayoutEffect(() => {
+    if (phase !== "pre") return;
+    const el = menuRef.current;
+    if (el) void el.getBoundingClientRect();
+    dispatch("entered");
+  }, [phase]);
+
+  // closing → unmounted on the menu's own transitionend, with a fallback.
+  useEffect(() => {
+    if (phase !== "closing") return;
+    const el = menuRef.current;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      dispatch("exited");
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target !== el) return;
+      if (event.propertyName === "opacity" || event.propertyName === "transform") finish();
+    };
+    el?.addEventListener("transitionend", onEnd);
+    const timer = window.setTimeout(finish, MENU_EXIT_FALLBACK_MS);
+    return () => {
+      done = true;
+      el?.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(timer);
+    };
+  }, [phase]);
+
+  return { mounted: phase !== "unmounted", phase, menuRef };
 }
 
-/** Animated dropdown menu (never a native <select> pop). Scales/fades in from its origin and back out on close.
- * `allLabel` adds an "All …" first option (picker filters); omit it for a required single choice. */
-function FilterMenu({ label, allLabel, value, options, open, onToggle, onPick, display = prettify }:
+/** Animated dropdown menu (never a native <select> pop). Short trigger-anchored
+ * transitions in and out; Escape and outside presses dismiss the menu without
+ * closing the sheet around it, a press on another filter trigger is left to that
+ * trigger, arrow keys move through the items, and focus returns to the trigger when
+ * the menu closes. `allLabel` adds an "All …" first option (picker filters); omit it
+ * for a required single choice. */
+function FilterMenu({ label, allLabel, value, options, open, onToggle, onDismiss, onPick, display = prettify }:
   { label: string; allLabel?: string; value: string; options: string[]; open: boolean;
-    onToggle: () => void; onPick: (v: string) => void; display?: (v: string) => string }) {
-  const shown = useMenuPresence(open);
+    onToggle: () => void; onDismiss: () => void; onPick: (v: string) => void; display?: (v: string) => string }) {
+  const { mounted, phase, menuRef } = useMenuPresence(open);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const state = phase === "pre" ? "pre" : phase === "open" ? "open" : "closed";
+
+  const items = () => menuRef.current
+    ? [...menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    : [];
+
+  // Opening moves focus to the checked item (or the first), the way a menu button does.
+  useEffect(() => {
+    if (phase !== "open") return;
+    const list = items();
+    (list.find(b => b.getAttribute("aria-checked") === "true") ?? list[0])?.focus({ preventScroll: true });
+  }, [phase]);
+
+  // Closing while focus is still inside the menu hands it back to the trigger.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && menuRef.current?.contains(active)) {
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+    }
+    wasOpen.current = open;
+  }, [open]);
+
+  // A press outside the menu dismisses it — never the sheet around it — and a press
+  // on any filter trigger is left to that trigger's own click.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest(".tr-filter-btn")) return;
+      onDismiss();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open, onDismiss]);
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      // The open menu owns Escape; the sheet underneath stays put.
+      event.preventDefault();
+      event.stopPropagation();
+      onDismiss();
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === "Tab") { onDismiss(); return; }
+    const list = items();
+    if (!list.length) return;
+    const index = list.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = event.key === "ArrowDown"
+        ? (index + 1) % list.length
+        : (index <= 0 ? list.length - 1 : index - 1);
+      list[next]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      list[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      list[list.length - 1]?.focus();
+    }
+  };
+
+  const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      onDismiss();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) { onToggle(); return; }
+      const list = items();
+      (event.key === "ArrowDown" ? list[0] : list[list.length - 1])?.focus();
+    }
+  };
+
   return <div className="tr-filter-wrap">
-    <button type="button" className="tr-filter-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label}
-      onClick={onToggle}><span className="tr-filter-value">{value ? display(value) : allLabel}</span><Icon name="chevronDown" size={16}/></button>
-    {shown && <div className="tr-menu" role={open ? "menu" : undefined} aria-label={label} aria-hidden={!open || undefined}
-      data-state={open ? "open" : "closed"}>
-      {allLabel !== undefined && <button type="button" role="menuitemradio" aria-checked={!value} tabIndex={open ? undefined : -1}
-        onClick={() => { haptic("selection"); onPick(""); }}>{allLabel}{!value && <Icon name="check" size={16}/>}</button>}
-      {options.map(o => <button key={o} type="button" role="menuitemradio" aria-checked={value === o} tabIndex={open ? undefined : -1}
-        onClick={() => { haptic("selection"); onPick(o); }}>{display(o)}{value === o && <Icon name="check" size={16}/>}</button>)}
+    <button type="button" ref={triggerRef} className="tr-filter-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label}
+      onClick={onToggle} onKeyDown={onTriggerKeyDown}><span className="tr-filter-value">{value ? display(value) : allLabel}</span><Icon name="chevronDown" size={16}/></button>
+    {mounted && <div className="tr-menu" ref={menuRef} role={open ? "menu" : undefined} aria-label={label} aria-hidden={!open || undefined}
+      data-state={state} onKeyDown={onMenuKeyDown}>
+      {allLabel !== undefined && <button type="button" role="menuitemradio" aria-checked={!value} tabIndex={-1}
+        onClick={() => { haptic("selection"); onPick(""); triggerRef.current?.focus({ preventScroll: true }); }}>{allLabel}{!value && <Icon name="check" size={16}/>}</button>}
+      {options.map(o => <button key={o} type="button" role="menuitemradio" aria-checked={value === o} tabIndex={-1}
+        onClick={() => { haptic("selection"); onPick(o); triggerRef.current?.focus({ preventScroll: true }); }}>{display(o)}{value === o && <Icon name="check" size={16}/>}</button>)}
     </div>}
   </div>;
 }
@@ -153,7 +281,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   const [customMenu, setCustomMenu] = useState<"muscle" | "gear" | null>(null);
   const multiple = !!confirmAdd;
   const source = byId.get(original ?? "");
-  const painful = new Set(data.sessions.filter(s => s.date >= addDays(today, -13)).flatMap(s => s.exercises.filter(l => l.sets.some(r => r.pain)).map(l => l.exerciseId)));
+  const painful = new Set(data.sessions.filter(s => !s.deletedAt && s.date >= addDays(today, -13)).flatMap(s => s.exercises.filter(l => l.sets.some(r => r.pain)).map(l => l.exerciseId)));
   const score = (e: Exercise) => source ? (e.pattern === source.pattern ? 40 : 0) + (e.primary.some(m => source.primary.includes(m)) ? 30 : 0) + (e.equipment[0] !== source.equipment[0] ? 10 : 0) : 0;
   const catalog = allExercises(data);
   const list = catalog.filter(e => e !== source && !painful.has(e.id) && !data.settings.excludedExercises.includes(e.id)
@@ -239,12 +367,14 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
           <p className="tr-picker-custom-label">Main muscle</p>
           <FilterMenu label="Main muscle" value={customMuscle} options={MUSCLE_OPTIONS.map(o => o.value)}
             display={muscleLabel} open={customMenu === "muscle"} onToggle={() => toggleCustomMenu("muscle")}
+            onDismiss={() => setCustomMenu(null)}
             onPick={v => { setCustomMuscle(v as MuscleGroup); setCustomMenu(null); }}/>
         </div>
         <div className="tr-picker-custom-field">
           <p className="tr-picker-custom-label">Equipment</p>
           <FilterMenu label="Equipment" value={customGear} options={EQUIPMENT_OPTIONS.map(o => o.value)}
             display={equipmentLabel} open={customMenu === "gear"} onToggle={() => toggleCustomMenu("gear")}
+            onDismiss={() => setCustomMenu(null)}
             onPick={v => { setCustomGear(v as Equipment); setCustomMenu(null); }}/>
         </div>
       </div>
@@ -269,9 +399,9 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     <div className="tr-picker-filters">
       <FilterMenu label="Muscles" allLabel="All muscles" value={muscle}
         options={[...new Set(catalog.flatMap(e => e.primary))]} open={menu === "muscle"}
-        onToggle={() => toggleMenu("muscle")} onPick={v => { focus(v); setMenu(null); }}/>
+        onToggle={() => toggleMenu("muscle")} onDismiss={() => setMenu(null)} onPick={v => { focus(v); setMenu(null); }}/>
       <FilterMenu label="Equipment" allLabel="All equipment" value={gear} options={equipment} open={menu === "gear"}
-        onToggle={() => toggleMenu("gear")} onPick={v => { filter(v); setMenu(null); }}/>
+        onToggle={() => toggleMenu("gear")} onDismiss={() => setMenu(null)} onPick={v => { filter(v); setMenu(null); }}/>
     </div>
     <p className="tr-picker-count">{list.length} {list.length === 1 ? "exercise" : "exercises"}{multiple ? ` · ${picked.length} selected` : ""}</p>
     {coachEnabled() && source && !coaching && <small>Coach ranks three swaps for you with Premium.</small>}

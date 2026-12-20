@@ -9,7 +9,8 @@
  * Privacy rules:
  *  - `identify` only ever receives a UUID (never emails or local `acct-…` ids).
  *  - User attributes are a strict allowlist (`foundingMember`, `signedIn`,
- *    `diet`, `onboardingFinished`) — no email, no name, no health data.
+ *    `onboardingFinished`) — no email, no name, no health data (diet is
+ *    explicitly never forwarded).
  *  - Superwall analytics event params are filtered to a primitive, non-health
  *    allowlist before they reach PostHog.
  */
@@ -57,7 +58,6 @@ export type SuperwallAnalyticsEventName = (typeof SUPERWALL_ANALYTICS_EVENTS)[nu
 export interface SuperwallUserAttributes {
   foundingMember: boolean;
   signedIn: boolean;
-  diet: string;
   onboardingFinished: boolean;
 }
 
@@ -320,14 +320,13 @@ export async function getSuperwallSubscriptionStatus(): Promise<SuperwallSubscri
 }
 
 /** Push a STRICT allowlist of audience attributes — never email, name or any
- *  health data. No-op on web. */
+ *  health data (diet is explicitly dropped even if passed). No-op on web. */
 export async function setSuperwallUserAttributes(attributes: Partial<SuperwallUserAttributes>): Promise<void> {
   const plugin = getNativeSuperwallPlugin();
   if (!plugin) return;
   const safe: Record<string, string | number | boolean | null> = {};
   if (typeof attributes.foundingMember === "boolean") safe.foundingMember = attributes.foundingMember;
   if (typeof attributes.signedIn === "boolean") safe.signedIn = attributes.signedIn;
-  if (typeof attributes.diet === "string") safe.diet = attributes.diet;
   if (typeof attributes.onboardingFinished === "boolean") {
     safe.onboardingFinished = attributes.onboardingFinished;
   }

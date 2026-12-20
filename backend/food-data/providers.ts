@@ -12,9 +12,14 @@
 //   • No live FoodData Central request was made while writing this file: no
 //     data.gov API key is registered for this repository. The adapter is
 //     UNVERIFIED against the live API.
-//   • Open Food Facts is deliberately NOT implemented. Its licence and
-//     attribution questions are undecided (docs/backend/food-data-and-barcodes.md
-//     §3c), so the provider exists only as an explicit "unsupported" stub.
+//   • This module has NO Open Food Facts provider. The repository's working
+//     Open Food Facts paths live elsewhere and are unaffected by this file:
+//     the app barcode lookup (src/lib/barcodeLookup.ts, Open Food Facts v2
+//     when no proxy URL is configured), the LLM gateway grounding
+//     (services/llm-gateway/src/grounding.ts) and the food-verify Edge
+//     Function (supabase/functions/_shared/food-verify/providers/off.ts).
+//     The "open_food_facts" id remains in the ProviderId union (./lookup.ts)
+//     so provenance records that already carry it stay valid.
 //
 // ── Barcode lookup shape (verified against the OpenAPI specification) ─────────
 // The current FDC API has NO barcode request parameter. `gtinUpc` exists only
@@ -487,31 +492,6 @@ export class LocalCatalogueProvider implements FoodLookupProvider {
         (record.brandOwner ?? "").toLowerCase().includes(needle),
     );
     return hits.slice(0, request.limit ?? 25).map((record) => this.withProvenance(record));
-  }
-}
-
-/**
- * Open Food Facts — intentionally NOT implemented.
- *
- * The licence/attribution and share-alike questions are undecided
- * (docs/backend/food-data-and-barcodes.md §3c). This stub exists so the
- * contract has a place for it, and it refuses rather than guessing.
- */
-export class OpenFoodFactsProvider implements FoodLookupProvider {
-  readonly id: ProviderId = "open_food_facts";
-  readonly kind = "remote_api" as const;
-  readonly supportsBarcodeLookup = false;
-
-  async lookupByBarcode(): Promise<ProviderBarcodeResult> {
-    return {
-      status: "unsupported",
-      reason:
-        "Open Food Facts is not enabled: the licence, attribution and share-alike questions are undecided in docs/backend/food-data-and-barcodes.md §3c",
-    };
-  }
-
-  async searchByText(): Promise<ProviderProductRecord[]> {
-    return [];
   }
 }
 

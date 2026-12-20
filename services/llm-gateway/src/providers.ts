@@ -154,6 +154,21 @@ async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<
   }
 }
 
+/** Workers AI's `ai.run` ignores AbortSignal, so bound it with a race that
+ *  rejects on the deadline. Errors are normalized through `transport` so
+ *  outage detection (`isOutage`) sees the same UpstreamError shapes as fetch. */
+async function callAi<T>(ms: number, run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new UpstreamError(504)), ms);
+  });
+  try {
+    return await Promise.race([transport(run), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Gemma defaults to thinking, which can exhaust the output budget before any JSON or reply. */
 function workersOptions(model: string) {
   return model === GEMMA_MODEL ? { chat_template_kwargs: { enable_thinking: false } } : {};
@@ -218,7 +233,7 @@ export async function callJson(route: ModelRoute, request: JsonRequest, deps: Pr
   }
   if (!deps.ai) throw new PolicyBlockedError("missing_binding");
   const ai = deps.ai;
-  const result = await withTimeout(timeout, () => ai.run(route.model, workersAiInput(route.model, request)));
+  const result = await callAi(timeout, () => ai.run(route.model, workersAiInput(route.model, request)));
   return { text: workersAiText(result), usage: workersAiUsage(result), model: route.model, provider, ms: now() - started };
 }
 
@@ -321,6 +336,7 @@ export async function workersAiChat(
   turns: ChatTurn[],
   tools: ToolDeclaration[],
   ai: AiBinding,
+  timeoutMs = 30_000,
 ): Promise<StreamChunk> {
   const messages: Array<Record<string, unknown>> = [{ role: "system", content: system }];
   // Pair tool results with their calls in the Chat Completions format. Assign local
@@ -345,13 +361,13 @@ export async function workersAiChat(
     }
   }
   type ToolCall = { name?: string; arguments?: unknown; function?: { name?: string; arguments?: unknown } };
-  const result = (await ai.run(model, {
+  const result = (await callAi(timeoutMs, () => ai.run(model, {
     messages,
     ...workersOptions(model),
     tools: tools.map((tool) => ({ type: "function", function: tool })),
     max_tokens: 500,
     temperature: 0.4,
-  })) as { choices?: Array<{ message?: { tool_calls?: ToolCall[] } }>; tool_calls?: ToolCall[] };
+  }))) as { choices?: Array<{ message?: { tool_calls?: ToolCall[] } }>; tool_calls?: ToolCall[] };
   const calls = (result.choices?.[0]?.message?.tool_calls ?? result.tool_calls ?? []).map((call) => {
     const name = call.name ?? call.function?.name ?? "";
     const raw = call.arguments ?? call.function?.arguments ?? {};

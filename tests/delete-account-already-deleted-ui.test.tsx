@@ -17,15 +17,19 @@ const auth = vi.hoisted(() => ({
   reauthenticateWithApple: vi.fn(),
 }));
 
-vi.mock("../src/state/AuthContext", () => ({
-  useAuth: () => ({
-    status: "authenticated",
-    user: { id: "11111111-1111-4111-8111-111111111111", email: "person@example.com" },
-    busy: false,
-    error: null,
-    ...auth,
-  }),
-}));
+vi.mock("../src/state/AuthContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/state/AuthContext")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      status: "authenticated",
+      user: { id: "11111111-1111-4111-8111-111111111111", email: "person@example.com" },
+      busy: false,
+      error: null,
+      ...auth,
+    }),
+  };
+});
 
 const ALREADY: DeleteAccountOutcome = { ok: true, status: "already_deleted", message: DELETE_ACCOUNT_MESSAGES.already_deleted };
 const DELETED: DeleteAccountOutcome = { ok: true, status: "deleted", message: DELETE_ACCOUNT_MESSAGES.deleted };

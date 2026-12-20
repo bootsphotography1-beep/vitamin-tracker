@@ -288,7 +288,7 @@ describe("C · the account row only says what is true", () => {
     expect(src).toContain(': "Sign in to back up your diary"');
     // Routine sync is silent on the row (owner, 2026-12-14): the detail is how you signed in (plus "Not backed up"
     // when nothing is), and only a failed sync adds a notice.
-    expect(src).toContain("moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync)");
+    expect(src).toContain("moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)");
     expect(src).toContain("syncProblem(sync)");
   });
 

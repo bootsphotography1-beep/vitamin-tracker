@@ -28,7 +28,6 @@ public final class MikeSuperwallPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let allowedUserAttributeKeys: Set<String> = [
         "foundingMember",
         "signedIn",
-        "diet",
         "onboardingFinished",
     ]
 
