@@ -35,8 +35,10 @@ export interface NativeFoodVisionAnalyzedResult {
   source: "camera" | "library";
   model: string;
   previewDataUrl?: string;
-  /** About 768 px JPEG, only when `uploadMaxDimension` was passed (cloud photo log). */
+  /** JPEG at most `uploadMaxDimension` px, only when that option was passed (cloud photo log). */
   uploadDataUrl?: string;
+  /** True when the camera cropped the shot to its square plate frame (see src/lib/plateFrame.ts). */
+  framed?: boolean;
   labels: VisionClassificationLabel[];
   subjectAreaRatio: number;
   suggestedAnchorId: AnchorId;

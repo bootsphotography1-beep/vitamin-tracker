@@ -11,12 +11,14 @@ import { scaleFood } from "../../lib/nutrition";
 import { filterFoods } from "../../lib/search";
 import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkout";
 import { finishDraft, type Draft } from "../../lib/train/workout";
+import { DEFAULT_VIEW, type FrameView } from "../../lib/plateFrame";
 import { useAppState } from "../../state/AppStateContext";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
 import { useExitGhost } from "../motion/exitGhost";
 import { Icon } from "../ui/Icon";
 import { WhenControl } from "../v7/WhenControl";
 import { WorkoutPreview } from "./WorkoutPreview";
+import { PlateFramer } from "./PlateFramer";
 import { useTraining } from "./TrainingContext";
 import "./localLog.css";
 
@@ -33,6 +35,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const [submitted, setSubmitted] = useState("");
   const [photo, setPhoto] = useState<PhotoCapture>();
   const [caption, setCaption] = useState("");
+  const [frame, setFrame] = useState<FrameView>(DEFAULT_VIEW);
   const field = useRef<HTMLTextAreaElement>(null);
   const [options, setOptions] = useState<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -112,7 +115,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         setReview({ draft: result.draft });
       } else if (source && gatewayAvailable()) {
         const captured = await capturePhoto(source);
-        if (captured) { setCaption(""); setPhoto(captured); }
+        if (captured) { setCaption(""); setFrame(DEFAULT_VIEW); setPhoto(captured); }
       } else {
         const meal = source ? await scanMeal(source) : await readMeal(text.trim(), state.customFoods);
         if (meal) setReview({ meal, when: { meal: meal.meal, date: today, time: "" } });
@@ -129,7 +132,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     report("");
     setBusy("Checking photo…");
     try {
-      const meal = await checkPhoto(photo, caption);
+      const meal = await checkPhoto(photo, caption, frame);
       setPhoto(undefined);
       setReview({ meal, when: { meal: meal.meal, date: today, time: "" } });
     } catch (err) {
@@ -188,7 +191,9 @@ export function LocalLog({ workout }: { workout: boolean }) {
     <div className="tr-scroll" key={title}>
       <h1 ref={heading} tabIndex={-1}>{title}</h1>
       {photo && !review ? <>
-        {photo.preview && <img className="local-preview" alt="Selected meal" src={photo.preview}/>}
+        {photo.framed ? (photo.upload ?? photo.preview) && <img className="plate-frame-still" alt="Selected meal" src={photo.upload ?? photo.preview}/>
+          : (photo.upload ?? photo.preview) && <PlateFramer key={photo.upload ?? photo.preview} src={(photo.upload ?? photo.preview)!}
+            view={frame} onView={setFrame} disabled={!!busy}/>}
         <p>Mike checks the photo and looks up each food in USDA data. You confirm the portions next.</p>
         <label className="local-note">
           <span>Note <small>Optional</small></span>

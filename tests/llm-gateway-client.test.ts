@@ -213,7 +213,9 @@ describe("type to log tiers", () => {
 });
 
 describe("photo check", () => {
+  // A camera shot the iPhone already cropped to its plate frame (see tests/plate-frame.test.ts for library photos).
   const capture = {
+    framed: true,
     preview: "data:image/jpeg;base64,cHJldmlldw==",
     result: { status: "analyzed" as const, source: "library" as const, model: "Apple Vision", labels: [{ identifier: "banana", confidence: 0.96 }],
       subjectAreaRatio: 0.3, suggestedAnchorId: "palm" as const, suggestedFineTunePercent: 0, segmentationMethod: "default_frame" as const },

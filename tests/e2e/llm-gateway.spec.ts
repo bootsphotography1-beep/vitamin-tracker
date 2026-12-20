@@ -101,7 +101,7 @@ async function seed(page: Page, width: number, height: number, path = "/"): Prom
 
 async function checkLayout(page: Page, label: string) {
   await page.waitForTimeout(340);
-  const overflow = await page.locator(".local-log, .local-log .tr-scroll, .local-item, .local-hidden, .local-chips, .local-note, .coach-chat, .coach-log, .coach-bubble, .coach-proposal, .tr-message")
+  const overflow = await page.locator(".local-log, .local-log .tr-scroll, .local-item, .local-hidden, .local-chips, .local-note, .plate-frame, .plate-frame-controls, .coach-chat, .coach-log, .coach-bubble, .coach-proposal, .tr-message")
     .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
   expect(overflow).toEqual([]);
   // Nothing the person can tap sits outside the screen horizontally.
@@ -126,6 +126,69 @@ async function expectEased(scope: Locator) {
       return !durations.some(d => d > 0) && style.animationName === "none";
     }).map(node => (node.textContent ?? "").trim() || node.getAttribute("aria-label")));
   expect(still, "buttons without transitions").toEqual([]);
+}
+
+/** Decoded pixel size of an image data URL. */
+async function imageSize(page: Page, dataUrl: string) {
+  return page.evaluate(async url => {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return { width: img.naturalWidth, height: img.naturalHeight };
+  }, dataUrl);
+}
+
+/** Average colour of the four 24 px corners, the middle of the left edge and the centre of an image data URL. */
+async function samplePatches(page: Page, dataUrl: string) {
+  return page.evaluate(async url => {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+    const g = canvas.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => {
+      const d = g.getImageData(x, y, 24, 24).data;
+      let r = 0, gr = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4;
+      return [Math.round(r / n), Math.round(gr / n), Math.round(b / n)];
+    };
+    const w = canvas.width, h = canvas.height;
+    return { corners: [at(0, 0), at(w - 24, 0), at(0, h - 24), at(w - 24, h - 24)], left: at(0, h / 2 - 12), centre: at(w / 2 - 12, h / 2 - 12) };
+  }, dataUrl);
+}
+
+/** A 1200 x 900 table shot: the person’s plate in the middle, a red side dish and a blue drink cut off at the edges. */
+async function stubClutteredPhoto(page: Page, framed = false) {
+  await page.evaluate(framed => {
+    const draw = (w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      paint(canvas.getContext("2d")!);
+      return canvas.toDataURL("image/jpeg", 0.9);
+    };
+    const table = draw(1200, 900, g => {
+      g.fillStyle = "#c9b79c"; g.fillRect(0, 0, 1200, 900);
+      g.fillStyle = "#d22b2b"; g.beginPath(); g.arc(-60, 450, 200, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#2b54d2"; g.beginPath(); g.arc(1260, 120, 160, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(600, 450, 330, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#d9a45b"; g.beginPath(); g.ellipse(520, 420, 150, 100, 0.3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#4f8a3c"; g.beginPath(); g.ellipse(680, 560, 120, 60, 0, 0, Math.PI * 2); g.fill();
+    });
+    // The camera already cropped its shot to the plate frame.
+    const square = draw(768, 768, g => {
+      g.fillStyle = "#ffffff"; g.fillRect(0, 0, 768, 768);
+      g.fillStyle = "#d9a45b"; g.beginPath(); g.ellipse(360, 360, 180, 120, 0.3, 0, Math.PI * 2); g.fill();
+    });
+    const photo = framed ? square : table;
+    const result = { status: "analyzed", source: framed ? "camera" : "library", model: "Apple Vision (on-device)", previewDataUrl: photo, uploadDataUrl: photo,
+      labels: [{ identifier: "chicken", confidence: 0.8 }], subjectAreaRatio: 0.4, suggestedAnchorId: "palm", suggestedFineTunePercent: 0,
+      segmentationMethod: "default_frame", ...(framed ? { framed: true } : {}) };
+    const calls: unknown[] = [];
+    Object.assign(window, { __photoCalls: calls, Capacitor: { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate: async (options: unknown) => { calls.push(options); return result; } } } } });
+  }, framed);
 }
 
 async function stubPhotoPlugin(page: Page) {
@@ -166,7 +229,9 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await stubPhotoPlugin(page);
     await button("Library").click();
     await expect(page.getByRole("heading", { name: "Add a note" })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { __photoCalls: unknown[] }).__photoCalls)).toEqual([{ source: "library", uploadMaxDimension: 768 }]);
+    // A larger copy than the 768 px upload, so the plate frame can be cut from it.
+    expect(await page.evaluate(() => (window as unknown as { __photoCalls: unknown[] }).__photoCalls)).toEqual([{ source: "library", uploadMaxDimension: 1024 }]);
+    await expect(page.locator(".plate-frame-box i")).toHaveCount(4);
     const note = page.getByRole("textbox", { name: /Note/ });
     await expect(note).toBeVisible();
     await note.fill("Cooked in 1 tbsp olive oil");
@@ -179,6 +244,8 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     expect(seen.photo).toHaveLength(1);
     expect(seen.photo[0].caption).toBe("Cooked in 1 tbsp olive oil");
     expect(String((seen.photo[0].image as { data: string }).data)).toMatch(/^data:image\/(webp|jpeg);base64,/);
+    // Only the framed square is sent.
+    expect(await imageSize(page, String((seen.photo[0].image as { data: string }).data))).toEqual({ width: 768, height: 768 });
     expect(seen.auth[0]).toBe("Bearer " + TOKEN);
     await expect(page.locator(".local-item").nth(1)).toContainText("Not sure about this one");
     await expect(page.locator(".local-item").nth(3)).toContainText("Olive oil");
@@ -302,3 +369,103 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     expect(errors).toEqual([]);
   });
 }
+
+for (const [width, height] of [[320, 568], [390, 844]] as const) {
+  for (const mode of ["light", "dark"] as const) {
+    test(`plate frame crops a library photo to the square before upload at ${width} ${mode}`, async ({ page }) => {
+      test.setTimeout(60000);
+      page.setDefaultTimeout(8000);
+      const errors: string[] = [];
+      page.on("pageerror", e => errors.push(e.message));
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
+      const seen = await seed(page, width, height);
+      await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
+        await dialog.getByRole("button", { name: "Close" }).click();
+      });
+      await page.locator(".tr-quick").click();
+      await stubClutteredPhoto(page);
+      await page.getByRole("button", { name: "Library", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Add a note" })).toBeVisible();
+
+      // Four crisp corner brackets on a centred square, the outside dimmed, a sentence-case hint.
+      const stage = page.getByRole("group", { name: "Photo framing" });
+      await expect(stage).toBeVisible();
+      await expect(stage).toHaveAttribute("data-ready", "true");
+      const corners = page.locator(".plate-frame-box i");
+      await expect(corners).toHaveCount(4);
+      await expect(page.locator(".plate-frame-hint")).toHaveText("Frame your plate");
+      await expectAnimatedIn(stage);
+      await expectAnimatedIn(corners.first());
+      expect(await page.locator(".plate-frame-box").evaluate(n => getComputedStyle(n).boxShadow)).toMatch(/rgba?\(8, 10, 12/);
+      const geometry = await page.evaluate(() => {
+        const stageBox = document.querySelector(".plate-frame-stage")!.getBoundingClientRect();
+        const box = document.querySelector(".plate-frame-box")!.getBoundingClientRect();
+        return { stage: [stageBox.width, stageBox.height], box: [box.width, box.height], left: box.left - stageBox.left, top: box.top - stageBox.top };
+      });
+      // A square stage and a centred square frame at 88% of it (FRAME_FRACTION).
+      expect(Math.abs(geometry.stage[0] - geometry.stage[1])).toBeLessThan(1);
+      expect(Math.abs(geometry.box[0] - geometry.box[1])).toBeLessThan(1);
+      expect(geometry.box[0] / geometry.stage[0]).toBeCloseTo(0.88, 2);
+      expect(Math.abs(geometry.left - geometry.top)).toBeLessThan(1);
+      await expectEased(page.locator(".plate-frame-controls"));
+      expect(await page.getByRole("button", { name: "Zoom out" }).isEnabled()).toBe(true);
+      await checkLayout(page, `${width}-${mode}-0-plate-frame`);
+
+      // Default framing: the side dish and the drink at the edges stay out of the upload.
+      await page.getByRole("button", { name: "Check photo", exact: true }).click();
+      await expect(page.locator(".local-item").first()).toBeVisible();
+      const sent = String((seen.photo[0].image as { data: string }).data);
+      expect(await imageSize(page, sent)).toEqual({ width: 768, height: 768 });
+      const patches = await samplePatches(page, sent);
+      for (const [r, g, b] of [...patches.corners, patches.left]) {
+        expect(r - b, "no red side dish in a corner").toBeLessThan(60);
+        expect(b - r, "no blue drink in a corner").toBeLessThan(60);
+        expect(g).toBeGreaterThan(120);
+      }
+      // The review shows the square that was checked.
+      expect(await page.locator(".local-log img.local-preview").getAttribute("src")).toBe(sent);
+      await page.getByRole("button", { name: "Back" }).click();
+
+      // Moving the frame changes the crop: drag the photo right, and the red side dish comes into the square.
+      await stubClutteredPhoto(page);
+      await page.getByRole("button", { name: "Library", exact: true }).click();
+      await expect(stage).toHaveAttribute("data-ready", "true");
+      const before = await stage.locator("img").evaluate(n => getComputedStyle(n).transform);
+      const box = (await stage.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.95, box.y + box.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await expect(page.locator(".plate-frame-hint")).toHaveAttribute("data-hidden", "true");
+      expect(await stage.locator("img").evaluate(n => getComputedStyle(n).transform)).not.toBe(before);
+      await page.getByRole("button", { name: "Zoom in" }).click();
+      await page.getByRole("button", { name: "Zoom out" }).click();
+      await checkLayout(page, `${width}-${mode}-0b-plate-frame-moved`);
+      await page.getByRole("button", { name: "Check photo", exact: true }).click();
+      await expect(page.locator(".local-item").first()).toBeVisible();
+      const moved = await samplePatches(page, String((seen.photo[1].image as { data: string }).data));
+      expect(moved.left[0] - moved.left[2], "the side dish is inside the moved frame").toBeGreaterThan(80);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test("a camera shot already cropped to the plate frame goes up as it is", async ({ page }) => {
+  test.setTimeout(60000);
+  page.setDefaultTimeout(8000);
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const seen = await seed(page, 390, 844);
+  await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
+    await dialog.getByRole("button", { name: "Close" }).click();
+  });
+  await page.locator(".tr-quick").click();
+  await stubClutteredPhoto(page, true);
+  await page.getByRole("button", { name: "Take photo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add a note" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __photoCalls: unknown[] }).__photoCalls)).toEqual([{ source: "camera", uploadMaxDimension: 1024 }]);
+  await expect(page.locator(".plate-frame-still")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Photo framing" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Check photo", exact: true }).click();
+  await expect(page.locator(".local-item").first()).toBeVisible();
+  expect(await imageSize(page, String((seen.photo[0].image as { data: string }).data))).toEqual({ width: 768, height: 768 });
+});

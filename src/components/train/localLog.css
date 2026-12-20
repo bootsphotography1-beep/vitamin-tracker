@@ -60,10 +60,65 @@
 .local-chips button[aria-pressed=true] :is(small, svg) { color:var(--tr-bg); }
 .local-chips button[aria-pressed=true] svg { animation:local-check 160ms var(--tr-ease); }
 .local-chips button:active { transform:scale(.97); }
+/* Plate frame: four corner brackets mark the square that is sent; outside it is dimmed.
+   Keep the 6% inset in step with FRAME_FRACTION (0.88) in src/lib/plateFrame.ts. */
+.plate-frame { display:grid; gap:10px; justify-items:center; }
+.plate-frame-stage, .plate-frame-still {
+  position:relative; width:min(100%, 46dvh); aspect-ratio:1; border-radius:20px; overflow:clip;
+  background:var(--tr-card); box-shadow:inset 0 0 0 1px var(--tr-line);
+  animation:plate-arrive 240ms var(--tr-ease);
+}
+.plate-frame-still { display:block; align-self:center; object-fit:cover; }
+.plate-frame-stage { touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; outline:none; }
+.plate-frame-stage[data-moving] { cursor:grabbing; }
+.plate-frame-stage:focus-visible { box-shadow:inset 0 0 0 1px var(--tr-line), 0 0 0 2px var(--tr-bg), 0 0 0 4px var(--tr-green); }
+.plate-frame-stage img {
+  position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; opacity:0; pointer-events:none;
+  will-change:transform; transition:opacity 200ms var(--tr-ease), transform 220ms var(--tr-ease);
+}
+.plate-frame-stage[data-ready] img { opacity:1; }
+/* The finger leads while dragging or pinching: no easing to lag behind it. */
+.plate-frame-stage[data-moving] img { transition:opacity 200ms var(--tr-ease); }
+.plate-frame-box {
+  position:absolute; inset:6%; border-radius:6px; pointer-events:none;
+  box-shadow:0 0 0 100vmax rgb(8 10 12 / .5);
+}
+.plate-frame-box i {
+  position:absolute; width:clamp(20px, 11%, 34px); aspect-ratio:1; border:3px solid #fff;
+  filter:drop-shadow(0 1px 1.5px rgb(0 0 0 / .45));
+  animation:plate-corner 300ms var(--tr-ease) 80ms both;
+}
+.plate-frame-box i[data-corner=tl] { left:-2px; top:-2px; border-right:0; border-bottom:0; border-top-left-radius:10px; --from:-5px, -5px; }
+.plate-frame-box i[data-corner=tr] { right:-2px; top:-2px; border-left:0; border-bottom:0; border-top-right-radius:10px; --from:5px, -5px; }
+.plate-frame-box i[data-corner=bl] { left:-2px; bottom:-2px; border-right:0; border-top:0; border-bottom-left-radius:10px; --from:-5px, 5px; }
+.plate-frame-box i[data-corner=br] { right:-2px; bottom:-2px; border-left:0; border-top:0; border-bottom-right-radius:10px; --from:5px, 5px; }
+.plate-frame-hint {
+  position:absolute; top:10px; left:50%; translate:-50% 0; padding:5px 11px; border-radius:999px;
+  background:rgb(8 10 12 / .62); color:#fff; font-size:13px; font-weight:600; line-height:1.2; white-space:nowrap;
+  transition:opacity 200ms var(--tr-ease), translate 200ms var(--tr-ease);
+  animation:plate-hint 260ms var(--tr-ease) 140ms both;
+}
+.plate-frame-hint[data-hidden] { opacity:0; translate:-50% -4px; }
+.plate-frame-controls { width:min(100%, 46dvh); display:flex; align-items:center; gap:8px; }
+.plate-frame-controls p { flex:1; min-width:0; margin:0; font-size:14px; line-height:1.4; color:var(--tr-muted); }
+.plate-frame-controls button {
+  flex:none; display:grid; place-items:center; justify-content:center; padding:0; width:44px; height:44px; border-radius:50%;
+  background:var(--tr-field); color:var(--tr-ink); box-shadow:inset 0 0 0 1px var(--tr-line);
+  transition:background-color 160ms var(--tr-ease), opacity 160ms var(--tr-ease), transform 120ms var(--tr-ease);
+}
+.plate-frame-controls button:active:not(:disabled) { transform:scale(.94); }
+.plate-frame-controls button:disabled { opacity:.4; }
+@keyframes plate-arrive { from { opacity:0; transform:scale(.985); } }
+@keyframes plate-corner { from { opacity:0; transform:translate(var(--from)); } }
+@keyframes plate-hint { from { opacity:0; } }
 @media (prefers-reduced-motion: reduce) {
   .tr.tr-full.local-log, .local-log .tr-scroll, .local-log .local-feedback { animation:tr-fade 130ms linear !important; }
   .tr .local-item[data-origin=hidden], .tr .local-item[data-origin=note], .local-chips button[aria-pressed=true] svg { animation:tr-fade 120ms linear; }
   .local-chips button:active, .local-amount button:active:not(:disabled) { transform:none; }
   .local-item i svg { animation:tr-fade 120ms linear; }
+  .plate-frame-stage, .plate-frame-still, .plate-frame-box i, .plate-frame-hint { animation:tr-fade 140ms linear both; }
+  .plate-frame-stage img { transition:opacity 140ms linear; }
+  .plate-frame-hint[data-hidden] { translate:-50% 0; }
+  .plate-frame-controls button:active:not(:disabled) { transform:none; }
   .local-log button:active { scale:1; }
 }

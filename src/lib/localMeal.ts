@@ -8,7 +8,8 @@ import type { CustomFood, DiaryEntry } from "./storage";
 import { whenTimestamp, type LogWhen } from "./logWhen";
 import { defaultLogMeal, isLogTarget, getMealConfig, type MealId } from "./diaryMeals";
 import { getFoodResolver } from "./foods";
-import { GatewayError, gatewayAvailable, photoLog, resizeForUpload, typeLog, UPLOAD_LONG_EDGE } from "./llmGateway";
+import { GatewayError, gatewayAvailable, photoLog, resizeForUpload, typeLog } from "./llmGateway";
+import { cropToFrame, DEFAULT_VIEW, FRAME_SOURCE_EDGE, type FrameView } from "./plateFrame";
 import { foodFromGateway, localFoodFor, photoReview, type HiddenPrompt, type ReviewRow } from "./gatewayFoods";
 import { parsePhraseOnDevice } from "./nativeTier0";
 
@@ -162,7 +163,8 @@ async function deviceReview(result: NativeFoodVisionAnalyzedResult): Promise<Mea
 async function capture(source: "camera" | "library", upload: boolean): Promise<NativeFoodVisionAnalyzedResult | null> {
   const plugin = nativeFoodVisionPlugin();
   if (!plugin) throw new Error("Photo logging needs the Mike iPhone app. You can still type your meal.");
-  const result = await plugin.captureAndEstimate(upload ? { source, uploadMaxDimension: UPLOAD_LONG_EDGE } : { source }).catch(() => null);
+  // A larger copy leaves room to cut the plate frame and still send about 768 px.
+  const result = await plugin.captureAndEstimate(upload ? { source, uploadMaxDimension: FRAME_SOURCE_EDGE } : { source }).catch(() => null);
   if (!result || result.status === "error") throw new Error("Couldn’t read that photo. Try another image or type your meal.");
   if (result.status === "cancelled") return null;
   if (result.status === "permission_denied") throw new Error("Allow camera access in Settings or choose a photo from your library.");
@@ -178,8 +180,10 @@ export async function scanMeal(source: "camera" | "library"): Promise<MealReview
 
 export interface PhotoCapture {
   preview?: string;
-  /** Resized upload copy (about 768 px), present only when the gateway is on. */
+  /** Upload copy (up to 1024 px), present only when the gateway is on. */
   upload?: string;
+  /** True when the iPhone camera already cropped the shot to its plate frame. */
+  framed?: boolean;
   result: NativeFoodVisionAnalyzedResult;
 }
 
@@ -188,26 +192,45 @@ export async function capturePhoto(source: "camera" | "library"): Promise<PhotoC
   const result = await capture(source, gatewayAvailable());
   if (!result) return null;
   const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
-  return { result, preview, ...(result.uploadDataUrl ? { upload: result.uploadDataUrl } : {}) };
+  return { result, preview, ...(result.uploadDataUrl ? { upload: result.uploadDataUrl } : {}), ...(result.framed === true ? { framed: true } : {}) };
+}
+
+class FrameError extends Error {}
+
+/** The square that goes to the gateway: the camera's own crop, or the person's framing of a
+ *  library photo. Throws rather than send the whole photo when the frame can't be cut. */
+export async function framedUpload(photo: PhotoCapture, view: FrameView = DEFAULT_VIEW): Promise<string> {
+  const source = photo.upload ?? photo.preview;
+  if (!source) throw new FrameError("No photo to check");
+  // Already square: resizing only trims bytes, so the camera's copy can go as it is.
+  if (photo.framed) return resizeForUpload(source).catch(() => source);
+  try {
+    return (await cropToFrame(source, view)).dataUrl;
+  } catch (err) {
+    throw new FrameError(err instanceof Error ? err.message : "Couldn’t frame the photo");
+  }
 }
 
 /** Check a captured photo with Mike's gateway, falling back to on-device matches. */
-export async function checkPhoto(photo: PhotoCapture, caption: string): Promise<MealReview> {
+export async function checkPhoto(photo: PhotoCapture, caption: string, view: FrameView = DEFAULT_VIEW): Promise<MealReview> {
   const meal = defaultLogMeal();
   const source = photo.upload ?? photo.preview;
   if (source && gatewayAvailable()) {
     try {
-      const image = await resizeForUpload(source).catch(() => source);
+      // Only what's inside the plate frame leaves the iPhone.
+      const image = await framedUpload(photo, view);
       const reply = await photoLog({ image, caption, mealSlot: meal });
       if (reply) {
         const { rows, prompts } = await photoReview(reply);
-        if (rows.length) return { items: rows, meal, photo: true, preview: photo.preview, hidden: prompts };
+        if (rows.length) return { items: rows, meal, photo: true, preview: image, hidden: prompts };
       }
     } catch (err) {
       const fallback = await deviceReview(photo.result).catch(() => null);
       if (!fallback) throw err;
       const limit = err instanceof GatewayError && err.status === 429;
-      return { ...fallback, notice: limit ? err.message + " Here are quick matches instead." : "Couldn’t reach the photo check. Here are quick matches instead." };
+      const notice = err instanceof FrameError ? "Couldn’t prepare that photo for the check. Here are quick matches instead."
+        : limit ? err.message + " Here are quick matches instead." : "Couldn’t reach the photo check. Here are quick matches instead.";
+      return { ...fallback, notice };
     }
   }
   return deviceReview(photo.result);

@@ -13,7 +13,9 @@ import Vision
 ///
 /// Web contract: `src/lib/nativeFoodVision.ts`
 ///   - `captureAndEstimate({ source?: "camera" | "library", uploadMaxDimension?: number })` ->
-///       `{ status: "analyzed", source, model, previewDataUrl, uploadDataUrl?, labels, subjectAreaRatio, suggestedAnchorId, suggestedFineTunePercent, segmentationMethod }`
+///       `{ status: "analyzed", source, model, previewDataUrl, uploadDataUrl?, framed?, labels, subjectAreaRatio, suggestedAnchorId, suggestedFineTunePercent, segmentationMethod }`
+///     The camera shows a square plate frame and crops the shot to it (`framed: true`); a library
+///     photo comes back whole and the web layer frames it (src/lib/plateFrame.ts).
 ///     | `{ status: "cancelled" | "permission_denied" | "camera_unavailable" | "error", permission?, message? }`
 ///
 /// Privacy & on-device guarantees:
@@ -112,20 +114,14 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         let id = sessionID
         activeCall = call
 
-        let coordinator = MikeFoodVisionPickerCoordinator { [weak self] outcome in
+        // Mike's own camera: a square plate frame in the viewfinder, and the shot is cropped to it.
+        let camera = MikePlateCameraViewController { [weak self] outcome in
             Task { @MainActor in
                 guard let self, self.sessionID == id else { return }
                 self.handlePickerOutcome(outcome, source: "camera")
             }
         }
-        activeCoordinator = coordinator
-
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraCaptureMode = .photo
-        picker.allowsEditing = false
-        picker.delegate = coordinator
-        presenter.present(picker, animated: true)
+        presenter.present(camera, animated: true)
     }
 
     @MainActor
@@ -162,14 +158,15 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["status": "cancelled"])
         case .failed(let message):
             call.resolve(["status": "error", "message": message])
-        case .picked(let image):
+        case .picked(let image, let framed):
             let requested = call.getInt("uploadMaxDimension") ?? 0
             let uploadMaxDimension = requested > 0 ? CGFloat(min(max(requested, 512), 1024)) : 0
             Task.detached(priority: .userInitiated) {
                 let payload = MikeAppleVisionAnalyzer.analyze(
                     image: image,
                     source: source,
-                    uploadMaxDimension: uploadMaxDimension
+                    uploadMaxDimension: uploadMaxDimension,
+                    framed: framed
                 )
                 await MainActor.run {
                     call.resolve(payload)
@@ -183,14 +180,14 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 // MARK: - Picker Coordinator
 
 private enum MikeFoodVisionPickerOutcome {
-    case picked(UIImage)
+    /// `framed`: the camera already cropped the shot to its square plate frame.
+    case picked(UIImage, framed: Bool)
     case cancelled
     case failed(String)
 }
 
+/// Library picks. They arrive whole; the web layer frames them (src/lib/plateFrame.ts).
 private final class MikeFoodVisionPickerCoordinator: NSObject,
-    UIImagePickerControllerDelegate,
-    UINavigationControllerDelegate,
     PHPickerViewControllerDelegate
 {
     private let completion: (MikeFoodVisionPickerOutcome) -> Void
@@ -204,27 +201,6 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
         guard !completed else { return }
         completed = true
         completion(outcome)
-    }
-
-    // UIImagePickerControllerDelegate (Live Camera)
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        picker.dismiss(animated: true) { [weak self] in
-            self?.finish(.cancelled)
-        }
-    }
-
-    func imagePickerController(
-        _ picker: UIImagePickerController,
-        didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-    ) {
-        let image = (info[.editedImage] ?? info[.originalImage]) as? UIImage
-        picker.dismiss(animated: true) { [weak self] in
-            if let image {
-                self?.finish(.picked(image))
-            } else {
-                self?.finish(.failed("No photo was captured."))
-            }
-        }
     }
 
     // PHPickerViewControllerDelegate (Privacy-Preserving Photo Library)
@@ -243,12 +219,374 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let image = object as? UIImage {
-                        self.finish(.picked(image))
+                        self.finish(.picked(image, framed: false))
                     } else {
                         self.finish(.failed(error?.localizedDescription ?? "Could not load selected photo."))
                     }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Plate Camera
+
+/// The photo-log camera: a live 3:4 preview with a square plate frame (four
+/// corner brackets, the outside dimmed, "Frame your plate" above). The shot is
+/// cropped to the frame before Apple Vision or the upload sees it, so other
+/// plates, drinks and table clutter stay out of the estimate.
+///
+/// Keep `frameFraction` in step with FRAME_FRACTION in src/lib/plateFrame.ts:
+/// the frame spans that share of the preview's width, which is the photo's
+/// short edge, so a camera shot and a library photo framed by default are cut
+/// the same way.
+@MainActor
+private final class MikePlateCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
+    static let frameFraction: CGFloat = 0.88
+
+    private let completion: (MikeFoodVisionPickerOutcome) -> Void
+    private var finished = false
+    private var capturing = false
+    private let session = AVCaptureSession()
+    private let photoOutput = AVCapturePhotoOutput()
+    private let sessionQueue = DispatchQueue(label: "app.mike.plate-camera", qos: .userInitiated)
+    private let preview = MikeCameraPreviewView()
+    private let guide = MikePlateGuideView()
+    private let titleLabel = UILabel()
+    private let closeButton = UIButton(type: .system)
+    private let shutter = UIButton(type: .custom)
+    private let shutterDisc = UIView()
+    private let flash = UIView()
+
+    init(completion: @escaping (MikeFoodVisionPickerOutcome) -> Void) {
+        self.completion = completion
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .fullScreen
+        // One opaque piece fades in and out, like the barcode scanner.
+        modalTransitionStyle = .crossDissolve
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+
+        preview.videoPreviewLayer.session = session
+        // Aspect fit: the preview shows the whole photo, so the frame maps 1:1 onto the shot.
+        preview.videoPreviewLayer.videoGravity = .resizeAspect
+        view.addSubview(preview)
+        view.addSubview(guide)
+
+        titleLabel.text = "Frame your plate"
+        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.textColor = Self.chromeInk
+        titleLabel.textAlignment = .center
+        titleLabel.accessibilityTraits.insert(.header)
+        view.addSubview(titleLabel)
+
+        var close = UIButton.Configuration.plain()
+        close.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        close.baseForegroundColor = Self.chromeInk
+        close.background.backgroundColor = Self.chromeFill
+        close.background.strokeColor = Self.chromeEdge
+        close.background.strokeWidth = 1
+        close.background.cornerRadius = 20
+        close.background.backgroundInsets = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2)
+        closeButton.configuration = close
+        closeButton.accessibilityLabel = "Close camera"
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        view.addSubview(closeButton)
+
+        shutter.accessibilityLabel = "Take photo"
+        shutter.layer.borderColor = UIColor.white.cgColor
+        shutter.layer.borderWidth = 4
+        shutterDisc.backgroundColor = .white
+        shutterDisc.isUserInteractionEnabled = false
+        shutter.addSubview(shutterDisc)
+        shutter.addTarget(self, action: #selector(shutterDown), for: .touchDown)
+        shutter.addTarget(self, action: #selector(shutterUp), for: [.touchUpOutside, .touchCancel])
+        shutter.addTarget(self, action: #selector(takePhoto), for: .touchUpInside)
+        shutter.isEnabled = false
+        view.addSubview(shutter)
+
+        flash.backgroundColor = .white
+        flash.alpha = 0
+        flash.isUserInteractionEnabled = false
+        view.addSubview(flash)
+
+        guide.alpha = 0
+        configureSession()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let bounds = view.bounds
+        let safe = view.safeAreaInsets
+        let topBar: CGFloat = 60
+        let bottomBar: CGFloat = 132
+        // The 3:4 photo area, as wide as the screen when it fits between the bars.
+        let available = CGRect(x: 0, y: safe.top + topBar, width: bounds.width, height: max(1, bounds.height - safe.top - topBar - safe.bottom - bottomBar))
+        let width = min(available.width, available.height * 3 / 4)
+        let height = width * 4 / 3
+        preview.frame = CGRect(x: available.midX - width / 2, y: available.midY - height / 2, width: width, height: height)
+        guide.frame = preview.frame
+        let side = width * Self.frameFraction
+        guide.frameRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
+
+        closeButton.frame = CGRect(x: safe.left + 14, y: safe.top + 8, width: 44, height: 44)
+        titleLabel.frame = CGRect(x: 72, y: safe.top + 8, width: bounds.width - 144, height: 44)
+
+        let shutterSide: CGFloat = 76
+        shutter.bounds = CGRect(x: 0, y: 0, width: shutterSide, height: shutterSide)
+        shutter.center = CGPoint(x: bounds.midX, y: bounds.height - safe.bottom - bottomBar / 2)
+        shutter.layer.cornerRadius = shutterSide / 2
+        shutterDisc.bounds = CGRect(x: 0, y: 0, width: shutterSide - 16, height: shutterSide - 16)
+        shutterDisc.center = CGPoint(x: shutterSide / 2, y: shutterSide / 2)
+        shutterDisc.layer.cornerRadius = (shutterSide - 16) / 2
+        flash.frame = preview.frame
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The frame settles in: a slight scale for the brackets, opacity only under Reduce Motion.
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        if !reduce { guide.transform = CGAffineTransform(scaleX: 1.03, y: 1.03) }
+        UIView.animate(withDuration: reduce ? 0.16 : 0.32, delay: 0.04, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+            self.guide.alpha = 1
+            self.guide.transform = .identity
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        let session = self.session
+        sessionQueue.async { if session.isRunning { session.stopRunning() } }
+    }
+
+    // MARK: Session
+
+    private func configureSession() {
+        let session = self.session
+        let output = photoOutput
+        sessionQueue.async { [weak self] in
+            session.beginConfiguration()
+            session.sessionPreset = .photo
+            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                  let input = try? AVCaptureDeviceInput(device: device),
+                  session.canAddInput(input), session.canAddOutput(output) else {
+                session.commitConfiguration()
+                Task { @MainActor in self?.finish(.failed("Camera unavailable. Choose a meal photo from your library.")) }
+                return
+            }
+            session.addInput(input)
+            session.addOutput(output)
+            session.commitConfiguration()
+            session.startRunning()
+            Task { @MainActor in self?.shutter.isEnabled = true }
+        }
+    }
+
+    // MARK: Capture
+
+    @objc private func shutterDown() {
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            self.shutterDisc.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        }
+    }
+
+    @objc private func shutterUp() {
+        UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+            self.shutterDisc.transform = .identity
+        }
+    }
+
+    @objc private func takePhoto() {
+        shutterUp()
+        guard !capturing, !finished else { return }
+        capturing = true
+        shutter.isEnabled = false
+        closeButton.isEnabled = false
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if let connection = photoOutput.connection(with: .video) {
+            if #available(iOS 17.0, *) {
+                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            } else if connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        }
+        photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+        // A soft flash over the preview says the shot was taken (skipped under Reduce Motion).
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        flash.alpha = 0.55
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut]) { self.flash.alpha = 0 }
+    }
+
+    nonisolated func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let data = error == nil ? photo.fileDataRepresentation() : nil
+        Task { @MainActor [weak self] in self?.captured(data) }
+    }
+
+    private func captured(_ data: Data?) {
+        guard let data, let image = UIImage(data: data) else {
+            finish(.failed("No photo was captured."))
+            return
+        }
+        let fraction = frameShare(of: image.size)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let cropped = MikePlateCrop.crop(image, toFraction: fraction)
+            Task { @MainActor in
+                // Never fall back to the whole shot: the person framed only their plate.
+                if let cropped {
+                    self?.finish(.picked(cropped, framed: true))
+                } else {
+                    self?.finish(.failed("Couldn’t frame that photo. Try again or choose one from your library."))
+                }
+            }
+        }
+    }
+
+    /// Where the frame sits on the displayed video, as a share of the photo (0...1 on each axis).
+    private func frameShare(of imageSize: CGSize) -> CGRect {
+        let video = AVMakeRect(aspectRatio: imageSize, insideRect: preview.bounds)
+        let box = guide.frameRect
+        guard video.width > 0, video.height > 0 else {
+            let side = Self.frameFraction
+            return CGRect(x: (1 - side) / 2, y: 0.5 - side * imageSize.width / imageSize.height / 2, width: side, height: side * imageSize.width / imageSize.height)
+        }
+        return CGRect(
+            x: (box.minX - video.minX) / video.width,
+            y: (box.minY - video.minY) / video.height,
+            width: box.width / video.width,
+            height: box.height / video.height
+        )
+    }
+
+    @objc private func closeTapped() {
+        finish(.cancelled)
+    }
+
+    private func finish(_ outcome: MikeFoodVisionPickerOutcome) {
+        guard !finished else { return }
+        finished = true
+        let session = self.session
+        sessionQueue.async { if session.isRunning { session.stopRunning() } }
+        let completion = self.completion
+        if presentingViewController != nil {
+            dismiss(animated: true) { completion(outcome) }
+        } else {
+            completion(outcome)
+        }
+    }
+
+    /// Warm frosted chrome shared with the barcode scanner.
+    static let chromeFill = UIColor(red: 43.0 / 255, green: 41.0 / 255, blue: 35.0 / 255, alpha: 0.84)
+    static let chromeEdge = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 0.12)
+    static let chromeInk = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 1)
+}
+
+/// A view whose layer is the camera preview.
+private final class MikeCameraPreviewView: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var videoPreviewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+}
+
+/// The square plate frame: everything outside it dimmed, four crisp corner brackets on it.
+private final class MikePlateGuideView: UIView {
+    var frameRect: CGRect = .zero { didSet { setNeedsLayout() } }
+    private let dim = CAShapeLayer()
+    private let corners = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        dim.fillRule = .evenOdd
+        dim.fillColor = UIColor(red: 8.0 / 255, green: 10.0 / 255, blue: 12.0 / 255, alpha: 0.5).cgColor
+        corners.fillColor = UIColor.clear.cgColor
+        corners.strokeColor = UIColor.white.cgColor
+        corners.lineWidth = 3
+        corners.lineCap = .round
+        corners.lineJoin = .round
+        corners.shadowColor = UIColor.black.cgColor
+        corners.shadowOpacity = 0.45
+        corners.shadowRadius = 1.5
+        corners.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(dim)
+        layer.addSublayer(corners)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let outside = UIBezierPath(rect: bounds)
+        outside.append(UIBezierPath(roundedRect: frameRect, cornerRadius: 6))
+        dim.frame = bounds
+        dim.path = outside.cgPath
+        corners.frame = bounds
+        corners.path = Self.brackets(around: frameRect).cgPath
+        CATransaction.commit()
+    }
+
+    /// Four L-shaped brackets with rounded outer corners, drawn just outside the frame's edges.
+    static func brackets(around rect: CGRect) -> UIBezierPath {
+        let r = rect.insetBy(dx: -1, dy: -1)
+        let arm = min(34, max(20, r.width * 0.11))
+        let radius: CGFloat = 10
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: r.minX, y: r.minY + arm))
+        path.addLine(to: CGPoint(x: r.minX, y: r.minY + radius))
+        path.addArc(withCenter: CGPoint(x: r.minX + radius, y: r.minY + radius), radius: radius, startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
+        path.addLine(to: CGPoint(x: r.minX + arm, y: r.minY))
+        path.move(to: CGPoint(x: r.maxX - arm, y: r.minY))
+        path.addLine(to: CGPoint(x: r.maxX - radius, y: r.minY))
+        path.addArc(withCenter: CGPoint(x: r.maxX - radius, y: r.minY + radius), radius: radius, startAngle: 1.5 * .pi, endAngle: 2 * .pi, clockwise: true)
+        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + arm))
+        path.move(to: CGPoint(x: r.maxX, y: r.maxY - arm))
+        path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - radius))
+        path.addArc(withCenter: CGPoint(x: r.maxX - radius, y: r.maxY - radius), radius: radius, startAngle: 0, endAngle: 0.5 * .pi, clockwise: true)
+        path.addLine(to: CGPoint(x: r.maxX - arm, y: r.maxY))
+        path.move(to: CGPoint(x: r.minX + arm, y: r.maxY))
+        path.addLine(to: CGPoint(x: r.minX + radius, y: r.maxY))
+        path.addArc(withCenter: CGPoint(x: r.minX + radius, y: r.maxY - radius), radius: radius, startAngle: 0.5 * .pi, endAngle: .pi, clockwise: true)
+        path.addLine(to: CGPoint(x: r.minX, y: r.maxY - arm))
+        return path
+    }
+}
+
+/// Cuts the framed square out of an upright photo.
+private enum MikePlateCrop {
+    /// Longest side kept: Apple Vision and the upload both scale down from here.
+    static let maxSide: CGFloat = 2048
+
+    /// `fraction` is the frame as a share of the photo (see `frameShare(of:)`). Nil when the
+    /// square would be tiny or empty.
+    static func crop(_ image: UIImage, toFraction fraction: CGRect) -> UIImage? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let wanted = CGRect(x: fraction.minX * size.width, y: fraction.minY * size.height,
+                            width: fraction.width * size.width, height: fraction.height * size.height)
+        let side = min(wanted.width, wanted.height, size.width, size.height)
+        guard side >= 64 else { return nil }
+        // Keep the square whole and inside the photo.
+        let x = min(max(wanted.midX - side / 2, 0), size.width - side)
+        let y = min(max(wanted.midY - side / 2, 0), size.height - side)
+        let output = min(side, maxSide)
+        let scale = output / side
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        // Drawing the UIImage applies its orientation, and the renderer writes fresh pixels with no metadata.
+        return UIGraphicsImageRenderer(size: CGSize(width: output, height: output), format: format).image { _ in
+            image.draw(in: CGRect(x: -x * scale, y: -y * scale, width: size.width * scale, height: size.height * scale))
         }
     }
 }
@@ -267,7 +605,7 @@ private enum MikeAppleVisionAnalyzer {
     /// Runs Apple's onboard Vision classification (full frame + tight foreground
     /// crop) + foreground portion mask + crumb/crust visual cues strictly
     /// on-device and returns a JSON-serializable dictionary.
-    static func analyze(image: UIImage, source: String, uploadMaxDimension: CGFloat = 0) -> [String: Any] {
+    static func analyze(image: UIImage, source: String, uploadMaxDimension: CGFloat = 0, framed: Bool = false) -> [String: Any] {
         let normalized = normalizeImage(image, maxDimension: 1024)
         guard let cgImage = normalized.cgImage else {
             return [
@@ -307,6 +645,10 @@ private enum MikeAppleVisionAnalyzer {
         ]
         if let visualCues {
             payload["visualCues"] = visualCues
+        }
+        // The camera cropped this shot to its plate frame: the web layer sends it as it is.
+        if framed {
+            payload["framed"] = true
         }
         if let preview {
             payload["previewDataUrl"] = preview
