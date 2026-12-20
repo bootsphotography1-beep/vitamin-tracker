@@ -9,6 +9,7 @@ import {
   IDENTIFY_TRAIT_ALLOWLIST,
   SUPER_PROPERTY_ALLOWLIST,
   identifyUser,
+  localTimeProperties,
   onAnalyticsEvent,
   readPostHogConfig,
   registerSuperProperties,
@@ -20,7 +21,7 @@ import {
 } from "../src/lib/analytics";
 import { resetScreenTrackingForTests } from "../src/lib/screenTracking";
 import { useScreenAnalytics } from "../src/lib/useScreenAnalytics";
-import { registerSuperwallPlacement, resetSuperwallForTests } from "../src/lib/superwall";
+import { purchaseRevenueCatPackage, resetRevenueCatForTests, type RevenueCatPackage } from "../src/lib/revenueCat";
 import { initialAppState, type AppState } from "../src/state/AppStateContext";
 
 const phMock = vi.hoisted(() => ({
@@ -123,7 +124,7 @@ describe("analytics wrapper strict allowlist", () => {
     localStorage.clear();
     resetAnalyticsForTests();
     resetScreenTrackingForTests();
-    resetSuperwallForTests();
+    resetRevenueCatForTests();
     phMock.capture.mockReset();
     phMock.identify.mockReset();
     phMock.register.mockReset();
@@ -281,29 +282,62 @@ describe("analytics wrapper strict allowlist", () => {
     }
   });
 
-  it("Superwall registerSuperwallPlacement strips health/nutrient params before crossing the bridge", async () => {
-    const registerSpy = vi.fn(async () => ({ result: "unlocked" }));
+  it("RevenueCat purchase events only carry package, product, offering and trigger, never health or nutrient data", async () => {
+    const purchaseSpy = vi.fn(async () => ({
+      status: "purchased",
+      customer: { configured: true, active: true, entitlements: ["mike_pro"], periodType: "trial" },
+    }));
     vi.stubGlobal("Capacitor", {
       getPlatform: () => "ios",
       isNativePlatform: () => true,
       Plugins: {
-        MikeSuperwall: {
-          register: registerSpy,
+        MikeRevenueCat: {
+          configure: vi.fn(async () => ({ configured: true })),
+          purchasePackage: purchaseSpy,
         },
       },
     });
 
-    await registerSuperwallPlacement("ask_mike", {
-      feature: "ask_mike",
-      daily_limit: 5,
-      ...FORBIDDEN_FIELDS,
-    });
+    const pkg: RevenueCatPackage = {
+      identifier: "$rc_annual",
+      packageType: "annual",
+      kind: "annual",
+      productId: "mike_premium_yearly",
+      title: "Mike Premium (yearly)",
+      priceString: "$39.99",
+      price: 39.99,
+      currencyCode: "USD",
+      introPriceString: null,
+      introPeriodDays: 7,
+      introIsFreeTrial: true,
+    };
+    // A trigger carrying free text must never reach analytics.
+    const outcome = await purchaseRevenueCatPackage(pkg, { trigger: "magnesium 240 mg after salmon" });
+    expect(outcome.status).toBe("purchased");
+    expect(purchaseSpy).toHaveBeenCalledWith({ packageId: "$rc_annual", offeringId: "default" });
 
-    expect(registerSpy).toHaveBeenCalledTimes(1);
-    expect(registerSpy).toHaveBeenCalledWith({
-      placement: "ask_mike",
-      params: { feature: "ask_mike", daily_limit: 5 },
-    });
+    const purchaseEvents = events.filter((e) => e.event.startsWith("purchase_"));
+    expect(purchaseEvents.map((e) => e.event)).toEqual(["purchase_started", "purchase_completed"]);
+    for (const record of purchaseEvents) {
+      const allowed = [
+        ...(EVENT_PROPERTY_ALLOWLIST[record.event as AnalyticsEventName] as readonly string[]),
+        ...(SUPER_PROPERTY_ALLOWLIST as readonly string[]),
+        // Base properties every event carries.
+        "app_name",
+        "app_platform",
+        ...Object.keys(localTimeProperties()),
+      ];
+      for (const key of Object.keys(record.properties)) {
+        expect(allowed.includes(key), `${record.event} sent non-allowlisted key "${key}"`).toBe(true);
+      }
+      const serialized = JSON.stringify(record.properties);
+      expect(serialized).not.toContain("magnesium");
+      expect(serialized).not.toContain("salmon");
+      expect(serialized).not.toContain("39.99");
+      expect(record.properties.trigger).toBeUndefined();
+      expect(record.properties.product_id).toBe("mike_premium_yearly");
+      expect(record.properties.package_type).toBe("annual");
+    }
   });
 
   it("static: every analytics call site in src/ only passes allowlisted keys", () => {

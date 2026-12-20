@@ -34,11 +34,13 @@ import {
   executeFoundingClaim,
   OFFLINE_CLAIM_SAVED_MESSAGE,
 } from "../../lib/premiumClaim";
+import { shouldShowSessionPaywall, useAuthenticatedSessions } from "../../lib/sessionPaywall";
 import {
   PremiumPaywallContext,
   type PremiumPaywallContextValue,
 } from "../../state/PremiumPaywallContext";
 import { useAuthOptional } from "../../state/AuthContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { useAppState } from "../../state/AppStateContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { SigninScreen } from "../SigninScreen";
@@ -82,6 +84,10 @@ export interface PremiumPaywallProviderProps {
  * Provides `PremiumPaywallContext` and orchestrates the Round 11 founding-member
  * paywall lifecycle: A/B assignment, auto-show gating, Today reminder banner,
  * Account entry point, guest sign-in modal, claim persistence, and analytics.
+ *
+ * Once the founding offer has closed, the same entry points open Mike's RevenueCat
+ * upgrade paywall (PremiumContext.presentUpgrade). Signing in never opens it: it opens
+ * on its own only on a non-Premium account's 5th signed-in session (sessionPaywall.ts).
  */
 export function PremiumPaywallProvider({
   children,
@@ -91,6 +97,7 @@ export function PremiumPaywallProvider({
   nowOverride,
 }: PremiumPaywallProviderProps) {
   const auth = useAuthOptional();
+  const premium = usePremiumOptional();
   const { state } = useAppState();
   const { profile } = useNutritionProfile();
 
@@ -313,7 +320,11 @@ export function PremiumPaywallProvider({
         setMode("claimed");
         return;
       }
-      if (!isOfferOpen(nowOverride)) return;
+      if (!isOfferOpen(nowOverride)) {
+        // The founding offer is over: the entry points sell Premium instead.
+        if (premium && !premium.isPremium) void premium.presentUpgrade(trigger);
+        return;
+      }
 
       const updated = markPaywallShown(variant, toDate(nowOverride));
       setRecord(updated);
@@ -321,8 +332,28 @@ export function PremiumPaywallProvider({
       setStatusMessage(null);
       setMode("paywall");
     },
-    [resolvedVariant, accountVariant, isClaimed, record?.pendingClaimAt, accountClaimedAt, nowOverride],
+    [resolvedVariant, accountVariant, isClaimed, record?.pendingClaimAt, accountClaimedAt, nowOverride, premium],
   );
+
+  // Fin, Build 162: no paywall right after signing in. A non-Premium account sees the upgrade
+  // paywall with the offer once, on its 5th signed-in session, when nothing else is on screen.
+  const sessionUserId = auth?.status === "authenticated" ? auth.user?.id ?? null : null;
+  const sessions = useAuthenticatedSessions(sessionUserId);
+  const sessionPaywallDue = shouldShowSessionPaywall({
+    record: sessions.record,
+    isPremium: Boolean(premium?.isPremium) || isClaimed,
+    isFoundingMember: Boolean(premium?.isFoundingMember) || isClaimed,
+    premiumResolved: Boolean(premium?.premiumResolved),
+    offerOpen,
+    canPurchase: Boolean(premium?.canPurchase),
+    blocked: isBlocked || mode !== "closed" || Boolean(premium?.upgradeOpen),
+  });
+  const markSessionShown = sessions.markShown;
+  useEffect(() => {
+    if (!sessionPaywallDue || !premium || hasOpenDomOverlay()) return;
+    markSessionShown();
+    void premium.presentUpgrade("session");
+  }, [sessionPaywallDue, premium, markSessionShown]);
 
   const handleDismiss = useCallback(
     (method: PaywallDismissMethod) => {

@@ -1,0 +1,696 @@
+// @vitest-environment happy-dom
+/**
+ * RevenueCat integration (Build 162): the store bridge, Premium resolution in PremiumProvider,
+ * Mike's own upgrade sheet, photo logging / Coach / Ask Mike gating, Settings restore and
+ * Customer Center, and the 5th-session paywall rule.
+ *
+ * Fixed instants around PREMIUM_OFFER_DEADLINE (Dec 20 2026, -08:00):
+ *   BEFORE_DEADLINE = 2026-12-10T12:00:00Z, AFTER_DEADLINE = 2026-12-22T12:00:00Z.
+ */
+
+import { act, useState, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
+import {
+  APP_STORE_SUBSCRIPTIONS_URL,
+  findPackage,
+  getRevenueCatOffering,
+  logInRevenueCat,
+  presentCustomerCenter,
+  readRevenueCatApiKey,
+  resetRevenueCatForTests,
+  restoreRevenueCatPurchases,
+  isPlausibleRevenueCatKey,
+} from "../src/lib/revenueCat";
+import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
+import { setEntitlementFetchForTests, type EntitlementRow } from "../src/lib/entitlements";
+import {
+  clearDailyFeatureUsage,
+  recordSuccessfulFeatureUse,
+  STORE_PAUSED_MESSAGES,
+  WEB_PREMIUM_MESSAGES,
+  type PremiumFeature,
+} from "../src/lib/premiumGate";
+import {
+  AUTH_SESSIONS_KEY,
+  readAuthSessionRecord,
+  resetSessionPaywallForTests,
+  SESSION_PAYWALL_THRESHOLD,
+} from "../src/lib/sessionPaywall";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { defaultState, STORAGE_KEY } from "../src/lib/storage";
+import { AuthProvider } from "../src/state/AuthContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
+import { PremiumProvider, usePremium } from "../src/state/PremiumContext";
+import { PremiumPaywallProvider } from "../src/components/premium/PremiumPaywallController";
+import { PreferencesScreen } from "../src/components/PreferencesScreen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const BEFORE_DEADLINE = new Date("2026-12-10T12:00:00Z");
+const AFTER_DEADLINE = new Date("2026-12-22T12:00:00Z");
+const USER_UUID = "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24";
+const SUPABASE_URL = "https://mike-rc-test.supabase.co";
+
+type Listener = (data: unknown) => void;
+
+const ANNUAL = {
+  identifier: "$rc_annual",
+  packageType: "annual",
+  productId: "mike_premium_yearly",
+  title: "Mike Premium",
+  priceString: "$39.99",
+  price: 39.99,
+  currencyCode: "USD",
+  introPriceString: "$0.00",
+  introPeriodDays: 7,
+  introIsFreeTrial: true,
+};
+const MONTHLY = {
+  identifier: "$rc_monthly",
+  packageType: "monthly",
+  productId: "mike_premium_monthly",
+  title: "Mike Premium",
+  priceString: "$5.99",
+  price: 5.99,
+  currencyCode: "USD",
+  introPriceString: null,
+  introPeriodDays: null,
+  introIsFreeTrial: false,
+};
+
+const FREE_CUSTOMER = { configured: true, active: false, entitlements: [], managementAvailable: false };
+const PRO_CUSTOMER = {
+  configured: true,
+  active: true,
+  entitlements: ["mike_pro"],
+  managementAvailable: true,
+  productId: "mike_premium_yearly",
+  periodType: "normal",
+};
+
+interface NativeOptions {
+  customer?: unknown;
+  purchase?: unknown;
+  restore?: unknown;
+  customerCenter?: unknown;
+}
+
+function installNativeRevenueCat(opts: NativeOptions = {}) {
+  const listeners: Record<string, Listener[]> = {};
+  const customer = opts.customer ?? FREE_CUSTOMER;
+  const plugin = {
+    configure: vi.fn(async () => ({ configured: true })),
+    logIn: vi.fn(async () => customer),
+    logOut: vi.fn(async () => FREE_CUSTOMER),
+    getCustomerInfo: vi.fn(async () => customer),
+    getOfferings: vi.fn(async () => ({ offeringId: "default", packages: [MONTHLY, ANNUAL] })),
+    purchasePackage: vi.fn(async () => opts.purchase ?? { status: "purchased", customer: PRO_CUSTOMER }),
+    restorePurchases: vi.fn(async () => opts.restore ?? { status: "restored", customer: FREE_CUSTOMER }),
+    presentCustomerCenter: vi.fn(async () => opts.customerCenter ?? { presented: true }),
+    addListener: vi.fn((event: string, cb: Listener) => {
+      (listeners[event] ??= []).push(cb);
+      return { remove: () => {} };
+    }),
+  };
+  (window as unknown as { Capacitor?: unknown }).Capacitor = {
+    getPlatform: () => "ios",
+    isNativePlatform: () => true,
+    Plugins: { MikeRevenueCat: plugin },
+  };
+  resetRevenueCatForTests();
+  return { plugin, listeners };
+}
+
+function removeNative(): void {
+  delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+  resetRevenueCatForTests();
+}
+
+/** A hosted (non-local) Supabase session, so entitlements are fetched from the server. */
+function seedHostedSession(user: Record<string, unknown> = {}): void {
+  vi.stubEnv("VITE_SUPABASE_URL", SUPABASE_URL);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_rc_test_1234567890");
+  writeStoredSession({
+    accessToken: "hosted-access-token",
+    refreshToken: "hosted-refresh-token",
+    expiresAt: Date.now() + 86_400_000,
+    user: { id: USER_UUID, email: "member@example.com", ...user },
+  });
+}
+
+function serveEntitlements(rows: EntitlementRow[]) {
+  const spy = vi.fn(async () => ({ ok: true, status: 200, json: async () => rows }) as unknown as Response);
+  setEntitlementFetchForTests(spy as unknown as typeof fetch);
+  return spy;
+}
+
+// ---------------------------------------------------------------- mounting
+
+let roots: Array<{ root: Root; host: HTMLDivElement }> = [];
+
+function mount(node: ReactNode): HTMLDivElement {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  roots.push({ root, host });
+  act(() => root.render(node));
+  return host;
+}
+
+function unmountAll(): void {
+  for (const entry of roots) {
+    act(() => entry.root.unmount());
+    entry.host.remove();
+  }
+  roots = [];
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function flush(ms = 40): Promise<void> {
+  await act(async () => {
+    await sleep(ms);
+  });
+}
+
+function click(el: Element | null): void {
+  expect(el).not.toBeNull();
+  act(() => {
+    el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+const text = (host: ParentNode, id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+const upgradeSheet = () => document.querySelector(".pw-upgrade");
+
+function PremiumProbe() {
+  const premium = usePremium();
+  const [gate, setGate] = useState("");
+  const check = (feature: PremiumFeature) => {
+    void premium.checkFeatureAccess(feature).then((r) =>
+      setGate(`${r.allowed}:${r.reason}${"webMessage" in r && r.webMessage ? `:${r.webMessage}` : ""}`),
+    );
+  };
+  return (
+    <div>
+      <span data-testid="pp-is-premium">{String(premium.isPremium)}</span>
+      <span data-testid="pp-source">{premium.entitlementSource}</span>
+      <span data-testid="pp-founding">{String(premium.isFoundingMember)}</span>
+      <span data-testid="pp-has-sub">{String(premium.hasActiveSubscription)}</span>
+      <span data-testid="pp-resolved">{String(premium.premiumResolved)}</span>
+      <span data-testid="pp-can-purchase">{String(premium.canPurchase)}</span>
+      <span data-testid="gate-result">{gate}</span>
+      <button type="button" data-testid="gate-photo" onClick={() => check("ai_food_scan")} />
+      <button type="button" data-testid="gate-coach" onClick={() => check("coach")} />
+      <button type="button" data-testid="gate-ask" onClick={() => check("ask_mike")} />
+    </div>
+  );
+}
+
+function ToastProbe() {
+  const { state } = useAppState();
+  return <div data-testid="toast-probe">{state.toast?.message ?? ""}</div>;
+}
+
+function mountPremium(now: Date = AFTER_DEADLINE, withAuth = false): HTMLDivElement {
+  const tree = (
+    <PremiumProvider nowOverride={now}>
+      <PremiumProbe />
+    </PremiumProvider>
+  );
+  return mount(withAuth ? <AuthProvider>{tree}</AuthProvider> : tree);
+}
+
+// ------------------------------------------------------------ test lifecycle
+
+let events: AnalyticsRecord[] = [];
+let unsubscribeEvents: (() => void) | null = null;
+
+beforeEach(() => {
+  removeNative();
+  resetAnalyticsForTests();
+  resetFeatureFlagsForTests();
+  resetSessionPaywallForTests();
+  setEntitlementFetchForTests(null);
+  window.localStorage.clear();
+  clearDailyFeatureUsage();
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultState()));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  // AuthProvider's /auth/v1/user recheck: a soft failure that keeps the session.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => "" }) as unknown as Response),
+  );
+  events = [];
+  unsubscribeEvents = onAnalyticsEvent((record) => events.push(record));
+});
+
+afterEach(() => {
+  unsubscribeEvents?.();
+  unsubscribeEvents = null;
+  unmountAll();
+  removeNative();
+  resetAnalyticsForTests();
+  resetFeatureFlagsForTests();
+  resetSessionPaywallForTests();
+  setEntitlementFetchForTests(null);
+  window.localStorage.clear();
+  document.body.innerHTML = "";
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+// =================================================================
+// 1. Bridge basics
+// =================================================================
+
+describe("RevenueCat bridge", () => {
+  it("is a safe no-op on the web: no plugin, empty offering, restore unavailable, Customer Center falls back to App Store subscriptions", async () => {
+    const open = vi.fn(() => ({}) as Window);
+    vi.stubGlobal("open", open);
+    expect(await logInRevenueCat(USER_UUID)).toBeNull();
+    expect(await getRevenueCatOffering()).toEqual({ offeringId: null, packages: [] });
+    expect((await restoreRevenueCatPurchases("settings")).status).toBe("unavailable");
+    const center = await presentCustomerCenter("settings");
+    expect(center).toEqual({ presented: false, fallback: "app_store" });
+    expect(open).toHaveBeenCalledWith(APP_STORE_SUBSCRIPTIONS_URL, "_blank", "noopener,noreferrer");
+    const opened = events.find((e) => e.event === "customer_center_opened");
+    expect(opened?.properties).toMatchObject({ surface: "settings", presented: false, fallback: "app_store" });
+  });
+
+  it("reads the default offering's $rc_monthly / $rc_annual packages with App Store prices", async () => {
+    const { plugin } = installNativeRevenueCat();
+    const offering = await getRevenueCatOffering();
+    expect(plugin.getOfferings).toHaveBeenCalledWith({ offeringId: "default" });
+    expect(findPackage(offering, "annual")).toMatchObject({ productId: "mike_premium_yearly", priceString: "$39.99", introPeriodDays: 7 });
+    expect(findPackage(offering, "monthly")).toMatchObject({ productId: "mike_premium_monthly", priceString: "$5.99" });
+    expect(findPackage(offering, "lifetime")).toBeNull();
+  });
+
+  it("only accepts public appl_/test_ SDK keys, and no key is baked into the test build", () => {
+    expect(isPlausibleRevenueCatKey("appl_AbCdEf123456")).toBe(true);
+    expect(isPlausibleRevenueCatKey("test_AbCdEf123456")).toBe(true);
+    expect(isPlausibleRevenueCatKey("sk_secret_123456789")).toBe(false);
+    expect(isPlausibleRevenueCatKey("")).toBe(false);
+    expect(readRevenueCatApiKey()).toBeNull();
+  });
+});
+
+// =================================================================
+// 2. PremiumProvider: where Premium comes from
+// =================================================================
+
+describe("PremiumProvider — entitlement resolution", () => {
+  it("an active RevenueCat mike_pro is Premium: photo logging, Coach and Ask Mike never open the paywall", async () => {
+    const { plugin } = installNativeRevenueCat({ customer: PRO_CUSTOMER });
+    const host = mountPremium();
+    await flush(80);
+    expect(text(host, "pp-is-premium")).toBe("true");
+    expect(text(host, "pp-source")).toBe("revenuecat");
+    expect(text(host, "pp-has-sub")).toBe("true");
+    act(() => setFeatureFlagOverridesForTests({ paywall_enabled: true }));
+    for (const id of ["gate-photo", "gate-coach", "gate-ask"]) {
+      click(host.querySelector(`[data-testid="${id}"]`));
+      await flush(40);
+      expect(text(host, "gate-result")).toBe("true:premium");
+    }
+    expect(upgradeSheet()).toBeNull();
+    expect(plugin.getOfferings).not.toHaveBeenCalled();
+  });
+
+  it("a live customerInfoUpdate flips the account to Premium", async () => {
+    const { listeners } = installNativeRevenueCat();
+    const host = mountPremium();
+    await flush(80);
+    expect(text(host, "pp-is-premium")).toBe("false");
+    act(() => {
+      for (const listener of listeners.customerInfoUpdate ?? []) listener(PRO_CUSTOMER);
+    });
+    await flush(20);
+    expect(text(host, "pp-is-premium")).toBe("true");
+  });
+
+  it("a grandfathered Supabase entitlement row is Premium (no store purchase needed) and logs RevenueCat in with the UUID", async () => {
+    seedHostedSession();
+    const fetchSpy = serveEntitlements([
+      { entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null },
+    ]);
+    const { plugin } = installNativeRevenueCat();
+    const host = mountPremium(AFTER_DEADLINE, true);
+    await flush(120);
+    expect(text(host, "pp-is-premium")).toBe("true");
+    expect(text(host, "pp-source")).toBe("grandfathered");
+    expect(text(host, "pp-founding")).toBe("true");
+    expect(text(host, "pp-resolved")).toBe("true");
+    expect(plugin.logIn).toHaveBeenCalledWith({ appUserId: USER_UUID });
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      `${SUPABASE_URL}/rest/v1/user_entitlements?select=entitlement_id,status,source,expires_at&entitlement_id=eq.mike_pro`,
+    );
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer hosted-access-token");
+    click(host.querySelector('[data-testid="gate-coach"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+  });
+
+  it("an expired or revoked server row is not Premium", async () => {
+    seedHostedSession();
+    serveEntitlements([
+      { entitlement_id: "mike_pro", status: "active", source: "manual", expires_at: "2026-01-01T00:00:00Z" },
+      { entitlement_id: "mike_pro", status: "revoked", source: "grandfathered", expires_at: null },
+    ]);
+    installNativeRevenueCat();
+    const host = mountPremium(AFTER_DEADLINE, true);
+    await flush(120);
+    expect(text(host, "pp-is-premium")).toBe("false");
+    expect(text(host, "pp-source")).toBe("none");
+  });
+
+  it("a signed-in founding member (foundingPremiumClaimedAt) is Premium even before the server answers", async () => {
+    writeStoredSession({
+      accessToken: "local-founding",
+      refreshToken: "local-refresh",
+      expiresAt: Date.now() + 86_400_000,
+      user: { id: USER_UUID, email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+    });
+    installNativeRevenueCat();
+    const host = mountPremium(AFTER_DEADLINE, true);
+    await flush(120);
+    expect(text(host, "pp-founding")).toBe("true");
+    expect(text(host, "pp-is-premium")).toBe("true");
+    expect(text(host, "pp-source")).toBe("grandfathered");
+    click(host.querySelector('[data-testid="gate-coach"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+  });
+});
+
+// =================================================================
+// 3. Gating + Mike's upgrade sheet
+// =================================================================
+
+describe("Gating — photo logging and Coach are Premium, Ask Mike follows paywall_enabled", () => {
+  it("photo logging (free limit 0) opens the upgrade sheet with store prices; buying the annual plan unlocks it", async () => {
+    const { plugin } = installNativeRevenueCat();
+    const host = mountPremium();
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(80);
+    const sheet = upgradeSheet();
+    expect(sheet).not.toBeNull();
+    expect(sheet!.textContent).toContain("Photo logging is part of Premium.");
+    expect(sheet!.textContent).toContain("$39.99");
+    expect(sheet!.textContent).toContain("$5.99");
+    expect(document.querySelector('[data-testid="upgrade-purchase"]')?.textContent).toBe("Start 7-day free trial");
+
+    click(document.querySelector('[data-testid="upgrade-purchase"]'));
+    await flush(80);
+    expect(plugin.purchasePackage).toHaveBeenCalledWith({ packageId: "$rc_annual", offeringId: "default" });
+    expect(text(host, "gate-result")).toBe("true:unlocked");
+    expect(text(host, "pp-is-premium")).toBe("true");
+    expect(upgradeSheet()).toBeNull();
+    const names = events.map((e) => e.event);
+    expect(names).toContain("premium_paywall_viewed");
+    expect(names).toContain("purchase_started");
+    expect(names).toContain("purchase_completed");
+  });
+
+  it("Coach opens the sheet for free users; closing it keeps Coach locked", async () => {
+    const { plugin } = installNativeRevenueCat();
+    const host = mountPremium(BEFORE_DEADLINE);
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-coach"]'));
+    await flush(80);
+    expect(upgradeSheet()?.textContent).toContain("Coach is part of Premium.");
+    click(document.querySelector('.pw-upgrade [aria-label="Close"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("false:paywall_declined");
+    expect(plugin.purchasePackage).not.toHaveBeenCalled();
+    expect(events.some((e) => e.event === "premium_paywall_dismissed")).toBe(true);
+  });
+
+  it("a cancelled purchase leaves the sheet open without an error message", async () => {
+    installNativeRevenueCat({ purchase: { status: "cancelled" } });
+    const host = mountPremium();
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(80);
+    click(document.querySelector('[data-testid="upgrade-purchase"]'));
+    await flush(80);
+    expect(upgradeSheet()).not.toBeNull();
+    expect(upgradeSheet()!.querySelector('[role="status"].pw-status')).toBeNull();
+    expect(text(host, "gate-result")).toBe("");
+    expect(events.find((e) => e.event === "purchase_failed")?.properties).toMatchObject({ cancelled: true });
+  });
+
+  it("restoring from the sheet unlocks when the Apple Account already owns Premium", async () => {
+    const { plugin } = installNativeRevenueCat({ restore: { status: "restored", customer: PRO_CUSTOMER } });
+    const host = mountPremium();
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(80);
+    click(document.querySelector('[data-testid="upgrade-restore"]'));
+    await flush(80);
+    expect(plugin.restorePurchases).toHaveBeenCalledTimes(1);
+    expect(text(host, "gate-result")).toBe("true:unlocked");
+  });
+
+  it("revenuecat_enabled off is a selling kill switch: no sheet, the paused message instead", async () => {
+    setFeatureFlagOverridesForTests({ revenuecat_enabled: false });
+    const { plugin } = installNativeRevenueCat();
+    const host = mountPremium();
+    await flush(80);
+    expect(text(host, "pp-can-purchase")).toBe("false");
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(80);
+    expect(upgradeSheet()).toBeNull();
+    expect(text(host, "gate-result")).toBe(`false:skipped:${STORE_PAUSED_MESSAGES.ai_food_scan}`);
+    expect(plugin.getOfferings).not.toHaveBeenCalled();
+  });
+
+  it("revenuecat_enabled off never takes Premium away from a paying member", async () => {
+    setFeatureFlagOverridesForTests({ revenuecat_enabled: false });
+    installNativeRevenueCat({ customer: PRO_CUSTOMER });
+    const host = mountPremium();
+    await flush(80);
+    expect(text(host, "pp-is-premium")).toBe("true");
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+  });
+
+  it("on the web, photo logging shows the iOS-app message", async () => {
+    const host = mountPremium();
+    await flush(40);
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe(`false:web_limit:${WEB_PREMIUM_MESSAGES.ai_food_scan}`);
+  });
+
+  it("Ask Mike stays within its free allowance while paywall_enabled is off, and opens the sheet past it when on", async () => {
+    installNativeRevenueCat();
+    for (let i = 0; i < 5; i++) recordSuccessfulFeatureUse("ask_mike", { now: AFTER_DEADLINE });
+    const host = mountPremium();
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-ask"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:before_deadline");
+    expect(upgradeSheet()).toBeNull();
+
+    act(() => setFeatureFlagOverridesForTests({ paywall_enabled: true }));
+    await flush(20);
+    click(host.querySelector('[data-testid="gate-ask"]'));
+    await flush(80);
+    expect(upgradeSheet()?.textContent).toContain("You've used today's free Ask Mike questions.");
+  });
+});
+
+// =================================================================
+// 4. Settings: restore purchases + manage subscription
+// =================================================================
+
+describe("PreferencesScreen — restore purchases and Manage subscription", () => {
+  function mountPreferences(): HTMLDivElement {
+    return mount(
+      <AuthProvider>
+        <AppStateProvider>
+          <PremiumProvider nowOverride={AFTER_DEADLINE}>
+            <PreferencesScreen />
+            <ToastProbe />
+            <PremiumProbe />
+          </PremiumProvider>
+        </AppStateProvider>
+      </AuthProvider>,
+    );
+  }
+
+  it("native with an active purchase: restore toasts \"Purchases restored\" and unlocks Premium", async () => {
+    const { plugin } = installNativeRevenueCat({ restore: { status: "restored", customer: PRO_CUSTOMER } });
+    const host = mountPreferences();
+    await flush(120);
+    expect(text(host, "pp-is-premium")).toBe("false");
+    click(host.querySelector('[data-testid="restore-purchases-row"]'));
+    await flush(150);
+    expect(plugin.restorePurchases).toHaveBeenCalledTimes(1);
+    expect(text(host, "toast-probe")).toBe("Purchases restored");
+    expect(text(host, "pp-is-premium")).toBe("true");
+    expect(events.find((e) => e.event === "purchase_restored")?.properties).toMatchObject({
+      trigger: "settings",
+      status: "restored",
+      restored_active: true,
+    });
+  });
+
+  it("native with nothing to restore: toasts \"No active purchases found\"", async () => {
+    installNativeRevenueCat();
+    const host = mountPreferences();
+    await flush(120);
+    click(host.querySelector('[data-testid="restore-purchases-row"]'));
+    await flush(150);
+    expect(text(host, "toast-probe")).toBe("No active purchases found");
+    expect(text(host, "pp-is-premium")).toBe("false");
+  });
+
+  it("web: restore shows the iOS-only message and there is no Manage subscription row", async () => {
+    const host = mountPreferences();
+    await flush(120);
+    expect(host.querySelector('[data-testid="manage-subscription-row"]')).toBeNull();
+    click(host.querySelector('[data-testid="restore-purchases-row"]'));
+    await flush(150);
+    expect(text(host, "toast-probe")).toBe("Restore purchases is available in the iOS app");
+  });
+
+  it("Manage subscription opens RevenueCat's Customer Center", async () => {
+    const { plugin } = installNativeRevenueCat({ customer: PRO_CUSTOMER });
+    const host = mountPreferences();
+    await flush(120);
+    const row = host.querySelector('[data-testid="manage-subscription-row"]');
+    expect(row?.textContent).toContain("Manage subscription");
+    click(row);
+    await flush(80);
+    expect(plugin.presentCustomerCenter).toHaveBeenCalledTimes(1);
+    expect(events.find((e) => e.event === "customer_center_opened")?.properties).toMatchObject({
+      surface: "settings",
+      presented: true,
+    });
+  });
+
+  it("when the Customer Center can't be shown, Manage subscription opens App Store subscriptions", async () => {
+    const open = vi.fn(() => ({}) as Window);
+    vi.stubGlobal("open", open);
+    installNativeRevenueCat({ customer: PRO_CUSTOMER, customerCenter: { presented: false, reason: "unavailable" } });
+    const host = mountPreferences();
+    await flush(120);
+    click(host.querySelector('[data-testid="manage-subscription-row"]'));
+    await flush(80);
+    expect(open).toHaveBeenCalledWith(APP_STORE_SUBSCRIPTIONS_URL, "_blank", "noopener,noreferrer");
+  });
+});
+
+// =================================================================
+// 5. Fin's rule: no paywall at sign-in, the offer paywall on the 5th session
+// =================================================================
+
+describe("Session paywall — never at sign-in, once on the 5th signed-in session", () => {
+  function mountApp(): HTMLDivElement {
+    return mount(
+      <AuthProvider>
+        <AppStateProvider>
+          <PremiumProvider nowOverride={AFTER_DEADLINE}>
+            <PremiumPaywallProvider nowOverride={AFTER_DEADLINE} onboardingFinished showsOnboardingFlow={false}>
+              <PremiumProbe />
+            </PremiumPaywallProvider>
+          </PremiumProvider>
+        </AppStateProvider>
+      </AuthProvider>,
+    );
+  }
+
+  /** One app run: launch signed in, let everything settle, and report whether the sheet opened. */
+  async function runSession(): Promise<boolean> {
+    resetSessionPaywallForTests(); // a new app run
+    resetRevenueCatForTests();
+    mountApp();
+    await flush(150);
+    const opened = upgradeSheet() !== null;
+    unmountAll();
+    return opened;
+  }
+
+  it("(a) sign-in / sessions #1–#4 do NOT auto-open the paywall; (b) session #5 opens the offer paywall for a free user, once", async () => {
+    seedHostedSession();
+    serveEntitlements([]);
+    const { plugin } = installNativeRevenueCat();
+
+    for (let session = 1; session < SESSION_PAYWALL_THRESHOLD; session++) {
+      expect(await runSession(), `session #${session} must not open the paywall`).toBe(false);
+      expect(readAuthSessionRecord(USER_UUID).count).toBe(session);
+    }
+    expect(plugin.getOfferings).not.toHaveBeenCalled();
+
+    // 5th session: the upgrade paywall opens with the offer (trial + store prices).
+    resetSessionPaywallForTests();
+    mountApp();
+    await flush(150);
+    const sheet = upgradeSheet();
+    expect(sheet, "session #5 must open the paywall").not.toBeNull();
+    expect(sheet!.textContent).toContain("$39.99");
+    expect(document.querySelector('[data-testid="upgrade-purchase"]')?.textContent).toBe("Start 7-day free trial");
+    expect(readAuthSessionRecord(USER_UUID).count).toBe(SESSION_PAYWALL_THRESHOLD);
+    expect(readAuthSessionRecord(USER_UUID).promptedAt).not.toBeNull();
+    const viewed = events.filter((e) => e.event === "premium_paywall_viewed");
+    expect(viewed).toHaveLength(1);
+    expect(viewed[0].properties).toMatchObject({ variant: "purchase", trigger: "session" });
+    unmountAll();
+
+    // It is shown once: session #6 stays quiet.
+    expect(await runSession()).toBe(false);
+  });
+
+  it("(c) a grandfathered member never sees it, even on session #5 and beyond", async () => {
+    seedHostedSession();
+    serveEntitlements([{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }]);
+    installNativeRevenueCat();
+    for (let session = 1; session <= SESSION_PAYWALL_THRESHOLD + 1; session++) {
+      expect(await runSession(), `grandfathered session #${session}`).toBe(false);
+    }
+    expect(readAuthSessionRecord(USER_UUID).count).toBe(SESSION_PAYWALL_THRESHOLD + 1);
+    expect(events.some((e) => e.event === "premium_paywall_viewed")).toBe(false);
+  });
+
+  it("(c) an active mike_pro subscriber never sees it, even on session #5 and beyond", async () => {
+    seedHostedSession();
+    serveEntitlements([]);
+    installNativeRevenueCat({ customer: PRO_CUSTOMER });
+    for (let session = 1; session <= SESSION_PAYWALL_THRESHOLD + 1; session++) {
+      expect(await runSession(), `mike_pro session #${session}`).toBe(false);
+    }
+    expect(events.some((e) => e.event === "premium_paywall_viewed")).toBe(false);
+  });
+
+  it("(c) a founding claim on the account never sees it", async () => {
+    seedHostedSession({ foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" });
+    serveEntitlements([]);
+    installNativeRevenueCat();
+    for (let session = 1; session <= SESSION_PAYWALL_THRESHOLD; session++) {
+      expect(await runSession(), `founding session #${session}`).toBe(false);
+    }
+  });
+
+  it("a StrictMode double mount or token refresh in one run counts one session, and sessions are per account", async () => {
+    seedHostedSession();
+    serveEntitlements([]);
+    installNativeRevenueCat();
+    mountApp();
+    mountApp(); // a second provider tree in the same run (like StrictMode)
+    await flush(120);
+    expect(readAuthSessionRecord(USER_UUID).count).toBe(1);
+    expect(readAuthSessionRecord("11111111-2222-4333-8444-555555555555").count).toBe(0);
+    expect(window.localStorage.getItem(AUTH_SESSIONS_KEY)).not.toContain("member@example.com");
+  });
+});

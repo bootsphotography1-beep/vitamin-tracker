@@ -56,7 +56,7 @@ export const COACH_PREMIUM_CAPABILITIES: readonly TrainCapability[] = [
   "meal-suggestions",
 ];
 
-/** Planned premiumGate.ts feature id and Superwall placement name. Placement name only: no
+/** premiumGate.ts feature id (also the upgrade paywall's `trigger`). The id only: no
  *  training data, weights, exercise names, targets or profile flags are ever sent with it. */
 export const COACH_PREMIUM_FEATURE = "coach" as const;
 

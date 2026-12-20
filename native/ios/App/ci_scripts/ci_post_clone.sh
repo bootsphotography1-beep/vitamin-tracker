@@ -83,7 +83,39 @@ export VITE_AGENT_MCP_URL="${VITE_AGENT_MCP_URL:-https://mike-mcp.bootsphotograp
 export VITE_POSTHOG_KEY="${VITE_POSTHOG_KEY:-phc_wiD3P8JEPeozckDs6GgSA9MjNJi5v96PLUcPfynWGptM}"
 export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
 
+# --- 4a. RevenueCat public iOS SDK key (NEVER committed: no default here) ---
+# Set the Xcode Cloud Workflow Environment Variable VITE_REVENUECAT_IOS_API_KEY (or
+# REVENUECAT_IOS_API_KEY) to the `appl_…` public SDK key and mark it secret so it stays out
+# of logs. The one value goes to both places the app reads it from:
+#   - the web bundle, as VITE_REVENUECAT_IOS_API_KEY (src/lib/revenueCat.ts passes it to
+#     the native plugin's configure() as a fallback);
+#   - Info.plist `RevenueCatAPIKey` (AppDelegate configures RevenueCat from it at launch),
+#     written into this CI checkout only (step 4c).
+# Without it the app still builds and runs: purchases are unavailable and Premium comes from
+# Supabase entitlements and the founding-member claim (src/state/PremiumContext.tsx).
+RC_IOS_KEY="${VITE_REVENUECAT_IOS_API_KEY:-${REVENUECAT_IOS_API_KEY:-}}"
+if [ -n "$RC_IOS_KEY" ]; then
+  case "$RC_IOS_KEY" in
+    appl_*|test_*) ;;
+    *)
+      echo "[ci_post_clone] FATAL: VITE_REVENUECAT_IOS_API_KEY must be a public SDK key (appl_… or test_…)" >&2
+      exit 1
+      ;;
+  esac
+fi
+export VITE_REVENUECAT_IOS_API_KEY="$RC_IOS_KEY"
+
 npm run bundle:build
+
+# --- 4c. Write the same key into Info.plist (value never printed) ---
+INFO_PLIST="$REPO_ROOT/native/ios/App/App/Info.plist"
+if [ -n "$RC_IOS_KEY" ]; then
+  /usr/libexec/PlistBuddy -c "Set :RevenueCatAPIKey $RC_IOS_KEY" "$INFO_PLIST"
+  echo "[ci_post_clone] RevenueCat iOS SDK key set for the web bundle and Info.plist (value not printed)"
+else
+  echo "[ci_post_clone] WARNING: VITE_REVENUECAT_IOS_API_KEY not set; this build cannot sell or restore purchases"
+fi
+unset RC_IOS_KEY
 
 # --- 5. Verify web bundle (fail-closed) ---
 npm run bundle:verify

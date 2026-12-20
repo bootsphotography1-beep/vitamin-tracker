@@ -4,7 +4,7 @@ import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
-import { restoreSuperwallPurchases } from "../lib/superwall";
+import { presentCustomerCenter, restoreRevenueCatPurchases } from "../lib/revenueCat";
 import { useSyncStatus } from "../state/SyncContext";
 import { syncProblem } from "./SyncStatus";
 import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
@@ -110,18 +110,38 @@ export function PreferencesScreen() {
   const glp1Profile = useGlp1Profile();
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
-  // Null outside a PremiumProvider (standalone tests): the Superwall bridge
-  // fallback below keeps Restore purchases working without one.
+  // Null outside a PremiumProvider (standalone tests): the RevenueCat bridge
+  // fallback below keeps Restore purchases and Manage subscription working without one.
   const premium = usePremiumOptional();
   const paywall = usePremiumPaywallOptional();
   const plan = usePlan();
   const [restoringPurchases, setRestoringPurchases] = useState(false);
+  const [openingSubscriptions, setOpeningSubscriptions] = useState(false);
+  const showManageSubscription = Boolean(premium?.hasActiveSubscription || premium?.canPurchase);
+
+  // RevenueCat Customer Center (manage, cancel, refund, restore) in the iOS app; Apple's
+  // subscriptions page elsewhere.
+  const handleManageSubscription = async () => {
+    if (openingSubscriptions) return;
+    setOpeningSubscriptions(true);
+    try {
+      const result = premium ? await premium.openCustomerCenter("settings") : await presentCustomerCenter("settings");
+      if (!result.presented && result.fallback !== "app_store") {
+        dispatch({
+          type: "toast",
+          toast: { kind: "info", message: "Manage your subscription in Settings › Apple Account › Subscriptions." },
+        });
+      }
+    } finally {
+      setOpeningSubscriptions(false);
+    }
+  };
 
   const handleRestorePurchases = async () => {
     if (restoringPurchases) return;
     setRestoringPurchases(true);
     try {
-      const result = premium ? await premium.restorePurchases() : await restoreSuperwallPurchases();
+      const result = premium ? await premium.restorePurchases("settings") : await restoreRevenueCatPurchases("settings");
       if (result.status === "unavailable") {
         dispatch({ type: "toast", toast: { kind: "info", message: "Restore purchases is available in the iOS app" } });
       } else if (result.status === "restored" && result.active) {
@@ -490,6 +510,22 @@ export function PreferencesScreen() {
                 testId="restore-purchases-row"
                 onClick={() => void handleRestorePurchases()}
               />
+              {showManageSubscription ? (
+                <MoRow
+                  icon="calendar"
+                  title="Manage subscription"
+                  detail={
+                    openingSubscriptions
+                      ? "Opening…"
+                      : premium?.hasActiveSubscription
+                        ? "Change plan, cancel or ask for a refund"
+                        : "App Store subscriptions"
+                  }
+                  arrow
+                  testId="manage-subscription-row"
+                  onClick={() => void handleManageSubscription()}
+                />
+              ) : null}
             </MoCard>
           </MoSection>
 

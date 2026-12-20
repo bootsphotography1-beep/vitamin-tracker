@@ -13,8 +13,9 @@ import { PREMIUM_OFFER_DEADLINE_MS } from "./premiumOffer";
  *
  * To move the date, change PREMIUM_OFFER_DEADLINE. To start the hard paywall
  * later than the offer's end, raise HARD_PAYWALL_DELAY_AFTER_OFFER_MS; it can
- * never start before the offer ends. App code only: no Superwall, paywall,
- * flag or experiment configuration is involved.
+ * never start before the offer ends. Since Build 162 the hard paywall also needs
+ * the PostHog flag `paywall_enabled` on (premiumGate.ts isFeatureGatingActive):
+ * this date is the earliest it can start, the flag is Fin's switch.
  */
 export const HARD_PAYWALL_DELAY_AFTER_OFFER_MS = 0;
 

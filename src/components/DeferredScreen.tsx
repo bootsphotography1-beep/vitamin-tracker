@@ -1,4 +1,5 @@
-import { Component, createElement, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Component, createElement, lazy, Suspense, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from "react";
+import { reportCrash } from "../lib/crashReporting";
 
 export function deferredScreen<Props extends object>(load: () => Promise<(props: Props) => ReactNode>) {
   let pending: Promise<{ default: (props: Props) => ReactNode }> | undefined;
@@ -38,7 +39,21 @@ class ScreenLoadError extends Component<{ children: ReactNode; onError?: () => v
     return { failed: true };
   }
 
-  componentDidCatch() {
+  componentDidCatch(error: unknown, info?: ErrorInfo) {
+    // A failed lazy chunk (offline, or an old build after an update) or a render crash in the
+    // screen: report it, scrubbed, before showing the reload button.
+    const message = error instanceof Error ? error.message : "";
+    reportCrash({
+      error,
+      source: "screen_load",
+      severity: "error",
+      componentStack: info?.componentStack ?? null,
+      context: {
+        boundary: "deferred_screen",
+        handled: true,
+        chunk: /dynamically imported module|Importing a module script failed|Loading chunk|Failed to fetch/i.test(message),
+      },
+    });
     this.props.onError?.();
   }
 

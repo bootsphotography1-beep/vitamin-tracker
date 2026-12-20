@@ -38,7 +38,7 @@ Not changed: the two-match picker UI, any copy or style, the vitest time limits,
 
 ## Dev-only marks
 
-`scanMark(name)` records a stage name and `performance.now()` into `window.__mikeScanMarks` and the Performance timeline. In a production build `import.meta.env.DEV` is `false`, so the function returns on its first line (checked in the built bundle). Marks hold stage names and milliseconds only: no barcode, food, nutrient or health value. Nothing goes to the network, PostHog, Superwall, Gemini or any analytics.
+`scanMark(name)` records a stage name and `performance.now()` into `window.__mikeScanMarks` and the Performance timeline. In a production build `import.meta.env.DEV` is `false`, so the function returns on its first line (checked in the built bundle). Marks hold stage names and milliseconds only: no barcode, food, nutrient or health value. Nothing goes to the network, PostHog, RevenueCat, Gemini or any analytics.
 
 ## Method
 

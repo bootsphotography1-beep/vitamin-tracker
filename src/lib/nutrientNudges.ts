@@ -16,7 +16,7 @@ import {
  * arguments, so it is deterministic and fully unit-tested.
  *
  * Privacy: nothing in this file, and nothing that reads it, goes to analytics,
- * Superwall, the AI services or the account. The native payload carries only
+ * RevenueCat, the AI services or the account. The native payload carries only
  * the copy, the fire time and an opaque note id; the note id maps to the named
  * nutrients in on-device storage only.
  */

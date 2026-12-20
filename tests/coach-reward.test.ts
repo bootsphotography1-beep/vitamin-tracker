@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { rewardProgress, type RewardProgressInput } from "../src/lib/coach/reward";
-import { FREE_DAILY_LIMITS, PREMIUM_PLACEMENTS, gatePremiumFeature } from "../src/lib/premiumGate";
+import { FREE_DAILY_LIMITS, PREMIUM_ONLY_FEATURES, gatePremiumFeature } from "../src/lib/premiumGate";
 
 const DAY_MS = 86_400_000;
 
@@ -255,25 +255,26 @@ describe("rewardProgress robustness and purity", () => {
 describe("premiumGate coach feature (SPEC §2a)", () => {
   const beforeDeadline = Date.parse("2026-12-01T12:00:00Z");
 
-  it("registers the coach placement with a zero free allowance", () => {
-    expect(PREMIUM_PLACEMENTS.coach).toBe("coach");
+  it("makes coach (and photo logging) Premium-only with a zero free allowance", () => {
+    expect(PREMIUM_ONLY_FEATURES).toEqual(["ai_food_scan", "coach"]);
     expect(FREE_DAILY_LIMITS.coach).toBe(0);
+    expect(FREE_DAILY_LIMITS.ai_food_scan).toBe(0);
   });
 
   it("gives coach no founding-offer bypass: before the deadline a free user still hits the paywall", async () => {
-    const register = vi.fn().mockResolvedValue({ result: "paywall_declined" });
+    const presentPaywall = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     await expect(
-      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, register }),
+      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, presentPaywall }),
     ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
-    expect(register).toHaveBeenCalledWith("coach", { feature: "coach", daily_limit: 0 });
+    expect(presentPaywall).toHaveBeenCalledWith("coach", { dailyLimit: 0 });
   });
 
   it("keeps the before-deadline bypass for the existing features", async () => {
-    const register = vi.fn();
+    const presentPaywall = vi.fn();
     await expect(
-      gatePremiumFeature("ask_mike", { isPremium: false, now: beforeDeadline, isNative: true, register }),
+      gatePremiumFeature("ask_mike", { isPremium: false, now: beforeDeadline, isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
-    expect(register).not.toHaveBeenCalled();
+    expect(presentPaywall).not.toHaveBeenCalled();
   });
 
   it("shows the web limit message for coach instead of a paywall surface", async () => {
@@ -286,11 +287,11 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
     });
   });
 
-  it("lets Premium through for coach (subscription, trial, and reward week all arrive as isPremium)", async () => {
-    const register = vi.fn();
+  it("lets Premium through for coach (mike_pro, grandfathered, trial and reward week all arrive as isPremium)", async () => {
+    const presentPaywall = vi.fn();
     await expect(
-      gatePremiumFeature("coach", { isPremium: true, now: beforeDeadline, isNative: true, register }),
+      gatePremiumFeature("coach", { isPremium: true, now: beforeDeadline, isNative: true, presentPaywall }),
     ).resolves.toEqual({ allowed: true, reason: "premium" });
-    expect(register).not.toHaveBeenCalled();
+    expect(presentPaywall).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { useTraining } from "./TrainingContext";
 import { usePremium } from "../../state/PremiumContext";
-import { isNativeIOS } from "../../lib/nativeAuth";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { TERMS_URL } from "../../lib/legalLinks";
 import { PRIVACY_POLICY_URL } from "../../lib/aiConsent";
-import { WEB_PREMIUM_MESSAGES } from "../../lib/premiumGate";
+import { STORE_PAUSED_MESSAGES, WEB_PREMIUM_MESSAGES } from "../../lib/premiumGate";
+import { findPackage, getRevenueCatOffering, hasNativeRevenueCat, type RevenueCatOffering } from "../../lib/revenueCat";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { createCoachHaikuClient } from "../../lib/coach/haiku";
 import { addDays } from "../../lib/dates";
@@ -14,22 +14,48 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import { Burst, Coach } from "./shared";
 import { Icon } from "../ui/Icon";
 
-// Placeholder IDs only. Do not transact until the Coach placement and introductory
-// offers are configured and StoreKit has returned the localized products.
-export const COACH_PRODUCTS = { yearly:"placeholder.coach.yearly", monthly:"placeholder.coach.monthly" };
+// Coach is Mike Premium (`mike_pro`): the RevenueCat `default` offering's yearly ($rc_annual) and
+// monthly ($rc_monthly) packages, with prices and the intro trial from the App Store.
 const client = createCoachHaikuClient({ enabled:false });
+
+const PURCHASE_FAILED = "The purchase didn’t go through, and you haven’t been charged. Try again.";
 
 export function Offer() {
   const {show,today,trialAvailable}=useTraining();
-  const {restorePurchases}=usePremium();
+  const {restorePurchases,purchasePackage,canPurchase}=usePremium();
   const [yearly,choose]=useState(true);
   const [message,notify]=useState("");
-  const price=yearly?"$30 a year":"$5 a month";
+  const [busy,setBusy]=useState(false);
+  const [offering,setOffering]=useState<RevenueCatOffering|null>(null);
+  useEffect(()=>{
+    if(!hasNativeRevenueCat()) return;
+    let alive=true;
+    void getRevenueCatOffering().then(next=>{if(alive) setOffering(next);});
+    return ()=>{alive=false;};
+  },[]);
+  const yearlyPkg=offering?findPackage(offering,"annual"):null;
+  const monthlyPkg=offering?findPackage(offering,"monthly"):null;
+  const pkg=yearly?yearlyPkg:monthlyPkg;
+  const storePrice=(y:boolean)=>(y?yearlyPkg:monthlyPkg)?.priceString;
+  const price=storePrice(yearly)?`${storePrice(yearly)} a ${yearly?"year":"month"}`:yearly?"$30 a year":"$5 a month";
+  async function buy() {
+    if(busy) return;
+    if(!hasNativeRevenueCat()) { notify(WEB_PREMIUM_MESSAGES.coach); return; }
+    if(!canPurchase) { notify(STORE_PAUSED_MESSAGES.coach); return; }
+    if(!pkg) { notify("Plans couldn’t load. Check your connection and try again."); return; }
+    setBusy(true); notify("");
+    try {
+      const result=await purchasePackage(pkg,"coach");
+      if(result.status==="purchased") { haptic("success"); show(null); }
+      else if(result.status==="pending") notify("Your purchase is waiting for approval. Coach unlocks as soon as it’s approved.");
+      else if(result.status!=="cancelled") notify(PURCHASE_FAILED);
+    } finally { setBusy(false); }
+  }
   const date=new Date(addDays(today,7)+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
   return <div className="tr tr-full tr-offer">
     <header className="tr-between"><button onClick={()=>show(null)} aria-label="Close"><Icon name="close" size={24}/></button>
       <strong>Coach</strong><button onClick={async()=>{
-        const result=await restorePurchases();
+        const result=await restorePurchases("coach");
         if(result.active)show(null);else notify("No active subscription found.");
       }}>Restore</button>
     </header>
@@ -42,14 +68,13 @@ export function Offer() {
         {[true,false].map(y=><button key={String(y)} aria-pressed={y===yearly} onClick={()=>choose(y)}>
           <i><Icon name="check" size={16}/></i>
           <span>{y?"Yearly":"Monthly"}{y && <small>Save 50%</small>}</span>
-          <span>{y?"$30 / year":"$5 / month"}{y && <small>About $2.50 / month</small>}</span>
+          <span>{storePrice(y)?`${storePrice(y)} / ${y?"year":"month"}`:y?"$30 / year":"$5 / month"}{y && !storePrice(true) && <small>About $2.50 / month</small>}</span>
         </button>)}
       </div>
       <small className="tr-center" role="status">{message || (trialAvailable ? <>Free for 7 days, then {price} from {date}.<br/>Cancel before then and you won’t be charged.<br/>Renews {yearly?"yearly":"monthly"}. Cancel anytime in the App Store.</> : <> {price}, renews until canceled. Cancel anytime in the App Store.</>)}</small>
     </div>
-    {/* Purchases are off: Coach products are placeholders (COACH_PRODUCT_IDS_PLACEHOLDER in premiumGate.ts, SPEC §14). */}
-    <button className="tr-primary" onClick={()=>notify(isNativeIOS()?"Coach purchases are coming soon. You haven’t been charged.":WEB_PREMIUM_MESSAGES.coach)}>
-      {trialAvailable?"Start 7-day free trial":"Continue"}
+    <button className="tr-primary" disabled={busy} onClick={()=>void buy()}>
+      {busy?"One moment…":trialAvailable?"Start 7-day free trial":`Subscribe for ${price}`}
     </button>
     <footer className="tr-links"><a href={TERMS_URL}>Terms</a> · <a href={PRIVACY_POLICY_URL}>Privacy</a></footer>
   </div>;

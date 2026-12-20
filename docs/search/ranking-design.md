@@ -149,4 +149,4 @@ One existing test changed. `beef` used to expect the Signature Farms branded lab
 
 ## Privacy
 
-Search text never reaches analytics. The learned picks stay in this device's local storage: they are never synced to Supabase, never sent to PostHog, Superwall, Gemini or any analytics, and "Erase this device's data" removes them. This change adds no analytics, PostHog or telemetry call, and a test checks that `search.ts` and `searchLexicon.ts` import nothing that reports. The ranking is pure and local. The online search keeps sending the typed query only to USDA and Open Food Facts, as before.
+Search text never reaches analytics. The learned picks stay in this device's local storage: they are never synced to Supabase, never sent to PostHog, RevenueCat, Gemini or any analytics, and "Erase this device's data" removes them. This change adds no analytics, PostHog or telemetry call, and a test checks that `search.ts` and `searchLexicon.ts` import nothing that reports. The ranking is pure and local. The online search keeps sending the typed query only to USDA and Open Food Facts, as before.
