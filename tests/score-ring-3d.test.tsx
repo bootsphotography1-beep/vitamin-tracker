@@ -990,13 +990,14 @@ describe("3D score ring · the live ring", () => {
     const mesh = three.state.meshes[20];
     const halo = three.state.sprites[20];
     const restingSize = halo.scale.x;
-    const sizes: number[] = [];
-    three.state.onRender = () => sizes.push(halo.scale.x);
+    // The test DOM can deliver more frames than the engine allows as function arguments.
+    let maxSize = -Infinity;
+    three.state.onRender = () => { maxSize = Math.max(maxSize, halo.scale.x); };
     view.rerender(hero(base, { segmentCoverageOverrides: { [id]: 1 } }));
     await advance(520);
     expect(mesh.material[0].color.hex).toBe(segmentTopColor(1, true, "mineral"));
     expect(mesh.scale.z).toBeGreaterThan(three.state.meshes[21].scale.z);
-    expect(Math.max(...sizes)).toBe(restingSize);
+    expect(maxSize).toBe(restingSize);
   });
 
   it("pauses while the document is hidden and resumes when it is visible again", async () => {

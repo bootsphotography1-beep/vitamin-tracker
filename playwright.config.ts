@@ -13,6 +13,7 @@ export default defineConfig({
   outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results/playwright",
   use: {
     ...devices["Desktop Chrome"],
+    ...(process.env.E2E_CHANNEL === "chrome" ? { channel: "chrome" } : {}),
     baseURL,
     trace: "off",
   },
