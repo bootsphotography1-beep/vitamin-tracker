@@ -105,6 +105,8 @@ export interface MikeRevenueCatPlugin {
   configure(options: { apiKey?: string }): Promise<{ configured?: boolean }>;
   logIn(options: { appUserId: string }): Promise<unknown>;
   logOut(): Promise<unknown>;
+  /** Allowlisted subscriber attributes (only `$posthogUserId`). */
+  setAttributes?(options: { attributes: Record<string, string> }): Promise<unknown>;
   getCustomerInfo(): Promise<unknown>;
   getOfferings(options?: { offeringId?: string }): Promise<unknown>;
   purchasePackage(options: { packageId: string; offeringId?: string }): Promise<unknown>;
@@ -310,6 +312,7 @@ export async function logInRevenueCat(userId: string): Promise<RevenueCatCustome
       if (!(await configureRevenueCat())) return null;
       const customer = normalizeCustomer(await plugin.logIn({ appUserId: cleanId }));
       loggedInUserId = cleanId;
+      await linkPostHogIdentity(plugin, cleanId);
       return customer;
     } catch {
       return null;
@@ -321,6 +324,19 @@ export async function logInRevenueCat(userId: string): Promise<RevenueCatCustome
     }
   })();
   return loginPromise;
+}
+
+/**
+ * Link RevenueCat to PostHog: the `$posthogUserId` subscriber attribute is the same Supabase UUID
+ * PostHog identifies the person by (and RevenueCat's app user id). Best effort: never blocks login.
+ */
+async function linkPostHogIdentity(plugin: MikeRevenueCatPlugin, userId: string): Promise<void> {
+  if (typeof plugin.setAttributes !== "function") return;
+  try {
+    await plugin.setAttributes({ attributes: { $posthogUserId: userId } });
+  } catch {
+    // The attribute is re-sent on the next sign-in.
+  }
 }
 
 /** Back to an anonymous RevenueCat user on real sign-out or account deletion. Never throws. */

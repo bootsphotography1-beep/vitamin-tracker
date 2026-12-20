@@ -19,6 +19,7 @@ import { TrackingStreaks } from "./TrackingStreaks";
 import { AppDepthLayer } from "./AppDepthLayer";
 import { LogMenu, type LogMenuAction } from "./LogMenu";
 import { quickLogEnabled } from "../lib/mikeFeatures";
+import { usePremiumOptional } from "../state/PremiumContext";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -594,6 +595,8 @@ export function BottomNav({ onNavigate, onAdd }: {
     if (reason === "dismiss") addRef.current?.focus({ preventScroll: true });
   }, []);
   const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
+  // Quick Log is Premium: mike_pro and grandfathered founding members only (Fin, 2026-12-20).
+  const quickLogAllowed = quickLogEnabled() && usePremiumOptional()?.isPremium === true;
   const logActions = useMemo<LogMenuAction[]>(() => {
     const actions: LogMenuAction[] = [
       {
@@ -619,11 +622,11 @@ export function BottomNav({ onNavigate, onAdd }: {
         run: () => dispatch({ type: "openCustom" }),
       },
     ];
-    if (quickLogEnabled()) {
+    if (quickLogAllowed) {
       actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => dispatch({ type: "openQuickLog" }) });
     }
     return actions;
-  }, [dispatch, onAdd]);
+  }, [dispatch, onAdd, quickLogAllowed]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {

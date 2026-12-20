@@ -104,7 +104,7 @@ export function weekRange(start: string) {
 }
 
 function Hub() {
-  const { data, setData, premium, today, show, present } = useTraining();
+  const { data, setData, premium, rewards, today, show, present } = useTraining();
   const { push } = useTrainNav();
   const coachOn = coachEnabled();
   const plan = plans.find(p => p.id === data.planId) ?? plans[3];
@@ -191,7 +191,7 @@ function Hub() {
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
       <Coach size={40}/>
       <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
-    </button> : (premium ? null : <button className="tr-card tr-reward" onClick={() => present("progress")}>
+    </button> : ((premium || !rewards) ? null : <button className="tr-card tr-reward" onClick={() => present("progress")}>
       <span className="tr-line"><span className="tr-tile tr-green"><Icon name="gift"/></span><span>Free week of Premium<small>Last 14 days · {shortDate(addDays(today, -13))} – {shortDate(today)}</small></span><Icon name="chevronRight"/></span>
       <Progress/>
     </button>)}

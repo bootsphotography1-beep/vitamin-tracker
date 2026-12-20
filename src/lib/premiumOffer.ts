@@ -3,6 +3,15 @@ import { localDateKey } from "./dates";
 
 export const PREMIUM_OFFER_DEADLINE = "2026-12-20T23:59:59-08:00";
 export const PREMIUM_OFFER_DEADLINE_MS = Date.parse(PREMIUM_OFFER_DEADLINE);
+/**
+ * Free founding-member claims stop at 9:00 PM Central tonight (Fin, 2026-12-20), ahead of the
+ * original deadline: people who sign up after that don't get free Premium. Everyone who claimed
+ * before keeps it forever (Supabase `user_entitlements` / `founding_premium_claimed_at`).
+ */
+export const FOUNDING_CLAIMS_CLOSE_AT = "2026-12-20T21:00:00-06:00";
+export const FOUNDING_CLAIMS_CLOSE_MS = Date.parse(FOUNDING_CLAIMS_CLOSE_AT);
+/** When the free offer actually closes on this build: the earlier of the two times. */
+export const OFFER_CLOSES_MS = Math.min(PREMIUM_OFFER_DEADLINE_MS, FOUNDING_CLAIMS_CLOSE_MS);
 export const PREMIUM_PRICES = { monthly: "$5/mo", yearly: "$30/yr" } as const;
 export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
 
@@ -109,13 +118,13 @@ function isDevRuntime(): boolean {
 /** Returns true while the founding-member free-premium offer is still open. */
 export function isOfferOpen(now?: number | Date): boolean {
   const nowMs = toEpochMs(now);
-  return Number.isFinite(nowMs) && nowMs < PREMIUM_OFFER_DEADLINE_MS;
+  return Number.isFinite(nowMs) && nowMs < OFFER_CLOSES_MS;
 }
 
 /** Formats remaining time until `PREMIUM_OFFER_DEADLINE` into UI and screen-reader parts. */
 export function formatOfferCountdown(now?: number | Date): CountdownParts {
   const nowMs = toEpochMs(now);
-  const rawMs = PREMIUM_OFFER_DEADLINE_MS - nowMs;
+  const rawMs = OFFER_CLOSES_MS - nowMs;
 
   if (!Number.isFinite(rawMs) || rawMs <= 0) {
     return {

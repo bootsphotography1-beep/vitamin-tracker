@@ -136,6 +136,8 @@ export interface SessionPaywallInput {
   offerOpen: boolean;
   /** The store is reachable here (iOS app, RevenueCat on). */
   canPurchase: boolean;
+  /** Upgrades are on sale (PostHog `paywall_enabled`). Off: the session paywall never opens. */
+  paywallEnabled: boolean;
   /** Onboarding, another sheet or a modal is on screen. */
   blocked: boolean;
 }
@@ -145,7 +147,7 @@ export function shouldShowSessionPaywall(input: SessionPaywallInput): boolean {
   const { record } = input;
   if (!record || record.count < SESSION_PAYWALL_THRESHOLD || record.promptedAt) return false;
   if (input.isPremium || input.isFoundingMember || !input.premiumResolved) return false;
-  if (input.offerOpen || !input.canPurchase || input.blocked) return false;
+  if (!input.paywallEnabled || input.offerOpen || !input.canPurchase || input.blocked) return false;
   return true;
 }
 

@@ -15,6 +15,8 @@ import {
   PREMIUM_BENEFITS,
   PREMIUM_OFFER_DEADLINE,
   PREMIUM_OFFER_DEADLINE_MS,
+  FOUNDING_CLAIMS_CLOSE_MS,
+  OFFER_CLOSES_MS,
   PREMIUM_PAYWALL_STORAGE_KEY,
   PREMIUM_PRICES,
   formatOfferCountdown,
@@ -56,11 +58,21 @@ describe("premiumOffer", () => {
       expect(match?.[1]).toBe(PREMIUM_OFFER_DEADLINE);
     });
 
-    it("reports open strictly before deadline and closed at/after deadline", () => {
-      expect(isOfferOpen(PREMIUM_OFFER_DEADLINE_MS - 1)).toBe(true);
-      expect(isOfferOpen(new Date(PREMIUM_OFFER_DEADLINE_MS - 1000))).toBe(true);
+    it("closes free founding claims at 9:00 PM Central tonight, before the original deadline", () => {
+      expect(FOUNDING_CLAIMS_CLOSE_MS).toBe(Date.parse("2026-12-21T03:00:00Z"));
+      expect(OFFER_CLOSES_MS).toBe(FOUNDING_CLAIMS_CLOSE_MS);
+      expect(OFFER_CLOSES_MS).toBeLessThan(PREMIUM_OFFER_DEADLINE_MS);
+      expect(isOfferOpen(Date.parse("2026-12-20T20:59:59-06:00"))).toBe(true);
+      expect(isOfferOpen(Date.parse("2026-12-20T21:00:00-06:00"))).toBe(false);
+      expect(isOfferOpen(Date.parse("2026-12-20T23:00:00-08:00"))).toBe(false);
+    });
+
+    it("reports open strictly before the close and closed at/after it", () => {
+      expect(isOfferOpen(OFFER_CLOSES_MS - 1)).toBe(true);
+      expect(isOfferOpen(new Date(OFFER_CLOSES_MS - 1000))).toBe(true);
+      expect(isOfferOpen(OFFER_CLOSES_MS)).toBe(false);
+      expect(isOfferOpen(OFFER_CLOSES_MS + 1)).toBe(false);
       expect(isOfferOpen(PREMIUM_OFFER_DEADLINE_MS)).toBe(false);
-      expect(isOfferOpen(PREMIUM_OFFER_DEADLINE_MS + 1)).toBe(false);
       expect(isOfferOpen(Number.NaN)).toBe(false);
     });
   });
@@ -68,7 +80,7 @@ describe("premiumOffer", () => {
   describe("countdown formatter", () => {
     it("formats multi-day countdown with d/h/m/s and minute-resolution SR label", () => {
       const offsetMs = ((12 * 24 + 15) * 3600 + 42 * 60 + 9) * 1000;
-      const parts = formatOfferCountdown(PREMIUM_OFFER_DEADLINE_MS - offsetMs);
+      const parts = formatOfferCountdown(OFFER_CLOSES_MS - offsetMs);
 
       expect(parts.isExpired).toBe(false);
       expect(parts.isLastDay).toBe(false);
@@ -87,7 +99,7 @@ describe("premiumOffer", () => {
 
     it("uses singular day label when 1 day remains", () => {
       const offsetMs = ((1 * 24 + 3) * 3600 + 4 * 60 + 5) * 1000;
-      const parts = formatOfferCountdown(PREMIUM_OFFER_DEADLINE_MS - offsetMs);
+      const parts = formatOfferCountdown(OFFER_CLOSES_MS - offsetMs);
 
       expect(parts.isLastDay).toBe(false);
       expect(parts.variantBLabel).toBe("1 day · 03:04:05 left");
@@ -97,7 +109,7 @@ describe("premiumOffer", () => {
 
     it("switches to Last day · HH:MM:SS under 24 hours", () => {
       const offsetMs = (5 * 3600 + 12 * 60 + 30) * 1000;
-      const parts = formatOfferCountdown(PREMIUM_OFFER_DEADLINE_MS - offsetMs);
+      const parts = formatOfferCountdown(OFFER_CLOSES_MS - offsetMs);
 
       expect(parts.isExpired).toBe(false);
       expect(parts.isLastDay).toBe(true);
@@ -109,7 +121,7 @@ describe("premiumOffer", () => {
     });
 
     it("returns zeroed expired parts when deadline has passed", () => {
-      const parts = formatOfferCountdown(PREMIUM_OFFER_DEADLINE_MS);
+      const parts = formatOfferCountdown(OFFER_CLOSES_MS);
       expect(parts.totalMs).toBe(0);
       expect(parts.days).toBe(0);
       expect(parts.hours).toBe(0);

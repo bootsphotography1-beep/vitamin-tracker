@@ -170,6 +170,7 @@ public final class MikeRevenueCatPlugin: CAPPlugin, CAPBridgedPlugin, PurchasesD
         CAPPluginMethod(name: "configure", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logIn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "logOut", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAttributes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getCustomerInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getOfferings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchasePackage", returnType: CAPPluginReturnPromise),
@@ -226,6 +227,30 @@ public final class MikeRevenueCatPlugin: CAPPlugin, CAPBridgedPlugin, PurchasesD
                 call.reject("RevenueCat logIn failed.", MikeRevenueCat.errorCode(error))
             }
         }
+    }
+
+    /// Subscriber attributes Mike may set. Only `$posthogUserId` (the Supabase user UUID, the same id
+    /// PostHog identifies), which links RevenueCat and PostHog. Anything else is ignored.
+    private static let allowedAttributes: Set<String> = ["$posthogUserId"]
+
+    @objc func setAttributes(_ call: CAPPluginCall) {
+        guard Purchases.isConfigured else {
+            call.reject("RevenueCat is not configured.", "NOT_CONFIGURED")
+            return
+        }
+        let raw = call.getObject("attributes") ?? [:]
+        var attributes: [String: String] = [:]
+        for (key, value) in raw where MikeRevenueCatPlugin.allowedAttributes.contains(key) {
+            guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  UUID(uuidString: text) != nil else { continue }
+            attributes[key] = text
+        }
+        guard !attributes.isEmpty else {
+            call.reject("No allowed attributes.", "INVALID_ARGUMENT")
+            return
+        }
+        Purchases.shared.attribution.setAttributes(attributes)
+        call.resolve(["set": Array(attributes.keys)])
     }
 
     @objc func logOut(_ call: CAPPluginCall) {

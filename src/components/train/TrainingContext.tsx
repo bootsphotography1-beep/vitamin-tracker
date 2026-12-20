@@ -17,6 +17,10 @@ interface Offer { usedIntro: boolean; periods: { start: number; end: number }[] 
 interface Value {
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; subscribed: boolean; coaching: boolean; reward: RewardProgress; trialAvailable: boolean;
+  /** Premium from mike_pro, a Supabase grant or the founding claim (no reward week). */
+  owned: boolean;
+  /** The earned free week of Premium is offered (only while upgrades are on sale). */
+  rewards: boolean;
   page: Page; show: (p: Page) => void; sheet: Sheet; present: (s: Sheet) => void;
 }
 const Context = createContext<Value | null>(null);
@@ -29,7 +33,10 @@ export function useTraining() {
 
 export function TrainingProvider({ children, suspended }: { children: ReactNode; suspended: boolean }) {
   const { state } = useAppState();
-  const { isPremium, hasActiveSubscription, subscriptionReady } = usePremium();
+  const { isPremium, hasActiveSubscription, subscriptionReady, paywallEnabled } = usePremium();
+  // The earned free week is part of selling Premium: off while upgrades are off sale
+  // (tonight's ship), so only mike_pro / grandfathered members get Coach and Quick Log.
+  const rewardsOn = paywallEnabled;
   const [data, setData] = useState(readTraining);
   const [failed, setFailed] = useState(false);
   const [page, show] = useState<Page>(null);
@@ -66,16 +73,16 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     });
   }, [data.sessions, data.earnedOn, state.diary, today, hasActiveSubscription, subscriptionReady, offer, now]);
   // Coach is `mike_pro` only: an active subscription, a grandfathered founding member, or an earned reward week.
-  const premium = isPremium || reward.active;
+  const premium = isPremium || (rewardsOn && reward.active);
   const coaching = coachOn && premium && data.settings.enabled;
   useEffect(() => {
-    if (anyCoachPremiumOn && reward.unlock) setData(old => ({...old, earnedOn: today, rewardPending: true}));
-  }, [anyCoachPremiumOn, reward.unlock, today]);
+    if (anyCoachPremiumOn && rewardsOn && reward.unlock) setData(old => ({...old, earnedOn: today, rewardPending: true}));
+  }, [anyCoachPremiumOn, rewardsOn, reward.unlock, today]);
   useEffect(() => {
-    if (!anyCoachPremiumOn || suspended || page || sheet || state.quickLog.open || state.portion || !data.rewardPending || hasActiveSubscription) return;
+    if (!anyCoachPremiumOn || !rewardsOn || suspended || page || sheet || state.quickLog.open || state.portion || !data.rewardPending || hasActiveSubscription) return;
     if (reward.active) show("reward");
     setData(old => ({...old, rewardPending: false}));
-  }, [anyCoachPremiumOn, suspended, page, sheet, state.quickLog.open, state.portion, data.rewardPending, reward.active, hasActiveSubscription]);
+  }, [anyCoachPremiumOn, rewardsOn, suspended, page, sheet, state.quickLog.open, state.portion, data.rewardPending, reward.active, hasActiveSubscription]);
   useLayoutEffect(() => {
     try { localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(data)); setFailed(false); }
     catch { setFailed(true); }
@@ -87,7 +94,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   }, []);
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, today, premium, subscribed: hasActiveSubscription, coaching, reward, trialAvailable: !offer?.usedIntro, page, show, sheet, present }}>
+  return <Context.Provider value={{ data, setData, today, premium, subscribed: hasActiveSubscription, owned: isPremium, rewards: rewardsOn, coaching, reward, trialAvailable: !offer?.usedIntro, page, show, sheet, present }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">Device storage is full. Your latest changes haven’t been saved.</div>}

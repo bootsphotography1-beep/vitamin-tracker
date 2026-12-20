@@ -62,6 +62,9 @@ const BLOCKING_DOM_SELECTOR = [
   '[data-testid="delete-account-sheet"]',
 ].join(", ");
 
+/** Shown instead of a paywall while upgrades are off sale. */
+export const PREMIUM_UNAVAILABLE_MESSAGE = "That's part of Premium, which is included for founding members.";
+
 function hasOpenDomOverlay(): boolean {
   if (typeof document === "undefined") return false;
   return document.querySelector(BLOCKING_DOM_SELECTOR) !== null;
@@ -98,7 +101,7 @@ export function PremiumPaywallProvider({
 }: PremiumPaywallProviderProps) {
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
-  const { state } = useAppState();
+  const { state, dispatch } = useAppState();
   const { profile } = useNutritionProfile();
 
   const resolvedOnboardingFinished =
@@ -321,8 +324,12 @@ export function PremiumPaywallProvider({
         return;
       }
       if (!isOfferOpen(nowOverride)) {
-        // The founding offer is over: the entry points sell Premium instead.
-        if (premium && !premium.isPremium) void premium.presentUpgrade(trigger);
+        // The founding offer is over: the entry points sell Premium instead, but only while
+        // upgrades are on sale. Off (tonight's ship): a calm note, never a paywall.
+        if (premium && !premium.isPremium) {
+          if (premium.paywallEnabled) void premium.presentUpgrade(trigger);
+          else dispatch({ type: "toast", toast: { kind: "info", message: PREMIUM_UNAVAILABLE_MESSAGE } });
+        }
         return;
       }
 
@@ -332,7 +339,7 @@ export function PremiumPaywallProvider({
       setStatusMessage(null);
       setMode("paywall");
     },
-    [resolvedVariant, accountVariant, isClaimed, record?.pendingClaimAt, accountClaimedAt, nowOverride, premium],
+    [resolvedVariant, accountVariant, isClaimed, record?.pendingClaimAt, accountClaimedAt, nowOverride, premium, dispatch],
   );
 
   // Fin, Build 162: no paywall right after signing in. A non-Premium account sees the upgrade
@@ -346,6 +353,7 @@ export function PremiumPaywallProvider({
     premiumResolved: Boolean(premium?.premiumResolved),
     offerOpen,
     canPurchase: Boolean(premium?.canPurchase),
+    paywallEnabled: Boolean(premium?.paywallEnabled),
     blocked: isBlocked || mode !== "closed" || Boolean(premium?.upgradeOpen),
   });
   const markSessionShown = sessions.markShown;
@@ -378,6 +386,12 @@ export function PremiumPaywallProvider({
               existingAccountClaimedAt: accountClaimedAt,
             });
         setRecord(readPaywallRecord());
+        if (result.status === "closed") {
+          // The offer ended while the sheet was open: nothing was claimed.
+          setStatusMessage(result.message ?? null);
+          setMode("closed");
+          return;
+        }
         setStatusMessage(
           result.status === "pending" ? result.message ?? OFFLINE_CLAIM_SAVED_MESSAGE : null,
         );

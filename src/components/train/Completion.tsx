@@ -8,10 +8,10 @@ import { WorkoutMuscleMap } from "./MuscleMap";
 import { Icon } from "../ui/Icon";
 
 export function Completion() {
-  const {data,subscribed,reward,show,page}=useTraining();
+  const {data,owned,rewards,reward,show,page}=useTraining();
   // Label the workout by the plan it was logged on: a week earned by this very
   // workout is revealed on the reward screen next, not here.
-  const premium=subscribed || (reward.active && !data.rewardPending);
+  const premium=owned || (rewards && reward.active && !data.rewardPending);
   const coaching=coachEnabled() && premium && data.settings.enabled;
   const session=data.sessions.at(-1)!;
   const lifts=session.exercises.map(x=>byId.get(x.exerciseId)!);

@@ -29,6 +29,7 @@ import {
   clearDailyFeatureUsage,
   recordSuccessfulFeatureUse,
   STORE_PAUSED_MESSAGES,
+  UNAVAILABLE_MESSAGES,
   WEB_PREMIUM_MESSAGES,
   type PremiumFeature,
 } from "../src/lib/premiumGate";
@@ -103,6 +104,7 @@ function installNativeRevenueCat(opts: NativeOptions = {}) {
   const plugin = {
     configure: vi.fn(async () => ({ configured: true })),
     logIn: vi.fn(async () => customer),
+    setAttributes: vi.fn(async () => ({ set: ["$posthogUserId"] })),
     logOut: vi.fn(async () => FREE_CUSTOMER),
     getCustomerInfo: vi.fn(async () => customer),
     getOfferings: vi.fn(async () => ({ offeringId: "default", packages: [MONTHLY, ANNUAL] })),
@@ -345,6 +347,9 @@ describe("PremiumProvider — entitlement resolution", () => {
     expect(text(host, "pp-founding")).toBe("true");
     expect(text(host, "pp-resolved")).toBe("true");
     expect(plugin.logIn).toHaveBeenCalledWith({ appUserId: USER_UUID });
+    // RevenueCat ↔ PostHog identity: the same Supabase UUID, never an email.
+    expect(plugin.setAttributes).toHaveBeenCalledWith({ attributes: { $posthogUserId: USER_UUID } });
+    expect(JSON.stringify(plugin.setAttributes.mock.calls)).not.toContain("@");
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
       `${SUPABASE_URL}/rest/v1/user_entitlements?select=entitlement_id,status,source,expires_at&entitlement_id=eq.mike_pro`,
@@ -394,7 +399,43 @@ describe("PremiumProvider — entitlement resolution", () => {
 // 3. Gating + Mike's upgrade sheet
 // =================================================================
 
-describe("Gating — photo logging and Coach are Premium, Ask Mike follows paywall_enabled", () => {
+describe("Tonight's ship — paywall_enabled off: Premium features are unavailable to free users, never a paywall", () => {
+  it("photo logging and Coach return a calm unavailable message on iOS and the web, and no sheet opens", async () => {
+    for (const native of [true, false]) {
+      unmountAll();
+      if (native) installNativeRevenueCat();
+      else removeNative();
+      const host = mountPremium(BEFORE_DEADLINE);
+      await flush(80);
+      click(host.querySelector('[data-testid="gate-photo"]'));
+      await flush(60);
+      expect(text(host, "gate-result")).toBe(`false:unavailable:${UNAVAILABLE_MESSAGES.ai_food_scan}`);
+      click(host.querySelector('[data-testid="gate-coach"]'));
+      await flush(60);
+      expect(text(host, "gate-result")).toBe(`false:unavailable:${UNAVAILABLE_MESSAGES.coach}`);
+      expect(upgradeSheet()).toBeNull();
+    }
+    expect(events.some((e) => e.event === "premium_paywall_viewed")).toBe(false);
+  });
+
+  it("an active mike_pro (grandfathered or paying) still gets photo logging and Coach", async () => {
+    installNativeRevenueCat({ customer: PRO_CUSTOMER });
+    const host = mountPremium();
+    await flush(80);
+    click(host.querySelector('[data-testid="gate-photo"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+    click(host.querySelector('[data-testid="gate-coach"]'));
+    await flush(40);
+    expect(text(host, "gate-result")).toBe("true:premium");
+  });
+});
+
+describe("Gating with paywall_enabled on (a later build) — photo logging and Coach are Premium, Ask Mike follows paywall_enabled", () => {
+  beforeEach(() => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
+  });
+
   it("photo logging (free limit 0) opens the upgrade sheet with store prices; buying the annual plan unlocks it", async () => {
     const { plugin } = installNativeRevenueCat();
     const host = mountPremium();
@@ -493,6 +534,7 @@ describe("Gating — photo logging and Coach are Premium, Ask Mike follows paywa
   });
 
   it("Ask Mike stays within its free allowance while paywall_enabled is off, and opens the sheet past it when on", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: false });
     installNativeRevenueCat();
     for (let i = 0; i < 5; i++) recordSuccessfulFeatureUse("ask_mike", { now: AFTER_DEADLINE });
     const host = mountPremium();
@@ -622,7 +664,19 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
     return opened;
   }
 
+  it("tonight's ship (paywall_enabled off): no session ever opens the paywall, the 5th included", async () => {
+    seedHostedSession();
+    serveEntitlements([]);
+    const { plugin } = installNativeRevenueCat();
+    for (let session = 1; session <= SESSION_PAYWALL_THRESHOLD + 1; session++) {
+      expect(await runSession(), `session #${session} must not open the paywall`).toBe(false);
+    }
+    expect(plugin.getOfferings).not.toHaveBeenCalled();
+    expect(events.some((e) => e.event === "premium_paywall_viewed")).toBe(false);
+  });
+
   it("(a) sign-in / sessions #1–#4 do NOT auto-open the paywall; (b) session #5 opens the offer paywall for a free user, once", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
     seedHostedSession();
     serveEntitlements([]);
     const { plugin } = installNativeRevenueCat();
@@ -653,6 +707,7 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
   });
 
   it("(c) a grandfathered member never sees it, even on session #5 and beyond", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true }); // even with the paywall on
     seedHostedSession();
     serveEntitlements([{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }]);
     installNativeRevenueCat();
@@ -664,6 +719,7 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
   });
 
   it("(c) an active mike_pro subscriber never sees it, even on session #5 and beyond", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true }); // even with the paywall on
     seedHostedSession();
     serveEntitlements([]);
     installNativeRevenueCat({ customer: PRO_CUSTOMER });
@@ -674,6 +730,7 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
   });
 
   it("(c) a founding claim on the account never sees it", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true }); // even with the paywall on
     seedHostedSession({ foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" });
     serveEntitlements([]);
     installNativeRevenueCat();
