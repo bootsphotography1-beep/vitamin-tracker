@@ -3,7 +3,6 @@ import WebKit
 import Capacitor
 import Security
 import UserNotifications
-import SuperwallKit
 import WidgetKit
 
 private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerWithReply {
@@ -466,7 +465,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeSpeechPlugin())
         bridge?.registerPluginInstance(MikeSharePlugin())
         bridge?.registerPluginInstance(MikeOrientationPlugin())
-        bridge?.registerPluginInstance(MikeSuperwallPlugin())
+        bridge?.registerPluginInstance(MikeRevenueCatPlugin())
+        bridge?.registerPluginInstance(MikeDiagnosticsPlugin())
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {
@@ -891,13 +891,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         for context in connectionOptions.urlContexts {
             handleURL(context.url)
-            Superwall.handleDeepLink(context.url)
-        }
-        for userActivity in connectionOptions.userActivities
-        where userActivity.activityType == NSUserActivityTypeBrowsingWeb {
-            if let webpageURL = userActivity.webpageURL {
-                Superwall.handleDeepLink(webpageURL)
-            }
         }
         if let response = connectionOptions.notificationResponse {
             handleNotificationResponse(response)
@@ -935,16 +928,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts {
             handleURL(context.url)
-            Superwall.handleDeepLink(context.url)
         }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-           let webpageURL = userActivity.webpageURL {
-            Superwall.handleDeepLink(webpageURL)
-        }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 

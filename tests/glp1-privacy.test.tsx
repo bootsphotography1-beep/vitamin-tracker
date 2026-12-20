@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
 /* GLP-1 answers stay on this device. They are never sent to product analytics
- * (PostHog), Superwall, the AI services, or the account sync. The analytics wrapper is
+ * (PostHog), crash reports, RevenueCat, the AI services, or the account sync. The analytics wrapper is
  * mocked so every event the Settings flow emits is recorded, and a static scan checks
  * that no outbound module can even see the GLP-1 fields. */
 
@@ -47,15 +47,18 @@ const ALLOWED = new Set([
   "src/lib/glp1Profile.ts", // the single source of truth
   "src/lib/mealCheckInNotifications.ts", // the reminder scheduler
   "src/lib/nutrientNudges.ts", // nutrient nudges skip around GLP-1 check-ins (on-device planner)
+  "src/lib/privacyScrub.ts", // REDACTS GLP-1 medication words from crash reports before anything is sent
   "src/state/NutrientNudgeContext.tsx", // passes the GLP-1 cadence to the nudge planner
   "src/state/ReminderContext.tsx", // re-plans reminders when the answer changes
   "src/state/buddyStore.ts", // on-device storage
 ]);
 
-/** Outbound code: analytics, Superwall, the AI services, account sync and the backend. */
+/** Outbound code: analytics, crash reporting, RevenueCat, entitlements, the AI services, account sync and the backend. */
 const OUTBOUND = [
   "src/lib/analytics.ts",
-  "src/lib/superwall.ts",
+  "src/lib/crashReporting.ts",
+  "src/lib/revenueCat.ts",
+  "src/lib/entitlements.ts",
   "src/lib/geminiVision.ts",
   "src/lib/mikeChat.ts",
   "src/lib/mikeConversation.ts",
@@ -81,7 +84,7 @@ describe("GLP-1 data never leaves the device", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("is absent from analytics, Superwall, the AI services, sync and the backend", () => {
+  it("is absent from analytics, crash reporting, RevenueCat, the AI services, sync and the backend", () => {
     for (const file of OUTBOUND) {
       expect(GLP1_MENTION.test(readFileSync(join(ROOT, file), "utf8")), file).toBe(false);
     }

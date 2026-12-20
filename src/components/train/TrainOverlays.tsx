@@ -8,6 +8,7 @@ import { Workout } from "./Workout";
 import { Completion } from "./Completion";
 import { Introduction, Offer, PremiumDraft, UnderConstruction } from "./CoachScreens";
 import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
+import { usePremiumOptional } from "../../state/PremiumContext";
 
 export function TrainOverlays() {
   const {data,page,show,premium,sheet,present}=useTraining();
@@ -24,14 +25,18 @@ export function TrainOverlays() {
   },[page,sheet,show]);
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
+  // Quick Log and Coach are Premium (mike_pro or grandfathered). With upgrades off sale
+  // (paywall_enabled off) everyone else gets a calm "not available" screen, never a paywall.
+  const sell=Boolean(usePremiumOptional()?.paywallEnabled);
   return createPortal(<>
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
     {page==="quick"
-      ? (quickLogOn ? (premium ? <PremiumDraft quick/> : <Offer/>) : <UnderConstruction source="quick"/>)
+      ? (quickLogOn ? (premium ? <PremiumDraft quick/> : sell ? <Offer/> : <UnderConstruction source="quick" reason="unavailable"/>) : <UnderConstruction source="quick"/>)
       : (page==="intro" || page==="reward" || page==="offer" || page==="chat")
         ? (coachOn
-          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : <PremiumDraft quick={false}/>)
+          ? (!premium && !sell) ? <UnderConstruction source="coach" reason="unavailable"/>
+          : ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : <PremiumDraft quick={false}/>)
           : <UnderConstruction source="coach"/>)
         : null}
     <Sheet open={sheet==="progress"} close={()=>present(null)} label="Reward progress">

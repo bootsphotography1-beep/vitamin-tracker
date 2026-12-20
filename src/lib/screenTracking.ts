@@ -118,6 +118,12 @@ function sync(): void {
   enter(next.screen, next.props, previous);
 }
 
+/** The screen on top right now (an overlay, else the base screen), for crash reports. Screen names
+ *  are stable route names only (`today`, `settings`): never a food, nutrient or other user value. */
+export function getCurrentScreen(): string | null {
+  return effective().screen ?? current;
+}
+
 /** The screen the app shell shows (tab, settings page, onboarding step…). */
 export function setBaseScreen(screen: string | null, props: ScreenProps = {}): void {
   baseScreen = screen;
@@ -157,6 +163,22 @@ export function pushOverlayScreen(screen: string, props: ScreenProps = {}): () =
   };
 }
 
+/** One app open: a cold start, or a return from the background after `awayMs`. */
+export interface AppOpenInfo {
+  cold: boolean;
+  awayMs: number | null;
+}
+
+const appOpenListeners = new Set<(info: AppOpenInfo) => void>();
+
+/** Hear about every app open (sessionPaywall.ts counts signed-in sessions with it). */
+export function onAppOpen(listener: (info: AppOpenInfo) => void): () => void {
+  appOpenListeners.add(listener);
+  return () => {
+    appOpenListeners.delete(listener);
+  };
+}
+
 function readLaunches(): { count: number; firstAt: number } {
   try {
     const raw = JSON.parse(localStorage.getItem(LAUNCH_KEY) ?? "null") as { count?: unknown; firstAt?: unknown } | null;
@@ -190,6 +212,13 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
     open_count: next.count,
     ...(awayMs != null ? { away_seconds: seconds(Math.max(0, awayMs)) } : {}),
   });
+  for (const listener of [...appOpenListeners]) {
+    try {
+      listener({ cold, awayMs });
+    } catch {
+      // A listener must never break lifecycle tracking.
+    }
+  }
 }
 
 function onHidden(): void {

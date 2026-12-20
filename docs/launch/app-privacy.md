@@ -22,15 +22,20 @@ advertising measurement, or sharing it with data brokers. Checked on
 2026-12-09:
 
 - No ad, attribution or analytics-for-ads SDK in the app: no Meta/Facebook,
-  Google Ads/Firebase, TikTok, AppsFlyer, Adjust, Branch, RevenueCat or crash
-  SDK. The only native packages are Capacitor and SuperwallKit.
+  Google Ads/Firebase, TikTok, AppsFlyer, Adjust or Branch. The only native
+  packages are Capacitor and RevenueCat (`purchases-ios`, since Build 162).
 - No IDFA. Mike never asks for ATT permission, so the advertising identifier is
-  all zeros. SuperwallKit drops an all-zero IDFA, so it never receives one.
-- Superwall (subscriptions): has no integrations and no webhooks connected
-  (Superwall API `integration_connections` is empty, 0 webhooks). It receives
-  purchase events, the account UUID and the identifier for vendor (IDFV). It
-  also sends Apple's AdServices attribution token, which Apple provides
-  without ATT and does not count as tracking.
+  all zeros. Mike never turns on RevenueCat's attribution or AdServices token
+  collection, so RevenueCat receives no advertising or attribution data.
+- RevenueCat (subscriptions): receives purchase history, the account UUID as
+  its app user id (never an email; an anonymous RevenueCat id for guests) and
+  device data the SDK needs to validate purchases (including the identifier
+  for vendor). No ad-network integrations are connected.
+- Crash reports (Build 162): Mike's own code sends crash details, scrubbed on
+  the device (no emails, tokens, food names, typed text, nutrition, health or
+  GLP-1 values, no URL queries), to Supabase `crash_reports` and PostHog error
+  tracking, with the account UUID when signed in. There is no crash SDK. The
+  PostHog flag `crash_reporting_enabled` turns it off.
 - PostHog: first-party product analytics only. No autocapture, replay,
   heatmaps or surveys. Events carry the Supabase account UUID once the person
   signs in. PostHog derives coarse location (country, region, city) from the
@@ -66,19 +71,20 @@ For every type below, "Used to track you" is **No**.
 | User Content | Photos or Videos | No | App Functionality | Nutrition-label photos read by Gemini. Not stored |
 | User Content | Other User Content | Yes | App Functionality | Typed or spoken food logs (to Gemini), and barcode products a signed-in person contributes |
 | Search History | Search History | No | App Functionality | Food searches to USDA and Open Food Facts |
-| Identifiers | User ID | Yes | App Functionality, Analytics | Supabase account UUID, shared with Superwall and PostHog |
-| Identifiers | Device ID | Yes | App Functionality, Analytics | Identifier for vendor (Superwall) and PostHog's random install ID. Never the IDFA |
-| Purchases | Purchase History | Yes | App Functionality, Analytics | Superwall subscription status and purchase events, mirrored as PostHog events |
+| Identifiers | User ID | Yes | App Functionality, Analytics | Supabase account UUID, shared with RevenueCat and PostHog |
+| Identifiers | Device ID | Yes | App Functionality, Analytics | Identifier for vendor (RevenueCat) and PostHog's random install ID. Never the IDFA |
+| Purchases | Purchase History | Yes | App Functionality, Analytics | RevenueCat subscription status and purchase events (package, coarse error category), mirrored as PostHog events; Premium status in Supabase `user_entitlements` |
+| Diagnostics | Crash Data | Yes | App Functionality | Scrubbed crash reports (error type, message and stack with personal details removed, app version, screen name) in Supabase `crash_reports` and PostHog error tracking |
+| Diagnostics | Performance Data | Yes | App Functionality, Analytics | Coarse launch time (rounded to 100 ms, bucketed) in PostHog |
 | Usage Data | Product Interaction | Yes | Analytics | Screens viewed, time on screen, named taps (PostHog) |
 | Usage Data | Other Usage Data | Yes | Analytics | App open and close, local hour, weekday and time zone (PostHog) |
-| Other Data | Other Data Types | Yes | App Functionality, Analytics | Diet pattern, foods to avoid, founding-member status (Supabase, Superwall, PostHog) |
+| Other Data | Other Data Types | Yes | App Functionality, Analytics | Diet pattern, foods to avoid, founding-member and Premium status (Supabase, PostHog) |
 
 **Not collected:** Phone Number, Physical Address, Other User Contact Info,
 Payment Info, Credit Info, Other Financial Info, Precise Location, Sensitive
 Info, Contacts, Emails or Text Messages, Audio Data (speech is turned into text
 by Apple; Mike never gets the audio), Gameplay Content, Customer Support,
-Browsing History, Advertising Data, Crash Data, Performance Data, Other
-Diagnostic Data.
+Browsing History, Advertising Data, Other Diagnostic Data.
 
 Coarse Location is kept on purpose (owner, 2026-12-09). It is IP-derived
 only: Mike asks for no location permission and does not use Core Location.
@@ -87,7 +93,7 @@ only: Mike asks for no location permission and does not use Core Location.
 
 > Tracking: Mike does not track users and does not use AppTrackingTransparency.
 > It contains no advertising or attribution SDK and never accesses the
-> advertising identifier. Superwall (subscriptions) and PostHog (first-party
+> advertising identifier. RevenueCat (subscriptions) and PostHog (first-party
 > product analytics) are not used for tracking and are not connected to any ad
 > network or data broker. The App Privacy answers now say "Not used to track
 > you" for every data type, and the privacy manifest declares
@@ -125,7 +131,7 @@ only: Mike asks for no location permission and does not use Core Location.
 > identifier, does not combine app data with other companies' data for
 > targeted advertising or advertising measurement, and does not share data
 > with data brokers. Purchase and usage data are used only to run
-> subscriptions (Superwall) and for our own product analytics (PostHog). For
+> subscriptions (RevenueCat) and for our own product analytics (PostHog). For
 > that reason the app does not ask for App Tracking Transparency permission.
 >
 > In the new build we also added a privacy manifest that declares no tracking,

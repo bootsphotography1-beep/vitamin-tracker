@@ -198,11 +198,14 @@ describe("Coach and Quick Log under-construction gating", () => {
     const quickView = renderApp(createElement(QuickEntry, { date: todayKey() }));
     try {
       const entry = quickView.host.querySelector<HTMLButtonElement>("button.tr-quick");
-      expect(entry!.textContent).toContain("Unlock with Premium");
+      // Quick Log is free for everyone (Fin, 2026-12-20): no lock, no Premium offer.
+      expect(entry!.textContent).toContain("Type or say what you ate");
+      expect(entry!.textContent).not.toContain("Unlock with Premium");
       act(() => {
         entry!.click();
       });
-      expect(document.body.querySelector(".tr-offer")).toBeTruthy();
+      expect(document.body.querySelector(".local-log")).toBeTruthy();
+      expect(document.body.querySelector(".tr-offer")).toBeNull();
       expect(document.body.querySelector(".tr-construction")).toBeNull();
     } finally {
       quickView.unmount();

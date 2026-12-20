@@ -9,7 +9,7 @@ import {
 } from "../src/lib/nativeNotifications";
 
 /* Nutrient nudges stay on this device (proposal §7). Nothing about them reaches
- * PostHog, Superwall, the AI services or the account, and the native payload is
+ * PostHog, RevenueCat, the AI services or the account, and the native payload is
  * only the copy, the fire time and an opaque note id. */
 
 const ROOT = join(__dirname, "..");
@@ -28,13 +28,14 @@ function nudgeFiles(): string[] {
   return files;
 }
 
-const OUTBOUND_IMPORT = /from\s+["'][^"']*(analytics|superwall|posthog|geminiVision|mikeChat|mikeConversation|supabase|\/sync\/|screenTracking|useScreenAnalytics)[^"']*["']/;
+const OUTBOUND_IMPORT = /from\s+["'][^"']*(analytics|revenueCat|crashReporting|entitlements|posthog|geminiVision|mikeChat|mikeConversation|supabase|\/sync\/|screenTracking|useScreenAnalytics)[^"']*["']/;
 
 const OUTBOUND_FILES = [
   "src/lib/analytics.ts",
   "src/lib/screenTracking.ts",
   "src/lib/useScreenAnalytics.ts",
-  "src/lib/superwall.ts",
+  "src/lib/revenueCat.ts",
+  "src/lib/crashReporting.ts",
   "src/lib/geminiVision.ts",
   "src/lib/mikeChat.ts",
   "src/lib/mikeConversation.ts",
@@ -46,7 +47,7 @@ afterEach(() => {
 });
 
 describe("nutrient nudges never reach analytics", () => {
-  it("no nudge module imports analytics, Superwall, the AI services or sync", () => {
+  it("no nudge module imports analytics, RevenueCat, the AI services or sync", () => {
     for (const file of nudgeFiles()) {
       const source = readFileSync(join(ROOT, file), "utf8");
       expect(source, file).not.toMatch(OUTBOUND_IMPORT);

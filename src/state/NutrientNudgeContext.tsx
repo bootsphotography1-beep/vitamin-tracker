@@ -40,7 +40,7 @@ import { useRemindersOptional } from "./ReminderContext";
  * native request each time. No background refresh in v1.
  *
  * Privacy: settings and history live in `mike:nutrient-nudges:v1` on this
- * device only. Nothing here calls analytics, Superwall or the AI services,
+ * device only. Nothing here calls analytics, RevenueCat or the AI services,
  * and no nutrient id or name crosses the native bridge (only the copy, the
  * fire time and an opaque note id). tests/nutrient-nudges-privacy.test.ts
  * enforces that.

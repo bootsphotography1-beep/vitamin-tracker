@@ -53,6 +53,7 @@ export default defineConfig({
       VITE_RECIPE_AI_ALLOW_GUEST: "",
       VITE_POSTHOG_KEY: "",
       VITE_POSTHOG_HOST: "",
+      VITE_REVENUECAT_IOS_API_KEY: "",
     },
   },
 });

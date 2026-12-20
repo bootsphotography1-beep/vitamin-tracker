@@ -31,7 +31,10 @@ import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstme
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import type { AppBootstrapProps } from "./AppBootstrap";
 import { initAnalytics, trackEvent } from "./lib/analytics";
+import { installGlobalCrashHandlers } from "./lib/crashReporting";
+import { reportAppReady } from "./lib/perfTiming";
 import { startScreenTracking } from "./lib/screenTracking";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import {
   ColdStartSplash,
   isColdStartSplashHeld,
@@ -48,6 +51,8 @@ applyStoredMikeTheme();
 // The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
 void import("./components/mascot/useMascotController").then((m) => registerMascotHandoff(m.startFromPerch));
 initAnalytics();
+// Uncaught errors, unhandled rejections and last run's native crash, scrubbed (crashReporting.ts).
+installGlobalCrashHandlers();
 startScreenTracking();
 installGlobalTapHaptics();
 
@@ -143,7 +148,10 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
         <AppMod
           initialWelcomeAction={pendingAction}
           welcomeHandoff={handoffRef.current}
-          onReady={reportFreshStartupReady}
+          onReady={() => {
+            reportFreshStartupReady?.();
+            reportAppReady("first_launch");
+          }}
         />
         {splash}
       </>
@@ -232,6 +240,7 @@ function ColdStartRoot() {
     <>
       {AppMod ? <AppMod onReady={() => {
         markStartupReady();
+        reportAppReady("splash");
         setAppReady(true);
       }} /> : null}
       {splashDone ? null : <ColdStartSplash ready={appReady} onDone={() => { markSplashExit(); setSplashDone(true); }} />}
@@ -244,12 +253,18 @@ const root = ReactDOM.createRoot(document.getElementById("root")!);
 if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
   // Dev-only v7 component gallery (never part of a production build).
   const { DevGallery } = await import("./components/v7/DevGallery");
-  root.render(<DevGallery />);
+  root.render(
+    <AppErrorBoundary>
+      <DevGallery />
+    </AppErrorBoundary>,
+  );
 } else if (isColdStartSplashHeld() || (!isFreshFirstLaunch() && shouldShowColdStartSplash())) {
   void loadAppBootstrap();
   root.render(
     <React.StrictMode>
-      <ColdStartRoot />
+      <AppErrorBoundary>
+        <ColdStartRoot />
+      </AppErrorBoundary>
     </React.StrictMode>,
   );
 } else if (isFreshFirstLaunch()) {
@@ -261,7 +276,9 @@ if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
   if (!withSplash) markColdStartDone();
   root.render(
     <React.StrictMode>
-      <FreshLaunchShell withSplash={withSplash} />
+      <AppErrorBoundary>
+        <FreshLaunchShell withSplash={withSplash} />
+      </AppErrorBoundary>
     </React.StrictMode>,
   );
 } else {
@@ -269,7 +286,9 @@ if (import.meta.env.DEV && window.location.hash.startsWith("#/dev/gallery")) {
   flushSync(() => {
     root.render(
       <React.StrictMode>
-        <AppBootstrap />
+        <AppErrorBoundary>
+          <AppBootstrap onReady={() => reportAppReady("direct")} />
+        </AppErrorBoundary>
       </React.StrictMode>,
     );
   });

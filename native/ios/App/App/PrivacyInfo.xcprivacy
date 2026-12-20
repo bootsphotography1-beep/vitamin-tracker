@@ -74,8 +74,10 @@
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
-		<!-- Subscription status and paywall purchases (Superwall), and the
-		     same purchase events in Mike's own analytics (PostHog). -->
+		<!-- Subscription status and App Store purchases (RevenueCat, keyed to
+		     the random account id only), the server-side entitlement row
+		     (Supabase), and the same purchase events in Mike's own analytics
+		     (PostHog). Never prices tied to health data. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypePurchaseHistory</string>
@@ -144,7 +146,8 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- The random account id (Supabase), shared with Superwall and PostHog. -->
+		<!-- The random account id (Supabase), shared with RevenueCat and PostHog,
+		     and attached to Mike's own crash reports when signed in. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeUserID</string>
@@ -158,8 +161,8 @@
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
-		<!-- Identifier for vendor (Superwall) and PostHog's random install id.
-		     Never the advertising identifier. -->
+		<!-- PostHog's random install id and RevenueCat's random anonymous
+		     id before sign-in. Never the advertising identifier or IDFV. -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeDeviceID</string>
@@ -196,6 +199,37 @@
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
+			</array>
+		</dict>
+		<!-- Sanitized crash diagnostics (Supabase crash_reports and PostHog
+		     error tracking): error type, scrubbed message and stack, screen
+		     name, app version. Emails, tokens, food, nutrition, health and
+		     GLP-1 values are removed on the device before anything is sent. -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCrashData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<!-- Coarse performance timings (launch and screen load, rounded) in
+		     Mike's own analytics (PostHog). -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePerformanceData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>

@@ -103,9 +103,14 @@ tests across 80 files (2026-12-01).
   only after the person taps Allow on the consent sheet
   (`src/lib/aiConsent.ts`). More › Privacy turns it off again; declining
   keeps everything on the device.
-- Subscriptions run through Superwall (StoreKit); purchase events also go to
-  PostHog. Product analytics (PostHog) run only when a PostHog key is
-  configured.
+- Subscriptions run through RevenueCat (StoreKit, `purchases-ios` via SPM,
+  entitlement `mike_pro`) behind Mike's own paywall screens; purchase events
+  also go to PostHog. Premium can also come from Supabase `user_entitlements`
+  (grandfathered, RevenueCat or manual grants). Product analytics (PostHog) run
+  only when a PostHog key is configured.
+- Crashes are reported, scrubbed of personal and health details on the device,
+  to Supabase `crash_reports` and PostHog error tracking
+  (`src/lib/crashReporting.ts`), behind the `crash_reporting_enabled` flag.
 - Mike does not track: no ad or attribution SDK, no IDFA, no ATT prompt. The
   privacy manifest (`native/ios/App/App/PrivacyInfo.xcprivacy`), the App
   Privacy answers and the policy (`landing/privacy.html`) must stay in step;

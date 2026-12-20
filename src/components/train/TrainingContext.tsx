@@ -6,6 +6,7 @@ import { rewardProgress, type RewardProgress } from "../../lib/coach/reward";
 import { addDays, localDateKey, todayKey } from "../../lib/dates";
 import { readTraining, type Training } from "../../lib/train/workout";
 import { setRestEnd } from "../../lib/nativeNotifications";
+import { getCoachIntroHistory, getRevenueCatPlugin } from "../../lib/revenueCat";
 import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import "./train.css";
@@ -28,7 +29,7 @@ export function useTraining() {
 
 export function TrainingProvider({ children, suspended }: { children: ReactNode; suspended: boolean }) {
   const { state } = useAppState();
-  const { hasActiveSubscription, subscriptionReady } = usePremium();
+  const { isPremium, hasActiveSubscription, subscriptionReady } = usePremium();
   const [data, setData] = useState(readTraining);
   const [failed, setFailed] = useState(false);
   const [page, show] = useState<Page>(null);
@@ -44,9 +45,9 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     const refresh = () => {
       tick(Date.now());
       if (!anyCoachPremiumOn) { setOffer({ usedIntro: false, periods: [] }); return; }
-      const bridge = (window as unknown as {Capacitor?: {Plugins?: { MikeSuperwall?: {coachOffer?: () => Promise<Offer>} }}}).Capacitor?.Plugins?.MikeSuperwall;
-      if (!bridge?.coachOffer) { setOffer({ usedIntro: false, periods: [] }); return; }
-      void bridge.coachOffer().then(info => { if (alive) setOffer(info); }).catch(() => { /* wait for verified status */ });
+      // Verified StoreKit intro history from the MikeRevenueCat plugin (iOS only).
+      if (!getRevenueCatPlugin()?.coachOffer) { setOffer({ usedIntro: false, periods: [] }); return; }
+      void getCoachIntroHistory().then(info => { if (alive && info) setOffer(info); /* null: wait for verified status */ });
     };
     refresh();
     const timer = window.setInterval(() => tick(Date.now()), 30000);
@@ -64,7 +65,8 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
       trial: periods.some(p => now >= p.start && now < p.end)
     });
   }, [data.sessions, data.earnedOn, state.diary, today, hasActiveSubscription, subscriptionReady, offer, now]);
-  const premium = hasActiveSubscription || reward.active;
+  // Coach is `mike_pro` only: an active subscription, a grandfathered founding member, or an earned reward week.
+  const premium = isPremium || reward.active;
   const coaching = coachOn && premium && data.settings.enabled;
   useEffect(() => {
     if (anyCoachPremiumOn && reward.unlock) setData(old => ({...old, earnedOn: today, rewardPending: true}));

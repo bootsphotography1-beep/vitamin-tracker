@@ -122,9 +122,9 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
       <div className="mike-privacy-section">
         <h2>Other services Mike uses</h2>
         <ul>
-          <li>Supabase: your account, and your diary, goals and preferences backed up when you sign in</li>
-          <li>Superwall and Apple: subscriptions and purchases</li>
-          <li>PostHog: which screens and buttons are used, never food names, typed text or health values</li>
+          <li>Supabase: your account, and your diary, goals and preferences backed up when you sign in. Also your Premium status, and crash reports with personal details removed</li>
+          <li>RevenueCat and Apple: subscriptions and purchases, linked to your account ID, never your email</li>
+          <li>PostHog: which screens and buttons are used, rough loading times, and crash reports with personal details removed. Never food names, typed text or health values</li>
           <li>USDA FoodData Central and Open Food Facts: the foods and barcodes you search for</li>
           <li>Agents you connect yourself (Claude, ChatGPT and others) see the diary access you approve</li>
         </ul>

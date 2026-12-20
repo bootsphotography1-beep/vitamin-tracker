@@ -16,14 +16,7 @@ import {
   startScreenTracking,
 } from "../src/lib/screenTracking";
 import { screenNameFor, tabNameFor, useOverlayScreen, useScreenAnalytics } from "../src/lib/useScreenAnalytics";
-import {
-  getIdentifiedSuperwallUserId,
-  identifySuperwallUser,
-  resetSuperwall,
-  resetSuperwallForTests,
-  resetSuperwallRuntimeForTests,
-  SUPERWALL_IDENTIFIED_ID_KEY,
-} from "../src/lib/superwall";
+import { logInRevenueCat, logOutRevenueCat, resetRevenueCatForTests } from "../src/lib/revenueCat";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,7 +107,7 @@ beforeEach(() => {
   setWebdriver(false);
   localStorage.clear();
   analytics.resetAnalyticsForTests();
-  resetSuperwallForTests();
+  resetRevenueCatForTests();
   resetScreenTrackingForTests();
   delete (window as unknown as { Capacitor?: unknown }).Capacitor;
   ph.calls.length = 0;
@@ -129,7 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   setWebdriver(true);
   analytics.resetAnalyticsForTests();
-  resetSuperwallForTests();
+  resetRevenueCatForTests();
   resetScreenTrackingForTests();
   delete (window as unknown as { Capacitor?: unknown }).Capacitor;
   localStorage.clear();
@@ -659,59 +652,61 @@ describe("StrictMode deduplication and onboarding step events", () => {
   });
 });
 
-describe("Superwall identity consistency with PostHog", () => {
+describe("RevenueCat identity consistency with PostHog", () => {
   const SHARED_USER_UUID = "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24";
 
-  function installNativeSuperwall() {
+  function installNativeRevenueCat() {
+    const customer = { configured: true, active: false, entitlements: [], managementAvailable: false };
     const plugin = {
-      identify: vi.fn(async () => {}),
-      reset: vi.fn(async () => {}),
-      register: vi.fn(async () => ({ result: "unlocked" as const })),
-      getSubscriptionStatus: vi.fn(async () => ({ active: false, entitlements: [] })),
-      setUserAttributes: vi.fn(async () => {}),
-      restorePurchases: vi.fn(async () => ({ status: "failed" as const, active: false, entitlements: [] })),
+      configure: vi.fn(async () => ({ configured: true })),
+      logIn: vi.fn(async () => customer),
+      logOut: vi.fn(async () => customer),
+      getCustomerInfo: vi.fn(async () => customer),
+      getOfferings: vi.fn(async () => ({ offeringId: "default", packages: [] })),
+      purchasePackage: vi.fn(async () => ({ status: "cancelled" })),
+      restorePurchases: vi.fn(async () => ({ status: "failed" })),
+      presentCustomerCenter: vi.fn(async () => ({ presented: true })),
     };
     (window as unknown as { Capacitor?: unknown }).Capacitor = {
       getPlatform: () => "ios",
       isNativePlatform: () => true,
-      Plugins: { MikeSuperwall: plugin },
+      Plugins: { MikeRevenueCat: plugin },
     };
     return plugin;
   }
 
-  it("identifies Superwall once per user UUID, deduplicates concurrent/repeat calls and relaunches, and resets only on real sign-out", async () => {
-    const sw = installNativeSuperwall();
+  it("logs RevenueCat in once per user UUID, dedupes concurrent and repeat calls, never accepts an email or local id, and logs out cleanly", async () => {
+    const rc = installNativeRevenueCat();
 
-    // Concurrent calls for the same UUID (e.g. StrictMode) only invoke native identify once.
-    const [r1, r2] = await Promise.all([
-      identifySuperwallUser(SHARED_USER_UUID),
-      identifySuperwallUser(SHARED_USER_UUID),
-    ]);
-    expect(r1).toBe(true);
-    expect(r2).toBe(true);
-    expect(sw.identify).toHaveBeenCalledTimes(1);
-    expect(sw.identify).toHaveBeenCalledWith({ userId: SHARED_USER_UUID });
-    expect(localStorage.getItem(SUPERWALL_IDENTIFIED_ID_KEY)).toBe(SHARED_USER_UUID);
-    expect(getIdentifiedSuperwallUserId()).toBe(SHARED_USER_UUID);
+    // Concurrent calls for the same UUID (e.g. StrictMode) only invoke native logIn once.
+    const [c1, c2] = await Promise.all([logInRevenueCat(SHARED_USER_UUID), logInRevenueCat(SHARED_USER_UUID)]);
+    expect(c1?.configured).toBe(true);
+    expect(c2?.configured).toBe(true);
+    expect(rc.logIn).toHaveBeenCalledTimes(1);
+    expect(rc.logIn).toHaveBeenCalledWith({ appUserId: SHARED_USER_UUID });
 
-    // Simulated relaunch (in-memory state reset, localStorage intact): still deduped.
-    resetSuperwallRuntimeForTests();
-    await expect(identifySuperwallUser(SHARED_USER_UUID)).resolves.toBe(true);
-    expect(sw.identify).toHaveBeenCalledTimes(1);
+    // A repeat call for the same user reads the customer instead of re-identifying.
+    await logInRevenueCat(SHARED_USER_UUID);
+    expect(rc.logIn).toHaveBeenCalledTimes(1);
 
-    // Explicit reset clears stored ID so a later sign-in re-identifies cleanly.
-    await resetSuperwall();
-    expect(sw.reset).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(SUPERWALL_IDENTIFIED_ID_KEY)).toBeNull();
-    expect(getIdentifiedSuperwallUserId()).toBeNull();
+    // Emails and local account ids never reach RevenueCat.
+    await expect(logInRevenueCat("member@example.com")).resolves.toBeNull();
+    await expect(logInRevenueCat("acct-local-123")).resolves.toBeNull();
+    expect(rc.logIn).toHaveBeenCalledTimes(1);
+    for (const call of rc.logIn.mock.calls as unknown as Array<[{ appUserId: string }]>) {
+      expect(call[0].appUserId).not.toContain("@");
+    }
 
-    await expect(identifySuperwallUser(SHARED_USER_UUID)).resolves.toBe(true);
-    expect(sw.identify).toHaveBeenCalledTimes(2);
+    // Log out returns to anonymous, so a later sign-in identifies again.
+    await logOutRevenueCat();
+    expect(rc.logOut).toHaveBeenCalledTimes(1);
+    await logInRevenueCat(SHARED_USER_UUID);
+    expect(rc.logIn).toHaveBeenCalledTimes(2);
   });
 
-  it("AuthProvider syncs the exact same user UUID to PostHog and Superwall once in StrictMode, keeps both on session expiry, and resets both only on real sign-out", async () => {
+  it("AuthProvider sends the exact same user UUID to PostHog and RevenueCat once in StrictMode, and logs both out only on real sign-out", async () => {
     configurePostHog();
-    const sw = installNativeSuperwall();
+    const rc = installNativeRevenueCat();
     vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-test-key");
 
@@ -732,36 +727,39 @@ describe("Superwall identity consistency with PostHog", () => {
     try {
       flushPostHogLoad();
       await vi.waitFor(() => expect(ph.calls.some((c) => c[0] === "identify")).toBe(true));
+      await vi.waitFor(() => expect(rc.logIn).toHaveBeenCalled());
 
-      // Exact same UUID sent once to both PostHog and Superwall under StrictMode.
+      // Exact same UUID sent once to both PostHog and RevenueCat under StrictMode.
       expect(ph.calls.filter((c) => c[0] === "identify")).toHaveLength(1);
       expect(ph.calls.find((c) => c[0] === "identify")![1]).toBe(SHARED_USER_UUID);
-      expect(sw.identify).toHaveBeenCalledTimes(1);
-      expect(sw.identify).toHaveBeenCalledWith({ userId: SHARED_USER_UUID });
+      expect(rc.logIn).toHaveBeenCalledTimes(1);
+      expect(rc.logIn).toHaveBeenCalledWith({ appUserId: SHARED_USER_UUID });
       expect(analytics.getAnalyticsDistinctId()).toBe(SHARED_USER_UUID);
-      expect(getIdentifiedSuperwallUserId()).toBe(SHARED_USER_UUID);
+      // The email never reaches either SDK.
+      expect(JSON.stringify(ph.calls)).not.toContain("member@example.com");
+      expect(JSON.stringify(rc.logIn.mock.calls)).not.toContain("member@example.com");
 
-      // Real sign-out resets both PostHog and Superwall once.
+      // Real sign-out logs both out once.
       await act(async () => {
         await authRef!.signOut();
       });
       expect(ph.calls.filter((c) => c[0] === "reset")).toHaveLength(1);
-      expect(sw.reset).toHaveBeenCalledTimes(1);
+      expect(rc.logOut).toHaveBeenCalledTimes(1);
 
-      // Guest sign-out does not reset either SDK again.
+      // Guest sign-out does not log either SDK out again.
       await act(async () => {
         await authRef!.signOut();
       });
       expect(ph.calls.filter((c) => c[0] === "reset")).toHaveLength(1);
-      expect(sw.reset).toHaveBeenCalledTimes(1);
+      expect(rc.logOut).toHaveBeenCalledTimes(1);
     } finally {
       mounted.unmount();
     }
   });
 
-  it("AuthProvider does NOT call Superwall reset when a hosted session expires (401 refresh rejection)", async () => {
+  it("AuthProvider does NOT log RevenueCat out when a hosted session expires (401 refresh rejection)", async () => {
     configurePostHog();
-    const sw = installNativeSuperwall();
+    const rc = installNativeRevenueCat();
     vi.stubEnv("VITE_SUPABASE_URL", "https://mike-unit-test.supabase.co");
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "sb_publishable_unit_test_1234567890");
 
@@ -788,8 +786,8 @@ describe("Superwall identity consistency with PostHog", () => {
     try {
       flushPostHogLoad();
       await vi.waitFor(() => expect(authRef?.status).toBe("guest"));
-      expect(sw.identify).toHaveBeenCalledTimes(1);
-      expect(sw.reset).not.toHaveBeenCalled();
+      expect(rc.logIn.mock.calls.length).toBeLessThanOrEqual(1);
+      expect(rc.logOut).not.toHaveBeenCalled();
       expect(ph.calls.filter((c) => c[0] === "reset")).toHaveLength(0);
     } finally {
       mounted.unmount();

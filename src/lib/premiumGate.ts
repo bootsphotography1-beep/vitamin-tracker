@@ -2,35 +2,32 @@
  * Mike — feature-gating allowance engine (single source of truth).
  *
  * Free daily allowances reset with the local day (honouring the day-cutoff
- * hour). While the founding-member offer is open everything is free; after
- * the deadline, Premium (subscription or founding claim) or the remaining
- * daily allowance decides, and Superwall placements gate the excess on native
- * iOS. On the web there is no paywall surface, so exceeding the allowance
- * surfaces a plain message instead.
+ * hour). Gating (the hard paywall) is on only when the PostHog flag
+ * `paywall_enabled` is on AND the founding-member offer has ended; until then
+ * everything is free. Once on, Premium (RevenueCat, a Supabase entitlement or
+ * the founding claim) or the remaining daily allowance decides, and Mike's own
+ * upgrade sheet (RevenueCat purchases) gates the excess in the iOS app. On the
+ * web there is no store, so exceeding the allowance shows a plain message.
  *
- * Coach is the exception (SPEC §2a): it has no free allowance and no
- * founding-offer bypass — only Premium (subscription, trial, or an earned
- * reward week, all passed in as `isPremium`) unlocks it.
+ * Premium-only features (Fin, 2026-12-20): photo logging (`ai_food_scan`) and
+ * Coach have no free allowance, so a non-Premium person gets the upgrade
+ * paywall. Grandfathered founding members and anyone with an active
+ * `mike_pro` keep full access (`isPremium`). Coach has no founding-offer
+ * bypass (SPEC §2a); photo logging is paywalled from the end of the founding
+ * offer, whether or not the `paywall_enabled` hard-paywall flag is on.
+ * Quick Log is not gated here at all: it stays free for everyone.
  */
 
 import { getDayCutoffHour, localDateKey } from "./dates";
+import { isPaywallEnabled, isRevenueCatEnabled } from "./featureFlags";
 import { isHardPaywallActive } from "./paywallDateGate";
-import { hasNativeSuperwall, registerSuperwallPlacement, type SuperwallRegisterResult } from "./superwall";
+import { hasNativeRevenueCat } from "./revenueCat";
 
 export const FREE_ASK_MIKE_DAILY_LIMIT = 5;
-export const FREE_AI_FOOD_SCAN_DAILY_LIMIT = 3;
+/** Photo logging is Premium-only (Fin, 2026-12-20). */
+export const FREE_AI_FOOD_SCAN_DAILY_LIMIT = 0;
 export const FREE_COACH_DAILY_LIMIT = 0;
-/** PLACEHOLDER Coach product IDs (SPEC §14). These products do not exist yet in
- *  App Store Connect and are not attached to any Superwall paywall. The Coach
- *  paywall's purchase button shows "coming soon" and never starts a purchase
- *  until Fin creates the real $5/mo and $30/yr products (7-day intro trial) and
- *  these IDs are replaced. */
-export const COACH_PRODUCT_IDS_PLACEHOLDER = {
-  monthly: "PLACEHOLDER.mike.coach.monthly",
-  yearly: "PLACEHOLDER.mike.coach.yearly",
-} as const;
 export const PREMIUM_USAGE_STORAGE_KEY = "mike:premium-usage:v1";
-export const PREMIUM_PLACEMENTS = { ask_mike: "ask_mike", ai_food_scan: "ai_food_scan", coach: "coach" } as const;
 
 export type PremiumFeature = "ask_mike" | "ai_food_scan" | "coach";
 
@@ -42,9 +39,27 @@ export const FREE_DAILY_LIMITS: Record<PremiumFeature, number> = {
 
 export const WEB_PREMIUM_MESSAGES: Record<PremiumFeature, string> = {
   ask_mike: "Unlimited Ask Mike is part of Premium in the iOS app.",
-  ai_food_scan: "Unlimited AI food scanning is part of Premium in the iOS app.",
+  ai_food_scan: "Photo logging is part of Premium in the iOS app.",
   coach: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
 };
+
+/** In the iOS app while purchases are switched off (`revenuecat_enabled` kill switch). */
+export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
+  ask_mike: "You've used today's free Ask Mike questions. Upgrades are paused right now, so check back tomorrow.",
+  ai_food_scan: "Photo logging is part of Premium. Upgrades are paused right now, so check back soon.",
+  coach: "Coach is part of Premium. Upgrades are paused right now, so check back soon.",
+};
+
+/** What Mike's upgrade sheet reports back to the gate. */
+export interface PaywallPresentationResult {
+  result: "unlocked" | "paywall_declined" | "skipped" | "error";
+  reason?: string;
+}
+
+export type PresentPaywall = (
+  feature: PremiumFeature,
+  context: { dailyLimit: number },
+) => Promise<PaywallPresentationResult>;
 
 export type FeatureGateResult =
   | { allowed: true; reason: "before_deadline" | "premium" | "within_allowance" | "unlocked" }
@@ -52,9 +67,13 @@ export type FeatureGateResult =
 
 const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach"];
 
-/** Feature gating is the hard paywall: on from HARD_PAYWALL_START_MS (paywallDateGate.ts), right after the founding offer ends. */
-export function isFeatureGatingActive(now?: number | Date): boolean {
-  return isHardPaywallActive(now);
+/** Features with no free allowance at all: only Premium unlocks them. */
+export const PREMIUM_ONLY_FEATURES: readonly PremiumFeature[] = ["ai_food_scan", "coach"];
+
+/** Feature gating is the hard paywall: on when the `paywall_enabled` flag is on (Fin's switch)
+ *  AND the founding offer has ended (HARD_PAYWALL_START_MS, paywallDateGate.ts). */
+export function isFeatureGatingActive(now?: number | Date, paywallEnabled: boolean = isPaywallEnabled()): boolean {
+  return paywallEnabled && isHardPaywallActive(now);
 }
 
 interface FeatureUsageOptions {
@@ -162,16 +181,27 @@ export interface FeatureGateOptions {
   now?: number | Date;
   storage?: Storage;
   cutoffHour?: number;
+  /** The app can sell Premium here (iOS app with RevenueCat on). Defaults to the live check. */
   isNative?: boolean;
-  register?: (placement: string, params?: Record<string, unknown>) => Promise<SuperwallRegisterResult>;
+  /** Override the `paywall_enabled` flag (tests). */
+  paywallEnabled?: boolean;
+  /** Present Mike's upgrade sheet; PremiumContext supplies it. */
+  presentPaywall?: PresentPaywall;
 }
 
-/** Decide whether `feature` may run, presenting a Superwall paywall on native
- *  iOS once the free daily allowance is exhausted. */
+/** Whether `feature` is gated at all right now. */
+export function isGatedNow(feature: PremiumFeature, opts: { now?: number | Date; paywallEnabled?: boolean } = {}): boolean {
+  // Coach never inherits the founding-offer bypass (SPEC §2a).
+  if (feature === "coach") return true;
+  // Photo logging: Premium-only from the end of the founding offer, flag or not.
+  if (feature === "ai_food_scan") return isHardPaywallActive(opts.now);
+  return isFeatureGatingActive(opts.now, opts.paywallEnabled ?? isPaywallEnabled());
+}
+
+/** Decide whether `feature` may run, presenting Mike's upgrade sheet in the iOS
+ *  app once the free daily allowance is exhausted. */
 export async function gatePremiumFeature(feature: PremiumFeature, opts: FeatureGateOptions): Promise<FeatureGateResult> {
-  // Coach never inherits the founding-offer bypass (SPEC §2a): before the
-  // deadline a non-Premium user still hits the paywall / web message.
-  if (feature !== "coach" && !isFeatureGatingActive(opts.now)) {
+  if (!isGatedNow(feature, opts)) {
     return { allowed: true, reason: "before_deadline" };
   }
   if (opts.isPremium) {
@@ -180,18 +210,19 @@ export async function gatePremiumFeature(feature: PremiumFeature, opts: FeatureG
   if (getDailyFeatureUsage(feature, opts) < FREE_DAILY_LIMITS[feature]) {
     return { allowed: true, reason: "within_allowance" };
   }
-  const native = opts.isNative ?? hasNativeSuperwall();
+  const native = opts.isNative ?? hasNativeRevenueCat();
   if (!native) {
     return { allowed: false, reason: "web_limit", webMessage: WEB_PREMIUM_MESSAGES[feature] };
   }
-  const registerFn = opts.register ?? registerSuperwallPlacement;
-  // The paywall reads these to say which free allowance ran out.
-  const outcome = await registerFn(PREMIUM_PLACEMENTS[feature], {
-    feature,
-    daily_limit: FREE_DAILY_LIMITS[feature],
-  });
-  if (outcome.result === "unlocked") {
-    return { allowed: true, reason: "unlocked" };
+  if (!isRevenueCatEnabled() || !opts.presentPaywall) {
+    return { allowed: false, reason: "skipped", webMessage: STORE_PAUSED_MESSAGES[feature] };
   }
-  return { allowed: false, reason: outcome.result };
+  try {
+    // The sheet says which free allowance ran out.
+    const outcome = await opts.presentPaywall(feature, { dailyLimit: FREE_DAILY_LIMITS[feature] });
+    if (outcome.result === "unlocked") return { allowed: true, reason: "unlocked" };
+    return { allowed: false, reason: outcome.result };
+  } catch {
+    return { allowed: false, reason: "error" };
+  }
 }
