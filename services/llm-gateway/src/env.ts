@@ -24,13 +24,15 @@ export interface Env {
   /** Must be "paid". Anything else blocks every Gemini call (fail closed). */
   GEMINI_BILLING_TIER?: string;
   USDA_API_KEY?: string;
+  /** Gemini is the main model on every route. Each *_FALLBACK route runs only
+   *  when Gemini is unavailable or its call fails; "off" disables it. */
   VISION_PRIMARY?: string;
   VISION_ESCALATION?: string;
-  /** "gemini" (default) or "workers-ai" to use the free-Neurons vision backend first. */
-  VISION_BACKEND?: string;
-  VISION_WORKERS_AI?: string;
+  VISION_FALLBACK?: string;
   TYPE_LOG_MODEL?: string;
+  TYPE_LOG_FALLBACK?: string;
   COACH_MODEL?: string;
+  COACH_FALLBACK?: string;
   DAILY_PHOTO_CAP?: string;
   DAILY_TYPE_CAP?: string;
   DAILY_COACH_CAP?: string;
@@ -51,21 +53,24 @@ export interface GatewayConfig {
   usdaKey: string;
   visionPrimary: ModelRoute;
   visionEscalation: ModelRoute;
-  visionWorkersAi: ModelRoute;
-  visionBackend: "gemini" | "workers-ai";
+  visionFallback: ModelRoute | null;
   typeLogModel: ModelRoute;
+  typeLogFallback: ModelRoute | null;
   coachModel: ModelRoute;
+  coachFallback: ModelRoute | null;
   caps: { photo: number; type: number; coach: number; globalSpendMicros: number; usdaHourly: number };
   allowedOrigins: string[];
   pricing?: Record<string, ModelPrice>;
 }
 
 export const DEFAULTS = {
-  visionPrimary: "gemini:gemini-2.5-flash-lite",
+  visionPrimary: "gemini:gemini-3.5-flash-lite",
   visionEscalation: "gemini:gemini-3.8-flash",
-  visionWorkersAi: "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct",
-  typeLogModel: "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
-  coachModel: "gemini:gemini-2.5-flash-lite",
+  visionFallback: "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct",
+  typeLogModel: "gemini:gemini-3.5-flash-lite",
+  typeLogFallback: "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
+  coachModel: "gemini:gemini-3.5-flash-lite",
+  coachFallback: "workers-ai:@cf/google/gemma-4-26b-a4b-it",
   photoCap: 30,
   typeCap: 150,
   coachCap: 80,
@@ -81,6 +86,10 @@ function int(value: string | undefined, fallback: number, max: number): number {
 
 function route(value: string | undefined, fallback: string): ModelRoute {
   return parseModelRoute(value?.trim() || fallback) ?? (parseModelRoute(fallback) as ModelRoute);
+}
+
+function optionalRoute(value: string | undefined, fallback: string): ModelRoute | null {
+  return value?.trim().toLowerCase() === "off" ? null : route(value, fallback);
 }
 
 export function readConfig(env: Env): GatewayConfig {
@@ -101,10 +110,11 @@ export function readConfig(env: Env): GatewayConfig {
     usdaKey: env.USDA_API_KEY ?? "",
     visionPrimary: route(env.VISION_PRIMARY, DEFAULTS.visionPrimary),
     visionEscalation: route(env.VISION_ESCALATION, DEFAULTS.visionEscalation),
-    visionWorkersAi: route(env.VISION_WORKERS_AI, DEFAULTS.visionWorkersAi),
-    visionBackend: env.VISION_BACKEND === "workers-ai" ? "workers-ai" : "gemini",
+    visionFallback: optionalRoute(env.VISION_FALLBACK, DEFAULTS.visionFallback),
     typeLogModel: route(env.TYPE_LOG_MODEL, DEFAULTS.typeLogModel),
+    typeLogFallback: optionalRoute(env.TYPE_LOG_FALLBACK, DEFAULTS.typeLogFallback),
     coachModel: route(env.COACH_MODEL, DEFAULTS.coachModel),
+    coachFallback: optionalRoute(env.COACH_FALLBACK, DEFAULTS.coachFallback),
     caps: {
       photo: int(env.DAILY_PHOTO_CAP, DEFAULTS.photoCap, 1000),
       type: int(env.DAILY_TYPE_CAP, DEFAULTS.typeCap, 5000),

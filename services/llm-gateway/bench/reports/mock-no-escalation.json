@@ -143,16 +143,16 @@
       "withConfirmCard": {
         "n": 60,
         "mae": {
-          "kcal": 74.5,
+          "kcal": 76,
           "protein_g": 5.6,
           "carbs_g": 9,
-          "fat_g": 4
+          "fat_g": 4.2
         },
         "mape": {
-          "kcal": 14.5,
+          "kcal": 14.7,
           "protein_g": 19.1,
           "carbs_g": 17.5,
-          "fat_g": 19.1
+          "fat_g": 19.7
         }
       },
       "byTag": {
@@ -160,19 +160,19 @@
           "n": 59,
           "kcalMae": 77,
           "kcalMape": 14.8,
-          "kcalMapeWithCard": 13
+          "kcalMapeWithCard": 13.3
         },
         "hidden_fat": {
           "n": 39,
           "kcalMae": 84,
           "kcalMape": 15.2,
-          "kcalMapeWithCard": 12.6
+          "kcalMapeWithCard": 12.9
         },
         "small_portion": {
           "n": 20,
           "kcalMae": 51,
           "kcalMape": 16.7,
-          "kcalMapeWithCard": 16.8
+          "kcalMapeWithCard": 17
         },
         "captioned": {
           "n": 4,
@@ -184,7 +184,7 @@
           "n": 20,
           "kcalMae": 122,
           "kcalMape": 16.4,
-          "kcalMapeWithCard": 12.2
+          "kcalMapeWithCard": 12.6
         },
         "dressing": {
           "n": 6,
@@ -196,13 +196,13 @@
           "n": 21,
           "kcalMae": 94,
           "kcalMape": 16.2,
-          "kcalMapeWithCard": 14.4
+          "kcalMapeWithCard": 15
         },
         "mixed_bowl": {
           "n": 15,
           "kcalMae": 85,
           "kcalMape": 11.9,
-          "kcalMapeWithCard": 11.1
+          "kcalMapeWithCard": 11.9
         },
         "breakfast": {
           "n": 15,
@@ -214,7 +214,7 @@
       "hiddenFatRecall": {
         "modelOnly": 49,
         "withCaption": 54.9,
-        "withSuggestions": 80.4,
+        "withSuggestions": 76.5,
         "hiddenItems": 51
       },
       "latencyMs": {

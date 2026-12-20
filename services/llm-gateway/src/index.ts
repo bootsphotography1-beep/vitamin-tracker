@@ -75,11 +75,22 @@ function callModel(c: Context) {
   return (route: ModelRoute, request: JsonRequest) => callJson(route, request, c.providerDeps);
 }
 
+/** A route passes the privacy policy and has its key or binding. */
+function usableRoute(c: Context, route: ModelRoute): boolean {
+  return routeAllowed(c.config, route) && (route.provider !== "workers-ai" || !!c.providerDeps.ai)
+    && (route.provider !== "gemini" || !!c.config.geminiKey);
+}
+
+/** Gemini first, then the fallback route: the usable ones, in order. */
+function chain(c: Context, main: ModelRoute, fallback: ModelRoute | null): ModelRoute[] {
+  return [main, ...(fallback ? [fallback] : [])].filter((route) => usableRoute(c, route));
+}
+
 async function photoLog(c: Context, body: Record<string, unknown>): Promise<Response> {
   const image = body.image as { data?: unknown } | undefined;
   const cleaned = cleanImage(typeof image?.data === "string" ? image.data : "");
   if (typeof cleaned === "string") return fail(cleaned, c.cors);
-  const primary = c.config.visionBackend === "workers-ai" ? c.config.visionWorkersAi : c.config.visionPrimary;
+  const primary = chain(c, c.config.visionPrimary, c.config.visionFallback)[0] ?? c.config.visionPrimary;
   const estimate = costMicros(c.config.visionPrimary.model, imageTokens(c.config.visionPrimary.model, "medium") + 400, 600, c.config.pricing)
     + costMicros(c.config.visionEscalation.model, imageTokens(c.config.visionEscalation.model, "high") + 400, 600, c.config.pricing);
   const admitted = await admit(c, "photo", estimate);
@@ -88,12 +99,11 @@ async function photoLog(c: Context, body: Record<string, unknown>): Promise<Resp
   try {
     const result = await runPhotoPipeline(
       { image: { mime: cleaned.mime, base64: encodeBase64(cleaned.bytes) }, caption: body.caption as string, mealSlot: body.mealSlot as string },
-      { primary, escalation: c.config.visionEscalation, fallback: c.config.visionWorkersAi },
+      { primary: c.config.visionPrimary, escalation: c.config.visionEscalation, ...(c.config.visionFallback ? { fallback: c.config.visionFallback } : {}) },
       {
         callModel: callModel(c),
         ground: (query, options) => groundFood(query, options, c.grounding),
-        routeUsable: (route) => routeAllowed(c.config, route) && (route.provider !== "workers-ai" || !!c.providerDeps.ai)
-          && (route.provider !== "gemini" || !!c.config.geminiKey),
+        routeUsable: (route) => usableRoute(c, route),
       },
     );
     const actual = result.attempts.reduce((sum, a) => sum + costMicros(a.model, a.usage.inputTokens, a.usage.outputTokens, c.config.pricing), 0);
@@ -128,16 +138,26 @@ async function typeLog(c: Context, body: Record<string, unknown>): Promise<Respo
   }
   const text = cleanLine(body.text);
   if (!text) return fail("bad_request", c.cors);
-  const route = c.config.typeLogModel;
-  const fallback = c.config.visionPrimary.provider === "gemini" ? { provider: "gemini", model: c.config.visionPrimary.model } : null;
-  const usable = (r: ModelRoute) => routeAllowed(c.config, r) && (r.provider !== "workers-ai" || !!c.providerDeps.ai) && (r.provider !== "gemini" || !!c.config.geminiKey);
-  const chosen = usable(route) ? route : fallback && usable(fallback) ? fallback : null;
-  if (!chosen) return fail("provider_blocked", c.cors);
-  const admitted = await admit(c, "type", costMicros(chosen.model, 400, 400, c.config.pricing));
+  const routes = chain(c, c.config.typeLogModel, c.config.typeLogFallback);
+  if (!routes.length) return fail("provider_blocked", c.cors);
+  let chosen = routes[0];
+  const admitted = await admit(c, "type", Math.max(...routes.map((r) => costMicros(r.model, 400, 400, c.config.pricing))));
   if (admitted instanceof Response) return admitted;
   const started = c.now();
+  const deps = { callModel: callModel(c), ground: (query: string, options: { packaged?: boolean }) => groundFood(query, options, c.grounding) };
   try {
-    const result = await runTypeLog(text, chosen, { callModel: callModel(c), ground: (query, options) => groundFood(query, options, c.grounding) });
+    let result: Awaited<ReturnType<typeof runTypeLog>> | null = null;
+    for (const [index, route] of routes.entries()) {
+      chosen = route;
+      try {
+        result = await runTypeLog(text, route, deps);
+        break;
+      } catch (error) {
+        // Gemini failed or sent nothing readable: the fallback model tries the line.
+        if (index === routes.length - 1) throw error;
+      }
+    }
+    if (!result) throw new UnreadableLineError();
     admitted(costMicros(result.model, result.usage.inputTokens, result.usage.outputTokens, c.config.pricing));
     usage(c, { route: "type-log", provider: chosen.provider, model: result.model, inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, status: "ok", started });
     const { usage: _usage, ...reply } = result;
@@ -157,15 +177,11 @@ async function typeLog(c: Context, body: Record<string, unknown>): Promise<Respo
 async function coach(c: Context, body: Record<string, unknown>): Promise<Response> {
   const request = normalizeCoachRequest(body);
   if (!request) return fail("bad_request", c.cors);
-  const route = c.config.coachModel;
-  let provider: "gemini" | "workers-ai";
-  try {
-    provider = assertAllowed(route, c.providerDeps);
-    if (provider === "gemini" && !c.config.geminiKey) throw new PolicyBlockedError("missing_key");
-    if (provider === "workers-ai" && !c.providerDeps.ai) throw new PolicyBlockedError("missing_binding");
-  } catch {
-    return fail("provider_blocked", c.cors);
-  }
+  const routes = chain(c, c.config.coachModel, c.config.coachFallback);
+  if (!routes.length) return fail("provider_blocked", c.cors);
+  const route = routes[0];
+  const provider = assertAllowed(route, c.providerDeps);
+  const backup = routes[1] ? { route: routes[1], provider: assertAllowed(routes[1], c.providerDeps) } : undefined;
   const admitted = await admit(c, "coach", costMicros(route.model, 2500, 500, c.config.pricing) * 2);
   if (admitted instanceof Response) return admitted;
   const started = c.now();
@@ -177,6 +193,7 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
   const work = runCoach(request, {
     route,
     provider,
+    ...(backup ? { fallback: backup } : {}),
     providerDeps: c.providerDeps,
     tools: {
       fetch: c.fetch, supabaseUrl: c.config.supabaseUrl, anonKey: c.config.anonKey, token: c.user.token,
@@ -184,22 +201,24 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
     },
     memory,
     summarize: async (previous, folded) => {
-      const result = await callJson(route, {
+      const summaryRequest = {
         system: "Summarize this nutrition and training chat in at most 3 short sentences. Keep goals, preferences and decisions. Data only.",
         text: JSON.stringify({ previous, turns: folded }),
         geminiSchema: { type: "OBJECT", properties: { summary: { type: "STRING" } }, required: ["summary"] },
         jsonSchema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
         maxOutputTokens: 160,
         temperature: 0.2,
-      }, c.providerDeps);
+      };
+      const result = await callJson(route, summaryRequest, c.providerDeps)
+        .catch((error: unknown) => { if (!backup) throw error; return callJson(backup.route, summaryRequest, c.providerDeps); });
       c.ctx.waitUntil(c.limiter.settleSpend(costMicros(result.model, result.usage.inputTokens, result.usage.outputTokens, c.config.pricing)).catch(() => undefined));
       const parsed = JSON.parse(result.text) as { summary?: unknown };
       return typeof parsed.summary === "string" ? parsed.summary : previous;
     },
     defer: (promise) => c.ctx.waitUntil(promise.catch(() => undefined)),
   }, emit).then((outcome) => {
-    admitted(costMicros(route.model, outcome.usage.inputTokens, outcome.usage.outputTokens, c.config.pricing));
-    usage(c, { route: "coach", provider, model: outcome.blocked ? "guardrail" : route.model, inputTokens: outcome.usage.inputTokens,
+    admitted(costMicros(outcome.model, outcome.usage.inputTokens, outcome.usage.outputTokens, c.config.pricing));
+    usage(c, { route: "coach", provider: outcome.provider, model: outcome.blocked ? "guardrail" : outcome.model, inputTokens: outcome.usage.inputTokens,
       outputTokens: outcome.usage.outputTokens, status: "ok", started });
   }).catch(() => {
     admitted(0);

@@ -40,7 +40,8 @@ export function sumMacros(list: readonly Macros[]): Macros {
 
 /** Whole foods search Foundation and SR Legacy; packaged foods search Branded. */
 export function fdcDataTypes(packaged: boolean): FdcDataType[] {
-  return packaged ? ["Branded"] : ["Foundation", "SR Legacy"];
+  // FNDDS is USDA's survey database of foods as eaten: sushi, pho, tarts, salads and other mixed dishes.
+  return packaged ? ["Branded"] : ["Foundation", "SR Legacy", "Survey (FNDDS)"];
 }
 
 interface FdcNutrient {
@@ -84,21 +85,73 @@ export function macrosFromFdc(food: FdcFood): Macros | null {
   return { kcal: Math.round(kcal), protein_g: protein, carbs_g: carbs, fat_g: fat };
 }
 
-const STOP = new Set(["and", "with", "or", "the", "a", "of", "in", "raw", "cooked", "fresh", "plain"]);
+const STOP = new Set(["and", "with", "or", "the", "a", "of", "in", "raw", "cooked", "fresh", "plain", "nfs", "ns", "type", "all", "types"]);
 
-function tokens(text: string): string[] {
-  return text.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t));
+/** Singular stem, so "tomato" meets "Tomatoes" and "berry" meets "berries". */
+function stem(word: string): string {
+  if (word.length <= 3) return word;
+  if (/ies$/.test(word)) return `${word.slice(0, -3)}y`;
+  if (/(oes|ches|shes|sses|xes)$/.test(word)) return word.slice(0, -2);
+  if (/[^s]s$/.test(word)) return word.slice(0, -1);
+  return word;
 }
 
-/** Token overlap between a query and an FDC description, 0..1. */
+/** Menu words USDA files under another name. */
+const SYNONYMS: Record<string, string> = {
+  nigiri: "sushi", maki: "sushi", uramaki: "sushi", temaki: "sushi", ahi: "tuna", hamachi: "yellowtail", unagi: "eel",
+  beetroot: "beet", scallion: "onion", courgette: "zucchini", aubergine: "eggplant", prawn: "shrimp", mince: "ground",
+  gyoza: "dumpling", potsticker: "dumpling", dumpling: "dumpling", mandu: "dumpling",
+};
+
+function tokens(text: string): string[] {
+  // USDA's "skin eaten" / "skin not eaten" says how a portion was eaten, not that it is skin.
+  const cleaned = text.toLowerCase().replace(/skin (not )?eaten|includes skin/g, " ").replace(/[^a-z0-9 ]+/g, " ");
+  return cleaned.split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => SYNONYMS[stem(t)] ?? stem(t));
+}
+
+/** Cooking and cutting words: they refine a match but never make one. */
+const PREP = new Set([
+  "grilled", "fried", "fry", "stir", "deep", "pan", "baked", "boiled", "steamed", "roasted", "sauteed", "braised", "broiled", "seared",
+  "simmered", "poached", "toasted", "shredded", "sliced", "thinly", "chopped", "diced", "minced", "mashed", "pickled", "smoked",
+]);
+
+/** Forms that change a food's energy completely (fish oil, cherry juice, dry bouillon, zucchini muffin,
+ *  eel vs eel sauce). A hit is only trusted when the query and the description agree on the form. */
+const FORMS = new Set([
+  "oil", "juice", "dressing", "cracker", "seed", "dry", "dried", "dehydrated", "powder", "skin", "feet",
+  "bologna", "lunchmeat", "babyfood", "flour", "cereal", "candy", "condensed", "salad", "breakfast",
+  "concentrate", "frozen", "unprepared", "mix", "bread", "breaded", "casserole", "muffin", "cake", "cookie", "pie", "pudding",
+  "sauce", "soup",
+]);
+
+/** Query words that already name a form ("pho" is a soup). */
+const FORM_ALIASES: Record<string, string[]> = {
+  soup: ["broth", "pho", "stew", "ramen", "chowder", "bisque", "miso", "bouillon"],
+  sauce: ["gravy", "mayonnaise", "ketchup", "salsa", "pesto", "aioli"],
+};
+
+function namesForm(words: readonly string[] | Set<string>, form: string): boolean {
+  const list = [...words];
+  return list.includes(form) || (FORM_ALIASES[form] ?? []).some((alias) => list.includes(alias));
+}
+
+/** Weighted token overlap between a query and an FDC description, 0..1. The food words must match;
+ *  cooking words only refine, and a description in a different form (oil, juice, dry mix) is
+ *  heavily penalised unless the query names that form. */
 export function matchScore(query: string, description: string): number {
-  const q = tokens(query);
+  const q = [...new Set(tokens(query))];
   if (!q.length) return 0;
   const d = new Set(tokens(description));
-  const hits = q.filter((t) => d.has(t) || d.has(t.replace(/s$/, "")) || d.has(`${t}s`)).length;
+  const weight = (t: string) => (PREP.has(t) ? 0.3 : 1);
+  const content = q.filter((t) => !PREP.has(t));
+  // At least half of the food words must match ("noodles with chicken" is not "chicken wing").
+  if (content.length && content.filter((t) => d.has(t)).length * 2 < content.length) return 0;
+  const total = q.reduce((sum, t) => sum + weight(t), 0);
+  const hits = q.filter((t) => d.has(t)).reduce((sum, t) => sum + weight(t), 0);
+  const wrongForm = [...d].some((t) => FORMS.has(t) && !namesForm(q, t)) || q.some((t) => FORMS.has(t) && !namesForm(d, t));
   // Short, specific descriptions beat long composite ones.
   const brevity = 1 / (1 + Math.max(0, d.size - q.length) * 0.05);
-  return (hits / q.length) * brevity;
+  return (hits / total) * brevity * (wrongForm ? 0.25 : 1);
 }
 
 /** The best FDC hit that carries all four macros. */
@@ -112,7 +165,7 @@ export function pickFdcFood(query: string, foods: readonly FdcFood[]): GroundedF
     const score = matchScore(query, food.description) - rank * 0.01;
     if (!chosen || score > chosen.score) chosen = { food, macros, score };
   }
-  if (!chosen || chosen.score < 0.2) return null;
+  if (!chosen || chosen.score < 0.3) return null;
   const dataType = chosen.food.dataType as FdcDataType | undefined;
   return {
     source: "usda",

@@ -11,13 +11,15 @@
     // Paid Gemini tier only (approved by Fin, 2026-12-19). Set to "paid" ONLY when GEMINI_API_KEY belongs to a
     // billing-enabled Cloud project. Any other value blocks every Gemini call (fail closed).
     "GEMINI_BILLING_TIER": "unset",
-    "VISION_BACKEND": "gemini",
-    "VISION_PRIMARY": "gemini:gemini-2.5-flash-lite",
-    // A/B or retirement fallback: "gemini:gemini-3.5-flash-lite".
+    // Gemini is the main model on every route. Each *_FALLBACK runs only when Gemini fails ("off" disables it).
+    // 2.5 Flash-Lite is closed to new API keys, so 3.5 Flash-Lite is the default everywhere.
+    "VISION_PRIMARY": "gemini:gemini-3.5-flash-lite",
     "VISION_ESCALATION": "gemini:gemini-3.8-flash",
-    "VISION_WORKERS_AI": "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct",
-    "TYPE_LOG_MODEL": "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
-    "COACH_MODEL": "gemini:gemini-2.5-flash-lite",
+    "VISION_FALLBACK": "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct",
+    "TYPE_LOG_MODEL": "gemini:gemini-3.5-flash-lite",
+    "TYPE_LOG_FALLBACK": "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
+    "COACH_MODEL": "gemini:gemini-3.5-flash-lite",
+    "COACH_FALLBACK": "workers-ai:@cf/google/gemma-4-26b-a4b-it",
     "DAILY_PHOTO_CAP": "30",
     "DAILY_TYPE_CAP": "150",
     "DAILY_COACH_CAP": "80",

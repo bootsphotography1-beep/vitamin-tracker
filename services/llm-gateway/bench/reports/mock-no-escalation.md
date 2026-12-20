@@ -11,18 +11,18 @@ Seed `mike-bench-v1` · escalation off
 | Model | Meals | kcal MAE | kcal MAPE | kcal MAPE with confirm card | P / C / F MAE (g) | Hidden-fat recall (model / +note / +card) | First-pass valid JSON | Escalation | p50 / p95 ms | Cost per 1k meals |
 |---|---|---|---|---|---|---|---|---|---|---|
 | gemini-2.5-flash-lite | 60 | 109.9 | 21.1% | 19.8% | 7.3 / 12.5 / 7 | 33.3% / 41.7% / 66.7% | 95% | 0% | 1329 / 1667 | $0.124 |
-| gemini-3.5-flash-lite | 60 | 84.8 | 16.2% | 14.5% | 5.7 / 9.1 / 5.5 | 49% / 54.9% / 80.4% | 98.3% | 0% | 1056 / 1461 | $0.157* |
+| gemini-3.5-flash-lite | 60 | 84.8 | 16.2% | 14.7% | 5.7 / 9.1 / 5.5 | 49% / 54.9% / 76.5% | 98.3% | 0% | 1056 / 1461 | $0.157* |
 
 ### Hardest cases (kcal MAPE, model only → with confirm card)
 
 | Tag | gemini-2.5-flash-lite | gemini-3.5-flash-lite |
 |---|---|---|
-| hidden_fat | 17.1% → 14.9% (n=36) | 15.2% → 12.6% (n=39) |
+| hidden_fat | 17.1% → 14.9% (n=36) | 15.2% → 12.9% (n=39) |
 | dressing | 21.1% → 18.1% (n=5) | 13.1% → 9.4% (n=6) |
-| sauce | 19.6% → 18.3% (n=19) | 16.2% → 14.4% (n=21) |
-| mixed_bowl | 19.1% → 19.1% (n=15) | 11.9% → 11.1% (n=15) |
-| small_portion | 17.1% → 17.8% (n=19) | 16.7% → 16.8% (n=20) |
-| large_portion | 16.4% → 12.8% (n=19) | 16.4% → 12.2% (n=20) |
+| sauce | 19.6% → 18.3% (n=19) | 16.2% → 15% (n=21) |
+| mixed_bowl | 19.1% → 19.1% (n=15) | 11.9% → 11.9% (n=15) |
+| small_portion | 17.1% → 17.8% (n=19) | 16.7% → 17% (n=20) |
+| large_portion | 16.4% → 12.8% (n=19) | 16.4% → 12.6% (n=20) |
 | captioned | 12.9% → 12.9% (n=4) | 2.8% → 2.8% (n=4) |
 
 ## Type to log, head to head

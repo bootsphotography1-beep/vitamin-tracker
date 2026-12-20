@@ -72,9 +72,12 @@ export interface PhotoPipelineDeps {
 export interface PhotoPipelineRoutes {
   primary: ModelRoute;
   escalation: ModelRoute;
-  /** Used when the primary route is unusable (e.g. Gemini billing tier not confirmed). */
+  /** Used when the primary route is unusable or fails (error, or an unreadable reply after escalation). */
   fallback?: ModelRoute;
 }
+
+/** Escalation is a second opinion: past this, keep the first answer rather than make the person wait. */
+export const ESCALATION_TIMEOUT_MS = 12_000;
 
 export class UnreadablePhotoError extends Error {
   constructor(readonly attempts: Attempt[]) {
@@ -115,19 +118,28 @@ export async function runPhotoPipeline(
   const caption = sanitizeCaption(input.caption);
   const mealSlot = typeof input.mealSlot === "string" ? input.mealSlot.replace(/[^a-z ]/gi, "").slice(0, 20) : "";
   const attempts: Attempt[] = [];
-  const primary = deps.routeUsable(routes.primary) ? routes.primary
-    : routes.fallback && deps.routeUsable(routes.fallback) ? routes.fallback : null;
+  const fallback = routes.fallback && deps.routeUsable(routes.fallback) ? routes.fallback : null;
+  const primary = deps.routeUsable(routes.primary) ? routes.primary : fallback;
   if (!primary) throw new NoUsableRouteError();
+  let usedFallback = primary === fallback;
 
-  const first = await deps.callModel(primary, request(caption, mealSlot, input.image, "medium"));
+  let first: JsonResult;
+  try {
+    first = await deps.callModel(primary, request(caption, mealSlot, input.image, "medium"));
+  } catch (error) {
+    // Gemini errored or timed out: the fallback model answers instead.
+    if (!fallback || usedFallback) throw error;
+    usedFallback = true;
+    first = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium"));
+  }
   let validation = validateVisionJson(first.text);
   attempts.push({ model: first.model, provider: first.provider, ms: first.ms, usage: first.usage, valid: validation.ok, resolution: "medium" });
   const reasons = escalationReasons(validation);
   let model = first.model;
   let escalated = false;
-  if (reasons.length && deps.routeUsable(routes.escalation)) {
+  if (reasons.length && !usedFallback && deps.routeUsable(routes.escalation)) {
     try {
-      const second = await deps.callModel(routes.escalation, request(caption, mealSlot, input.image, "high"));
+      const second = await deps.callModel(routes.escalation, { ...request(caption, mealSlot, input.image, "high"), timeoutMs: ESCALATION_TIMEOUT_MS });
       const secondValidation = validateVisionJson(second.text);
       attempts.push({ model: second.model, provider: second.provider, ms: second.ms, usage: second.usage, valid: secondValidation.ok, resolution: "high" });
       if (secondValidation.ok) {
@@ -137,6 +149,19 @@ export async function runPhotoPipeline(
       }
     } catch {
       // Keep the primary answer when the escalation call fails.
+    }
+  }
+  if (!validation.ok && fallback && !usedFallback) {
+    try {
+      const third = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium"));
+      const thirdValidation = validateVisionJson(third.text);
+      attempts.push({ model: third.model, provider: third.provider, ms: third.ms, usage: third.usage, valid: thirdValidation.ok, resolution: "medium" });
+      if (thirdValidation.ok) {
+        validation = thirdValidation;
+        model = third.model;
+      }
+    } catch {
+      // Nothing readable from any model: answered as unreadable below.
     }
   }
   if (!validation.ok) throw new UnreadablePhotoError(attempts);

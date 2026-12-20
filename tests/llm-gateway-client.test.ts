@@ -150,7 +150,7 @@ describe("type to log tiers", () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse({
       foods: [{ kind: "food", name: "zzqx protein bar", quantity: 1, unit: "bar", estimated_grams: 60, usda_query: "zzqx bar", packaged: true,
         food: { source: "openfoodfacts", id: "off-0123456789012", barcode: "0123456789012", description: "Zzqx bar", per100g: { kcal: 380, protein_g: 33, carbs_g: 40, fat_g: 12 } } }],
-      exercises: [], model: "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
+      exercises: [], model: "gemini-2.5-flash-lite",
     }));
     vi.stubGlobal("fetch", fetch);
     const review = await readMeal("1 zzqxwv", []);

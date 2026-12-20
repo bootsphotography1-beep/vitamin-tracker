@@ -62,13 +62,21 @@ function writeCache(key: string, source: string, payload: CachePayload, deps: Gr
 async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps): Promise<GroundedFood | null | "budget"> {
   if (!deps.usdaKey) return null;
   if (!(await deps.limiter.takeUsda(deps.usdaHourlyCap))) return "budget";
-  const url = new URL(FDC_SEARCH);
-  url.searchParams.set("api_key", deps.usdaKey);
-  url.searchParams.set("query", query);
-  url.searchParams.set("pageSize", "8");
-  url.searchParams.set("dataType", fdcDataTypes(packaged).join(","));
+  const url = `${FDC_SEARCH}?api_key=${encodeURIComponent(deps.usdaKey)}`;
+  // POST with a JSON body: the GET form rejects "Survey (FNDDS)" in its comma-joined dataType list about half the time.
+  const init: RequestInit = {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query, pageSize: 8, dataType: fdcDataTypes(packaged) }),
+    redirect: "error",
+  };
   try {
-    const response = await deps.fetch(url.toString(), { redirect: "error" });
+    let response = await deps.fetch(url, init);
+    // A transient 5xx gets one retry from the same hourly budget.
+    if (response.status >= 500 && (await deps.limiter.takeUsda(deps.usdaHourlyCap))) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      response = await deps.fetch(url, init);
+    }
     if (!response.ok) return null;
     const body = (await response.json()) as { foods?: unknown[] };
     return pickFdcFood(query, (body.foods ?? []) as Parameters<typeof pickFdcFood>[1]);

@@ -1,6 +1,7 @@
 /** /coach: Mike chat with tool calling, rolling memory and wellness guardrails.
  *
- *  - Paid Gemini 2.5 Flash-Lite (streamed) or Workers AI Gemma (re-streamed).
+ *  - Paid Gemini 2.5 Flash-Lite (streamed); Workers AI Gemma (re-streamed) only
+ *    when a Gemini round fails to start.
  *  - Read tools run here: today's nutrition comes from the person's own
  *    Supabase diary rows (their token, so row-level security applies), USDA
  *    lookups are grounded and cached; workouts and targets live in the app
@@ -241,6 +242,8 @@ export async function runReadTool(name: CoachToolName, args: unknown, request: C
 export interface CoachDeps {
   route: ModelRoute;
   provider: "gemini" | "workers-ai";
+  /** Runs a round when the main model's call fails before it streams anything. */
+  fallback?: { route: ModelRoute; provider: "gemini" | "workers-ai" };
   providerDeps: ProviderDeps;
   tools: ToolDeps;
   memory: MemoryStore;
@@ -252,6 +255,9 @@ export interface CoachDeps {
 export interface CoachOutcome {
   usage: Usage;
   blocked: boolean;
+  /** The model that answered (the fallback's after a switch). */
+  model: string;
+  provider: "gemini" | "workers-ai";
 }
 
 function contextTurns(memory: CoachMemory, snapshot: CoachSnapshot): ChatTurn[] {
@@ -272,7 +278,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
   if (verdict.kind !== "ok") {
     emit({ type: "delta", text: verdict.reply });
     emit({ type: "done", model: "guardrail" });
-    return { usage, blocked: true };
+    return { usage, blocked: true, model: deps.route.model, provider: deps.provider };
   }
   const memory = await deps.memory.load();
   const turns: ChatTurn[] = [
@@ -298,10 +304,21 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     }
   };
 
+  let active: { route: ModelRoute; provider: "gemini" | "workers-ai" } = { route: deps.route, provider: deps.provider };
+  const openRound = async (target: typeof active): Promise<AsyncIterable<StreamChunk> | StreamChunk[]> => target.provider === "gemini"
+    ? await streamGeminiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps)
+    : [await workersAiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!)];
+
   for (let round = 0; round < MAX_ROUNDS && !retracted && !proposed; round += 1) {
-    const chunks: AsyncIterable<StreamChunk> | StreamChunk[] = deps.provider === "gemini"
-      ? await streamGeminiChat(deps.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps)
-      : [await workersAiChat(deps.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!)];
+    let chunks: AsyncIterable<StreamChunk> | StreamChunk[];
+    try {
+      chunks = await openRound(active);
+    } catch (error) {
+      // Gemini didn't start the round: the fallback model answers from here on.
+      if (!deps.fallback || active === deps.fallback) throw error;
+      active = deps.fallback;
+      chunks = await openRound(active);
+    }
     const calls: Array<{ name: string; args: unknown }> = [];
     let roundText = "";
     // Gemini repeats cumulative usage on each chunk: keep the last value for the round.
@@ -344,8 +361,8 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     reply = "I couldn’t put that together. Try asking another way.";
     emit({ type: "delta", text: reply });
   }
-  emit({ type: "done", model: deps.route.model });
+  emit({ type: "done", model: active.route.model });
   deps.defer(rollMemory(memory, [{ role: "user", text: request.message }, { role: "model", text: reply }], deps.summarize)
     .then((next) => deps.memory.save({ ...next, profile: { ...next.profile, ...(request.snapshot.profile ?? {}) } })));
-  return { usage, blocked: false };
+  return { usage, blocked: false, model: active.route.model, provider: active.provider };
 }

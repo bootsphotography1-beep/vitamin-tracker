@@ -2,9 +2,11 @@
  *  in the stress-test harness before any live run, and documented in
  *  services/llm-gateway/README.md.
  *
- *  Production user photos and health logs may only go to:
+ *  Gemini is the main model on every route. Production user photos and
+ *  health logs may only go to:
  *    - the PAID Gemini API tier (approved by Fin, 2026-12-19), or
- *    - Cloudflare Workers AI (no training on inputs, no prompt retention).
+ *    - Cloudflare Workers AI, used only as the fallback when Gemini fails
+ *      (no training on inputs, no prompt retention).
  *  Never: Gemini's free tier, OpenRouter `:free` models, Groq's free tier or
  *  DeepSeek's first-party API. Anything not on the allowlist fails closed. */
 

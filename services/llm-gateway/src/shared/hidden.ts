@@ -83,21 +83,38 @@ interface Rule {
   when: RegExp;
   /** Checked against preparation only when set. */
   prep?: boolean;
+  /** Skip when the whole plate matches: a sushi or soup plate hides no olive oil, a wok dish no butter. */
+  notOnPlate?: RegExp;
   suggest: HiddenKey;
   reason: string;
 }
 
+/** Raw fish, sushi rolls and brothy soups: no cooking fat to ask about. */
+const SUSHI_OR_SOUP = /\b(?:sushi|nigiri|sashimi|maki|poke|ceviche|tartare|crudo|pho|soup|broth|ramen|miso)\b|\b(?:tuna|salmon|crab|california|eel|shrimp|spicy|dragon|rainbow|volcano|crunch|tempura|philadelphia)\b[^|]*\broll\b/i;
+/** Wok and noodle dishes: cooked in neutral oil with a sauce, rarely butter or olive oil. */
+const WOK = /\b(?:stir[- ]?fr(?:y|ied)|wok|udon|yakisoba|soba|lo mein|chow mein|pad thai|pad see ew|drunken noodles|fried rice|noodles?)\b/i;
+/** Fatty grilled meats: the fat is in the meat, not added. */
+const FATTY_GRILL = /\b(?:pork belly|bulgogi|galbi|kalbi|samgyeopsal|korean bbq|brisket|pulled pork)\b/i;
+
 const RULES: Rule[] = [
+  { when: WOK, suggest: "vegetable-oil", notOnPlate: SUSHI_OR_SOUP, reason: "Cooked in oil? Restaurant stir-fries often use 1 to 2 tbsp." },
+  { when: WOK, suggest: "teriyaki-sauce", notOnPlate: SUSHI_OR_SOUP, reason: "A sauce on the noodles or rice?" },
+  { when: /\b(?:spicy|crunch|dragon|volcano|tempura|dynamite|baked)\b[^|]*\broll\b|\broll\b[^|]*\b(?:spicy|crunch)\b/i,
+    suggest: "mayonnaise", reason: "Spicy mayo or a creamy sauce on the roll?" },
   { when: /\b(?:fried|pan[- ]?fried|sauteed|sautéed|stir[- ]?fried|seared|roasted|grilled|browned|scrambled)\b/i, prep: true,
-    suggest: "olive-oil", reason: "Cooked in oil?" },
-  { when: /\b(?:fried|sauteed|sautéed|seared|scrambled|pan)\b/i, prep: true, suggest: "butter", reason: "Or cooked in butter?" },
-  { when: /\b(?:salad|greens|lettuce|spinach salad|slaw|kale)\b/i, suggest: "vinaigrette", reason: "Any dressing on the salad?" },
-  { when: /\b(?:salad|wings|veggie sticks|crudit)/i, suggest: "ranch-dressing", reason: "Ranch or a creamy dressing?" },
-  { when: /\b(?:pasta|spaghetti|penne|noodles|linguine|fettuccine)\b/i, suggest: "olive-oil", reason: "Oil or sauce on the pasta?" },
+    notOnPlate: new RegExp(`${SUSHI_OR_SOUP.source}|${WOK.source}|${FATTY_GRILL.source}`, "i"), suggest: "olive-oil", reason: "Cooked in oil?" },
+  { when: /\b(?:fried|sauteed|sautéed|seared|scrambled|pan)\b/i, prep: true,
+    notOnPlate: new RegExp(`${SUSHI_OR_SOUP.source}|${WOK.source}|${FATTY_GRILL.source}`, "i"), suggest: "butter", reason: "Or cooked in butter?" },
+  { when: /\b(?:salad|greens|lettuce|spinach salad|slaw|kale)\b/i, notOnPlate: new RegExp(`${SUSHI_OR_SOUP.source}|${WOK.source}`, "i"),
+    suggest: "vinaigrette", reason: "Any dressing on the salad?" },
+  { when: /\b(?:salad|wings|veggie sticks|crudit)/i, notOnPlate: new RegExp(`${SUSHI_OR_SOUP.source}|${WOK.source}`, "i"),
+    suggest: "ranch-dressing", reason: "Ranch or a creamy dressing?" },
+  { when: /\b(?:pasta|spaghetti|penne|linguine|fettuccine)\b/i, suggest: "olive-oil", reason: "Oil or sauce on the pasta?" },
   { when: /\b(?:pasta|gnocchi)\b/i, suggest: "pesto", reason: "Pesto or a creamy sauce?" },
-  { when: /\b(?:toast|bread|bagel|pancakes?|waffles?|baked potato|corn|roll|biscuit|english muffin)\b/i, suggest: "butter", reason: "Butter on it?" },
+  { when: /\b(?:toast|bread|bagel|pancakes?|waffles?|baked potato|corn|roll|biscuit|english muffin)\b/i, notOnPlate: SUSHI_OR_SOUP,
+    suggest: "butter", reason: "Butter on it?" },
   { when: /\b(?:steamed|boiled)\b.*\b(?:vegetables?|broccoli|green beans|carrots|peas)\b|\b(?:vegetables?|broccoli|green beans|carrots|peas)\b/i,
-    suggest: "butter", reason: "Butter or oil on the vegetables?" },
+    notOnPlate: new RegExp(`${SUSHI_OR_SOUP.source}|${WOK.source}`, "i"), suggest: "butter", reason: "Butter or oil on the vegetables?" },
   { when: /\b(?:bowl|burrito|tacos?|quesadilla|nachos|fajitas?)\b/i, suggest: "sour-cream", reason: "Sour cream or crema?" },
   { when: /\b(?:nachos|fries|broccoli)\b/i, suggest: "cheese-sauce", reason: "Cheese sauce on top?" },
   { when: /\b(?:sandwich|burger|wrap|sub|blt|club)\b/i, suggest: "mayonnaise", reason: "Mayo or aioli?" },
@@ -204,6 +221,9 @@ export function suggestHiddenIngredients(
       if (statedFamilies.has(ingredient.family) && (ingredient.family === "oil" || ingredient.family === "butter")) continue;
       const subject = rule.prep ? prep : name;
       if (!rule.when.test(subject)) continue;
+      if (rule.notOnPlate?.test(present)) continue;
+      // One cooking-oil question per plate is enough.
+      if (ingredient.family === "oil" && out.some((s) => HIDDEN_LIBRARY[s.key].family === "oil")) continue;
       seen.add(rule.suggest);
       out.push({
         key: ingredient.key,

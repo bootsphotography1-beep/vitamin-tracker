@@ -40,9 +40,12 @@ const FDC: Record<string, unknown> = {
   "butter salted": { fdcId: 173410, description: "Butter salted", dataType: "SR Legacy", nutrients: [717, 0.9, 81.1, 0.1] },
 };
 
-const usda: [RegExp, Handler] = [/api\.nal\.usda\.gov/, (url) => {
+const usda: [RegExp, Handler] = [/api\.nal\.usda\.gov/, (url, init) => {
   expect(url.searchParams.get("api_key")).toBe("usda-test-key");
-  const hit = FDC[url.searchParams.get("query") ?? ""] as { fdcId: number; description: string; dataType: string; nutrients: number[] } | undefined;
+  expect(init.method).toBe("POST");
+  const search = JSON.parse(init.bodyText) as { query: string; dataType: string[] };
+  expect(search.dataType).toEqual(expect.arrayContaining(search.dataType.includes("Branded") ? ["Branded"] : ["Foundation", "SR Legacy", "Survey (FNDDS)"]));
+  const hit = FDC[search.query ?? ""] as { fdcId: number; description: string; dataType: string; nutrients: number[] } | undefined;
   if (!hit) return Response.json({ foods: [] });
   const [kcal, p, f, c] = hit.nutrients;
   return Response.json({ foods: [{ fdcId: hit.fdcId, description: hit.description, dataType: hit.dataType, foodNutrients: [
@@ -72,7 +75,7 @@ describe("/photo-log", () => {
       const model = decodeURIComponent(url.pathname.split("/").pop()!.split(":")[0]);
       geminiBodies.push({ model, body: JSON.parse(init.bodyText) });
       expect(new Headers(init.headers).get("x-goog-api-key")).toBe("gemini-test-key");
-      return model === "gemini-2.5-flash-lite"
+      return model === "gemini-3.5-flash-lite"
         ? geminiJson([visionItem("Chicken", 150, 0.55, "chicken breast roasted", "grilled"), visionItem("Rice", 170, 0.9, "rice white cooked")])
         : geminiJson([visionItem("Chicken breast", 140, 0.86, "chicken breast roasted", "grilled"), visionItem("White rice", 180, 0.93, "rice white cooked")]);
     }]]);
@@ -84,7 +87,7 @@ describe("/photo-log", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("capacitor://localhost");
     const body = await response.json() as Record<string, any>;
 
-    expect(geminiBodies.map((call) => call.model)).toEqual(["gemini-2.5-flash-lite", "gemini-3.8-flash"]);
+    expect(geminiBodies.map((call) => call.model)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
     expect(geminiBodies[0].body.generationConfig).toMatchObject({ mediaResolution: "MEDIA_RESOLUTION_MEDIUM", responseMimeType: "application/json" });
     expect(geminiBodies[1].body.generationConfig.mediaResolution).toBe("MEDIA_RESOLUTION_HIGH");
     const sent = Buffer.from(geminiBodies[0].body.contents[0].parts[1].inline_data.data, "base64").toString("latin1");
@@ -139,7 +142,7 @@ describe("/photo-log", () => {
     expect(f.calls.some((call) => call.url.includes("generativelanguage"))).toBe(false);
   });
 
-  it("uses the zero-retention Workers AI vision backend instead of an unpaid Gemini key", async () => {
+  it("falls back to Workers AI vision when Gemini's paid tier is not confirmed", async () => {
     const runs: Array<{ model: string; inputs: Record<string, any> }> = [];
     const ai: AiBinding = { run: async (model, inputs) => {
       runs.push({ model, inputs });
@@ -151,6 +154,36 @@ describe("/photo-log", () => {
     expect(runs[0].model).toBe("@cf/meta/llama-4-scout-17b-16e-instruct");
     expect(runs[0].inputs.messages[1].content[1].image_url.url).toMatch(/^data:image\/jpeg;base64,/);
     expect(f.calls.some((call) => call.url.includes("generativelanguage"))).toBe(false);
+  });
+
+  it("falls back to Workers AI vision when Gemini errors", async () => {
+    const models: string[] = [];
+    const ai: AiBinding = { run: async (model) => {
+      models.push(model);
+      return { response: [visionItem("White rice", 180, 0.92, "rice white cooked")], usage: { prompt_tokens: 700, completion_tokens: 60 } };
+    } };
+    const f = scriptedFetch([auth, usda, cache, [/generativelanguage/, () => new Response("busy", { status: 503 })]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    expect(f.calls.filter((call) => call.url.includes("generativelanguage"))).toHaveLength(1);
+    expect(models).toEqual(["@cf/meta/llama-4-scout-17b-16e-instruct"]);
+    expect(await response.json()).toMatchObject({ model: "@cf/meta/llama-4-scout-17b-16e-instruct", items: [{ name: "White rice" }] });
+  });
+
+  it("keeps the first answer when Gemini 3.8 Flash is unavailable for escalation", async () => {
+    const models: string[] = [];
+    const f = scriptedFetch([auth, usda, cache, [/generativelanguage\.googleapis\.com/, (url) => {
+      const model = decodeURIComponent(url.pathname.split("/").pop()!.split(":")[0]);
+      models.push(model);
+      return model === "gemini-3.8-flash"
+        ? Response.json({ error: { code: 503, status: "UNAVAILABLE", message: "high demand" } }, { status: 503 })
+        : geminiJson([visionItem("Chicken", 150, 0.55, "chicken breast roasted", "grilled"), visionItem("Rice", 170, 0.9, "rice white cooked")]);
+    }]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    expect(models).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+    expect(await response.json()).toMatchObject({ model: "gemini-3.5-flash-lite", escalated: false, escalationReasons: ["low_confidence"],
+      items: [{ name: "Chicken", food: { id: "usda-171477" } }, { name: "Rice" }] });
   });
 
   it("answers an unreadable reply with a gentle 422 after escalation also fails", async () => {
@@ -168,7 +201,19 @@ describe("/photo-log", () => {
 });
 
 describe("/type-log", () => {
-  it("parses with Workers AI Qwen and grounds each food in USDA", async () => {
+  it("parses with Gemini first and grounds each food in USDA", async () => {
+    const reply = JSON.stringify([{ kind: "food", name: "Butter", quantity: 1, unit: "tsp", estimated_grams: 5, usda_query: "butter salted", packaged: false }]);
+    const f = scriptedFetch([auth, usda, cache, [/gemini-3\.5-flash-lite:generateContent/, (_url, init) => {
+      expect(init.bodyText).toContain("butter on toast");
+      return Response.json({ candidates: [{ content: { parts: [{ text: reply }] } }], usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 40 } });
+    }]]);
+    const ai: AiBinding = { run: async () => { throw new Error("fallback must not run"); } };
+    const response = await handle(post("/type-log", { text: "butter on toast" }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ model: "gemini-3.5-flash-lite", foods: [{ name: "Butter", food: { id: "usda-173410" } }] });
+  });
+
+  it("falls back to Workers AI Qwen when Gemini fails, and grounds each food in USDA", async () => {
     const ai: AiBinding = { run: async (model, inputs) => {
       expect(model).toBe("@cf/qwen/qwen3-30b-a3b-fp8");
       expect(JSON.stringify(inputs)).toContain("2 eggs scrambled in butter");
@@ -177,8 +222,9 @@ describe("/type-log", () => {
         { kind: "exercise", name: "Bench press", sets: 3, reps: 8, weight_kg: 60 },
       ]), usage: { prompt_tokens: 400, completion_tokens: 80 } };
     } };
-    const f = scriptedFetch([auth, usda, cache]);
+    const f = scriptedFetch([auth, usda, cache, [/generativelanguage/, () => new Response("busy", { status: 503 })]]);
     const response = await handle(post("/type-log", { text: "2 eggs scrambled in butter, bench 60kg 3x8" }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(f.calls.filter((call) => call.url.includes("generativelanguage"))).toHaveLength(1);
     expect(response.status).toBe(200);
     const body = await response.json() as Record<string, any>;
     expect(body.foods[0]).toMatchObject({ name: "Butter", food: { id: "usda-173410" }, macros: { kcal: 36, fat_g: 4.1 } });
@@ -236,7 +282,7 @@ describe("/coach", () => {
     await Promise.all(c.pending);
     expect(stream[0]).toEqual({ type: "tool", name: "get_today_nutrition" });
     expect(stream.filter((e) => e.type === "delta").map((e) => (e as { text: string }).text).join("")).toBe("You’re at 330 kcal so far. Aim for about 40 g of protein at dinner.");
-    expect(stream.at(-1)).toEqual({ type: "done", model: "gemini-2.5-flash-lite" });
+    expect(stream.at(-1)).toEqual({ type: "done", model: "gemini-3.5-flash-lite" });
     const memory = JSON.parse(saved[0]);
     expect(memory.turns).toHaveLength(8);
     expect(memory.summary).toBe("Wants more protein; at 330 kcal today.");
@@ -253,6 +299,22 @@ describe("/coach", () => {
     expect(stream).toContainEqual({ type: "proposal", proposal: { id: expect.any(String), tool: "log_food", meal: "lunch", items: [{ name: "Greek yogurt", grams: 170, usda_query: "yogurt greek plain nonfat" }] } });
     expect(stream).toContainEqual({ type: "delta", text: "Here’s what I’d log. Check it and tap Log it to save." });
     expect(f.calls.some((call) => /diary_entries/.test(call.url) && call.method !== "GET")).toBe(false);
+  });
+
+  it("falls back to Workers AI Gemma when Gemini can't start the reply", async () => {
+    const models: string[] = [];
+    const ai: AiBinding = { run: async (model) => {
+      models.push(model);
+      return { response: "Aim for about 30 g of protein at each meal.", usage: { prompt_tokens: 600, completion_tokens: 20 } };
+    } };
+    const f = scriptedFetch([auth,
+      [/rest\/v1\/coach_memory/, (_url, init) => init.method === "POST" ? new Response(null, { status: 201 }) : Response.json([])],
+      [/streamGenerateContent/, () => new Response("busy", { status: 503 })],
+    ]);
+    const stream = await events(await handle(post("/coach", { message: "Any tips this week?", date: "2026-12-19", snapshot }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined }));
+    expect(models).toEqual(["@cf/google/gemma-4-26b-a4b-it"]);
+    expect(stream).toContainEqual({ type: "delta", text: "Aim for about 30 g of protein at each meal." });
+    expect(stream.at(-1)).toEqual({ type: "done", model: "@cf/google/gemma-4-26b-a4b-it" });
   });
 
   it("answers dosing questions with a fixed referral and no model call", async () => {

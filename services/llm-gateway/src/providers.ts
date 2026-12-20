@@ -19,6 +19,8 @@ export interface JsonRequest {
   /** JSON Schema for Workers AI `response_format`. */
   jsonSchema: unknown;
   resolution?: "medium" | "high";
+  /** Per-call limit, e.g. a tighter one for escalation so a slow model can't stall the reply. */
+  timeoutMs?: number;
   maxOutputTokens: number;
   temperature?: number;
 }
@@ -167,7 +169,7 @@ export async function callJson(route: ModelRoute, request: JsonRequest, deps: Pr
   const provider = assertAllowed(route, deps);
   const now = deps.now ?? Date.now;
   const started = now();
-  const timeout = deps.timeoutMs ?? 30_000;
+  const timeout = Math.min(request.timeoutMs ?? Infinity, deps.timeoutMs ?? 30_000);
   if (provider === "gemini") {
     if (!deps.geminiKey) throw new PolicyBlockedError("missing_key");
     const payload = await withTimeout(timeout, async (signal) => {

@@ -41,7 +41,7 @@ const PHOTO_REPLY = {
 const TYPE_REPLY = {
   foods: [{ kind: "food", name: "Zzqxwv protein bar", quantity: 1, unit: "bar", estimated_grams: 60, usda_query: "protein bar", packaged: true,
     food: { source: "openfoodfacts", id: "off-0850000000017", barcode: "0850000000017", description: "Zzqxwv protein bar", per100g: { kcal: 367, protein_g: 33, carbs_g: 38, fat_g: 12 } } }],
-  exercises: [], model: "@cf/qwen/qwen3-30b-a3b-fp8",
+  exercises: [], model: "gemini-2.5-flash-lite",
 };
 
 const sse = (events: unknown[]) => events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("");

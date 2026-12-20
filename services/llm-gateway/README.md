@@ -4,17 +4,19 @@ One Cloudflare Worker that serves Mike's three AI routes, plus the accuracy stre
 
 | Route | What it does | Default model |
 |---|---|---|
-| `POST /photo-log` | Plate photo (+ optional caption) → strict JSON items → USDA / Open Food Facts macros | Gemini 2.5 Flash-Lite (paid), `media_resolution: medium`; escalates to Gemini 3.8 Flash at high resolution |
-| `POST /type-log` | Typed line → foods/exercises → USDA macros; barcodes skip the model | Workers AI Qwen3-30B-A3B, fallback Gemini 2.5 Flash-Lite |
-| `POST /coach` | Streaming Coach chat (SSE) with Supabase tool calling | Gemini 2.5 Flash-Lite (paid) or Workers AI Gemma |
+| `POST /photo-log` | Plate photo (+ optional caption) → strict JSON items → USDA / Open Food Facts macros | Gemini 3.5 Flash-Lite (paid), `media_resolution: medium`; escalates to Gemini 3.8 Flash at high resolution; fallback Workers AI Llama 4 Scout |
+| `POST /type-log` | Typed line → foods/exercises → USDA macros; barcodes skip the model | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Qwen3-30B-A3B |
+| `POST /coach` | Streaming Coach chat (SSE) with Supabase tool calling | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Gemma 4 26B-A4B |
 | `GET /health` | Liveness only | — |
 
 The iPhone handles Tier 0 for free first (barcode scan, label OCR, recent foods, templates, Apple Foundation Models). The app only calls this Worker when Tier 0 can't answer.
 
+Macros always come from USDA FoodData Central (Foundation, SR Legacy and FNDDS, the survey database of mixed dishes such as sushi, pho and tarts; Branded for packaged foods) or Open Food Facts, never from the model. Searches use FDC's POST form: the GET form rejects `Survey (FNDDS)` in its comma-joined `dataType` list about half the time. The matcher (`src/shared/macros.ts`) needs at least half of the food words to match, counts cooking words for little, and rejects a record in a different form (fish oil for salmon, cherry juice for a tart, eel for eel sauce).
+
 ## Privacy and provider rules (enforced in code)
 
 - **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only food totals, workouts and units.
-- The only approved providers are `gemini` (paid tier) and `workers-ai` (Cloudflare Workers AI, which does not retain inputs).
+- Gemini (paid tier) is the main model on every route. Cloudflare Workers AI, which does not retain inputs, is the only other approved provider and runs only as the fallback: when Gemini is unavailable, errors or times out, or (photos) still sends nothing readable after escalation.
 - All provider keys live in Worker secrets. None of them ship in the iOS binary. No Anthropic key is needed.
 - Every request needs a valid Supabase user access token. The Worker checks it with `GET /auth/v1/user`, caches the SHA-256 hash of the token for 60 s, and rejects anonymous users.
 - EXIF, XMP, comments and text chunks are stripped from JPEG, PNG and WebP before any upload (`src/image.ts`).
@@ -39,7 +41,7 @@ wrangler secret put GEMINI_API_KEY              # paid-tier project only
 wrangler secret put USDA_API_KEY
 ```
 
-Set `GEMINI_BILLING_TIER` to `paid` in `wrangler.jsonc` only after billing is on for the Gemini project. Model routes are `provider:model` strings (`VISION_PRIMARY`, `VISION_ESCALATION`, `VISION_WORKERS_AI`, `TYPE_LOG_MODEL`, `COACH_MODEL`). Set `VISION_BACKEND=workers-ai` to try the free Workers AI vision model first. To A/B test Gemini 3.5 Flash-Lite, or to fall back when 2.5 is retired, set `VISION_PRIMARY=gemini:gemini-3.5-flash-lite`.
+Set `GEMINI_BILLING_TIER` to `paid` in `wrangler.jsonc` only after billing is on for the Gemini project. Model routes are `provider:model` strings (`VISION_PRIMARY`, `VISION_ESCALATION`, `VISION_FALLBACK`, `TYPE_LOG_MODEL`, `TYPE_LOG_FALLBACK`, `COACH_MODEL`, `COACH_FALLBACK`). Set any `*_FALLBACK` to `off` to run Gemini only. Every Gemini route defaults to 3.5 Flash-Lite because 2.5 Flash-Lite is closed to new API keys; set `VISION_PRIMARY=gemini:gemini-2.5-flash-lite` only on a key that still has it. Escalation to Gemini 3.8 Flash has a 12 s budget: a 503, timeout or bad reply keeps the first answer instead of failing the scan.
 
 To use Workers AI Llama 3.2 11B Vision instead of Llama 4 Scout, accept Meta's license once for the account (send `{"prompt":"agree"}` to the model) before routing traffic to it.
 

@@ -72,6 +72,20 @@ describe("hidden ingredients", () => {
     expect(suggestHiddenIngredients([{ name: "Burrito bowl" }]).map((s) => s.key)).toContain("sour-cream");
   });
 
+  it("asks about the fats each kind of plate actually hides (Fin's 18 test photos)", () => {
+    const keys = (items: Array<{ name: string; preparation?: string }>) => suggestHiddenIngredients(items).map((s) => s.key);
+    expect(keys([{ name: "Soup pho with meat" }, { name: "Bean sprouts", preparation: "raw" }, { name: "Beef", preparation: "thinly sliced" }])).toEqual([]);
+    expect(keys([{ name: "Salmon nigiri" }, { name: "Tuna nigiri" }, { name: "Eel nigiri", preparation: "grilled" }])).toEqual([]);
+    expect(keys([{ name: "Spicy tuna crunch roll" }])).toEqual(["mayonnaise"]);
+    const udon = keys([{ name: "Udon noodles", preparation: "stir-fried" }, { name: "Chicken", preparation: "sauteed" }, { name: "Lettuce", preparation: "raw" }]);
+    expect(udon).toEqual(expect.arrayContaining(["vegetable-oil", "teriyaki-sauce"]));
+    expect(udon).not.toEqual(expect.arrayContaining(["olive-oil"]));
+    expect(udon).not.toContain("butter");
+    expect(udon).not.toContain("vinaigrette");
+    expect(keys([{ name: "Pork belly", preparation: "grilled" }, { name: "Zucchini", preparation: "grilled" }])).toEqual([]);
+    expect(keys([{ name: "Mixed greens salad" }, { name: "Beets", preparation: "boiled" }])).toEqual(expect.arrayContaining(["vinaigrette"]));
+  });
+
   it("skips what is already on the plate, stated in the note, or ruled out", () => {
     expect(suggestHiddenIngredients([{ name: "Salmon", preparation: "pan-fried" }, { name: "Olive oil" }]).map((s) => s.key)).not.toContain("olive-oil");
     expect(suggestHiddenIngredients([{ name: "Salmon", preparation: "pan-fried" }], "cooked in 1 tbsp olive oil").map((s) => s.key)).not.toContain("olive-oil");
@@ -131,6 +145,43 @@ describe("type-log and coach contracts", () => {
     expect(proposalFromToolCall("p2", "log_workout", { exercises: [{ name: "Squat", sets: 3, reps: 5, weight_kg: 100 }] }))
       .toMatchObject({ tool: "log_workout", exercises: [{ name: "Squat", sets: 3, reps: 5, weight_kg: 100 }] });
     expect(proposalFromToolCall("p3", "get_goals", {})).toBeNull();
+  });
+});
+
+describe("USDA matching on real meal photos", () => {
+  // Mismatches the live scan of Fin's photos produced (Dec 19, 2026), in USDA's own search order.
+  const hit = (fdcId: number, description: string, kcal: number) => ({ fdcId, description, dataType: "SR Legacy",
+    foodNutrients: [{ nutrientId: 1008, value: kcal }, { nutrientId: 1003, value: 10 }, { nutrientId: 1004, value: 5 }, { nutrientId: 1005, value: 10 }] });
+  const pick = (query: string, hits: ReturnType<typeof hit>[]) => pickFdcFood(query, hits)?.description ?? null;
+
+  it("never grounds a food in a different form of it (oil, juice, dry mix, skin)", () => {
+    expect(pick("salmon nigiri", [hit(1, "Lomi salmon", 60), hit(2, "Salmon salad", 213), hit(3, "Sushi, topped with salmon", 107), hit(4, "Fish oil, salmon", 90)]))
+      .not.toBe("Fish oil, salmon");
+    expect(pick("sushi topped with salmon", [hit(4, "Fish oil, salmon", 90), hit(3, "Sushi, topped with salmon", 107)])).toBe("Sushi, topped with salmon");
+    expect(pick("avocado", [hit(5, "Avocado dressing", 427), hit(6, "Avocado, raw", 160), hit(7, "Oil, avocado", 88)])).toBe("Avocado, raw");
+    expect(pick("chocolate tart", [hit(8, "Cherry juice, tart", 59)])).toBeNull();
+    expect(pick("chicken thigh grilled", [hit(9, "Chicken, skin (drumsticks and thighs), raw", 440)])).toBeNull();
+    expect(pick("beef broth", [hit(10, "Soup, beef broth, cubed, dry", 170), hit(11, "Soup, beef broth, cubed, prepared with water", 3)]))
+      .toBe("Soup, beef broth, cubed, prepared with water");
+    expect(pick("mixed greens salad", [hit(12, "Mixed salad greens, raw", 21), hit(13, "Salad dressing, green goddess, regular", 427)])).toBe("Mixed salad greens, raw");
+  });
+
+  it("needs the food itself to match, not just how it was cooked", () => {
+    expect(pick("udon noodles stir-fried", [hit(14, "Mushrooms, shiitake, stir-fried", 39)])).toBeNull();
+    expect(pick("beetroot boiled", [hit(15, "Chicken, feet, boiled", 215), hit(16, "Peanuts, boiled", 318)])).toBeNull();
+    expect(pick("bean sprouts raw", [hit(17, "Brussels sprouts, raw", 43), hit(18, "Bean sprouts, raw", 30)])).toBe("Bean sprouts, raw");
+    expect(pick("tuna roll", [hit(19, "Sushi roll tuna", 97), hit(20, "Fish, tuna salad", 187)])).toBe("Sushi roll tuna");
+    expect(pick("noodles with chicken and vegetables sauteed", [hit(21, "Chicken wing, sauteed", 265)])).toBeNull();
+    expect(pick("salmon nigiri", [hit(1, "Lomi salmon", 60), hit(3, "Sushi, topped with salmon", 107)])).toBe("Sushi, topped with salmon");
+    expect(pick("tomato raw", [hit(22, "Tomatoes, raw", 18)])).toBe("Tomatoes, raw");
+    expect(pick("beetroot boiled", [hit(15, "Chicken, feet, boiled", 215), hit(23, "Beets, cooked, boiled, drained", 44)])).toBe("Beets, cooked, boiled, drained");
+    expect(pick("zucchini grilled", [hit(24, "Muffin, zucchini", 306), hit(25, "Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt", 15)]))
+      .not.toBe("Muffin, zucchini");
+    expect(pick("chicken thigh grilled", [hit(26, "Chicken thigh, grilled, skin eaten", 229)])).toBe("Chicken thigh, grilled, skin eaten");
+    expect(pick("eel sauce", [hit(27, "Fish, eel", 273), hit(28, "Teriyaki sauce", 89)])).toBe("Teriyaki sauce");
+    expect(pick("stir fried noodles with chicken", [hit(29, "Soup, chicken noodle", 53)])).toBeNull();
+    expect(pick("chicken stir fry", [hit(30, "Asian stir fry vegetables, cooked, fat added", 71)])).toBeNull();
+    expect(pick("gyoza", [hit(31, "Wonton, dumpling or pot sticker, fried", 192)])).toBe("Wonton, dumpling or pot sticker, fried");
   });
 });
 
