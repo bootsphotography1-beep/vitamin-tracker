@@ -5,6 +5,7 @@ import { createMikeServer } from "../../src/server";
 import { createDiaryDb } from "../../src/supabase/rest";
 import { registerMikeTools, type ToolContext } from "../../src/tools";
 import type { Budget } from "../../src/vault";
+import type { WorkoutPending, WorkoutQueueResult, WorkoutSummaryRead } from "../../src/workout";
 import { SupabaseMock, type MockUser } from "./supabase-mock";
 
 let uuidCounter = 0; // shared across harnesses so two connections never mint the same id
@@ -17,6 +18,7 @@ export interface Harness {
   props: GrantProps;
   budget: { calls: number; limit: number };
   reads: { calls: number; limit: number; retryAfterSec: number };
+  workout: { summary: string | null; pending: WorkoutPending | null; revoked: boolean };
   setNow(iso: string): void;
   call(name: string, args?: Record<string, unknown>): Promise<{ isError: boolean; data: any; text: string }>;
 }
@@ -29,6 +31,7 @@ export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: s
   let now = new Date(opts.now ?? "2026-12-08T12:30:00Z");
   const budget = { calls: 0, limit: opts.limit ?? 60 };
   const reads = { calls: 0, limit: opts.readLimit ?? 100_000, retryAfterSec: opts.readRetryAfterSec ?? 3600 };
+  const workout: Harness["workout"] = { summary: null, pending: null, revoked: false };
   const props: GrantProps = {
     userId: user.id,
     email: user.email,
@@ -49,6 +52,23 @@ export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: s
         reads.calls += 1;
         return reads.calls > reads.limit ? { ok: false, remaining: 0, retryAfterSec: reads.retryAfterSec } : { ok: true, remaining: reads.limit - reads.calls, retryAfterSec: 0 };
       },
+      async getWorkoutSummary(): Promise<WorkoutSummaryRead> {
+        return workout.revoked ? { ok: false, code: "grant_revoked" } : { ok: true, summary: workout.summary };
+      },
+      async queueWorkout(args: { requestId: string; text: string }): Promise<WorkoutQueueResult> {
+        if (workout.revoked) return { ok: false, code: "grant_revoked" };
+        const text = args.text.trim();
+        if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.requestId) || text.length === 0 || text.length > 500) return { ok: false, code: "invalid_request" };
+        if (workout.pending) {
+          if (workout.pending.requestId !== args.requestId) return { ok: false, code: "pending_exists", pending: workout.pending };
+          if (workout.pending.text !== text) return { ok: false, code: "request_id_reused", pending: workout.pending };
+          return { ok: true, state: "already_queued", pending: workout.pending };
+        }
+        const budget = await this.consumeWrite();
+        if (!budget.ok) return { ok: false, code: "rate_limited", budget };
+        workout.pending = { requestId: args.requestId, text };
+        return { ok: true, state: "queued", pending: workout.pending };
+      },
     },
     now: () => now,
     uuid: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, "0")}`,
@@ -66,6 +86,7 @@ export async function harness(opts: { scopes?: GrantProps["scopes"]; grantId?: s
     props,
     budget,
     reads,
+    workout,
     setNow: (iso) => {
       now = new Date(iso);
     },

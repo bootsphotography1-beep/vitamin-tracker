@@ -158,7 +158,9 @@ h1 {
 }
 .scopes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .scopes li { display: flex; align-items: flex-start; gap: 12px; font-size: 16px; line-height: 1.4; }
-.scopes li::before {
+.scopes label { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; }
+.scopes input { width:22px; height:22px; flex:none; accent-color:var(--ink); }
+.scopes li:not(:has(label))::before {
   content: "";
   flex: none;
   width: 10px;

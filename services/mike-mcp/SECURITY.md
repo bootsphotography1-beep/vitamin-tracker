@@ -19,7 +19,8 @@ In scope:
 - the OAuth 2.1 flow (authorisation, PKCE, token issuing and revocation, dynamic client registration);
 - the consent pages in `src/ui/`;
 - the MCP tools and how they check scopes and user identity;
-- anything that could let one person read or change another person's diary.
+- anything that could let one person read or change another person's diary, shared workout summary or pending workout;
+- the workout exchange endpoint (`/api/grants/:id/workout`) and its scope checks, encryption and revocation cleanup.
 
 Out of scope:
 

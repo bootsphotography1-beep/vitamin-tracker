@@ -91,6 +91,15 @@ describe("renderConsentPage", () => {
     expect(html).toContain('name="decision" value="deny"');
   });
 
+  it("approve step shows workout scopes in plain words only when the client asked for them", () => {
+    const html = renderConsentPage({ ...base, step: "approve", scopes: ["workout:read", "workout:write"] });
+    expect(html).toContain("See the workout summary you choose to share");
+    expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:read">');
+    expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:write">');
+    expect(html).toContain("Suggest workouts for you to review in Mike");
+    expect(html).not.toContain("Log food to your Mike diary");
+  });
+
   it("approve step drops unknown scopes", () => {
     const html = renderConsentPage({
       ...base,

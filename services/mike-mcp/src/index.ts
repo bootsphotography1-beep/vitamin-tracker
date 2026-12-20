@@ -4,7 +4,7 @@
  * /token, /register and the /.well-known metadata; everything else is `defaultHandler` below.
  */
 import OAuthProvider, { type TokenExchangeCallbackOptions } from "@cloudflare/workers-oauth-provider";
-import type { Env, GrantProps } from "./env";
+import { ALL_SCOPES, type Env, type GrantProps } from "./env";
 import { MikeMcpAgent } from "./mcp-agent";
 import { baseUrl, handleAuthorizeGet, handleAuthorizePost, handleCallback, handleProviderStart } from "./oauth/authorize";
 import { handleGrantsApi } from "./oauth/grants-api";
@@ -67,7 +67,7 @@ function providerFor(base: string): OAuthProvider<Env> {
       authorizeEndpoint: `${base}/authorize`,
       tokenEndpoint: `${base}/token`,
       clientRegistrationEndpoint: `${base}/register`,
-      scopesSupported: ["diary:read", "diary:write"],
+      scopesSupported: [...ALL_SCOPES],
       resourceMetadata: { resource: base, authorization_servers: [base], resource_name: "Mike food diary" },
       accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenIdleTTL: 60 * 60 * 24 * 90,

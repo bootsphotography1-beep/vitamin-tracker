@@ -1,7 +1,7 @@
 /** Connected agents: the MCP server's `/api/grants` (Bearer = the app's Supabase access token).
  *
  *  Plain `fetch`, like the sync client. The server's base URL is `VITE_AGENT_MCP_URL`; when that is
- *  unset (or not an http(s) URL) the whole feature is off and nothing here makes a request. Nothing
+ *  unset or invalid the whole feature is off and nothing here makes a request. Nothing
  *  is logged and the token never leaves the Authorization header. */
 
 import { getAccessCredentials } from "./supabaseAuth";
@@ -38,11 +38,16 @@ const TIMEOUT_MS = 15_000;
 /** The MCP server's base URL without a trailing slash, or null when the feature is off. */
 export function agentMcpBaseUrl(): string | null {
   const raw = typeof import.meta.env.VITE_AGENT_MCP_URL === "string" ? import.meta.env.VITE_AGENT_MCP_URL.trim() : "";
-  if (!/^https?:\/\//i.test(raw)) return null;
-  return raw.replace(/\/+$/, "");
+  try {
+    const url = new URL(raw);
+    const local = import.meta.env.DEV && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return null;
+    if (url.username || url.password || url.search || url.hash || !/^\/(?:mcp\/?)?$/.test(url.pathname)) return null;
+    return url.origin;
+  } catch { return null; }
 }
 
-async function request(method: "GET" | "DELETE", path: string): Promise<{ status: number; body: unknown }> {
+async function request(method: "GET" | "DELETE" | "PUT", path: string, payload?: Record<string, string>): Promise<{ status: number; body: unknown }> {
   const base = agentMcpBaseUrl();
   if (!base) throw new AgentGrantError("not-configured");
 
@@ -60,8 +65,9 @@ async function request(method: "GET" | "DELETE", path: string): Promise<{ status
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(`${base}${path}`, {
-      method,
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      method, redirect: "error", credentials: "omit", cache: "no-store",
+      body: payload && JSON.stringify(payload),
+      headers: { ...(payload && { "Content-Type": "application/json" }), Accept: "application/json", Authorization: `Bearer ${token}` },
       signal: controller.signal,
     });
     const text = await response.text();
@@ -83,7 +89,7 @@ async function request(method: "GET" | "DELETE", path: string): Promise<{ status
 function parseGrant(value: unknown): AgentGrant | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
-  if (typeof row.id !== "string" || !row.id) return null;
+  if (typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(row.id)) return null;
   // The server sends snake_case (client_name, created_at, last_used_at); camelCase is accepted too.
   const name = typeof row.clientName === "string" ? row.clientName : typeof row.client_name === "string" ? row.client_name : "";
   if (!name.trim()) return null;
@@ -92,7 +98,8 @@ function parseGrant(value: unknown): AgentGrant | null {
   return {
     id: row.id,
     clientName: name.trim(),
-    scopes: Array.isArray(row.scopes) ? row.scopes.filter((scope): scope is string => typeof scope === "string") : [],
+    scopes: Array.isArray(row.scopes) ? row.scopes.filter((scope): scope is string => typeof scope === "string")
+      : typeof row.scopes === "string" ? row.scopes.split(/\s+/).filter(Boolean) : [],
     createdAt: created,
     lastUsedAt: used || null,
   };
@@ -142,3 +149,25 @@ export function describeLastUsed(lastUsedAt: string | null, now: number): string
   if (days < 7) return `last used ${days} d ago`;
   return `last used ${formatAgentDate(lastUsedAt, now)}`;
 }
+
+export interface PendingWorkout { request_id: string; text: string }
+
+async function exchange(id: string, method: "GET" | "PUT" | "DELETE", data?: Record<string, string>) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new AgentGrantError("server");
+  const { status, body } = await request(method, "/api/grants/" + id + "/workout", data);
+  if (status === 401) throw new AgentGrantError("signed-out");
+  if (status < 200 || status >= 300) throw new AgentGrantError("server");
+  return body;
+}
+
+export async function getPendingWorkout(id: string): Promise<PendingWorkout | null> {
+  const body = await exchange(id, "GET") as { pending?: Partial<PendingWorkout> | null } | null;
+  const p = body?.pending;
+  if (p === null) return null;
+  if (typeof p?.request_id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(p.request_id)
+      || typeof p.text !== "string" || !p.text.trim() || p.text.length > 500) throw new AgentGrantError("server");
+  return { request_id: p.request_id, text: p.text };
+}
+
+export const shareWorkout = (id: string, summary: string) => exchange(id, "PUT", { summary });
+export const removePendingWorkout = (id: string, request_id: string) => exchange(id, "DELETE", { request_id });

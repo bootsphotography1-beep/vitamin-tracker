@@ -4,10 +4,10 @@ import { harness } from "./support/harness";
 import { SupabaseMock } from "./support/supabase-mock";
 
 describe("tool listing and agent instructions", () => {
-  it("exposes the six tools, the prompt, and server instructions that tell agents what to do", async () => {
+  it("exposes the eight tools, the prompt, and server instructions that tell agents what to do", async () => {
     const h = await harness();
     const tools = (await h.client.listTools()).tools.map((t) => t.name).sort();
-    expect(tools).toEqual(["delete_entry", "get_day", "get_targets", "log_meal", "search_foods", "undo_last"]);
+    expect(tools).toEqual(["delete_entry", "get_day", "get_targets", "get_workout", "log_meal", "log_workout", "search_foods", "undo_last"]);
     const prompts = (await h.client.listPrompts()).prompts.map((p) => p.name);
     expect(prompts).toContain("log_food_photo");
     const instructions = h.client.getInstructions() ?? "";

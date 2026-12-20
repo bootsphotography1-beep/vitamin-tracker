@@ -8,7 +8,7 @@
  * pass are decoded and scored by the app's code. tests/catalog-index.test.ts compares the results with the app's
  * `filterFoods` for a set of queries, in full, and checks every decoded record against the app's own record.
  */
-import { BRANDED_FOODS, FOODS, FOUNDATION_BLOB, parseQuery, scoreFood, SR_LEGACY_BLOB, type Food, type ParsedQuery } from "./app";
+import { addToVocabulary, resolveQuery, reachesAny, BRANDED_FOODS, FOODS, FOUNDATION_BLOB, parseQuery, scoreFood, SR_LEGACY_BLOB, type Food, type ParsedQuery } from "./app";
 import { decodeUsdaRecord } from "./catalog/decode";
 import { CATALOG_IDS, CATALOG_LOCS, CATALOG_NAMES, CATALOG_RATIOS, CATALOG_SIZE, CATALOG_TOKENS } from "./generated/catalog-index";
 
@@ -18,12 +18,18 @@ export type MatchConfidence = "high" | "medium" | "low";
 const split = (text: string): string[] => text.split("\n");
 let ids: string[] | undefined;
 let locs: string[] | undefined;
-let tokens: string[] | undefined;
+let tokens: string[][] | undefined;
 let names: string[] | undefined;
 let ratios: string[] | undefined;
 const idsColumn = () => (ids ??= split(CATALOG_IDS));
 const locsColumn = () => (locs ??= split(CATALOG_LOCS));
-const tokensColumn = () => (tokens ??= split(CATALOG_TOKENS));
+function tokensColumn() {
+  if (!tokens) {
+    tokens = split(CATALOG_TOKENS).map(line => line.trim().split(" "));
+    for (const row of tokens) addToVocabulary(row);
+  }
+  return tokens;
+}
 const namesColumn = () => (names ??= split(CATALOG_NAMES));
 const ratiosColumn = () => (ratios ??= split(CATALOG_RATIOS));
 
@@ -77,21 +83,13 @@ export function getFoodById(id: string): Food | undefined {
   return row === undefined ? undefined : foodAt(row);
 }
 
-/** Rows whose token text holds every query token as a whole word or as the start of a longer word (see the file header). */
+/** Resolve synonyms, prefixes and misspellings against the same vocabulary as the app. */
 function rowsWithTokens(parsed: ParsedQuery): number[] {
-  const needles = parsed.tokens.map((token) => ` ${token}`);
-  const tokenText = tokensColumn();
+  const column = tokensColumn();
+  const words = resolveQuery(parsed);
   const rows: number[] = [];
   for (let i = 0; i < CATALOG_SIZE; i++) {
-    const text = tokenText[i];
-    let ok = true;
-    for (const needle of needles) {
-      if (!text.includes(needle)) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) rows.push(i);
+    if (words.every(word => reachesAny(column[i], word))) rows.push(i);
   }
   return rows;
 }
@@ -119,7 +117,7 @@ function rankedFoods(query: string, limit: number): Food[] {
 
   const parsed = parseQuery(trimmed);
   // A query too short to carry a word falls back to a plain reading of the name (the app's own branch).
-  if (parsed.normalized.length < 3 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
+  if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
     const needle = parsed.normalized;
     if (!needle) return firstRows(() => true);
     const nameText = namesColumn();

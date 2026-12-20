@@ -1,3 +1,5 @@
+import { AgentWorkouts } from "./AgentWorkouts";
+import { useExitGhost } from "./motion/exitGhost";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -66,13 +68,17 @@ function permissionsFor(grant: AgentGrant): Permission[] {
   return [
     { id: "log", title: "Log food", sub: "Add and edit entries on your behalf", on: grant.scopes.includes("diary:write") },
     { id: "read", title: "Read today’s micros", sub: "See your micros and nutrient gaps", on: grant.scopes.includes("diary:read") },
+    { id: "workout-read", title: "Read shared workout", sub: "Only the summary you choose to share", on: grant.scopes.includes("workout:read") },
+    { id: "workout-write", title: "Suggest workouts", sub: "You review before saving to Train", on: grant.scopes.includes("workout:write") },
   ];
 }
 
-/** More › Connect an agent (v7 frame 13): the server address with a QR code, who is connected, what they may do, and a way to cut any of them off. */
+/** More › Connect an agent (v7 frame 13): the server address for setup, who is connected, what they may do, and a way to cut any of them off. */
 export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
   const { dispatch } = useAppState();
-  const [now] = useState(() => Date.now());
+  const exit = useExitGhost<HTMLDivElement>("drawer");
+  const [now, setNow] = useState(() => Date.now());
+  const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<LoadState>({ phase: "loading" });
   const [revoke, setRevoke] = useState<RevokeState | null>(null);
@@ -81,7 +87,9 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     let active = true;
-    setLoad({ phase: "loading" });
+    setNow(Date.now());
+    setRefreshing(true);
+    setLoad(prev => prev.phase === "ready" ? prev : { phase: "loading" });
     listGrants().then(
       (grants) => {
         if (active) setLoad({ phase: "ready", grants });
@@ -89,7 +97,7 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
       (error: unknown) => {
         if (active) setLoad({ phase: "error", kind: kindOf(error) });
       },
-    );
+    ).finally(() => { if (active) setRefreshing(false); });
     return () => {
       active = false;
     };
@@ -113,7 +121,7 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
   const grants = load.phase === "ready" ? load.grants : [];
 
   const screen = (
-    <div className="v7 v7-connect" data-testid="connected-agents-screen">
+    <div ref={exit} className="v7 v7-connect" data-testid="connected-agents-screen">
       <div className="v7-connect-head">
         <button
           type="button"
@@ -128,12 +136,13 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
         </button>
         <h1 className="v7-connect-title" tabIndex={-1}>Connect an agent</h1>
       </div>
-      <p className="v7-connect-intro">Let an AI agent log food for you over MCP. It talks to Mike; you stay in control.</p>
+      <p className="v7-connect-intro">Connect your AI over MCP to read nutrition, log meals or suggest workouts. You choose the permissions.</p>
 
       {serverUrl ? (
         <>
           <SectionLabel>Connect</SectionLabel>
           <ConnectionCard url={serverUrl} />
+          <p className="v7-connect-intro">Use the same account in both apps. Review access and tap Allow, then return here and refresh. For workout access, choose an agent that requests workout permissions.</p>
         </>
       ) : null}
 
@@ -154,7 +163,9 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
 
       {load.phase === "ready" ? (
         <>
-          <SectionLabel>Connected agents</SectionLabel>
+          <div className="agent-reload"><SectionLabel>Connected agents</SectionLabel>
+            <button className="v7-link-btn" disabled={!!revoke || refreshing} onClick={() => setAttempt(n => n + 1)}>{refreshing ? "Refreshing…" : "Refresh"}</button>
+          </div>
           {grants.length === 0 ? (
             <div className="v7-card v7-connect-empty" data-testid="connected-agents-empty">
               <p className="v7-perm-title">No agents yet</p>
@@ -176,9 +187,10 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
               <section key={grant.id} className="v7-connect-grant">
                 <SectionLabel>{grants.length > 1 ? `Permissions · ${grant.clientName}` : "Permissions"}</SectionLabel>
                 <PermissionsCard items={permissionsFor(grant)} />
+                <AgentWorkouts grant={grant} />
                 {state ? (
                   <div className="v7-revoke-confirm" role="group" aria-label={`Revoke ${grant.clientName}?`} data-testid={`agent-confirm-${grant.id}`}>
-                    <p>{`${grant.clientName} stops logging food into your diary. You can connect it again any time.`}</p>
+                    <p>{`${grant.clientName} stops logging food and loses access to Mike. Shared workout data will be removed.`}</p>
                     {state.phase === "failed" && state.kind ? <p className="v7-connect-error-line" role="alert">{REVOKE_ERROR[state.kind]}</p> : null}
                     <div className="v7-revoke-actions">
                       <button type="button" className="v7-pill" disabled={working} onClick={() => { haptic("light"); setRevoke(null); }}>
@@ -198,6 +210,7 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
                 ) : (
                   <span data-testid={`agent-disconnect-${grant.id}`} style={{ display: "contents" }}>
                     <RevokeButton
+                      busy={revoke?.phase === "working"}
                       name={grant.clientName}
                       onRevoke={() => {
                         haptic("light");

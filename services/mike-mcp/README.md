@@ -16,6 +16,8 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 | `get_targets` | Read the person's daily nutrient targets. |
 | `delete_entry` | Remove one diary entry by id. Deleting it again succeeds with `already_deleted: true`. |
 | `undo_last` | Remove the most recent `log_meal` call the agent made, as one batch (every food in that meal). |
+| `get_workout` | Read the one workout summary the person explicitly shared with this connection. |
+| `log_workout` | Queue one short strength workout for today for the person to review in the Mike app. Pass a `request_id`; a replay with the same `request_id` and text returns `already_queued: true` and never overwrites a pending workout. |
 
 For the exact instructions an agent should follow, see [docs/agent-instructions.md](./docs/agent-instructions.md).
 
@@ -29,6 +31,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 4. **Keep calls few.** About 5 tool calls per message at most. No polling and no loops.
 5. **Respect limits.** On a `rate_limited` result, stop, tell the person, and wait `retry_after` seconds.
 6. **Photos stay with the agent.** The agent names the foods and estimates grams. Send names and grams only, never the image.
+7. **Workouts are explicit and reviewed.** `get_workout` reads only the one summary the person chose to share. `log_workout` queues one short, typed workout for today (for example "Bench press 3x8 60kg") for the person to review in the Mike app; nothing is saved to their training until they approve it. Always send a `request_id`, retry once with the same one, and never queue another while one is waiting.
 
 ## Authentication
 
@@ -38,7 +41,29 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 - **Scopes**:
   - `diary:write`: log food to the person's Mike diary.
   - `diary:read`: see today's food and the person's targets.
+  - `workout:read`: see the one workout summary the person explicitly shares with the connection.
+  - `workout:write`: suggest one workout at a time for the person to review in Mike.
+- **Workout scopes are opt-in.** A client that omits `scope` gets the diary scopes only (`diary:read`, `diary:write`). Workout scopes are granted only when the client requests them and the person checks each requested permission, and existing grants are never widened when new scopes are added.
 - People can see and revoke connected agents in **Mike → More → Connected agents** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
+
+## Workout exchange (device-local)
+
+Mike can carry two small workout values per connection, both stored encrypted in that grant's `GrantVault` Durable Object (bound to the vault id, deleted on revoke). There is no workout database or new table.
+
+- the ONE workout summary the person explicitly chose to share, so the agent can read it with `get_workout`;
+- the ONE typed workout an agent queued with `log_workout` for the person to review, approve or discard in the app.
+
+The app talks to the grant's vault through the same `/api/grants` handler, with its own verified Supabase JWT. The grant must belong to that person, and the grant's own scope is checked:
+
+| Request | Body | Required grant scope | Result |
+| --- | --- | --- | --- |
+| `GET /api/grants/:id/workout` | — | `workout:write` | `200 { "pending": { "request_id": string, "text": string } \| null }` |
+| `PUT /api/grants/:id/workout` | `{ "summary": string }` | `workout:read` | `204`; 1–4000 chars after trimming, an empty summary clears sharing |
+| `DELETE /api/grants/:id/workout` | `{ "request_id": string }` | `workout:write` | `204`; discards only the matching pending workout, `409` if another request is waiting |
+
+- `get_workout` requires `workout:read` and spends one read from the connection's daily budget. It returns `{summary}` or `{summary: null}` and never exposes a pending workout, the diary or training history.
+- `log_workout({request_id, text})` requires `workout:write` and spends one write only when a new request is queued. The vault also retains the last 64 reviewed request IDs encrypted to prevent replay after review. `text` is 1–500 characters and `request_id` is 8–64 safe characters (letters, digits, `_`, `-`), like `log_meal`'s. It queues one pending workout and never overwrites: a retry with the same `request_id` and text returns `already_queued: true`; the same `request_id` with different text is `request_id_reused`; a different `request_id` while one is waiting is `pending_exists`.
+- Every `/api/grants/*` answer carries `cache-control: no-store`, and CORS allows only the app's WebView origins (`capacitor://localhost`, `https://localhost`, `http://localhost:5173`). Revoking the grant clears both workout values.
 
 ## Local development
 
@@ -162,10 +187,11 @@ MIT. See [LICENSE](./LICENSE).
 | Path | What |
 |---|---|
 | `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` + `/sse` → `MikeMcpAgent` |
-| `src/tools.ts` | The six tools, the prompt, scope + rate-limit enforcement (transport independent) |
+| `src/tools.ts` | The eight tools, the prompt, scope + rate-limit enforcement (transport independent) |
 | `src/app.ts` | The only file importing the iPhone app's own modules (catalogue, search ranking, nutrients, DRI tables, targets, sync wire types) |
-| `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day) |
-| `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` |
+| `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day), and the encrypted workout summary + pending workout |
+| `src/workout.ts` | Shared workout-exchange limits, types and request-id validation |
+| `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` and the `/workout` exchange |
 | `src/supabase/` | Auth (Apple/Google PKCE, email OTP, refresh, `/user`) and PostgREST **as the user** (anon key + user JWT; RLS enforces ownership) |
 | `src/ui/` | Consent pages. `consent.stub.ts` is a placeholder; the UI agent's `consent.ts` replaces it |
 | `tests/` | vitest; `support/supabase-mock.ts` enforces the real schema's constraints and RLS |
@@ -177,4 +203,6 @@ All forms POST `application/x-www-form-urlencoded` with the hidden fields `csrf`
 - `emailStartAction` (`/authorize/email/start`): `email`
 - `emailVerifyAction` (`/authorize/email/verify`): `email`, `code`
 - **Approve / deny** (step `approve`): POST to **`/authorize`** with `decision=approve` or `decision=deny`
-  (optional repeated `scope` checkboxes: `diary:read`, `diary:write`; none sent = everything requested).
+  (Allow approves the displayed diary permissions. Each requested workout permission also requires its own checked `scope` box.)
+  A client that omits `scope` in its authorization request is offered the diary scopes only; workout scopes are opt-in and are
+  never added to an existing grant.

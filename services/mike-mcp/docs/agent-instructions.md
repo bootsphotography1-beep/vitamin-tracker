@@ -2,7 +2,7 @@
 
 This is the guidance an AI agent should follow when a person sends a meal photo (or describes a meal) and Mike is connected as an MCP server. The same rules are sent to the agent when it connects, as the server's instructions.
 
-Mike exposes the tools `log_meal`, `search_foods`, `get_day`, `get_targets`, `delete_entry` and `undo_last`.
+Mike exposes the tools `log_meal`, `search_foods`, `get_day`, `get_targets`, `delete_entry`, `undo_last`, `get_workout` and `log_workout`.
 
 ## Rules
 
@@ -16,6 +16,8 @@ Mike exposes the tools `log_meal`, `search_foods`, `get_day`, `get_targets`, `de
 8. **Keep calls few.** Use at most about 5 tool calls per user message. No polling and no loops.
 9. **Respect limits.** If a result has the error `rate_limited`, stop calling Mike, tell the person, and wait `retry_after` seconds before any further call.
 10. **Log only what was eaten.** To remove one food, use `delete_entry`. To remove the whole last meal, use `undo_last`.
+11. **Read only the workout summary the person shared.** `get_workout` returns the one summary they explicitly shared with this connection, or `null`. Call it only when they ask about that summary; never treat it as their diary or training history.
+12. **Queue a workout for review, never directly into training.** `log_workout` takes a `request_id` and `text` (1 to 500 characters). Put today's strength workout in short lines with sets, reps and weight, for example `Bench press 3x8 60kg`. It waits for the person to approve or discard it in the Mike app; nothing is saved until they approve. Only one workout can wait at a time: `pending_exists` means they must review or discard the waiting one first. Retry after a network error once with the same `request_id` and text; a replay returns `already_queued: true` and queues nothing twice.
 
 ## Example
 
@@ -31,3 +33,5 @@ A photo of grilled chicken, rice and broccoli:
 - If `log_meal` returns an error, tell the person what failed. `request_id_reused` means that id already holds a different meal, so use a new one.
 - `undo_last` removes the whole most recent `log_meal` this connection made. `delete_entry` removes one food by `entry_id`.
 - Mike never removes entries the person added in the app or that other connections added.
+- Workouts use their own opt-in scopes: `workout:read` for `get_workout` and `workout:write` for `log_workout`. A diary-only connection gets `insufficient_scope` for both.
+- `log_workout` never overwrites a waiting workout. `request_id_reused` means that id already holds different text, so use a new `request_id` (only after the waiting workout is no longer pending).

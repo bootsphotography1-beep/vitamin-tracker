@@ -733,6 +733,9 @@ function readingsOf(name: string, brandWords: ReadonlySet<string>): string[][] {
   return readings.filter((reading) => reading.length > 0);
 }
 
+/** Compact search index used by the MCP catalogue builder, including brand aliases. */
+export function searchTokens(food: Food): readonly string[] { return indexOf(food).tokenList; }
+
 function indexOf(food: Food): FoodIndex {
   const cached = INDEX_CACHE.get(food);
   if (cached) return cached;
@@ -822,7 +825,7 @@ let sortedVocabulary: string[] = [];
 let vocabularyByLength = new Map<number, string[]>();
 const RESOLUTIONS = new Map<string, Resolution>();
 
-function addToVocabulary(words: readonly string[]): void {
+export function addToVocabulary(words: readonly string[]): void {
   for (const word of words) {
     if (VOCABULARY.has(word)) continue;
     VOCABULARY.add(word);
@@ -892,7 +895,7 @@ function resolveWord(token: string, shortPrefix: boolean): Resolution {
 /** The query's words resolved against the vocabulary, kept per parsed query. */
 const QUERY_RESOLUTIONS = new WeakMap<ParsedQuery, { version: number; words: Resolution[] }>();
 
-function resolveQuery(query: ParsedQuery): Resolution[] {
+export function resolveQuery(query: ParsedQuery): Resolution[] {
   const cached = QUERY_RESOLUTIONS.get(query);
   if (cached && cached.version === vocabularyVersion) return cached.words;
   const last = query.tokens.length - 1;
@@ -917,7 +920,7 @@ function bestHit(
   return best;
 }
 
-function reachesAny(words: Iterable<string>, resolution: Resolution): boolean {
+export function reachesAny(words: Iterable<string>, resolution: Resolution): boolean {
   for (const word of words) if (resolution.has(word)) return true;
   return false;
 }

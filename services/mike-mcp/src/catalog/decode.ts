@@ -4,7 +4,7 @@
  * each record starts, and only the records a query actually chooses are decoded. tests/catalog-index.test.ts proves every
  * decoded record deep-equals the app's record.
  */
-import { NUTRIENTS, type Food, type NutrientId } from "../app";
+import { netCarbsOf, NUTRIENTS, type Food, type NutrientId } from "../app";
 
 /** Same allow-list as the app's EXCLUSION_TAGS (src/data/catalog.ts). */
 const EXCLUSION_TAGS = ["dairy", "eggs", "fish", "peanuts", "treeNuts", "gluten", "meat"] as const;
@@ -46,6 +46,8 @@ export function decodeUsdaRecord(blob: string, start: number, dataset: UsdaDatas
     const amount = Number(cell);
     if (Number.isFinite(amount)) per100g[NUTRIENT_ORDER[i]] = amount;
   }
+  const net = netCarbsOf(per100g.carbohydrates, per100g.fiber);
+  if (net !== null) per100g.netCarbs = net;
   return {
     id: `usda-${fdcId}`,
     fdcId,

@@ -3,6 +3,8 @@ import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
 import {
   AgentGrantError,
   agentMcpBaseUrl,
+  getPendingWorkout,
+  shareWorkout,
   describeLastUsed,
   formatAgentDate,
   listGrants,
@@ -62,6 +64,32 @@ describe("agentMcpBaseUrl", () => {
     expect(agentMcpBaseUrl()).toBeNull();
     vi.stubEnv("VITE_AGENT_MCP_URL", "mcp.example.test");
     expect(agentMcpBaseUrl()).toBeNull();
+  });
+});
+
+describe("grant exchange", () => {
+  it.each(["http://mcp.example.test", "https://a:b@mcp.example.test", "https://mcp.example.test/?token=x",
+    "https://mcp.example.test/#x", "https://mcp.example.test/api"])("rejects unsafe configuration %s before authentication", async url => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", url);
+    const fetchMock = mockFetch(() => json({}));
+    expect(await kindOf(listGrants())).toBe("not-configured");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("normalizes the public URL, forbids redirects and reads legacy scopes", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", "https://mcp.example.test/mcp/");
+    const fetchMock = mockFetch(() => json({ grants: [{ id: "qa", client_name: "Example", scopes: "diary:read workout:write" }] }));
+    expect((await listGrants())[0].scopes).toEqual(["diary:read", "workout:write"]);
+    expect(fetchMock).toHaveBeenCalledWith("https://mcp.example.test/api/grants", expect.objectContaining({
+      credentials: "omit", redirect: "error", cache: "no-store",
+    }));
+  });
+
+  it("rejects malformed grant paths and malformed pending workouts", async () => {
+    const fetchMock = mockFetch(() => json({ pending: { request_id: "x", text: "invalid" } }));
+    expect(await kindOf(shareWorkout("../other", "test"))).toBe("server");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await kindOf(getPendingWorkout("qa"))).toBe("server");
   });
 });
 

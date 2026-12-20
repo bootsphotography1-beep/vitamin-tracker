@@ -398,7 +398,7 @@ export function saveMealConfig(next: MealConfig): MealConfig {
 
 export function subscribeMealConfig(listener: Listener): () => void {
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
+  const onStorage = (event: { key: string | null }) => {
     if (event.key === null || event.key === MEAL_CONFIG_KEY) {
       cache = null;
       listener();

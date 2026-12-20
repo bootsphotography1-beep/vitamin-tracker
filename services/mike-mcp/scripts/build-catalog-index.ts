@@ -22,7 +22,7 @@ import {
   SR_LEGACY_BLOB,
   foodRatio,
   parseQuery,
-  tokenize,
+  searchTokens,
   type Food,
 } from "../src/app";
 import { decodeUsdaRecord, usdaRecordStarts } from "../src/catalog/decode";
@@ -65,7 +65,7 @@ function main(): void {
     ids,
     locs: rows.map((r) => r.loc),
     // " word word " per record: a record can only match a query token it contains as a whole word or as the start of a word.
-    tokens: rows.map((r) => ` ${tokenize(searchText(r.food)).join(" ")} `),
+    tokens: rows.map((r) => ` ${searchTokens(r.food).join(" ")} `),
     names: rows.map((r) => parseQuery(r.food.name).normalized),
     ratios: rows.map((r) => {
       const lean = foodRatio(searchText(r.food)).lean;

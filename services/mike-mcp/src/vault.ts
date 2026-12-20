@@ -7,6 +7,8 @@
  *    issued, which is why props alone are not enough.)
  *  - It also holds the per-grant budgets (60 writes an hour, 300 reads a day) and the "last used" time shown in the app's
  *    connected-agents list. Every budget check stamps "last used", so a tool call makes one budget call, not two.
+ *  - The workout exchange lives here too: one summary the person explicitly shared, and one workout an agent queued for them
+ *    to review. Both are encrypted with TOKEN_ENC_KEY and bound to this vault, and both vanish when the grant is revoked.
  */
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
@@ -14,6 +16,17 @@ import { devFakeUser } from "./env";
 import { decryptString, encryptString } from "./util/crypto";
 import { refreshSession, SupabaseAuthError, type SupabaseSession } from "./supabase/auth";
 import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
+import {
+  isWorkoutRequestId,
+  WORKOUT_SUMMARY_MAX,
+  WORKOUT_TEXT_MAX,
+  type WorkoutDiscardResult,
+  type WorkoutPending,
+  type WorkoutPendingRead,
+  type WorkoutQueueResult,
+  type WorkoutSummaryRead,
+  type WorkoutSummaryWrite,
+} from "./workout";
 
 export { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
 
@@ -166,7 +179,132 @@ export class GrantVault extends DurableObject<Env> {
     return { ok: true, remaining: limit - used - 1, retryAfterSec: 0 };
   }
 
-  /** Revoke: forget the tokens for good. */
+  /* ---------------------------------------------------------------- workout exchange */
+
+  /** The vault id, or null once the grant has been revoked or was never set up. */
+  private async activeVaultId(): Promise<string | null> {
+    const g = await this.ctx.storage.get(["vaultId", "userId", "revoked"]);
+    const vaultId = g.get("vaultId");
+    if (!vaultId || !g.get("userId") || g.get("revoked")) return null;
+    return String(vaultId);
+  }
+
+  /** Fail closed and preserve encrypted state if the key or stored data is unavailable. */
+  private async readWorkoutPending(vaultId: string): Promise<WorkoutPendingRead> {
+    const sealed = await this.ctx.storage.get<string>("workoutPending");
+    if (!sealed) return { ok: true, pending: null };
+    try {
+      const parsed = JSON.parse(await decryptString(this.env.TOKEN_ENC_KEY, sealed, vaultId)) as { requestId?: unknown; text?: unknown };
+      if (!isWorkoutRequestId(parsed?.requestId) || typeof parsed.text !== "string" || parsed.text.length === 0 || parsed.text.length > WORKOUT_TEXT_MAX) {
+        return { ok: false, code: "storage_error" };
+      }
+      return { ok: true, pending: { requestId: parsed.requestId, text: parsed.text } };
+    } catch {
+      return { ok: false, code: "storage_error" };
+    }
+  }
+
+  /** The workout summary the person explicitly shared with this connection, or null when they have not shared one. */
+  async getWorkoutSummary(): Promise<WorkoutSummaryRead> {
+    const vaultId = await this.activeVaultId();
+    if (!vaultId) return { ok: false, code: "grant_revoked" };
+    const sealed = await this.ctx.storage.get<string>("workoutSummary");
+    if (!sealed) return { ok: true, summary: null };
+    try {
+      return { ok: true, summary: await decryptString(this.env.TOKEN_ENC_KEY, sealed, vaultId) };
+    } catch {
+      return { ok: false, code: "storage_error" };
+    }
+  }
+
+  /** Stores the one shared summary. An empty summary clears it; the app can stop sharing at any time. */
+  async setWorkoutSummary(summary: string | null): Promise<WorkoutSummaryWrite> {
+    return this.ctx.blockConcurrencyWhile(async (): Promise<WorkoutSummaryWrite> => {
+      const vaultId = await this.activeVaultId();
+      if (!vaultId) return { ok: false, code: "grant_revoked" };
+      if (summary === null || summary === "") {
+        await this.ctx.storage.delete("workoutSummary");
+        return { ok: true };
+      }
+      if (summary.length > WORKOUT_SUMMARY_MAX) return { ok: false, code: "invalid_summary" };
+      await this.ctx.storage.put("workoutSummary", await encryptString(this.env.TOKEN_ENC_KEY, summary, vaultId));
+      return { ok: true };
+    });
+  }
+
+  /** The one workout waiting for the person to review in the app, or null. */
+  async getWorkoutPending(): Promise<WorkoutPendingRead> {
+    return this.ctx.blockConcurrencyWhile(async (): Promise<WorkoutPendingRead> => {
+      const vaultId = await this.activeVaultId();
+      if (!vaultId) return { ok: false, code: "grant_revoked" };
+      return this.readWorkoutPending(vaultId);
+    });
+  }
+
+  /**
+   * Queues one workout for review. It never replaces a pending workout: the same request_id and text is an idempotent
+   * replay, the same request_id with different text is refused, and a different request_id is refused while one is waiting.
+   */
+  async queueWorkout(args: { requestId: string; text: string }): Promise<WorkoutQueueResult> {
+    return this.ctx.blockConcurrencyWhile(async (): Promise<WorkoutQueueResult> => {
+      const vaultId = await this.activeVaultId();
+      if (!vaultId) return { ok: false, code: "grant_revoked" };
+      const text = args.text.trim();
+      if (!isWorkoutRequestId(args.requestId) || text.length === 0 || text.length > WORKOUT_TEXT_MAX) return { ok: false, code: "invalid_request" };
+      const result = await this.readWorkoutPending(vaultId);
+      if (!result.ok) return { ok: false, code: "storage_error" };
+      const { pending } = result;
+      if (pending) {
+        if (pending.requestId !== args.requestId) return { ok: false, code: "pending_exists", pending };
+        if (pending.text !== text) return { ok: false, code: "request_id_reused", pending };
+        return { ok: true, state: "already_queued", pending };
+      }
+      const history = await this.reviewedRequests(vaultId);
+      if (!history) return { ok: false, code: "storage_error" };
+      if (history.includes(args.requestId)) return { ok: false, code: "already_reviewed" };
+      const budget = await this.consumeWrite();
+      if (!budget.ok) return { ok: false, code: "rate_limited", budget };
+      const queued: WorkoutPending = { requestId: args.requestId, text };
+      await this.ctx.storage.put("workoutPending", await encryptString(this.env.TOKEN_ENC_KEY, JSON.stringify(queued), vaultId));
+      return { ok: true, state: "queued", pending: queued };
+    });
+  }
+
+  // Keep only the last 64 reviewed request IDs, never their workout text.
+  private async reviewedRequests(vaultId: string): Promise<string[] | null> {
+    const sealed = await this.ctx.storage.get<string>("reviewedRequests");
+    if (!sealed) return [];
+    try {
+      const ids: unknown = JSON.parse(await decryptString(this.env.TOKEN_ENC_KEY, sealed, vaultId));
+      return Array.isArray(ids) && ids.length <= 64 && ids.every(isWorkoutRequestId) ? ids : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Discards the pending workout only when its request_id matches. No pending is already discarded. */
+  async discardWorkout(requestId: string): Promise<WorkoutDiscardResult> {
+    return this.ctx.blockConcurrencyWhile(async (): Promise<WorkoutDiscardResult> => {
+      const vaultId = await this.activeVaultId();
+      if (!vaultId) return { ok: false, code: "grant_revoked" };
+      if (!isWorkoutRequestId(requestId)) return { ok: false, code: "invalid_request" };
+      const result = await this.readWorkoutPending(vaultId);
+      if (!result.ok) return { ok: false, code: "storage_error" };
+      const { pending } = result;
+      if (!pending) return { ok: true, discarded: false };
+      if (pending.requestId !== requestId) return { ok: false, code: "request_id_mismatch", pending };
+      const history = await this.reviewedRequests(vaultId);
+      if (!history) return { ok: false, code: "storage_error" };
+      const sealed = await encryptString(this.env.TOKEN_ENC_KEY, JSON.stringify([...history.slice(-63), requestId]), vaultId);
+      await this.ctx.storage.transaction(async txn => {
+        await txn.put("reviewedRequests", sealed);
+        await txn.delete("workoutPending");
+      });
+      return { ok: true, discarded: true };
+    });
+  }
+
+  /** Revoke: forget the tokens for good, and with them the workout summary and any pending workout. */
   async destroy(): Promise<void> {
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put("revoked", true);

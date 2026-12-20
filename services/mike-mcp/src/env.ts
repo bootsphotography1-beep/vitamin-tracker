@@ -26,8 +26,10 @@ export interface Env {
   DEV_FAKE_USER_EMAIL?: string;
 }
 
-export type Scope = "diary:read" | "diary:write";
-export const ALL_SCOPES: readonly Scope[] = ["diary:read", "diary:write"];
+export type Scope = "diary:read" | "diary:write" | "workout:read" | "workout:write";
+export const ALL_SCOPES: readonly Scope[] = ["diary:read", "diary:write", "workout:read", "workout:write"];
+/** What a connection gets when its client does not ask for any scope: the diary only, never the workout exchange. */
+export const DEFAULT_SCOPES: readonly Scope[] = ["diary:read", "diary:write"];
 
 /** What the OAuth grant carries to every MCP request (encrypted by the provider). */
 export interface GrantProps extends Record<string, unknown> {

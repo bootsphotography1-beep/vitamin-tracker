@@ -14,7 +14,9 @@ Rules for agents:
 7. For a photo, identify the foods and estimate their grams yourself. Send names and grams only. Never send the image.
 8. Use at most about 5 tool calls per user message. No polling and no loops.
 9. If a result has error "rate_limited", stop calling Mike, tell the person, and wait retry_after seconds before any further call.
-10. Log only food the person ate. To remove one food, use delete_entry. To remove the whole last meal, use undo_last.`;
+10. Log only food the person ate. To remove one food, use delete_entry. To remove the whole last meal, use undo_last.
+11. get_workout reads only the ONE workout summary the person explicitly shared with this connection. Call it only when they ask about that summary; never treat it as their diary or training history.
+12. log_workout queues ONE short strength workout for today for the person to review in the Mike app (for example "Bench press 3x8 60kg"). Nothing is saved to their training until they approve it. Always pass a request_id, retry once with the same request_id, and never queue another workout while one is waiting.`;
 
 export const LOG_FOOD_PHOTO_PROMPT = (opts: { meal?: string; note?: string }) =>
   `Log the meal in the photo I sent into my Mike food diary.

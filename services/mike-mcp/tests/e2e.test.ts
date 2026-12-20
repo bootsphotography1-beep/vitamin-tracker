@@ -27,7 +27,7 @@ const form = (data: Record<string, string>) => new URLSearchParams(data).toStrin
 const post = (path: string, cookie: string, data: Record<string, string>) =>
   worker(path, { method: "POST", redirect: "manual", headers: { cookie, "content-type": "application/x-www-form-urlencoded" }, body: form(data) });
 
-async function connect(scope = "diary:read diary:write", email = "sam@example.test") {
+async function connect(scope: string | null = "diary:read diary:write", email = "sam@example.test", checked: string[] = []) {
   const user = mock.users.find((u) => u.email === email) ?? mock.addUser(email);
   const reg = await worker("/register", {
     method: "POST",
@@ -36,7 +36,8 @@ async function connect(scope = "diary:read diary:write", email = "sam@example.te
   });
   const { client_id } = (await reg.json()) as { client_id: string };
   const verifier = "v".repeat(60);
-  const authz = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, scope, state: "client-state", code_challenge: await sha256Base64Url(verifier), code_challenge_method: "S256", resource: BASE });
+  const authz = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "client-state", code_challenge: await sha256Base64Url(verifier), code_challenge_method: "S256", resource: BASE });
+  if (scope !== null) authz.set("scope", scope);
   const page = await worker(`/authorize?${authz}`);
   expect(page.status).toBe(200);
   const html = await page.text();
@@ -51,7 +52,9 @@ async function connect(scope = "diary:read diary:write", email = "sam@example.te
   const verified = await post("/authorize/email/verify", cookie, { ...fields, email, code: "123456" });
   const approvePage = await verified.text();
   expect(approvePage).toContain(email);
-  const done = await post("/authorize", cookie, { ...fields, decision: "approve" });
+  const approval = new URLSearchParams({ ...fields, decision: "approve" });
+  for (const s of checked) approval.append("scope", s);
+  const done = await worker("/authorize", { method: "POST", redirect: "manual", headers: { cookie, "content-type": "application/x-www-form-urlencoded" }, body: approval.toString() });
   expect(done.status).toBe(302);
   const back = new URL(done.headers.get("location")!);
   expect(`${back.origin}${back.pathname}`).toBe(REDIRECT);
@@ -136,6 +139,32 @@ describe("OAuth sign-in, consent and a real MCP session", () => {
     expect(r.isError).toBe(true);
     expect(r.structuredContent.error).toBe("insufficient_scope");
     expect(mock.tables.diary_entries).toHaveLength(0);
+  });
+
+  it("workout scopes are opt-in: explicitly requested ones are granted, and omitting scope grants the diary only", async () => {
+    const explicit = await connect("workout:read workout:write", "workout@example.test", ["workout:read", "workout:write"]);
+    expect(explicit.token.scope.split(" ").sort()).toEqual(["workout:read", "workout:write"]);
+
+    const session = mcp(explicit.token.access_token);
+    await session.connect();
+    const headers = { authorization: "Bearer " + mock.session(explicit.user).access_token, "content-type": "application/json" };
+    const list = await worker("/api/grants", { headers });
+    const { grants } = await list.json() as { grants: { id: string }[] };
+    const path = "/api/grants/" + grants[0].id + "/workout";
+    const summary = "Push-ups 2x8";
+    expect((await worker(path, { method: "PUT", headers, body: JSON.stringify({ summary }) })).status).toBe(204);
+    expect((await session.client.callTool({ name: "get_workout", arguments: {} })).structuredContent).toMatchObject({ summary });
+    const args = { request_id: "test-session", text: "Bench press 60kg 3x8" };
+    expect((await session.client.callTool({ name: "log_workout", arguments: args })).structuredContent).toMatchObject({ queued: true });
+    expect(await (await worker(path, { headers })).json()).toEqual({ pending: args });
+    expect((await worker(path, { method: "DELETE", headers, body: JSON.stringify({ request_id: args.request_id }) })).status).toBe(204);
+    expect((await session.client.callTool({ name: "log_workout", arguments: args })).structuredContent).toMatchObject({ queued: false, already_reviewed: true });
+    await session.client.close();
+
+    const declined = await connect("diary:read workout:read workout:write", "declined@example.test");
+    expect(declined.token.scope).toBe("diary:read");
+    const omitted = await connect(null, "diary-default@example.test");
+    expect(omitted.token.scope.split(" ").sort()).toEqual(["diary:read", "diary:write"]);
   });
 
   it("when Supabase rejects the cached access token the vault refreshes (rotating the refresh token) and the call still succeeds", async () => {

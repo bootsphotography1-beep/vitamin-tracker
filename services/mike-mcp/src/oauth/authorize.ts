@@ -9,7 +9,7 @@
  * matching CSRF token, so a forged cross-site form can neither sign anyone in nor approve a grant.
  */
 import type { AuthRequest } from "@cloudflare/workers-oauth-provider";
-import { ALL_SCOPES, devFakeUser, type Env, type GrantProps, type Scope } from "../env";
+import { ALL_SCOPES, DEFAULT_SCOPES, devFakeUser, type Env, type GrantProps, type Scope } from "../env";
 import { decryptString, encryptString, randomToken, safeEqual, sha256Base64Url } from "../util/crypto";
 import { exchangePkceCode, providerAuthorizeUrl, sendEmailOtp, SupabaseAuthError, verifyEmailOtp, type SupabaseConfig, type SupabaseSession } from "../supabase/auth";
 import { renderConsentPage, renderDonePage, renderErrorPage } from "../ui";
@@ -116,9 +116,13 @@ export function baseUrl(env: Env, request: Request): string {
   return (env.PUBLIC_BASE_URL ?? new URL(request.url).origin).replace(/\/+$/, "");
 }
 
-function cleanScopes(requested: string[]): Scope[] {
-  const wanted = requested.filter((s): s is Scope => (ALL_SCOPES as readonly string[]).includes(s));
-  return wanted.length ? [...new Set(wanted)] : [...ALL_SCOPES];
+/**
+ * The scopes a connection may be granted. Workout scopes are opt-in: a client that omits `scope` gets the diary only,
+ * never the workout exchange. Old grants keep the scopes they were issued with; nothing here widens them.
+ */
+export function cleanScopes(requested: string[] | undefined): Scope[] {
+  const wanted = (requested ?? []).filter((s): s is Scope => (ALL_SCOPES as readonly string[]).includes(s));
+  return requested?.length ? [...new Set(wanted)] : [...DEFAULT_SCOPES];
 }
 
 async function sealSession(env: Env, pendingId: string, s: SupabaseSession): Promise<string> {
@@ -143,6 +147,7 @@ export async function handleAuthorizeGet(request: Request, env: Env): Promise<Re
   const id = randomToken(24);
   const pending: Pending = { authRequest, clientName, scopes: cleanScopes(authRequest.scope), csrf: randomToken(24), codeAttempts: 0, emailSends: 0 };
 
+  if (!pending.scopes.length) return errorPage("This app requested unsupported permissions. Check the connection settings and try again.");
   const fake = devFakeUser(env, request.url);
   if (fake) {
     const expiresAt = Math.floor(Date.now() / 1000) + 3600;
@@ -218,7 +223,7 @@ export async function handleAuthorizePost(request: Request, env: Env, deps: Auth
     if (!pending.session) return pageFor(env, request, id, pending, "choose", { error: "Please sign in first." });
     const session = await openSession(env, id, pending.session);
     const picked = form.getAll("scope").filter((v): v is string => typeof v === "string");
-    const granted = picked.length ? pending.scopes.filter((s) => picked.includes(s)) : pending.scopes;
+    const granted = pending.scopes.filter(s => s.startsWith("diary:") || picked.includes(s));
     if (!granted.length) return pageFor(env, request, id, pending, "approve", { userEmail: session.email, error: "Choose at least one permission." });
 
     // one-time use: nothing can replay this approval

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "../../styles/v7/v7.css";
 import { Icon } from "../ui/Icon";
 
@@ -8,8 +8,14 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => setDone(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [done]);
   return (
-    <button
+    <><button
       type="button"
       className="v7-copy"
       aria-label={done ? `${label} copied` : `Copy ${label}`}
@@ -17,14 +23,14 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         try {
           await navigator.clipboard.writeText(value);
           setDone(true);
-          window.setTimeout(() => setDone(false), 1600);
+          setBlocked(false);
         } catch {
-          /* Clipboard blocked: nothing to do, the value stays selectable on screen. */
+          setBlocked(true);
         }
       }}
     >
       <Icon name={done ? "check" : "copy"} size={16} />
-    </button>
+    </button>{blocked && <small role="status">Hold the URL to copy it.</small>}</>
   );
 }
 
@@ -65,7 +71,7 @@ export interface Permission {
   on: boolean;
 }
 
-/** Permission rows with the green switches. */
+/** Permission rows show the grant’s current access. */
 export function PermissionsCard({ items, onToggle }: { items: ReadonlyArray<Permission>; onToggle?: (id: string, next: boolean) => void }) {
   return (
     <div className="v7-card" style={{ overflow: "hidden" }}>
@@ -77,7 +83,7 @@ export function PermissionsCard({ items, onToggle }: { items: ReadonlyArray<Perm
               <span className="v7-perm-title">{p.title}</span>
               <span className="v7-perm-sub">{p.sub}</span>
             </span>
-            <span className="v7-switch" data-on={p.on} aria-hidden="true" />
+            {interactive ? <span className="v7-switch" data-on={p.on} aria-hidden="true" /> : <span className="agent-access" data-on={p.on}>{p.on ? "Allowed" : "Off"}</span>}
           </>
         );
         return interactive ? (

@@ -31,11 +31,17 @@ import { SupabaseAuthError } from "./supabase/auth";
 import { DbError, type DiaryDb } from "./supabase/rest";
 import { daysBetween, isValidDateKey, isValidTimezone, localParts, mealSlotAt } from "./time";
 import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
+import { WORKOUT_REQUEST_ID_PATTERN, WORKOUT_TEXT_MAX, type WorkoutQueueResult, type WorkoutSummaryRead } from "./workout";
 
 export interface ToolContext {
   props: GrantProps;
   db: DiaryDb;
-  vault: { consumeWrite(): Promise<Budget>; consumeRead(): Promise<Budget> };
+  vault: {
+    consumeWrite(): Promise<Budget>;
+    consumeRead(): Promise<Budget>;
+    getWorkoutSummary(): Promise<WorkoutSummaryRead>;
+    queueWorkout(args: { requestId: string; text: string }): Promise<WorkoutQueueResult>;
+  };
   now(): Date;
   uuid(): string;
 }
@@ -80,6 +86,17 @@ function needScope(ctx: ToolContext, scope: Scope): CallToolResult | null {
     : fail("insufficient_scope", `This connection was not granted "${scope}". The person must reconnect Mike and allow it.`, { required_scope: scope });
 }
 
+/** A vault answer that is not a normal tool result: revoked access, a storage problem, or a value the tool already checks. */
+function workoutFailure(code: "grant_revoked" | "storage_error" | "invalid_request" | "invalid_summary"): CallToolResult {
+  if (code === "grant_revoked") {
+    return fail("reconnect_required", "This connection's access to Mike has expired or was revoked. Ask the person to reconnect the Mike connector.");
+  }
+  if (code === "storage_error") {
+    return fail("storage_error", "Mike could not read the workout exchange just now. Nothing was changed; try again shortly.");
+  }
+  return fail("internal_error", "Something went wrong inside Mike. Nothing was changed; try again.");
+}
+
 /** How long to wait, in words an agent can pass on to the person. */
 const waitInWords = (seconds: number) => (seconds < 120 ? `${seconds} second(s)` : `${Math.ceil(seconds / 60)} minute(s)`);
 
@@ -92,7 +109,10 @@ function rateLimited(scope: "writes" | "reads", budget: Budget, message: string)
 }
 
 async function needWriteBudget(ctx: ToolContext): Promise<CallToolResult | null> {
-  const budget = await ctx.vault.consumeWrite();
+  return writeLimitError(await ctx.vault.consumeWrite());
+}
+
+function writeLimitError(budget: Budget): CallToolResult | null {
   return budget.ok
     ? null
     : rateLimited("writes", budget, `Too many changes from this connection (limit ${WRITE_LIMIT_PER_HOUR} per hour). Stop, tell the person, and try again in about ${waitInWords(budget.retryAfterSec)}.`);
@@ -510,6 +530,86 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         }
         const customFoodsRemoved = await removeOrphanedFoods(ctx, grantId, removed, nowIso);
         return ok({ deleted, count: deleted.length, custom_foods_removed: customFoodsRemoved });
+      });
+    },
+  );
+
+  /* ---------------------------------------------------------- get_workout */
+  server.registerTool(
+    "get_workout",
+    {
+      title: "Read the workout summary the person shared",
+      description:
+        "Read the ONE workout summary the person explicitly chose to share with this connection. It is not their diary, their full training history or anything an agent queued for review. If they have not shared one, summary is null. Call it only when the person asks about the workout summary they shared.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => {
+      const denied = needScope(ctx, "workout:read");
+      if (denied) return denied;
+      const limited = await needReadBudget(ctx);
+      if (limited) return limited;
+      return track(async () => {
+        const r = await ctx.vault.getWorkoutSummary();
+        if (!r.ok) return workoutFailure(r.code);
+        if (!r.summary) return ok({ summary: null, note: "The person has not shared a workout summary with this connection." });
+        return ok({ summary: r.summary });
+      });
+    },
+  );
+
+  /* ---------------------------------------------------------- log_workout */
+  server.registerTool(
+    "log_workout",
+    {
+      title: "Queue today's strength workout for review",
+      description:
+        'Queue ONE short, typed strength workout for today so the person can review it in the Mike app. Use one line per exercise with sets, reps and weight, e.g. "Bench press 3x8 60kg". This does not save a workout: nothing enters their training until they approve it in the app. Only one workout can wait at a time. Always pass a request_id; after a network error retry ONCE with the SAME request_id (a replay returns already_queued and queues nothing twice).',
+      inputSchema: {
+        request_id: z
+          .string()
+          .regex(WORKOUT_REQUEST_ID_PATTERN)
+          .describe("A unique id for this workout; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(WORKOUT_TEXT_MAX)
+          .describe('Today\'s strength workout, one short line per exercise with sets, reps and weight, e.g. "Bench press 3x8 60kg". At most 500 characters.'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ request_id, text }) => {
+      const denied = needScope(ctx, "workout:write");
+      if (denied) return denied;
+      return track(async () => {
+        const r = await ctx.vault.queueWorkout({ requestId: request_id, text });
+        if (!r.ok) {
+          if (r.code === "rate_limited") return writeLimitError(r.budget)!;
+          if (r.code === "already_reviewed") {
+            return ok({ queued: false, already_reviewed: true, request_id, message: "This request was already reviewed in Mike. Do not resend it." });
+          }
+          if (r.code === "pending_exists") {
+            return fail("pending_exists", "A workout is already waiting for the person to review in Mike. They need to review or discard it in the app before another can be queued.", {
+              pending_request_id: r.pending.requestId,
+            });
+          }
+          if (r.code === "request_id_reused") {
+            return fail("request_id_reused", "This request_id already holds a different workout. Use a new request_id for this workout.", {
+              pending_request_id: r.pending.requestId,
+            });
+          }
+          return workoutFailure(r.code);
+        }
+        return ok({
+          queued: true,
+          already_queued: r.state === "already_queued",
+          request_id: r.pending.requestId,
+          message:
+            r.state === "already_queued"
+              ? "This workout was already queued; nothing was added twice. It is still waiting for the person to review it in the Mike app."
+              : "Queued for the person to review in the Mike app. Nothing is saved to their training until they approve it.",
+        });
       });
     },
   );

@@ -19,3 +19,34 @@
 .v7-revoke-confirm p { margin: 0; }
 .v7-revoke-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
 .v7-revoke-actions .v7-pill { min-height: 50px; border-radius: 26px; padding: 0 20px; justify-content: center; }
+
+.v7-connect { animation:agent-enter 230ms cubic-bezier(.22,1,.36,1); overflow-wrap:anywhere; }
+.v7-connect .v7-field-value { white-space:normal; user-select:text; -webkit-user-select:text; }
+.v7-connect .v7-field-row { flex-wrap:wrap; }
+.v7-connect .v7-field-text { min-width:120px; }
+.v7-connect .v7-back { min-height:44px; min-width:44px; }
+.v7-connect .v7-copy { width:44px; height:44px; flex:none; }
+.v7-connect .v7-agent-name, .v7-connect .v7-agent-status { white-space:normal; }
+.v7-connect .v7-revoke-actions { grid-template-columns:auto minmax(0,1fr); }
+.v7-connect .v7-revoke { white-space:normal; min-width:0; height:auto; min-height:48px; padding-block:10px; }
+.agent-access { font-size:13px; color:var(--v7-ink-2); }
+.agent-access[data-on=true] { font-weight:600; color:var(--v7-ink); }
+.agent-reload { display:flex; align-items:center; justify-content:space-between; }
+.agent-workouts, .agent-review { display:grid; gap:8px; min-width:0; }
+.agent-workouts { padding:16px; grid-template-columns:minmax(0,1fr); }
+.agent-workouts .mike-inline-reveal { margin-top:-8px; }
+.agent-review { padding-top:8px; }
+.agent-workouts [role=status] { animation:agent-reveal 160ms ease-out; }
+.agent-workouts p { margin:0; white-space:pre-wrap; font-size:14px; line-height:1.45; color:var(--v7-ink-2); }
+.agent-workouts button, .agent-reload button { min-height:44px; font:inherit; font-size:15px; font-weight:600; }
+.agent-workouts button { background:var(--v7-bg); border:none; border-radius:14px; padding:8px 12px; color:var(--v7-ink); }
+.v7-connect button { transition:scale 160ms ease-out, background-color 180ms ease-out, opacity 160ms ease-out; }
+.v7-connect button:active { scale:.97; }
+.v7-connect button:disabled { opacity:.5; }
+.v7-revoke-confirm, .v7-agent-list, .v7-connect-grant, .v7-connect-error, .v7-connect-empty { animation:agent-reveal 180ms ease-out; }
+@keyframes agent-enter { from { opacity:0; transform:translateX(24px); } }
+@keyframes agent-reveal { from { opacity:0; transform:translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .v7-connect, .v7-connect * { animation:none; transition:none; }
+  .v7-connect button:active { scale:1; }
+}

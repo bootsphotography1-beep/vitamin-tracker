@@ -19,7 +19,7 @@ describe("OAuth discovery", () => {
     expect(meta.code_challenge_methods_supported).toContain("S256");
     expect(meta.response_types_supported).toContain("code");
     expect(meta.grant_types_supported).toEqual(expect.arrayContaining(["authorization_code", "refresh_token"]));
-    expect(meta.scopes_supported).toEqual(expect.arrayContaining(["diary:read", "diary:write"]));
+    expect(meta.scopes_supported).toEqual(expect.arrayContaining(["diary:read", "diary:write", "workout:read", "workout:write"]));
   });
 
   it("serves protected-resource metadata pointing the client at this authorization server", async () => {

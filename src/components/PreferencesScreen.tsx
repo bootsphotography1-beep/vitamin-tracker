@@ -362,7 +362,7 @@ export function PreferencesScreen() {
       ) : showMeals ? (
         <MealsScreen onBack={() => setShowMeals(false)} />
       ) : showAgents ? (
-        <ConnectedAgentsScreen onBack={() => setShowAgents(false)} />
+        <ConnectedAgentsScreen key={auth.user?.id} onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (
         <PrivacyPanel onBack={() => setShowPrivacy(false)} />
       ) : (

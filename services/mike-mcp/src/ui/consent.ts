@@ -1,15 +1,16 @@
+import type { Scope } from "../env";
 import { documentShell, escapeHtml, mikeMascotSvg, safeHref } from "./html";
-
-type Scope = "diary:read" | "diary:write";
 
 const SCOPE_COPY: Record<Scope, string> = {
   "diary:write": "Log food to your Mike diary",
   "diary:read": "See today's food and your targets",
+  "workout:read": "See the workout summary you choose to share",
+  "workout:write": "Suggest workouts for you to review in Mike",
 };
 
 export interface ConsentPageProps {
   clientName: string;
-  scopes: Array<"diary:read" | "diary:write">;
+  scopes: Scope[];
   csrf: string;
   state: string;
   providers: { apple: string; google: string };
@@ -50,7 +51,9 @@ ${alert}<form class="stack" method="post" action="${escapeHtml(p.emailVerifyActi
     case "approve": {
       const scopeItems = p.scopes
         .filter((s): s is Scope => s in SCOPE_COPY)
-        .map((s) => `<li>${escapeHtml(SCOPE_COPY[s])}</li>`)
+        .map(s => s.startsWith("workout:")
+          ? `<li><label><input form="grant" type="checkbox" name="scope" value="${s}"> ${escapeHtml(SCOPE_COPY[s])}</label></li>`
+          : `<li>${escapeHtml(SCOPE_COPY[s])}</li>`)
         .join("\n");
       const who = p.userEmail ? `<p class="who">Signed in as ${escapeHtml(p.userEmail)}</p>\n` : "";
       body = `${mikeMascotSvg()}
@@ -60,7 +63,7 @@ ${who}${alert}<div class="card">
 ${scopeItems}
 </ul>
 </div>
-<form class="row" method="post">
+<form id="grant" class="row" method="post">
 <input type="hidden" name="csrf" value="${csrf}">
 <input type="hidden" name="state" value="${state}">
 <button class="btn btn-ghost" type="submit" name="decision" value="deny">Cancel</button>
