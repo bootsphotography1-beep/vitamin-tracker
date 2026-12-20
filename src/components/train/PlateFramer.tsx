@@ -7,18 +7,21 @@ const KEY_PAN = 0.06;
 const BUTTON_ZOOM = 1.25;
 
 /**
- * Square plate frame for a photo from the library: four corner brackets mark
+ * Square plate frame for a photo from the library. Four corner brackets mark
  * the square that will be sent, everything outside it is dimmed. Drag to move
  * the photo, pinch, scroll or use the buttons to zoom. The view is kept in
  * photo terms (see src/lib/plateFrame.ts), so the crop matches what is shown.
+ * A camera still is already cropped, so it gets only the checking overlay.
  * Render it with key={src}: a new photo starts from the centred frame.
  */
-export function PlateFramer({ src, view, onView, disabled }: {
+export function PlateFramer({ src, view, onView, framed, status }: {
   src: string;
   view: FrameView;
   onView: (view: FrameView) => void;
-  disabled?: boolean;
+  framed?: boolean;
+  status: string;
 }) {
+  const disabled = !!status || !!framed;
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState(0);
   const [size, setSize] = useState<Size | null>(null);
@@ -32,13 +35,21 @@ export function PlateFramer({ src, view, onView, disabled }: {
   useLayoutEffect(() => {
     const node = stageRef.current;
     if (!node) return;
-    const measure = () => setStage(node.clientWidth);
+    const measure = () => setStage(parseFloat(getComputedStyle(node).width));
     measure();
     if (!window.ResizeObserver) return;
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    if (!status) return;
+    pointers.current.clear();
+    setMoving(false);
+    // The note field can have scrolled the frame out of sight on short screens.
+    stageRef.current?.scrollIntoView({ block: "nearest" });
+  }, [status]);
 
   const update = (next: FrameView) => {
     if (!size) return;
@@ -62,7 +73,7 @@ export function PlateFramer({ src, view, onView, disabled }: {
   });
 
   function down(event: PointerEvent<HTMLDivElement>) {
-    if (disabled || !size) return;
+    if (disabled || !size || event.button !== 0) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     setMoving(true);
@@ -71,7 +82,7 @@ export function PlateFramer({ src, view, onView, disabled }: {
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const previous = pointers.current.get(event.pointerId);
-    if (!previous || !size || !stage) return;
+    if (disabled || !previous || !size || !stage) return;
     const others = [...pointers.current.entries()].filter(([id]) => id !== event.pointerId).map(([, p]) => p);
     const now = { x: event.clientX, y: event.clientY };
     if (!others.length) {
@@ -82,7 +93,7 @@ export function PlateFramer({ src, view, onView, disabled }: {
       const before = Math.hypot(previous.x - other.x, previous.y - other.y);
       const after = Math.hypot(now.x - other.x, now.y - other.y);
       const box = event.currentTarget.getBoundingClientRect();
-      const mid = { x: (now.x + other.x) / 2 - box.left, y: (now.y + other.y) / 2 - box.top };
+      const mid = { x: (previous.x + other.x) / 2 - box.left, y: (previous.y + other.y) / 2 - box.top };
       const zoomed = before > 4 ? zoomView(latest.current, after / before, size, stage, mid.x, mid.y) : latest.current;
       update(panView(zoomed, (now.x - previous.x) / 2, (now.y - previous.y) / 2, size, stage));
     }
@@ -124,22 +135,36 @@ export function PlateFramer({ src, view, onView, disabled }: {
   const place = size && stage ? photoPlacement(view, size, stage) : null;
   const canZoomIn = view.zoom < MAX_ZOOM - 1e-3;
   const canZoomOut = view.zoom > FRAME_FRACTION + 1e-3;
-  return <div className="plate-frame">
-    <div ref={stageRef} className="plate-frame-stage" data-moving={moving || undefined} data-ready={!!place || undefined}
-      role="group" aria-roledescription="Plate frame" aria-label="Photo framing" aria-describedby={hintId}
-      tabIndex={disabled ? -1 : 0} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}>
-      <img src={src} alt="Selected meal" draggable={false}
+  const arm = Math.min(36, Math.max(24, (framed ? stage - 16 : stage * FRAME_FRACTION) * 0.1));
+  const bracket = `M0 ${arm} V15 A15 15 0 0 1 15 0 H${arm}`;
+  return <div className="plate-frame" data-checking={!!status || undefined}>
+    <div ref={stageRef} className={framed ? "plate-frame-still" : "plate-frame-stage"}
+      data-moving={moving || undefined} data-ready={!!place || undefined}
+      role={framed ? undefined : "group"} aria-label={framed ? undefined : "Photo framing"}
+      aria-describedby={disabled ? undefined : hintId} tabIndex={disabled ? undefined : 0}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={key}>
+      {framed ? <img src={src} alt="Selected meal" draggable={false}/> : <img src={src} alt="Selected meal" draggable={false}
         onLoad={e => setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
-        style={place && size ? { width: size.width, height: size.height, transform: `translate3d(${place.left}px, ${place.top}px, 0) scale(${place.scale})` } : undefined}/>
-      <div className="plate-frame-box" aria-hidden="true">
-        <i data-corner="tl"/><i data-corner="tr"/><i data-corner="bl"/><i data-corner="br"/>
-        <span className="plate-frame-hint" data-hidden={touched || undefined}>Frame your plate</span>
+        style={place && size ? { width: size.width, height: size.height, transform: `translate3d(${place.left}px, ${place.top}px, 0) scale(${place.scale})` } : undefined}/>}
+      {!framed && <div className="plate-frame-frost" aria-hidden="true"/>}
+      <div className="plate-frame-box">
+        {["tl", "tr", "br", "bl"].map(corner =>
+          <svg key={corner} data-corner={corner} width={arm} height={arm} aria-hidden="true">
+            <path className="plate-frame-keyline" d={bracket}/>
+            <path d={bracket}/>
+            <path className="plate-frame-glow" d={bracket}/>
+          </svg>)}
+        {!framed && !status && <span className="plate-frame-hint" aria-hidden="true" data-hidden={touched || undefined}>Frame your plate</span>}
+        <span className="plate-frame-status" role="status">{status && <><Icon name="scan" size={16}/>{status}</>}</span>
       </div>
     </div>
-    <div className="plate-frame-controls">
-      <p id={hintId}>Drag or pinch to fit your plate. Only the square is checked.</p>
-      <button type="button" aria-label="Zoom out" disabled={disabled || !canZoomOut} onClick={() => zoom(1 / BUTTON_ZOOM)}><Icon name="minus" size={20}/></button>
-      <button type="button" aria-label="Zoom in" disabled={disabled || !canZoomIn} onClick={() => zoom(BUTTON_ZOOM)}><Icon name="plus" size={20}/></button>
-    </div>
+    {!framed && <div className="plate-frame-controls">
+      <p id={hintId}>{status ? <><Icon name="lock" size={16}/>Frame locked</> : "Drag or pinch to fit"}</p>
+      <div className="plate-frame-zoom">
+        <button type="button" aria-label="Zoom out" disabled={disabled || !canZoomOut} onClick={() => zoom(1 / BUTTON_ZOOM)}><Icon name="minus" size={20}/></button>
+        <span>{Number(view.zoom.toFixed(2))}×</span>
+        <button type="button" aria-label="Zoom in" disabled={disabled || !canZoomIn} onClick={() => zoom(BUTTON_ZOOM)}><Icon name="plus" size={20}/></button>
+      </div>
+    </div>}
   </div>;
 }

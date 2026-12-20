@@ -32,6 +32,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const [analysis, setAnalysis] = useState(0);
   const meal = review && "meal" in review ? review.meal : undefined;
   const [photo, setPhoto] = useState<PhotoCapture>();
+  const photoSrc = photo?.upload ?? photo?.preview;
   const notepad = !workout && !photo && !meal?.photo;
   const stale = !!meal && meal.typed !== text.trim();
   const [caption, setCaption] = useState("");
@@ -187,20 +188,19 @@ export function LocalLog({ workout }: { workout: boolean }) {
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
       </div> : (review || photo) && <button onClick={() => show(null)}>Cancel</button>}
     </header>
-    <div className="tr-scroll" key={title}>
+    <div className={photo ? "tr-scroll photo-note" : "tr-scroll"} key={title}>
       <h1 className={notepad ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{title}</h1>
       {photo && !review ? <>
-        {photo.framed ? (photo.upload ?? photo.preview) && <img className="plate-frame-still" alt="Selected meal" src={photo.upload ?? photo.preview}/>
-          : (photo.upload ?? photo.preview) && <PlateFramer key={photo.upload ?? photo.preview} src={(photo.upload ?? photo.preview)!}
-            view={frame} onView={setFrame} disabled={!!busy}/>}
-        <p>Mike checks the photo and looks up each food in USDA data. You confirm the portions next.</p>
+        {photoSrc && <PlateFramer key={photoSrc} src={photoSrc} framed={photo.framed}
+          view={frame} onView={setFrame} status={busy}/>}
+        <p>Mike looks up {photo.framed ? "each food" : "foods in the square"} in USDA data. You confirm portions next.</p>
         <label className="local-note">
           <span>Note <small>Optional</small></span>
           <input value={caption} maxLength={140} disabled={!!busy} autoComplete="off"
-            placeholder="Cooked in 1 tbsp olive oil, half the rice" onChange={e => setCaption(e.target.value)}
+            placeholder="Cooked in 1 tbsp olive oil" onChange={e => setCaption(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") void check(); }}/>
         </label>
-        {busy && <p className="local-feedback" role="status">{busy}</p>}
+        {!photoSrc && busy && <p className="local-feedback" role="status">{busy}</p>}
       </> : !review || notepad ? <>
         {workout && <p>One exercise per line. Include the weight for loaded lifts.</p>}
         {listening && <p role="status">Listening…</p>}

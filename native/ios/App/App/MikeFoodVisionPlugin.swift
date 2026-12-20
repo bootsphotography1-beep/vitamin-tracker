@@ -232,9 +232,10 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
 // MARK: - Plate Camera
 
 /// The photo-log camera: a live 3:4 preview with a square plate frame (four
-/// corner brackets, the outside dimmed, "Frame your plate" above). The shot is
-/// cropped to the frame before Apple Vision or the upload sees it, so other
-/// plates, drinks and table clutter stay out of the estimate.
+/// corner strokes over a frosted vignette, "Frame your plate" above on glass).
+/// Pinch or tap the zoom control. The shot is cropped to the frame before Apple
+/// Vision or the upload sees it, so other plates, drinks and table clutter
+/// stay out of the estimate.
 ///
 /// Keep `frameFraction` in step with FRAME_FRACTION in src/lib/plateFrame.ts:
 /// the frame spans that share of the preview's width, which is the photo's
@@ -252,11 +253,17 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     private let sessionQueue = DispatchQueue(label: "app.mike.plate-camera", qos: .userInitiated)
     private let preview = MikeCameraPreviewView()
     private let guide = MikePlateGuideView()
+    private let hintGlass = UIVisualEffectView(effect: nil)
     private let titleLabel = UILabel()
+    private let closeGlass = UIVisualEffectView(effect: nil)
     private let closeButton = UIButton(type: .system)
     private let shutter = UIButton(type: .custom)
     private let shutterDisc = UIView()
     private let flash = UIView()
+    private var captureDevice: AVCaptureDevice?
+    private var currentZoom: CGFloat = 1
+    private var pinchStartZoom: CGFloat = 1
+    private let zoomButton = UIButton(type: .system)
 
     init(completion: @escaping (MikeFoodVisionPickerOutcome) -> Void) {
         self.completion = completion
@@ -269,6 +276,10 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -280,32 +291,51 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         // Aspect fit: the preview shows the whole photo, so the frame maps 1:1 onto the shot.
         preview.videoPreviewLayer.videoGravity = .resizeAspect
         view.addSubview(preview)
+
+        preview.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinchChanged(_:))))
         view.addSubview(guide)
 
+        zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
+        zoomButton.setTitleColor(Self.chromeInk, for: .normal)
+        zoomButton.accessibilityLabel = "Camera zoom"
+        zoomButton.layer.cornerRadius = 22
+        zoomButton.addTarget(self, action: #selector(toggleZoom), for: .touchUpInside)
+        zoomButton.isHidden = true
+        view.addSubview(zoomButton)
+
+        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.text = "Frame your plate"
-        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         titleLabel.textColor = Self.chromeInk
         titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
         titleLabel.accessibilityTraits.insert(.header)
-        view.addSubview(titleLabel)
+        hintGlass.contentView.addSubview(titleLabel)
+        hintGlass.layer.cornerCurve = .continuous
+        hintGlass.layer.masksToBounds = true
+        view.addSubview(hintGlass)
 
+        view.addSubview(closeGlass)
         var close = UIButton.Configuration.plain()
-        close.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        let closeSymbol = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+        close.image = UIImage(systemName: "xmark", withConfiguration: closeSymbol)
         close.baseForegroundColor = Self.chromeInk
-        close.background.backgroundColor = Self.chromeFill
-        close.background.strokeColor = Self.chromeEdge
-        close.background.strokeWidth = 1
-        close.background.cornerRadius = 20
-        close.background.backgroundInsets = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2)
+        close.background.backgroundColor = .clear
         closeButton.configuration = close
         closeButton.accessibilityLabel = "Close camera"
+        closeButton.accessibilityHint = "Cancels taking a photo"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         view.addSubview(closeButton)
 
         shutter.accessibilityLabel = "Take photo"
-        shutter.layer.borderColor = UIColor.white.cgColor
+        shutter.accessibilityHint = "Takes a framed photo of your plate"
+        shutter.layer.borderColor = Self.warmWhite.cgColor
         shutter.layer.borderWidth = 4
-        shutterDisc.backgroundColor = .white
+        shutter.layer.shadowColor = UIColor.black.cgColor
+        shutter.layer.shadowOpacity = 0.35
+        shutter.layer.shadowRadius = 6
+        shutter.layer.shadowOffset = CGSize(width: 0, height: 2)
+        shutterDisc.backgroundColor = Self.warmWhite
         shutterDisc.isUserInteractionEnabled = false
         shutter.addSubview(shutterDisc)
         shutter.addTarget(self, action: #selector(shutterDown), for: .touchDown)
@@ -319,7 +349,11 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         flash.isUserInteractionEnabled = false
         view.addSubview(flash)
 
-        guide.alpha = 0
+        // Live accessibility toggles restyle the glass without reopening.
+        NotificationCenter.default.addObserver(self, selector: #selector(accessibilitySettingsDidChange), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(accessibilitySettingsDidChange), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        refreshChrome()
+
         configureSession()
     }
 
@@ -327,8 +361,14 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
         let safe = view.safeAreaInsets
-        let topBar: CGFloat = 60
         let bottomBar: CGFloat = 132
+        // The hint grows with Dynamic Type; the photo area starts below the
+        // pill so large text never covers the frame. The frame itself stays
+        // the precise centered square below, whatever the bars do.
+        let hintAvailableWidth = max(1, bounds.width - 144)
+        let hintTextSize = titleLabel.sizeThatFits(CGSize(width: max(1, hintAvailableWidth - 28), height: .greatestFiniteMagnitude))
+        let hintHeight = ceil(hintTextSize.height) + 16
+        let topBar = max(60, hintHeight + 16)
         // The 3:4 photo area, as wide as the screen when it fits between the bars.
         let available = CGRect(x: 0, y: safe.top + topBar, width: bounds.width, height: max(1, bounds.height - safe.top - topBar - safe.bottom - bottomBar))
         let width = min(available.width, available.height * 3 / 4)
@@ -338,13 +378,24 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         let side = width * Self.frameFraction
         guide.frameRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
 
-        closeButton.frame = CGRect(x: safe.left + 14, y: safe.top + 8, width: 44, height: 44)
-        titleLabel.frame = CGRect(x: 72, y: safe.top + 8, width: bounds.width - 144, height: 44)
+        zoomButton.bounds = CGRect(x: 0, y: 0, width: 64, height: 44)
+        zoomButton.center = CGPoint(x: bounds.midX, y: preview.frame.maxY - (height - side) / 4)
+        closeButton.frame = CGRect(x: safe.left + 14, y: safe.top + (topBar - 44) / 2, width: 44, height: 44)
+        closeGlass.frame = closeButton.frame
+        closeGlass.layer.cornerRadius = 22
+        closeGlass.layer.cornerCurve = .continuous
+        closeGlass.layer.masksToBounds = true
+
+        let hintWidth = min(hintAvailableWidth, ceil(hintTextSize.width) + 28)
+        hintGlass.frame = CGRect(x: bounds.midX - hintWidth / 2, y: safe.top + (topBar - hintHeight) / 2, width: hintWidth, height: hintHeight)
+        hintGlass.layer.cornerRadius = min(24, hintHeight / 2)
+        titleLabel.frame = CGRect(x: 14, y: 8, width: max(1, hintWidth - 28), height: max(1, hintHeight - 16))
 
         let shutterSide: CGFloat = 76
         shutter.bounds = CGRect(x: 0, y: 0, width: shutterSide, height: shutterSide)
         shutter.center = CGPoint(x: bounds.midX, y: bounds.height - safe.bottom - bottomBar / 2)
         shutter.layer.cornerRadius = shutterSide / 2
+        shutter.layer.shadowPath = UIBezierPath(ovalIn: shutter.bounds).cgPath
         shutterDisc.bounds = CGRect(x: 0, y: 0, width: shutterSide - 16, height: shutterSide - 16)
         shutterDisc.center = CGPoint(x: shutterSide / 2, y: shutterSide / 2)
         shutterDisc.layer.cornerRadius = (shutterSide - 16) / 2
@@ -353,19 +404,44 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // The frame settles in: a slight scale for the brackets, opacity only under Reduce Motion.
-        let reduce = UIAccessibility.isReduceMotionEnabled
-        if !reduce { guide.transform = CGAffineTransform(scaleX: 1.03, y: 1.03) }
-        UIView.animate(withDuration: reduce ? 0.16 : 0.32, delay: 0.04, usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
-            self.guide.alpha = 1
-            self.guide.transform = .identity
-        }
+        guide.revealCorners()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        guide.setCapturing(false)
         let session = self.session
         sessionQueue.async { if session.isRunning { session.stopRunning() } }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard isViewLoaded else { return }
+        refreshChrome()
+        view.setNeedsLayout()
+    }
+
+    @objc private func accessibilitySettingsDidChange() {
+        refreshChrome()
+        if UIAccessibility.isReduceMotionEnabled {
+            shutterDisc.layer.removeAllAnimations()
+            shutterDisc.transform = .identity
+            shutterDisc.alpha = 1
+        }
+        guide.refreshAppearance()
+    }
+
+    private func refreshChrome() {
+        let solid = UIAccessibility.isReduceTransparencyEnabled
+        let fill = Self.chromeFill.resolvedColor(with: traitCollection)
+        let edge = Self.chromeInk.resolvedColor(with: traitCollection).withAlphaComponent(0.14)
+        for glass in [hintGlass, closeGlass] {
+            glass.effect = solid ? nil : UIBlurEffect(style: .systemThinMaterial)
+            glass.contentView.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.8)
+            glass.layer.borderWidth = 1
+            glass.layer.borderColor = edge.cgColor
+        }
+        zoomButton.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.92)
     }
 
     // MARK: Session
@@ -387,20 +463,33 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
             session.addOutput(output)
             session.commitConfiguration()
             session.startRunning()
-            Task { @MainActor in self?.shutter.isEnabled = true }
+            Task { @MainActor in
+                self?.captureDevice = device
+                self?.zoomButton.isHidden = device.maxAvailableVideoZoomFactor <= 1
+                self?.updateZoomLabel()
+                self?.shutter.isEnabled = true
+            }
         }
     }
 
     // MARK: Capture
 
     @objc private func shutterDown() {
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-            self.shutterDisc.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+        if UIAccessibility.isReduceMotionEnabled {
+            // No travel under Reduce Motion: a short cross-fade says "pressed".
+            UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.shutterDisc.alpha = 0.7
+            }
+        } else {
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.shutterDisc.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            }
         }
     }
 
     @objc private func shutterUp() {
-        UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+        UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]) {
+            self.shutterDisc.alpha = 1
             self.shutterDisc.transform = .identity
         }
     }
@@ -412,6 +501,9 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         shutter.isEnabled = false
         closeButton.isEnabled = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        zoomButton.isEnabled = false
+        guide.setTightened(false)
+        guide.setCapturing(true)
         if let connection = photoOutput.connection(with: .video) {
             if #available(iOS 17.0, *) {
                 if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
@@ -424,6 +516,58 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         flash.alpha = 0.55
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut]) { self.flash.alpha = 0 }
+    }
+
+    // MARK: Zoom
+
+    @objc private func pinchChanged(_ gesture: UIPinchGestureRecognizer) {
+        guard !capturing, !finished else { return }
+        switch gesture.state {
+        case .began:
+            pinchStartZoom = currentZoom
+            guide.setTightened(true)
+        case .changed:
+            applyZoom(pinchStartZoom * gesture.scale)
+        case .ended, .cancelled, .failed:
+            guide.setTightened(false)
+        default:
+            break
+        }
+    }
+
+    @objc private func toggleZoom() {
+        guard !capturing, !finished else { return }
+        applyZoom(currentZoom > 1 ? 1 : 2)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func updateZoomLabel() {
+        let label = Double(currentZoom).formatted(.number.precision(.fractionLength(0...1))) + "×"
+        zoomButton.setTitle(label, for: .normal)
+        zoomButton.accessibilityValue = label
+        zoomButton.accessibilityHint = currentZoom > 1 ? "Reset zoom" : "Zoom in"
+    }
+
+    private func applyZoom(_ zoom: CGFloat) {
+        guard let device = captureDevice else { return }
+        let target = min(max(zoom, 1), 4, device.maxAvailableVideoZoomFactor)
+        guard target != currentZoom else { return }
+        currentZoom = target
+        updateZoomLabel()
+        sessionQueue.async { [weak self] in
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.videoZoomFactor = min(target, device.maxAvailableVideoZoomFactor)
+            } catch {
+                let actual = device.videoZoomFactor
+                Task { @MainActor in
+                    guard let self, self.currentZoom == target else { return }
+                    self.currentZoom = actual
+                    self.updateZoomLabel()
+                }
+            }
+        }
     }
 
     nonisolated func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -483,10 +627,12 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         }
     }
 
-    /// Warm frosted chrome shared with the barcode scanner.
-    static let chromeFill = UIColor(red: 43.0 / 255, green: 41.0 / 255, blue: 35.0 / 255, alpha: 0.84)
-    static let chromeEdge = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 0.12)
-    static let chromeInk = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 1)
+    /// Warm white for the frame strokes and shutter ring over the preview.
+    static let warmWhite = UIColor(red: 243.0 / 255, green: 238.0 / 255, blue: 231.0 / 255, alpha: 1)
+    static let chromeFill = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.12, green: 0.11, blue: 0.09, alpha: 1)
+        : UIColor(red: 1, green: 0.99, blue: 0.97, alpha: 1) }
+    static let chromeInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.98, alpha: 1) : .black }
 }
 
 /// A view whose layer is the camera preview.
@@ -495,70 +641,178 @@ private final class MikeCameraPreviewView: UIView {
     var videoPreviewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
 }
 
-/// The square plate frame: everything outside it dimmed, four crisp corner brackets on it.
+/// Only the decoration moves. The fixed frameRect is also the camera crop.
 private final class MikePlateGuideView: UIView {
     var frameRect: CGRect = .zero { didSet { setNeedsLayout() } }
-    private let dim = CAShapeLayer()
+
+    private let frost = UIVisualEffectView(effect: nil)
+    private let frostMask = CAShapeLayer()
+    private let vignette = CAGradientLayer()
+    private let vignetteMask = CAShapeLayer()
+    private let strokes = UIView()
+    private let keyline = CAShapeLayer()
     private let corners = CAShapeLayer()
+    private let glows = (0..<4).map { _ in CAShapeLayer() }
+    private var tightened = false
+    private var capturing = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        isAccessibilityElement = false
-        dim.fillRule = .evenOdd
-        dim.fillColor = UIColor(red: 8.0 / 255, green: 10.0 / 255, blue: 12.0 / 255, alpha: 0.5).cgColor
-        corners.fillColor = UIColor.clear.cgColor
-        corners.strokeColor = UIColor.white.cgColor
-        corners.lineWidth = 3
-        corners.lineCap = .round
-        corners.lineJoin = .round
-        corners.shadowColor = UIColor.black.cgColor
-        corners.shadowOpacity = 0.45
-        corners.shadowRadius = 1.5
-        corners.shadowOffset = CGSize(width: 0, height: 1)
-        layer.addSublayer(dim)
-        layer.addSublayer(corners)
+        accessibilityElementsHidden = true
+        frostMask.fillRule = .evenOdd
+        frost.layer.mask = frostMask
+        addSubview(frost)
+        vignetteMask.fillRule = .evenOdd
+        vignette.mask = vignetteMask
+        vignette.type = .radial
+        vignette.startPoint = CGPoint(x: 0.5, y: 0.5)
+        vignette.endPoint = CGPoint(x: 1.2, y: 1.2)
+        vignette.locations = [0.55, 1]
+        layer.addSublayer(vignette)
+
+        addSubview(strokes)
+        for stroke in [keyline, corners] + glows {
+            stroke.fillColor = nil
+            stroke.lineCap = .round
+            stroke.lineWidth = 3
+            stroke.shadowRadius = 1.5
+            stroke.shadowOpacity = 0.65
+            stroke.shadowOffset = CGSize(width: 0, height: 1)
+            strokes.layer.addSublayer(stroke)
+        }
+        keyline.lineWidth = 5.5
+        keyline.strokeColor = UIColor.black.withAlphaComponent(0.64).cgColor
+        keyline.shadowOpacity = 0
+        for glow in glows {
+            glow.shadowRadius = 4
+            glow.shadowOpacity = 0.44
+            glow.shadowOffset = .zero
+            glow.opacity = 0
+        }
+        refreshAppearance()
+    }
+
+    // Keep the masked material and the crop stationary during the entrance.
+    func revealCorners() {
+        strokes.alpha = 0
+        if !UIAccessibility.isReduceMotionEnabled {
+            strokes.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
+        }
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
+            self.strokes.alpha = 1
+            self.strokes.transform = .identity
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        setNeedsLayout()
+    }
+
+    func refreshAppearance() {
+        frost.effect = UIAccessibility.isReduceTransparencyEnabled ? nil : UIBlurEffect(style: .systemThinMaterial)
+        if UIAccessibility.isReduceMotionEnabled { strokes.layer.removeAllAnimations() }
+        setNeedsLayout()
+        setTightened(tightened)
+        setCapturing(capturing)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        frost.frame = bounds
+        vignette.frame = bounds
         let outside = UIBezierPath(rect: bounds)
-        outside.append(UIBezierPath(roundedRect: frameRect, cornerRadius: 6))
-        dim.frame = bounds
-        dim.path = outside.cgPath
+        outside.append(UIBezierPath(roundedRect: frameRect, cornerRadius: 15))
+        for mask in [frostMask, vignetteMask] {
+            mask.frame = bounds
+            mask.path = outside.cgPath
+        }
+        let dark = traitCollection.userInterfaceStyle == .dark
+        let dim: CGFloat = UIAccessibility.isReduceTransparencyEnabled ? 0.68 : (dark ? 0.48 : 0.32)
+        vignette.colors = [UIColor.black.withAlphaComponent(dim).cgColor,
+                           UIColor.black.withAlphaComponent(dim + 0.2).cgColor]
+        strokes.bounds = bounds
+        strokes.center = CGPoint(x: bounds.midX, y: bounds.midY)
         corners.frame = bounds
-        corners.path = Self.brackets(around: frameRect).cgPath
+        keyline.frame = bounds
+        corners.strokeColor = (dark ? MikePlateCameraViewController.warmWhite : UIColor.white).cgColor
+
+        // Rotate a single round-capped bracket around the centre, clockwise from top left.
+        let arm = min(36, max(24, frameRect.width * 0.1))
+        let x = frameRect.minX, y = frameRect.minY
+        let bracket = UIBezierPath()
+        bracket.move(to: CGPoint(x: x, y: y + arm))
+        bracket.addLine(to: CGPoint(x: x, y: y + 15))
+        bracket.addArc(withCenter: CGPoint(x: x + 15, y: y + 15), radius: 15,
+                       startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
+        bracket.addLine(to: CGPoint(x: x + arm, y: y))
+        let turn = CGAffineTransform(translationX: frameRect.midX, y: frameRect.midY)
+            .rotated(by: .pi / 2).translatedBy(x: -frameRect.midX, y: -frameRect.midY)
+        let all = UIBezierPath()
+        for glow in glows {
+            glow.frame = bounds
+            glow.path = bracket.cgPath
+            all.append(bracket)
+            bracket.apply(turn)
+        }
+        corners.path = all.cgPath
+        keyline.path = all.cgPath
+    }
+
+    func setTightened(_ active: Bool) {
+        tightened = active
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        let scale = active && !reduce ? 1 - 4 / max(4, frameRect.width) : 1
+        UIView.animate(withDuration: reduce ? 0 : 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.strokes.transform = CGAffineTransform(scaleX: scale, y: scale)
+        }
+        guard !capturing else { return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.16)
+        for glow in glows {
+            glow.strokeColor = UIColor.white.cgColor
+            glow.shadowColor = UIColor.white.cgColor
+            glow.opacity = active ? 1 : 0
+        }
         CATransaction.commit()
     }
 
-    /// Four L-shaped brackets with rounded outer corners, drawn just outside the frame's edges.
-    static func brackets(around rect: CGRect) -> UIBezierPath {
-        let r = rect.insetBy(dx: -1, dy: -1)
-        let arm = min(34, max(20, r.width * 0.11))
-        let radius: CGFloat = 10
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: r.minX, y: r.minY + arm))
-        path.addLine(to: CGPoint(x: r.minX, y: r.minY + radius))
-        path.addArc(withCenter: CGPoint(x: r.minX + radius, y: r.minY + radius), radius: radius, startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: r.minX + arm, y: r.minY))
-        path.move(to: CGPoint(x: r.maxX - arm, y: r.minY))
-        path.addLine(to: CGPoint(x: r.maxX - radius, y: r.minY))
-        path.addArc(withCenter: CGPoint(x: r.maxX - radius, y: r.minY + radius), radius: radius, startAngle: 1.5 * .pi, endAngle: 2 * .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + arm))
-        path.move(to: CGPoint(x: r.maxX, y: r.maxY - arm))
-        path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - radius))
-        path.addArc(withCenter: CGPoint(x: r.maxX - radius, y: r.maxY - radius), radius: radius, startAngle: 0, endAngle: 0.5 * .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: r.maxX - arm, y: r.maxY))
-        path.move(to: CGPoint(x: r.minX + arm, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.minX + radius, y: r.maxY))
-        path.addArc(withCenter: CGPoint(x: r.minX + radius, y: r.maxY - radius), radius: radius, startAngle: 0.5 * .pi, endAngle: .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: r.minX, y: r.maxY - arm))
-        return path
+    /// Capture ends at dismissal. The web overlay owns the subsequent photo check.
+    func setCapturing(_ active: Bool) {
+        capturing = active
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        let clay = UIColor(red: 1, green: 0.757, blue: 0.553, alpha: 1).cgColor
+        let start = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        for (index, glow) in glows.enumerated() {
+            glow.removeAllAnimations()
+            glow.lineWidth = active ? 3.5 : 3
+            guard active else {
+                glow.opacity = tightened ? 1 : 0
+                continue
+            }
+            glow.strokeColor = clay
+            glow.shadowColor = clay
+            glow.opacity = reduce ? 0.85 : 0.35
+            guard !reduce else { continue }
+            let pulse = CAKeyframeAnimation(keyPath: "opacity")
+            pulse.duration = 1.6
+            pulse.beginTime = start + Double(index) * pulse.duration / 4
+            pulse.values = [0.35, 1, 0.35, 0.35]
+            pulse.keyTimes = [0, 0.22, 0.55, 1]
+            pulse.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3)
+            pulse.repeatCount = .infinity
+            glow.add(pulse, forKey: "captureGlow")
+        }
     }
 }
 

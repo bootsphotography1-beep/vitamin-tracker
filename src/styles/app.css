@@ -3737,9 +3737,6 @@ html[data-mike-large-text] .estimator-header {
 html[data-mike-large-text] .estimator-close {
   align-self: flex-end;
 }
-html[data-mike-large-text] .calai-viewfinder {
-  padding: 18px 12px;
-}
 html[data-mike-large-text] .calai-capture-actions .btn,
 html[data-mike-large-text] .calai-capture-actions button {
   height: auto;
@@ -3930,56 +3927,6 @@ html[data-mike-large-text] .estimator-result {
   flex-direction: column;
   gap: 12px;
   margin-bottom: 12px;
-}
-.calai-viewfinder {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 30px 18px;
-  border-radius: 18px;
-  background: var(--mike-forest);
-  color: var(--mike-forest-ink);
-  text-align: center;
-  overflow: hidden;
-}
-.calai-corner {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  border-color: rgba(255, 255, 255, 0.34);
-  border-style: solid;
-  border-width: 0;
-  pointer-events: none;
-}
-.calai-corner-tl { top: 14px; left: 14px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 6px; }
-.calai-corner-tr { top: 14px; right: 14px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 6px; }
-.calai-corner-bl { bottom: 14px; left: 14px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 6px; }
-.calai-corner-br { bottom: 14px; right: 14px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 6px; }
-.calai-viewfinder-icon {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 18px;
-  background: rgba(255, 111, 89, 0.16);
-  color: #ff7a64;
-  margin-bottom: 6px;
-}
-.calai-viewfinder-title {
-  margin: 0;
-  font: 700 18px/1.2 var(--mike-display);
-  letter-spacing: -0.02em;
-  color: var(--mike-forest-ink);
-}
-.calai-viewfinder-sub {
-  margin: 0;
-  max-width: 28ch;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--mike-forest-muted);
 }
 .calai-capture-actions {
   display: flex;
@@ -4819,14 +4766,6 @@ html[data-mike-large-text] .oauth-btn {
   text-align: left;
 }
 
-/* Devon P2-7 — Generous Cal AI viewfinder padding at AXL so copy never crowds corner brackets */
-html[data-mike-large-text] .calai-viewfinder {
-  height: auto;
-  min-height: 0;
-  gap: 6px;
-  padding: 18px 18px 18px;
-}
-
 /* Devon P2-8 — Diary macro line non-breaking tokens & clean right edge on `105 kcal logged` */
 
 /* Round 33 — Full 44 pt touch targets on Eat better links, Ring/Bars, meal collapse & 46 pt Change portion */
@@ -5124,18 +5063,6 @@ html[data-mike-large-text] .photo-estimate-trigger {
   justify-content: center;
   text-align: center;
   line-height: 1.25;
-}
-html[data-mike-large-text] .calai-viewfinder {
-  padding: 12px 18px 12px;
-  gap: 6px;
-}
-html[data-mike-large-text] .calai-viewfinder-title {
-  font-size: 18px;
-  line-height: 1.2;
-}
-html[data-mike-large-text] .calai-viewfinder-sub {
-  font-size: 14px;
-  line-height: 1.35;
 }
 html[data-mike-large-text] .page-content {
   padding-bottom: 168px;

@@ -34,6 +34,7 @@
 .workout-preview p { margin:6px 0 0; line-height:1.5; font-size:15px; }
 /* Photo note, hidden-ingredient card and rows the card adds. */
 .local-note { display:grid; gap:8px; font-size:15px; font-weight:600; }
+.local-note > span { display:flex; justify-content:space-between; align-items:baseline; }
 .local-note small { color:var(--tr-muted); font-weight:500; }
 .local-note input { width:100%; min-height:52px; }
 .tr .local-item[data-origin=hidden], .tr .local-item[data-origin=note] { animation:local-reveal 220ms var(--tr-ease); }
@@ -51,65 +52,116 @@
 .local-chips button[aria-pressed=true] :is(small, svg) { color:var(--tr-bg); }
 .local-chips button[aria-pressed=true] svg { animation:local-check 160ms var(--tr-ease); }
 .local-chips button:active { transform:scale(.97); }
-/* Plate frame: four corner brackets mark the square that is sent; outside it is dimmed.
-   Keep the 6% inset in step with FRAME_FRACTION (0.88) in src/lib/plateFrame.ts. */
-.plate-frame { display:grid; gap:10px; justify-items:center; }
-.plate-frame-stage, .plate-frame-still {
-  position:relative; width:min(100%, 46dvh); aspect-ratio:1; border-radius:20px; overflow:clip;
-  background:var(--tr-card); box-shadow:inset 0 0 0 1px var(--tr-line);
-  animation:plate-arrive 240ms var(--tr-ease);
+/* Open Foundry Inter SemiBold, subset for the guide and zoom readout.
+   https://fonts.open-foundry.com/inter/inter-semibold.woff2 (Inter-OFL.txt) */
+@font-face {
+  font-family:"Inter Frame"; src:url("../../assets/fonts/Inter-Frame-Semibold.woff2") format("woff2");
+  font-weight:600; font-display:swap;
 }
-.plate-frame-still { display:block; align-self:center; object-fit:cover; }
-.plate-frame-stage { touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; outline:none; }
-.plate-frame-stage[data-moving] { cursor:grabbing; }
-.plate-frame-stage:focus-visible { box-shadow:inset 0 0 0 1px var(--tr-line), 0 0 0 2px var(--tr-bg), 0 0 0 4px var(--tr-green); }
+.plate-frame {
+  --frame-inset:6%; /* Center the 0.88 crop from plateFrame.ts. */
+  --frame-glass:light-dark(rgb(255 252 247 / .9), rgb(31 28 24 / .93));
+  --frame-ink:light-dark(#25211d,#fffcf7);
+  --frame-dim:light-dark(rgb(23 19 15 / .32),rgb(12 10 8 / .48));
+  display:grid; gap:12px; justify-items:center; width:min(100%, max(282px, 46dvh)); align-self:center;
+}
+.plate-frame-stage, .plate-frame-still {
+  position:relative; width:min(100%,46dvh); aspect-ratio:1; border-radius:24px; overflow:clip; isolation:isolate;
+  background:var(--tr-card); animation:plate-arrive 240ms var(--tr-ease);
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.plate-frame-still img { display:block; width:100%; height:100%; object-fit:cover; }
+.plate-frame:not([data-checking]) .plate-frame-stage { touch-action:none; cursor:grab; }
+.plate-frame:not([data-checking]) .plate-frame-stage[data-moving] { cursor:grabbing; }
+.plate-frame-stage:focus-visible { outline:2px solid var(--tr-ink); outline-offset:3px; }
 .plate-frame-stage img {
   position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; opacity:0; pointer-events:none;
-  will-change:transform; transition:opacity 200ms var(--tr-ease), transform 220ms var(--tr-ease);
+  transition:opacity 200ms var(--tr-ease), transform 220ms var(--tr-ease);
 }
 .plate-frame-stage[data-ready] img { opacity:1; }
-/* The finger leads while dragging or pinching: no easing to lag behind it. */
-.plate-frame-stage[data-moving] img { transition:opacity 200ms var(--tr-ease); }
-.plate-frame-box {
-  position:absolute; inset:6%; border-radius:6px; pointer-events:none;
-  box-shadow:0 0 0 100vmax rgb(8 10 12 / .5);
+/* No easing between the fingers and the image. */
+.plate-frame-stage[data-moving] img { transition-property:opacity; }
+.plate-frame-box { position:absolute; inset:var(--frame-inset); pointer-events:none; border-radius:15px; }
+.plate-frame-still .plate-frame-box { inset:8px; }
+.plate-frame-stage .plate-frame-box { box-shadow:0 0 0 100vmax var(--frame-dim), inset 0 0 0 1px #fff7eb42; }
+/* Clip the frost to the margin. The dim above remains if blur or masking is unavailable. */
+@supports (mask-composite:exclude) {
+  .plate-frame-frost {
+    position:absolute; inset:0; padding:var(--frame-inset); border-radius:calc(var(--frame-inset) + 15px);
+    pointer-events:none; background:radial-gradient(closest-corner, transparent 60%, rgb(18 13 8 / .32));
+    -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    mask:linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    mask-composite:exclude;
+  }
 }
-.plate-frame-box i {
-  position:absolute; width:clamp(20px, 11%, 34px); aspect-ratio:1; border:3px solid #fff;
-  filter:drop-shadow(0 1px 1.5px rgb(0 0 0 / .45));
-  animation:plate-corner 300ms var(--tr-ease) 80ms both;
+.plate-frame-box [data-corner] {
+  position:absolute; overflow:visible; fill:none; stroke:light-dark(#fffcf7,#f8f3eb); stroke-width:3; stroke-linecap:round;
+  filter:drop-shadow(0 1px 1.5px rgb(20 12 5 / .65));
+  animation:plate-corner 220ms var(--tr-ease) 60ms backwards;
+  transition:transform 180ms var(--tr-ease);
 }
-.plate-frame-box i[data-corner=tl] { left:-2px; top:-2px; border-right:0; border-bottom:0; border-top-left-radius:10px; --from:-5px, -5px; }
-.plate-frame-box i[data-corner=tr] { right:-2px; top:-2px; border-left:0; border-bottom:0; border-top-right-radius:10px; --from:5px, -5px; }
-.plate-frame-box i[data-corner=bl] { left:-2px; bottom:-2px; border-right:0; border-top:0; border-bottom-left-radius:10px; --from:-5px, 5px; }
-.plate-frame-box i[data-corner=br] { right:-2px; bottom:-2px; border-left:0; border-top:0; border-bottom-right-radius:10px; --from:5px, 5px; }
-.plate-frame-hint {
-  position:absolute; top:10px; left:50%; translate:-50% 0; padding:5px 11px; border-radius:999px;
-  background:rgb(8 10 12 / .62); color:#fff; font-size:13px; font-weight:600; line-height:1.2; white-space:nowrap;
-  transition:opacity 200ms var(--tr-ease), translate 200ms var(--tr-ease);
-  animation:plate-hint 260ms var(--tr-ease) 140ms both;
+.plate-frame-box [data-corner=tl] { left:0; top:0; --phase:0s; }
+.plate-frame-box [data-corner=tr] { right:0; top:0; rotate:90deg; --phase:.4s; }
+.plate-frame-box [data-corner=br] { right:0; bottom:0; rotate:180deg; --phase:.8s; }
+.plate-frame-box [data-corner=bl] { left:0; bottom:0; rotate:270deg; --phase:1.2s; }
+.plate-frame-keyline { stroke:rgb(27 18 12 / .64); stroke-width:5.5; }
+.plate-frame-glow {
+  stroke:#fff; filter:drop-shadow(0 0 4px #fff6e2); opacity:0; transition:opacity 160ms var(--tr-ease);
 }
-.plate-frame-hint[data-hidden] { opacity:0; translate:-50% -4px; }
-.plate-frame-controls { width:min(100%, 46dvh); display:flex; align-items:center; gap:8px; }
-.plate-frame-controls p { flex:1; min-width:0; margin:0; font-size:14px; line-height:1.4; color:var(--tr-muted); }
-.plate-frame-controls button {
-  flex:none; display:grid; place-items:center; justify-content:center; padding:0; width:44px; height:44px; border-radius:50%;
-  background:var(--tr-field); color:var(--tr-ink); box-shadow:inset 0 0 0 1px var(--tr-line);
-  transition:background-color 160ms var(--tr-ease), opacity 160ms var(--tr-ease), transform 120ms var(--tr-ease);
+.plate-frame-stage[data-moving] .plate-frame-glow { opacity:1; }
+.plate-frame-stage[data-moving] [data-corner] { transform:translate(2px,2px); }
+.plate-frame[data-checking] .plate-frame-stage .plate-frame-box { outline:1px solid rgb(255 222 193 / .58); }
+.plate-frame[data-checking] .plate-frame-glow {
+  stroke:#ffc18d; stroke-width:3.5; filter:drop-shadow(0 0 4px #ffbc8870);
+  animation:plate-scan 1.6s ease-in-out var(--phase) infinite backwards;
 }
-.plate-frame-controls button:active:not(:disabled) { transform:scale(.94); }
-.plate-frame-controls button:disabled { opacity:.4; }
+.plate-frame-hint, .plate-frame-status:not(:empty) {
+  position:absolute; top:12px; left:50%; translate:-50% 0; display:flex; gap:6px; align-items:center;
+  width:max-content; max-width:calc(100% - 28px); padding:7px 10px; border-radius:20px; text-align:center;
+  font:600 .8125rem/1.25 "Inter Frame", Inter, sans-serif; letter-spacing:-.01em;
+  background:var(--frame-glass); color:var(--frame-ink); box-shadow:inset 0 0 0 1px #ffffff30,0 1px 5px #140e081f;
+  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+  transition:opacity 160ms var(--tr-ease); animation:tr-fade 180ms var(--tr-ease) backwards;
+}
+.plate-frame-hint[data-hidden] { opacity:0; }
+.plate-frame-controls { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.plate-frame-controls p { display:flex; align-items:center; gap:6px; margin:0; font-size:14px; font-weight:500; line-height:1.35; }
+.plate-frame-zoom {
+  display:flex; align-items:center; flex:none; border-radius:24px; background:var(--tr-card);
+  box-shadow:inset 0 0 0 1px var(--tr-line); font:600 14px/1 "Inter Frame", Inter, sans-serif;
+}
+.plate-frame-zoom span { width:3em; text-align:center; font-variant-numeric:tabular-nums; }
+.plate-frame-zoom button { width:44px; height:44px; border-radius:50%; }
+.plate-frame-zoom button:active:not(:disabled) { background:var(--tr-line); scale:.94; }
 @keyframes plate-arrive { from { opacity:0; transform:scale(.985); } }
-@keyframes plate-corner { from { opacity:0; transform:translate(var(--from)); } }
-@keyframes plate-hint { from { opacity:0; } }
+@keyframes plate-corner { from { opacity:0; transform:translate(-4px,-4px); } }
+@keyframes plate-scan { 0%, 55%, 100% { opacity:.35; } 22% { opacity:1; } }
+@media (min-height:800px) {
+  .local-log .photo-note { gap:24px; }
+}
+/* Keep the complete note field above the fixed action on short phones. */
+@media (max-height:660px) {
+  .local-log .photo-note { gap:8px; padding-block:4px 10px; }
+  .photo-note h1 { font-size:24px; }
+  .photo-note > p { font-size:14px; line-height:1.35; }
+  .photo-note .local-note { gap:4px; }
+  .photo-note .local-note input { min-height:44px; padding:10px 14px; border-radius:14px; }
+  .plate-frame { gap:6px; }
+  .plate-frame-stage { width:min(100%,39dvh); }
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  .plate-frame { --frame-glass:light-dark(#fffcf7,#1f1c18); --frame-dim:rgb(12 10 8 / .68); }
+  .plate-frame-frost { display:none; }
+  .plate-frame-hint, .plate-frame-status:not(:empty) { -webkit-backdrop-filter:none; backdrop-filter:none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .tr.tr-full.local-log, .local-log .tr-scroll, .local-log .local-feedback { animation:tr-fade 130ms linear !important; }
   .tr .local-item[data-origin=hidden], .tr .local-item[data-origin=note], .local-chips button[aria-pressed=true] svg { animation:tr-fade 120ms linear; }
   .local-chips button:active, .local-amount button:active:not(:disabled) { transform:none; }
   .local-item i svg { animation:tr-fade 120ms linear; }
-  .plate-frame-stage, .plate-frame-still, .plate-frame-box i, .plate-frame-hint { animation:tr-fade 140ms linear both; }
+  .plate-frame-stage, .plate-frame-still, .plate-frame-box [data-corner] { animation:tr-fade 140ms linear; }
   .plate-frame-stage img { transition:opacity 140ms linear; }
-  .plate-frame-hint[data-hidden] { translate:-50% 0; }
-  .plate-frame-controls button:active:not(:disabled) { transform:none; }
-  .local-log button:active { scale:1; }
+  .plate-frame-stage[data-moving] [data-corner] { transform:none; }
+  .plate-frame[data-checking] .plate-frame-glow { animation:none; opacity:.85; }
+  .plate-frame-zoom button:active:not(:disabled), .local-log button:active { scale:1; }
 }
