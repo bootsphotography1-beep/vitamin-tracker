@@ -232,6 +232,19 @@ describe("/photo-log", () => {
     for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("tells the model the photo was framed on the plate only when the image is the app's square crop", async () => {
+    const systemFor = async (width: number, height: number) => {
+      const f = scriptedFetch([auth, usda, cache, [/generativelanguage\.googleapis\.com/, () => geminiJson([visionItem("Chicken breast", 150, 0.9, "chicken breast roasted", "grilled")])]]);
+      const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif(width, height)) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+      expect(response.status).toBe(200);
+      const call = f.calls.find((c) => c.url.includes("generativelanguage"))!;
+      return (JSON.parse(call.body) as { systemInstruction: { parts: Array<{ text: string }> } }).systemInstruction.parts[0].text;
+    };
+    expect(await systemFor(768, 768)).toContain("cropped to a square the person framed on their own plate");
+    expect(await systemFor(768, 760)).toContain("cropped to a square");
+    expect(await systemFor(768, 576)).not.toContain("cropped to a square");
+  });
+
   it("answers an unreadable reply with a gentle 422 after escalation also fails", async () => {
     const f = scriptedFetch([auth, usda, cache, [/generativelanguage/, () => Response.json({ candidates: [{ content: { parts: [{ text: "I see a tasty meal!" }] } }] })]]);
     const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });

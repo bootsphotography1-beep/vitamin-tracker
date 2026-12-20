@@ -70,7 +70,7 @@ async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps,
   const init: RequestInit = {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query, pageSize: 8, dataType: fdcDataTypes(packaged) }),
+    body: JSON.stringify({ query, pageSize: 25, dataType: fdcDataTypes(packaged) }),
     redirect: "error",
   };
   try {
@@ -126,7 +126,8 @@ async function offSearch(query: string, deps: GroundingDeps): Promise<GroundedFo
 /** Ground one food phrase to per-100 g macros, or null when no trusted record matches. */
 export async function groundFood(query: string, options: { packaged?: boolean }, deps: GroundingDeps): Promise<GroundedFood | null> {
   const packaged = options.packaged === true;
-  const key = lookupKey(packaged ? "usda-branded" : "usda-whole", query);
+  // v2: sushi records are calibrated to USDA label data, so older cached sushi entries must not be reused.
+  const key = lookupKey(packaged ? "usda-branded" : "usda-whole-v2", query);
   if (!key.split(":")[1]) return null;
   const cached = await readCache(key, deps);
   if (cached) return "food" in cached ? cached.food : null;
@@ -147,6 +148,14 @@ export async function groundFood(query: string, options: { packaged?: boolean },
     const retry = await searchUsda(head, false, deps);
     if (retry === "budget") return null;
     food = retry;
+  }
+  // A cooked vegetable that found only a raw record ("broccoli steamed" -> "Broccoli, raw"): USDA files
+  // most cooked vegetables under "cooked", so search that way once and keep a cooked record if there is one.
+  const lower = query.toLowerCase();
+  if (food && !packaged && core && /\braw\b/i.test(food.description) && !/\braw\b/.test(lower)
+    && /\b(steamed|roasted|sauteed|grilled|baked|boiled|stir fried|stir-fried|braised|cooked)\b/.test(lower)) {
+    const retry = await searchUsda(`${core} cooked`, false, deps, query);
+    if (retry && retry !== "budget" && !/\braw\b/i.test(retry.description)) food = retry;
   }
   if (!food && packaged) food = await offSearch(query, deps);
   writeCache(key, food?.source ?? "usda", food ? { food } : { miss: true }, deps);

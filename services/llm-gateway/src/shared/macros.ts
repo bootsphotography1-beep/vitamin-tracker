@@ -21,6 +21,8 @@ export interface GroundedFood {
   dataType?: FdcDataType;
   brand?: string;
   per100g: Macros;
+  /** Set when per100g was scaled from the USDA record (see SUSHI_LABEL_FACTOR). */
+  calibration?: number;
 }
 
 export function scaleMacros(per100g: Macros, grams: number): Macros {
@@ -114,7 +116,9 @@ function menuText(text: string): string {
     .replace(/\b(cherry|grape|plum|roma) tomato(es)?\b|\btomato(es)? (cherry|grape|plum|roma)\b/g, "tomatoes")
     .replace(/\bponzu( sauce)?\b/g, "soy sauce").replace(/\byaki\b/g, " ").replace(/\b(chili|chile|chilli) oil\b/g, "vegetable oil")
     // USDA files spring rolls as egg rolls; one with no meat named is the meatless kind.
-    .replace(/\bspring rolls?\b/g, (_m, _at: number, all: string) => /\b(pork|chicken|beef|shrimp|turkey|meat)\b/.test(all) ? "egg roll" : "egg roll meatless")
+    .replace(/\b(?:dessert|sweet|banana|chocolate) (?=spring roll)/g, "").replace(/\bspring rolls?\b/g, (_m, _at: number, all: string) => /\b(pork|chicken|beef|shrimp|turkey|meat)\b/.test(all) ? "egg roll" : "egg roll meatless")
+    // One word, so an egg roll never matches "Rolls, dinner, egg"; a bare burger is a hamburger.
+    .replace(/\begg rolls?\b/g, "eggroll").replace(/\bburgers?\b/g, "hamburger").replace(/\bblack coffee\b/g, "coffee brewed")
     .replace(/[^a-z0-9 ]+/g, " ");
 }
 
@@ -131,7 +135,7 @@ const PREP = new Set([
 /** Forms that change a food's energy completely (fish oil, cherry juice, dry bouillon, zucchini muffin,
  *  eel vs eel sauce). A hit is only trusted when the query and the description agree on the form. */
 const FORMS = new Set([
-  "oil", "juice", "dressing", "cracker", "seed", "dry", "dried", "dehydrated", "powder", "skin", "feet",
+  "oil", "juice", "butter", "dressing", "cracker", "seed", "dry", "dried", "dehydrated", "powder", "skin", "feet",
   "bologna", "lunchmeat", "babyfood", "flour", "cereal", "candy", "condensed", "salad", "breakfast",
   "concentrate", "frozen", "unprepared", "mix", "bread", "breaded", "casserole", "muffin", "cake", "cookie", "pie", "pudding",
   "sauce", "soup", "chip",
@@ -148,7 +152,7 @@ const FORM_ALIASES: Record<string, string[]> = {
  *  sweet potato tots, sandwich steak). Fine when the query asks for them, a weak match otherwise. */
 const VARIANTS = new Set([
   "glutinous", "raab", "canned", "stuffed", "sandwich", "tots", "nuggets", "sticks", "processed", "imitation", "patty", "unheated",
-  "candied", "paste", "school", "babyfood", "pickled", "glazed", "creamed", "roll", "luncheon", "deli", "free", "oven", "canadian", "burgundy", "stew", "ground", "giblets", "capons",
+  "candied", "paste", "school", "babyfood", "pickled", "glazed", "creamed", "roll", "luncheon", "deli", "free", "oven", "canadian", "burgundy", "stew", "ground", "giblets", "capons", "dessert", "mexican", "blood", "topping", "chinese", "souffle",
 ].map(stem));
 
 const COOKED_QUERY = /\b(cooked|grilled|fried|baked|boiled|steamed|roasted|sauteed|braised|broiled|seared|poached|toasted|smoked)\b/;
@@ -193,16 +197,27 @@ export function matchScore(query: string, description: string): number {
     // Frying adds a lot of fat: steamed broccoli is not "Fried broccoli".
     || (/\bfried\b/.test(lowerDescription) && !/\bnot fried\b/.test(lowerDescription) && !/\bfr(ied|y)\b/.test(lowerQuery));
   // "Soup, pho, no meat" and "Egg roll, meatless" only when the query asks for no meat.
-  const meatless = /\b(no meat|meatless|without meat|vegetarian)\b/;
-  const lessThanAsked = meatless.test(lowerDescription) && !meatless.test(lowerQuery);
+  // "Pizza, no cheese" and "Veggie burger" likewise only when the query leaves the food out too.
+  const meatless = /\b(no meat|meatless|without meat|vegetarian|veggie|vegan)\b/;
+  const leftOut = /\b(no|without) (?!added|fat|salt|sugar|sodium)[a-z]/;
+  // Cooking fat is asked about separately, so take the record without it unless the query names a fat.
+  const fatAdded = /\b(fat added|ns as to fat|with added fat)\b/.test(lowerDescription) && !/\b(fat|oil|butter|fried|fry)\b/.test(lowerQuery);
+  const lessThanAsked = (meatless.test(lowerDescription) && !meatless.test(lowerQuery)) || (leftOut.test(lowerDescription) && !leftOut.test(lowerQuery));
+  // "Beef, bacon" and "Turkey bacon" are not plain bacon: an animal the query didn't name.
+  const species = /\b(beef|pork|turkey|chicken|lamb|veal|goat|bison|venison|duck)\b/;
+  const otherAnimal = species.test(lowerDescription) && !species.test(lowerQuery);
   // A mixed dish ("Beef and broccoli") is not the plain food the query named.
   const composite = /\b(and|with)\b/.test(lowerDescription) && !/\b(and|with)\b/.test(lowerQuery);
   // Chain-restaurant records ("APPLEBEE'S, mozzarella sticks") only when the query names the chain.
-  const chain = /^[A-Z][A-Z0-9'&.\- ]{2,},/.exec(description);
-  const otherChain = !!chain && !lowerQuery.includes(chain[0].slice(0, -1).toLowerCase().replace(/'s$/, ""));
+  // Chains appear as an upper-case prefix ("PIZZA HUT 12\" Cheese Pizza,", "McDONALD'S,") or a title-case
+  // parenthesis ("Cheeseburger (Burger King)").
+  const prefix: string[] = [];
+  for (const word of description.split(/[\s,]+/)) { if (/[A-Z].*[A-Z]/.test(word) && !/[a-z]{2}/.test(word)) prefix.push(word); else break; }
+  const chainName = (prefix.length ? prefix.join(" ") : /\(([A-Z][a-z']+(?: [A-Z][a-z']+)*)\)/.exec(description)?.[1])?.toLowerCase().replace(/'s\b/g, "");
+  const otherChain = !!chainName && !lowerQuery.replace(/'s\b/g, "").includes(chainName);
   // Short, specific descriptions beat long composite ones.
   const brevity = 1 / (1 + Math.max(0, d.size - q.length) * 0.05);
-  return (hits / total) * brevity * (wrongForm ? 0.25 : 1) * (variant ? 0.5 : 1) * (rawForCooked ? 0.7 : 1) * (wrongFrying ? 0.4 : 1) * (composite ? 0.6 : 1) * (strayFood ? 0.5 : 1) * (otherChain ? 0.4 : 1) * (lessThanAsked ? 0.5 : 1);
+  return (hits / total) * brevity * (wrongForm ? 0.25 : 1) * (variant ? 0.5 : 1) * (rawForCooked ? 0.7 : 1) * (wrongFrying ? 0.4 : 1) * (composite ? 0.6 : 1) * (strayFood ? 0.5 : 1) * (otherChain ? 0.4 : 1) * (lessThanAsked ? 0.5 : 1) * (otherAnimal ? 0.7 : 1) * (fatAdded ? 0.7 : 1);
 }
 
 /** The best FDC hit that carries all four macros. */
@@ -218,7 +233,7 @@ export function pickFdcFood(query: string, foods: readonly FdcFood[]): GroundedF
   }
   if (!chosen || chosen.score < 0.3) return null;
   const dataType = chosen.food.dataType as FdcDataType | undefined;
-  return {
+  return calibrateSushi({
     source: "usda",
     id: `usda-${chosen.food.fdcId}`,
     fdcId: chosen.food.fdcId,
@@ -226,7 +241,20 @@ export function pickFdcFood(query: string, foods: readonly FdcFood[]): GroundedF
     ...(dataType ? { dataType } : {}),
     ...(chosen.food.brandName || chosen.food.brandOwner ? { brand: chosen.food.brandName ?? chosen.food.brandOwner } : {}),
     per100g: chosen.macros,
-  };
+  });
+}
+
+/** USDA's survey (FNDDS) sushi records follow a lean home recipe, about 103 kcal per 100 g. USDA's own
+ *  label data for packaged sushi (310 Branded products, Dec 2026: nigiri 153, California 150, tuna 147,
+ *  salmon 164) has a median of 155: sushi rice is seasoned with sugar, and rolls carry mayo, avocado and
+ *  tempura. So survey sushi records are scaled to the labels, every macro alike. */
+export const SUSHI_LABEL_FACTOR = 1.5;
+
+export function calibrateSushi(food: GroundedFood): GroundedFood {
+  if (food.source !== "usda" || food.dataType !== "Survey (FNDDS)" || !/^sushi\b/i.test(food.description)) return food;
+  const scale = (n: number) => Math.round(n * SUSHI_LABEL_FACTOR * 10) / 10;
+  const { kcal, protein_g, carbs_g, fat_g } = food.per100g;
+  return { ...food, per100g: { kcal: scale(kcal), protein_g: scale(protein_g), carbs_g: scale(carbs_g), fat_g: scale(fat_g) }, calibration: SUSHI_LABEL_FACTOR };
 }
 
 interface OffProduct {

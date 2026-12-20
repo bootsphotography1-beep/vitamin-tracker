@@ -12,7 +12,7 @@ import { checkProviderPolicy, parseModelRoute } from "../src/shared/policy";
 import { validateTypeLogJson } from "../src/shared/typeLog";
 import { COACH_SYSTEM_PROMPT, coachPrefixTokens, guardModelReply, guardUserMessage, proposalFromToolCall } from "../src/shared/coach";
 import { costMicros, priceFor } from "../src/shared/pricing";
-import { foodWords, groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
+import { SUSHI_LABEL_FACTOR, foodWords, groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
 
 const item = (overrides: Record<string, unknown> = {}) => ({
   name: "Chicken breast", main: true, preparation: "grilled", count: 0, estimated_grams: 140, portion_hint: "palm-sized", confidence: 0.9, usda_query: "chicken breast roasted", ...overrides,
@@ -179,6 +179,18 @@ describe("USDA matching on real meal photos", () => {
     foodNutrients: [{ nutrientId: 1008, value: kcal }, { nutrientId: 1003, value: 10 }, { nutrientId: 1004, value: 5 }, { nutrientId: 1005, value: 10 }] });
   const pick = (query: string, hits: ReturnType<typeof hit>[]) => pickFdcFood(query, hits)?.description ?? null;
 
+  it("scales USDA survey sushi to USDA label data, and nothing else", () => {
+    const survey = (fdcId: number, description: string, kcal: number) => ({ ...hit(fdcId, description, kcal), dataType: "Survey (FNDDS)" });
+    const nigiri = pickFdcFood("sushi topped with salmon", [survey(3, "Sushi, topped with salmon", 107)]);
+    expect(SUSHI_LABEL_FACTOR).toBe(1.5);
+    expect(nigiri).toMatchObject({ description: "Sushi, topped with salmon", calibration: 1.5, per100g: { kcal: 160.5, protein_g: 15, fat_g: 7.5, carbs_g: 15 } });
+    // Only survey sushi records: a label (Branded) sushi, a plain fish and an egg roll stay as USDA has them.
+    expect(pickFdcFood("california roll", [{ ...hit(4, "Sushi roll, California", 150), dataType: "Branded" }])).not.toHaveProperty("calibration");
+    expect(pickFdcFood("salmon raw", [survey(5, "Fish, salmon, raw", 188)])).toMatchObject({ per100g: { kcal: 188 } });
+    expect(pickFdcFood("salmon raw", [survey(5, "Fish, salmon, raw", 188)])).not.toHaveProperty("calibration");
+    expect(pickFdcFood("egg roll", [survey(6, "Egg roll, meatless", 270)])).toMatchObject({ per100g: { kcal: 270 } });
+  });
+
   it("never grounds a food in a different form of it (oil, juice, dry mix, skin)", () => {
     expect(pick("salmon nigiri", [hit(1, "Lomi salmon", 60), hit(2, "Salmon salad", 213), hit(3, "Sushi, topped with salmon", 107), hit(4, "Fish oil, salmon", 90)]))
       .not.toBe("Fish oil, salmon");
@@ -215,7 +227,9 @@ describe("USDA matching on real meal photos", () => {
     expect(pick("sweet potato roasted", [hit(42, "Sweet potato tots", 191), hit(43, "Sweet potato chips", 529), hit(44, "Sweet potato, NFS", 115)]))
       .toBe("Sweet potato, NFS");
     expect(pick("broccoli steamed", [hit(45, "Fried broccoli", 223), hit(46, "Broccoli, raw", 39), hit(47, "Beef and broccoli", 160)])).toBe("Broccoli, raw");
-    expect(pick("broccoli cooked", [hit(48, "Broccoli raab, cooked", 25), hit(49, "Broccoli, Chinese, cooked", 50)])).toBe("Broccoli, Chinese, cooked");
+    expect(pick("broccoli cooked", [hit(48, "Broccoli raab, cooked", 25), hit(49, "Broccoli, Chinese, cooked", 50), hit(50, "Broccoli, cooked, as ingredient", 41)]))
+      .toBe("Broccoli, cooked, as ingredient");
+    expect(pick("spinach sauteed", [hit(51, "Spinach souffle", 128), hit(52, "Spinach, cooked, as ingredient", 33)])).toBe("Spinach, cooked, as ingredient");
     expect(pick("salmon cooked", [hit(50, "Salmon nuggets, cooked as purchased, unheated", 189), hit(51, "Fish, salmon, chinook, cooked, dry heat", 231)]))
       .toBe("Fish, salmon, chinook, cooked, dry heat");
     expect(pick("chicken breast roasted", [hit(52, "Chicken breast, roll, oven-roasted", 134), hit(53, "Chicken breast, oven-roasted, fat-free, sliced", 79),

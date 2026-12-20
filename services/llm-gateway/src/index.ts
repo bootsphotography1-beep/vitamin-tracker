@@ -11,6 +11,7 @@ import { readConfig, routeAllowed, type Env, type GatewayConfig } from "./env";
 import { groundBarcode, groundFood, type GroundingDeps } from "./grounding";
 import { corsHeaders, fail, json, logUsage, readJsonCapped, type UsageLine } from "./http";
 import { cleanImage, encodeBase64 } from "./image";
+import { isSquareFrame } from "./shared/vision";
 import { durableLimiter, type CappedRoute, type Limiter } from "./limits";
 import { NoUsableRouteError, UnreadablePhotoError, runPhotoPipeline } from "./photoLog";
 import { PolicyBlockedError, assertAllowed, callJson, type JsonRequest, type ProviderDeps } from "./providers";
@@ -98,7 +99,8 @@ async function photoLog(c: Context, body: Record<string, unknown>): Promise<Resp
   const started = c.now();
   try {
     const result = await runPhotoPipeline(
-      { image: { mime: cleaned.mime, base64: encodeBase64(cleaned.bytes) }, caption: body.caption as string, mealSlot: body.mealSlot as string },
+      { image: { mime: cleaned.mime, base64: encodeBase64(cleaned.bytes) }, caption: body.caption as string, mealSlot: body.mealSlot as string,
+        framed: isSquareFrame(cleaned.width, cleaned.height) },
       { primary: c.config.visionPrimary, escalation: c.config.visionEscalation, ...(c.config.visionFallback ? { fallback: c.config.visionFallback } : {}) },
       {
         callModel: callModel(c),

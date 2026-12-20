@@ -14,7 +14,7 @@ import type { ModelRoute } from "./shared/policy";
 import {
   VISION_JSON_SCHEMA,
   VISION_RESPONSE_SCHEMA,
-  VISION_SYSTEM_PROMPT,
+  visionSystemPrompt,
   escalationReasons,
   sanitizeCaption,
   validateVisionJson,
@@ -93,9 +93,9 @@ export class NoUsableRouteError extends Error {
   }
 }
 
-function request(caption: string, mealSlot: string, image: { mime: string; base64: string }, resolution: "medium" | "high"): JsonRequest {
+function request(caption: string, mealSlot: string, image: { mime: string; base64: string }, resolution: "medium" | "high", framed: boolean): JsonRequest {
   return {
-    system: VISION_SYSTEM_PROMPT,
+    system: visionSystemPrompt(framed),
     text: visionUserPrompt(caption, mealSlot),
     image,
     geminiSchema: VISION_RESPONSE_SCHEMA,
@@ -111,12 +111,14 @@ function macrosFor(food: GroundedFood | null, grams: number): Macros | null {
 }
 
 export async function runPhotoPipeline(
-  input: { image: { mime: string; base64: string }; caption?: string; mealSlot?: string },
+  /** framed: the image is the square crop the person framed on their plate (see VISION_FRAMING_NOTE). */
+  input: { image: { mime: string; base64: string }; caption?: string; mealSlot?: string; framed?: boolean },
   routes: PhotoPipelineRoutes,
   deps: PhotoPipelineDeps,
 ): Promise<PhotoLogResult> {
   const caption = sanitizeCaption(input.caption);
   const mealSlot = typeof input.mealSlot === "string" ? input.mealSlot.replace(/[^a-z ]/gi, "").slice(0, 20) : "";
+  const framed = input.framed === true;
   const attempts: Attempt[] = [];
   const fallback = routes.fallback && deps.routeUsable(routes.fallback) ? routes.fallback : null;
   const primary = deps.routeUsable(routes.primary) ? routes.primary : fallback;
@@ -125,12 +127,12 @@ export async function runPhotoPipeline(
 
   let first: JsonResult;
   try {
-    first = await deps.callModel(primary, request(caption, mealSlot, input.image, "medium"));
+    first = await deps.callModel(primary, request(caption, mealSlot, input.image, "medium", framed));
   } catch (error) {
     // Gemini errored or timed out: the fallback model answers instead.
     if (!fallback || usedFallback) throw error;
     usedFallback = true;
-    first = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium"));
+    first = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium", framed));
   }
   let validation = validateVisionJson(first.text);
   attempts.push({ model: first.model, provider: first.provider, ms: first.ms, usage: first.usage, valid: validation.ok, resolution: "medium" });
@@ -139,7 +141,7 @@ export async function runPhotoPipeline(
   let escalated = false;
   if (reasons.length && !usedFallback && deps.routeUsable(routes.escalation)) {
     try {
-      const second = await deps.callModel(routes.escalation, { ...request(caption, mealSlot, input.image, "high"), timeoutMs: ESCALATION_TIMEOUT_MS });
+      const second = await deps.callModel(routes.escalation, { ...request(caption, mealSlot, input.image, "high", framed), timeoutMs: ESCALATION_TIMEOUT_MS });
       const secondValidation = validateVisionJson(second.text);
       attempts.push({ model: second.model, provider: second.provider, ms: second.ms, usage: second.usage, valid: secondValidation.ok, resolution: "high" });
       if (secondValidation.ok) {
@@ -153,7 +155,7 @@ export async function runPhotoPipeline(
   }
   if (!validation.ok && fallback && !usedFallback) {
     try {
-      const third = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium"));
+      const third = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium", framed));
       const thirdValidation = validateVisionJson(third.text);
       attempts.push({ model: third.model, provider: third.provider, ms: third.ms, usage: third.usage, valid: thirdValidation.ok, resolution: "medium" });
       if (thirdValidation.ok) {
