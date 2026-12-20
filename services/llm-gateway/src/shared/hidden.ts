@@ -123,6 +123,10 @@ const RULES: Rule[] = [
   { when: /\b(?:mashed potato|turkey|roast beef|biscuits)\b/i, suggest: "gravy", reason: "Gravy on it?" },
 ];
 
+/** Desserts and fruit: no cooking-oil, butter or savory sauce questions (a fried banana or a chocolate
+ *  spring roll is not asked about olive oil or peanut sauce). */
+const SWEET = /\b(?:chocolate|dessert|cake|cheesecake|brownie|cookies?|ice cream|gelato|sorbet|churros?|mochi|pudding|pie|tart|donuts?|doughnuts?|bananas?|strawberr(?:y|ies)|fruit|crepes?|caramel|custard|flan|tiramisu|melon|watermelon|berries)\b/i;
+
 const NO_FAT_NOTE = /\b(?:no|without|zero)\s+(?:oil|butter|fat|dressing|sauce)\b|\b(?:dry|air[- ]?fried|plain)\b/i;
 
 const UNIT_PATTERN = "(tbsps?|tablespoons?|tbs|tsps?|teaspoons?|cups?|g|grams?|ml)";
@@ -212,6 +216,7 @@ export function suggestHiddenIngredients(
   const statedFamilies = new Set(stated.map((item) => HIDDEN_LIBRARY[item.key].family));
   for (const item of items) {
     const name = item.name;
+    if (SWEET.test(name)) continue;
     const prep = `${item.preparation ?? ""} ${name}`;
     for (const rule of RULES) {
       if (out.length >= limit) return out;

@@ -24,6 +24,8 @@ const PHOTO_REPLY = {
       usda_query: "chicken breast roasted", food: usda(990001, "Chicken, broilers or fryers, breast, meat only, cooked, roasted", 165, 31, 0, 3.6), macros: null },
     { name: "White rice", preparation: "steamed", estimated_grams: 180, portion_hint: "1 cup", confidence: 0.55,
       usda_query: "rice white cooked", food: usda(990002, "Rice, white, long-grain, regular, cooked", 130, 2.7, 28, 0.3), macros: null },
+    { name: "Salmon nigiri", preparation: "raw", count: 2, estimated_grams: 90, portion_hint: "2 pieces", confidence: 0.9,
+      usda_query: "sushi topped with salmon", food: usda(990006, "Sushi, topped with salmon", 107, 6, 15, 2.5), macros: null },
   ],
   captionItems: [
     { key: "olive-oil", label: "Olive oil", grams: 13.5, portion: "1 tbsp", usdaQuery: "oil olive salad or cooking",
@@ -173,13 +175,35 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
 
     await button("Check photo").click();
     await expect(page.locator(".local-feedback[role=status]")).toHaveText("Checking photo…");
-    await expect(page.locator(".local-item")).toHaveCount(3);
+    await expect(page.locator(".local-item")).toHaveCount(4);
     expect(seen.photo).toHaveLength(1);
     expect(seen.photo[0].caption).toBe("Cooked in 1 tbsp olive oil");
     expect(String((seen.photo[0].image as { data: string }).data)).toMatch(/^data:image\/(webp|jpeg);base64,/);
     expect(seen.auth[0]).toBe("Bearer " + TOKEN);
     await expect(page.locator(".local-item").nth(1)).toContainText("Not sure about this one");
-    await expect(page.locator(".local-item").nth(2)).toContainText("Olive oil");
+    await expect(page.locator(".local-item").nth(3)).toContainText("Olive oil");
+
+    // How much of each: whole pieces for the nigiri, quarter portions for the rest.
+    const nigiri = page.locator(".local-item").nth(2);
+    const pieces = nigiri.getByRole("group", { name: "How much Salmon nigiri" });
+    await expect(pieces.locator("output")).toHaveText("2 pieces");
+    await pieces.getByRole("button", { name: "One piece more" }).click();
+    await expect(pieces.locator("output")).toHaveText("3 pieces");
+    await expect(page.getByRole("textbox", { name: "Salmon nigiri grams" })).toHaveValue("135");
+    await pieces.getByRole("button", { name: "One piece less" }).click();
+    await pieces.getByRole("button", { name: "One piece less" }).click();
+    await expect(pieces.locator("output")).toHaveText("1 piece");
+    await expect(pieces.getByRole("button", { name: "One piece less" })).toBeDisabled();
+    await pieces.getByRole("button", { name: "One piece more" }).click();
+    await pieces.getByRole("button", { name: "One piece more" }).click();
+    await expect(page.getByRole("textbox", { name: "Salmon nigiri grams" })).toHaveValue("135");
+    const rice = page.getByRole("group", { name: "How much White rice" });
+    await expect(rice.locator("output")).toHaveText("1 portion");
+    await rice.getByRole("button", { name: "Less", exact: true }).click();
+    await expect(rice.locator("output")).toHaveText("¾ portion");
+    await expect(page.getByRole("textbox", { name: "White rice grams" })).toHaveValue("135");
+    await rice.getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "White rice grams" })).toHaveValue("180");
 
     const card = page.locator(".local-hidden");
     await expect(card).toBeVisible();
@@ -189,16 +213,17 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await expect(butter).toHaveAttribute("aria-pressed", "false");
     await butter.click();
     await expect(butter).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(".local-item")).toHaveCount(4);
+    await expect(page.locator(".local-item")).toHaveCount(5);
     await expectAnimatedIn(page.locator(".local-item[data-origin=hidden]"));
     await expectAnimatedIn(page.locator(".local-item[data-origin=note]"));
     await expectEased(card);
     await page.getByRole("textbox", { name: "Grilled chicken breast grams" }).fill("180");
+    await expect(page.getByRole("group", { name: "How much Grilled chicken breast" }).locator("output")).toHaveText("1¼ portions");
     await checkLayout(page, `${width}-${mode}-2-portion-confirm`);
     await card.getByRole("button", { name: /Teriyaki/ }).click();
-    await expect(page.locator(".local-item")).toHaveCount(5);
+    await expect(page.locator(".local-item")).toHaveCount(6);
     await card.getByRole("button", { name: /Teriyaki/ }).click();
-    await expect(page.locator(".local-item")).toHaveCount(4);
+    await expect(page.locator(".local-item")).toHaveCount(5);
 
     await button("Log meal").click();
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
@@ -207,7 +232,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
       history: JSON.parse(localStorage.getItem("mike:portion-history:v1") ?? "{}"),
     }));
     expect(saved.diary.map(e => [e.foodId, e.grams]).sort()).toEqual([
-      ["usda-990001", 180], ["usda-990002", 180], ["usda-990003", 14], ["usda-990004", 14],
+      ["usda-990001", 180], ["usda-990002", 180], ["usda-990003", 14], ["usda-990004", 14], ["usda-990006", 135],
     ].sort());
     expect(saved.history).toHaveProperty(["usda-990001", "grams"], 180);
     // No Undo toast after logging.

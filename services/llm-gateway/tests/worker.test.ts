@@ -186,6 +186,27 @@ describe("/photo-log", () => {
       items: [{ name: "Chicken", food: { id: "usda-171477" } }, { name: "Rice" }] });
   });
 
+  it("passes piece counts through and searches USDA again with the food words when the cooking word misled it", async () => {
+    const searches: string[] = [];
+    const broccoli = { fdcId: 170379, description: "Broccoli, cooked, boiled, drained", dataType: "SR Legacy", nutrients: [35, 2.4, 0.4, 7.2] };
+    const f = scriptedFetch([auth, cache, [/api\.nal\.usda\.gov/, (url, init) => {
+      const query = (JSON.parse(init.bodyText) as { query: string }).query;
+      searches.push(query);
+      return query === "broccoli" ? Response.json({ foods: [{ fdcId: broccoli.fdcId, description: broccoli.description, dataType: broccoli.dataType,
+        foodNutrients: [{ nutrientId: 1008, value: 35 }, { nutrientId: 1003, value: 2.4 }, { nutrientId: 1004, value: 0.4 }, { nutrientId: 1005, value: 7.2 }] }] })
+        : usda[1](url, init);
+    }], [/generativelanguage\.googleapis\.com/, () => geminiJson([
+      { ...visionItem("Chicken breast", 300, 0.9, "chicken breast roasted", "grilled"), count: 2 },
+      visionItem("Broccoli", 100, 0.9, "broccoli steamed", "steamed"),
+    ])]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    const body = await response.json() as Record<string, any>;
+    expect(body.items[0]).toMatchObject({ name: "Chicken breast", count: 2, estimated_grams: 300 });
+    expect(body.items[1]).toMatchObject({ name: "Broccoli", count: 0, food: { id: "usda-170379" }, macros: { kcal: 35 } });
+    expect(searches).toEqual(expect.arrayContaining(["broccoli steamed", "broccoli"]));
+  });
+
   it("answers an unreadable reply with a gentle 422 after escalation also fails", async () => {
     const f = scriptedFetch([auth, usda, cache, [/generativelanguage/, () => Response.json({ candidates: [{ content: { parts: [{ text: "I see a tasty meal!" }] } }] })]]);
     const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });

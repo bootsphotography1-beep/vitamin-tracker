@@ -20,7 +20,7 @@
 .local-options button + button { border-top:1px solid var(--tr-line); }
 .local-options svg { color:var(--tr-green); }
 .local-preview { width:100%; height:clamp(112px,22dvh,200px); border-radius:20px; object-fit:contain; background:var(--tr-card); }
-.tr .local-item { display:flex; gap:8px; align-items:center; padding:12px; }
+.tr .local-item { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px; }
 .local-item button { flex:1; min-width:0; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; font-size:15px; }
 .local-item i { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--tr-line); transition:background-color 160ms var(--tr-ease); }
 .local-item i svg { animation:local-check 160ms var(--tr-ease); }
@@ -29,6 +29,12 @@
 .local-item label { flex:none; font-size:14px; }
 .local-item input { text-align:right; width:74px; height:46px; box-shadow:inset 0 0 0 1px var(--tr-line); background:var(--tr-field); padding:4px 7px; border-radius:12px; }
 .local-item input[aria-invalid=true] { border-color:var(--tr-red); }
+/* How much of each food: whole pieces, or quarters of the photo's portion. */
+.local-amount { flex-basis:100%; display:flex; align-items:center; gap:4px; padding-left:32px; }
+.local-amount button { flex:none; display:grid; place-items:center; justify-content:center; padding:0; width:44px; height:44px; border-radius:50%; background:var(--tr-field); color:var(--tr-ink); box-shadow:inset 0 0 0 1px var(--tr-line); transition:background-color 160ms var(--tr-ease), opacity 160ms var(--tr-ease), transform 120ms var(--tr-ease); }
+.local-amount button:active:not(:disabled) { transform:scale(.94); }
+.local-amount button:disabled { opacity:.4; }
+.local-amount output { min-width:96px; text-align:center; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
 .v7-when-layer[data-testid=local-log-when-sheet] { z-index:180; }
 .workout-preview { display:grid; gap:12px; overflow-wrap:anywhere; }
 .workout-preview > div { padding:16px; border-radius:18px; background:var(--tr-card,var(--v7-bg)); }
@@ -57,7 +63,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tr.tr-full.local-log, .local-log .tr-scroll, .local-log .local-feedback { animation:tr-fade 130ms linear !important; }
   .tr .local-item[data-origin=hidden], .tr .local-item[data-origin=note], .local-chips button[aria-pressed=true] svg { animation:tr-fade 120ms linear; }
-  .local-chips button:active { transform:none; }
+  .local-chips button:active, .local-amount button:active:not(:disabled) { transform:none; }
   .local-item i svg { animation:tr-fade 120ms linear; }
   .local-log button:active { scale:1; }
 }

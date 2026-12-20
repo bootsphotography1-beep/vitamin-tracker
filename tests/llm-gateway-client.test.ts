@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_CONSENT_KEY } from "../src/lib/aiConsent";
 import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
 import { coachStream, gatewayAvailable, gatewayUrl, photoLog, readCoachStream, typeLog, type PhotoLogReply } from "../src/lib/llmGateway";
-import { foodFromGateway, photoReview, PORTION_HISTORY_KEY, rememberPortions, usualGrams } from "../src/lib/gatewayFoods";
+import { amountLabel, foodFromGateway, photoReview, PORTION_HISTORY_KEY, rememberPortions, stepGrams, usualGrams } from "../src/lib/gatewayFoods";
 import { checkPhoto, readMeal, rememberTypedMeal, TYPE_LOG_RECENT_KEY } from "../src/lib/localMeal";
 import { parseNutritionLabel, parsePhraseOnDevice } from "../src/lib/nativeTier0";
 import { FOODS } from "../src/data/foods";
@@ -131,6 +131,39 @@ describe("grounded foods and portion history", () => {
     expect(rows[0]).toMatchObject({ grams: "150", selected: true, hint: "Not sure about this one. Check it." });
     expect(prompts[0]).toMatchObject({ key: "olive-oil", label: "Olive oil", portion: "1 tbsp", row: { grams: "28", selected: false, hint: "Your usual portion" } });
     expect(JSON.parse(localStorage.getItem(PORTION_HISTORY_KEY)!)).toHaveProperty(["hidden:olive-oil", "grams"], 28);
+  });
+
+  it("lets the person step whole pieces for counted foods and quarter portions for the rest", async () => {
+    rememberPortions([{ key: "usda-999001", estimated: 150, grams: 400 }]);
+    const reply: PhotoLogReply = {
+      items: [
+        { name: "Chicken skewers", preparation: "grilled", count: 6, estimated_grams: 180, portion_hint: "6 skewers", confidence: 0.9, usda_query: "chicken breast roasted", food: chicken, macros: null },
+        { name: "Olive oil", preparation: "", count: 0, estimated_grams: 20, portion_hint: "drizzle", confidence: 0.9, usda_query: "oil olive", food: oliveOil, macros: null },
+      ],
+      captionItems: [], hidden: [], totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, model: "m", escalated: false, latencyMs: 1,
+    };
+    const { rows } = await photoReview(reply);
+    // Counted pieces start from the photo's count, not a remembered gram weight for another count.
+    expect(rows[0]).toMatchObject({ grams: "180", countable: true, unitGrams: 30 });
+    expect(rows[0].historyKey).toBeUndefined();
+    expect(amountLabel(rows[0])).toBe("6 pieces");
+    expect(stepGrams(rows[0], -1)).toBe("150");
+    expect(stepGrams(rows[0], 1)).toBe("210");
+    expect(amountLabel({ ...rows[0], grams: "30" })).toBe("1 piece");
+    expect(stepGrams({ ...rows[0], grams: "30" }, -1)).toBeNull();
+    // Typed grams round to the nearest piece.
+    expect(amountLabel({ ...rows[0], grams: "100" })).toBe("3 pieces");
+
+    expect(rows[1]).toMatchObject({ grams: "20", unitGrams: 20 });
+    expect(rows[1].countable).toBeUndefined();
+    expect(amountLabel(rows[1])).toBe("1 portion");
+    expect(stepGrams(rows[1], -1)).toBe("15");
+    expect(amountLabel({ ...rows[1], grams: "10" })).toBe("½ portion");
+    expect(amountLabel({ ...rows[1], grams: "30" })).toBe("1½ portions");
+    expect(stepGrams({ ...rows[1], grams: "5" }, -1)).toBeNull();
+    expect(stepGrams({ ...rows[1], grams: "80" }, 1)).toBeNull();
+    // A row without a photo estimate has no stepper.
+    expect(amountLabel({ food: FOODS[0], grams: "80", selected: true })).toBe("");
   });
 });
 

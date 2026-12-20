@@ -85,7 +85,8 @@ export function macrosFromFdc(food: FdcFood): Macros | null {
   return { kcal: Math.round(kcal), protein_g: protein, carbs_g: carbs, fat_g: fat };
 }
 
-const STOP = new Set(["and", "with", "or", "the", "a", "of", "in", "raw", "cooked", "fresh", "plain", "nfs", "ns", "type", "all", "types"]);
+const STOP = new Set(["and", "with", "or", "the", "a", "of", "in", "raw", "cooked", "fresh", "plain", "nfs", "ns", "type", "all", "types",
+  "as", "ingredient", "regular", "fully", "fillet", "filet"]);
 
 /** Singular stem, so "tomato" meets "Tomatoes" and "berry" meets "berries". */
 function stem(word: string): string {
@@ -101,12 +102,21 @@ const SYNONYMS: Record<string, string> = {
   nigiri: "sushi", maki: "sushi", uramaki: "sushi", temaki: "sushi", ahi: "tuna", hamachi: "yellowtail", unagi: "eel",
   beetroot: "beet", scallion: "onion", courgette: "zucchini", aubergine: "eggplant", prawn: "shrimp", mince: "ground",
   gyoza: "dumpling", potsticker: "dumpling", dumpling: "dumpling", mandu: "dumpling",
+  udon: "noodle", soba: "noodle", burrata: "mozzarella",
 };
 
-function tokens(text: string): string[] {
+function menuText(text: string): string {
   // USDA's "skin eaten" / "skin not eaten" says how a portion was eaten, not that it is skin.
-  const cleaned = text.toLowerCase().replace(/skin (not )?eaten|includes skin/g, " ").replace(/[^a-z0-9 ]+/g, " ");
-  return cleaned.split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => SYNONYMS[stem(t)] ?? stem(t));
+  // "Cooked, dry heat" is a cooking method, not a dry form.
+  return text.toLowerCase().replace(/skin (not )?eaten|includes skin|dry heat/g, " ")
+    // Menu sauces USDA files under another name.
+    .replace(/\b(eel|unagi) sauce\b/g, "teriyaki sauce").replace(/\bspicy (mayo|mayonnaise)\b/g, "mayonnaise")
+    .replace(/\b(cherry|grape|plum|roma) tomato(es)?\b|\btomato(es)? (cherry|grape|plum|roma)\b/g, "tomatoes")
+    .replace(/[^a-z0-9 ]+/g, " ");
+}
+
+function tokens(text: string): string[] {
+  return menuText(text).split(/\s+/).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => SYNONYMS[stem(t)] ?? stem(t));
 }
 
 /** Cooking and cutting words: they refine a match but never make one. */
@@ -121,14 +131,32 @@ const FORMS = new Set([
   "oil", "juice", "dressing", "cracker", "seed", "dry", "dried", "dehydrated", "powder", "skin", "feet",
   "bologna", "lunchmeat", "babyfood", "flour", "cereal", "candy", "condensed", "salad", "breakfast",
   "concentrate", "frozen", "unprepared", "mix", "bread", "breaded", "casserole", "muffin", "cake", "cookie", "pie", "pudding",
-  "sauce", "soup",
+  "sauce", "soup", "chip",
 ]);
 
 /** Query words that already name a form ("pho" is a soup). */
 const FORM_ALIASES: Record<string, string[]> = {
   soup: ["broth", "pho", "stew", "ramen", "chowder", "bisque", "miso", "bouillon"],
   sauce: ["gravy", "mayonnaise", "ketchup", "salsa", "pesto", "aioli"],
+  salad: ["green", "lettuce", "slaw", "coleslaw"],
 };
+
+/** Words that mark a special variant of a food (glutinous rice, broccoli raab, canned mushrooms,
+ *  sweet potato tots, sandwich steak). Fine when the query asks for them, a weak match otherwise. */
+const VARIANTS = new Set([
+  "glutinous", "raab", "canned", "stuffed", "sandwich", "tots", "nuggets", "sticks", "processed", "imitation", "patty", "unheated",
+  "candied", "paste", "school", "babyfood", "pickled", "glazed", "creamed", "roll", "luncheon", "deli", "free", "oven", "canadian",
+].map(stem));
+
+const COOKED_QUERY = /\b(cooked|grilled|fried|baked|boiled|steamed|roasted|sauteed|braised|broiled|seared|poached|toasted|smoked)\b/;
+
+/** The food words of a query in USDA's own names and without cooking words, for a second USDA
+ *  search when the first one missed ("broccoli steamed" brings back steamed fish, "burrata" is
+ *  filed as mozzarella). */
+export function foodWords(query: string): string {
+  return menuText(query).split(/\s+/)
+    .filter((t) => t && !PREP.has(t) && !STOP.has(t)).map((t) => SYNONYMS[stem(t)] ?? t).join(" ");
+}
 
 function namesForm(words: readonly string[] | Set<string>, form: string): boolean {
   const list = [...words];
@@ -145,13 +173,30 @@ export function matchScore(query: string, description: string): number {
   const weight = (t: string) => (PREP.has(t) ? 0.3 : 1);
   const content = q.filter((t) => !PREP.has(t));
   // At least half of the food words must match ("noodles with chicken" is not "chicken wing").
-  if (content.length && content.filter((t) => d.has(t)).length * 2 < content.length) return 0;
+  const matched = content.filter((t) => d.has(t)).length;
+  if (content.length && matched * 2 < content.length) return 0;
+  // A partial match must not bring in another food: "chocolate tart" may take "Tart, all types",
+  // but "beef bulgogi" never takes "Beef burgundy" and "caprese salad" never "Beef salad".
+  const strayFood = matched < content.length && [...d].some((t) => !PREP.has(t) && !q.includes(t));
   const total = q.reduce((sum, t) => sum + weight(t), 0);
   const hits = q.filter((t) => d.has(t)).reduce((sum, t) => sum + weight(t), 0);
   const wrongForm = [...d].some((t) => FORMS.has(t) && !namesForm(q, t)) || q.some((t) => FORMS.has(t) && !namesForm(d, t));
+  const variant = [...d].some((t) => VARIANTS.has(t) && !q.includes(t));
+
+  const lowerQuery = query.toLowerCase(), lowerDescription = description.toLowerCase();
+  // A raw record is a fair stand-in for a cooked vegetable; a fried one is not.
+  const rawForCooked = COOKED_QUERY.test(lowerQuery) && /\braw\b/.test(lowerDescription) && !/\braw\b/.test(lowerQuery);
+  const wrongFrying = (/\bfried\b/.test(lowerQuery) && /\bnot fried\b/.test(lowerDescription))
+    // Frying adds a lot of fat: steamed broccoli is not "Fried broccoli".
+    || (/\bfried\b/.test(lowerDescription) && !/\bnot fried\b/.test(lowerDescription) && !/\bfr(ied|y)\b/.test(lowerQuery));
+  // A mixed dish ("Beef and broccoli") is not the plain food the query named.
+  const composite = /\b(and|with)\b/.test(lowerDescription) && !/\b(and|with)\b/.test(lowerQuery);
+  // Chain-restaurant records ("APPLEBEE'S, mozzarella sticks") only when the query names the chain.
+  const chain = /^[A-Z][A-Z0-9'&.\- ]{2,},/.exec(description);
+  const otherChain = !!chain && !lowerQuery.includes(chain[0].slice(0, -1).toLowerCase().replace(/'s$/, ""));
   // Short, specific descriptions beat long composite ones.
   const brevity = 1 / (1 + Math.max(0, d.size - q.length) * 0.05);
-  return (hits / total) * brevity * (wrongForm ? 0.25 : 1);
+  return (hits / total) * brevity * (wrongForm ? 0.25 : 1) * (variant ? 0.5 : 1) * (rawForCooked ? 0.7 : 1) * (wrongFrying ? 0.4 : 1) * (composite ? 0.6 : 1) * (strayFood ? 0.5 : 1) * (otherChain ? 0.4 : 1);
 }
 
 /** The best FDC hit that carries all four macros. */

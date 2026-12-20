@@ -12,17 +12,27 @@ import { checkProviderPolicy, parseModelRoute } from "../src/shared/policy";
 import { validateTypeLogJson } from "../src/shared/typeLog";
 import { COACH_SYSTEM_PROMPT, coachPrefixTokens, guardModelReply, guardUserMessage, proposalFromToolCall } from "../src/shared/coach";
 import { costMicros, priceFor } from "../src/shared/pricing";
-import { groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
+import { foodWords, groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
 
 const item = (overrides: Record<string, unknown> = {}) => ({
-  name: "Chicken breast", preparation: "grilled", estimated_grams: 140, portion_hint: "palm-sized", confidence: 0.9, usda_query: "chicken breast roasted", ...overrides,
+  name: "Chicken breast", preparation: "grilled", count: 0, estimated_grams: 140, portion_hint: "palm-sized", confidence: 0.9, usda_query: "chicken breast roasted", ...overrides,
 });
 
 describe("vision JSON contract", () => {
-  it("accepts exactly the six fields and nothing else", () => {
+  it("counts pieces when the food comes in pieces, and treats a missing count as not counted", () => {
+    const nigiri = item({ name: "Salmon nigiri", count: 2, estimated_grams: 90, usda_query: "sushi topped with salmon" });
+    expect(validateVisionJson(JSON.stringify([nigiri]))).toEqual({ ok: true, items: [nigiri] });
+    const { count: _count, ...noCount } = item();
+    expect(validateVisionJson(JSON.stringify([noCount]))).toEqual({ ok: true, items: [item()] });
+    expect(validateVisionJson(JSON.stringify([item({ count: -1 })]))).toEqual({ ok: false, reason: "bad_item" });
+    expect(validateVisionJson(JSON.stringify([item({ count: "two" })]))).toEqual({ ok: false, reason: "bad_item" });
+    expect(validateVisionJson(JSON.stringify([item({ count: 61 })]))).toEqual({ ok: false, reason: "bad_item" });
+  });
+
+  it("accepts exactly the seven fields and nothing else", () => {
     const result = validateVisionJson(JSON.stringify([item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180.4 })]));
     expect(result).toEqual({ ok: true, items: [item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180 })] });
-    expect(VISION_RESPONSE_SCHEMA.items.required).toEqual(["name", "preparation", "estimated_grams", "portion_hint", "confidence", "usda_query"]);
+    expect(VISION_RESPONSE_SCHEMA.items.required).toEqual(["name", "preparation", "count", "estimated_grams", "portion_hint", "confidence", "usda_query"]);
   });
 
   it("never lets the model guess macros", () => {
@@ -84,6 +94,9 @@ describe("hidden ingredients", () => {
     expect(udon).not.toContain("vinaigrette");
     expect(keys([{ name: "Pork belly", preparation: "grilled" }, { name: "Zucchini", preparation: "grilled" }])).toEqual([]);
     expect(keys([{ name: "Mixed greens salad" }, { name: "Beets", preparation: "boiled" }])).toEqual(expect.arrayContaining(["vinaigrette"]));
+    // Desserts and fruit never get oil, butter or savory sauce questions.
+    expect(keys([{ name: "Fried chocolate spring roll", preparation: "fried" }, { name: "Tempura banana", preparation: "fried" }, { name: "Strawberry" }])).toEqual([]);
+    expect(keys([{ name: "Steak", preparation: "grilled" }, { name: "Watermelon" }])).toEqual(["olive-oil"]);
   });
 
   it("skips what is already on the plate, stated in the note, or ruled out", () => {
@@ -182,6 +195,40 @@ describe("USDA matching on real meal photos", () => {
     expect(pick("stir fried noodles with chicken", [hit(29, "Soup, chicken noodle", 53)])).toBeNull();
     expect(pick("chicken stir fry", [hit(30, "Asian stir fry vegetables, cooked, fat added", 71)])).toBeNull();
     expect(pick("gyoza", [hit(31, "Wonton, dumpling or pot sticker, fried", 192)])).toBe("Wonton, dumpling or pot sticker, fried");
+  });
+
+  it("prefers the plain food over variants, mixed dishes and the wrong cooking state (21 new photos and Nutrition5k)", () => {
+    expect(pick("rice white cooked", [hit(40, "Rice, white, cooked, glutinous", 96), hit(41, "Rice, white, cooked, as ingredient", 130)]))
+      .toBe("Rice, white, cooked, as ingredient");
+    expect(pick("sweet potato roasted", [hit(42, "Sweet potato tots", 191), hit(43, "Sweet potato chips", 529), hit(44, "Sweet potato, NFS", 115)]))
+      .toBe("Sweet potato, NFS");
+    expect(pick("broccoli steamed", [hit(45, "Fried broccoli", 223), hit(46, "Broccoli, raw", 39), hit(47, "Beef and broccoli", 160)])).toBe("Broccoli, raw");
+    expect(pick("broccoli cooked", [hit(48, "Broccoli raab, cooked", 25), hit(49, "Broccoli, Chinese, cooked", 50)])).toBe("Broccoli, Chinese, cooked");
+    expect(pick("salmon cooked", [hit(50, "Salmon nuggets, cooked as purchased, unheated", 189), hit(51, "Fish, salmon, chinook, cooked, dry heat", 231)]))
+      .toBe("Fish, salmon, chinook, cooked, dry heat");
+    expect(pick("chicken breast roasted", [hit(52, "Chicken breast, roll, oven-roasted", 134), hit(53, "Chicken breast, oven-roasted, fat-free, sliced", 79),
+      hit(54, "Chicken, broilers or fryers, breast, meat only, cooked, roasted", 165)])).toBe("Chicken, broilers or fryers, breast, meat only, cooked, roasted");
+    expect(pick("beef steak grilled", [hit(55, "Beef, sandwich steak", 326), hit(56, "Beef, steak, chuck", 225)])).toBe("Beef, steak, chuck");
+    expect(pick("cauliflower roasted", [hit(57, "Cauliflower, pickled", 41), hit(58, "Cauliflower, cooked, as ingredient", 26)])).toBe("Cauliflower, cooked, as ingredient");
+    expect(pick("burrata cheese", [hit(60, "Cheese, Mozzarella, NFS", 296)])).toBe("Cheese, Mozzarella, NFS");
+    expect(pick("spicy mayo", [hit(61, "Mayonnaise, regular", 680)])).toBe("Mayonnaise, regular");
+    expect(pick("tomatoes cherry raw", [hit(62, "Cherries, raw", 63), hit(63, "Tomatoes, raw", 20)])).toBe("Tomatoes, raw");
+    expect(pick("plum tomatoes", [hit(72, "Plum, raw", 46), hit(63, "Tomatoes, raw", 20)])).toBe("Tomatoes, raw");
+    expect(pick("bacon", [hit(73, "Canadian bacon, cooked, pan-fried", 146), hit(74, "Pork bacon, cooked", 468)])).toBe("Pork bacon, cooked");
+    expect(pick("mixed greens raw", [hit(64, "Mixed salad greens, raw", 21), hit(65, "Asparagus, green, raw", 20)])).toBe("Mixed salad greens, raw");
+    expect(pick("beef bulgogi", [hit(66, "Beef burgundy", 148)])).toBeNull();
+    expect(pick("caprese salad", [hit(67, "Beef salad", 261)])).toBeNull();
+    expect(pick("chocolate tart", [hit(68, "Tart, all types", 316)])).toBe("Tart, all types");
+    expect(pick("salmon fillet baked", [hit(69, "Fish, salmon, baked or broiled", 274)])).toBe("Fish, salmon, baked or broiled");
+    expect(pick("fresh mozzarella", [hit(70, "Basil, fresh", 23), hit(71, "APPLEBEE'S, mozzarella sticks", 316)])).toBeNull();
+    expect(pick("mozzarella sticks applebee's", [hit(71, "APPLEBEE'S, mozzarella sticks", 316)])).toBe("APPLEBEE'S, mozzarella sticks");
+  });
+
+  it("retries USDA with the food words alone, in USDA's own names", () => {
+    expect(foodWords("broccoli steamed")).toBe("broccoli");
+    expect(foodWords("mixed greens raw")).toBe("mixed greens");
+    expect(foodWords("burrata cheese")).toBe("mozzarella cheese");
+    expect(foodWords("Salmon nigiri, seared")).toBe("salmon sushi");
   });
 });
 

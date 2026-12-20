@@ -127,6 +127,11 @@ export interface ReviewRow {
   origin?: "photo" | "note" | "hidden";
   /** Low-confidence or usual-portion hint shown under the name. */
   hint?: string;
+  /** Grams in one step of the amount stepper: one piece, or the whole
+   *  photo estimate when the food isn't counted in pieces. */
+  unitGrams?: number;
+  /** The photo counted pieces, so the stepper steps whole pieces. */
+  countable?: boolean;
 }
 
 export interface HiddenPrompt {
@@ -149,7 +154,18 @@ function rowFor(food: Food, estimated: number, origin: ReviewRow["origin"], hist
 async function photoRow(item: PhotoItem): Promise<ReviewRow | null> {
   const food = item.food ? foodFromGateway(item.food, item.name) : await localFoodFor(item.usda_query || item.name);
   if (!food) return null;
+  const count = Math.round(item.count ?? 0);
+  if (count >= 1 && item.estimated_grams > 0) {
+    // Counted pieces start from the photo's count; a remembered gram weight
+    // would be for a different number of pieces.
+    const unitGrams = item.estimated_grams / count;
+    const row: ReviewRow = { food, grams: String(Math.round(item.estimated_grams)), selected: true, estimated: Math.round(item.estimated_grams),
+      origin: item.fromCaption ? "note" : "photo", unitGrams, countable: true };
+    if (item.confidence < 0.6) row.hint = "Not sure about this one. Check it.";
+    return row;
+  }
   const row = rowFor(food, item.estimated_grams, item.fromCaption ? "note" : "photo", food.id, true);
+  if (item.estimated_grams > 0) row.unitGrams = item.estimated_grams;
   if (!row.hint && item.confidence < 0.6) row.hint = "Not sure about this one. Check it.";
   return row;
 }
@@ -158,6 +174,45 @@ function additionRow(addition: PhotoAddition, origin: "note" | "hidden"): Review
   if (!addition.food) return null;
   const food = foodFromGateway(addition.food, addition.label);
   return rowFor(food, addition.grams, origin, "hidden:" + addition.key, origin === "note");
+}
+
+/* ------------------------------ Amount stepper ---------------------------- */
+
+const MAX_PIECES = 60;
+const PORTION_STEP = 0.25;
+const MAX_PORTIONS = 4;
+
+/** What the stepper shows for a row: whole pieces, or quarters of the photo's
+ *  portion. Null when the row has no stepper. */
+export function rowAmount(row: ReviewRow): number | null {
+  if (!row.unitGrams || !(row.unitGrams > 0)) return null;
+  const grams = Number(row.grams);
+  const base = grams > 0 ? grams : row.estimated ?? row.unitGrams;
+  const raw = base / row.unitGrams;
+  return row.countable ? Math.min(MAX_PIECES, Math.max(1, Math.round(raw)))
+    : Math.min(MAX_PORTIONS, Math.max(PORTION_STEP, Math.round(raw / PORTION_STEP) * PORTION_STEP));
+}
+
+/** Grams after one step of the stepper, or null when it can't go further. */
+export function stepGrams(row: ReviewRow, direction: 1 | -1): string | null {
+  const amount = rowAmount(row);
+  if (amount == null) return null;
+  const step = row.countable ? 1 : PORTION_STEP;
+  const next = amount + direction * step;
+  if (next < step - 1e-9 || next > (row.countable ? MAX_PIECES : MAX_PORTIONS) + 1e-9) return null;
+  return String(Math.max(1, Math.round(next * row.unitGrams!)));
+}
+
+const FRACTIONS: Record<number, string> = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" };
+
+/** "6 pieces", "1 piece", "½ portion", "1½ portions". */
+export function amountLabel(row: ReviewRow): string {
+  const amount = rowAmount(row);
+  if (amount == null) return "";
+  if (row.countable) return `${amount} ${amount === 1 ? "piece" : "pieces"}`;
+  const whole = Math.floor(amount);
+  const text = (whole ? String(whole) : "") + FRACTIONS[amount - whole];
+  return `${text} ${amount > 1 ? "portions" : "portion"}`;
 }
 
 /** Review rows plus hidden-ingredient prompts for a gateway photo reply. */

@@ -36,6 +36,8 @@ export interface GatewayFood {
 export interface PhotoItem {
   name: string;
   preparation: string;
+  /** Pieces in the photo; 0 or missing when the food isn't counted in pieces. */
+  count?: number;
   estimated_grams: number;
   portion_hint: string;
   confidence: number;

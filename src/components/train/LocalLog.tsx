@@ -5,7 +5,7 @@ import { isLogTarget } from "../../lib/diaryMeals";
 import { haptic } from "../../lib/haptics";
 import { capturePhoto, checkPhoto, mealEntries, readMeal, rememberTypedMeal, scanMeal, validGrams, type MealReview, type PhotoCapture } from "../../lib/localMeal";
 import { gatewayAvailable, typeLog } from "../../lib/llmGateway";
-import { persistFoods, rememberPortions } from "../../lib/gatewayFoods";
+import { amountLabel, persistFoods, rememberPortions, stepGrams } from "../../lib/gatewayFoods";
 import { type LogWhen } from "../../lib/logWhen";
 import { scaleFood } from "../../lib/nutrition";
 import { filterFoods } from "../../lib/search";
@@ -236,6 +236,15 @@ export function LocalLog({ workout }: { workout: boolean }) {
             <label><input aria-label={item.food.name + " grams"} disabled={!item.selected} inputMode="decimal"
               value={item.grams} maxLength={7} aria-invalid={item.selected && !validGrams(item.grams)}
               onChange={e => update({ grams: e.target.value.replace(",", ".") })}/> g</label>
+            {item.unitGrams != null && (() => {
+              const less = stepGrams(item, -1), more = stepGrams(item, 1);
+              const step = (grams: string | null) => { if (grams == null) return; haptic("selection"); update({ grams }); };
+              return <div className="local-amount" role="group" aria-label={"How much " + item.food.name}>
+                <button aria-label={item.countable ? "One piece less" : "Less"} disabled={!item.selected || less == null} onClick={() => step(less)}><Icon name="minus" size={20}/></button>
+                <output aria-live="polite">{amountLabel(item)}</output>
+                <button aria-label={item.countable ? "One piece more" : "More"} disabled={!item.selected || more == null} onClick={() => step(more)}><Icon name="plus" size={20}/></button>
+              </div>;
+            })()}
           </div>;
         })}
         <InlineReveal>

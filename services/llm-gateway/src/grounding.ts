@@ -6,7 +6,7 @@
 
 import type { FetchLike } from "./auth";
 import type { Limiter } from "./limits";
-import { fdcDataTypes, groundFromOff, lookupKey, pickFdcFood, type GroundedFood } from "./shared/macros";
+import { fdcDataTypes, foodWords, groundFromOff, lookupKey, pickFdcFood, type GroundedFood } from "./shared/macros";
 
 export interface GroundingDeps {
   fetch: FetchLike;
@@ -59,7 +59,7 @@ function writeCache(key: string, source: string, payload: CachePayload, deps: Gr
   }).catch(() => undefined));
 }
 
-async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps): Promise<GroundedFood | null | "budget"> {
+async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps, scoreAs = query): Promise<GroundedFood | null | "budget"> {
   if (!deps.usdaKey) return null;
   if (!(await deps.limiter.takeUsda(deps.usdaHourlyCap))) return "budget";
   const url = `${FDC_SEARCH}?api_key=${encodeURIComponent(deps.usdaKey)}`;
@@ -79,7 +79,7 @@ async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps)
     }
     if (!response.ok) return null;
     const body = (await response.json()) as { foods?: unknown[] };
-    return pickFdcFood(query, (body.foods ?? []) as Parameters<typeof pickFdcFood>[1]);
+    return pickFdcFood(scoreAs, (body.foods ?? []) as Parameters<typeof pickFdcFood>[1]);
   } catch {
     return null;
   }
@@ -129,6 +129,14 @@ export async function groundFood(query: string, options: { packaged?: boolean },
   if (cached) return "food" in cached ? cached.food : null;
   let food = await searchUsda(query, packaged, deps);
   if (food === "budget") return null; // Never hammer USDA; the person can still search by hand.
+  // USDA ranks cooking words highly ("broccoli steamed" returns steamed fish): search the food
+  // words alone once, still scoring against the full query so the cooking word refines the pick.
+  const core = foodWords(query);
+  if (!food && !packaged && core && core !== query.toLowerCase().trim()) {
+    const retry = await searchUsda(core, false, deps, query);
+    if (retry === "budget") return null;
+    food = retry;
+  }
   if (!food && packaged) food = await offSearch(query, deps);
   writeCache(key, food?.source ?? "usda", food ? { food } : { miss: true }, deps);
   return food;

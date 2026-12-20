@@ -11,7 +11,9 @@ One Cloudflare Worker that serves Mike's three AI routes, plus the accuracy stre
 
 The iPhone handles Tier 0 for free first (barcode scan, label OCR, recent foods, templates, Apple Foundation Models). The app only calls this Worker when Tier 0 can't answer.
 
-Macros always come from USDA FoodData Central (Foundation, SR Legacy and FNDDS, the survey database of mixed dishes such as sushi, pho and tarts; Branded for packaged foods) or Open Food Facts, never from the model. Searches use FDC's POST form: the GET form rejects `Survey (FNDDS)` in its comma-joined `dataType` list about half the time. The matcher (`src/shared/macros.ts`) needs at least half of the food words to match, counts cooking words for little, and rejects a record in a different form (fish oil for salmon, cherry juice for a tart, eel for eel sauce).
+Macros always come from USDA FoodData Central (Foundation, SR Legacy and FNDDS, the survey database of mixed dishes such as sushi, pho and tarts; Branded for packaged foods) or Open Food Facts, never from the model. Searches use FDC's POST form: the GET form rejects `Survey (FNDDS)` in its comma-joined `dataType` list about half the time. The matcher (`src/shared/macros.ts`) needs at least half of the food words to match, counts cooking words for little, and rejects a record in a different form (fish oil for salmon, cherry juice for a tart, eel for eel sauce). It also marks down special variants the query didn't ask for (glutinous rice, broccoli raab, sweet potato tots, sandwich steak, deli chicken roll), mixed dishes when the query named one food (beef and broccoli for broccoli), raw records for cooked food, and fried records for food that wasn't fried. When the first search finds nothing usable, it searches once more with the food words alone in USDA's own names ("broccoli steamed" → "broccoli", burrata → mozzarella), still scoring against the full query.
+
+The vision reply carries a `count` for food that comes in pieces (nigiri, roll pieces, dumplings, rolls of bread). The review screen turns it into a stepper: one piece at a time for counted food, quarter portions of the photo's estimate for everything else, with the grams field still editable.
 
 ## Privacy and provider rules (enforced in code)
 
@@ -75,6 +77,7 @@ GEMINI_API_KEY=… GEMINI_BILLING_TIER=paid npm run bench:live -- --photos ./wei
 - Metrics per model: macro MAE and MAPE (model only, and after the portion-confirm card), per-tag breakdowns, hidden-fat recall (model, + caption, + card prompts), first-pass valid JSON, escalation rate and reasons, p50/p95 latency, estimated cost per 1k.
 - Live photo runs read `<photos>/<meal-id>.jpg` and skip missing files. Only use photos you took and weighed for the test. Never use production user photos.
 - Live mode runs the same provider policy check, so it refuses an unpaid Gemini tier.
+- For an outside check with true calories, [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) (CC BY 4.0) has about 5,000 cafeteria plates weighed ingredient by ingredient, with overhead photos. It is public data, so it may go to any approved provider. Tune on one half of a sample and report the other half.
 - `--grounding usda` uses real USDA lookups (needs `USDA_API_KEY`); the default `fixture` grounding uses the reference macros so model error is measured on its own.
 - Prices marked `*` in reports are unverified placeholders (`src/shared/pricing.ts`). Override them with `--pricing prices.json`.
 
