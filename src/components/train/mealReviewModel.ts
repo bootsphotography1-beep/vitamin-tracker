@@ -7,10 +7,21 @@ import { mealCoverage } from "../firstmeal/mealCoverage";
 export interface Ingredient extends Portion {
   key: string;
   added?: boolean;
+  /** A whole-meal multiplier isn't a correction to this food's usual portion. */
+  historyGrams?: string;
 }
 
 export function ingredient(row: Portion, key: string): Ingredient {
   return { ...row, key, unitGrams: row.unitGrams ?? (Number(row.grams) || row.food.servings[0]?.grams || 100) };
+}
+
+/** Always scale from the last ingredient edit, never from a rounded step. */
+export function scaleMeal(rows: Ingredient[], quantity: number) {
+  if (quantity === 1) return rows;
+  return rows.map(row => row.selected
+    ? { ...row, historyGrams: row.historyGrams ?? row.grams,
+        grams: String(Math.round(Math.round(Number(row.grams) * 100) * quantity) / 100) }
+    : row);
 }
 
 /** Appending to a note shouldn't undo a weight edit, replacement or deletion.
@@ -29,7 +40,7 @@ export function noteRows(items: Portion[], previous: Ingredient[] = [], removed:
   return rows;
 }
 
-export function summarize(rows: Portion[], meal: string, profile?: NutritionProfile) {
+export function summarize<T extends Portion>(rows: T[], meal: string, profile?: NutritionProfile) {
   const chosen = rows.filter(row => row.selected);
   const foods = new Map<string, Food>();
   const entries = chosen.filter(row => validGrams(row.grams)).map(({ food, grams }) => {
@@ -44,6 +55,7 @@ export function summarize(rows: Portion[], meal: string, profile?: NutritionProf
     nutrition: {
       calories: rounded(totals.energy.sum), protein: rounded(totals.protein.sum),
       carbs: rounded(totals.carbohydrates.sum), fiber: rounded(totals.fiber.sum),
+      fat: rounded(totals.totalFat.sum),
       coverage: mealCoverage(totals, profile),
     },
   };

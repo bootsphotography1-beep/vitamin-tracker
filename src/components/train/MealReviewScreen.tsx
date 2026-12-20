@@ -8,13 +8,14 @@ import { whenLabel, type LogWhen } from "../../lib/logWhen";
 import { scaleFood } from "../../lib/nutrition";
 import { useAppState } from "../../state/AppStateContext";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
-import { MealHighlights, MealNutrition, NutrientDetails } from "../MealDetail";
+import { NutrientDetails } from "../MealDetail";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
 import { WhenControl } from "../v7/WhenControl";
 import { IngredientPicker } from "./IngredientPicker";
-import { ingredient, noteRows, suggestedTitle, summarize, type Ingredient } from "./mealReviewModel";
+import { ingredient, noteRows, scaleMeal, suggestedTitle, summarize, type Ingredient } from "./mealReviewModel";
+import { PhotoLabels, PhotoNutrition } from "./PhotoNutrition";
 import { useTraining } from "./TrainingContext";
 import "./mealReview.css";
 
@@ -93,9 +94,18 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
   const meals = useDiaryMeals();
   const photo = source === "photo";
   const sheet = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    sheet.current?.focus({ preventScroll: true });
-  }, []);
+  const [fixing, setFixing] = useState(() => photo && (!initialMeal.items.some(row => row.selected)
+    || initialMeal.items.some(row => row.selected && !validGrams(row.grams))));
+  const targetRow = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const panel = sheet.current;
+    if (!panel) return;
+    const index = targetRow.current;
+    const target = index == null ? null : panel.querySelectorAll<HTMLButtonElement>(".review-food")[index];
+    targetRow.current = undefined;
+    (target ?? panel).focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [fixing]);
   const [expanded, setExpanded] = useState(false);
   const [whenOverride, setWhenOverride] = useState<Partial<LogWhen>>({});
   const [now, setNow] = useState(() => new Date());
@@ -106,11 +116,18 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
   }, [photo, whenOverride.meal]);
   const when: LogWhen = { date: today, time: "", meal: photo ? initialMeal.meal
     : inferMealSlotFromText(initialMeal.typed ?? "", now, meals.config), ...whenOverride };
-  const [rows, setRows] = useState(() => noteRows(initialMeal.items));
+  const [baseRows, setBaseRows] = useState(() => noteRows(initialMeal.items));
+  const [quantity, setQuantity] = useState(1);
+  const rows = scaleMeal(baseRows, quantity);
+  function setRows(next: Ingredient[]) {
+    // A manual edit defines a new whole meal using the weights shown in the editor.
+    setBaseRows(next);
+    setQuantity(1);
+  }
   const nextKey = useRef(0);
   const [removed, setRemoved] = useState<Array<{ row: Ingredient; index: number }>>([]);
   useLayoutEffect(() => {
-    if (!photo) setRows(previous => noteRows(initialMeal.items, previous, removed.map(item => item.row)));
+    if (!photo) setBaseRows(previous => noteRows(initialMeal.items, previous, removed.map(item => item.row)));
   }, [initialMeal, photo]);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -121,7 +138,6 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
   const liked = state.customRecipes.some(recipe => recipe.id === recipeId);
   const { chosen, invalid, partial, nutrition } = summarize(rows, when.meal, profile);
   const title = name.trim() || suggestedTitle(rows);
-  const meal = meals.nameOf(when.meal);
   const disabled = busy || !!submitted || !chosen.length || invalid || !isLogTarget(meals.config, when.meal);
   const storageError = "Couldn’t save this meal. Check device storage and retry.";
 
@@ -159,7 +175,7 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
       return;
     }
     rememberPortions(chosen.flatMap(row => row.historyKey && row.estimated != null
-      ? [{ key: row.historyKey, estimated: row.estimated, grams: Number(row.grams) }] : []));
+      ? [{ key: row.historyKey, estimated: row.estimated, grams: Number(row.historyGrams ?? row.grams) }] : []));
     if (initialMeal.typed) rememberTypedMeal(initialMeal.typed, chosen);
     haptic("success");
     onLogged();
@@ -196,16 +212,20 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
 
   const heart = <button className="mc-icon-btn mc-heart" aria-label={liked ? "Remove from saved meals" : "Save meal"}
     aria-pressed={liked} disabled={!liked && (disabled || stale)} onClick={favorite}><Icon name="heart" size={20}/></button>;
-  const details = <div className={photo ? "mc-detail-copy" : "review-inline"}>
-      <div className="review-title">
+  const titleRow = <div className="review-title">
         {editing ? <input aria-label="Meal title" autoFocus maxLength={80} value={name}
           onFocus={e => e.currentTarget.select()} onChange={e => setName(e.target.value)}
           onBlur={() => setEditing(false)} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}/>
           : <h2><button aria-label="Edit meal title" onClick={() => { setName(title); setEditing(true); }}>
             {title} <Icon name="edit" size={16}/></button></h2>}
         {!photo && heart}
-      </div>
-      {photo ? <>{context}<MealNutrition {...nutrition} expandable/></> : <>
+      </div>;
+  const details = <div className={photo ? "mc-detail-copy" : "review-inline"}>
+      {photo ? <div className="review-edit-meta">
+        {context}
+        {nutrition.calories != null && <b>{nutrition.calories} kcal</b>}
+      </div> : <>
+        {titleRow}
         {(when.date !== today || when.time) && <p className="mc-detail-meta">{whenLabel(when.date, when.time)}</p>}
         <NutrientDetails coverage={nutrition.coverage}/>
       </>}
@@ -221,7 +241,10 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
         setAdding(false);
       }}/>}</InlineReveal>
       {rows.map((row, index) => <IngredientRow key={row.key} row={row} remove={() => remove(index)}
-        update={next => setRows(rows.map(item => item === row ? { ...ingredient(next, row.key), added: row.added } : item))}/>)}
+        update={next => setRows(rows.map(item => item === row ? {
+          ...ingredient(next, row.key), added: row.added,
+          historyGrams: next.grams === row.grams && next.food === row.food ? row.historyGrams : undefined,
+        } : item))}/>)}
       {!rows.length && <small>Add a food to log this meal.</small>}
       <InlineReveal>{!!initialMeal.hidden?.length && <section className="local-hidden" aria-labelledby="local-hidden-title">
         <h3 id="local-hidden-title">Anything cooked in or added?</h3>
@@ -271,21 +294,61 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
     {feedback}
   </section>;
 
-  return <section className="meal-review review-photo" aria-label="Review meal">
+  function switchView(edit: boolean, index?: number) {
+    haptic("selection");
+    targetRow.current = index;
+    setFixing(edit);
+    setAdding(false);
+  }
+
+  const less = quantity === 1 ? 0.5 : quantity - 1;
+  const more = quantity === 0.5 ? 1 : quantity + 1;
+  function changeQuantity(next: number) {
+    haptic("selection");
+    setQuantity(next);
+  }
+
+  return <section className="meal-review review-photo" data-fixing={fixing} aria-label="Review meal">
     <header className={initialMeal.preview ? "mc-detail-hero" : "review-no-photo"}>
       {initialMeal.preview && <img className="mc-recipe-photo local-preview" alt="Selected meal" src={initialMeal.preview}/>}
       <button className="mc-icon-btn mc-back" aria-label="Back" disabled={busy} onClick={onBack}><Icon name="chevronLeft" size={24}/></button>
       {heart}
-      {initialMeal.preview && <MealHighlights coverage={nutrition.coverage}/>}
+      {initialMeal.preview && !fixing && <PhotoLabels rows={rows} onEdit={index => switchView(true, index)}/>}
     </header>
     <div className="photo-sheet" ref={sheet} tabIndex={-1} role="region" aria-label="Edit scanned meal">
-      <div className="mc-detail-scroll">{details}</div>
+      <div className="mc-detail-scroll" key={String(fixing)}>
+        {fixing ? details : <div className="mc-detail-copy photo-summary">
+          {context}
+          <div className="photo-heading">
+            {titleRow}
+            {!editing && <div role="group" aria-label="Meal quantity" className="meal-quantity">
+              <button aria-label="Decrease meal quantity" onClick={() => changeQuantity(less)}
+                disabled={less <= 0 || scaleMeal(baseRows, less).some(row => row.selected && !validGrams(row.grams))}>
+                <Icon name="minus" size={16}/>
+              </button>
+              <output aria-live="polite">{quantity === 0.5 ? "½" : quantity}</output>
+              <button aria-label="Increase meal quantity" onClick={() => changeQuantity(more)}
+                disabled={scaleMeal(baseRows, more).some(row => row.selected && !validGrams(row.grams))}>
+                <Icon name="plus" size={16}/>
+              </button>
+            </div>}
+          </div>
+          <PhotoNutrition nutrition={nutrition} onEdit={() => switchView(true)}/>
+          {partial && <small>Some foods have no calorie data.</small>}
+          {initialMeal.notice && <p role="status">{initialMeal.notice}</p>}
+        </div>}
+      </div>
       <footer className="review-footer">
         {feedback}
-        <button className="mc-log-recipe" disabled={disabled} onClick={log}>
-          {busy ? "Checking photo…" : "Log to " + (meal === "Snacks" ? "snack" : meal.toLowerCase()) +
-            (nutrition.calories != null ? " · " + nutrition.calories + " kcal" : "")}
-        </button>
+        <div className="photo-actions">
+          <button disabled={busy || (fixing && (!chosen.length || invalid))} onClick={() => switchView(!fixing)}>
+            <Icon name={fixing ? "chevronLeft" : "spark"} size={16}/>{fixing ? "Summary" : "Fix results"}
+          </button>
+          <button className="mc-log-recipe" disabled={disabled} onClick={log}
+            aria-description={"Log to " + meals.nameOf(when.meal)}>
+            {busy ? "Checking…" : "Done"}
+          </button>
+        </div>
       </footer>
     </div>
   </section>;

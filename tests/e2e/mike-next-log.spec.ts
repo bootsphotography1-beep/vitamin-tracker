@@ -101,6 +101,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await button("Library").click();
     await expect(page.locator(".local-feedback")).toContainText("No food recognized");
     await button("Library").click();
+    await button("Fix results").click();
     await page.locator(".local-item input").first().fill("123");
     await checkLayout(page, width + "-photo");
     await page.locator(".review-footer .mc-log-recipe").click();

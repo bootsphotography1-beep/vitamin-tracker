@@ -93,6 +93,14 @@ export function FoodRowIcon({ name, id, size = 40, className, customMeal = false
     return <img className={`food-row-icon has-photo${extra}`} style={style} src={photo} alt="" loading="lazy" data-food-icon="photo" />;
   }
   const category: FoodIconCategory = customMeal ? "customMeal" : foodIconCategory(name);
+  return <FoodGroupGlyph category={category} size={size} className={className}/>;
+}
+
+export function FoodGroupGlyph({ category, size, className }: {
+  category: FoodIconCategory; size: number; className?: string;
+}) {
+  const style = { "--food-row-icon-size": `${size}px` } as CSSProperties;
+  const extra = className ? ` ${className}` : "";
   return (
     <span className={`food-row-icon is-glyph${extra}`} style={style} aria-hidden="true" data-food-icon={category}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">

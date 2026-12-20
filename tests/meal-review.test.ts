@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ingredient, noteRows, summarize } from "../src/components/train/mealReviewModel";
+import { ingredient, noteRows, scaleMeal, summarize } from "../src/components/train/mealReviewModel";
 import { FOODS } from "../src/data/foods";
 import { localFoodFor, photoReview } from "../src/lib/gatewayFoods";
 import { readMeal } from "../src/lib/localMeal";
@@ -7,6 +7,13 @@ import { computeTotals } from "../src/lib/nutrition";
 
 describe("editable meal estimates", () => {
   const first = ingredient({ food: FOODS[0], selected: true, grams: "91.25" }, "first");
+  it("scales selected weights without rounding subsequent steps or changing excluded foods", () => {
+    const rows = [first, { ...first, selected: false }];
+    expect(scaleMeal(rows, .5).map(row => row.grams)).toEqual(["45.63", "91.25"]);
+    expect(scaleMeal(rows, 2).map(row => row.grams)).toEqual(["182.5", "91.25"]);
+    expect(scaleMeal(rows, 1)).toBe(rows);
+    expect(rows[0].grams).toBe("91.25");
+  });
   it("uses only the selected, valid grams and the diary calculation", () => {
     const next = { ...first, grams: "114.06" };
     const result = summarize([next, { ...first, selected: false }, { ...first, grams: "" }], "dinner");
@@ -26,6 +33,7 @@ describe("editable meal estimates", () => {
     const row = { ...first, food: { ...first.food, per100g: { energy: 120 } } };
     const { nutrition } = summarize([row], "snacks");
     expect(nutrition.fiber).toBeNull();
+    expect(nutrition.fat).toBeNull();
     expect(nutrition.coverage.percents.every(value => value == null)).toBe(true);
   });
 

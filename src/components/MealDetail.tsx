@@ -31,13 +31,14 @@ function rankedNutrients(coverage: MealCoverage) {
   }).sort((a, b) => b.percent - a.percent);
 }
 
-export function NutrientDetails({ coverage }: { coverage: MealCoverage }) {
+export function NutrientDetails({ coverage, summary }: { coverage: MealCoverage; summary?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const nutrients = rankedNutrients(coverage);
-  if (!nutrients.length) return <Coverage coverage={coverage}/>;
+  const label = summary ?? <Coverage coverage={coverage}/>;
+  if (!nutrients.length) return label;
   return <>
     <button type="button" className="review-coverage" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Coverage coverage={coverage}/><Icon name={open ? "chevronUp" : "chevronDown"} size={16}/>
+      {label}<Icon name={open ? "chevronUp" : "chevronDown"} size={16}/>
     </button>
     <InlineReveal>{open && <div className="review-nutrients">
       <small>{coverage.personal ? "Estimated share of your daily targets" : "Estimated share of daily values"}</small>

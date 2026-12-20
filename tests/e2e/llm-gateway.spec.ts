@@ -272,45 +272,57 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     await button("Take photo").click();
     await expect(page.locator(".photo-sheet")).toBeVisible();
     await expect(button("Check photo")).toHaveCount(0);
-    await expect(page.locator(".mc-callout")).toHaveCount(3);
+    await expect(page.locator(".photo-label")).toHaveCount(3);
+    await button("Fix results").click();
     await page.getByRole("textbox", { name: /Note/ }).fill("Topped with toasted seeds");
     await button("Reanalyze").click();
     await expect.poll(() => seen.photo.length).toBe(2);
     expect(seen.photo[1].caption).toBe("Topped with toasted seeds");
+    await button("Fix results").click();
     await expect(button("Retake")).toBeEnabled();
     await button("Retake").click();
     await expect.poll(() => seen.photo.length).toBe(3);
     expect(seen.photo[2].caption).toBeFalsy();
-    await expect(page.locator(".mc-callout")).toHaveCount(3);
+    await expect(page.locator(".photo-label")).toHaveCount(3);
     await button("Edit meal title").click();
     const title = page.getByRole("textbox", { name: "Meal title" });
     await title.fill("Cinnamon berry & toasted seed warm oats");
     await title.press("Enter");
     await page.getByTestId("local-log-when").locator("button").click();
     await page.getByRole("radio", { name: "Breakfast" }).click();
-    await button("Done").click();
+    await page.getByTestId("local-log-when-sheet").getByRole("button", { name: "Done" }).click();
     const cta = page.locator(".review-footer .mc-log-recipe");
-    await expect(cta).toHaveText(/^Log to breakfast · \d+ kcal$/);
-    await expect(page.locator(".mc-coverage")).toHaveText(/^Lights \d+ of your 28/);
+    await expect(cta).toHaveText("Done");
+    await expect(cta).toHaveAttribute("aria-description", "Log to Breakfast");
+    await expect(page.locator(".mc-coverage")).toHaveText(/Nutrient coverage\s*\d+\/28/);
     await checkLayout(page, `${width}-${mode}-photo`);
     await page.locator(".review-coverage").click();
     await expect(page.locator(".review-nutrients dl")).toContainText("Molybdenum260%");
     await page.locator(".review-coverage").evaluate(el => el.scrollIntoView({ block: "start" }));
     await checkLayout(page, `${width}-${mode}-micros`);
     await page.locator(".review-coverage").click();
-    const stats = page.locator(".mc-stats dd");
+    const stats = page.locator(".photo-stats b");
     const original = await stats.allTextContents();
-    const highlight = await page.locator(".mc-callout").allTextContents();
+    const highlight = await page.locator(".photo-label").allTextContents();
     const coverage = await page.locator(".mc-coverage").textContent();
     await expect(page.locator(".meal-review")).not.toContainText("serving");
+    await button("Decrease meal quantity").click();
+    await expect(page.locator(".meal-quantity output")).toHaveText("½");
+    const half = await stats.allTextContents();
+    expect(half).not.toEqual(original);
+    await button("Increase meal quantity").click();
+    expect(await stats.allTextContents()).toEqual(original);
+    await page.locator(".photo-label").nth(1).click();
+    await expect(page.locator(".review-food").nth(1)).toBeFocused();
     for (const [i, grams] of foods.entries()) {
       await page.locator(".review-line input").nth(i).fill(String(grams[1] / 2));
     }
     await expect(page.locator(".review-line input").first()).toHaveValue("25");
-    expect(await stats.allTextContents()).not.toEqual(original);
-    expect(await page.locator(".mc-callout").allTextContents()).not.toEqual(highlight);
+    await button("Summary").click();
+    expect(await stats.allTextContents()).toEqual(half);
+    expect(await page.locator(".photo-label").allTextContents()).not.toEqual(highlight);
     expect(await page.locator(".mc-coverage").textContent()).not.toBe(coverage);
-    await expect(cta).toHaveText("Log to breakfast · " + await stats.first().textContent());
+    await page.locator(".photo-stats button").first().click();
     await page.locator(".review-line button:last-child").first().click();
     await expect(page.locator(".local-item")).toHaveCount(4);
     await button("Undo").click();
@@ -389,6 +401,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
 
     await button("Check photo").click();
     await expect(page.locator(".plate-frame [role=status]")).toHaveText("Checking photo…");
+    await button("Fix results").click();
     await expect(page.locator(".local-item")).toHaveCount(4);
     expect(seen.photo).toHaveLength(1);
     expect(seen.photo[0].caption).toBe("Cooked in 1 tbsp olive oil");
@@ -588,7 +601,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
 
       // Default framing: the side dish and the drink at the edges stay out of the upload.
       await page.getByRole("button", { name: "Check photo", exact: true }).click();
-      await expect(page.locator(".local-item").first()).toBeVisible();
+      await expect(page.locator(".photo-summary")).toBeVisible();
       const sent = String((seen.photo[0].image as { data: string }).data);
       expect(await imageSize(page, sent)).toEqual({ width: 768, height: 768 });
       const patches = await samplePatches(page, sent);
@@ -622,7 +635,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
       await page.getByRole("button", { name: "Zoom out" }).click();
       await checkLayout(page, `${width}-${mode}-0b-plate-frame-moved`);
       await page.getByRole("button", { name: "Check photo", exact: true }).click();
-      await expect(page.locator(".local-item").first()).toBeVisible();
+      await expect(page.locator(".photo-summary")).toBeVisible();
       const moved = await samplePatches(page, String((seen.photo[1].image as { data: string }).data));
       expect(moved.left[0] - moved.left[2], "the side dish is inside the moved frame").toBeGreaterThan(80);
       expect(errors).toEqual([]);
@@ -631,7 +644,15 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
     for (const source of ["library", "camera"] as const) {
       test(`plate frame checks a ${source} photo at ${width} ${mode}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
-        const seen = await seed(page, width, height);
+        const ingredients = [
+          usda(171477, "Chicken breast", 165, 31, 0, 3.6),
+          usda(169967, "Broccoli", 35, 2.4, 7.2, 0.4),
+          usda(168483, "Sweet potato", 90, 2, 21, 0.2),
+        ];
+        const seen = await seed(page, width, height, "/", {
+          ...PHOTO_REPLY, hidden: [], captionItems: [],
+          items: ingredients.map(food => ({ ...PHOTO_REPLY.items[0], food, name: food.description })),
+        });
         await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
           dialog.getByRole("button", { name: "Close" }).click());
         await page.locator(".tr-quick").click();
@@ -715,19 +736,25 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
         } finally {
           release();
         }
-        await expect(page.locator(".local-item").first()).toBeVisible();
+        await expect(page.locator(".photo-summary")).toBeVisible();
         await expect(frame).toHaveCount(0);
         const sheet = page.getByRole("region", { name: "Edit scanned meal" });
         await expect(sheet).toBeVisible();
         if (camera) await expect(sheet).toHaveCSS("animation-name", "meal-sheet-up");
         else await expect(sheet).not.toHaveCSS("animation-name", "meal-sheet-up");
-        await expect(sheet.locator(".review-footer button")).toBeInViewport({ ratio: 1 });
+        await expect(sheet.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+        await expect(sheet.locator(".photo-stats button")).toHaveCount(4);
+        await expect(sheet.locator(".photo-coverage")).toBeInViewport({ ratio: 1 });
+        await expect(page.locator(".photo-label")).toHaveCount(3);
         await checkLayout(page, label + "-review");
-        await expect(sheet.locator(".review-line input").first()).toBeInViewport({ ratio: 1 });
         const picture = (await page.locator(".local-preview").boundingBox())!;
         const panel = (await sheet.boundingBox())!;
         expect(panel.y).toBeGreaterThan(picture.y + 100);
         expect(panel.y).toBeLessThan(picture.y + picture.height);
+        await sheet.getByRole("button", { name: "Increase meal quantity" }).click();
+        await sheet.getByRole("button", { name: "Fix results" }).click();
+        await expect(sheet.locator(".review-line input").first()).toBeInViewport({ ratio: 1 });
+        await expect(sheet.locator(".review-line input").first()).toHaveValue("280");
         await sheet.locator(".review-line input").first().fill("125");
         await page.evaluate(() => {
           Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: {
@@ -747,6 +774,18 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
         } else {
           expect(await imageSize(page, sent)).toEqual({ width: 352, height: 352 });
         }
+        await sheet.getByRole("button", { name: "Summary" }).click();
+        await expect(sheet.locator(".meal-quantity output")).toHaveText("1");
+        await sheet.getByRole("button", { name: "Decrease meal quantity" }).click();
+        await sheet.getByRole("button", { name: "Done" }).click();
+        await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
+        const result = await page.evaluate(() => ({
+          grams: JSON.parse(localStorage.getItem("bloom:v1")!).diary.map((food: { grams: number }) => food.grams),
+          history: JSON.parse(localStorage.getItem("mike:portion-history:v1") ?? "{}"),
+        }));
+        expect(result.grams).toEqual([62.5, 140, 140]);
+        expect(Object.keys(result.history)).toHaveLength(1);
+        await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
       });
     }
   }
