@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
 import { plans, startDraft, startHintedDraft } from "../../lib/train/workout";
-import { countedSets, liveSessions, sessionMinutes, weekStart, weekStats } from "../../lib/train/stats";
+import { countedSets, liveSessions, sessionDurationLabel, weekStart, weekStats } from "../../lib/train/stats";
 import { formatAmount, unitLabel } from "../../lib/train/units";
 import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
@@ -164,6 +164,9 @@ function Hub() {
       </span>
     </button>
     <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
+    <button className="tr-card tr-line" onClick={() => { haptic("light"); show("workoutEntry"); }}>
+      <span className="tr-tile"><Icon name="edit"/></span><span>Type a workout<small>Enter exercises, sets and reps</small></span><Icon name="chevronRight"/>
+    </button>
     <div className="tr-line tr-card tr-plan-today">
       <button type="button" className="tr-plan-open" onClick={() => { haptic("selection"); push({ name: "plans" }); }}>
         <span className="tr-tile"><Icon name="library"/></span>
@@ -185,7 +188,7 @@ function Hub() {
     <MuscleMapCard sessions={data.sessions} today={today}/>
     <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
       <span className="tr-tile"><Icon name="history"/></span>
-      <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionMinutes(last) + " min" : "Finish a workout to see it here"}</small></span>
+      <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionDurationLabel(last) : "Finish a workout to see it here"}</small></span>
       <Icon name="chevronRight"/>
     </button>
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>

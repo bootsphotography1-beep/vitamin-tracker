@@ -9,11 +9,11 @@
 .tr-hr-src[aria-checked="true"] > svg:last-child { color: var(--tr-green); }
 .tr-hr-devices { display: grid; gap: 8px; margin-top: 10px; }
 .tr-hr-device {
-  width: 100%; min-height: 52px; padding: 0 14px; gap: 10px; justify-content: flex-start;
+  width: 100%; min-height: 52px; padding: 8px 14px; gap: 10px; justify-content: flex-start;
   border-radius: 14px; background: var(--tr-field); box-shadow: inset 0 0 0 1px var(--tr-line);
   font-size: 15px; font-weight: 600; color: var(--tr-ink); text-align: left;
 }
-.tr-hr-device > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-hr-device > span:nth-of-type(1) { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .tr-hr-device > svg { flex: none; color: var(--tr-muted); }
 .tr-hr-device-cta { flex: none; font-size: 13px; font-weight: 650; color: var(--tr-green); }
 .tr-hr-device-row { cursor: default; }
@@ -48,7 +48,7 @@
 .tr .tr-hr-pill-main { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; min-height: 44px; color: inherit; text-align: left; }
 .tr-hr-pill-main > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .tr .tr-hr-pill-main small {
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 100%; overflow-wrap: anywhere; white-space: normal;
   font-size: 12.5px; font-weight: 550; color: inherit; opacity: .75;
 }
 .tr-hr-heart { flex: none; color: light-dark(#ff8f9b, #e5484d); }
@@ -58,4 +58,13 @@
 @media (prefers-reduced-motion: reduce) {
   .tr.tr-hr-pill[data-state] { transition: opacity 160ms linear; }
   .tr-hr-pill[data-state="pre"], .tr-hr-pill[data-state="closing"] { transform: none; }
+}
+
+.tr-hr-fold { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 230ms var(--tr-ease), opacity 150ms ease-out; }
+.tr-hr-fold[data-open=true] { grid-template-rows:1fr; opacity:1; }
+.tr-hr-fold > div { min-height:0; overflow:hidden; }
+.tr-hr-device-row > span:first-child { overflow-wrap:anywhere; }
+.tr-hr-device, .tr-hr-connect, .tr-hr-msg, .tr-hr-device-row { animation:tr-fade 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-hr-fold { transition:opacity 120ms linear; }
 }

@@ -20,6 +20,7 @@
 		9582B6842FE993A70072D4E8 /* MikeHealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6852FE993A70072D4E8 /* MikeHealthPlugin.swift */; };
 		4A1B2C3D4E5F60718293A501 /* MikeHeartStrapPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1B2C3D4E5F60718293A502 /* MikeHeartStrapPlugin.swift */; };
 		7F3A1C9A2E4D5F6A0B1C2D3F /* MikeBarcodePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3A1C9A2E4D5F6A0B1C2D3E /* MikeBarcodePlugin.swift */; };
+		8E4B2D0C3F5A6B7C1D2E3F4A /* MikeFoodVisionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4B2D0C3F5A6B7C1D2E3F4B /* MikeFoodVisionPlugin.swift */; };
 		9B6D4E2F5A7C8D9E3F4A5B6C /* MikeNotificationsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B6D4E2F5A7C8D9E3F4A5B6D /* MikeNotificationsPlugin.swift */; };
 		9A5C3E1D4F6B7C8D2E3F4A5B /* MikeFoundationModelsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A5C3E1D4F6B7C8D2E3F4A5C /* MikeFoundationModelsPlugin.swift */; };
 		C4D8E2F1A3B507192837465A /* MikeAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */; };
@@ -76,6 +77,7 @@
 		9582B6852FE993A70072D4E8 /* MikeHealthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeHealthPlugin.swift; sourceTree = "<group>"; };
 		4A1B2C3D4E5F60718293A502 /* MikeHeartStrapPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeHeartStrapPlugin.swift; sourceTree = "<group>"; };
 		7F3A1C9A2E4D5F6A0B1C2D3E /* MikeBarcodePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeBarcodePlugin.swift; sourceTree = "<group>"; };
+		8E4B2D0C3F5A6B7C1D2E3F4B /* MikeFoodVisionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeFoodVisionPlugin.swift; sourceTree = "<group>"; };
 		9B6D4E2F5A7C8D9E3F4A5B6D /* MikeNotificationsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeNotificationsPlugin.swift; sourceTree = "<group>"; };
 		9A5C3E1D4F6B7C8D2E3F4A5C /* MikeFoundationModelsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeFoundationModelsPlugin.swift; sourceTree = "<group>"; };
 		C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeAuthPlugin.swift; sourceTree = "<group>"; };
@@ -142,6 +144,7 @@
 				9582B6852FE993A70072D4E8 /* MikeHealthPlugin.swift */,
 				4A1B2C3D4E5F60718293A502 /* MikeHeartStrapPlugin.swift */,
 				7F3A1C9A2E4D5F6A0B1C2D3E /* MikeBarcodePlugin.swift */,
+				8E4B2D0C3F5A6B7C1D2E3F4B /* MikeFoodVisionPlugin.swift */,
 				9B6D4E2F5A7C8D9E3F4A5B6D /* MikeNotificationsPlugin.swift */,
 				9A5C3E1D4F6B7C8D2E3F4A5C /* MikeFoundationModelsPlugin.swift */,
 				C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */,
@@ -311,6 +314,7 @@
 				9582B6842FE993A70072D4E8 /* MikeHealthPlugin.swift in Sources */,
 				4A1B2C3D4E5F60718293A501 /* MikeHeartStrapPlugin.swift in Sources */,
 				7F3A1C9A2E4D5F6A0B1C2D3F /* MikeBarcodePlugin.swift in Sources */,
+				8E4B2D0C3F5A6B7C1D2E3F4A /* MikeFoodVisionPlugin.swift in Sources */,
 				9B6D4E2F5A7C8D9E3F4A5B6C /* MikeNotificationsPlugin.swift in Sources */,
 				9A5C3E1D4F6B7C8D2E3F4A5B /* MikeFoundationModelsPlugin.swift in Sources */,
 				C4D8E2F1A3B507192837465A /* MikeAuthPlugin.swift in Sources */,

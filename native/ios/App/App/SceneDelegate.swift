@@ -461,6 +461,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeHealthPlugin())
         bridge?.registerPluginInstance(MikeHeartStrapPlugin())
         bridge?.registerPluginInstance(MikeBarcodePlugin())
+        bridge?.registerPluginInstance(MikeFoodVisionPlugin())
         bridge?.registerPluginInstance(MikeFoundationModelsPlugin())
         bridge?.registerPluginInstance(MikeNotificationsPlugin())
         bridge?.registerPluginInstance(MikeAuthPlugin())

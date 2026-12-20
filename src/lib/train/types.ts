@@ -181,6 +181,8 @@ export interface SessionExercise {
 }
 
 export interface WorkoutSession {
+  /** A quick entry has no measured exercise duration. */
+  untimed?: boolean;
   /** Stable local session id. */
   id: string;
   startedAt: string;

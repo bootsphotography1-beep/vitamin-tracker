@@ -1,0 +1,12 @@
+.mike-inline-reveal {
+  display:grid;
+  grid-template-rows:0fr;
+  opacity:0;
+  transform:translateY(-4px);
+  transition:grid-template-rows 210ms cubic-bezier(.22,1,.36,1), opacity 210ms ease-out, transform 210ms cubic-bezier(.22,1,.36,1);
+}
+.mike-inline-reveal[data-state=open] { grid-template-rows:1fr; opacity:1; transform:none; }
+.mike-inline-reveal > div { min-height:0; min-width:0; overflow:hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .mike-inline-reveal { transform:none; transition:opacity 100ms linear; }
+}

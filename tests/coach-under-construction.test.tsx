@@ -148,35 +148,15 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("shows Under construction with the same mascot when opening Quick Log on Today, without paywall or LLM calls", () => {
+  it("opens on-device Quick Log without enabling Coach, cloud calls or offers", () => {
     const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
     try {
-      const entry = view.host.querySelector<HTMLButtonElement>("button.tr-quick");
-      expect(entry).toBeTruthy();
-      expect(entry!.textContent).toContain("Quick Log");
-      expect(entry!.textContent).toContain("Under construction");
-      expect(entry!.textContent).not.toContain("Unlock with Premium");
-
-      act(() => {
-        entry!.click();
-      });
-
-      const dialog = document.body.querySelector<HTMLElement>(".tr-construction");
-      expect(dialog).toBeTruthy();
-      expect(dialog!.textContent).toContain("Under construction");
-      expect(dialog!.textContent).toContain("Back to Today");
-      expect(dialog!.textContent).not.toMatch(/Start 7-day free trial|Lift with Coach|Automatic logging/);
-      expect(dialog!.querySelector("textarea")).toBeNull();
-
-      const lightImg = dialog!.querySelector<HTMLImageElement>("img.v7-art-light");
-      const darkImg = dialog!.querySelector<HTMLImageElement>("img.v7-art-dark");
-      expect(lightImg?.getAttribute("src")).toContain("coach-light.svg");
-      expect(darkImg?.getAttribute("src")).toContain("coach-dark.svg");
-
+      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
+      expect(document.querySelector(".local-log")?.textContent).toContain("Take photo");
+      expect(document.querySelector(".local-log textarea")).toBeTruthy();
+      expect(document.querySelector(".tr-offer")).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      view.unmount();
-    }
+    } finally { view.unmount(); }
   });
 
   it("restores Coach and Quick Log flows when the flags are flipped back on", () => {

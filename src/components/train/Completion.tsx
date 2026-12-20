@@ -29,7 +29,7 @@ export function Completion() {
     <div className="tr-scroll tr-center" key={page}>
       {back && <span className="tr-tile tr-green"><Icon name="trophy" size={24}/></span>}
       <h1>{back ? title : "Workout completed"}</h1>
-      <p>{name} · {!back && duration+" min · "+session.exercises.flatMap(e=>e.sets).length+" sets · "}{tier}</p>
+      <p>{name} · {!back && (session.untimed ? "" : duration+" min · ")+session.exercises.flatMap(e=>e.sets).length+" sets · "}{tier}</p>
       {back ? <>
         {records.map(r=>{
           const unit=r.set.load!.unit;

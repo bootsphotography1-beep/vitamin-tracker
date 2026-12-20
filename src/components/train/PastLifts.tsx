@@ -3,7 +3,7 @@ import { addDays, formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { toKg, type LiftRecord } from "../../lib/train/progress";
 import { draftFromSession, planFromSession, type CustomPlan } from "../../lib/train/plans";
-import { countedSets, liveSessions, sessionMinutes, sessionPRs, sessionVolume, weekStart } from "../../lib/train/stats";
+import { countedSets, liveSessions, sessionDurationLabel, sessionPRs, sessionVolume, weekStart } from "../../lib/train/stats";
 import type { SessionExercise, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { displayLoad, formatAmount, loggedInNote, roundWhole, unitLabel, volumeIn } from "../../lib/train/units";
 import { byId, plans as programPlans } from "../../lib/train/workout";
@@ -306,7 +306,7 @@ export function PastLiftsPage() {
                     <h2>{name}</h2>
                     {/* Each fact stays on one line; the line wraps only between facts. */}
                     <p className="tr-hist-meta">
-                      <span>{formatShort(session.date)}</span> · <span>{sessionMinutes(session)} min</span> · <span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
+                      <span>{formatShort(session.date)}</span> · <span>{sessionDurationLabel(session)}</span> · <span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
                       {records.length ? <> · <span className="tr-hist-pr">{records.length} PR{records.length === 1 ? "" : "s"}</span></> : null}
                     </p>
                     {note ? <p className="tr-hist-note">{note}</p> : null}
@@ -445,7 +445,7 @@ export function SessionPage() {
       </div>
       <h1>{name}</h1>
       <p className="tr-hist-sub">
-        {formatShort(session.date)} · {sessionMinutes(session)} min · {setCount(session)} {setCount(session) === 1 ? "set" : "sets"} · {sessionVolumeText(session, unit)}
+        {formatShort(session.date)} · {sessionDurationLabel(session)} · {setCount(session)} {setCount(session) === 1 ? "set" : "sets"} · {sessionVolumeText(session, unit)}
       </p>
       {note ? <p className="tr-hist-note">{note}</p> : null}
     </header>

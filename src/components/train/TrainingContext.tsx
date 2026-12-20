@@ -10,10 +10,11 @@ import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import "./train.css";
 
-type Page = "logger" | "intro" | "offer" | "chat" | "quick" | "reward" | "summary" | "records" | null;
+type Page = "mealEntry" | "workoutEntry" | "logger" | "intro" | "offer" | "chat" | "quick" | "reward" | "summary" | "records" | null;
 type Sheet = "progress" | null;
 interface Offer { usedIntro: boolean; periods: { start: number; end: number }[] }
 interface Value {
+  saveSession: (session: Training["sessions"][number]) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; subscribed: boolean; coaching: boolean; reward: RewardProgress; trialAvailable: boolean;
   page: Page; show: (p: Page) => void; sheet: Sheet; present: (s: Sheet) => void;
@@ -83,9 +84,18 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     window.addEventListener("mike:training-erased", reset);
     return () => window.removeEventListener("mike:training-erased", reset);
   }, []);
+  // Only acknowledge an imported workout after local persistence succeeds.
+  function saveSession(session: Training["sessions"][number]) {
+    if (data.sessions.some(s => s.id === session.id)) return true;
+    const next = { ...data, sessions: [...data.sessions, { ...session, untimed: true }] };
+    try { localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(next)); }
+    catch { setFailed(true); return false; }
+    setData(next);
+    return true;
+  }
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, today, premium, subscribed: hasActiveSubscription, coaching, reward, trialAvailable: !offer?.usedIntro, page, show, sheet, present }}>
+  return <Context.Provider value={{ data, setData, saveSession, today, premium, subscribed: hasActiveSubscription, coaching, reward, trialAvailable: !offer?.usedIntro, page, show, sheet, present }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">Device storage is full. Your latest changes haven’t been saved.</div>}

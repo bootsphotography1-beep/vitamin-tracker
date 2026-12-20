@@ -27,8 +27,12 @@ export function sessionVolume(session: WorkoutSession, unit: WeightUnit): number
 }
 
 export function sessionMinutes(session: WorkoutSession): number {
-  if (!session.endedAt) return 0;
+  if (!session.endedAt || session.untimed) return 0;
   return Math.max(1, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60000));
+}
+
+export function sessionDurationLabel(session: WorkoutSession): string {
+  return session.untimed ? "Quick log" : sessionMinutes(session) + " min";
 }
 
 /** Body regions on the weekly stats card. */

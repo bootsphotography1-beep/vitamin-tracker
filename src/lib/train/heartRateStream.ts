@@ -54,9 +54,15 @@ export function listen<K extends keyof Events>(
   plugin: Stream, event: K, receive: (value: Events[K]) => void, failed: () => void,
 ) {
   let active = true;
-  const handle = Promise.resolve(plugin.addListener(event, value => {
-    if (active) receive(value);
-  })).catch(() => { if (active) failed(); });
+  let handle: Promise<Handle | void>;
+  try {
+    handle = Promise.resolve(plugin.addListener(event, value => {
+      if (active) receive(value);
+    })).catch(() => { if (active) failed(); });
+  } catch {
+    failed();
+    return () => {};
+  }
   return () => {
     active = false;
     void handle.then(h => h?.remove()).catch(() => {});

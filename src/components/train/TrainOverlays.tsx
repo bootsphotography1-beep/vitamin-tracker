@@ -1,3 +1,4 @@
+import { LocalLog } from "./LocalLog";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../../state/AppStateContext";
@@ -25,6 +26,7 @@ export function TrainOverlays() {
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
   return createPortal(<>
+    {(page==="mealEntry" || page==="workoutEntry") && <LocalLog workout={page==="workoutEntry"}/>}
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
     {page==="quick"

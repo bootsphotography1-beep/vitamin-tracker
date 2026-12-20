@@ -123,7 +123,7 @@ export function TrainSettingsPage() {
         <SwitchRow label="Detect sets from heart rate" checked={!!s.heartRate}
           onToggle={() => patch({ heartRate: s.heartRate ? undefined : { source: "health" } })} />
         <p className="tr-tset-copy-muted">When your heart rate drops after a set, Mike asks before logging it.</p>
-        {s.heartRate && <>
+        <div className="tr-hr-fold" data-open={!!s.heartRate} {...(!s.heartRate ? { inert: "" } : {})}><div>
           <div className="tr-tset-rule" role="separator" />
           <div role="radiogroup" aria-label="Heart rate source">
             <button type="button" role="radio" aria-checked={hrSource === "health"} className="tr-tset-row tr-hr-src" onClick={() => selectSource("health")}>
@@ -163,7 +163,7 @@ export function TrainSettingsPage() {
             </>}
           </>}
           {hr.message && (hrSource === "health" || (hr.state !== "connected" && hr.state !== "connecting")) ? <small className="tr-tset-msg tr-hr-msg" data-error={hr.state === "denied" || hr.state === "error" ? "true" : "false"} role="status">{hr.message}</small> : null}
-        </>}
+        </div></div>
       </section>
 
       <section className="tr-card tr-tset-card" aria-label="Export and acknowledgements">

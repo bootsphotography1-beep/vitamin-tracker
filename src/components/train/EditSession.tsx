@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
-import { sessionMinutes } from "../../lib/train/stats";
+import { sessionDurationLabel } from "../../lib/train/stats";
 import type { LoggedSet, SessionExercise, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { unitLabel } from "../../lib/train/units";
 import { byId, replaceSession } from "../../lib/train/workout";
@@ -215,7 +215,7 @@ export function EditSessionPage() {
         <Icon name="chevronLeft" size={20} /> Back
       </button>
       <h1>{name}</h1>
-      <p className="tr-edit-sub">{formatShort(session.date)} · {sessionMinutes(session)} min</p>
+      <p className="tr-edit-sub">{formatShort(session.date)} · {sessionDurationLabel(session)}</p>
     </header>
     <div className="tr-scroll">
       {draft.map((exercise, exerciseIndex) => {
