@@ -6,7 +6,7 @@ One Cloudflare Worker that serves Mike's three AI routes, plus the accuracy stre
 |---|---|---|
 | `POST /photo-log` | Plate photo (+ optional caption) → strict JSON items → USDA / Open Food Facts macros | Gemini 3.5 Flash-Lite (paid), `media_resolution: medium`; escalates to Gemini 3.8 Flash at high resolution; fallback Workers AI Llama 4 Scout |
 | `POST /type-log` | Typed line → foods/exercises → USDA macros; barcodes skip the model | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Qwen3-30B-A3B |
-| `POST /coach` | Streaming Coach chat (SSE) with Supabase tool calling | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Gemma 4 26B-A4B |
+| `POST /coach` | Streaming Coach chat (SSE) with recent workout context | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Gemma 4 26B-A4B |
 | `GET /health` | Liveness only | — |
 
 The iPhone handles Tier 0 for free first (barcode scan, label OCR, recent foods, templates, Apple Foundation Models). The app only calls this Worker when Tier 0 can't answer.
@@ -21,14 +21,14 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 
 ## Privacy and provider rules (enforced in code)
 
-- **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only food totals, workouts and units.
+- **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only workouts and units.
 - Gemini (paid tier) is the main model on every route. Cloudflare Workers AI, which does not retain inputs, is the only other approved provider and runs only as the fallback: when Gemini is unavailable, errors or times out, or (photos) still sends nothing readable after escalation.
 - All provider keys live in Worker secrets. None of them ship in the iOS binary. No Anthropic key is needed.
 - Every request needs a valid Supabase user access token. The Worker checks it with `GET /auth/v1/user`, caches the SHA-256 hash of the token for 60 s, and rejects anonymous users.
 - EXIF, XMP, comments and text chunks are stripped from JPEG, PNG and WebP before any upload (`src/image.ts`).
 - Logs carry only route, provider, model, token counts, latency, status and escalation (`logUsage` whitelist). Images, captions, food text and chat text are never logged.
 - Coach is wellness-only. Clinical, dosing and crisis messages get fixed replies without a model call, and model output that strays into diagnosis or dosing is withheld (`guardUserMessage` / `guardModelReply`).
-- Coach write tools (`log_food`, `log_workout`) only return a proposal. The app saves it after the person taps **Log it**.
+- Coach gives lifting advice using recent workouts. Quick log and photo scanning handle food.
 
 ## Limits
 

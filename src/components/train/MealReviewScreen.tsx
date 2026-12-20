@@ -1,0 +1,281 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { inferMealSlotFromText } from "../../lib/voiceFoodLog";
+import { isLogTarget } from "../../lib/diaryMeals";
+import { amountLabel, persistFoods, rememberPortions, stepGrams } from "../../lib/gatewayFoods";
+import { haptic } from "../../lib/haptics";
+import { mealEntries, rememberTypedMeal, validGrams, type MealReview, type Portion } from "../../lib/localMeal";
+import { whenLabel, type LogWhen } from "../../lib/logWhen";
+import { scaleFood } from "../../lib/nutrition";
+import { useAppState } from "../../state/AppStateContext";
+import { useDiaryMeals } from "../../state/useDiaryMeals";
+import { MealHighlights, MealNutrition, NutrientDetails } from "../MealDetail";
+import { InlineReveal } from "../motion/InlineReveal";
+import { useNutritionProfile } from "../reference/useNutritionProfile";
+import { Icon } from "../ui/Icon";
+import { WhenControl } from "../v7/WhenControl";
+import { IngredientPicker } from "./IngredientPicker";
+import { ingredient, noteRows, suggestedTitle, summarize, type Ingredient } from "./mealReviewModel";
+import { useTraining } from "./TrainingContext";
+import "./mealReview.css";
+
+interface Props {
+  initialMeal: MealReview;
+  source: "photo" | "typed";
+  onBack?: () => void;
+  onLogged: () => void;
+  stale?: boolean;
+  onCheck?: () => void;
+  onRecheck?: () => void;
+  onRetake?: () => void;
+  busy?: boolean;
+  message?: string;
+}
+
+function IngredientRow({ row, update, remove }: {
+  row: Ingredient;
+  update: (next: Portion) => void;
+  remove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [swap, setSwap] = useState(false);
+  const { food, selected, grams } = row;
+  const [primary, ...details] = food.name.split(", ");
+  const qualifier = details.join(", ") || food.qualifier;
+  const kcal = validGrams(grams) ? scaleFood(food, Number(grams)).energy : null;
+  const step = (direction: -1 | 1) => {
+    const next = stepGrams(row, direction);
+    if (next && validGrams(next)) {
+      haptic("selection");
+      update({ ...row, grams: next });
+    }
+  };
+  return <div className="local-item" data-origin={row.origin}>
+    <div className="review-line">
+      <button role="checkbox" aria-label={"Include " + food.name} aria-checked={selected}
+        onClick={() => { haptic("selection"); update({ ...row, selected: !selected }); }}>
+        <i>{selected && <Icon name="check" size={16}/>}</i>
+      </button>
+      <button className="review-food" aria-expanded={open} aria-label={"Edit " + food.name}
+        onClick={() => { setOpen(!open); setSwap(false); }}>
+        <span>{primary} <Icon name="chevronDown" size={16}/></span>
+        <small>{[qualifier, kcal != null && Math.round(kcal) + " kcal", row.hint].filter(Boolean).join(" · ")}</small>
+      </button>
+      <label><input aria-label={food.name + " grams"} disabled={!selected} inputMode="decimal"
+        value={grams} maxLength={7} aria-invalid={selected && !validGrams(grams)}
+        onFocus={e => e.currentTarget.select()}
+        onChange={e => update({ ...row, grams: e.target.value.replace(",", ".") })}/>g</label>
+      <button aria-label={"Remove " + food.name} onClick={remove}><Icon name="minus" size={16}/></button>
+    </div>
+    <InlineReveal>{open && <div className="review-edit">
+      <div className="local-amount" role="group" aria-label={"How much " + food.name}>
+        <button aria-label={row.countable ? "One piece less" : "Less"} disabled={!selected || !validGrams(stepGrams(row, -1) ?? "")}
+          onClick={() => step(-1)}><Icon name="minus" size={16}/></button>
+        <output aria-live="polite">{row.countable ? amountLabel(row) : validGrams(grams) ? grams + " g" : "—"}</output>
+        <button aria-label={row.countable ? "One piece more" : "More"} disabled={!selected || !validGrams(stepGrams(row, 1) ?? "")}
+          onClick={() => step(1)}><Icon name="plus" size={16}/></button>
+      </div>
+      {!swap && <button className="review-swap" onClick={() => setSwap(true)}>Replace food</button>}
+      {swap && <IngredientPicker replace={food.name} onClose={() => setSwap(false)} onPick={next => {
+        update({ food: next, grams: validGrams(grams) ? grams : "100", selected: true });
+        setSwap(false);
+        setOpen(false);
+      }}/>}
+    </div>}</InlineReveal>
+  </div>;
+}
+
+export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale, onCheck, onRecheck, onRetake, busy, message }: Props) {
+  const { state, dispatch } = useAppState();
+  const { today } = useTraining();
+  const { profile } = useNutritionProfile();
+  const meals = useDiaryMeals();
+  const photo = source === "photo";
+  const [expanded, setExpanded] = useState(false);
+  const [whenOverride, setWhenOverride] = useState<Partial<LogWhen>>({});
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (photo || whenOverride.meal) return;
+    const tick = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(tick);
+  }, [photo, whenOverride.meal]);
+  const when: LogWhen = { date: today, time: "", meal: photo ? initialMeal.meal
+    : inferMealSlotFromText(initialMeal.typed ?? "", now, meals.config), ...whenOverride };
+  const [rows, setRows] = useState(() => noteRows(initialMeal.items));
+  const nextKey = useRef(0);
+  const [removed, setRemoved] = useState<Array<{ row: Ingredient; index: number }>>([]);
+  useLayoutEffect(() => {
+    if (!photo) setRows(previous => noteRows(initialMeal.items, previous, removed.map(item => item.row)));
+  }, [initialMeal, photo]);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [recipeId] = useState(() => "recipe-" + crypto.randomUUID());
+  const liked = state.customRecipes.some(recipe => recipe.id === recipeId);
+  const { chosen, invalid, partial, nutrition } = summarize(rows, when.meal, profile);
+  const title = name.trim() || suggestedTitle(rows);
+  const meal = meals.nameOf(when.meal);
+  const disabled = busy || !!submitted || !chosen.length || invalid || !isLogTarget(meals.config, when.meal);
+  const storageError = "Couldn’t save this meal. Check device storage and retry.";
+
+  function saveRecipe() {
+    dispatch({ type: "saveCustomRecipe", recipe: {
+      id: recipeId, name: title, createdAt: Date.now(), servings: 1,
+      ingredients: chosen.map(({ food, grams }) => ({ foodId: food.id, name: food.name, grams: Number(grams) })),
+    } });
+  }
+
+  function favorite() {
+    haptic("selection");
+    setError("");
+    if (liked) dispatch({ type: "removeCustomRecipe", id: recipeId });
+    else if (persistFoods(chosen.map(row => row.food))) saveRecipe();
+    else setError(storageError);
+  }
+
+  function log() {
+    if (disabled || stale) return;
+    const entries = mealEntries(chosen, when);
+    if (!entries.length) return;
+    if (!persistFoods(chosen.map(row => row.food))) { setError(storageError); return; }
+    if (name.trim()) entries.forEach(entry => { entry.mealTitle = title; });
+    if (liked) saveRecipe();
+    setSubmitted(entries[0].id);
+    dispatch({ type: "saveEntries", entries, land: true });
+  }
+
+  useEffect(() => {
+    if (!submitted) return;
+    if (!state.diary.some(entry => entry.id === submitted)) {
+      setError(storageError);
+      setSubmitted("");
+      return;
+    }
+    rememberPortions(chosen.flatMap(row => row.historyKey && row.estimated != null
+      ? [{ key: row.historyKey, estimated: row.estimated, grams: Number(row.grams) }] : []));
+    if (initialMeal.typed) rememberTypedMeal(initialMeal.typed, chosen);
+    haptic("success");
+    onLogged();
+  }, [submitted, state.diary]);
+
+  function remove(index: number) {
+    haptic("selection");
+    setRemoved([...removed, { row: rows[index], index }]);
+    setRows(rows.filter((_, i) => i !== index));
+  }
+
+  function undo() {
+    const last = removed.at(-1);
+    if (!last) return;
+    const restored = rows.slice();
+    restored.splice(last.index, 0, last.row);
+    setRows(restored);
+    setRemoved(removed.slice(0, -1));
+  }
+
+  const context = <div className="review-context">
+    <WhenControl variant="summary" testId="local-log-when" value={when}
+      onChange={next => setWhenOverride(current => ({ ...current, ...next }))}/>
+    {photo && <span>· {whenLabel(when.date, when.time)}</span>}
+  </div>;
+
+  const feedback = <>
+    {removed.length > 0 && <div className="review-undo" role="status">
+      <span>{removed.at(-1)?.row.food.name} removed</span><button onClick={undo}>Undo</button>
+    </div>}
+    {invalid && <p role="alert">Use a weight above 0 and up to 5,000 grams.</p>}
+    {(error || message) && <p role="alert">{error || message}</p>}
+  </>;
+
+  const heart = <button className="mc-icon-btn mc-heart" aria-label={liked ? "Remove from saved meals" : "Save meal"}
+    aria-pressed={liked} disabled={!liked && (disabled || stale)} onClick={favorite}><Icon name="heart" size={20}/></button>;
+  const details = <div className={photo ? "mc-detail-copy" : "review-inline"}>
+      <div className="review-title">
+        {editing ? <input aria-label="Meal title" autoFocus maxLength={80} value={name}
+          onFocus={e => e.currentTarget.select()} onChange={e => setName(e.target.value)}
+          onBlur={() => setEditing(false)} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}/>
+          : <h2><button aria-label="Edit meal title" onClick={() => { setName(title); setEditing(true); }}>
+            {title} <Icon name="edit" size={16}/></button></h2>}
+        {!photo && heart}
+      </div>
+      {photo ? <>{context}<MealNutrition {...nutrition} expandable/></> : <>
+        {(when.date !== today || when.time) && <p className="mc-detail-meta">{whenLabel(when.date, when.time)}</p>}
+        <NutrientDetails coverage={nutrition.coverage}/>
+      </>}
+      {partial && <small>Some foods have no calorie data.</small>}
+      {initialMeal.notice && <p role="status">{initialMeal.notice}</p>}
+      <div className="review-add">
+        <h3>{photo ? "Ingredients" : "Foods"}</h3>
+        <button aria-label="Add food" onClick={() => setAdding(!adding)}><Icon name="plus" size={16}/>Add</button>
+      </div>
+      <InlineReveal>{adding && <IngredientPicker onClose={() => setAdding(false)} onPick={food => {
+        const grams = String(food.servings[0]?.grams || 100);
+        setRows([{ ...ingredient({ food, grams, selected: true }, "added-" + nextKey.current++), added: true }, ...rows]);
+        setAdding(false);
+      }}/>}</InlineReveal>
+      {rows.map((row, index) => <IngredientRow key={row.key} row={row} remove={() => remove(index)}
+        update={next => setRows(rows.map(item => item === row ? { ...ingredient(next, row.key), added: row.added } : item))}/>)}
+      {!rows.length && <small>Add a food to log this meal.</small>}
+      <InlineReveal>{!!initialMeal.hidden?.length && <section className="local-hidden" aria-labelledby="local-hidden-title">
+        <h3 id="local-hidden-title">Anything cooked in or added?</h3>
+        <div className="local-chips">
+          {initialMeal.hidden.map(prompt => {
+            const index = rows.findIndex(row => row.historyKey === prompt.row.historyKey);
+            return <button key={prompt.key} aria-pressed={index >= 0} title={prompt.reason} onClick={() => {
+              if (index >= 0) remove(index);
+              else {
+                // Re-adding an extra also consumes its pending Undo.
+                setRemoved(removed.filter(item => item.row.historyKey !== prompt.row.historyKey));
+                setRows([...rows, ingredient({ ...prompt.row, selected: true }, "hidden-" + nextKey.current++)]);
+              }
+            }}><Icon name={index >= 0 ? "check" : "plus"} size={16}/>{prompt.label}<small>{prompt.portion}</small></button>;
+          })}
+        </div>
+      </section>}</InlineReveal>
+      {photo && <div className="review-photo-actions">
+        <button disabled={busy} onClick={onRetake}><Icon name="camera" size={16}/>Retake</button>
+        {onRecheck && <button disabled={busy} onClick={onRecheck}><Icon name="syncing" size={16}/>Reanalyze</button>}
+      </div>}
+    </div>;
+
+  if (!photo) return <section className="meal-review review-typed" aria-label="Meal tab">
+    <div className="tab-head">
+      {context}
+      <button className="tab-count" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <span key={chosen.length} aria-live="polite">{chosen.length} {chosen.length === 1 ? "food" : "foods"}</span>
+        <Icon name={expanded ? "chevronDown" : "chevronUp"} size={16}/>
+      </button>
+      <button className="tab-done" disabled={stale ? busy || !onCheck : disabled} onClick={stale ? onCheck : log}>
+        {stale && onCheck ? "Check" : "Done"}
+      </button>
+    </div>
+    <button className="review-macros" aria-label={expanded ? "Hide foods" : "Review foods"}
+      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {(["calories", "protein", "carbs", "fiber"] as const).map(key =>
+        <span key={key}><b>{nutrition[key] == null ? "—" : nutrition[key] + (key === "calories" ? "" : " g")}</b>
+          {key[0].toUpperCase() + key.slice(1)}</span>)}
+    </button>
+    <InlineReveal>{expanded && details}</InlineReveal>
+    {feedback}
+  </section>;
+
+  return <section className="meal-review review-photo" aria-label="Review meal">
+    <div className="mc-detail-scroll">
+      <header className={initialMeal.preview ? "mc-detail-hero" : "review-no-photo"}>
+        {initialMeal.preview && <img className="mc-recipe-photo local-preview" alt="Selected meal" src={initialMeal.preview}/>}
+        <button className="mc-icon-btn mc-back" aria-label="Back" disabled={busy} onClick={onBack}><Icon name="chevronLeft" size={24}/></button>
+        {heart}
+        {initialMeal.preview && <MealHighlights coverage={nutrition.coverage}/>}
+      </header>
+      {details}
+    </div>
+    <footer className="review-footer">
+      {feedback}
+      <button className="mc-log-recipe" disabled={disabled} onClick={log}>
+        {busy ? "Checking photo…" : "Log to " + (meal === "Snacks" ? "snack" : meal.toLowerCase()) +
+          (nutrition.calories != null ? " · " + nutrition.calories + " kcal" : "")}
+      </button>
+    </footer>
+  </section>;
+}

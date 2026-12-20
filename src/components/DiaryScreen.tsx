@@ -1194,6 +1194,8 @@ function FoodList({
         return (
           <Fragment key={e.id}>
           {gap?.slot === i ? targetGap : null}
+          {typeof e.mealTitle === "string" && e.mealTitle && rows[i - 1]?.entry.mealTitle !== e.mealTitle
+            ? <h4 className="review-diary-title">{e.mealTitle}</h4> : null}
           <div
             data-entry-id={e.id}
             data-just-logged={justLoggedId === e.id ? "true" : undefined}

@@ -88,23 +88,23 @@ describe("gateway routing and privacy", () => {
 describe("coach stream", () => {
   it("parses split chunks and CRLF events", async () => {
     const encoder = new TextEncoder();
-    const chunks = ["data: {\"type\":\"tool\",\"name\":\"get_today_nutrition\"}\r\n\r\ndata: {\"type\":\"del", "ta\",\"text\":\"Hi.\"}\n\n", "data: nope\n\ndata: {\"type\":\"done\",\"model\":\"m\"}\n\n"];
+    const chunks = ["data: {\"type\":\"tool\",\"name\":\"get_recent_workouts\"}\r\n\r\ndata: {\"type\":\"del", "ta\",\"text\":\"Hi.\"}\n\n", "data: nope\n\ndata: {\"type\":\"done\",\"model\":\"m\"}\n\n"];
     const body = new ReadableStream<Uint8Array>({ start(c) { for (const chunk of chunks) c.enqueue(encoder.encode(chunk)); c.close(); } });
     const events = [];
     for await (const event of readCoachStream(body)) events.push(event);
-    expect(events).toEqual([{ type: "tool", name: "get_today_nutrition" }, { type: "delta", text: "Hi." }, { type: "done", model: "m" }]);
+    expect(events).toEqual([{ type: "tool", name: "get_recent_workouts" }, { type: "delta", text: "Hi." }, { type: "done", model: "m" }]);
   });
 
   it("posts the message with a numeric snapshot only", async () => {
     signIn();
     const fetch = vi.fn().mockResolvedValue(new Response("data: {\"type\":\"done\",\"model\":\"m\"}\n\n"));
     vi.stubGlobal("fetch", fetch);
-    const stream = await coachStream("How am I doing?", "2026-12-19", { today: { kcal: 900, protein_g: 60, carbs_g: 90, fat_g: 30 } });
+    const stream = await coachStream("How am I doing?", "2026-12-19", { workouts: [], profile: { units: "kg" } });
     const events = [];
     for await (const event of stream!) events.push(event);
     expect(events).toEqual([{ type: "done", model: "m" }]);
     expect(JSON.parse(String((fetch.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
-      message: "How am I doing?", date: "2026-12-19", snapshot: { today: { kcal: 900, protein_g: 60, carbs_g: 90, fat_g: 30 } },
+      message: "How am I doing?", date: "2026-12-19", snapshot: { workouts: [], profile: { units: "kg" } },
     });
   });
 });

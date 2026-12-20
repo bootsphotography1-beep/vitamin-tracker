@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { useTraining } from "./TrainingContext";
 import { usePremium } from "../../state/PremiumContext";
-import { useAppState } from "../../state/AppStateContext";
 import { isNativeIOS } from "../../lib/nativeAuth";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { TERMS_URL } from "../../lib/legalLinks";
@@ -9,7 +8,6 @@ import { PRIVACY_POLICY_URL } from "../../lib/aiConsent";
 import { WEB_PREMIUM_MESSAGES } from "../../lib/premiumGate";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { createCoachHaikuClient } from "../../lib/coach/haiku";
-import { quickLogMeal } from "../../lib/coach/quickLog";
 import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -37,7 +35,7 @@ export function Offer() {
     </header>
     <div className="tr-scroll">
       <div className="tr-between"><h1>Lift with Coach</h1><Coach size={82}/></div>
-      <p>Chat with Mike about lifting and meals. Get Quick Log on Today, too.</p>
+      <p>Ask Mike about lifting. Use Quick log on Today for meals.</p>
       <div className="tr-card tr-example"><Coach size={38}/><div><b>Coach</b><p>Try a heavier set of 6 to 8 reps. Leave 1 or 2 reps in the tank.</p></div></div>
       <p>Workout logging, programs, demos and records stay free.</p>
       <div className="tr-plans">
@@ -69,7 +67,7 @@ export function Introduction() {
       <h1>{unlocked?"You earned a free week of Premium":"Meet Coach"}</h1>
       <p>{unlocked && reward.until ? "You worked out 8 times and logged food on 10 of the last 14 days. Premium is free until "+new Date(reward.until+"T12:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})+"." : "Mike as your lifting coach, in a chat."}</p>
       <div className="tr-card tr-benefits">
-        {(unlocked ? ["Mike plans every session","Spots plateaus and suggests swaps","Quick Log is coming soon"] :
+        {(unlocked ? ["Mike plans every session","Spots plateaus and suggests swaps","Quick log on Today"] :
           ["Plans every session from your last one","Pushes the weight up when you’re ready","Answers questions about lifts and swaps","Includes Quick Log on Today"]).map(item=><div key={item}><Icon name="check"/>{item}</div>)}
       </div>
       {unlocked ? <small>Unlocked in Mike. No charge, no renewal. You can earn another week.</small> :
@@ -82,12 +80,10 @@ export function Introduction() {
   </div>;
 }
 
-export function PremiumDraft({quick}:{quick:boolean}) {
+export function PremiumDraft() {
   const {data,setData,show}=useTraining();
-  const {dispatch}=useAppState();
-  const key=quick?"quick":"chat";
-  const value=data[key]??"";
-  const type=(text:string)=>setData(old=>({...old,[key]:text.slice(0,quick?500:1000)}));
+  const value=data.chat??"";
+  const type=(text:string)=>setData(old=>({...old,chat:text.slice(0,1000)}));
   const mic=useRef<SpeechCaptureSession>();
   const [listening,listen]=useState(false);
   const [error,report]=useState("");
@@ -106,7 +102,7 @@ export function PremiumDraft({quick}:{quick:boolean}) {
       if(active.current) mic.current=capture; else await capture.cancel();
     } catch {report("Dictation is unavailable right now. You can still type.");listen(false);}
   }
-  const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/>{quick && (listening?"Stop":"Dictate")}</button>;
+  const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/></button>;
   async function send() {
     if (!coachEnabled()) return;
     try { await client.sendFreeformMessage(value); }
@@ -114,18 +110,13 @@ export function PremiumDraft({quick}:{quick:boolean}) {
   }
   return <div className="tr tr-full tr-editor">
     <div className="tr-between">
-      <button className="tr-back" onClick={()=>show(null)} aria-label="Back"><Icon name="chevronLeft"/>{quick?"Today":<><Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span></>}</button>
-      {quick && <button className="tr-accent" onClick={()=>show(null)}>Done</button>}
+      <button className="tr-back" onClick={()=>show(null)} aria-label="Back"><Icon name="chevronLeft"/><Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span></button>
     </div>
-    {quick && <><h1>Quick Log</h1><p>Name the meal or Mike uses the time of day.</p></>}
-    <div role="status" className="tr-draft-status">{error || (quick ? "Automatic logging is coming soon. Your notes are saved. Use Add food to log a meal." : "Coach chat is coming soon. Your draft is saved.")}</div>
-    <div className={quick?"tr-writing":"tr-message"}>
-      <textarea aria-label={quick?"What you ate":"Message Coach"} value={value} onChange={e=>type(e.target.value)} placeholder={quick?"Type or say what you ate":"Message Coach"}/>
-      {!quick && <>{action}<button aria-label="Send" className="tr-send" disabled={!value.trim()} onClick={send}><Icon name="arrowUp"/></button></>}
+    <div role="status" className="tr-draft-status">{error || "Coach chat is coming soon. Your draft is saved."}</div>
+    <div className="tr-message">
+      <textarea aria-label="Message Coach" value={value} onChange={e=>type(e.target.value)} placeholder="Message Coach"/>
+      {action}<button aria-label="Send" className="tr-send" disabled={!value.trim()} onClick={send}><Icon name="arrowUp"/></button>
     </div>
-    {quick && <div className="tr-between">{action}<button className="tr-accent" onClick={()=>{
-      show(null);dispatch({type:"openSearch",meal:quickLogMeal(value,new Date().getHours())??undefined});
-    }}>Add food</button></div>}
   </div>;
 }
 

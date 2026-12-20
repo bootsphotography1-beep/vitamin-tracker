@@ -197,14 +197,10 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
     provider,
     ...(backup ? { fallback: backup } : {}),
     providerDeps: c.providerDeps,
-    tools: {
-      fetch: c.fetch, supabaseUrl: c.config.supabaseUrl, anonKey: c.config.anonKey, token: c.user.token,
-      ground: (query) => groundFood(query, {}, c.grounding),
-    },
     memory,
     summarize: async (previous, folded) => {
       const summaryRequest = {
-        system: "Summarize this nutrition and training chat in at most 3 short sentences. Keep goals, preferences and decisions. Data only.",
+        system: "Summarize only lifting advice from this chat in at most 3 short sentences. Keep goals, preferences and decisions. Data only.",
         text: JSON.stringify({ previous, turns: folded }),
         geminiSchema: { type: "OBJECT", properties: { summary: { type: "STRING" } }, required: ["summary"] },
         jsonSchema: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },

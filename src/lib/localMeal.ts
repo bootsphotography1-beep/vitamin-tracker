@@ -1,4 +1,4 @@
-import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
+import { loadCatalog, loadedCatalogFoods, preloadCatalogFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { estimateFoodGrams, matchAppleVisionLabelsToFoods } from "./foodEstimator";
@@ -37,7 +37,7 @@ const MAX_RECENT = 60;
 type Recent = Record<string, { items: Array<{ foodId: string; grams: number }>; at: number }>;
 
 export function typedKey(text: string): string {
-  return text.toLowerCase().replace(/[.,;!?]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return text.toLowerCase().replace(/[.,;!?]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
 }
 
 function readRecent(): Recent {
@@ -78,6 +78,9 @@ function recentMeal(text: string, customFoods: CustomFood[]): MealReview | null 
 }
 
 async function offlineMeal(text: string, customFoods: CustomFood[]): Promise<MealReview> {
+  // The starter catalog has boiled eggs only. Resolve the actual preparation
+  // before the parser tries its generic "egg" fallback on a cold start.
+  if (/\bscrambled\b/i.test(text)) await loadCatalog().catch(() => {});
   const plan = await parseAndResolveVoiceLog(text.replace(/[;\n]+/g, ", "), {
     customFoods: customFoods.filter(food => !food.archived),
     offlineOnly: true,
@@ -109,6 +112,7 @@ async function cloudMeal(text: string): Promise<MealReview | null> {
   if (!gatewayAvailable()) return null;
   const reply = await typeLog(text);
   if (!reply?.foods.length) return null;
+  await preloadCatalogFor(reply.foods.map(entry => entry.food?.id ?? "")).catch(() => {});
   const items: Portion[] = [];
   for (const entry of reply.foods.slice(0, 15)) {
     const food: Food | null = entry.food ? foodFromGateway(entry.food, entry.name) : await localFoodFor(entry.usda_query || entry.name);
@@ -126,13 +130,14 @@ async function cloudMeal(text: string): Promise<MealReview | null> {
  *   3. Apple Foundation Models on the iPhone,
  *   4. Mike's gateway, with macros from USDA (only after cloud AI consent).
  */
-export async function readMeal(text: string, customFoods: CustomFood[]): Promise<MealReview> {
+export async function readMeal(text: string, customFoods: CustomFood[], localOnly = false): Promise<MealReview> {
   const recent = recentMeal(text, customFoods);
   if (recent) return recent;
   let offlineError: unknown;
   try {
     return await offlineMeal(text, customFoods);
   } catch (err) {
+    if (localOnly) throw err;
     offlineError = err;
   }
   const device = await deviceMeal(text).catch(() => null);
@@ -221,6 +226,9 @@ export async function checkPhoto(photo: PhotoCapture, caption: string, view: Fra
       const image = await framedUpload(photo, view);
       const reply = await photoLog({ image, caption, mealSlot: meal });
       if (reply) {
+        // Exact catalog matches carry the fiber and micronutrients absent from gateway macros.
+        await preloadCatalogFor([...reply.items, ...reply.captionItems, ...reply.hidden]
+          .map(entry => entry.food?.id ?? "")).catch(() => {});
         const { rows, prompts } = await photoReview(reply);
         if (rows.length) return { items: rows, meal, photo: true, preview: image, hidden: prompts };
       }

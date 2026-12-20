@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import { ingredient, noteRows, summarize } from "../src/components/train/mealReviewModel";
+import { FOODS } from "../src/data/foods";
+import { localFoodFor, photoReview } from "../src/lib/gatewayFoods";
+import { readMeal } from "../src/lib/localMeal";
+import { computeTotals } from "../src/lib/nutrition";
+
+describe("editable meal estimates", () => {
+  const first = ingredient({ food: FOODS[0], selected: true, grams: "91.25" }, "first");
+  it("uses only the selected, valid grams and the diary calculation", () => {
+    const next = { ...first, grams: "114.06" };
+    const result = summarize([next, { ...first, selected: false }, { ...first, grams: "" }], "dinner");
+    expect(result.invalid).toBe(true);
+    const diary = computeTotals([{ foodId: first.food.id, grams: Number(next.grams), meal: "dinner" }], () => first.food);
+    expect(result.nutrition.calories).toEqual(Math.round(diary.kcal!));
+    expect(summarize([], "lunch").nutrition.calories).toBeNull();
+  });
+
+  it("preserves edited and deleted rows when a note grows, including duplicate foods", () => {
+    const before = noteRows([first, first]);
+    const after = noteRows([first, first, { ...first, grams: "90" }], [{ ...before[0], grams: "30" }], [before[1]]);
+    expect(after.map(row => row.grams)).toEqual(["30", "90"]);
+  });
+
+  it("leaves missing nutrition unknown instead of showing zero", () => {
+    const row = { ...first, food: { ...first.food, per100g: { energy: 120 } } };
+    const { nutrition } = summarize([row], "snacks");
+    expect(nutrition.fiber).toBeNull();
+    expect(nutrition.coverage.percents.every(value => value == null)).toBe(true);
+  });
+
+  it("never sends partial notes to the gateway", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    try {
+      await expect(readMeal("2 qxzpqzl", [], true)).rejects.toThrow();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { fetch.mockRestore(); }
+  });
+
+  it("matches ordinary scrambled eggs in a note and a photo, reserving frozen mixture for an explicit request", async () => {
+    const note = await readMeal("2 scrambled eggs for breakfast", [], true);
+    expect(note.items[0].food.name).toMatch(/scrambled/i);
+    expect(note.items[0].food.name).not.toMatch(/frozen/i);
+    const photo = await photoReview({ items: [{ name: "Scrambled eggs", usda_query: "egg scrambled",
+      preparation: "scrambled", estimated_grams: 100, confidence: .9, portion_hint: "2 eggs", food: null, macros: null }],
+      hidden: [], captionItems: [], totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, model: "test", escalated: false, latencyMs: 1 });
+    expect(photo.rows[0].food.id).toBe("usda-172187");
+    expect((await localFoodFor("eggs scrambled frozen mixture"))?.id).toBe("usda-169904");
+  });
+});

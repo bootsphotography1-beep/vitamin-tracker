@@ -99,7 +99,7 @@ const USDA_CATEGORY_HEADS = new Set([
 const BYPRODUCT_WORDS = new Set([
   "powder", "powdered", "flour", "oil", "lard", "tallow", "shortening",
   "peel", "rind", "zest", "extract", "concentrate", "concentrated", "syrup",
-  "molasse", "topping", "frosting", "icing", "glaze", "mix", "crumb", "broth",
+  "molasse", "topping", "frosting", "icing", "glaze", "mix", "mixture", "crumb", "broth",
   "stock", "bouillon", "gravy", "seasoning", "marinade", "dressing", "sauce",
   "puree", "paste", "substitute", "imitation", "meatless", "artificial",
   "dried", "dehydrated", "condensed", "evaporated", "instant", "chicory",

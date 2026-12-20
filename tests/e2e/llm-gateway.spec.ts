@@ -49,17 +49,15 @@ const TYPE_REPLY = {
 const sse = (events: unknown[]) => events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("");
 
 const COACH_REPLY = sse([
-  { type: "tool", name: "get_today_nutrition" },
-  { type: "delta", text: "You’re at 0 kcal so far today. " },
-  { type: "delta", text: "Two eggs add about 14 g of protein. Here’s what I’d log. Check it and tap Log it to save." },
-  { type: "tool", name: "log_food" },
-  { type: "proposal", proposal: { id: "call-1", tool: "log_food", meal: "breakfast", items: [{ name: "Scrambled eggs", grams: 100, usda_query: "egg scrambled" }] } },
+  { type: "tool", name: "get_recent_workouts" },
+  { type: "delta", text: "Start with a light set of squats. " },
+  { type: "delta", text: "Keep your feet planted and your knees tracking over your toes. How did your last set feel?" },
   { type: "done", model: "gemini-2.5-flash-lite" },
 ]);
 
 interface Seen { photo: Record<string, unknown>[]; type: Record<string, unknown>[]; coach: Record<string, unknown>[]; auth: string[] }
 
-async function seed(page: Page, width: number, height: number, path = "/"): Promise<Seen> {
+async function seed(page: Page, width: number, height: number, path = "/", photoReply = PHOTO_REPLY): Promise<Seen> {
   const seen: Seen = { photo: [], type: [], coach: [], auth: [] };
   await page.setViewportSize({ width, height });
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
@@ -75,7 +73,7 @@ async function seed(page: Page, width: number, height: number, path = "/"): Prom
     seen.auth.push(request.headers().authorization ?? "");
     const body = JSON.parse(request.postData() ?? "{}") as Record<string, unknown>;
     await new Promise(r => setTimeout(r, 250));
-    if (request.url().endsWith("/photo-log")) { seen.photo.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(PHOTO_REPLY) }); }
+    if (request.url().endsWith("/photo-log")) { seen.photo.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(photoReply) }); }
     if (request.url().endsWith("/type-log")) { seen.type.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(TYPE_REPLY) }); }
     if (request.url().endsWith("/coach")) { seen.coach.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: COACH_REPLY }); }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
@@ -101,8 +99,8 @@ async function seed(page: Page, width: number, height: number, path = "/"): Prom
 
 async function checkLayout(page: Page, label: string) {
   await page.waitForTimeout(340);
-  const overflow = await page.locator(".local-log, .local-log .tr-scroll, .local-item, .local-hidden, .local-chips, .local-note, .plate-frame, .plate-frame-controls, .coach-chat, .coach-log, .coach-bubble, .coach-proposal, .tr-message")
-    .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
+  const overflow = await page.locator("html, .tab-head, .review-macros, .mc-detail-scroll, .meal-review, .review-line, .review-footer, .review-inline, .review-context, .mc-stats, .local-log, .local-log .tr-scroll, .local-item, .local-hidden, .local-chips, .local-note, .plate-frame, .plate-frame-controls, .coach-chat, .coach-log, .coach-bubble, .coach-proposal, .tr-message")
+    .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.className));
   expect(overflow).toEqual([]);
   // Nothing the person can tap sits outside the screen horizontally.
   const offscreen = await page.locator(".local-log button:visible, .coach-chat button:visible").evaluateAll(nodes =>
@@ -209,8 +207,161 @@ async function stubPhotoPlugin(page: Page) {
   });
 }
 
-for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as const) {
+test("a dictated line joins the tab, follows the clock and preserves a chosen meal", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 12, 30));
+  const seen = await seed(page, 320, 568);
+  await page.locator(".tr-quick").click();
+  const field = page.getByRole("textbox", { name: "What you ate" });
+  await field.fill("1 banana");
+  const slot = page.getByTestId("local-log-when").locator("button");
+  await expect(slot).toHaveText("Lunch");
+  await slot.click();
+  const sheet = page.getByTestId("local-log-when-sheet");
+  await sheet.getByRole("radio", { name: "Dinner" }).click();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await page.evaluate(() => {
+    let transcript: (data: {text: string; isFinal: boolean}) => void;
+    const MikeSpeech = {
+      availability: async () => ({ available: true, onDeviceSupported: true, speechStatus: "authorized", micStatus: "granted" }),
+      addListener: (name: string, listener: typeof transcript) => { if (name === "transcript") transcript = listener; },
+      startListening: async ({ requireOnDevice }: { requireOnDevice: boolean }) => {
+        if (!requireOnDevice) throw new Error("Expected private dictation");
+        transcript({ text: "50", isFinal: false });
+        transcript({ text: "50 g oats", isFinal: true });
+      },
+      stopListening: async () => ({}), cancelListening: async () => ({}),
+    };
+    Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeSpeech } } });
+  });
+  await page.getByRole("button", { name: "Dictate" }).click();
+  await expect(field).toHaveValue("1 banana\n50 g oats");
+  await expect(page.locator(".tab-count")).toHaveText("2 foods");
+  await expect(slot).toHaveText("Dinner");
+  await field.fill("1 banana\n50 g oats\n1 zzqxwv");
+  await expect(page.locator(".tab-done")).toHaveText("Check");
+  expect(seen.type).toHaveLength(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toEqual([]);
+  await field.fill("1 banana\n50 g oats");
+  await page.locator(".tab-done").click();
+  await expect(page.locator(".review-typed")).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal: "dinner" }, { meal: "dinner" }]);
+});
+
+for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {
   const mode = dark ? "dark" : "light";
+
+  test(`editable photo and live notepad at ${width} ${mode}`, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.emulateMedia({ colorScheme: mode });
+    const foods = [[173904, 50], [167762, 100], [1999630, 200], [173944, 60], [170562, 20]];
+    const reply = { ...PHOTO_REPLY, hidden: [], captionItems: [], items: foods.map(([id, grams]) => ({
+      ...PHOTO_REPLY.items[0], estimated_grams: grams, food: usda(id, "Catalog food", 0, 0, 0, 0),
+    })) };
+    const seen = await seed(page, width, height, "/", reply);
+    await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
+      await dialog.getByRole("button", { name: "Close" }).click();
+    });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.locator(".tr-quick").click();
+    await page.evaluate(async () => {
+      const img = new Image();
+      img.src = "/recipe-images/cinnamon-berry-seed-oats.jpg";
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 768;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, 768, 768);
+      const photo = canvas.toDataURL("image/jpeg");
+      const captureAndEstimate = async () => ({ status: "analyzed", labels: [], framed: true,
+        previewDataUrl: photo, uploadDataUrl: photo });
+      Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate } } } });
+    });
+    await button("Take photo").click();
+    await button("Check photo").click();
+    await expect(page.locator(".mc-callout")).toHaveCount(3);
+    await button("Reanalyze").click();
+    await expect.poll(() => seen.photo.length).toBe(2);
+    await expect(button("Retake")).toBeEnabled();
+    await button("Retake").click();
+    await button("Check photo").click();
+    await expect(page.locator(".mc-callout")).toHaveCount(3);
+    await button("Edit meal title").click();
+    const title = page.getByRole("textbox", { name: "Meal title" });
+    await title.fill("Cinnamon berry & toasted seed warm oats");
+    await title.press("Enter");
+    await page.getByTestId("local-log-when").locator("button").click();
+    await page.getByRole("radio", { name: "Breakfast" }).click();
+    await button("Done").click();
+    const cta = page.locator(".review-footer .mc-log-recipe");
+    await expect(cta).toHaveText(/^Log to breakfast · \d+ kcal$/);
+    await expect(page.locator(".mc-coverage")).toHaveText(/^Lights \d+ of your 28/);
+    await checkLayout(page, `${width}-${mode}-photo`);
+    await page.locator(".review-coverage").click();
+    await expect(page.locator(".review-nutrients dl")).toContainText("Molybdenum260%");
+    await page.locator(".review-coverage").evaluate(el => el.scrollIntoView({ block: "start" }));
+    await checkLayout(page, `${width}-${mode}-micros`);
+    await page.locator(".review-coverage").click();
+    const stats = page.locator(".mc-stats dd");
+    const original = await stats.allTextContents();
+    const highlight = await page.locator(".mc-callout").allTextContents();
+    const coverage = await page.locator(".mc-coverage").textContent();
+    await expect(page.locator(".meal-review")).not.toContainText("serving");
+    for (const [i, grams] of foods.entries()) {
+      await page.locator(".review-line input").nth(i).fill(String(grams[1] / 2));
+    }
+    await expect(page.locator(".review-line input").first()).toHaveValue("25");
+    expect(await stats.allTextContents()).not.toEqual(original);
+    expect(await page.locator(".mc-callout").allTextContents()).not.toEqual(highlight);
+    expect(await page.locator(".mc-coverage").textContent()).not.toBe(coverage);
+    await expect(cta).toHaveText("Log to breakfast · " + await stats.first().textContent());
+    await page.locator(".review-line button:last-child").first().click();
+    await expect(page.locator(".local-item")).toHaveCount(4);
+    await button("Undo").click();
+    await expect(page.locator(".local-item")).toHaveCount(5);
+    await page.locator(".review-add button").click();
+    await page.getByRole("textbox", { name: "Find a food" }).fill("banana");
+    await page.locator(".review-search > button").first().click();
+    await expect(page.locator(".local-item")).toHaveCount(6);
+    await page.locator(".review-food").first().click();
+    await button("Replace food").click();
+    await page.getByRole("textbox", { name: "Find a food" }).fill("almonds");
+    await page.locator(".review-search > button").first().click();
+    await expect(page.locator(".review-food").first()).toContainText(/almond/i);
+    await checkLayout(page, `${width}-${mode}-ingredients`);
+    await button("Save meal").click();
+    await expect(button("Remove from saved meals")).toHaveAttribute("aria-pressed", "true");
+    await cta.click();
+    await expect(page.locator(".meal-review")).toHaveCount(0);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!));
+    expect(saved.diary).toHaveLength(6);
+    expect(saved.diary[0].mealTitle).toBe("Cinnamon berry & toasted seed warm oats");
+    expect(saved.customRecipes[0].name).toBe(saved.diary[0].mealTitle);
+    await expect(button("Undo")).toHaveCount(0);
+    await page.locator(".tr-quick").click();
+    const field = page.getByRole("textbox", { name: "What you ate" });
+    await expect(page.locator(".review-typed")).toHaveCount(0);
+    await checkLayout(page, `${width}-${mode}-blank`);
+    await field.fill("2 scrambled eggs");
+    const count = page.locator(".tab-count");
+    await expect(count).toHaveText("1 food");
+    await count.click();
+    await expect(page.locator(".review-food")).not.toContainText("frozen");
+    await page.locator(".review-line input").fill("95");
+    await count.click();
+    await field.fill("2 scrambled eggs\n1 banana\n50 g oats");
+    await expect(count).toHaveText("3 foods");
+    await expect(page.locator(".review-typed .mc-detail-hero")).toHaveCount(0);
+    await checkLayout(page, `${width}-${mode}-notepad`);
+    await count.click();
+    await expect(page.locator(".review-line input").first()).toHaveValue("95");
+    await checkLayout(page, `${width}-${mode}-tab-expanded`);
+    expect(seen.type).toHaveLength(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary.length)).toBe(6);
+    await page.locator(".tab-done").click();
+    await expect(page.locator(".review-typed")).toHaveCount(0);
+    const diary = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
+    expect(diary).toHaveLength(9);
+    expect(diary).toContainEqual(expect.objectContaining({ foodId: "usda-172187", grams: 95 }));
+  });
 
   test(`photo note, hidden-ingredient card and cloud type-to-log at ${width} ${mode}`, async ({ page }) => {
     test.setTimeout(60000);
@@ -225,7 +376,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     const button = (name: string) => page.getByRole("button", { name, exact: true });
 
     await page.locator(".tr-quick").click();
-    await expect(page.locator(".local-log p").first()).toHaveText("Describe what you ate or choose a meal photo.");
+    await expect(page.getByRole("textbox", { name: "What you ate" })).toBeVisible();
     await stubPhotoPlugin(page);
     await button("Library").click();
     await expect(page.getByRole("heading", { name: "Add a note" })).toBeVisible();
@@ -252,6 +403,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
 
     // How much of each: whole pieces for the nigiri, quarter portions for the rest.
     const nigiri = page.locator(".local-item").nth(2);
+    await button("Edit Salmon nigiri").click();
     const pieces = nigiri.getByRole("group", { name: "How much Salmon nigiri" });
     await expect(pieces.locator("output")).toHaveText("2 pieces");
     await pieces.getByRole("button", { name: "One piece more" }).click();
@@ -264,10 +416,11 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await pieces.getByRole("button", { name: "One piece more" }).click();
     await pieces.getByRole("button", { name: "One piece more" }).click();
     await expect(page.getByRole("textbox", { name: "Salmon nigiri grams" })).toHaveValue("135");
+    await button("Edit White rice").click();
     const rice = page.getByRole("group", { name: "How much White rice" });
-    await expect(rice.locator("output")).toHaveText("1 portion");
+    await expect(rice.locator("output")).toHaveText("180 g");
     await rice.getByRole("button", { name: "Less", exact: true }).click();
-    await expect(rice.locator("output")).toHaveText("¾ portion");
+    await expect(rice.locator("output")).toHaveText("135 g");
     await expect(page.getByRole("textbox", { name: "White rice grams" })).toHaveValue("135");
     await rice.getByRole("button", { name: "More", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "White rice grams" })).toHaveValue("180");
@@ -275,7 +428,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     const card = page.locator(".local-hidden");
     await expect(card).toBeVisible();
     await expect(card.getByRole("heading", { name: "Anything cooked in or added?" })).toBeVisible();
-    expect(await page.locator(".local-log .mike-inline-reveal").evaluate(n => getComputedStyle(n).transitionProperty)).toContain("grid-template-rows");
+    expect(await page.locator(".local-log .mike-inline-reveal").first().evaluate(n => getComputedStyle(n).transitionProperty)).toContain("grid-template-rows");
     const butter = card.getByRole("button", { name: /Butter/ });
     await expect(butter).toHaveAttribute("aria-pressed", "false");
     await butter.click();
@@ -284,15 +437,16 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await expectAnimatedIn(page.locator(".local-item[data-origin=hidden]"));
     await expectAnimatedIn(page.locator(".local-item[data-origin=note]"));
     await expectEased(card);
+    await button("Edit Grilled chicken breast").click();
     await page.getByRole("textbox", { name: "Grilled chicken breast grams" }).fill("180");
-    await expect(page.getByRole("group", { name: "How much Grilled chicken breast" }).locator("output")).toHaveText("1¼ portions");
+    await expect(page.getByRole("group", { name: "How much Grilled chicken breast" }).locator("output")).toHaveText("180 g");
     await checkLayout(page, `${width}-${mode}-2-portion-confirm`);
     await card.getByRole("button", { name: /Teriyaki/ }).click();
     await expect(page.locator(".local-item")).toHaveCount(6);
     await card.getByRole("button", { name: /Teriyaki/ }).click();
     await expect(page.locator(".local-item")).toHaveCount(5);
 
-    await button("Log meal").click();
+    await page.locator(".review-footer .mc-log-recipe").click();
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     const saved = await page.evaluate(() => ({
       diary: JSON.parse(localStorage.getItem("bloom:v1")!).diary as Array<{ foodId: string; grams: number }>,
@@ -306,25 +460,25 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 
     await page.locator(".tr-quick").click();
-    await page.locator(".local-log textarea").fill("1 zzqxwv");
+    await page.getByRole("textbox", { name: "What you ate" }).fill("1 zzqxwv");
     await button("Review meal").click();
+    await page.locator(".tab-count").click();
     await expect(page.locator(".local-item")).toHaveCount(1);
     await expect(page.locator(".local-item")).toContainText("Zzqxwv protein bar");
     expect(seen.type).toEqual([{ text: "1 zzqxwv" }]);
     await checkLayout(page, `${width}-${mode}-3-type-to-log`);
-    await button("Log meal").click();
+    await page.locator(".tab-done").click();
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
     // A repeated line comes from the recent cache: no second request.
     await page.locator(".tr-quick").click();
-    await page.locator(".local-log textarea").fill("1 zzqxwv");
-    await button("Review meal").click();
-    await expect(page.locator(".local-item")).toHaveCount(1);
+    await page.getByRole("textbox", { name: "What you ate" }).fill("1 zzqxwv");
+    await expect(page.locator(".tab-count")).toHaveText("1 food");
     expect(seen.type).toHaveLength(1);
     expect(errors).toEqual([]);
   });
 
-  test(`Coach chat streams, shows tool use and confirms before logging at ${width} ${mode}`, async ({ page }) => {
+  test(`Coach gives lifting advice and routes food to Quick log at ${width} ${mode}`, async ({ page }) => {
     test.setTimeout(60000);
     page.setDefaultTimeout(8000);
     const errors: string[] = [];
@@ -343,29 +497,25 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await expectEased(chat.locator(".coach-starters"));
     await checkLayout(page, `${width}-${mode}-4-coach-empty`);
 
-    await chat.getByRole("textbox", { name: "Message Coach" }).fill("Log 2 eggs for breakfast");
+    const field = chat.getByRole("textbox", { name: "Message Coach" });
+    await field.fill("How should I warm up for squats?");
     await chat.getByRole("button", { name: "Send" }).click();
-    await expect(chat.locator(".coach-me .coach-bubble")).toHaveText("Log 2 eggs for breakfast");
-    await expect(chat.locator(".coach-tools span").first()).toHaveText("Checked today’s food");
-    await expect(chat.locator(".coach-coach .coach-bubble")).toContainText("Here’s what I’d log.");
-    const proposal = chat.locator(".coach-proposal");
-    await expect(proposal).toContainText("Breakfast to log");
-    await expect(proposal).toContainText("Scrambled eggs");
-    await expectAnimatedIn(proposal);
-    await expectAnimatedIn(chat.locator(".coach-turn").last());
-    await expectEased(proposal);
+    await expect(chat.locator(".coach-tools span")).toHaveText("Checked recent workouts");
+    await expect(chat.locator(".coach-coach .coach-bubble")).toContainText("Start with a light set of squats.");
     expect(seen.coach).toHaveLength(1);
-    expect(seen.coach[0]).toMatchObject({ message: "Log 2 eggs for breakfast", snapshot: { today: { kcal: 0 } } });
-    // Nothing was written before the person confirmed.
+    expect(seen.coach[0].snapshot).toEqual({ workouts: [], profile: { units: expect.stringMatching(/kg|lb/) } });
+    await checkLayout(page, `${width}-${mode}-coach`);
+    await field.fill("Log 2 eggs for breakfast");
+    await chat.getByRole("button", { name: "Send" }).click();
+    await expect(chat.getByRole("button", { name: "Open Quick log" })).toBeVisible();
+    await expect(chat.locator(".coach-proposal, .meal-review")).toHaveCount(0);
+    await expect(chat).not.toContainText("frozen");
+    expect(seen.coach).toHaveLength(1);
+    expect(seen.type).toHaveLength(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toEqual([]);
-    await checkLayout(page, `${width}-${mode}-5-coach-proposal`);
-
-    await proposal.getByRole("button", { name: "Log it" }).click();
-    await expect(proposal.getByRole("status")).toHaveText("Logged to Breakfast");
-    await expect(proposal.getByRole("button", { name: "Log it" })).toHaveCount(0);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal: "breakfast", grams: 100 }]);
-    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
-    await checkLayout(page, `${width}-${mode}-6-coach-logged`);
+    await checkLayout(page, `${width}-${mode}-food-handoff`);
+    await chat.getByRole("button", { name: "Open Quick log" }).click();
+    await expect(page.getByRole("textbox", { name: "What you ate" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

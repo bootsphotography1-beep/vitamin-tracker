@@ -71,21 +71,20 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
       expect(folds ?? "").not.toContain("transform");
     }
     await field.fill("2 eggs and a banana for breakfast");
-    await button("Review meal").click();
+    await page.locator(".tab-count").click();
     await expect(page.locator(".local-item")).toHaveCount(2);
     await checkLayout(page, width + "-meal");
     await page.locator(".local-item input").first().fill("0");
-    await expect(button("Log meal")).toBeDisabled();
-    await button("Back").click();
+    await expect(page.locator(".tab-done")).toBeDisabled();
     await expect(field).toHaveValue("2 eggs and a banana for breakfast");
-    await button("Review meal").click();
+    await page.locator(".local-item input").first().fill("100");
     await page.getByTestId("local-log-when").locator("button").first().click();
     const sheet = page.getByTestId("local-log-when-sheet");
     await sheet.getByRole("radio", { name: "Lunch" }).click();
     await checkLayout(page, width + "-when");
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.locator(".local-item [role=checkbox]").first().click();
-    await button("Log meal").click();
+    await page.locator(".tab-done").click();
     await expect(page.locator(".local-log")).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal:"lunch", foodId:"usda-173944" }]);
     await page.locator(".tr-quick").click();
@@ -104,7 +103,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await button("Library").click();
     await page.locator(".local-item input").first().fill("123");
     await checkLayout(page, width + "-photo");
-    await button("Log meal").click();
+    await page.locator(".review-footer .mc-log-recipe").click();
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal:"lunch" }, { grams:123, foodId:"usda-173944" }]);
     await expect(page.getByTestId("tab-change-notice")).toBeEmpty();

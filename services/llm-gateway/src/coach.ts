@@ -2,12 +2,7 @@
  *
  *  - Paid Gemini 2.5 Flash-Lite (streamed); Workers AI Gemma (re-streamed) only
  *    when a Gemini round fails to start.
- *  - Read tools run here: today's nutrition comes from the person's own
- *    Supabase diary rows (their token, so row-level security applies), USDA
- *    lookups are grounded and cached; workouts and targets live in the app
- *    and arrive as a validated numeric snapshot.
- *  - Write tools (log_food, log_workout) never run here: they stream as a
- *    proposal and the app saves only after the person taps Log it.
+ *  - Read-only lifting advice uses recent workouts from the app.
  *  - Memory: a rolling summary + the last 8 turns + a compact profile in
  *    `coach_memory`, read and written with the person's token.
  *  - Text streams sentence by sentence through a guard that retracts any
@@ -17,14 +12,12 @@ import type { FetchLike } from "./auth";
 import {
   COACH_SYSTEM_PROMPT,
   COACH_TOOLS,
-  WRITE_TOOLS,
+  FOOD_HANDOFF,
   guardModelReply,
   guardUserMessage,
-  proposalFromToolCall,
   type CoachEvent,
   type CoachToolName,
 } from "./shared/coach";
-import { scaleMacros, type GroundedFood, type Macros } from "./shared/macros";
 import type { ModelRoute } from "./shared/policy";
 import { streamGeminiChat, workersAiChat, type ChatTurn, type ProviderDeps, type StreamChunk, type Usage } from "./providers";
 
@@ -33,10 +26,8 @@ export const MAX_MEMORY_TURNS = 8;
 const MAX_ROUNDS = 3;
 
 export interface CoachSnapshot {
-  today?: Macros;
-  goals?: Macros & { goal?: "lose" | "maintain" | "gain" };
   workouts?: Array<{ date: string; name: string; sets: number; top_weight_kg: number }>;
-  profile?: { diet?: string; units?: "kg" | "lb" };
+  profile?: { units?: "kg" | "lb" };
 }
 
 export interface CoachMemory {
@@ -55,15 +46,6 @@ function num(value: unknown, max: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? Math.round(value * 10) / 10 : null;
 }
 
-function macros(value: unknown): Macros | undefined {
-  const v = (value ?? {}) as Record<string, unknown>;
-  const kcal = num(v.kcal, 20000);
-  const protein = num(v.protein_g, 2000);
-  const carbs = num(v.carbs_g, 3000);
-  const fat = num(v.fat_g, 2000);
-  return kcal == null || protein == null || carbs == null || fat == null ? undefined : { kcal, protein_g: protein, carbs_g: carbs, fat_g: fat };
-}
-
 /** Strict request validation: a short message, a date, and a numeric snapshot. Nothing else survives. */
 export function normalizeCoachRequest(body: Record<string, unknown>): CoachRequest | null {
   const message = typeof body.message === "string" ? body.message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_CHARS) : "";
@@ -71,13 +53,6 @@ export function normalizeCoachRequest(body: Record<string, unknown>): CoachReque
   if (!message || !date) return null;
   const raw = (body.snapshot ?? {}) as Record<string, unknown>;
   const snapshot: CoachSnapshot = {};
-  const today = macros(raw.today);
-  if (today) snapshot.today = today;
-  const goals = macros(raw.goals);
-  if (goals) {
-    const goal = (raw.goals as Record<string, unknown>).goal;
-    snapshot.goals = { ...goals, ...(goal === "lose" || goal === "maintain" || goal === "gain" ? { goal } : {}) };
-  }
   if (Array.isArray(raw.workouts)) {
     snapshot.workouts = raw.workouts.slice(0, 14).flatMap((entry) => {
       const w = (entry ?? {}) as Record<string, unknown>;
@@ -89,9 +64,8 @@ export function normalizeCoachRequest(body: Record<string, unknown>): CoachReque
     });
   }
   const profile = (raw.profile ?? {}) as Record<string, unknown>;
-  const diet = typeof profile.diet === "string" && /^(none|vegetarian|vegan)$/.test(profile.diet) ? profile.diet : undefined;
   const units = profile.units === "kg" || profile.units === "lb" ? profile.units : undefined;
-  if (diet || units) snapshot.profile = { ...(diet ? { diet } : {}), ...(units ? { units } : {}) };
+  if (units) snapshot.profile = { units };
   return { message, date, snapshot };
 }
 
@@ -176,65 +150,10 @@ export async function rollMemory(
 
 /* --------------------------------- Tools ---------------------------------- */
 
-export interface ToolDeps {
-  fetch: FetchLike;
-  supabaseUrl: string;
-  anonKey: string;
-  token: string;
-  ground: (query: string) => Promise<GroundedFood | null>;
-}
-
-async function todayFromSupabase(date: string, deps: ToolDeps): Promise<Macros | null> {
-  const headers = { apikey: deps.anonKey, authorization: `Bearer ${deps.token}` };
-  try {
-    const days = await deps.fetch(`${deps.supabaseUrl}/rest/v1/diary_days?local_date=eq.${date}&select=id&limit=1`, { headers, redirect: "error" });
-    if (!days.ok) return null;
-    const day = ((await days.json()) as Array<{ id?: string }>)[0];
-    if (!day?.id) return null;
-    const entries = await deps.fetch(
-      `${deps.supabaseUrl}/rest/v1/diary_entries?diary_day_id=eq.${day.id}&deleted_at=is.null&select=grams,per_100g_snapshot&limit=200`,
-      { headers, redirect: "error" },
-    );
-    if (!entries.ok) return null;
-    const rows = (await entries.json()) as Array<{ grams?: number; per_100g_snapshot?: Record<string, number> }>;
-    const total = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
-    for (const row of rows) {
-      const p = row.per_100g_snapshot ?? {};
-      const scaled = scaleMacros({ kcal: p.energy ?? 0, protein_g: p.protein ?? 0, carbs_g: p.carbohydrates ?? 0, fat_g: p.totalFat ?? 0 }, Number(row.grams) || 0);
-      total.kcal += scaled.kcal;
-      total.protein_g += scaled.protein_g;
-      total.carbs_g += scaled.carbs_g;
-      total.fat_g += scaled.fat_g;
-    }
-    return { kcal: Math.round(total.kcal), protein_g: Math.round(total.protein_g), carbs_g: Math.round(total.carbs_g), fat_g: Math.round(total.fat_g) };
-  } catch {
-    return null;
-  }
-}
-
-export async function runReadTool(name: CoachToolName, args: unknown, request: CoachRequest, deps: ToolDeps): Promise<unknown> {
-  const a = (args ?? {}) as Record<string, unknown>;
-  switch (name) {
-    case "get_today_nutrition": {
-      const fromDiary = await todayFromSupabase(request.date, deps);
-      const eaten = fromDiary && fromDiary.kcal > 0 ? fromDiary : request.snapshot.today ?? fromDiary;
-      return eaten ? { date: request.date, eaten, targets: request.snapshot.goals ?? null } : { date: request.date, eaten: null, note: "Nothing logged yet today." };
-    }
-    case "get_recent_workouts": {
-      const days = Math.min(14, Math.max(1, Number(a.days) || 7));
-      const since = new Date(Date.parse(`${request.date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
-      return { workouts: (request.snapshot.workouts ?? []).filter((w) => w.date >= since) };
-    }
-    case "search_food_usda": {
-      const query = typeof a.query === "string" ? a.query.slice(0, 80) : "";
-      const food = query ? await deps.ground(query) : null;
-      return food ? { description: food.description, source: food.source, per100g: food.per100g } : { found: false };
-    }
-    case "get_goals":
-      return { goals: request.snapshot.goals ?? null, profile: request.snapshot.profile ?? null };
-    default:
-      return { error: "unknown tool" };
-  }
+function recentWorkouts(args: unknown, request: CoachRequest) {
+  const days = Math.min(14, Math.max(1, Number((args as { days?: number })?.days) || 7));
+  const since = new Date(Date.parse(request.date + "T00:00:00Z") - days * 86_400_000).toISOString().slice(0, 10);
+  return { workouts: (request.snapshot.workouts ?? []).filter(w => w.date >= since && w.date <= request.date) };
 }
 
 /* ------------------------------- Conversation ------------------------------- */
@@ -245,11 +164,9 @@ export interface CoachDeps {
   /** Runs a round when the main model's call fails before it streams anything. */
   fallback?: { route: ModelRoute; provider: "gemini" | "workers-ai" };
   providerDeps: ProviderDeps;
-  tools: ToolDeps;
   memory: MemoryStore;
   summarize: (previous: string, folded: Array<{ role: string; text: string }>) => Promise<string>;
   defer: (work: Promise<unknown>) => void;
-  newId?: () => string;
 }
 
 export interface CoachOutcome {
@@ -289,7 +206,6 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
   const gate = new SentenceGate();
   let reply = "";
   let retracted = false;
-  let proposed = false;
   const release = (sentences: string[]) => {
     for (const sentence of sentences) {
       if (retracted) return;
@@ -309,7 +225,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     ? await streamGeminiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps)
     : [await workersAiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!)];
 
-  for (let round = 0; round < MAX_ROUNDS && !retracted && !proposed; round += 1) {
+  for (let round = 0; round < MAX_ROUNDS && !retracted; round += 1) {
     let chunks: AsyncIterable<StreamChunk> | StreamChunk[];
     try {
       chunks = await openRound(active);
@@ -338,26 +254,21 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     const responses: ChatTurn["parts"] = [];
     for (const call of calls.slice(0, 4)) {
       const name = call.name as CoachToolName;
-      if (WRITE_TOOLS.has(name)) {
-        const proposal = proposalFromToolCall((deps.newId ?? (() => crypto.randomUUID()))(), name, call.args);
-        if (proposal) {
-          emit({ type: "proposal", proposal });
-          proposed = true;
-        }
-        continue;
+      if (call.name === "log_food" || call.name === "log_workout") {
+        retracted = true;
+        reply = call.name === "log_food" ? FOOD_HANDOFF : "Open Train to log a workout.";
+        emit({ type: "retract", text: reply });
+        break;
       }
       if (!COACH_TOOLS.some((tool) => tool.name === name)) continue;
       emit({ type: "tool", name });
-      responses.push({ functionResponse: { name, response: await runReadTool(name, call.args, request, deps.tools) } });
+      responses.push({ functionResponse: { name, response: recentWorkouts(call.args, request) } });
     }
-    if (proposed || !responses.length) break;
+    if (retracted || !responses.length) break;
     turns.push({ role: "user", parts: responses });
   }
   if (!retracted) release([gate.flush()].filter(Boolean));
-  if (!reply.trim() && proposed) {
-    reply = "Here’s what I’d log. Check it and tap Log it to save.";
-    emit({ type: "delta", text: reply });
-  } else if (!reply.trim()) {
+  if (!reply.trim()) {
     reply = "I couldn’t put that together. Try asking another way.";
     emit({ type: "delta", text: reply });
   }

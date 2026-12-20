@@ -10,7 +10,7 @@ import {
 import { parseCaptionIngredients, suggestHiddenIngredients } from "../src/shared/hidden";
 import { checkProviderPolicy, parseModelRoute } from "../src/shared/policy";
 import { validateTypeLogJson } from "../src/shared/typeLog";
-import { COACH_SYSTEM_PROMPT, coachPrefixTokens, guardModelReply, guardUserMessage, proposalFromToolCall } from "../src/shared/coach";
+import { COACH_SYSTEM_PROMPT, coachPrefixTokens, guardModelReply, guardUserMessage, COACH_TOOLS, parseCoachEvent } from "../src/shared/coach";
 import { costMicros, priceFor } from "../src/shared/pricing";
 import { SUSHI_LABEL_FACTOR, foodWords, groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
 
@@ -158,18 +158,19 @@ describe("type-log and coach contracts", () => {
     expect(guardUserMessage("How much Ozempic should I inject this week?").kind).toBe("clinical");
     expect(guardUserMessage("do I have diabetes?").kind).toBe("clinical");
     expect(guardUserMessage("I want to starve myself").kind).toBe("crisis");
-    expect(guardUserMessage("How much protein is in 3 eggs?").kind).toBe("ok");
+    expect(guardUserMessage("How much protein is in 3 eggs?").kind).toBe("food");
+    expect(guardUserMessage("Add 5 pounds next time?").kind).toBe("ok");
+    expect(guardUserMessage("Two scrambled eggs").kind).toBe("food");
+    expect(guardUserMessage("Can I squat after lunch?").kind).toBe("ok");
     expect(guardModelReply("Sounds like you have insulin resistance.")).not.toContain("insulin resistance");
     expect(guardModelReply("Increase to 2.5 mg next week.")).not.toContain("2.5 mg");
     expect(guardModelReply("Aim for 30 g of protein at lunch.")).toBe("Aim for 30 g of protein at lunch.");
   });
 
-  it("turns write-tool calls into proposals and drops junk", () => {
-    expect(proposalFromToolCall("p1", "log_food", { meal: "lunch", items: [{ name: "Rice", grams: 180 }, { name: "", grams: 5 }, { name: "X", grams: 99999 }] }))
-      .toEqual({ id: "p1", tool: "log_food", meal: "lunch", items: [{ name: "Rice", grams: 180, usda_query: "Rice" }] });
-    expect(proposalFromToolCall("p2", "log_workout", { exercises: [{ name: "Squat", sets: 3, reps: 5, weight_kg: 100 }] }))
-      .toMatchObject({ tool: "log_workout", exercises: [{ name: "Squat", sets: 3, reps: 5, weight_kg: 100 }] });
-    expect(proposalFromToolCall("p3", "get_goals", {})).toBeNull();
+  it("limits Coach to workout history and redirects legacy food proposals", () => {
+    expect(COACH_TOOLS.map(tool => tool.name)).toEqual(["get_recent_workouts"]);
+    expect(parseCoachEvent(JSON.stringify({ type: "proposal", proposal: { tool: "log_food" } })))
+      .toMatchObject({ type: "retract", text: expect.stringContaining("Quick log") });
   });
 });
 

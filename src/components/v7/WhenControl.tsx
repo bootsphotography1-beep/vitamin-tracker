@@ -35,7 +35,7 @@ export function WhenControl({
   testId?: string;
   /** "pills" is the two capsules under the close button; "rows" is two plain Meal and Time rows (the v9.1 food detail and
    *  Edit entry), which open the same sheet. */
-  variant?: "pills" | "rows";
+  variant?: "pills" | "rows" | "summary";
   /** Show the visible time as "9:41 am" (the Inspicado food detail) instead of "9:41 AM". */
   lowerMeridiem?: boolean;
 }) {
@@ -103,7 +103,12 @@ export function WhenControl({
   const rows = variant === "rows";
   return (
     <div className="v7 v7-when" ref={rowRef} data-testid={testId}>
-      {rows ? <div className="v7-when-lines">
+      {variant === "summary" ? (
+        <button ref={mealPill} type="button" aria-haspopup="dialog" aria-expanded={open}
+          aria-label={`Meal: ${mealLabel}. Change meal and time`} onClick={() => show(mealPill.current)}>
+          <span>{mealLabel === "Snacks" ? "Snack" : mealLabel}</span><Icon name="chevronDown" size={16} />
+        </button>
+      ) : rows ? <div className="v7-when-lines">
       <button
         ref={mealPill}
         type="button"

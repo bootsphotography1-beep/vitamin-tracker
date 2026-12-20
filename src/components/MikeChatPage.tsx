@@ -6,7 +6,6 @@ import { trackEvent } from "../lib/analytics";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import type { AppleIntelligenceHistoryTurn } from "../lib/appleIntelligence";
 import { FOOD_MAP } from "../data/foods";
-import { NUTRIENT_MAP } from "../data/nutrients";
 import { getDayContextTags } from "../lib/bodyMetrics";
 import { getDayCutoffHour, todayKey } from "../lib/dates";
 import { customToFood, useFoodResolver } from "../lib/foods";
@@ -49,7 +48,7 @@ import {
 import type { MikeRecipeSuggestion } from "../lib/mikeRecipeAssistant";
 import { SpeechCaptureError, startSpeechCapture, type SpeechCaptureSession } from "../lib/nativeSpeech";
 import { computeTotals, type MealSlot } from "../lib/nutrition";
-import { familyColor, familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
+import { familyOf, familySoft, MEAL_FAMILY, type NutrientFamily } from "../lib/nutrientFamilies";
 import type { NutritionProfile } from "../lib/nutrientReference";
 import { mealMoment, mikeNow } from "../lib/mikeMealMoment";
 import { getMealConfig, resolveLogMeal } from "../lib/diaryMeals";
@@ -64,7 +63,8 @@ import { usePremiumOptional } from "../state/PremiumContext";
 import { useLogRecipe } from "./MealIdeasSection";
 import { LIT_PERCENT, mealCoverage } from "./firstmeal/mealCoverage";
 import { FoodGlyph, type FoodGlyphName } from "./firstmeal/foodGlyphs";
-import { RING_NUTRIENT_ORDER, RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
+import { Coverage, MealHighlights, MealNutrition } from "./MealDetail";
+import { RING_NUTRIENT_ORDER } from "./micronutrientRingGeometry";
 import { MikeMessageText } from "./MikeMessageText";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
@@ -253,22 +253,6 @@ function RecipeArt({ recipe }: { recipe: NotesRecipe }) {
     </div>;
 }
 
-function Coverage({ recipe }: { recipe: NotesRecipe }) {
-  const { percents, lit } = recipe.coverage;
-  return (
-    <div className="mc-coverage">
-      <svg viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} width="27" height="27" aria-hidden="true">
-        {percents.map((value, index) => (
-          <path key={index} d={segmentPath(index, percents.length)} fill="none" strokeWidth="9"
-            stroke={value != null && value >= LIT_PERCENT ? familyColor(familyOf(RING_NUTRIENT_ORDER[index])) : "currentColor"}
-            opacity={value != null && value >= LIT_PERCENT ? 1 : 0.2} />
-        ))}
-      </svg>
-      {percents.some((value) => value != null) ? `Lights ${lit} of your 28` : "Nutrient coverage unavailable"}
-    </div>
-  );
-}
-
 function RecipeHeart({ recipe, liked, onLike }: { recipe: NotesRecipe; liked: boolean; onLike: (recipe: NotesRecipe) => void }) {
   return <button type="button" className="mc-icon-btn mc-heart" aria-label={`Like ${recipe.title}`} aria-pressed={liked}
     onClick={() => onLike(recipe)}>
@@ -317,7 +301,7 @@ function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
                   {recipe.protein != null ? <span style={{ background: familySoft("sky") }}>{recipe.protein} g protein</span> : null}
                   {recipe.time != null ? <span style={{ background: familySoft("sun") }}>{recipe.time} min</span> : null}
                 </div>
-                <Coverage recipe={recipe} />
+                <Coverage coverage={recipe.coverage} />
               </div>
               <span className="mc-open-glyph" aria-hidden="true"><Icon name="external" size={16} /></span>
             </button>
@@ -377,16 +361,6 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, []);
-  const callouts = RING_NUTRIENT_ORDER.flatMap((id, index) => {
-    const percent = recipe.coverage.percents[index];
-    return percent != null && percent >= LIT_PERCENT ? [{ id, percent, label: NUTRIENT_MAP[id].label }] : [];
-  }).sort((a, b) => b.percent - a.percent).slice(0, 3);
-  const stats = [
-    { label: "Calories", value: recipe.calories, unit: "kcal", family: "coral" },
-    { label: "Protein", value: recipe.protein, unit: "g", family: "sky" },
-    { label: "Carbs", value: recipe.carbs, unit: "g", family: "sun" },
-    { label: "Fiber", value: recipe.fiber, unit: "g", family: "leaf" },
-  ] as const;
   const meal = recipe.meal === "snacks" ? "snack" : recipe.meal;
   return (
     <dialog ref={dialogNodeRef} className="mc-detail" aria-labelledby="mc-detail-title" data-testid="mc-recipe-detail"
@@ -398,29 +372,23 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
             <Icon name="chevronLeft" size={24} />
           </button>
           <RecipeHeart recipe={recipe} liked={liked} onLike={onLike} />
-          {callouts.map(({ id, label, percent }, index) => (
-            <span className={`mc-callout mc-callout-${index}`} key={id}
-              style={{ "--mc-stat-color": familyColor(familyOf(id)) } as CSSProperties}>
-              {label} {Math.round(percent)}%
-            </span>
-          ))}
+          <MealHighlights coverage={recipe.coverage} />
         </header>
         <div className="mc-detail-copy">
           <h2 id="mc-detail-title">{recipe.title}</h2>
           <p className="mc-detail-meta">{recipe.source?.name ?? "Mike’s recipes"}{recipe.time != null ? ` · ${recipe.time} min` : ""} · Per serving</p>
-          <dl className="mc-stats">
-            {stats.map((stat) => (
-              <div key={stat.label} style={{ background: familySoft(stat.family), "--mc-stat-color": familyColor(stat.family) } as CSSProperties}>
-                <dt>{stat.label}</dt>
-                <dd>{stat.value == null ? "—" : `${stat.value} ${stat.unit}`}</dd>
-              </div>
-            ))}
-          </dl>
-          {recipe.fat != null ? <p className="mc-detail-meta">{recipe.fat} g fat per serving</p> : null}
-          {recipe.estimated || recipe.estimatedCoverage ? (
-            <p className="mc-detail-meta">{recipe.estimated ? "Nutrition estimated from ingredients" : "Nutrient coverage estimated from ingredients"}</p>
-          ) : null}
-          <div className="mc-detail-coverage"><Coverage recipe={recipe} /></div>
+          <MealNutrition
+            coverage={recipe.coverage}
+            calories={recipe.calories}
+            protein={recipe.protein}
+            carbs={recipe.carbs}
+            fiber={recipe.fiber}
+            fat={recipe.fat}
+          >
+            {recipe.estimated || recipe.estimatedCoverage ? (
+              <p className="mc-detail-meta">{recipe.estimated ? "Nutrition estimated from ingredients" : "Nutrient coverage estimated from ingredients"}</p>
+            ) : null}
+          </MealNutrition>
           <h3>Ingredients</h3>
           <ul>{recipe.ingredients.map((ingredient, index) => <li key={index}>{ingredient}</li>)}</ul>
           {recipe.source ? (

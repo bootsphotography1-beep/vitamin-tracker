@@ -15,7 +15,7 @@ import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
 import { parseCoachEvent, type CoachEvent } from "../../services/llm-gateway/src/shared/coach";
 import type { HiddenKey } from "../../services/llm-gateway/src/shared/hidden";
 
-export type { CoachEvent, CoachProposal } from "../../services/llm-gateway/src/shared/coach";
+export type { CoachEvent } from "../../services/llm-gateway/src/shared/coach";
 
 /* ------------------------------- Responses ------------------------------- */
 
@@ -220,10 +220,8 @@ export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeL
 /* --------------------------------- Coach -------------------------------- */
 
 export interface CoachSnapshot {
-  today?: GatewayMacros;
-  goals?: GatewayMacros & { goal?: "lose" | "maintain" | "gain" };
   workouts?: Array<{ date: string; name: string; sets: number; top_weight_kg: number }>;
-  profile?: { diet?: "none" | "vegetarian" | "vegan"; units?: "kg" | "lb" };
+  profile?: { units?: "kg" | "lb" };
 }
 
 /** Read an SSE body into Coach events. Tolerates `\r\n` and split chunks. */

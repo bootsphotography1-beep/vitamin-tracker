@@ -19,6 +19,8 @@ export interface DiaryEntry {
   unit?: string;
   /** Display snapshot (food may be edited/removed later). */
   name: string;
+  /** Optional title entered when reviewing a group of foods. */
+  mealTitle?: string;
   qualifier?: string;
   /** A default meal id (breakfast, lunch, dinner, snacks) or the lowercase uuid of a meal the person added. Never reassigned
    *  when a meal is hidden or removed; a meal id this device does not know shows under "Other meal". */

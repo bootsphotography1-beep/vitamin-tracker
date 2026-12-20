@@ -35,11 +35,11 @@ export function TrainOverlays() {
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
     {page==="quick"
-      ? (quickLogOn ? (premium ? <PremiumDraft quick/> : <Offer/>) : <UnderConstruction source="quick"/>)
+      ? (quickLogOn ? (premium ? <LocalLog workout={false}/> : <Offer/>) : <UnderConstruction source="quick"/>)
       : (page==="chat" && preview) ? <CoachChat/>
       : (page==="intro" || page==="reward" || page==="offer" || page==="chat")
         ? (coachOn
-          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : chatLive ? <CoachChat/> : <PremiumDraft quick={false}/>)
+          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : chatLive ? <CoachChat/> : <PremiumDraft/>)
           : <UnderConstruction source="coach"/>)
         : null}
     <Sheet open={sheet==="progress"} close={()=>present(null)} label="Reward progress">

@@ -310,61 +310,60 @@ describe("/coach", () => {
   const snapshot = { today: { kcal: 900, protein_g: 60, carbs_g: 90, fat_g: 30 }, goals: { kcal: 2000, protein_g: 140, carbs_g: 220, fat_g: 65, goal: "lose" },
     workouts: [{ date: "2026-12-18", name: "Bench press", sets: 5, top_weight_kg: 60 }], profile: { diet: "none", units: "kg" } };
 
-  it("streams tool use from the person's own Supabase diary, then the reply, and saves rolling memory", async () => {
+  it("uses only recent workouts for lifting advice and saves rolling memory", async () => {
     let round = 0;
     const saved: string[] = [];
     const f = scriptedFetch([auth,
       [/rest\/v1\/coach_memory/, (_url, init) => {
         expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${JWT}`);
         if (init.method === "POST") { saved.push(init.bodyText); return new Response(null, { status: 201 }); }
-        return Response.json([{ summary: "Wants more protein.", turns: Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? "model" : "user", text: `turn ${i}` })), profile: {} }]);
+        return Response.json([{ summary: "Wants a stronger bench.", turns: Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? "model" : "user", text: `turn ${i}` })), profile: {} }]);
       }],
-      [/rest\/v1\/diary_days/, () => Response.json([{ id: "day-1" }])],
-      [/rest\/v1\/diary_entries/, () => Response.json([{ grams: 200, per_100g_snapshot: { energy: 165, protein: 31, carbohydrates: 0, totalFat: 3.6 } }])],
       [/streamGenerateContent/, (_url, init) => {
         round += 1;
         const body = JSON.parse(init.bodyText);
-        expect(body.tools[0].functionDeclarations.map((t: { name: string }) => t.name)).toContain("log_food");
-        if (round === 1) return sse([{ candidates: [{ content: { parts: [{ functionCall: { name: "get_today_nutrition", args: {} } }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 10 } }]);
-        expect(JSON.stringify(body.contents)).toContain("\"kcal\":330");
+        expect(body.tools[0].functionDeclarations.map((t: { name: string }) => t.name)).toEqual(["get_recent_workouts"]);
+        if (round === 1) return sse([{ candidates: [{ content: { parts: [{ functionCall: { name: "get_recent_workouts", args: {} } }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 10 } }]);
+        expect(JSON.stringify(body.contents)).toContain("Bench press");
+        expect(JSON.stringify(body.contents)).not.toMatch(/protein_g|kcal|diet/);
         return sse([
-          { candidates: [{ content: { parts: [{ text: "You’re at 330 kcal so far. " }] } }] },
-          { candidates: [{ content: { parts: [{ text: "Aim for about 40 g of protein at dinner." }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 30 } },
+          { candidates: [{ content: { parts: [{ text: "You benched yesterday. " }] } }] },
+          { candidates: [{ content: { parts: [{ text: "Give your chest a rest today." }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 30 } },
         ]);
       }],
-      [/generateContent/, () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ summary: "Wants more protein; at 330 kcal today." }) }] } }] })],
+      [/generateContent/, () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ summary: "Wants a stronger bench; benched yesterday." }) }] } }] })],
     ]);
     const c = ctx();
     const response = await handle(post("/coach", { message: "How am I doing today?", date: "2026-12-19", snapshot }), env(), c, { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
     expect(response.headers.get("content-type")).toContain("text/event-stream");
     const stream = await events(response);
     await Promise.all(c.pending);
-    expect(stream[0]).toEqual({ type: "tool", name: "get_today_nutrition" });
-    expect(stream.filter((e) => e.type === "delta").map((e) => (e as { text: string }).text).join("")).toBe("You’re at 330 kcal so far. Aim for about 40 g of protein at dinner.");
+    expect(stream[0]).toEqual({ type: "tool", name: "get_recent_workouts" });
+    expect(stream.filter((e) => e.type === "delta").map((e) => (e as { text: string }).text).join("")).toBe("You benched yesterday. Give your chest a rest today.");
     expect(stream.at(-1)).toEqual({ type: "done", model: "gemini-3.5-flash-lite" });
     const memory = JSON.parse(saved[0]);
     expect(memory.turns).toHaveLength(8);
-    expect(memory.summary).toBe("Wants more protein; at 330 kcal today.");
+    expect(memory.summary).toBe("Wants a stronger bench; benched yesterday.");
     expect(memory.user_id).toBe(USER);
   });
 
-  it("turns log_food into a proposal and never writes", async () => {
+  it("rejects a stale log_food call without a proposal or diary access", async () => {
     const f = scriptedFetch([auth,
       [/rest\/v1\/coach_memory/, (_url, init) => init.method === "POST" ? new Response(null, { status: 201 }) : Response.json([])],
       [/streamGenerateContent/, () => sse([{ candidates: [{ content: { parts: [{ functionCall: { name: "log_food", args: { meal: "lunch", items: [{ name: "Greek yogurt", grams: 170, usda_query: "yogurt greek plain nonfat" }] } } }] } }] }])],
     ]);
-    const response = await handle(post("/coach", { message: "log 170g greek yogurt for lunch", date: "2026-12-19", snapshot }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
+    const response = await handle(post("/coach", { message: "What should I train next?", date: "2026-12-19", snapshot }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
     const stream = await events(response);
-    expect(stream).toContainEqual({ type: "proposal", proposal: { id: expect.any(String), tool: "log_food", meal: "lunch", items: [{ name: "Greek yogurt", grams: 170, usda_query: "yogurt greek plain nonfat" }] } });
-    expect(stream).toContainEqual({ type: "delta", text: "Here’s what I’d log. Check it and tap Log it to save." });
-    expect(f.calls.some((call) => /diary_entries/.test(call.url) && call.method !== "GET")).toBe(false);
+    expect(stream).toContainEqual({ type: "retract", text: expect.stringContaining("Quick log") });
+    expect(stream.map(event => event.type)).not.toContain("proposal");
+    expect(f.calls.some(call => /diary_entries|diary_days/.test(call.url))).toBe(false);
   });
 
   it("falls back to Workers AI Gemma when Gemini can't start the reply", async () => {
     const models: string[] = [];
     const ai: AiBinding = { run: async (model) => {
       models.push(model);
-      return { response: "Aim for about 30 g of protein at each meal.", usage: { prompt_tokens: 600, completion_tokens: 20 } };
+      return { response: "Try a lighter warmup set.", usage: { prompt_tokens: 600, completion_tokens: 20 } };
     } };
     const f = scriptedFetch([auth,
       [/rest\/v1\/coach_memory/, (_url, init) => init.method === "POST" ? new Response(null, { status: 201 }) : Response.json([])],
@@ -372,7 +371,7 @@ describe("/coach", () => {
     ]);
     const stream = await events(await handle(post("/coach", { message: "Any tips this week?", date: "2026-12-19", snapshot }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined }));
     expect(models).toEqual(["@cf/google/gemma-4-26b-a4b-it"]);
-    expect(stream).toContainEqual({ type: "delta", text: "Aim for about 30 g of protein at each meal." });
+    expect(stream).toContainEqual({ type: "delta", text: "Try a lighter warmup set." });
     expect(stream.at(-1)).toEqual({ type: "done", model: "@cf/google/gemma-4-26b-a4b-it" });
   });
 
