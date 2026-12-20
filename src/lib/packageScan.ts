@@ -3,16 +3,14 @@
  * nutrition label, then one of the front of the package → Mike reads both and fills in an editable food, saved under
  * the barcode so the next scan of that product finds it.
  *
- * Reading goes to Mike's gateway (/label-scan) first. When the gateway is unreachable or failing, the older cloud label
- * reader (mike-chat label_ocr, label photo only) is tried. When neither is set up, "Add food" goes straight to the
- * typed form, so nobody photographs a package only to be told it can't be read.
- *
+ * Gateway builds use /label-scan exclusively. The Worker owns outage handling and spend limits.
+ * Builds without a gateway keep their existing single-photo reader.
  * The photos never leave the iPhone without the person's AI consent (both readers ask first), and nothing here logs
  * them, their nutrition or the barcode to analytics.
  */
 import { AI_CONSENT_DECLINED } from "./aiConsent";
 import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "./labelOcr";
-import { GatewayError, gatewayAvailable, labelScan, resizeForUpload, type LabelScanReply } from "./llmGateway";
+import { GatewayError, gatewayAvailable, gatewayUrl, labelScan, resizeForUpload, type LabelScanReply } from "./llmGateway";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { LABEL_NUTRIENTS } from "../../services/llm-gateway/src/shared/labelScan";
 import type { PackageCaptureStep } from "./nativeFoodVision";
@@ -55,7 +53,7 @@ const GENERIC = "Couldn’t read the label. Try again, or type it in.";
 
 /** True when a reader is set up for this person: otherwise "Add food" opens the typed form directly. */
 export function packageScanAvailable(): boolean {
-  return gatewayAvailable() || cloudLabelOcrAvailable();
+  return gatewayAvailable() || (!gatewayUrl() && cloudLabelOcrAvailable());
 }
 
 /** Re-encode a camera or library image for upload: bounded size, and no EXIF or location left in it. */
@@ -139,17 +137,6 @@ function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-/** Worth trying the other reader: the gateway was unreachable or failing, not refusing this label. */
-function transient(err: GatewayError): boolean {
-  return err.status === 0 || err.status >= 500;
-}
-
-/** A gateway from before /label-scan answers 404: the route is missing, not the label. The app can ship before the
- *  worker, so this falls back to the older reader like an outage, and is never shown as a reading error. */
-function missingRoute(err: GatewayError): boolean {
-  return err.status === 404;
-}
-
 function gatewayFailure(err: GatewayError): PackageScanError {
   if (err.status === 0) return new PackageScanError(err.message, "offline");
   if (err.status === 429) return new PackageScanError(err.message, "busy");
@@ -173,7 +160,6 @@ async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?:
 
 /** Read the photos into a custom food draft. Throws PackageScanError (or an AbortError when cancelled). */
 export async function readPackage(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
-  let gatewayError: GatewayError | null = null;
   if (gatewayAvailable()) {
     try {
       const reply = await labelScan({ label: photos.label, front: photos.front, barcode, signal });
@@ -183,20 +169,10 @@ export async function readPackage(photos: PackagePhotos, barcode: string, signal
     } catch (err) {
       if (isAbort(err) || err instanceof PackageScanError) throw err;
       if (!(err instanceof GatewayError)) throw new PackageScanError(GENERIC, "error");
-      if (missingRoute(err) && !cloudLabelOcrAvailable()) throw new PackageScanError(UNAVAILABLE, "unavailable");
-      if (!(transient(err) || missingRoute(err)) || !cloudLabelOcrAvailable()) throw gatewayFailure(err);
-      // Unreachable or failing: the older reader may still be up.
-      gatewayError = err;
+      if (err.status === 404) throw new PackageScanError(UNAVAILABLE, "unavailable");
+      throw gatewayFailure(err);
     }
   }
-  if (cloudLabelOcrAvailable()) {
-    try {
-      return await readWithCloudOcr(photos, barcode, signal);
-    } catch (err) {
-      // Both readers failed for no reason of the label's: say what the first one hit (offline, most often).
-      if (gatewayError && !missingRoute(gatewayError) && err instanceof PackageScanError && err.code === "error") throw gatewayFailure(gatewayError);
-      throw err;
-    }
-  }
+  if (!gatewayUrl() && cloudLabelOcrAvailable()) return readWithCloudOcr(photos, barcode, signal);
   throw new PackageScanError(UNAVAILABLE, "unavailable");
 }

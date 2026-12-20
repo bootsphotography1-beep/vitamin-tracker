@@ -41,6 +41,7 @@ export interface TypeLogResult {
   foods: Array<TypedFood & { food: GroundedFood | null; macros: Macros | null }>;
   exercises: TypedExercise[];
   model: string;
+  provider: JsonResult["provider"];
   usage: Usage;
   ms: number;
 }
@@ -72,6 +73,7 @@ export async function runTypeLog(
     geminiSchema: TYPE_LOG_GEMINI_SCHEMA,
     jsonSchema: TYPE_LOG_JSON_SCHEMA,
     maxOutputTokens: 600,
+    workersMaxOutputTokens: 900,
     temperature: 0,
   });
   const validation = validateTypeLogJson(result.text);
@@ -87,6 +89,7 @@ export async function runTypeLog(
     })),
     exercises,
     model: result.model,
+    provider: result.provider,
     usage: result.usage,
     ms: result.ms,
   };

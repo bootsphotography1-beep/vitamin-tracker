@@ -17,7 +17,10 @@
  * again (the privacy policy promises this).
  */
 
-export const AI_CONSENT_KEY = "mike:cloud-ai-consent:v1";
+// A food-text-only grant does not authorize photos, Coach context or outage providers.
+export const GATEWAY_CONSENT = Boolean(import.meta.env.VITE_LLM_GATEWAY_URL?.trim());
+const LEGACY_CONSENT_KEY = "mike:cloud-ai-consent:v1";
+export const AI_CONSENT_KEY = GATEWAY_CONSENT ? "mike:cloud-ai-consent:v2" : LEGACY_CONSENT_KEY;
 /** Window event fired whenever the stored answer changes. */
 export const AI_CONSENT_EVENT = "mike:cloud-ai-consent";
 /** The provider named in the consent sheet, Settings and the privacy policy. */
@@ -35,6 +38,7 @@ export function getAiConsent(): AiConsent {
   try {
     const stored = window.localStorage.getItem(AI_CONSENT_KEY);
     if (stored === "granted" || stored === "declined") return stored;
+    if (GATEWAY_CONSENT && window.localStorage.getItem(LEGACY_CONSENT_KEY) === "declined") return "declined";
   } catch {
     // Storage unavailable: fall through to the default (ask again next time).
   }

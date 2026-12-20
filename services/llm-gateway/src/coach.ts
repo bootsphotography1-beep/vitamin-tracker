@@ -1,8 +1,8 @@
 /** /coach: Mike chat with tool calling, rolling memory and wellness guardrails.
  *
- *  - Paid Gemini 2.5 Flash-Lite (streamed); Workers AI Gemma (re-streamed) only
+ *  - Paid Gemini 3.5 Flash-Lite (streamed); Workers AI Gemma (re-streamed) only
  *    when a Gemini round fails to start.
- *  - Read-only lifting advice uses recent workouts from the app.
+ *  - Read-only lifting advice uses a compact snapshot from the app.
  *  - Memory: a rolling summary + the last 8 turns + a compact profile in
  *    `coach_memory`, read and written with the person's token.
  *  - Text streams sentence by sentence through a guard that retracts any
@@ -11,6 +11,9 @@
 import type { FetchLike } from "./auth";
 import {
   COACH_SYSTEM_PROMPT,
+  MAX_COACH_LIFTS,
+  type CoachSnapshot,
+  type CoachDay,
   COACH_TOOLS,
   FOOD_HANDOFF,
   guardModelReply,
@@ -19,16 +22,11 @@ import {
   type CoachToolName,
 } from "./shared/coach";
 import type { ModelRoute } from "./shared/policy";
-import { streamGeminiChat, workersAiChat, type ChatTurn, type ProviderDeps, type StreamChunk, type Usage } from "./providers";
+import { isOutage, streamGeminiChat, workersAiChat, type ChatTurn, type ProviderDeps, type StreamChunk, type Usage } from "./providers";
 
 export const MAX_MESSAGE_CHARS = 1000;
 export const MAX_MEMORY_TURNS = 8;
 const MAX_ROUNDS = 3;
-
-export interface CoachSnapshot {
-  workouts?: Array<{ date: string; name: string; sets: number; top_weight_kg: number }>;
-  profile?: { units?: "kg" | "lb" };
-}
 
 export interface CoachMemory {
   summary: string;
@@ -42,25 +40,54 @@ export interface CoachRequest {
   snapshot: CoachSnapshot;
 }
 
-function num(value: unknown, max: number): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? Math.round(value * 10) / 10 : null;
+function num(value: unknown, max: number, min = 0): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? Math.round(value * 10) / 10 : null;
+}
+
+function validDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
 /** Strict request validation: a short message, a date, and a numeric snapshot. Nothing else survives. */
 export function normalizeCoachRequest(body: Record<string, unknown>): CoachRequest | null {
   const message = typeof body.message === "string" ? body.message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_CHARS) : "";
-  const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : "";
-  if (!message || !date) return null;
+  const date = body.date;
+  if (!message || !validDate(date)) return null;
+  const start = new Date(Date.parse(date) - 13 * 86_400_000).toISOString().slice(0, 10);
+  const recent = (day: unknown): day is string => validDate(day) && day >= start && day <= date;
   const raw = (body.snapshot ?? {}) as Record<string, unknown>;
   const snapshot: CoachSnapshot = {};
+  if (Array.isArray(raw.days)) {
+    const days = new Map<string, CoachDay>();
+    for (const row of raw.days.slice(0, 14)) {
+      if (!recent(row?.date)) continue;
+      const day: CoachDay = { date: row.date };
+      const limits = { kcal: 30000, protein_g: 1500, weight_kg: 450, working_sets: 500, hard_sets: 500, volume_kg: 1_000_000 };
+      for (const key of Object.keys(limits) as Array<keyof typeof limits>) {
+        const value = num(row[key], limits[key], key === "weight_kg" ? 15 : 0);
+        if (value != null) day[key] = value;
+      }
+      if (Object.keys(day).length > 1) days.set(day.date, day);
+    }
+    if (days.size) snapshot.days = [...days.values()];
+  }
+  const change = num(raw.weight_change_kg, 435, -435);
+  if (change != null) snapshot.weight_change_kg = change;
+  const rest = num(raw.recovery_days_since_lift, 13);
+  if (rest != null) snapshot.recovery_days_since_lift = rest;
   if (Array.isArray(raw.workouts)) {
-    snapshot.workouts = raw.workouts.slice(0, 14).flatMap((entry) => {
+    snapshot.workouts = raw.workouts.slice(0, MAX_COACH_LIFTS).flatMap((entry) => {
       const w = (entry ?? {}) as Record<string, unknown>;
       const name = typeof w.name === "string" ? w.name.replace(/[^\p{L}\p{N} ,'()-]/gu, "").slice(0, 40) : "";
-      const day = typeof w.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.date) ? w.date : "";
-      const sets = num(w.sets, 200);
-      const top = num(w.top_weight_kg, 600) ?? 0;
-      return name && day && sets != null ? [{ date: day, name, sets, top_weight_kg: top }] : [];
+      const sets = num(w.sets, 200, 1);
+      if (!name || !recent(w.date) || sets == null) return [];
+      const reps = num(w.reps, 1000, 1);
+      const rir = num(w.avg_rir, 10);
+      const best = num(w.e1rm_kg, 1000, 0.1);
+      return [{ date: w.date, name, sets, top_weight_kg: num(w.top_weight_kg, 600) ?? 0,
+        ...(reps != null ? { reps } : {}), ...(rir != null ? { avg_rir: rir } : {}), ...(best != null ? { e1rm_kg: best } : {}) }];
     });
   }
   const profile = (raw.profile ?? {}) as Record<string, unknown>;
@@ -151,8 +178,8 @@ export async function rollMemory(
 /* --------------------------------- Tools ---------------------------------- */
 
 function recentWorkouts(args: unknown, request: CoachRequest) {
-  const days = Math.min(14, Math.max(1, Number((args as { days?: number })?.days) || 7));
-  const since = new Date(Date.parse(request.date + "T00:00:00Z") - days * 86_400_000).toISOString().slice(0, 10);
+  const days = Math.min(14, Math.max(1, Math.floor(Number((args as { days?: number })?.days) || 7)));
+  const since = new Date(Date.parse(request.date + "T00:00:00Z") - (days - 1) * 86_400_000).toISOString().slice(0, 10);
   return { workouts: (request.snapshot.workouts ?? []).filter(w => w.date >= since && w.date <= request.date) };
 }
 
@@ -164,6 +191,7 @@ export interface CoachDeps {
   /** Runs a round when the main model's call fails before it streams anything. */
   fallback?: { route: ModelRoute; provider: "gemini" | "workers-ai" };
   providerDeps: ProviderDeps;
+  meter: (model: string, usage: Usage) => void;
   memory: MemoryStore;
   summarize: (previous: string, folded: Array<{ role: string; text: string }>) => Promise<string>;
   defer: (work: Promise<unknown>) => void;
@@ -177,10 +205,14 @@ export interface CoachOutcome {
   provider: "gemini" | "workers-ai";
 }
 
-function contextTurns(memory: CoachMemory, snapshot: CoachSnapshot): ChatTurn[] {
-  const profile = { ...memory.profile, ...(snapshot.profile ?? {}) };
+function contextTurns(memory: CoachMemory, { date, snapshot }: CoachRequest): ChatTurn[] {
+  const { workouts, profile: units, ...metrics } = snapshot;
+  const profile = { ...memory.profile, ...units };
   const lines: string[] = [];
   if (Object.keys(profile).length) lines.push(`Profile: ${JSON.stringify(profile)}`);
+  if (Object.keys(metrics).length || workouts?.length) {
+    lines.push(`Last 14 days through ${date}: ${JSON.stringify({ ...metrics, recent_lifts: workouts?.slice(0, 6) })}`);
+  }
   if (memory.summary) lines.push(`Earlier conversation summary: ${memory.summary}`);
   if (!lines.length) return [];
   return [
@@ -199,7 +231,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
   }
   const memory = await deps.memory.load();
   const turns: ChatTurn[] = [
-    ...contextTurns(memory, request.snapshot),
+    ...contextTurns(memory, request),
     ...memory.turns.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] }) as ChatTurn),
     { role: "user", parts: [{ text: request.message }] },
   ];
@@ -226,31 +258,37 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     : [await workersAiChat(target.route.model, COACH_SYSTEM_PROMPT, turns, COACH_TOOLS, deps.providerDeps.ai!)];
 
   for (let round = 0; round < MAX_ROUNDS && !retracted; round += 1) {
-    let chunks: AsyncIterable<StreamChunk> | StreamChunk[];
-    try {
-      chunks = await openRound(active);
-    } catch (error) {
-      // Gemini didn't start the round: the fallback model answers from here on.
-      if (!deps.fallback || active === deps.fallback) throw error;
-      active = deps.fallback;
-      chunks = await openRound(active);
-    }
-    const calls: Array<{ name: string; args: unknown }> = [];
+    const calls: StreamChunk["calls"] = [];
     let roundText = "";
     // Gemini repeats cumulative usage on each chunk: keep the last value for the round.
-    let roundUsage: Usage = { inputTokens: 0, outputTokens: 0 };
-    for await (const chunk of chunks) {
-      if (chunk.text) {
-        roundText += chunk.text;
-        release(gate.push(chunk.text));
+    const consume = async () => {
+      let roundUsage: Usage = { inputTokens: 0, outputTokens: 0 };
+      try {
+        for await (const chunk of await openRound(active)) {
+          if (chunk.text) {
+            roundText += chunk.text;
+            release(gate.push(chunk.text));
+          }
+          calls.push(...chunk.calls);
+          if (chunk.usage) roundUsage = chunk.usage;
+        }
+      } finally {
+        deps.meter(active.route.model, roundUsage);
+        usage.inputTokens += roundUsage.inputTokens;
+        usage.outputTokens += roundUsage.outputTokens;
       }
-      calls.push(...chunk.calls);
-      if (chunk.usage) roundUsage = chunk.usage;
+    };
+    try {
+      await consume();
+    } catch (error) {
+      // Never replay a partially streamed round or route an invalid response to another provider.
+      if (roundText || calls.length || !deps.fallback || active === deps.fallback || !isOutage(error)) throw error;
+      active = deps.fallback;
+      await consume();
     }
-    usage.inputTokens += roundUsage.inputTokens;
-    usage.outputTokens += roundUsage.outputTokens;
     if (!calls.length) break;
-    turns.push({ role: "model", parts: [...(roundText ? [{ text: roundText }] : []), ...calls.map((call) => ({ functionCall: call }))] });
+    turns.push({ role: "model", parts: [...(roundText ? [{ text: roundText }] : []), ...calls.map(({ thoughtSignature, ...functionCall }) =>
+      ({ functionCall, ...(thoughtSignature ? { thoughtSignature } : {}) }))] });
     const responses: ChatTurn["parts"] = [];
     for (const call of calls.slice(0, 4)) {
       const name = call.name as CoachToolName;

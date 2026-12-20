@@ -76,9 +76,9 @@ export const VISION_JSON_SCHEMA = {
 
 export const MAX_VISION_ITEMS = 12;
 export const MAX_ITEM_GRAMS = 2000;
-/** Escalate when any item is below this confidence. */
+/** Flag when any item is below this confidence. */
 export const ESCALATE_BELOW_CONFIDENCE = 0.6;
-/** Escalate when the plate holds more than this many items. */
+/** Flag when the plate holds more than this many items. */
 export const ESCALATE_ABOVE_ITEMS = 4;
 
 /** Keys that would mean the model guessed nutrition. Never accepted. */
@@ -169,7 +169,7 @@ function validateItems(parsed: unknown[]): VisionValidation {
 
 export type EscalationReason = "low_confidence" | "many_items" | "invalid_json";
 
-/** Confidence-gated escalation: any item < 0.6, more than 4 items, or a reply that failed validation. */
+/** Legacy quality flags only: any item < 0.6, more than 4 items, or a reply that failed validation. */
 export function escalationReasons(result: VisionValidation): EscalationReason[] {
   if (!result.ok) return ["invalid_json"];
   const reasons: EscalationReason[] = [];

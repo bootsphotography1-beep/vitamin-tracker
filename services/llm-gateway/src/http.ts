@@ -7,6 +7,7 @@ export function corsHeaders(origin: string | null, allowed: readonly string[]): 
     "access-control-allow-origin": origin,
     "access-control-allow-headers": "authorization, content-type, x-mike-client",
     "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-expose-headers": "Retry-After",
     "access-control-max-age": "600",
     vary: "origin",
   };
@@ -24,8 +25,6 @@ export const ERRORS = {
   bad_request: { status: 400, message: "That request couldn’t be read." },
   too_large: { status: 413, message: "That photo is too large. Try again." },
   unsupported_image: { status: 415, message: "Send a JPEG, PNG or WebP photo." },
-  user_cap: { status: 429, message: "You’ve reached today’s limit. It resets tomorrow." },
-  global_cap: { status: 503, message: "This is busy right now. Try again later." },
   provider_blocked: { status: 503, message: "This isn’t available right now." },
   upstream: { status: 502, message: "Couldn’t finish that. Try again." },
   not_found: { status: 404, message: "Not found." },
@@ -44,7 +43,6 @@ export interface UsageLine {
   model: string;
   inputTokens: number;
   outputTokens: number;
-  escalated?: boolean;
   ms: number;
   status: "ok" | "error" | "blocked" | "capped";
 }
@@ -59,7 +57,6 @@ export function logUsage(line: UsageLine, sink: (message: string) => void = cons
     outputTokens: Math.max(0, Math.round(line.outputTokens)),
     ms: Math.max(0, Math.round(line.ms)),
     status: line.status,
-    ...(line.escalated ? { escalated: true } : {}),
   };
   sink(JSON.stringify({ usage: safe }));
 }

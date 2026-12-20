@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ESCALATION_TIMEOUT_MS, NoUsableRouteError } from "../src/photoLog";
+import { NoUsableRouteError } from "../src/photoLog";
 import { UnreadableLabelError, runLabelScan } from "../src/labelScan";
 import type { JsonRequest, JsonResult } from "../src/providers";
 import type { ModelRoute } from "../src/shared/policy";
@@ -7,7 +7,6 @@ import {
   LABEL_CATEGORIES,
   LABEL_SCAN_JSON_SCHEMA,
   LABEL_SCAN_RESPONSE_SCHEMA,
-  labelEscalationNeeded,
   labelScanUserPrompt,
   validateLabelJson,
   type LabelScanValidation,
@@ -311,27 +310,9 @@ describe("validateLabelJson", () => {
   });
 });
 
-describe("labelEscalationNeeded", () => {
-  it("escalates on invalid replies, low confidence and missing energy", () => {
-    expect(labelEscalationNeeded({ ok: false, reason: "not_json" })).toBe(true);
-    expect(labelEscalationNeeded(validate({ confidence: 0.5 }))).toBe(true);
-    expect(labelEscalationNeeded(validate())).toBe(false);
-    const noEnergy = validate({
-      nutrients: [
-        { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
-        { key: "carbohydrates", amount: 20, unit: "g", dv_percent: -1 },
-      ],
-    });
-    expect(noEnergy.ok).toBe(true);
-    expect(labelEscalationNeeded(noEnergy)).toBe(true);
-  });
-});
-
 /* ------------------------------ runLabelScan ------------------------------ */
 
-const PRIMARY: ModelRoute = { provider: "gemini", model: "gemini-3.5-flash-lite" };
-const ESCALATION: ModelRoute = { provider: "gemini", model: "gemini-3.8-flash" };
-const FALLBACK: ModelRoute = { provider: "workers-ai", model: "@cf/meta/llama-4-scout-17b-16e-instruct" };
+const PRIMARY: ModelRoute = { provider: "gemini", model: "gemini-2.5-flash-lite" };
 
 const input = { label: { mime: "image/jpeg", base64: "bGFiZWw=" }, front: { mime: "image/jpeg", base64: "ZnJvbnQ=" } };
 
@@ -363,7 +344,7 @@ const resultFor = (route: ModelRoute, text: string): JsonResult => ({
 describe("runLabelScan", () => {
   it("sends both images label-first at high resolution with a fixed low temperature", async () => {
     const { calls, deps } = harness((route) => resultFor(route, labelReply()));
-    const out = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, deps);
+    const out = await runLabelScan(input, { primary: PRIMARY }, deps);
     expect(calls).toHaveLength(1); // confident reply with energy: no escalation
     expect(calls[0].request.images).toEqual([input.label, input.front]);
     expect(calls[0].request.resolution).toBe("high");
@@ -373,45 +354,21 @@ describe("runLabelScan", () => {
     expect(out.escalated).toBe(false);
     expect(out.model).toBe(PRIMARY.model);
 
-    const noFront = await runLabelScan({ label: input.label }, { primary: PRIMARY, escalation: ESCALATION }, deps);
+    const noFront = await runLabelScan({ label: input.label }, { primary: PRIMARY }, deps);
     expect(noFront.reply.name).toBe("Protein Bar");
     expect(calls[1].request.images).toEqual([input.label]);
     expect(calls[1].request.text).toContain("no front-of-package photo");
   });
 
-  it("escalates on low confidence and keeps the higher-confidence answer", async () => {
-    const { calls, deps } = harness((route) =>
-      resultFor(route, labelReply({ confidence: route.model === PRIMARY.model ? 0.5 : 0.9 })));
-    const out = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, deps);
-    expect(calls.map((c) => c.route.model)).toEqual([PRIMARY.model, ESCALATION.model]);
-    expect(calls[1].request.timeoutMs).toBe(ESCALATION_TIMEOUT_MS);
-    expect(out.model).toBe(ESCALATION.model);
-    expect(out.escalated).toBe(true);
-    expect(out.reply.confidence).toBe(0.9);
-    expect(out.attempts).toHaveLength(2);
-    expect(out.attempts[1].valid).toBe(true);
-  });
-
-  it("keeps the primary answer when the escalation is less confident or throws", async () => {
-    const lower = harness((route) =>
-      resultFor(route, labelReply({ confidence: route.model === PRIMARY.model ? 0.5 : 0.45 })));
-    const out = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, lower.deps);
-    expect(out.model).toBe(PRIMARY.model);
-    expect(out.escalated).toBe(false);
+  it("keeps a low-confidence reading without a second model call", async () => {
+    const { calls, deps } = harness((route) => resultFor(route, labelReply({ confidence: 0.5 })));
+    const out = await runLabelScan(input, { primary: PRIMARY }, deps);
+    expect(calls).toHaveLength(1);
     expect(out.reply.confidence).toBe(0.5);
-    expect(lower.calls).toHaveLength(2);
-
-    const throwing = harness((route) => {
-      if (route.model === ESCALATION.model) throw new Error("high demand");
-      return resultFor(route, labelReply({ confidence: 0.5 }));
-    });
-    const kept = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, throwing.deps);
-    expect(kept.model).toBe(PRIMARY.model);
-    expect(kept.escalated).toBe(false);
-    expect(kept.attempts).toHaveLength(1);
+    expect(out.escalated).toBe(false);
   });
 
-  it("escalates when the energy row is missing even at high confidence", async () => {
+  it("returns a partial reading when the energy row is missing", async () => {
     const noEnergy = labelReply({
       nutrients: [
         { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
@@ -419,51 +376,24 @@ describe("runLabelScan", () => {
       ],
     });
     const { calls, deps } = harness((route) => resultFor(route, noEnergy));
-    const out = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, deps);
-    expect(calls).toHaveLength(2);
-    // Equal confidence: the first answer stays.
+    const out = await runLabelScan(input, { primary: PRIMARY }, deps);
+    expect(calls).toHaveLength(1);
+    expect(out.reply.perServing.energy).toBeUndefined();
     expect(out.model).toBe(PRIMARY.model);
     expect(out.escalated).toBe(false);
   });
 
-  it("falls back when every Gemini reply is invalid", async () => {
-    const { calls, deps } = harness((route) =>
-      route.provider === "workers-ai" ? resultFor(route, labelReply()) : resultFor(route, "not json at all"));
-    const out = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, deps);
-    expect(calls.map((c) => c.route.model)).toEqual([PRIMARY.model, ESCALATION.model, FALLBACK.model]);
-    expect(out.model).toBe(FALLBACK.model);
-    expect(out.escalated).toBe(false);
-    expect(out.attempts).toHaveLength(3);
-    expect(out.attempts.map((a) => a.valid)).toEqual([false, false, true]);
-  });
-
   it("throws UnreadableLabelError with the attempts when no route reads the label", async () => {
     const { deps } = harness((route) => resultFor(route, "not json at all"));
-    const error = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION }, deps).catch((e: unknown) => e);
+    const error = await runLabelScan(input, { primary: PRIMARY }, deps).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UnreadableLabelError);
-    expect((error as UnreadableLabelError).attempts).toHaveLength(2);
+    expect((error as UnreadableLabelError).attempts).toHaveLength(1);
   });
 
   it("throws NoUsableRouteError when no route passes the policy", async () => {
     const { calls, deps } = harness((route) => resultFor(route, labelReply()), () => false);
-    await expect(runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, deps))
+    await expect(runLabelScan(input, { primary: PRIMARY }, deps))
       .rejects.toBeInstanceOf(NoUsableRouteError);
     expect(calls).toHaveLength(0);
-  });
-
-  it("uses the fallback directly when the primary is unusable or errors", async () => {
-    const unusable = harness((route) => resultFor(route, labelReply()), (route) => route.model !== PRIMARY.model);
-    const direct = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, unusable.deps);
-    expect(unusable.calls.map((c) => c.route.model)).toEqual([FALLBACK.model]);
-    expect(direct.model).toBe(FALLBACK.model);
-
-    const throwing = harness((route) => {
-      if (route.model === PRIMARY.model) throw new Error("busy");
-      return resultFor(route, labelReply());
-    });
-    const after = await runLabelScan(input, { primary: PRIMARY, escalation: ESCALATION, fallback: FALLBACK }, throwing.deps);
-    expect(throwing.calls.map((c) => c.route.model)).toEqual([PRIMARY.model, FALLBACK.model]);
-    expect(after.model).toBe(FALLBACK.model);
-    expect(after.attempts).toHaveLength(1);
   });
 });

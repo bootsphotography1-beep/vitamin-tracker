@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTraining } from "./TrainingContext";
 import { Coach } from "./shared";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
-import { coachStream, GatewayError, type CoachSnapshot } from "../../lib/llmGateway";
+import { coachStream, GatewayError } from "../../lib/llmGateway";
 import { FOOD_HANDOFF, guardUserMessage } from "../../../services/llm-gateway/src/shared/coach";
-import { toKg } from "../../lib/train/progress";
+import { useAppState } from "../../state/AppStateContext";
+import { useFoodResolver } from "../../lib/foods";
+import { loadManualWeightLog } from "../../lib/bodyMetrics";
+import { buildCoachSnapshot } from "../../lib/coach/snapshot";
 import "./coachChat.css";
 
 interface Turn {
@@ -41,20 +44,8 @@ export function CoachChat() {
     end.current?.scrollIntoView?.({ block: "end", behavior: reduce ? "auto" : "smooth" });
   }, [turns]);
 
-  const snapshot = useMemo<CoachSnapshot>(() => {
-    const workouts = data.sessions
-      .filter(s => s.endedAt && !s.deletedAt)
-      .slice(-14)
-      .map(s => {
-        const sets = s.exercises.flatMap(e => e.sets);
-        return { date: s.date, name: s.name || "Workout", sets: sets.length,
-          top_weight_kg: Math.max(0, ...sets.map(set => set.load ? toKg(set.load) : 0)) };
-      });
-    return {
-      workouts,
-      profile: { units: data.settings.unit === "lb" ? "lb" : "kg" },
-    };
-  }, [data.sessions, data.settings.unit]);
+  const { state } = useAppState();
+  const getFood = useFoodResolver(state.customFoods);
 
   function patch(turnId: string, change: (turn: Turn) => Turn) {
     setTurns(list => list.map(t => (t.id === turnId ? change(t) : t)));
@@ -78,6 +69,7 @@ export function CoachChat() {
     const controller = new AbortController();
     abort.current = controller;
     try {
+      const snapshot = buildCoachSnapshot(today, data, state.diary, getFood, loadManualWeightLog());
       const stream = await coachStream(message, today, snapshot, controller.signal);
       if (!stream) {
         setTurns(list => list.filter(t => t.id !== reply.id));

@@ -1,7 +1,7 @@
 /** Worker bindings, secrets and parsed configuration. Provider keys live only
  *  in Worker secrets (`wrangler secret put`), never in the iOS binary. */
 
-import { checkProviderPolicy, parseModelRoute, type ModelRoute } from "./shared/policy";
+import { checkProviderPolicy, type ModelRoute } from "./shared/policy";
 import type { ModelPrice } from "./shared/pricing";
 
 /** The subset of the Workers AI binding the gateway uses. */
@@ -24,14 +24,9 @@ export interface Env {
   /** Must be "paid". Anything else blocks every Gemini call (fail closed). */
   GEMINI_BILLING_TIER?: string;
   USDA_API_KEY?: string;
-  /** Gemini is the main model on every route. Each *_FALLBACK route runs only
-   *  when Gemini is unavailable or its call fails; "off" disables it. */
-  VISION_PRIMARY?: string;
-  VISION_ESCALATION?: string;
+  /** Only "off" disables an approved outage fallback. Model IDs are pinned below. */
   VISION_FALLBACK?: string;
-  TYPE_LOG_MODEL?: string;
   TYPE_LOG_FALLBACK?: string;
-  COACH_MODEL?: string;
   COACH_FALLBACK?: string;
   DAILY_PHOTO_CAP?: string;
   DAILY_TYPE_CAP?: string;
@@ -52,7 +47,6 @@ export interface GatewayConfig {
   geminiBillingTier: string;
   usdaKey: string;
   visionPrimary: ModelRoute;
-  visionEscalation: ModelRoute;
   visionFallback: ModelRoute | null;
   typeLogModel: ModelRoute;
   typeLogFallback: ModelRoute | null;
@@ -63,17 +57,18 @@ export interface GatewayConfig {
   pricing?: Record<string, ModelPrice>;
 }
 
+export const GEMMA_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+
 export const DEFAULTS = {
-  visionPrimary: "gemini:gemini-3.5-flash-lite",
-  visionEscalation: "gemini:gemini-3.8-flash",
-  visionFallback: "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct",
-  typeLogModel: "gemini:gemini-3.5-flash-lite",
-  typeLogFallback: "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8",
-  coachModel: "gemini:gemini-3.5-flash-lite",
-  coachFallback: "workers-ai:@cf/google/gemma-4-26b-a4b-it",
-  photoCap: 30,
-  typeCap: 150,
-  coachCap: 80,
+  visionPrimary: { provider: "gemini", model: "gemini-2.5-flash-lite" },
+  visionFallback: { provider: "workers-ai", model: "@cf/meta/llama-4-scout-17b-16e-instruct" },
+  typeLogModel: { provider: "gemini", model: "gemini-3.1-flash-lite" },
+  typeLogFallback: { provider: "workers-ai", model: GEMMA_MODEL },
+  coachModel: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+  coachFallback: { provider: "workers-ai", model: GEMMA_MODEL },
+  photoCap: 20,
+  typeCap: 50,
+  coachCap: 40,
   globalSpendUsd: 5,
   // USDA allows 1,000 requests per hour per IP; Worker egress IPs are shared, so stay well under it.
   usdaHourly: 900,
@@ -84,12 +79,8 @@ function int(value: string | undefined, fallback: number, max: number): number {
   return Number.isFinite(n) && n >= 0 ? Math.min(max, Math.floor(n)) : fallback;
 }
 
-function route(value: string | undefined, fallback: string): ModelRoute {
-  return parseModelRoute(value?.trim() || fallback) ?? (parseModelRoute(fallback) as ModelRoute);
-}
-
-function optionalRoute(value: string | undefined, fallback: string): ModelRoute | null {
-  return value?.trim().toLowerCase() === "off" ? null : route(value, fallback);
+function optionalRoute(value: string | undefined, fallback: ModelRoute): ModelRoute | null {
+  return value?.trim().toLowerCase() === "off" ? null : fallback;
 }
 
 export function readConfig(env: Env): GatewayConfig {
@@ -101,6 +92,8 @@ export function readConfig(env: Env): GatewayConfig {
       pricing = undefined;
     }
   }
+  const dailySpend = Number(env.GLOBAL_DAILY_SPEND_USD);
+  const spendUsd = env.GLOBAL_DAILY_SPEND_USD && dailySpend >= 0 ? Math.min(dailySpend, DEFAULTS.globalSpendUsd) : DEFAULTS.globalSpendUsd;
   return {
     supabaseUrl: (env.SUPABASE_URL ?? "").replace(/\/+$/, ""),
     anonKey: env.SUPABASE_ANON_KEY ?? "",
@@ -108,19 +101,17 @@ export function readConfig(env: Env): GatewayConfig {
     geminiKey: env.GEMINI_API_KEY ?? "",
     geminiBillingTier: env.GEMINI_BILLING_TIER ?? "",
     usdaKey: env.USDA_API_KEY ?? "",
-    visionPrimary: route(env.VISION_PRIMARY, DEFAULTS.visionPrimary),
-    visionEscalation: route(env.VISION_ESCALATION, DEFAULTS.visionEscalation),
+    visionPrimary: DEFAULTS.visionPrimary,
     visionFallback: optionalRoute(env.VISION_FALLBACK, DEFAULTS.visionFallback),
-    typeLogModel: route(env.TYPE_LOG_MODEL, DEFAULTS.typeLogModel),
+    typeLogModel: DEFAULTS.typeLogModel,
     typeLogFallback: optionalRoute(env.TYPE_LOG_FALLBACK, DEFAULTS.typeLogFallback),
-    coachModel: route(env.COACH_MODEL, DEFAULTS.coachModel),
+    coachModel: DEFAULTS.coachModel,
     coachFallback: optionalRoute(env.COACH_FALLBACK, DEFAULTS.coachFallback),
     caps: {
-      photo: int(env.DAILY_PHOTO_CAP, DEFAULTS.photoCap, 1000),
-      type: int(env.DAILY_TYPE_CAP, DEFAULTS.typeCap, 5000),
-      coach: int(env.DAILY_COACH_CAP, DEFAULTS.coachCap, 5000),
-      globalSpendMicros: Math.round((Number(env.GLOBAL_DAILY_SPEND_USD) >= 0 && env.GLOBAL_DAILY_SPEND_USD
-        ? Number(env.GLOBAL_DAILY_SPEND_USD) : DEFAULTS.globalSpendUsd) * 1_000_000),
+      photo: int(env.DAILY_PHOTO_CAP, DEFAULTS.photoCap, DEFAULTS.photoCap),
+      type: int(env.DAILY_TYPE_CAP, DEFAULTS.typeCap, DEFAULTS.typeCap),
+      coach: int(env.DAILY_COACH_CAP, DEFAULTS.coachCap, DEFAULTS.coachCap),
+      globalSpendMicros: Math.round(spendUsd * 1_000_000),
       usdaHourly: Math.min(950, int(env.USDA_HOURLY_CAP, DEFAULTS.usdaHourly, 950)),
     },
     allowedOrigins: (env.ALLOWED_ORIGINS ?? "capacitor://localhost,https://localhost")

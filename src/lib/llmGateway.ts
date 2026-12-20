@@ -12,11 +12,11 @@
 import { getAiConsent, requestAiConsent } from "./aiConsent";
 import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
 import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
-import { parseCoachEvent, type CoachEvent } from "../../services/llm-gateway/src/shared/coach";
+import { parseCoachEvent, type CoachEvent, type CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
 import type { HiddenKey } from "../../services/llm-gateway/src/shared/hidden";
 import type { LabelScanReply } from "../../services/llm-gateway/src/shared/labelScan";
 
-export type { CoachEvent } from "../../services/llm-gateway/src/shared/coach";
+export type { CoachEvent, CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
 export type { LabelScanReply } from "../../services/llm-gateway/src/shared/labelScan";
 
 /* ------------------------------- Responses ------------------------------- */
@@ -245,11 +245,6 @@ export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeL
 }
 
 /* --------------------------------- Coach -------------------------------- */
-
-export interface CoachSnapshot {
-  workouts?: Array<{ date: string; name: string; sets: number; top_weight_kg: number }>;
-  profile?: { units?: "kg" | "lb" };
-}
 
 /** Read an SSE body into Coach events. Tolerates `\r\n` and split chunks. */
 export async function* readCoachStream(body: ReadableStream<Uint8Array>): AsyncGenerator<CoachEvent> {

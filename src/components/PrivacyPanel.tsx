@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import {
+  GATEWAY_CONSENT,
   AI_CONSENT_EVENT,
   AI_CONSENT_KEY,
   AI_PROVIDER_NAME,
@@ -9,7 +10,7 @@ import {
   type AiConsent,
 } from "../lib/aiConsent";
 import { haptic } from "../lib/haptics";
-import { AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
+import { AI_GATEWAY_USE, AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
 import { Icon } from "./ui/Icon";
 import { PRIVACY_HEADING, privacyLines } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled, readVerificationProvidersCopy } from "../lib/foodVerification/config";
@@ -103,7 +104,7 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
           {AI_SENT_ITEMS.map((item) => <li key={item}>{item}</li>)}
         </ul>
         <p className="mike-ai-consent-hint">
-          {AI_NOT_SENT} Mike uses Google’s free Gemini tier: {AI_GOOGLE_USE}
+          {AI_NOT_SENT} {GATEWAY_CONSENT ? AI_GATEWAY_USE : `Mike uses Google’s free Gemini tier: ${AI_GOOGLE_USE}`}
         </p>
         <p className="mike-ai-consent-hint">
           With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.

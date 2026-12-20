@@ -1,7 +1,7 @@
 /** Accuracy stress-test harness: runs the production photo-log and type-log
  *  pipelines (src/photoLog.ts, src/typeLog.ts) over weighed fixtures and
  *  reports a head-to-head per model: macro MAE / MAPE, hidden-fat recall,
- *  first-pass JSON validity, escalation rate, latency and cost per 1,000. */
+ *  first-pass JSON validity, latency and cost per 1,000. */
 
 import { HIDDEN_LIBRARY } from "../src/shared/hidden";
 import { scaleMacros, sumMacros, type GroundedFood, type Macros } from "../src/shared/macros";
@@ -29,7 +29,6 @@ export interface LiveHooks {
 export interface BenchOptions {
   mode: Mode;
   models: string[];
-  escalation: string | null;
   suites: Array<"photos" | "typed">;
   seed: string;
   pricing?: Record<string, ModelPrice>;
@@ -47,7 +46,6 @@ export interface PhotoModelReport {
   skipped: number;
   unreadable: number;
   firstPassValidRate: number;
-  escalationRate: number;
   escalationReasons: Record<string, number>;
   modelOnly: ErrorStats;
   withConfirmCard: ErrorStats;
@@ -73,7 +71,6 @@ export interface BenchReport {
   mode: Mode;
   seed: string;
   generatedAt: string;
-  escalation: string | null;
   photos: PhotoModelReport[];
   typed: TypedModelReport[];
   notes: string[];
@@ -139,14 +136,12 @@ function familyOfHiddenKey(key: keyof typeof HIDDEN_LIBRARY): string {
 async function photoSuite(model: string, options: BenchOptions): Promise<PhotoModelReport> {
   const meals = options.meals ?? MEALS;
   const primary = routeFor(model);
-  const escalation = options.escalation ? routeFor(options.escalation) : { provider: "none", model: "none" };
   const pairsModel: Array<{ predicted: Macros; truth: Macros }> = [];
   const pairsCard: Array<{ predicted: Macros; truth: Macros }> = [];
   const tagRows = new Map<string, Array<{ err: number; ape: number; apeCard: number }>>();
   const latencies: number[] = [];
   const reasons: Record<string, number> = {};
   let firstValid = 0;
-  let escalated = 0;
   let skipped = 0;
   let unreadable = 0;
   let costMicro = 0;
@@ -173,7 +168,7 @@ async function photoSuite(model: string, options: BenchOptions): Promise<PhotoMo
     try {
       result = await runPhotoPipeline(
         { image, caption: meal.caption, mealSlot: meal.mealSlot },
-        { primary, escalation },
+        { primary },
         {
           callModel,
           ground: options.live?.ground ?? ((query) => fixtureGround(query)),
@@ -193,7 +188,6 @@ async function photoSuite(model: string, options: BenchOptions): Promise<PhotoMo
       continue;
     }
     if (result.attempts[0].valid) firstValid += 1;
-    if (result.escalated) escalated += 1;
     for (const reason of result.escalationReasons) reasons[reason] = (reasons[reason] ?? 0) + 1;
     for (const attempt of result.attempts) {
       costMicro += costMicros(attempt.model, attempt.usage.inputTokens, attempt.usage.outputTokens, options.pricing);
@@ -249,7 +243,6 @@ async function photoSuite(model: string, options: BenchOptions): Promise<PhotoMo
     skipped,
     unreadable,
     firstPassValidRate: pct(firstValid, evaluated),
-    escalationRate: pct(escalated, evaluated),
     escalationReasons: reasons,
     modelOnly: errorStats(pairsModel),
     withConfirmCard: errorStats(pairsCard),
@@ -321,7 +314,7 @@ async function typedSuite(model: string, options: BenchOptions): Promise<TypedMo
 export async function runBench(options: BenchOptions): Promise<BenchReport> {
   if (options.mode === "live") {
     if (!options.live) throw new Error("Live mode needs live hooks.");
-    for (const model of [...options.models, ...(options.escalation ? [options.escalation] : [])]) {
+    for (const model of options.models) {
       const verdict = checkProviderPolicy(routeFor(model), { geminiBillingTier: options.geminiBillingTier });
       if (!verdict.ok) throw new Error(`Provider policy blocks ${model}: ${verdict.reason}. Live runs need GEMINI_BILLING_TIER=paid and approved providers only.`);
     }
@@ -336,7 +329,7 @@ export async function runBench(options: BenchOptions): Promise<BenchReport> {
     ? ["Mocked mode: model behaviour comes from synthetic profiles in bench/mock.ts. These numbers verify the pipeline and metrics, not real model accuracy. Run --mode live for real results."]
     : ["Live mode: real model calls over weighed fixtures."];
   if ([...photos, ...typed].some((r) => !r.pricingVerified)) notes.push("Some prices are unverified placeholders (src/shared/pricing.ts). Check current provider pricing or pass --pricing.");
-  return { mode: options.mode, seed: options.seed, generatedAt: new Date().toISOString(), escalation: options.escalation, photos, typed, notes };
+  return { mode: options.mode, seed: options.seed, generatedAt: new Date().toISOString(), photos, typed, notes };
 }
 
 /* --------------------------------- Report ---------------------------------- */
@@ -344,14 +337,14 @@ export async function runBench(options: BenchOptions): Promise<BenchReport> {
 export function toMarkdown(report: BenchReport): string {
   const lines: string[] = [];
   lines.push(`# Mike nutrition accuracy stress test (${report.mode})`, "");
-  lines.push(`Seed \`${report.seed}\` · escalation ${report.escalation ?? "off"}`, "");
+  lines.push(`Seed \`${report.seed}\``, "");
   for (const note of report.notes) lines.push(`> ${note}`, "");
   if (report.photos.length) {
     lines.push("## Photo logging, head to head", "");
-    lines.push("| Model | Meals | kcal MAE | kcal MAPE | kcal MAPE with confirm card | P / C / F MAE (g) | Hidden-fat recall (model / +note / +card) | First-pass valid JSON | Escalation | p50 / p95 ms | Cost per 1k meals |");
-    lines.push("|---|---|---|---|---|---|---|---|---|---|---|");
+    lines.push("| Model | Meals | kcal MAE | kcal MAPE | kcal MAPE with confirm card | P / C / F MAE (g) | Hidden-fat recall (model / +note / +card) | First-pass valid JSON | p50 / p95 ms | Cost per 1k meals |");
+    lines.push("|---|---|---|---|---|---|---|---|---|---|");
     for (const r of report.photos) {
-      lines.push(`| ${r.model} | ${r.meals} | ${r.modelOnly.mae.kcal} | ${r.modelOnly.mape.kcal}% | ${r.withConfirmCard.mape.kcal}% | ${r.modelOnly.mae.protein_g} / ${r.modelOnly.mae.carbs_g} / ${r.modelOnly.mae.fat_g} | ${r.hiddenFatRecall.modelOnly}% / ${r.hiddenFatRecall.withCaption}% / ${r.hiddenFatRecall.withSuggestions}% | ${r.firstPassValidRate}% | ${r.escalationRate}% | ${r.latencyMs.p50} / ${r.latencyMs.p95} | $${r.costPer1kUsd.toFixed(3)}${r.pricingVerified ? "" : "*"} |`);
+      lines.push(`| ${r.model} | ${r.meals} | ${r.modelOnly.mae.kcal} | ${r.modelOnly.mape.kcal}% | ${r.withConfirmCard.mape.kcal}% | ${r.modelOnly.mae.protein_g} / ${r.modelOnly.mae.carbs_g} / ${r.modelOnly.mae.fat_g} | ${r.hiddenFatRecall.modelOnly}% / ${r.hiddenFatRecall.withCaption}% / ${r.hiddenFatRecall.withSuggestions}% | ${r.firstPassValidRate}% | ${r.latencyMs.p50} / ${r.latencyMs.p95} | $${r.costPer1kUsd.toFixed(3)}${r.pricingVerified ? "" : "*"} |`);
     }
     lines.push("", "### Hardest cases (kcal MAPE, model only → with confirm card)", "");
     const tags = ["hidden_fat", "dressing", "sauce", "mixed_bowl", "small_portion", "large_portion", "captioned"];

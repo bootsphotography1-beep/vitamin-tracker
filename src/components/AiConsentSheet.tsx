@@ -1,32 +1,30 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
+import { GATEWAY_CONSENT, AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
 import { Button } from "./ui/Button";
 import "../styles/ai-consent.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
-/** What a cloud AI request can contain in this build. Mike only logs food
- *  (src/lib/mikeFeatures.ts: AI answers and recipes are off), so the only
- *  Gemini request is `voice_log` (the words of a food line and the hour). Photo
- *  food recognition and label photos are removed (v7, owner 2026-12-10). Shared by the consent sheet and
- *  More › Privacy so the two never disagree with each other or the policy.
- *  If answers or recipes come back on, update this, the sheet, policy
- *  section 4, and bump AI_CONSENT_KEY so everyone is asked again. */
-export const AI_SENT_ITEMS: readonly string[] = [
-  "The food you type or say to log it (the words, never the audio), and the hour of the day",
-];
-
-export const AI_NOT_SENT =
-  "Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.";
-
-/** Google's free (unpaid) Gemini API tier: Google may use what it receives to
- *  improve its products, and people may review it. Said in the sheet, in
- *  More › Privacy and in the policy (section 4). */
+/** Keep the sheet and More › Privacy in sync for both gateway and food-text-only builds. */
 export const AI_GOOGLE_USE =
   "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.";
 
-/** The consent sheet, kept short (owner, 2026-12-09: the first version was
- *  confusing): what is sent, who gets it, and how Google may use it. */
-export const AI_SHEET_POINTS: readonly string[] = [
+export const AI_SENT_ITEMS: readonly string[] = GATEWAY_CONSENT ? [
+  "Quick log sends your food or exercise text, meal photos and package scans when needed.",
+  "Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data.",
+] : [
+  "The food you type or say to log it (the words, never the audio), and the hour of the day",
+];
+
+export const AI_NOT_SENT = GATEWAY_CONSENT
+  ? "Mike keeps Apple Health data on your iPhone."
+  : "Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.";
+
+export const AI_GATEWAY_USE =
+  "Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.";
+
+export const AI_SHEET_POINTS: readonly string[] = GATEWAY_CONSENT ? [
+  ...AI_SENT_ITEMS, AI_GATEWAY_USE, AI_NOT_SENT,
+] : [
   "Sends only the food you type or say to log.",
   `Goes to ${AI_PROVIDER_NAME} through Mike’s server. Never your name, email, diary or Health data.`,
   AI_GOOGLE_USE,
@@ -100,7 +98,7 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
       }}
     >
       <div className="mike-ai-consent-body">
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>Use Google’s AI to log food?</h2>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{GATEWAY_CONSENT ? "Use cloud AI for logging and Coach?" : "Use Google’s AI to log food?"}</h2>
         <ul id={descId} className="mike-ai-consent-points">
           {AI_SHEET_POINTS.map((point) => <li key={point}>{point}</li>)}
         </ul>

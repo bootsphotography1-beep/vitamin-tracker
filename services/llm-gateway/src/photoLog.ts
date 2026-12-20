@@ -2,10 +2,7 @@
  *
  *  1. Vision model -> strict JSON items (names, preparation, grams, portion
  *     hint, confidence, USDA query). Never macros.
- *  2. Confidence-gated escalation to the stronger model at high resolution
- *     when any item is under 0.6, the plate has more than 4 items, or the
- *     reply fails validation.
- *  3. Deterministic macro grounding for every item, the person's stated fats
+ *  2. Deterministic macro grounding for every item, the person's stated fats
  *     and the hidden-ingredient prompts. */
 
 import { HIDDEN_LIBRARY, parseCaptionIngredients, suggestHiddenIngredients, type CaptionIngredient, type HiddenSuggestion } from "./shared/hidden";
@@ -71,13 +68,7 @@ export interface PhotoPipelineDeps {
 
 export interface PhotoPipelineRoutes {
   primary: ModelRoute;
-  escalation: ModelRoute;
-  /** Used when the primary route is unusable or fails (error, or an unreadable reply after escalation). */
-  fallback?: ModelRoute;
 }
-
-/** Escalation is a second opinion: past this, keep the first answer rather than make the person wait. */
-export const ESCALATION_TIMEOUT_MS = 12_000;
 
 export class UnreadablePhotoError extends Error {
   constructor(readonly attempts: Attempt[]) {
@@ -120,52 +111,10 @@ export async function runPhotoPipeline(
   const mealSlot = typeof input.mealSlot === "string" ? input.mealSlot.replace(/[^a-z ]/gi, "").slice(0, 20) : "";
   const framed = input.framed === true;
   const attempts: Attempt[] = [];
-  const fallback = routes.fallback && deps.routeUsable(routes.fallback) ? routes.fallback : null;
-  const primary = deps.routeUsable(routes.primary) ? routes.primary : fallback;
-  if (!primary) throw new NoUsableRouteError();
-  let usedFallback = primary === fallback;
-
-  let first: JsonResult;
-  try {
-    first = await deps.callModel(primary, request(caption, mealSlot, input.image, "medium", framed));
-  } catch (error) {
-    // Gemini errored or timed out: the fallback model answers instead.
-    if (!fallback || usedFallback) throw error;
-    usedFallback = true;
-    first = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium", framed));
-  }
-  let validation = validateVisionJson(first.text);
+  if (!deps.routeUsable(routes.primary)) throw new NoUsableRouteError();
+  const first = await deps.callModel(routes.primary, request(caption, mealSlot, input.image, "medium", framed));
+  const validation = validateVisionJson(first.text);
   attempts.push({ model: first.model, provider: first.provider, ms: first.ms, usage: first.usage, valid: validation.ok, resolution: "medium" });
-  const reasons = escalationReasons(validation);
-  let model = first.model;
-  let escalated = false;
-  if (reasons.length && !usedFallback && deps.routeUsable(routes.escalation)) {
-    try {
-      const second = await deps.callModel(routes.escalation, { ...request(caption, mealSlot, input.image, "high", framed), timeoutMs: ESCALATION_TIMEOUT_MS });
-      const secondValidation = validateVisionJson(second.text);
-      attempts.push({ model: second.model, provider: second.provider, ms: second.ms, usage: second.usage, valid: secondValidation.ok, resolution: "high" });
-      if (secondValidation.ok) {
-        validation = secondValidation;
-        model = second.model;
-        escalated = true;
-      }
-    } catch {
-      // Keep the primary answer when the escalation call fails.
-    }
-  }
-  if (!validation.ok && fallback && !usedFallback) {
-    try {
-      const third = await deps.callModel(fallback, request(caption, mealSlot, input.image, "medium", framed));
-      const thirdValidation = validateVisionJson(third.text);
-      attempts.push({ model: third.model, provider: third.provider, ms: third.ms, usage: third.usage, valid: thirdValidation.ok, resolution: "medium" });
-      if (thirdValidation.ok) {
-        validation = thirdValidation;
-        model = third.model;
-      }
-    } catch {
-      // Nothing readable from any model: answered as unreadable below.
-    }
-  }
   if (!validation.ok) throw new UnreadablePhotoError(attempts);
 
   // The person's note wins over the model's guess for the fats they named.
@@ -214,9 +163,9 @@ export async function runPhotoPipeline(
     captionItems,
     hidden: groundedHidden,
     totals,
-    model,
-    escalated,
-    escalationReasons: reasons,
+    model: first.model,
+    escalated: false, // Legacy response field. Confidence is informational only.
+    escalationReasons: escalationReasons(validation),
     attempts,
   };
 }

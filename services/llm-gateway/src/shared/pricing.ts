@@ -13,13 +13,13 @@ export interface ModelPrice {
 }
 
 export const DEFAULT_PRICING: Record<string, ModelPrice> = {
+  // Standard paid text/image rates, including thinking tokens. https://ai.google.dev/gemini-api/docs/pricing
   "gemini-2.5-flash-lite": { inputPerM: 0.1, outputPerM: 0.4, verified: true },
-  "gemini-3.5-flash-lite": { inputPerM: 0.1, outputPerM: 0.4, verified: false },
-  "gemini-3.8-flash": { inputPerM: 0.3, outputPerM: 2.5, verified: false },
-  "@cf/meta/llama-4-scout-17b-16e-instruct": { inputPerM: 0.27, outputPerM: 0.85, verified: false },
+  "gemini-3.1-flash-lite": { inputPerM: 0.25, outputPerM: 1.5, verified: true },
+  "gemini-3.5-flash-lite": { inputPerM: 0.3, outputPerM: 2.5, verified: true },
+  "@cf/meta/llama-4-scout-17b-16e-instruct": { inputPerM: 0.27, outputPerM: 0.85, verified: true },
   "@cf/meta/llama-3.2-11b-vision-instruct": { inputPerM: 0.049, outputPerM: 0.68, verified: false },
-  "@cf/qwen/qwen3-30b-a3b-fp8": { inputPerM: 0.051, outputPerM: 0.335, verified: false },
-  "@cf/google/gemma-4-26b-a4b-it": { inputPerM: 0.1, outputPerM: 0.3, verified: false },
+  "@cf/google/gemma-4-26b-a4b-it": { inputPerM: 0.1, outputPerM: 0.3, verified: true },
 };
 
 /** Fallback for an unknown model: deliberately pessimistic so caps stay safe. */

@@ -81,14 +81,14 @@ describe("daily caps, global spend and USDA budget", () => {
   it("caps each person per route per UTC day", async () => {
     let now = Date.parse("2026-12-19T10:00:00Z");
     const ledger = new UsageLedger(memoryStorage(), () => now);
-    expect(await ledger.takeUser("photo", 2)).toBe(true);
-    expect(await ledger.takeUser("photo", 2)).toBe(true);
-    expect(await ledger.takeUser("photo", 2)).toBe(false);
-    expect(await ledger.takeUser("coach", 2)).toBe(true);
-    await ledger.releaseUser("photo");
-    expect(await ledger.takeUser("photo", 2)).toBe(true);
+    expect((await ledger.takeUser("photo", 2)).ok).toBe(true);
+    expect((await ledger.takeUser("photo", 2)).ok).toBe(true);
+    expect((await ledger.takeUser("photo", 2)).ok).toBe(false);
+    expect((await ledger.takeUser("coach", 2)).ok).toBe(true);
+    await ledger.releaseUser("photo", now);
+    expect((await ledger.takeUser("photo", 2)).ok).toBe(true);
     now = Date.parse("2026-12-20T00:00:01Z");
-    expect(await ledger.takeUser("photo", 2)).toBe(true);
+    expect((await ledger.takeUser("photo", 2)).ok).toBe(true);
   });
 
   it("reserves and settles spend against the global cap", async () => {
@@ -112,8 +112,8 @@ describe("daily caps, global spend and USDA budget", () => {
   it("serves the ledger through the Durable Object fetch interface", async () => {
     const limiter = new UsageLimiter({ storage: memoryStorage() });
     const call = (op: string, body: unknown) => limiter.fetch(new Request(`https://limiter/${op}`, { method: "POST", body: JSON.stringify(body) }));
-    expect(await (await call("take-user", { route: "type", cap: 1 })).json()).toEqual({ ok: true });
-    expect(await (await call("take-user", { route: "type", cap: 1 })).json()).toEqual({ ok: false });
+    expect(await (await call("take-user", { route: "type", cap: 1 })).json()).toMatchObject({ ok: true, takenAt: expect.any(Number) });
+    expect(await (await call("take-user", { route: "type", cap: 1 })).json()).toMatchObject({ ok: false, window: "day", limit: 1 });
     expect((await call("explode", {})).status).toBe(404);
   });
 });

@@ -2,68 +2,65 @@
   "mode": "mock",
   "seed": "mike-bench-v1",
   "generatedAt": "(omitted for reproducibility)",
-  "escalation": "gemini-3.8-flash",
   "photos": [
     {
       "model": "gemini-2.5-flash-lite",
       "meals": 60,
       "skipped": 0,
-      "unreadable": 0,
+      "unreadable": 3,
       "firstPassValidRate": 95,
-      "escalationRate": 46.7,
       "escalationReasons": {
         "low_confidence": 23,
-        "many_items": 11,
-        "invalid_json": 3
+        "many_items": 11
       },
       "modelOnly": {
         "n": 60,
         "mae": {
-          "kcal": 79.2,
-          "protein_g": 5.2,
-          "carbs_g": 7,
-          "fat_g": 5.7
+          "kcal": 109.9,
+          "protein_g": 7.3,
+          "carbs_g": 12.5,
+          "fat_g": 7
         },
         "mape": {
-          "kcal": 14.1,
-          "protein_g": 16.1,
-          "carbs_g": 13.7,
-          "fat_g": 27
+          "kcal": 21.1,
+          "protein_g": 24.6,
+          "carbs_g": 23.2,
+          "fat_g": 33.7
         }
       },
       "withConfirmCard": {
         "n": 60,
         "mae": {
-          "kcal": 71.5,
-          "protein_g": 5.2,
-          "carbs_g": 7.1,
-          "fat_g": 4.7
+          "kcal": 101,
+          "protein_g": 7.2,
+          "carbs_g": 12.5,
+          "fat_g": 6
         },
         "mape": {
-          "kcal": 13.2,
-          "protein_g": 16.2,
-          "carbs_g": 13.8,
-          "fat_g": 22.6
+          "kcal": 19.8,
+          "protein_g": 24.5,
+          "carbs_g": 23,
+          "fat_g": 29.6
         }
       },
       "byTag": {
         "all": {
-          "n": 60,
-          "kcalMae": 79,
-          "kcalMape": 14.1,
-          "kcalMapeWithCard": 13.2
+          "n": 57,
+          "kcalMae": 92,
+          "kcalMape": 16.9,
+          "kcalMapeWithCard": 15.6
         },
         "hidden_fat": {
-          "n": 39,
-          "kcalMae": 82,
-          "kcalMape": 14.7,
-          "kcalMapeWithCard": 13.2
+          "n": 36,
+          "kcalMae": 90,
+          "kcalMape": 17.1,
+          "kcalMapeWithCard": 14.9
         },
         "small_portion": {
-          "n": 20,
-          "kcalMae": 43,
-          "kcalMape": 13.4,
-          "kcalMapeWithCard": 14.3
+          "n": 19,
+          "kcalMae": 56,
+          "kcalMape": 17.1,
+          "kcalMapeWithCard": 17.8
         },
         "captioned": {
           "n": 4,
@@ -72,159 +69,157 @@
           "kcalMapeWithCard": 12.9
         },
         "large_portion": {
-          "n": 20,
+          "n": 19,
           "kcalMae": 127,
-          "kcalMape": 16.1,
-          "kcalMapeWithCard": 13.6
+          "kcalMape": 16.4,
+          "kcalMapeWithCard": 12.8
         },
         "dressing": {
-          "n": 6,
-          "kcalMae": 44,
-          "kcalMape": 13.2,
-          "kcalMapeWithCard": 12.4
+          "n": 5,
+          "kcalMae": 60,
+          "kcalMape": 21.1,
+          "kcalMapeWithCard": 18.1
         },
         "sauce": {
-          "n": 21,
-          "kcalMae": 100,
-          "kcalMape": 15.3,
-          "kcalMapeWithCard": 13.9
+          "n": 19,
+          "kcalMae": 119,
+          "kcalMape": 19.6,
+          "kcalMapeWithCard": 18.3
         },
         "mixed_bowl": {
           "n": 15,
-          "kcalMae": 95,
-          "kcalMape": 13,
-          "kcalMapeWithCard": 13
+          "kcalMae": 125,
+          "kcalMape": 19.1,
+          "kcalMapeWithCard": 19.1
         },
         "breakfast": {
           "n": 15,
-          "kcalMae": 45,
-          "kcalMape": 12.2,
-          "kcalMapeWithCard": 12.9
+          "kcalMae": 51,
+          "kcalMape": 13.3,
+          "kcalMapeWithCard": 13.1
         }
       },
       "hiddenFatRecall": {
-        "modelOnly": 47.1,
-        "withCaption": 54.9,
-        "withSuggestions": 78.4,
-        "hiddenItems": 51
+        "modelOnly": 33.3,
+        "withCaption": 41.7,
+        "withSuggestions": 66.7,
+        "hiddenItems": 48
       },
       "latencyMs": {
-        "p50": 1640,
-        "p95": 5205
+        "p50": 1329,
+        "p95": 1667
       },
-      "costPer1kUsd": 0.576617,
-      "pricingVerified": false
+      "costPer1kUsd": 0.124417,
+      "pricingVerified": true
     },
     {
       "model": "gemini-3.5-flash-lite",
       "meals": 60,
       "skipped": 0,
-      "unreadable": 0,
+      "unreadable": 1,
       "firstPassValidRate": 98.3,
-      "escalationRate": 41.7,
       "escalationReasons": {
         "low_confidence": 17,
-        "many_items": 16,
-        "invalid_json": 1
+        "many_items": 16
       },
       "modelOnly": {
         "n": 60,
         "mae": {
-          "kcal": 82.1,
-          "protein_g": 4.8,
-          "carbs_g": 6.7,
-          "fat_g": 6.2
+          "kcal": 84.8,
+          "protein_g": 5.7,
+          "carbs_g": 9.1,
+          "fat_g": 5.5
         },
         "mape": {
-          "kcal": 15.3,
-          "protein_g": 15.9,
-          "carbs_g": 13.3,
-          "fat_g": 29.2
+          "kcal": 16.2,
+          "protein_g": 19.3,
+          "carbs_g": 17.8,
+          "fat_g": 26
         }
       },
       "withConfirmCard": {
         "n": 60,
         "mae": {
-          "kcal": 73.7,
-          "protein_g": 4.8,
-          "carbs_g": 6.7,
-          "fat_g": 4.8
+          "kcal": 76,
+          "protein_g": 5.6,
+          "carbs_g": 9,
+          "fat_g": 4.2
         },
         "mape": {
-          "kcal": 13.9,
-          "protein_g": 16.1,
-          "carbs_g": 13.4,
-          "fat_g": 22
+          "kcal": 14.7,
+          "protein_g": 19.1,
+          "carbs_g": 17.5,
+          "fat_g": 19.7
         }
       },
       "byTag": {
         "all": {
-          "n": 60,
-          "kcalMae": 82,
-          "kcalMape": 15.3,
-          "kcalMapeWithCard": 13.9
+          "n": 59,
+          "kcalMae": 77,
+          "kcalMape": 14.8,
+          "kcalMapeWithCard": 13.3
         },
         "hidden_fat": {
           "n": 39,
-          "kcalMae": 87,
+          "kcalMae": 84,
           "kcalMape": 15.2,
-          "kcalMapeWithCard": 13.1
+          "kcalMapeWithCard": 12.9
         },
         "small_portion": {
           "n": 20,
-          "kcalMae": 50,
-          "kcalMape": 16.4,
-          "kcalMapeWithCard": 16.9
+          "kcalMae": 51,
+          "kcalMape": 16.7,
+          "kcalMapeWithCard": 17
         },
         "captioned": {
           "n": 4,
-          "kcalMae": 13,
-          "kcalMape": 2.4,
-          "kcalMapeWithCard": 2.4
+          "kcalMae": 16,
+          "kcalMape": 2.8,
+          "kcalMapeWithCard": 2.8
         },
         "large_portion": {
           "n": 20,
-          "kcalMae": 142,
-          "kcalMape": 19,
-          "kcalMapeWithCard": 15.3
+          "kcalMae": 122,
+          "kcalMape": 16.4,
+          "kcalMapeWithCard": 12.6
         },
         "dressing": {
           "n": 6,
-          "kcalMae": 47,
-          "kcalMape": 15,
-          "kcalMapeWithCard": 12.9
+          "kcalMae": 43,
+          "kcalMape": 13.1,
+          "kcalMapeWithCard": 9.4
         },
         "sauce": {
           "n": 21,
-          "kcalMae": 109,
-          "kcalMape": 17.8,
-          "kcalMapeWithCard": 16.3
+          "kcalMae": 94,
+          "kcalMape": 16.2,
+          "kcalMapeWithCard": 15
         },
         "mixed_bowl": {
           "n": 15,
-          "kcalMae": 98,
-          "kcalMape": 13.1,
-          "kcalMapeWithCard": 13.1
+          "kcalMae": 85,
+          "kcalMape": 11.9,
+          "kcalMapeWithCard": 11.9
         },
         "breakfast": {
           "n": 15,
-          "kcalMae": 64,
+          "kcalMae": 63,
           "kcalMape": 15.6,
-          "kcalMapeWithCard": 12.6
+          "kcalMapeWithCard": 12.5
         }
       },
       "hiddenFatRecall": {
-        "modelOnly": 41.2,
-        "withCaption": 45.1,
-        "withSuggestions": 70.6,
+        "modelOnly": 49,
+        "withCaption": 54.9,
+        "withSuggestions": 76.5,
         "hiddenItems": 51
       },
       "latencyMs": {
-        "p50": 1235,
-        "p95": 5088
+        "p50": 1056,
+        "p95": 1461
       },
-      "costPer1kUsd": 0.5605,
-      "pricingVerified": false
+      "costPer1kUsd": 0.713333,
+      "pricingVerified": true
     }
   ],
   "typed": [
@@ -351,12 +346,11 @@
         "p50": 535,
         "p95": 700
       },
-      "costPer1kUsd": 0.0816,
-      "pricingVerified": false
+      "costPer1kUsd": 0.381575,
+      "pricingVerified": true
     }
   ],
   "notes": [
-    "Mocked mode: model behaviour comes from synthetic profiles in bench/mock.ts. These numbers verify the pipeline and metrics, not real model accuracy. Run --mode live for real results.",
-    "Some prices are unverified placeholders (src/shared/pricing.ts). Check current provider pricing or pass --pricing."
+    "Mocked mode: model behaviour comes from synthetic profiles in bench/mock.ts. These numbers verify the pipeline and metrics, not real model accuracy. Run --mode live for real results."
   ]
 }

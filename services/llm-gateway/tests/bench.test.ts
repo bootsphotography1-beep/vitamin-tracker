@@ -29,8 +29,8 @@ describe("stress-test fixtures", () => {
 
 describe("mocked head-to-head harness", () => {
   it("is reproducible per seed and reports every metric for both models", async () => {
-    const a = await runBench({ mode: "mock", models: MODELS, escalation: "gemini-3.8-flash", suites: ["photos", "typed"], seed: "ci" });
-    const b = await runBench({ mode: "mock", models: MODELS, escalation: "gemini-3.8-flash", suites: ["photos", "typed"], seed: "ci" });
+    const a = await runBench({ mode: "mock", models: MODELS, suites: ["photos", "typed"], seed: "ci" });
+    const b = await runBench({ mode: "mock", models: MODELS, suites: ["photos", "typed"], seed: "ci" });
     expect({ ...a, generatedAt: "" }).toEqual({ ...b, generatedAt: "" });
     expect(a.photos.map((r) => r.model)).toEqual(MODELS);
     expect(a.typed.map((r) => r.model)).toEqual(MODELS);
@@ -39,7 +39,7 @@ describe("mocked head-to-head harness", () => {
       expect(r.modelOnly.n).toBe(MEALS.length);
       expect(r.modelOnly.mae.kcal).toBeGreaterThan(0);
       expect(r.modelOnly.mape.kcal).toBeGreaterThan(0);
-      expect(r.escalationRate).toBeGreaterThan(0);
+      expect(r.escalationReasons).toHaveProperty("low_confidence");
       expect(r.costPer1kUsd).toBeGreaterThan(0);
       expect(r.latencyMs.p95).toBeGreaterThanOrEqual(r.latencyMs.p50);
       expect(r.byTag.hidden_fat.n).toBeGreaterThanOrEqual(30);
@@ -55,24 +55,24 @@ describe("mocked head-to-head harness", () => {
     expect(markdown).toMatch(/synthetic profiles/);
   });
 
-  it("changes with the seed and can run with escalation off", async () => {
-    const a = await runBench({ mode: "mock", models: MODELS.slice(0, 1), escalation: null, suites: ["photos"], seed: "one" });
-    const b = await runBench({ mode: "mock", models: MODELS.slice(0, 1), escalation: null, suites: ["photos"], seed: "two" });
-    expect(a.photos[0].escalationRate).toBe(0);
+  it("changes with the seed and never escalates", async () => {
+    const a = await runBench({ mode: "mock", models: MODELS.slice(0, 1), suites: ["photos"], seed: "one" });
+    const b = await runBench({ mode: "mock", models: MODELS.slice(0, 1), suites: ["photos"], seed: "two" });
+    expect(a).not.toHaveProperty("escalation");
     expect(a.photos[0].modelOnly.mae.kcal).not.toBe(b.photos[0].modelOnly.mae.kcal);
   });
 
   it("refuses live runs on Gemini's free tier or unapproved providers", async () => {
     const live = { callModel: async () => { throw new Error("must not be called"); }, photo: async () => null };
-    await expect(runBench({ mode: "live", models: ["gemini-2.5-flash-lite"], escalation: null, suites: ["typed"], seed: "x", live, geminiBillingTier: "free" }))
+    await expect(runBench({ mode: "live", models: ["gemini-2.5-flash-lite"], suites: ["typed"], seed: "x", live, geminiBillingTier: "free" }))
       .rejects.toThrow(/gemini_free_tier/);
-    await expect(runBench({ mode: "live", models: ["openrouter:meta-llama/llama-4-scout:free"], escalation: null, suites: ["typed"], seed: "x", live, geminiBillingTier: "paid" }))
+    await expect(runBench({ mode: "live", models: ["openrouter:meta-llama/llama-4-scout:free"], suites: ["typed"], seed: "x", live, geminiBillingTier: "paid" }))
       .rejects.toThrow(/free_model/);
   });
 
   it("runs live mode through injected hooks and skips missing photos", async () => {
     const report = await runBench({
-      mode: "live", models: ["gemini-2.5-flash-lite"], escalation: null, suites: ["photos", "typed"], seed: "x", geminiBillingTier: "paid",
+      mode: "live", models: ["gemini-2.5-flash-lite"], suites: ["photos", "typed"], seed: "x", geminiBillingTier: "paid",
       typed: TYPED.slice(0, 2), meals: MEALS.slice(0, 2),
       live: {
         photo: async (meal) => (meal.id === MEALS[0].id ? { mime: "image/jpeg", base64: "AAAA" } : null),

@@ -85,7 +85,7 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
     localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
-    localStorage.setItem("mike:cloud-ai-consent:v1", "granted");
+    localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid" } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
@@ -537,7 +537,7 @@ test("a camera shot with no matches still opens an editable meal without cloud a
     dialog.getByRole("button", { name: "Close" }).click());
   await page.locator(".tr-quick").click();
   await page.evaluate(() => {
-    localStorage.setItem("mike:cloud-ai-consent:v1", "declined");
+    localStorage.setItem("mike:cloud-ai-consent:v2", "declined");
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 320;
     const previewDataUrl = canvas.toDataURL("image/jpeg");

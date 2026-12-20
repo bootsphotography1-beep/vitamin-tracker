@@ -281,12 +281,6 @@ export type LabelScanValidation =
   | { ok: true; reply: LabelScanReplyCore }
   | { ok: false; reason: LabelScanFailure };
 
-/** Escalate when the reply failed validation, is under 0.6 confidence, or carries no energy value. */
-export function labelEscalationNeeded(validation: LabelScanValidation): boolean {
-  if (!validation.ok) return true;
-  return validation.reply.confidence < 0.6 || validation.reply.perServing.energy === undefined;
-}
-
 const WARNING_IMPOSSIBLE = "Some values looked wrong and were left out. Check them against the label.";
 const WARNING_SERVING_WEIGHT = "Serving weight wasn’t printed. Check it before saving.";
 const WARNING_FROM_DV = "Some amounts were worked out from % Daily Value. Check them before saving.";

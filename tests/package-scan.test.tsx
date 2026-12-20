@@ -1,7 +1,6 @@
 /**
  * Add a packaged food from photos (Fin, 2026-12-20): Barcode not recognized → Add food → a photo of the nutrition
- * label, then of the front of the package → Mike reads both (gateway /label-scan, falling back to the older cloud
- * reader) → an editable food, saved under the barcode so the next scan of it opens the food at once. "Type it in" is
+ * label, then of the front of the package → Mike reads both (gateway /label-scan) → an editable food, saved under the barcode so the next scan of it opens the food at once. "Type it in" is
  * on every step.
  */
 import { readFileSync } from "node:fs";
@@ -15,6 +14,7 @@ import type { CustomFood } from "../src/lib/storage";
 
 const seams = vi.hoisted(() => ({
   gatewayAvailable: true,
+  configured: true,
   labelScan: null as null | ((...args: any[]) => Promise<any>),
   cloudAvailable: false,
   cloudRead: null as null | ((...args: any[]) => Promise<any>),
@@ -27,6 +27,7 @@ vi.mock("../src/lib/llmGateway", async (importOriginal) => {
   return {
     ...actual,
     gatewayAvailable: () => seams.gatewayAvailable,
+    gatewayUrl: () => seams.configured ? "https://gateway.test" : null,
     labelScan: (...args: any[]) => (seams.labelScan ? seams.labelScan(...args) : Promise.resolve(null)),
     resizeForUpload: (source: unknown, edge: number) => (seams.prepare ? seams.prepare(source, edge) : Promise.resolve(`data:image/jpeg;base64,${edge}`)),
   };
@@ -91,6 +92,7 @@ const PHOTOS: PackagePhotos = {
 
 beforeEach(() => {
   seams.gatewayAvailable = true;
+  seams.configured = true;
   seams.labelScan = null;
   seams.cloudAvailable = false;
   seams.cloudRead = null;
@@ -190,8 +192,9 @@ describe("reading the photos", () => {
     expect(draft.name).toBe("Honey oat clusters");
   });
 
-  it("a gateway that is down falls back to the older label reader (always shared, it has no opt-out)", async () => {
-    seams.labelScan = async () => { throw new GatewayError("Something went wrong. Try again.", 502, "upstream"); };
+  it("preserves the older label reader in builds without a gateway", async () => {
+    seams.gatewayAvailable = false;
+    seams.configured = false;
     seams.cloudAvailable = true;
     const cloudRead = vi.fn(async () => ({ name: "Oat clusters", gtinUpc: "016000275287", submitToDb: false, servingGrams: "40", servingUnitId: "g", values: { energy: "160" } }));
     seams.cloudRead = cloudRead;
@@ -200,19 +203,15 @@ describe("reading the photos", () => {
     expect(draft).toMatchObject({ name: "Oat clusters", submitToDb: true });
   });
 
-  it("a gateway from before /label-scan (404) falls back to the older reader, or offers Type it in; never a 404 message", async () => {
-    seams.labelScan = async () => { throw new GatewayError("Not found", 404, "not_found"); };
+  it.each([404, 502, 503])("does not bypass gateway policy or limits on %i", async (status) => {
+    seams.labelScan = async () => { throw new GatewayError("Service unavailable", status, "upstream"); };
     seams.cloudAvailable = true;
-    seams.cloudRead = vi.fn(async () => ({ name: "Oat clusters", gtinUpc: "016000275287", submitToDb: false, servingGrams: "40", servingUnitId: "g", values: { energy: "160" } }));
-    await expect(readPackage(PHOTOS, "016000275287")).resolves.toMatchObject({ name: "Oat clusters", submitToDb: true });
-
-    seams.cloudRead = vi.fn(async () => { throw new Error("down"); });
-    const failed = await readPackage(PHOTOS, "016000275287").catch((e: unknown) => e as PackageScanError);
-    expect(failed).toBeInstanceOf(PackageScanError);
-    expect(failed.message).not.toMatch(/not found/i);
-
-    seams.cloudAvailable = false;
+    seams.cloudRead = vi.fn();
+    await expect(readPackage(PHOTOS, "016000275287")).rejects.toMatchObject({ code: status === 404 ? "unavailable" : "error" });
+    seams.gatewayAvailable = false;
+    expect(packageScanAvailable()).toBe(false);
     await expect(readPackage(PHOTOS, "016000275287")).rejects.toMatchObject({ code: "unavailable" });
+    expect(seams.cloudRead).not.toHaveBeenCalled();
   });
 
   it("a label the gateway can't read is said plainly, without a second reader", async () => {

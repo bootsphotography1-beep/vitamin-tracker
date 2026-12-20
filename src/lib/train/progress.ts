@@ -82,7 +82,7 @@ function isValidSession(session: WorkoutSession): boolean {
   return session.deletedAt === null && session.endedAt !== null && session.endedAt.trim().length > 0;
 }
 
-function isCompletedWorkingSet(set: LoggedSet): boolean {
+export function isCompletedWorkingSet(set: LoggedSet): boolean {
   return set.kind === "working" && set.completedAt.trim().length > 0 && set.reps > 0;
 }
 

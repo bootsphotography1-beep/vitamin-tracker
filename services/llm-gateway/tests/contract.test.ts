@@ -62,7 +62,7 @@ describe("vision JSON contract", () => {
     expect(validateVisionJson("```json\n[]\n```")).toEqual({ ok: true, items: [] });
   });
 
-  it("escalates on low confidence, busy plates and invalid replies", () => {
+  it("flags low confidence, busy plates and invalid replies", () => {
     expect(escalationReasons({ ok: false, reason: "not_json" })).toEqual(["invalid_json"]);
     expect(escalationReasons({ ok: true, items: [item({ confidence: ESCALATE_BELOW_CONFIDENCE - 0.01 })] })).toEqual(["low_confidence"]);
     expect(escalationReasons({ ok: true, items: Array.from({ length: 5 }, () => item()) })).toEqual(["many_items"]);
@@ -135,7 +135,7 @@ describe("provider privacy policy", () => {
     expect(checkProviderPolicy({ provider: "groq", model: "llama-3.3-70b" }, paid)).toEqual({ ok: false, reason: "provider_not_approved" });
     expect(checkProviderPolicy({ provider: "deepseek", model: "deepseek-chat" }, paid)).toEqual({ ok: false, reason: "deepseek_first_party" });
     expect(checkProviderPolicy({ provider: "gemini", model: "../../evil" }, paid)).toEqual({ ok: false, reason: "bad_model_id" });
-    expect(parseModelRoute("workers-ai:@cf/qwen/qwen3-30b-a3b-fp8")).toEqual({ provider: "workers-ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" });
+    expect(parseModelRoute("workers-ai:@cf/google/gemma-4-26b-a4b-it")).toEqual({ provider: "workers-ai", model: "@cf/google/gemma-4-26b-a4b-it" });
   });
 });
 
@@ -160,6 +160,9 @@ describe("type-log and coach contracts", () => {
     expect(guardUserMessage("I want to starve myself").kind).toBe("crisis");
     expect(guardUserMessage("How much protein is in 3 eggs?").kind).toBe("food");
     expect(guardUserMessage("Add 5 pounds next time?").kind).toBe("ok");
+    expect(guardUserMessage("How much protein should I eat during a cut?").kind).toBe("ok");
+    expect(guardUserMessage("What is my daily protein target?").kind).toBe("ok");
+    expect(guardUserMessage("Log my post-workout meal").kind).toBe("food");
     expect(guardUserMessage("Two scrambled eggs").kind).toBe("food");
     expect(guardUserMessage("Can I squat after lunch?").kind).toBe("ok");
     expect(guardModelReply("Sounds like you have insulin resistance.")).not.toContain("insulin resistance");
@@ -281,7 +284,10 @@ describe("grounding helpers and pricing", () => {
   it("prices in integer micro-dollars and flags unverified rows", () => {
     expect(costMicros("gemini-2.5-flash-lite", 1000, 500)).toBe(300);
     expect(priceFor("gemini-2.5-flash-lite").verified).toBe(true);
-    expect(priceFor("gemini-3.5-flash-lite").verified).toBe(false);
+    expect(priceFor("gemini-3.1-flash-lite")).toEqual({ inputPerM: 0.25, outputPerM: 1.5, verified: true });
+    expect(costMicros("gemini-3.1-flash-lite", 1000, 500)).toBe(1000);
+    expect(costMicros("gemini-3.1-flash-lite", 1, 1)).toBe(2);
+    expect(costMicros("gemini-3.5-flash-lite", 1000, 500)).toBe(1550);
     expect(priceFor("something-new").inputPerM).toBeGreaterThan(0.5);
   });
 });

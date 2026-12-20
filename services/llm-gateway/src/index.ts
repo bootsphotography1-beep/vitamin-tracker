@@ -1,7 +1,7 @@
 /** Mike LLM gateway (Cloudflare Worker): POST /photo-log, /label-scan, /type-log, /coach.
  *
- *  Every request: CORS check -> Supabase token verification -> per-user daily
- *  cap -> global daily spend reservation -> provider policy -> model call ->
+ *  Every request: CORS check -> Supabase token verification -> per-user burst and daily
+ *  caps -> global daily spend reservation -> provider policy -> model call ->
  *  spend settlement -> token-count-only usage log. Provider keys exist only
  *  as Worker secrets. See README.md for the privacy rules this enforces. */
 
@@ -13,9 +13,9 @@ import { corsHeaders, fail, json, logUsage, readJsonCapped, type UsageLine } fro
 import { cleanImage, encodeBase64, type CleanImage } from "./image";
 import { runLabelScan, UnreadableLabelError } from "./labelScan";
 import { isSquareFrame } from "./shared/vision";
-import { durableLimiter, type CappedRoute, type Limiter } from "./limits";
+import { durableLimiter, untilMidnight, type Admission, type CappedRoute, type Limiter } from "./limits";
 import { NoUsableRouteError, UnreadablePhotoError, runPhotoPipeline } from "./photoLog";
-import { PolicyBlockedError, assertAllowed, callJson, type JsonRequest, type ProviderDeps } from "./providers";
+import { PolicyBlockedError, assertAllowed, callJson, isOutage, type JsonRequest, type ProviderDeps } from "./providers";
 import { costMicros, imageTokens } from "./shared/pricing";
 import type { ModelRoute } from "./shared/policy";
 import type { CoachEvent } from "./shared/coach";
@@ -51,18 +51,23 @@ interface Context {
   grounding: GroundingDeps;
 }
 
-const CAP_FOR: Record<CappedRoute, (config: GatewayConfig) => number> = {
-  photo: (config) => config.caps.photo,
-  type: (config) => config.caps.type,
-  coach: (config) => config.caps.coach,
-};
+function limited(route: CappedRoute, denied: Extract<Admission, { ok: false }>, cors: Context["cors"]): Response {
+  const { window, limit, retryAfter } = denied;
+  const message = window === "day" ? "You’ve reached today’s limit. It resets at midnight UTC."
+    : `Too many requests. Try again in ${retryAfter} ${retryAfter === 1 ? "second" : "seconds"}.`;
+  return json({ error: { code: "user_cap", message, route, window, limit, retryAfter } }, 429,
+    { ...cors, "retry-after": String(retryAfter) });
+}
 
-/** Per-user cap then global spend reservation. Returns an error response or a settle function. */
+/** Reserve both user windows together, then the global daily spend. */
 async function admit(c: Context, route: CappedRoute, estimateMicros: number): Promise<Response | ((actualMicros: number) => void)> {
-  if (!(await c.limiter.takeUser(c.user.id, route, CAP_FOR[route](c.config)))) return fail("user_cap", c.cors);
+  const admission = await c.limiter.takeUser(c.user.id, route, c.config.caps[route]);
+  if (!admission.ok) return limited(route, admission, c.cors);
   if (!(await c.limiter.reserveSpend(estimateMicros, c.config.caps.globalSpendMicros))) {
-    await c.limiter.releaseUser(c.user.id, route);
-    return fail("global_cap", c.cors);
+    await c.limiter.releaseUser(c.user.id, route, admission.takenAt);
+    const retryAfter = untilMidnight(c.now());
+    return json({ error: { code: "global_cap", message: "The daily service limit has been reached. Try again after midnight UTC.",
+      window: "day", retryAfter } }, 429, { ...c.cors, "retry-after": String(retryAfter) });
   }
   return (actualMicros: number) => {
     c.ctx.waitUntil(c.limiter.settleSpend(actualMicros - estimateMicros).catch(() => undefined));
@@ -74,8 +79,19 @@ function usage(c: Context, line: Omit<UsageLine, "ms"> & { started: number }): v
   logUsage({ ...rest, ms: c.now() - started }, c.log);
 }
 
-function callModel(c: Context) {
-  return (route: ModelRoute, request: JsonRequest) => callJson(route, request, c.providerDeps);
+/** Retry only the provider call. Validation and grounding can never trigger a second model.
+ * Meter returned tokens even if the application later rejects the reply. */
+function jsonModel(c: Context, fallback?: ModelRoute) {
+  let cost = 0;
+  async function callModel(route: ModelRoute, request: JsonRequest) {
+    const result = await callJson(route, request, c.providerDeps).catch((error: unknown) => {
+      if (!fallback || !isOutage(error)) throw error;
+      return callJson(fallback, request, c.providerDeps);
+    });
+    cost += costMicros(result.model, result.usage.inputTokens, result.usage.outputTokens, c.config.pricing);
+    return result;
+  }
+  return { callModel, cost: () => cost };
 }
 
 /** A route passes the privacy policy and has its key or binding. */
@@ -86,16 +102,20 @@ function usableRoute(c: Context, route: ModelRoute): boolean {
 
 /** Gemini first, then the fallback route: the usable ones, in order. */
 function chain(c: Context, main: ModelRoute, fallback: ModelRoute | null): ModelRoute[] {
-  return [main, ...(fallback ? [fallback] : [])].filter((route) => usableRoute(c, route));
+  if (!usableRoute(c, main)) return [];
+  return fallback && usableRoute(c, fallback) ? [main, fallback] : [main];
 }
 
 async function photoLog(c: Context, body: Record<string, unknown>): Promise<Response> {
   const image = body.image as { data?: unknown } | undefined;
   const cleaned = cleanImage(typeof image?.data === "string" ? image.data : "");
   if (typeof cleaned === "string") return fail(cleaned, c.cors);
-  const primary = chain(c, c.config.visionPrimary, c.config.visionFallback)[0] ?? c.config.visionPrimary;
-  const estimate = costMicros(c.config.visionPrimary.model, imageTokens(c.config.visionPrimary.model, "medium") + 400, 600, c.config.pricing)
-    + costMicros(c.config.visionEscalation.model, imageTokens(c.config.visionEscalation.model, "high") + 400, 600, c.config.pricing);
+  const routes = chain(c, c.config.visionPrimary, c.config.visionFallback);
+  if (!routes.length) return fail("provider_blocked", c.cors);
+  const [primary, fallback] = routes;
+  const model = jsonModel(c, fallback);
+  const estimate = Math.max(...routes.map(r => costMicros(r.model,
+    imageTokens(r.model, "medium") + 400, 900, c.config.pricing)));
   const admitted = await admit(c, "photo", estimate);
   if (admitted instanceof Response) return admitted;
   const started = c.now();
@@ -103,23 +123,22 @@ async function photoLog(c: Context, body: Record<string, unknown>): Promise<Resp
     const result = await runPhotoPipeline(
       { image: { mime: cleaned.mime, base64: encodeBase64(cleaned.bytes) }, caption: body.caption as string, mealSlot: body.mealSlot as string,
         framed: isSquareFrame(cleaned.width, cleaned.height) },
-      { primary: c.config.visionPrimary, escalation: c.config.visionEscalation, ...(c.config.visionFallback ? { fallback: c.config.visionFallback } : {}) },
+      { primary },
       {
-        callModel: callModel(c),
+        callModel: model.callModel,
         ground: (query, options) => groundFood(query, options, c.grounding),
         routeUsable: (route) => usableRoute(c, route),
       },
     );
-    const actual = result.attempts.reduce((sum, a) => sum + costMicros(a.model, a.usage.inputTokens, a.usage.outputTokens, c.config.pricing), 0);
-    admitted(actual);
+    admitted(model.cost());
     for (const attempt of result.attempts) {
       usage(c, { route: "photo-log", provider: attempt.provider, model: attempt.model, inputTokens: attempt.usage.inputTokens,
-        outputTokens: attempt.usage.outputTokens, escalated: attempt.resolution === "high", status: "ok", started: c.now() - attempt.ms });
+        outputTokens: attempt.usage.outputTokens, status: "ok", started: c.now() - attempt.ms });
     }
     const { attempts, ...reply } = result;
     return json({ ...reply, latencyMs: c.now() - started, attempts: attempts.length }, 200, c.cors);
   } catch (error) {
-    admitted(0);
+    admitted(model.cost());
     if (error instanceof NoUsableRouteError || error instanceof PolicyBlockedError) {
       usage(c, { route: "photo-log", provider: primary.provider, model: primary.model, inputTokens: 0, outputTokens: 0, status: "blocked", started });
       return fail("provider_blocked", c.cors);
@@ -144,10 +163,12 @@ async function labelScan(c: Context, body: Record<string, unknown>): Promise<Res
     if (typeof cleaned === "string") return fail(cleaned, c.cors);
     cleanedFront = cleaned;
   }
-  const primary = chain(c, c.config.visionPrimary, c.config.visionFallback)[0] ?? c.config.visionPrimary;
-  // Two high-resolution images (labels are small print), primary plus escalation, reserved up front.
-  const estimate = costMicros(c.config.visionPrimary.model, 2 * imageTokens(c.config.visionPrimary.model, "high") + 400, 1200, c.config.pricing)
-    + costMicros(c.config.visionEscalation.model, 2 * imageTokens(c.config.visionEscalation.model, "high") + 400, 1200, c.config.pricing);
+  const routes = chain(c, c.config.visionPrimary, c.config.visionFallback);
+  if (!routes.length) return fail("provider_blocked", c.cors);
+  const [primary, fallback] = routes;
+  const model = jsonModel(c, fallback);
+  const estimate = Math.max(...routes.map(r => costMicros(r.model,
+    (cleanedFront ? 2 : 1) * imageTokens(r.model, "high") + 400, 1200, c.config.pricing)));
   const admitted = await admit(c, "photo", estimate);
   if (admitted instanceof Response) return admitted;
   const started = c.now();
@@ -157,19 +178,18 @@ async function labelScan(c: Context, body: Record<string, unknown>): Promise<Res
         label: { mime: cleanedLabel.mime, base64: encodeBase64(cleanedLabel.bytes) },
         ...(cleanedFront ? { front: { mime: cleanedFront.mime, base64: encodeBase64(cleanedFront.bytes) } } : {}),
       },
-      { primary: c.config.visionPrimary, escalation: c.config.visionEscalation, ...(c.config.visionFallback ? { fallback: c.config.visionFallback } : {}) },
-      { callModel: callModel(c), routeUsable: (route) => usableRoute(c, route) },
+      { primary },
+      { callModel: model.callModel, routeUsable: (route) => usableRoute(c, route) },
     );
-    const actual = result.attempts.reduce((sum, a) => sum + costMicros(a.model, a.usage.inputTokens, a.usage.outputTokens, c.config.pricing), 0);
-    admitted(actual);
-    result.attempts.forEach((attempt, index) => {
+    admitted(model.cost());
+    result.attempts.forEach((attempt) => {
       usage(c, { route: "label-scan", provider: attempt.provider, model: attempt.model, inputTokens: attempt.usage.inputTokens,
-        outputTokens: attempt.usage.outputTokens, escalated: index > 0, status: "ok", started: c.now() - attempt.ms });
+        outputTokens: attempt.usage.outputTokens, status: "ok", started: c.now() - attempt.ms });
     });
     const barcode = typeof body.barcode === "string" ? body.barcode.replace(/\D/g, "").slice(0, 14) : "";
     return json({ ...result.reply, barcode: barcode || null, model: result.model, escalated: result.escalated, latencyMs: c.now() - started }, 200, c.cors);
   } catch (error) {
-    admitted(0);
+    admitted(model.cost());
     if (error instanceof NoUsableRouteError || error instanceof PolicyBlockedError) {
       usage(c, { route: "label-scan", provider: primary.provider, model: primary.model, inputTokens: 0, outputTokens: 0, status: "blocked", started });
       return fail("provider_blocked", c.cors);
@@ -186,7 +206,8 @@ async function typeLog(c: Context, body: Record<string, unknown>): Promise<Respo
   const barcode = typeof body.barcode === "string" ? body.barcode.replace(/\D/g, "") : "";
   if (barcode) {
     // Barcode grounding costs no model tokens; it still counts toward the daily cap.
-    if (!(await c.limiter.takeUser(c.user.id, "type", c.config.caps.type))) return fail("user_cap", c.cors);
+    const admission = await c.limiter.takeUser(c.user.id, "type", c.config.caps.type);
+    if (!admission.ok) return limited("type", admission, c.cors);
     const food = await groundBarcode(barcode, c.grounding);
     return json({ barcode, food }, 200, c.cors);
   }
@@ -194,31 +215,21 @@ async function typeLog(c: Context, body: Record<string, unknown>): Promise<Respo
   if (!text) return fail("bad_request", c.cors);
   const routes = chain(c, c.config.typeLogModel, c.config.typeLogFallback);
   if (!routes.length) return fail("provider_blocked", c.cors);
-  let chosen = routes[0];
-  const admitted = await admit(c, "type", Math.max(...routes.map((r) => costMicros(r.model, 400, 400, c.config.pricing))));
+  const [chosen, fallback] = routes;
+  const model = jsonModel(c, fallback);
+  const admitted = await admit(c, "type", Math.max(...routes.map((r) => costMicros(r.model, 400, r.provider === "workers-ai" ? 900 : 600, c.config.pricing))));
   if (admitted instanceof Response) return admitted;
   const started = c.now();
-  const deps = { callModel: callModel(c), ground: (query: string, options: { packaged?: boolean }) => groundFood(query, options, c.grounding) };
+  const deps = { callModel: model.callModel, ground: (query: string, options: { packaged?: boolean }) => groundFood(query, options, c.grounding) };
   try {
-    let result: Awaited<ReturnType<typeof runTypeLog>> | null = null;
-    for (const [index, route] of routes.entries()) {
-      chosen = route;
-      try {
-        result = await runTypeLog(text, route, deps);
-        break;
-      } catch (error) {
-        // Gemini failed or sent nothing readable: the fallback model tries the line.
-        if (index === routes.length - 1) throw error;
-      }
-    }
-    if (!result) throw new UnreadableLineError();
-    admitted(costMicros(result.model, result.usage.inputTokens, result.usage.outputTokens, c.config.pricing));
-    usage(c, { route: "type-log", provider: chosen.provider, model: result.model, inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, status: "ok", started });
-    const { usage: _usage, ...reply } = result;
+    const result = await runTypeLog(text, chosen, deps);
+    admitted(model.cost());
+    usage(c, { route: "type-log", provider: result.provider, model: result.model, inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, status: "ok", started });
+    const { usage: _usage, provider: _provider, ...reply } = result;
     void _usage;
     return json(reply, 200, c.cors);
   } catch (error) {
-    admitted(0);
+    admitted(model.cost());
     usage(c, { route: "type-log", provider: chosen.provider, model: chosen.model, inputTokens: 0, outputTokens: 0, status: "error", started });
     if (error instanceof UnreadableLineError) {
       return json({ error: { code: "unreadable", message: "Couldn’t read that. Try naming each food and amount." } }, 422, c.cors);
@@ -236,7 +247,8 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
   const route = routes[0];
   const provider = assertAllowed(route, c.providerDeps);
   const backup = routes[1] ? { route: routes[1], provider: assertAllowed(routes[1], c.providerDeps) } : undefined;
-  const admitted = await admit(c, "coach", costMicros(route.model, 2500, 500, c.config.pricing) * 2);
+  // Allow for the SBL prompt, context, rolling memory and tool replies over three rounds.
+  const admitted = await admit(c, "coach", costMicros(route.model, 6000, 500, c.config.pricing) * 3);
   if (admitted instanceof Response) return admitted;
   const started = c.now();
   const stream = new TransformStream<Uint8Array, Uint8Array>();
@@ -244,11 +256,13 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
   const encoder = new TextEncoder();
   const emit = (event: CoachEvent) => { void writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); };
   const memory = supabaseMemory(c.fetch, c.config.supabaseUrl, c.config.anonKey, c.user.id, c.user.token);
+  let chatCost = 0;
   const work = runCoach(request, {
     route,
     provider,
     ...(backup ? { fallback: backup } : {}),
     providerDeps: c.providerDeps,
+    meter: (model, counts) => { chatCost += costMicros(model, counts.inputTokens, counts.outputTokens, c.config.pricing); },
     memory,
     summarize: async (previous, folded) => {
       const summaryRequest = {
@@ -259,19 +273,22 @@ async function coach(c: Context, body: Record<string, unknown>): Promise<Respons
         maxOutputTokens: 160,
         temperature: 0.2,
       };
-      const result = await callJson(route, summaryRequest, c.providerDeps)
-        .catch((error: unknown) => { if (!backup) throw error; return callJson(backup.route, summaryRequest, c.providerDeps); });
-      c.ctx.waitUntil(c.limiter.settleSpend(costMicros(result.model, result.usage.inputTokens, result.usage.outputTokens, c.config.pricing)).catch(() => undefined));
+      const model = jsonModel(c, backup?.route);
+      const reserve = costMicros(route.model, 1500, summaryRequest.maxOutputTokens, c.config.pricing);
+      if (!(await c.limiter.reserveSpend(reserve, c.config.caps.globalSpendMicros))) return previous;
+      const result = await model.callModel(route, summaryRequest).finally(() => {
+        c.ctx.waitUntil(c.limiter.settleSpend(model.cost() - reserve).catch(() => undefined));
+      });
       const parsed = JSON.parse(result.text) as { summary?: unknown };
       return typeof parsed.summary === "string" ? parsed.summary : previous;
     },
     defer: (promise) => c.ctx.waitUntil(promise.catch(() => undefined)),
   }, emit).then((outcome) => {
-    admitted(costMicros(outcome.model, outcome.usage.inputTokens, outcome.usage.outputTokens, c.config.pricing));
+    admitted(chatCost);
     usage(c, { route: "coach", provider: outcome.provider, model: outcome.blocked ? "guardrail" : outcome.model, inputTokens: outcome.usage.inputTokens,
       outputTokens: outcome.usage.outputTokens, status: "ok", started });
   }).catch(() => {
-    admitted(0);
+    admitted(chatCost);
     emit({ type: "error", code: "upstream", message: "Couldn’t finish that. Try again." });
     usage(c, { route: "coach", provider, model: route.model, inputTokens: 0, outputTokens: 0, status: "error", started });
   }).finally(() => writer.close().catch(() => undefined));
@@ -297,10 +314,16 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
   if (!run || request.method !== "POST") return fail("not_found", cors);
   const fetcher = overrides.fetch ?? fetch;
   const user = await verifySupabaseUser(request, config.supabaseUrl, config.anonKey, fetcher, (overrides.now ?? Date.now)());
-  if (!user) return fail("unauthorized", cors);
   const limiter = overrides.limiter ?? (env.USAGE_LIMITER ? durableLimiter(env.USAGE_LIMITER) : null);
   // No limiter binding means no caps: fail closed rather than serve unmetered.
   if (!limiter) return fail("provider_blocked", cors);
+  if (!user) {
+    // Only trust Cloudflare's edge header. Missing/invalid auth never grants model access.
+    const ip = request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+    const bucket = run === coach ? "coach" : run === typeLog ? "type" : "photo";
+    const admission = await limiter.takeUser(`ip:${ip}`, bucket, config.caps[bucket]);
+    return admission.ok ? fail("unauthorized", cors) : limited(bucket, admission, cors);
+  }
   const bodyCap = url.pathname === "/photo-log" ? MAX_PHOTO_BODY : url.pathname === "/label-scan" ? MAX_LABEL_BODY : MAX_TEXT_BODY;
   const body = await readJsonCapped(request, bodyCap);
   if (body === "too_large") return fail("too_large", cors);

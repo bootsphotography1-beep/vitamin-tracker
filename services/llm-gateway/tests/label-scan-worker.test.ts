@@ -118,7 +118,7 @@ describe("/label-scan", () => {
     expect(body.warnings).toEqual([]);
     expect(body.confidence).toBe(0.92);
     expect(body.barcode).toBe("0012345678905");
-    expect(body.model).toBe("gemini-3.5-flash-lite");
+    expect(body.model).toBe("gemini-2.5-flash-lite");
     expect(body.escalated).toBe(false);
     expect(typeof body.latencyMs).toBe("number");
 
@@ -162,6 +162,18 @@ describe("/label-scan", () => {
     expect(f.calls.some((call) => call.url.includes("generativelanguage"))).toBe(false);
   });
 
+  it("rejects either image over 900 KB and a combined body over 2.6 MB before inference", async () => {
+    const f = scriptedFetch([auth]);
+    const opts = { fetch: f.fetch, limiter: memoryLimiter() };
+    const label = { data: b64(jpegWithExif()) };
+    const oversized = { data: b64(new Uint8Array(900_001)) };
+    for (const body of [{ label: oversized }, { label, front: oversized }, { label, padding: "x".repeat(2_600_000) }]) {
+      const res = await handle(post("/label-scan", body), env(), ctx(), opts);
+      expect(res.status).toBe(413);
+    }
+    expect(f.calls.every(call => call.url.includes("/auth/v1/user"))).toBe(true);
+  });
+
   it("answers 422 when no model can read the label", async () => {
     const models: string[] = [];
     const f = scriptedFetch([auth, [/generativelanguage\.googleapis\.com/, (url) => {
@@ -171,8 +183,21 @@ describe("/label-scan", () => {
     const response = await handle(post("/label-scan", { label: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: { code: "unreadable", message: "Couldn’t read that label. Try again in better light, or type it in." } });
-    // Primary and escalation both tried; the Workers AI fallback has no binding in this env.
-    expect(models).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+    expect(models).toEqual(["gemini-2.5-flash-lite"]);
+  });
+
+  it("uses Scout only on an outage and forwards both cleaned photos", async () => {
+    const f = scriptedFetch([auth, [/generativelanguage/, () => new Response(null, { status: 429 })]]);
+    const models: string[] = [];
+    const AI = { run: async (model: string, inputs: Record<string, unknown>) => {
+      models.push(model);
+      expect(JSON.stringify(inputs).match(/data:image\/jpeg;base64/g)).toHaveLength(2);
+      return { response: labelReply() };
+    } };
+    const image = { data: b64(jpegWithExif()) };
+    const response = await handle(post("/label-scan", { label: image, front: image }), env({ AI }), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    expect(models).toEqual(["@cf/meta/llama-4-scout-17b-16e-instruct"]);
   });
 
   it("shares the per-user photo cap with /photo-log", async () => {

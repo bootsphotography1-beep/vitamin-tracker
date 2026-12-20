@@ -1,7 +1,7 @@
 /** Deterministic mock models for the harness's mocked mode.
  *
  *  IMPORTANT: the profiles below are SYNTHETIC. They exist so the full
- *  pipeline (strict JSON validation, escalation, caption parsing, hidden-
+ *  pipeline (strict JSON validation, caption parsing, hidden-
  *  ingredient prompts, grounding and every metric) runs reproducibly in CI
  *  with no key. Mocked numbers say nothing about real model accuracy; only
  *  `--mode live` measures that. */
@@ -29,7 +29,6 @@ export interface MockProfile {
 export const MOCK_PROFILES: Record<string, MockProfile> = {
   "gemini-2.5-flash-lite": { gramsSigma: 0.3, hiddenDetect: 0.3, misidentify: 0.1, confidence: 0.74, invalidRate: 0.04, latencyMs: 1150, latencySd: 250 },
   "gemini-3.5-flash-lite": { gramsSigma: 0.24, hiddenDetect: 0.42, misidentify: 0.07, confidence: 0.78, invalidRate: 0.025, latencyMs: 950, latencySd: 200 },
-  "gemini-3.8-flash": { gramsSigma: 0.17, hiddenDetect: 0.6, misidentify: 0.035, confidence: 0.84, invalidRate: 0.01, latencyMs: 2300, latencySd: 450 },
   "@cf/meta/llama-4-scout-17b-16e-instruct": { gramsSigma: 0.34, hiddenDetect: 0.25, misidentify: 0.13, confidence: 0.7, invalidRate: 0.07, latencyMs: 1700, latencySd: 400 },
 };
 

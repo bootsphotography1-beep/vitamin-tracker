@@ -1,13 +1,13 @@
 # Mike LLM gateway
 
-One Cloudflare Worker that serves Mike's three AI routes, plus the accuracy stress-test harness.
+One Cloudflare Worker that serves Mike's four AI routes, plus the accuracy stress-test harness.
 
-| Route | What it does | Default model |
+| Route | What it does | Production model and outage fallback |
 |---|---|---|
-| `POST /photo-log` | Plate photo (+ optional caption) → strict JSON items → USDA / Open Food Facts macros | Gemini 3.5 Flash-Lite (paid), `media_resolution: medium`; escalates to Gemini 3.8 Flash at high resolution; fallback Workers AI Llama 4 Scout |
-| `POST /label-scan` | Nutrition panel (+ optional package front) → transcribed label → Mike's units | Gemini 3.5 Flash-Lite (paid) at high resolution; escalates to Gemini 3.8 Flash; fallback Workers AI Llama 4 Scout |
-| `POST /type-log` | Typed line → foods/exercises → USDA macros; barcodes skip the model | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Qwen3-30B-A3B |
-| `POST /coach` | Streaming Coach chat (SSE) with recent workout context | Gemini 3.5 Flash-Lite (paid); fallback Workers AI Gemma 4 26B-A4B |
+| `POST /photo-log` | Plate photo and optional caption, grounded in USDA or Open Food Facts | Gemini 2.5 Flash-Lite, medium resolution → Llama 4 Scout |
+| `POST /label-scan` | Nutrition panel and optional package front, converted to Mike’s units | Gemini 2.5 Flash-Lite, high resolution → Llama 4 Scout |
+| `POST /type-log` | Typed foods and exercises, with direct barcode lookup | Gemini 3.1 Flash-Lite → Gemma 4 26B-A4B |
+| `POST /coach` | Streaming SBL advice, recent lifting context and rolling memory | Gemini 3.5 Flash-Lite → Gemma 4 26B-A4B |
 | `GET /health` | Liveness only | — |
 
 The iPhone handles Tier 0 for free first (barcode scan, label OCR, recent foods, templates, Apple Foundation Models). The app only calls this Worker when Tier 0 can't answer.
@@ -26,19 +26,28 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 
 ## Privacy and provider rules (enforced in code)
 
-- **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only workouts and units.
-- Gemini (paid tier) is the main model on every route. Cloudflare Workers AI, which does not retain inputs, is the only other approved provider and runs only as the fallback: when Gemini is unavailable, errors or times out, or (photos) still sends nothing readable after escalation.
+- **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026.
+- Only Gemini transport errors, timeouts, quota (429) and 5xx errors can switch to Workers AI. Missing keys, unconfirmed billing, other 4xx responses, low confidence and unreadable output never trigger a retry. A partially streamed Coach round is never replayed.
+- `@cf/google/gemma-4-26b-a4b-it` gets `chat_template_kwargs.enable_thinking = false` for typed JSON (900 output tokens), Coach replies (500) and summaries (160). Both scan routes use `@cf/meta/llama-4-scout-17b-16e-instruct` for outages.
 - All provider keys live in Worker secrets. None of them ship in the iOS binary. No Anthropic key is needed.
 - Every request needs a valid Supabase user access token. The Worker checks it with `GET /auth/v1/user`, caches the SHA-256 hash of the token for 60 s, and rejects anonymous users.
 - EXIF, XMP, comments and text chunks are stripped from JPEG, PNG and WebP before any upload (`src/image.ts`).
-- Logs carry only route, provider, model, token counts, latency, status and escalation (`logUsage` whitelist). Images, captions, food text and chat text are never logged.
+- Logs carry only route, provider, model, token counts, latency and status (`logUsage` whitelist). Images, captions, food text and chat text are never logged.
 - Coach is wellness-only. Clinical, dosing and crisis messages get fixed replies without a model call, and model output that strays into diagnosis or dosing is withheld (`guardUserMessage` / `guardModelReply`).
-- Coach gives lifting advice using recent workouts. Quick log and photo scanning handle food.
+- With gateway consent, Coach receives up to 14 local days of logged calories, protein, manual weigh-ins, weight change, working sets, hard sets at known 0–3 RIR, lifting volume and days since lifting. Volume and rest are indirect clues to strain and recovery. The snapshot excludes Apple Health samples, diary text and workout notes. It never enters analytics or the memory profile.
+- Coach receives the six most recent lift summaries immediately. Its read-only workout tool can retrieve up to 40 over the same window, with top load and reps, average logged RIR and Epley e1RM for eligible sets. Unlogged values stay absent.
 
 ## Limits
 
-- Daily caps per user (Durable Object `UsageLimiter`, UTC day): photo 30 (shared by /photo-log and /label-scan), type 150, coach 80 (`DAILY_PHOTO_CAP`, `DAILY_TYPE_CAP`, `DAILY_COACH_CAP`).
-- Global daily spend cap: `GLOBAL_DAILY_SPEND_USD` (default $5). Each request reserves an upper-bound cost and settles to the real token cost afterwards.
+| Per user | UTC day | Rolling 60 seconds |
+|---|---:|---:|
+| Photos and labels combined | 20 | 5 |
+| Typed logs, including barcode lookups | 50 | 10 |
+| Coach messages | 40 | 10 |
+
+- `UsageLimiter` checks both windows together. Unverified requests use a separate per-IP bucket based on Cloudflare’s `CF-Connecting-IP` and still require authentication (401). Missing IPs share an unknown bucket. Limit responses return HTTP 429 with a JSON error and `Retry-After` in seconds.
+- `DAILY_PHOTO_CAP`, `DAILY_TYPE_CAP`, `DAILY_COACH_CAP` and `GLOBAL_DAILY_SPEND_USD` can lower the limits. Each model request reserves estimated spend against the $5 UTC day cap and settles to reported usage. Gemini 3.1 Flash-Lite costs $0.25 per million input tokens and $1.50 per million output tokens including thinking.
+- Decoded images are limited to 900,000 bytes each. The JSON body limits are 1,300,000 bytes for a plate, 2,600,000 for a label scan and 16,000 for text.
 - USDA FoodData Central: `USDA_HOURLY_CAP` (default 900, hard max 950), under USDA's 1,000 requests per hour per IP. Lookups are cached in Supabase `food_lookup_cache` (hits 30 days, misses 1 day).
 - Without the `USAGE_LIMITER` binding the Worker fails closed (503).
 
@@ -52,9 +61,9 @@ wrangler secret put GEMINI_API_KEY              # paid-tier project only
 wrangler secret put USDA_API_KEY
 ```
 
-Set `GEMINI_BILLING_TIER` to `paid` in `wrangler.jsonc` only after billing is on for the Gemini project. Model routes are `provider:model` strings (`VISION_PRIMARY`, `VISION_ESCALATION`, `VISION_FALLBACK`, `TYPE_LOG_MODEL`, `TYPE_LOG_FALLBACK`, `COACH_MODEL`, `COACH_FALLBACK`). Set any `*_FALLBACK` to `off` to run Gemini only. Every Gemini route defaults to 3.5 Flash-Lite because 2.5 Flash-Lite is closed to new API keys; set `VISION_PRIMARY=gemini:gemini-2.5-flash-lite` only on a key that still has it. Escalation to Gemini 3.8 Flash has a 12 s budget: a 503, timeout or bad reply keeps the first answer instead of failing the scan.
+Configure the app with `VITE_LLM_GATEWAY_URL` pointing at the HTTPS Worker. Gateway builds ask again before sending expanded data and honor existing refusals. They keep label reads on the same gateway so the legacy reader cannot bypass caps.
 
-To use Workers AI Llama 3.2 11B Vision instead of Llama 4 Scout, accept Meta's license once for the account (send `{"prompt":"agree"}` to the model) before routing traffic to it.
+Set `GEMINI_BILLING_TIER` to `paid` only after verifying billing and access to all three models for the project. It defaults to `unset` and fails closed. Production models are pinned in `src/env.ts`. Set `VISION_FALLBACK`, `TYPE_LOG_FALLBACK` or `COACH_FALLBACK` to `off` to disable that fallback. Other values cannot override the model IDs.
 
 ## Database
 
@@ -78,12 +87,11 @@ npm run build:dry        # wrangler deploy --dry-run (no deploy)
 
 ```sh
 npm run bench:mock                                   # reproducible; synthetic model profiles
-npx vite-node bench/run.ts -- --mode mock --escalation off --name mock-no-escalation
 GEMINI_API_KEY=… GEMINI_BILLING_TIER=paid npm run bench:live -- --photos ./weighed-photos
 ```
 
 - Fixtures: 60 weighed meals (20 templates at small, medium and large portions, weighted toward oils, butter, dressings, sauces and mixed bowls) and 40 tricky typed lines (`bench/fixtures`).
-- Metrics per model: macro MAE and MAPE (model only, and after the portion-confirm card), per-tag breakdowns, hidden-fat recall (model, + caption, + card prompts), first-pass valid JSON, escalation rate and reasons, p50/p95 latency, estimated cost per 1k.
+- Metrics per model: macro MAE and MAPE (model only, and after the portion-confirm card), per-tag breakdowns, hidden-fat recall (model, + caption, + card prompts), first-pass valid JSON, confidence flags, p50/p95 latency, estimated cost per 1k.
 - Live photo runs read `<photos>/<meal-id>.jpg` and skip missing files. Only use photos you took and weighed for the test. Never use production user photos.
 - Live mode runs the same provider policy check, so it refuses an unpaid Gemini tier.
 - For an outside check with true calories, [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) (CC BY 4.0) has about 5,000 cafeteria plates weighed ingredient by ingredient, with overhead photos. It is public data, so it may go to any approved provider. Tune on one half of a sample and report the other half.

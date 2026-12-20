@@ -9,7 +9,6 @@
  *  Options:
  *    --mode mock|live          default mock
  *    --models a,b              default gemini-2.5-flash-lite,gemini-3.5-flash-lite
- *    --escalation <model|off>  default gemini-3.8-flash
  *    --suite photos|typed|all  default all
  *    --seed <text>             default mike-bench-v1 (mocked mode is reproducible per seed)
  *    --photos <dir>            live: folder with <meal-id>.jpg (768 px long edge)
@@ -63,10 +62,9 @@ async function main(): Promise<void> {
   const a = args(process.argv.slice(2));
   const mode = a.mode === "live" ? "live" : "mock";
   const models = (a.models ?? "gemini-2.5-flash-lite,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
-  const escalation = a.escalation === "off" ? null : a.escalation ?? "gemini-3.8-flash";
   const suites = a.suite === "photos" ? ["photos" as const] : a.suite === "typed" ? ["typed" as const] : ["photos" as const, "typed" as const];
   const pricing = a.pricing ? (JSON.parse(readFileSync(a.pricing, "utf8")) as Record<string, ModelPrice>) : undefined;
-  const options: BenchOptions = { mode, models, escalation, suites, seed: a.seed ?? "mike-bench-v1", ...(pricing ? { pricing } : {}) };
+  const options: BenchOptions = { mode, models, suites, seed: a.seed ?? "mike-bench-v1", ...(pricing ? { pricing } : {}) };
 
   if (mode === "live") {
     const env = process.env;
