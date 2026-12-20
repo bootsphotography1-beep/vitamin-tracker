@@ -35,6 +35,8 @@ export interface NativeFoodVisionAnalyzedResult {
   source: "camera" | "library";
   model: string;
   previewDataUrl?: string;
+  /** About 768 px JPEG, only when `uploadMaxDimension` was passed (cloud photo log). */
+  uploadDataUrl?: string;
   labels: VisionClassificationLabel[];
   subjectAreaRatio: number;
   suggestedAnchorId: AnchorId;
@@ -51,7 +53,7 @@ export type NativeFoodVisionCaptureResult =
   | { status: "error"; message?: string };
 
 export interface NativeFoodVisionPlugin {
-  captureAndEstimate(options: { source: "camera" | "library" }): Promise<NativeFoodVisionCaptureResult>;
+  captureAndEstimate(options: { source: "camera" | "library"; uploadMaxDimension?: number }): Promise<NativeFoodVisionCaptureResult>;
 }
 
 type NativeWindow = Window & {

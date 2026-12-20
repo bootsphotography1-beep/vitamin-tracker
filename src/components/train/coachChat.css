@@ -1,0 +1,51 @@
+/* Coach chat (gateway-backed). Every element that appears animates in; reduced motion fades. */
+.tr.tr-full.coach-chat { display:flex; flex-direction:column; animation:tr-in 240ms var(--tr-ease); }
+.coach-chat .tr-back { gap:8px; text-align:left; }
+.coach-chat .tr-back small { display:block; font-size:13px; font-weight:450; color:var(--tr-muted); }
+.coach-log { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:12px; padding:4px 0 12px; }
+.coach-empty { display:grid; gap:14px; animation:tr-in 260ms var(--tr-ease) 60ms both; }
+.coach-empty p { margin:0; font-size:15px; line-height:1.5; color:var(--tr-muted); }
+.coach-starters { display:grid; gap:8px; }
+.coach-starters button {
+  justify-content:flex-start; text-align:left; min-height:48px; padding:10px 16px; border-radius:16px;
+  background:var(--tr-card); color:var(--tr-ink); font-size:15px; font-weight:550;
+  transition:background-color 160ms var(--tr-ease), transform 120ms var(--tr-ease);
+}
+.coach-starters button:active { transform:scale(.98); background:var(--tr-tint); }
+.coach-turn { display:grid; gap:8px; animation:tr-in 220ms var(--tr-ease); }
+.coach-me { justify-items:end; }
+.coach-bubble { max-width:86%; padding:12px 15px; border-radius:20px; font-size:16px; line-height:1.45; overflow-wrap:anywhere; white-space:pre-wrap; }
+.coach-me .coach-bubble { background:var(--tr-ink); color:var(--tr-bg); border-bottom-right-radius:6px; }
+.coach-coach .coach-bubble { background:var(--tr-card); color:var(--tr-ink); border-bottom-left-radius:6px; }
+.coach-tools { display:flex; flex-wrap:wrap; gap:6px; }
+.coach-tools span {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:12px;
+  background:var(--tr-tint); color:var(--tr-green); font-size:13px; font-weight:600; animation:tr-pop 200ms var(--tr-ease);
+}
+.coach-typing { display:inline-flex; gap:4px; margin-left:4px; vertical-align:middle; }
+.coach-typing i { width:6px; height:6px; border-radius:50%; background:var(--tr-muted); animation:coach-dot 1s var(--tr-ease) infinite; }
+.coach-typing i:nth-child(2) { animation-delay:.15s; }
+.coach-typing i:nth-child(3) { animation-delay:.3s; }
+@keyframes coach-dot { 0%, 80%, 100% { opacity:.3; transform:translateY(0); } 40% { opacity:1; transform:translateY(-3px); } }
+.tr .coach-proposal { display:grid; gap:10px; padding:16px; max-width:92%; animation:tr-in 240ms var(--tr-ease); transition:box-shadow 200ms var(--tr-ease); }
+.coach-proposal[data-status=logged] { box-shadow:inset 0 0 0 1.5px var(--tr-green); }
+.coach-proposal ul { margin:0; padding:0; list-style:none; display:grid; gap:6px; }
+.coach-proposal li { display:flex; justify-content:space-between; gap:12px; font-size:15px; overflow-wrap:anywhere; }
+.coach-proposal li span { flex:none; color:var(--tr-muted); }
+.coach-proposal p { margin:0; display:flex; align-items:center; gap:6px; font-size:14px; animation:tr-in 200ms var(--tr-ease); }
+.coach-proposal p[role=status] { color:var(--tr-green); font-weight:600; }
+.coach-proposal p[role=alert] { color:var(--tr-red); }
+.coach-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.coach-actions button { min-height:46px; border-radius:14px; font-weight:650; transition:background-color 160ms var(--tr-ease), opacity 160ms var(--tr-ease), transform 120ms var(--tr-ease); }
+.coach-actions button:active { transform:scale(.97); }
+.coach-actions button:disabled { opacity:.6; }
+.coach-primary { background:var(--tr-green); color:var(--tr-bg); }
+.coach-secondary { background:var(--tr-field); color:var(--tr-ink); }
+.coach-error { margin:0; color:var(--tr-red); font-size:15px; animation:tr-in 200ms var(--tr-ease); }
+.coach-note { display:block; margin:0 0 8px; text-align:center; font-size:12px; color:var(--tr-muted); }
+.coach-chat .tr-message { margin-top:0; }
+@media (prefers-reduced-motion: reduce) {
+  .tr.tr-full.coach-chat, .coach-empty, .coach-turn, .coach-tools span, .tr .coach-proposal, .coach-proposal p, .coach-error { animation:tr-fade 130ms linear !important; }
+  .coach-typing i { animation:none; opacity:.6; }
+  .coach-starters button:active, .coach-actions button:active { transform:none; }
+}

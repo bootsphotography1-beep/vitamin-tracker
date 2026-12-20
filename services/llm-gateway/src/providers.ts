@@ -1,0 +1,309 @@
+/** Model calls behind one interface: the paid Gemini API and Cloudflare
+ *  Workers AI. Every call passes the provider policy first (fail closed). */
+
+import type { AiBinding } from "./env";
+import type { FetchLike } from "./auth";
+import { checkProviderPolicy, type ModelRoute } from "./shared/policy";
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface JsonRequest {
+  system: string;
+  text: string;
+  image?: { mime: string; base64: string };
+  /** Gemini OpenAPI-subset schema. */
+  geminiSchema: unknown;
+  /** JSON Schema for Workers AI `response_format`. */
+  jsonSchema: unknown;
+  resolution?: "medium" | "high";
+  maxOutputTokens: number;
+  temperature?: number;
+}
+
+export interface JsonResult {
+  text: string;
+  usage: Usage;
+  model: string;
+  provider: "gemini" | "workers-ai";
+  ms: number;
+}
+
+export interface ProviderDeps {
+  fetch: FetchLike;
+  ai?: AiBinding;
+  geminiKey: string;
+  geminiBillingTier: string;
+  timeoutMs?: number;
+  now?: () => number;
+}
+
+export class PolicyBlockedError extends Error {
+  constructor(readonly reason: string) {
+    super(`Provider blocked by policy: ${reason}`);
+    this.name = "PolicyBlockedError";
+  }
+}
+
+export class UpstreamError extends Error {
+  constructor(readonly status: number) {
+    super(`Upstream model error ${status}`);
+    this.name = "UpstreamError";
+  }
+}
+
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const MAX_RESPONSE_BYTES = 512 * 1024;
+
+export function assertAllowed(route: ModelRoute, deps: Pick<ProviderDeps, "geminiBillingTier">): "gemini" | "workers-ai" {
+  const verdict = checkProviderPolicy(route, { geminiBillingTier: deps.geminiBillingTier });
+  if (!verdict.ok) throw new PolicyBlockedError(verdict.reason);
+  return verdict.provider;
+}
+
+export function geminiJsonBody(request: JsonRequest): Record<string, unknown> {
+  const parts: unknown[] = [{ text: request.text }];
+  if (request.image) parts.push({ inline_data: { mime_type: request.image.mime, data: request.image.base64 } });
+  return {
+    systemInstruction: { parts: [{ text: request.system }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      temperature: request.temperature ?? 0.1,
+      maxOutputTokens: request.maxOutputTokens,
+      responseMimeType: "application/json",
+      responseSchema: request.geminiSchema,
+      ...(request.image ? { mediaResolution: request.resolution === "high" ? "MEDIA_RESOLUTION_HIGH" : "MEDIA_RESOLUTION_MEDIUM" } : {}),
+    },
+  };
+}
+
+async function readCapped(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let size = 0;
+  let out = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      throw new UpstreamError(413);
+    }
+    out += decoder.decode(value, { stream: true });
+  }
+  return out + decoder.decode();
+}
+
+interface GeminiPayload {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] } }[];
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+}
+
+export function geminiText(payload: GeminiPayload): string {
+  return (payload.candidates?.[0]?.content?.parts ?? [])
+    .map((part) => (!part.thought && typeof part.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+}
+
+export function geminiUsage(payload: GeminiPayload): Usage {
+  const meta = payload.usageMetadata ?? {};
+  return {
+    inputTokens: meta.promptTokenCount ?? 0,
+    outputTokens: (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
+  };
+}
+
+async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await run(controller.signal);
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw new UpstreamError(504);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Workers AI chat input for a vision or text model. */
+export function workersAiInput(model: string, request: JsonRequest): Record<string, unknown> {
+  const dataUrl = request.image ? `data:${request.image.mime};base64,${request.image.base64}` : "";
+  const legacyVision = /llama-3\.2-11b-vision/.test(model);
+  const userContent = request.image && !legacyVision
+    ? [{ type: "text", text: request.text }, { type: "image_url", image_url: { url: dataUrl } }]
+    : request.text;
+  return {
+    messages: [
+      { role: "system", content: request.system },
+      { role: "user", content: userContent },
+    ],
+    ...(legacyVision && request.image ? { image: dataUrl } : {}),
+    response_format: { type: "json_schema", json_schema: request.jsonSchema },
+    max_tokens: request.maxOutputTokens,
+    temperature: request.temperature ?? 0.1,
+  };
+}
+
+export function workersAiText(result: unknown): string {
+  const response = (result as { response?: unknown })?.response;
+  if (typeof response === "string") return response.trim();
+  if (response && typeof response === "object") return JSON.stringify(response);
+  const choice = (result as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]?.message?.content;
+  return typeof choice === "string" ? choice.trim() : "";
+}
+
+export function workersAiUsage(result: unknown): Usage {
+  const usage = (result as { usage?: { prompt_tokens?: number; completion_tokens?: number } })?.usage ?? {};
+  return { inputTokens: usage.prompt_tokens ?? 0, outputTokens: usage.completion_tokens ?? 0 };
+}
+
+export async function callJson(route: ModelRoute, request: JsonRequest, deps: ProviderDeps): Promise<JsonResult> {
+  const provider = assertAllowed(route, deps);
+  const now = deps.now ?? Date.now;
+  const started = now();
+  const timeout = deps.timeoutMs ?? 30_000;
+  if (provider === "gemini") {
+    if (!deps.geminiKey) throw new PolicyBlockedError("missing_key");
+    const payload = await withTimeout(timeout, async (signal) => {
+      const response = await deps.fetch(`${GEMINI_BASE}/${encodeURIComponent(route.model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": deps.geminiKey },
+        body: JSON.stringify(geminiJsonBody(request)),
+        redirect: "error",
+        signal,
+      });
+      if (!response.ok) throw new UpstreamError(response.status);
+      return JSON.parse(await readCapped(response)) as GeminiPayload;
+    });
+    return { text: geminiText(payload), usage: geminiUsage(payload), model: route.model, provider, ms: now() - started };
+  }
+  if (!deps.ai) throw new PolicyBlockedError("missing_binding");
+  const ai = deps.ai;
+  const result = await withTimeout(timeout, () => ai.run(route.model, workersAiInput(route.model, request)));
+  return { text: workersAiText(result), usage: workersAiUsage(result), model: route.model, provider, ms: now() - started };
+}
+
+/* --------------------------- Coach (tool calling) -------------------------- */
+
+export interface ChatTurn {
+  role: "user" | "model";
+  parts: Array<
+    | { text: string }
+    | { functionCall: { name: string; args: unknown } }
+    | { functionResponse: { name: string; response: unknown } }
+  >;
+}
+
+export interface ToolDeclaration {
+  name: string;
+  description: string;
+  parameters: unknown;
+}
+
+export interface StreamChunk {
+  text: string;
+  calls: Array<{ name: string; args: unknown }>;
+  usage?: Usage;
+}
+
+/** Parse a Gemini `streamGenerateContent?alt=sse` body into chunks. */
+export async function* parseGeminiSse(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamChunk> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) {
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new UpstreamError(413);
+      }
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+    }
+    let index: number;
+    while ((index = buffer.indexOf("\n\n")) >= 0 || (done && buffer.trim() && (index = buffer.length) >= 0)) {
+      const event = buffer.slice(0, index);
+      buffer = buffer.slice(index + 2);
+      const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("");
+      if (!data) continue;
+      let payload: GeminiPayload;
+      try {
+        payload = JSON.parse(data) as GeminiPayload;
+      } catch {
+        continue;
+      }
+      const parts = payload.candidates?.[0]?.content?.parts ?? [];
+      const text = parts.map((part) => (!part.thought && typeof part.text === "string" ? part.text : "")).join("");
+      const calls = parts.filter((part) => part.functionCall?.name).map((part) => ({ name: part.functionCall!.name!, args: part.functionCall!.args ?? {} }));
+      yield { text, calls, ...(payload.usageMetadata ? { usage: geminiUsage(payload) } : {}) };
+    }
+    if (done) break;
+  }
+}
+
+export async function streamGeminiChat(
+  model: string,
+  system: string,
+  turns: ChatTurn[],
+  tools: ToolDeclaration[],
+  deps: ProviderDeps,
+  signal?: AbortSignal,
+): Promise<AsyncGenerator<StreamChunk>> {
+  const response = await deps.fetch(`${GEMINI_BASE}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": deps.geminiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns,
+      tools: [{ functionDeclarations: tools }],
+      toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 500 },
+    }),
+    redirect: "error",
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok || !response.body) throw new UpstreamError(response.status);
+  return parseGeminiSse(response.body);
+}
+
+/** Workers AI chat with tools (single response; the gateway re-streams it sentence by sentence). */
+export async function workersAiChat(
+  model: string,
+  system: string,
+  turns: ChatTurn[],
+  tools: ToolDeclaration[],
+  ai: AiBinding,
+): Promise<StreamChunk> {
+  const messages: Array<Record<string, unknown>> = [{ role: "system", content: system }];
+  for (const turn of turns) {
+    for (const part of turn.parts) {
+      if ("text" in part) messages.push({ role: turn.role === "model" ? "assistant" : "user", content: part.text });
+      else if ("functionCall" in part) messages.push({ role: "assistant", content: "", tool_calls: [{ type: "function", function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args) } }] });
+      else messages.push({ role: "tool", name: part.functionResponse.name, content: JSON.stringify(part.functionResponse.response) });
+    }
+  }
+  const result = (await ai.run(model, {
+    messages,
+    tools: tools.map((tool) => ({ type: "function", function: tool })),
+    max_tokens: 500,
+    temperature: 0.4,
+  })) as { response?: unknown; tool_calls?: Array<{ name?: string; arguments?: unknown; function?: { name?: string; arguments?: unknown } }> };
+  const calls = (result.tool_calls ?? []).map((call) => {
+    const name = call.name ?? call.function?.name ?? "";
+    const raw = call.arguments ?? call.function?.arguments ?? {};
+    let args: unknown = raw;
+    if (typeof raw === "string") {
+      try { args = JSON.parse(raw); } catch { args = {}; }
+    }
+    return { name, args };
+  }).filter((call) => call.name);
+  return { text: typeof result.response === "string" ? result.response : "", calls, usage: workersAiUsage(result) };
+}

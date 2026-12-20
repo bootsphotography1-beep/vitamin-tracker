@@ -1,0 +1,362 @@
+{
+  "mode": "mock",
+  "seed": "mike-bench-v1",
+  "generatedAt": "(omitted for reproducibility)",
+  "escalation": "gemini-3.8-flash",
+  "photos": [
+    {
+      "model": "gemini-2.5-flash-lite",
+      "meals": 60,
+      "skipped": 0,
+      "unreadable": 0,
+      "firstPassValidRate": 95,
+      "escalationRate": 46.7,
+      "escalationReasons": {
+        "low_confidence": 23,
+        "many_items": 11,
+        "invalid_json": 3
+      },
+      "modelOnly": {
+        "n": 60,
+        "mae": {
+          "kcal": 79.2,
+          "protein_g": 5.2,
+          "carbs_g": 7,
+          "fat_g": 5.7
+        },
+        "mape": {
+          "kcal": 14.1,
+          "protein_g": 16.1,
+          "carbs_g": 13.7,
+          "fat_g": 27
+        }
+      },
+      "withConfirmCard": {
+        "n": 60,
+        "mae": {
+          "kcal": 71.5,
+          "protein_g": 5.2,
+          "carbs_g": 7.1,
+          "fat_g": 4.7
+        },
+        "mape": {
+          "kcal": 13.2,
+          "protein_g": 16.2,
+          "carbs_g": 13.8,
+          "fat_g": 22.6
+        }
+      },
+      "byTag": {
+        "all": {
+          "n": 60,
+          "kcalMae": 79,
+          "kcalMape": 14.1,
+          "kcalMapeWithCard": 13.2
+        },
+        "hidden_fat": {
+          "n": 39,
+          "kcalMae": 82,
+          "kcalMape": 14.7,
+          "kcalMapeWithCard": 13.2
+        },
+        "small_portion": {
+          "n": 20,
+          "kcalMae": 43,
+          "kcalMape": 13.4,
+          "kcalMapeWithCard": 14.3
+        },
+        "captioned": {
+          "n": 4,
+          "kcalMae": 66,
+          "kcalMape": 12.9,
+          "kcalMapeWithCard": 12.9
+        },
+        "large_portion": {
+          "n": 20,
+          "kcalMae": 127,
+          "kcalMape": 16.1,
+          "kcalMapeWithCard": 13.6
+        },
+        "dressing": {
+          "n": 6,
+          "kcalMae": 44,
+          "kcalMape": 13.2,
+          "kcalMapeWithCard": 12.4
+        },
+        "sauce": {
+          "n": 21,
+          "kcalMae": 100,
+          "kcalMape": 15.3,
+          "kcalMapeWithCard": 13.9
+        },
+        "mixed_bowl": {
+          "n": 15,
+          "kcalMae": 95,
+          "kcalMape": 13,
+          "kcalMapeWithCard": 13
+        },
+        "breakfast": {
+          "n": 15,
+          "kcalMae": 45,
+          "kcalMape": 12.2,
+          "kcalMapeWithCard": 12.9
+        }
+      },
+      "hiddenFatRecall": {
+        "modelOnly": 47.1,
+        "withCaption": 54.9,
+        "withSuggestions": 78.4,
+        "hiddenItems": 51
+      },
+      "latencyMs": {
+        "p50": 1640,
+        "p95": 5205
+      },
+      "costPer1kUsd": 0.576617,
+      "pricingVerified": false
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "meals": 60,
+      "skipped": 0,
+      "unreadable": 0,
+      "firstPassValidRate": 98.3,
+      "escalationRate": 41.7,
+      "escalationReasons": {
+        "low_confidence": 17,
+        "many_items": 16,
+        "invalid_json": 1
+      },
+      "modelOnly": {
+        "n": 60,
+        "mae": {
+          "kcal": 82.1,
+          "protein_g": 4.8,
+          "carbs_g": 6.7,
+          "fat_g": 6.2
+        },
+        "mape": {
+          "kcal": 15.3,
+          "protein_g": 15.9,
+          "carbs_g": 13.3,
+          "fat_g": 29.2
+        }
+      },
+      "withConfirmCard": {
+        "n": 60,
+        "mae": {
+          "kcal": 73.5,
+          "protein_g": 4.8,
+          "carbs_g": 6.7,
+          "fat_g": 4.8
+        },
+        "mape": {
+          "kcal": 13.9,
+          "protein_g": 16.1,
+          "carbs_g": 13.4,
+          "fat_g": 21.9
+        }
+      },
+      "byTag": {
+        "all": {
+          "n": 60,
+          "kcalMae": 82,
+          "kcalMape": 15.3,
+          "kcalMapeWithCard": 13.9
+        },
+        "hidden_fat": {
+          "n": 39,
+          "kcalMae": 87,
+          "kcalMape": 15.2,
+          "kcalMapeWithCard": 13
+        },
+        "small_portion": {
+          "n": 20,
+          "kcalMae": 50,
+          "kcalMape": 16.4,
+          "kcalMapeWithCard": 16.7
+        },
+        "captioned": {
+          "n": 4,
+          "kcalMae": 13,
+          "kcalMape": 2.4,
+          "kcalMapeWithCard": 2.4
+        },
+        "large_portion": {
+          "n": 20,
+          "kcalMae": 142,
+          "kcalMape": 19,
+          "kcalMapeWithCard": 15.3
+        },
+        "dressing": {
+          "n": 6,
+          "kcalMae": 47,
+          "kcalMape": 15,
+          "kcalMapeWithCard": 12.9
+        },
+        "sauce": {
+          "n": 21,
+          "kcalMae": 109,
+          "kcalMape": 17.8,
+          "kcalMapeWithCard": 16.2
+        },
+        "mixed_bowl": {
+          "n": 15,
+          "kcalMae": 98,
+          "kcalMape": 13.1,
+          "kcalMapeWithCard": 12.9
+        },
+        "breakfast": {
+          "n": 15,
+          "kcalMae": 64,
+          "kcalMape": 15.6,
+          "kcalMapeWithCard": 12.6
+        }
+      },
+      "hiddenFatRecall": {
+        "modelOnly": 41.2,
+        "withCaption": 45.1,
+        "withSuggestions": 72.5,
+        "hiddenItems": 51
+      },
+      "latencyMs": {
+        "p50": 1235,
+        "p95": 5088
+      },
+      "costPer1kUsd": 0.5605,
+      "pricingVerified": false
+    }
+  ],
+  "typed": [
+    {
+      "model": "gemini-2.5-flash-lite",
+      "lines": 40,
+      "validRate": 97.5,
+      "errors": {
+        "n": 40,
+        "mae": {
+          "kcal": 45.6,
+          "protein_g": 2.9,
+          "carbs_g": 5.7,
+          "fat_g": 2.2
+        },
+        "mape": {
+          "kcal": 13.8,
+          "protein_g": 14.6,
+          "carbs_g": 16.8,
+          "fat_g": 16
+        }
+      },
+      "byTag": {
+        "all": {
+          "n": 40,
+          "kcalMae": 46,
+          "kcalMape": 13.8
+        },
+        "hidden_fat": {
+          "n": 9,
+          "kcalMae": 26,
+          "kcalMape": 8
+        },
+        "multi_item": {
+          "n": 29,
+          "kcalMae": 47,
+          "kcalMape": 14.1
+        },
+        "dressing": {
+          "n": 3,
+          "kcalMae": 33,
+          "kcalMape": 17.8
+        },
+        "vague_portion": {
+          "n": 14,
+          "kcalMae": 57,
+          "kcalMape": 20.3
+        },
+        "household_measure": {
+          "n": 11,
+          "kcalMae": 48,
+          "kcalMape": 13
+        },
+        "sauce": {
+          "n": 11,
+          "kcalMae": 63,
+          "kcalMape": 12.5
+        }
+      },
+      "latencyMs": {
+        "p50": 628,
+        "p95": 857
+      },
+      "costPer1kUsd": 0.0794,
+      "pricingVerified": true
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "lines": 40,
+      "validRate": 100,
+      "errors": {
+        "n": 40,
+        "mae": {
+          "kcal": 34.9,
+          "protein_g": 3.2,
+          "carbs_g": 3.4,
+          "fat_g": 2.4
+        },
+        "mape": {
+          "kcal": 10.2,
+          "protein_g": 11.5,
+          "carbs_g": 9.3,
+          "fat_g": 18.5
+        }
+      },
+      "byTag": {
+        "all": {
+          "n": 40,
+          "kcalMae": 35,
+          "kcalMape": 10.2
+        },
+        "hidden_fat": {
+          "n": 9,
+          "kcalMae": 17,
+          "kcalMape": 4.9
+        },
+        "multi_item": {
+          "n": 29,
+          "kcalMae": 35,
+          "kcalMape": 8.8
+        },
+        "dressing": {
+          "n": 3,
+          "kcalMae": 68,
+          "kcalMape": 29.7
+        },
+        "vague_portion": {
+          "n": 14,
+          "kcalMae": 59,
+          "kcalMape": 19.1
+        },
+        "household_measure": {
+          "n": 11,
+          "kcalMae": 32,
+          "kcalMape": 7.6
+        },
+        "sauce": {
+          "n": 11,
+          "kcalMae": 45,
+          "kcalMape": 9.4
+        }
+      },
+      "latencyMs": {
+        "p50": 535,
+        "p95": 700
+      },
+      "costPer1kUsd": 0.0816,
+      "pricingVerified": false
+    }
+  ],
+  "notes": [
+    "Mocked mode: model behaviour comes from synthetic profiles in bench/mock.ts. These numbers verify the pipeline and metrics, not real model accuracy. Run --mode live for real results.",
+    "Some prices are unverified placeholders (src/shared/pricing.ts). Check current provider pricing or pass --pricing."
+  ]
+}

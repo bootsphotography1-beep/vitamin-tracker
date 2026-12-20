@@ -1,0 +1,23 @@
+{
+  "name": "mike-llm-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mike LLM gateway: one Cloudflare Worker for photo logging, typed logging and Coach chat, with provider keys held as Worker secrets.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "bench:mock": "vite-node bench/run.ts -- --mode mock",
+    "bench:live": "vite-node bench/run.ts -- --mode live",
+    "check": "tsc --noEmit -p tsconfig.json && vitest run && vite-node bench/run.ts -- --mode mock --quiet",
+    "build:dry": "wrangler deploy --dry-run --outdir .wrangler/dry-run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261123.1",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vite-node": "^2.1.8",
+    "vitest": "^2.1.8",
+    "wrangler": "4.167.0"
+  }
+}

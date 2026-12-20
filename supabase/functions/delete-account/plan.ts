@@ -53,6 +53,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   // 42P01) as "skipped", so this step is harmless until the table ships. Keep it: it must run once 202612060001 is applied.
   { table: "food_suggestions", column: "owner_id", action: "delete", why: "shadow-food suggestions Blood Buddy pushed for the user (food names and search terms only)" },
   // 002 · diary
+  // 202612190001 · Coach chat memory (rolling summary, last turns, compact profile)
+  { table: "coach_memory", column: "user_id", action: "delete", why: "Coach chat memory: summary, recent turns and profile" },
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },
   { table: "recommendation_responses", column: "owner_id", action: "delete", why: "coaching responses tied to the user's days" },
   { table: "diary_entries", column: "owner_id", action: "delete", why: "logged foods (health data)" },

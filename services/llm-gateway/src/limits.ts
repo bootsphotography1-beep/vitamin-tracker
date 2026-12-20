@@ -1,0 +1,162 @@
+/** Per-user daily caps, a global daily spend cap and the USDA hourly budget.
+ *
+ *  Counters live in a Durable Object (`UsageLimiter`): one instance per user
+ *  for request counts and one "global" instance for spend and USDA calls, so
+ *  every increment is serialized. The ledger logic is plain TypeScript over a
+ *  tiny storage interface, which keeps it testable without workerd. */
+
+import type { LimiterNamespace } from "./env";
+
+export type CappedRoute = "photo" | "type" | "coach";
+
+export interface LedgerStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+}
+
+export function utcDay(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export function utcHour(now: number): string {
+  return new Date(now).toISOString().slice(0, 13);
+}
+
+interface DayCounts { day: string; counts: Partial<Record<CappedRoute, number>> }
+interface DaySpend { day: string; micros: number }
+interface HourCount { hour: string; count: number }
+
+export class UsageLedger {
+  constructor(private readonly storage: LedgerStorage, private readonly clock: () => number = Date.now) {}
+
+  async takeUser(route: CappedRoute, cap: number): Promise<boolean> {
+    const day = utcDay(this.clock());
+    const stored = await this.storage.get<DayCounts>("counts");
+    const current: DayCounts = stored?.day === day ? stored : { day, counts: {} };
+    const used = current.counts[route] ?? 0;
+    if (used >= cap) return false;
+    current.counts[route] = used + 1;
+    await this.storage.put("counts", current);
+    return true;
+  }
+
+  async releaseUser(route: CappedRoute): Promise<void> {
+    const day = utcDay(this.clock());
+    const stored = await this.storage.get<DayCounts>("counts");
+    if (stored?.day !== day || !stored.counts[route]) return;
+    stored.counts[route] = Math.max(0, (stored.counts[route] ?? 0) - 1);
+    await this.storage.put("counts", stored);
+  }
+
+  async reserveSpend(micros: number, capMicros: number): Promise<boolean> {
+    const day = utcDay(this.clock());
+    const stored = await this.storage.get<DaySpend>("spend");
+    const current: DaySpend = stored?.day === day ? stored : { day, micros: 0 };
+    if (current.micros + micros > capMicros) return false;
+    current.micros += Math.max(0, Math.ceil(micros));
+    await this.storage.put("spend", current);
+    return true;
+  }
+
+  async settleSpend(deltaMicros: number): Promise<void> {
+    const day = utcDay(this.clock());
+    const stored = await this.storage.get<DaySpend>("spend");
+    const current: DaySpend = stored?.day === day ? stored : { day, micros: 0 };
+    current.micros = Math.max(0, current.micros + Math.ceil(deltaMicros));
+    await this.storage.put("spend", current);
+  }
+
+  async takeUsda(cap: number): Promise<boolean> {
+    const hour = utcHour(this.clock());
+    const stored = await this.storage.get<HourCount>("usda");
+    const current: HourCount = stored?.hour === hour ? stored : { hour, count: 0 };
+    if (current.count >= cap) return false;
+    current.count += 1;
+    await this.storage.put("usda", current);
+    return true;
+  }
+
+  async spentMicros(): Promise<number> {
+    const stored = await this.storage.get<DaySpend>("spend");
+    return stored?.day === utcDay(this.clock()) ? stored.micros : 0;
+  }
+}
+
+/** What request handlers need. */
+export interface Limiter {
+  takeUser(userId: string, route: CappedRoute, cap: number): Promise<boolean>;
+  releaseUser(userId: string, route: CappedRoute): Promise<void>;
+  reserveSpend(micros: number, capMicros: number): Promise<boolean>;
+  settleSpend(deltaMicros: number): Promise<void>;
+  takeUsda(cap: number): Promise<boolean>;
+}
+
+/** Durable Object: classic fetch interface so it needs no runtime-only imports. */
+export class UsageLimiter {
+  private readonly ledger: UsageLedger;
+
+  constructor(state: { storage: LedgerStorage }) {
+    this.ledger = new UsageLedger(state.storage);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const op = new URL(request.url).pathname.slice(1);
+    const body = (await request.json().catch(() => ({}))) as { route?: CappedRoute; cap?: number; micros?: number };
+    const cap = Number(body.cap ?? 0);
+    const route = body.route === "photo" || body.route === "type" || body.route === "coach" ? body.route : null;
+    let ok = true;
+    if (op === "take-user" && route) ok = await this.ledger.takeUser(route, cap);
+    else if (op === "release-user" && route) await this.ledger.releaseUser(route);
+    else if (op === "reserve-spend") ok = await this.ledger.reserveSpend(Number(body.micros ?? 0), cap);
+    else if (op === "settle-spend") await this.ledger.settleSpend(Number(body.micros ?? 0));
+    else if (op === "take-usda") ok = await this.ledger.takeUsda(cap);
+    else return new Response(null, { status: 404 });
+    return Response.json({ ok });
+  }
+}
+
+export function durableLimiter(namespace: LimiterNamespace): Limiter {
+  const call = async (name: string, op: string, body: Record<string, unknown>): Promise<boolean> => {
+    const stub = namespace.get(namespace.idFromName(name));
+    const response = await stub.fetch(`https://limiter/${op}`, { method: "POST", body: JSON.stringify(body) });
+    if (!response.ok) return false;
+    return ((await response.json()) as { ok?: boolean }).ok === true;
+  };
+  return {
+    takeUser: (userId, route, cap) => call(`user:${userId}`, "take-user", { route, cap }),
+    releaseUser: async (userId, route) => { await call(`user:${userId}`, "release-user", { route }); },
+    reserveSpend: (micros, cap) => call("global", "reserve-spend", { micros, cap }),
+    settleSpend: async (micros) => { await call("global", "settle-spend", { micros }); },
+    takeUsda: (cap) => call("global", "take-usda", { cap }),
+  };
+}
+
+/** In-memory storage, for tests and the harness. */
+export function memoryStorage(): LedgerStorage & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  return {
+    data,
+    async get<T>(key: string) { return structuredClone(data.get(key)) as T | undefined; },
+    async put<T>(key: string, value: T) { data.set(key, structuredClone(value)); },
+  };
+}
+
+export function memoryLimiter(clock: () => number = Date.now): Limiter & { ledgers: Map<string, UsageLedger> } {
+  const ledgers = new Map<string, UsageLedger>();
+  const ledger = (name: string) => {
+    let found = ledgers.get(name);
+    if (!found) {
+      found = new UsageLedger(memoryStorage(), clock);
+      ledgers.set(name, found);
+    }
+    return found;
+  };
+  return {
+    ledgers,
+    takeUser: (userId, route, cap) => ledger(`user:${userId}`).takeUser(route, cap),
+    releaseUser: (userId, route) => ledger(`user:${userId}`).releaseUser(route),
+    reserveSpend: (micros, cap) => ledger("global").reserveSpend(micros, cap),
+    settleSpend: (micros) => ledger("global").settleSpend(micros),
+    takeUsda: (cap) => ledger("global").takeUsda(cap),
+  };
+}

@@ -12,8 +12,8 @@ import Vision
 /// `MikeBarcodePlugin` in `MikeBridgeViewController.capacitorDidLoad()`.
 ///
 /// Web contract: `src/lib/nativeFoodVision.ts`
-///   - `captureAndEstimate({ source?: "camera" | "library" })` ->
-///       `{ status: "analyzed", source, model, previewDataUrl, labels, subjectAreaRatio, suggestedAnchorId, suggestedFineTunePercent, segmentationMethod }`
+///   - `captureAndEstimate({ source?: "camera" | "library", uploadMaxDimension?: number })` ->
+///       `{ status: "analyzed", source, model, previewDataUrl, uploadDataUrl?, labels, subjectAreaRatio, suggestedAnchorId, suggestedFineTunePercent, segmentationMethod }`
 ///     | `{ status: "cancelled" | "permission_denied" | "camera_unavailable" | "error", permission?, message? }`
 ///
 /// Privacy & on-device guarantees:
@@ -21,7 +21,11 @@ import Vision
 ///   * All inference runs 100% on-device using Apple Vision (`VNClassifyImageRequest`
 ///     + `VNGenerateForegroundInstanceMaskRequest` on iOS 17+ /
 ///     `VNGenerateAttentionBasedSaliencyImageRequest` fallback).
-///   * Photos are never persisted to disk or uploaded off the device.
+///   * Photos are never persisted to disk. This plugin never uploads anything.
+///   * `uploadDataUrl` (512–1024 px on the long edge, JPEG, re-rendered so no
+///     EXIF or location metadata survives) is only made when the web layer asks
+///     for it. The web layer sends it to Mike's LLM gateway only after the
+///     person allowed cloud AI (src/lib/llmGateway.ts).
 @objc(MikeFoodVisionPlugin)
 public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MikeFoodVisionPlugin"
@@ -159,8 +163,14 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         case .failed(let message):
             call.resolve(["status": "error", "message": message])
         case .picked(let image):
+            let requested = call.getInt("uploadMaxDimension") ?? 0
+            let uploadMaxDimension = requested > 0 ? CGFloat(min(max(requested, 512), 1024)) : 0
             Task.detached(priority: .userInitiated) {
-                let payload = MikeAppleVisionAnalyzer.analyze(image: image, source: source)
+                let payload = MikeAppleVisionAnalyzer.analyze(
+                    image: image,
+                    source: source,
+                    uploadMaxDimension: uploadMaxDimension
+                )
                 await MainActor.run {
                     call.resolve(payload)
                 }
@@ -257,7 +267,7 @@ private enum MikeAppleVisionAnalyzer {
     /// Runs Apple's onboard Vision classification (full frame + tight foreground
     /// crop) + foreground portion mask + crumb/crust visual cues strictly
     /// on-device and returns a JSON-serializable dictionary.
-    static func analyze(image: UIImage, source: String) -> [String: Any] {
+    static func analyze(image: UIImage, source: String, uploadMaxDimension: CGFloat = 0) -> [String: Any] {
         let normalized = normalizeImage(image, maxDimension: 1024)
         guard let cgImage = normalized.cgImage else {
             return [
@@ -300,6 +310,12 @@ private enum MikeAppleVisionAnalyzer {
         }
         if let preview {
             payload["previewDataUrl"] = preview
+        }
+        // 6. Optional upload copy for the cloud photo log. Re-rendering through
+        //    UIGraphicsImageRenderer writes fresh pixels with no source metadata.
+        if uploadMaxDimension > 0,
+           let jpeg = normalizeImage(image, maxDimension: uploadMaxDimension).jpegData(compressionQuality: 0.8) {
+            payload["uploadDataUrl"] = "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
         }
         return payload
     }

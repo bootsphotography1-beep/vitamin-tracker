@@ -1,0 +1,262 @@
+/**
+ * Mike's LLM gateway client (services/llm-gateway): one Cloudflare Worker for
+ * /photo-log, /type-log and /coach. Provider keys live only in the Worker; the
+ * app sends the signed-in person's Supabase token and nothing else secret.
+ *
+ * Nothing leaves the iPhone unless all of these hold:
+ *   - VITE_LLM_GATEWAY_URL is set (https only),
+ *   - the person is signed in with a real account,
+ *   - they allowed cloud AI (src/lib/aiConsent.ts asks first).
+ * The Worker strips photo metadata again and never logs photos or food text.
+ */
+import { getAiConsent, requestAiConsent } from "./aiConsent";
+import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
+import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
+import { parseCoachEvent, type CoachEvent } from "../../services/llm-gateway/src/shared/coach";
+import type { HiddenKey } from "../../services/llm-gateway/src/shared/hidden";
+
+export type { CoachEvent, CoachProposal } from "../../services/llm-gateway/src/shared/coach";
+
+/* ------------------------------- Responses ------------------------------- */
+
+export interface GatewayMacros { kcal: number; protein_g: number; carbs_g: number; fat_g: number }
+
+export interface GatewayFood {
+  source: "usda" | "openfoodfacts";
+  /** "usda-<fdcId>" or "off-<barcode>". */
+  id: string;
+  fdcId?: number;
+  barcode?: string;
+  description: string;
+  dataType?: string;
+  brand?: string;
+  per100g: GatewayMacros;
+}
+
+export interface PhotoItem {
+  name: string;
+  preparation: string;
+  estimated_grams: number;
+  portion_hint: string;
+  confidence: number;
+  usda_query: string;
+  food: GatewayFood | null;
+  macros: GatewayMacros | null;
+  fromCaption?: boolean;
+}
+
+export interface PhotoAddition {
+  key: HiddenKey;
+  label: string;
+  grams: number;
+  portion: string;
+  usdaQuery: string;
+  food: GatewayFood | null;
+  macros: GatewayMacros | null;
+  /** Hidden-ingredient prompts carry a sentence-case question. */
+  reason?: string;
+}
+
+export interface PhotoLogReply {
+  items: PhotoItem[];
+  captionItems: PhotoAddition[];
+  hidden: PhotoAddition[];
+  totals: GatewayMacros;
+  model: string;
+  escalated: boolean;
+  latencyMs: number;
+}
+
+export interface TypeLogReply {
+  foods: Array<{ name: string; estimated_grams: number; usda_query: string; packaged: boolean; food: GatewayFood | null }>;
+  exercises: Array<{ name: string; sets: number; reps: number; weight_kg: number }>;
+  model: string;
+}
+
+export class GatewayError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string) {
+    super(message);
+    this.name = "GatewayError";
+  }
+}
+
+/* ------------------------------- Routing -------------------------------- */
+
+/** The configured gateway origin, or null. Only https (plus localhost in dev). */
+export function gatewayUrl(): string | null {
+  const raw = (import.meta.env.VITE_LLM_GATEWAY_URL as string | undefined)?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const local = import.meta.env.DEV && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+    if (url.protocol !== "https:" && !local) return null;
+    return url.origin + url.pathname.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/** Synchronous availability check for UI: configured, signed in with a real
+ *  account, and cloud AI not turned off. Requests still ask for consent first. */
+export function gatewayAvailable(): boolean {
+  if (!gatewayUrl() || getAiConsent() === "declined") return false;
+  const session = readRefreshableSession();
+  return !!session && !session.accessToken.startsWith("local-");
+}
+
+interface Route { url: string; token: string }
+
+/** The route for a request, after consent. Null means stay on the iPhone. */
+async function gatewayRoute(): Promise<Route | null> {
+  const url = gatewayUrl();
+  if (!url || getAiConsent() === "declined") return null;
+  const credentials = await getAccessCredentials().catch(() => null);
+  if (!credentials || credentials.accessToken.startsWith("local-")) return null;
+  if (!(await requestAiConsent())) return null;
+  return { url, token: credentials.accessToken };
+}
+
+const OFFLINE = "You’re offline. Check your connection and try again.";
+
+async function post(route: Route, path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(route.url + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${route.token}` },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new GatewayError(OFFLINE, 0, "network");
+  }
+  if (response.ok) return response;
+  let message = "Something went wrong. Try again.";
+  let code = "error";
+  try {
+    const data = (await response.json()) as { error?: { code?: string; message?: string } };
+    if (typeof data.error?.message === "string" && data.error.message.length < 160) message = data.error.message;
+    if (typeof data.error?.code === "string") code = data.error.code;
+  } catch {
+    // Keep the generic message.
+  }
+  throw new GatewayError(message, response.status, code);
+}
+
+/* -------------------------------- Photos -------------------------------- */
+
+/** Long edge for plate photos. About 768 px keeps Gemini at its lowest image
+ *  token tier at medium resolution while portions stay readable. */
+export const UPLOAD_LONG_EDGE = 768;
+
+/** Re-encode an image at most `maxEdge` px on its long edge, as WebP when the
+ *  WebView supports it and JPEG otherwise. Re-encoding through a canvas also
+ *  drops EXIF and location metadata before anything is sent. */
+export async function resizeForUpload(source: string | Blob, maxEdge = UPLOAD_LONG_EDGE): Promise<string> {
+  const blob = typeof source === "string" ? dataUrlBlob(source) : source;
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas unavailable");
+    context.drawImage(bitmap, 0, 0, width, height);
+    const webp = canvas.toDataURL("image/webp", 0.82);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+/** Decode a base64 image data URL without a network-style fetch. */
+function dataUrlBlob(dataUrl: string): Blob {
+  const match = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+  if (!match) throw new Error("Not an image data URL");
+  const binary = atob(match[2].replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: match[1] });
+}
+
+export interface PhotoLogRequest {
+  /** A data URL (already resized for upload). */
+  image: string;
+  caption?: string;
+  mealSlot?: string;
+  signal?: AbortSignal;
+}
+
+/** Null when the gateway is off or the person kept AI on the iPhone. */
+export async function photoLog(request: PhotoLogRequest): Promise<PhotoLogReply | null> {
+  const route = await gatewayRoute();
+  if (!route) return null;
+  const caption = sanitizeCaption(request.caption ?? "");
+  const response = await post(route, "/photo-log", {
+    image: { data: request.image },
+    ...(caption ? { caption } : {}),
+    ...(request.mealSlot ? { mealSlot: request.mealSlot } : {}),
+  }, request.signal);
+  return (await response.json()) as PhotoLogReply;
+}
+
+/* ------------------------------ Type to log ----------------------------- */
+
+export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeLogReply | null> {
+  const route = await gatewayRoute();
+  if (!route) return null;
+  const response = await post(route, "/type-log", { text: text.slice(0, 300) }, signal);
+  return (await response.json()) as TypeLogReply;
+}
+
+/* --------------------------------- Coach -------------------------------- */
+
+export interface CoachSnapshot {
+  today?: GatewayMacros;
+  goals?: GatewayMacros & { goal?: "lose" | "maintain" | "gain" };
+  workouts?: Array<{ date: string; name: string; sets: number; top_weight_kg: number }>;
+  profile?: { diet?: "none" | "vegetarian" | "vegan"; units?: "kg" | "lb" };
+}
+
+/** Read an SSE body into Coach events. Tolerates `\r\n` and split chunks. */
+export async function* readCoachStream(body: ReadableStream<Uint8Array>): AsyncGenerator<CoachEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      let split = buffer.indexOf("\n\n");
+      while (split >= 0) {
+        const block = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const data = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+        const event = data ? parseCoachEvent(data) : null;
+        if (event) yield event;
+        split = buffer.indexOf("\n\n");
+      }
+      if (done) return;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Stream a Coach reply. Null when the gateway is off or AI stays on the iPhone. */
+export async function coachStream(
+  message: string,
+  date: string,
+  snapshot: CoachSnapshot,
+  signal?: AbortSignal,
+): Promise<AsyncGenerator<CoachEvent> | null> {
+  const route = await gatewayRoute();
+  if (!route) return null;
+  const response = await post(route, "/coach", { message: message.slice(0, 1000), date, snapshot }, signal);
+  if (!response.body) throw new GatewayError("Something went wrong. Try again.", response.status, "empty");
+  return readCoachStream(response.body);
+}

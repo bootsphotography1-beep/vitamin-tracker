@@ -28,6 +28,8 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_URL: process.env.E2E_SUPABASE_URL ?? "https://sync-test.invalid",
       VITE_SUPABASE_ANON_KEY: process.env.E2E_SUPABASE_ANON_KEY ?? "anon-test-key",
+      // Mike's LLM gateway: an unroutable origin that specs answer with page.route.
+      VITE_LLM_GATEWAY_URL: process.env.E2E_LLM_GATEWAY_URL ?? "https://llm-gateway.test.invalid",
     },
   },
 });

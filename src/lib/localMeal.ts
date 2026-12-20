@@ -2,26 +2,81 @@ import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { estimateFoodGrams, matchAppleVisionLabelsToFoods } from "./foodEstimator";
-import { nativeFoodVisionPlugin } from "./nativeFoodVision";
+import { nativeFoodVisionPlugin, type NativeFoodVisionAnalyzedResult } from "./nativeFoodVision";
 import { parseAndResolveVoiceLog } from "./voiceFoodLog";
 import type { CustomFood, DiaryEntry } from "./storage";
 import { whenTimestamp, type LogWhen } from "./logWhen";
 import { defaultLogMeal, isLogTarget, getMealConfig, type MealId } from "./diaryMeals";
+import { getFoodResolver } from "./foods";
+import { GatewayError, gatewayAvailable, photoLog, resizeForUpload, typeLog, UPLOAD_LONG_EDGE } from "./llmGateway";
+import { foodFromGateway, localFoodFor, photoReview, type HiddenPrompt, type ReviewRow } from "./gatewayFoods";
+import { parsePhraseOnDevice } from "./nativeTier0";
 
-export interface Portion {
-  food: Food;
-  grams: string;
-  selected: boolean;
-}
+/** A review row. Photo and cloud rows also carry their estimate and hints. */
+export type Portion = ReviewRow;
 
 export interface MealReview {
   items: Portion[];
   meal: MealId;
   photo?: boolean;
   preview?: string;
+  /** Hidden ingredients to ask about (oils, butter, sauces, dressings). */
+  hidden?: HiddenPrompt[];
+  /** Shown above the rows, e.g. when Mike fell back to on-device matches. */
+  notice?: string;
+  /** The typed line this review came from, for the recent-foods cache. */
+  typed?: string;
 }
 
-export async function readMeal(text: string, customFoods: CustomFood[]): Promise<MealReview> {
+/* ------------------------------ Type to log ------------------------------ */
+
+export const TYPE_LOG_RECENT_KEY = "mike:type-log-recent:v1";
+const MAX_RECENT = 60;
+
+type Recent = Record<string, { items: Array<{ foodId: string; grams: number }>; at: number }>;
+
+export function typedKey(text: string): string {
+  return text.toLowerCase().replace(/[.,;!?]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+function readRecent(): Recent {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TYPE_LOG_RECENT_KEY) ?? "{}") as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Recent : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remember a typed line the person logged, so typing it again is instant and offline. */
+export function rememberTypedMeal(text: string, items: readonly Portion[], now = Date.now()): void {
+  const key = typedKey(text);
+  const chosen = items.filter(i => i.selected && validGrams(i.grams)).map(i => ({ foodId: i.food.id, grams: Number(i.grams) }));
+  if (!key || !chosen.length) return;
+  const recent = readRecent();
+  recent[key] = { items: chosen, at: now };
+  const kept = Object.entries(recent).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_RECENT);
+  try {
+    localStorage.setItem(TYPE_LOG_RECENT_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // The recent cache is optional.
+  }
+}
+
+function recentMeal(text: string, customFoods: CustomFood[]): MealReview | null {
+  const hit = readRecent()[typedKey(text)];
+  if (!hit?.items?.length) return null;
+  const resolve = getFoodResolver(customFoods);
+  const items: Portion[] = [];
+  for (const entry of hit.items) {
+    const food = typeof entry?.foodId === "string" ? resolve(entry.foodId) : undefined;
+    if (!food || !(entry.grams > 0 && entry.grams <= 5000)) return null;
+    items.push({ food, grams: String(entry.grams), selected: true });
+  }
+  return { items, meal: defaultLogMeal(), typed: text };
+}
+
+async function offlineMeal(text: string, customFoods: CustomFood[]): Promise<MealReview> {
   const plan = await parseAndResolveVoiceLog(text.replace(/[;\n]+/g, ", "), {
     customFoods: customFoods.filter(food => !food.archived),
     offlineOnly: true,
@@ -32,17 +87,63 @@ export async function readMeal(text: string, customFoods: CustomFood[]): Promise
     if (!item.food || !item.checked) throw new Error("No match for “" + item.spoken + "”. Try a simpler food name.");
     return { food: item.food, grams: String(item.grams), selected: true };
   });
-  return { items, meal: plan.mealSlot };
+  return { items, meal: plan.mealSlot, typed: text };
 }
 
-export async function scanMeal(source: "camera" | "library"): Promise<MealReview | null> {
-  const plugin = nativeFoodVisionPlugin();
-  if (!plugin) throw new Error("Photo logging needs the Mike iPhone app. You can still type your meal.");
-  const result = await plugin.captureAndEstimate({ source }).catch(() => null);
-  if (!result || result.status === "error") throw new Error("Couldn’t read that photo. Try another image or type your meal.");
-  if (result.status === "cancelled") return null;
-  if (result.status === "permission_denied") throw new Error("Allow camera access in Settings or choose a photo from your library.");
-  if (result.status === "camera_unavailable") throw new Error("Camera unavailable. Choose a photo from your library.");
+/** Apple's on-device model splits the line; the catalog supplies the food. */
+async function deviceMeal(text: string): Promise<MealReview | null> {
+  const parsed = await parsePhraseOnDevice(text);
+  if (!parsed) return null;
+  const items: Portion[] = [];
+  for (const item of parsed) {
+    const food = await localFoodFor(item.name);
+    if (!food) return null;
+    items.push({ food, grams: String(Math.round(item.grams)), selected: true, estimated: Math.round(item.grams), historyKey: food.id });
+  }
+  return { items, meal: defaultLogMeal(), typed: text };
+}
+
+/** Mike's gateway splits the line; USDA or Open Food Facts supply the macros. */
+async function cloudMeal(text: string): Promise<MealReview | null> {
+  if (!gatewayAvailable()) return null;
+  const reply = await typeLog(text);
+  if (!reply?.foods.length) return null;
+  const items: Portion[] = [];
+  for (const entry of reply.foods.slice(0, 15)) {
+    const food: Food | null = entry.food ? foodFromGateway(entry.food, entry.name) : await localFoodFor(entry.usda_query || entry.name);
+    if (!food) continue;
+    const grams = Math.round(entry.estimated_grams);
+    items.push({ food, grams: String(grams), selected: true, estimated: grams, historyKey: food.id });
+  }
+  return items.length ? { items, meal: defaultLogMeal(), typed: text } : null;
+}
+
+/**
+ * Type to log, cheapest first:
+ *   1. the person's recent lines (instant, offline),
+ *   2. Mike's offline parser and catalog,
+ *   3. Apple Foundation Models on the iPhone,
+ *   4. Mike's gateway, with macros from USDA (only after cloud AI consent).
+ */
+export async function readMeal(text: string, customFoods: CustomFood[]): Promise<MealReview> {
+  const recent = recentMeal(text, customFoods);
+  if (recent) return recent;
+  let offlineError: unknown;
+  try {
+    return await offlineMeal(text, customFoods);
+  } catch (err) {
+    offlineError = err;
+  }
+  const device = await deviceMeal(text).catch(() => null);
+  if (device) return device;
+  const cloud = await cloudMeal(text);
+  if (cloud) return cloud;
+  throw offlineError;
+}
+
+/* --------------------------------- Photos -------------------------------- */
+
+async function deviceReview(result: NativeFoodVisionAnalyzedResult): Promise<MealReview> {
   const catalog = loadedCatalogFoods() ?? await loadCatalog().catch(() => FOODS);
   const matches = matchAppleVisionLabelsToFoods(result.labels, catalog, 4, result.visualCues);
   const seen = new Set<string>();
@@ -56,6 +157,60 @@ export async function scanMeal(source: "camera" | "library"): Promise<MealReview
   if (!items.length) throw new Error("No food recognized. Try a closer photo in good light or type your meal.");
   const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
   return { items, meal: defaultLogMeal(), photo: true, preview };
+}
+
+async function capture(source: "camera" | "library", upload: boolean): Promise<NativeFoodVisionAnalyzedResult | null> {
+  const plugin = nativeFoodVisionPlugin();
+  if (!plugin) throw new Error("Photo logging needs the Mike iPhone app. You can still type your meal.");
+  const result = await plugin.captureAndEstimate(upload ? { source, uploadMaxDimension: UPLOAD_LONG_EDGE } : { source }).catch(() => null);
+  if (!result || result.status === "error") throw new Error("Couldn’t read that photo. Try another image or type your meal.");
+  if (result.status === "cancelled") return null;
+  if (result.status === "permission_denied") throw new Error("Allow camera access in Settings or choose a photo from your library.");
+  if (result.status === "camera_unavailable") throw new Error("Camera unavailable. Choose a photo from your library.");
+  return result;
+}
+
+/** On-device photo review (Apple Vision labels and the bundled catalog). */
+export async function scanMeal(source: "camera" | "library"): Promise<MealReview | null> {
+  const result = await capture(source, false);
+  return result ? deviceReview(result) : null;
+}
+
+export interface PhotoCapture {
+  preview?: string;
+  /** Resized upload copy (about 768 px), present only when the gateway is on. */
+  upload?: string;
+  result: NativeFoodVisionAnalyzedResult;
+}
+
+/** Take or choose a photo for the caption step. Null when cancelled. */
+export async function capturePhoto(source: "camera" | "library"): Promise<PhotoCapture | null> {
+  const result = await capture(source, gatewayAvailable());
+  if (!result) return null;
+  const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
+  return { result, preview, ...(result.uploadDataUrl ? { upload: result.uploadDataUrl } : {}) };
+}
+
+/** Check a captured photo with Mike's gateway, falling back to on-device matches. */
+export async function checkPhoto(photo: PhotoCapture, caption: string): Promise<MealReview> {
+  const meal = defaultLogMeal();
+  const source = photo.upload ?? photo.preview;
+  if (source && gatewayAvailable()) {
+    try {
+      const image = await resizeForUpload(source).catch(() => source);
+      const reply = await photoLog({ image, caption, mealSlot: meal });
+      if (reply) {
+        const { rows, prompts } = await photoReview(reply);
+        if (rows.length) return { items: rows, meal, photo: true, preview: photo.preview, hidden: prompts };
+      }
+    } catch (err) {
+      const fallback = await deviceReview(photo.result).catch(() => null);
+      if (!fallback) throw err;
+      const limit = err instanceof GatewayError && err.status === 429;
+      return { ...fallback, notice: limit ? err.message + " Here are quick matches instead." : "Couldn’t reach the photo check. Here are quick matches instead." };
+    }
+  }
+  return deviceReview(photo.result);
 }
 
 export function validGrams(value: string) {

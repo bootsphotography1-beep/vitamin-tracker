@@ -8,7 +8,9 @@ import { Sheet, Progress } from "./shared";
 import { Workout } from "./Workout";
 import { Completion } from "./Completion";
 import { Introduction, Offer, PremiumDraft, UnderConstruction } from "./CoachScreens";
-import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
+import { coachEnabled, coachPreviewEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
+import { gatewayUrl } from "../../lib/llmGateway";
+import { CoachChat } from "./CoachChat";
 
 export function TrainOverlays() {
   const {data,page,show,premium,sheet,present}=useTraining();
@@ -25,15 +27,19 @@ export function TrainOverlays() {
   },[page,sheet,show]);
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
+  // Coach chat runs through Mike's LLM gateway once it is configured.
+  const chatLive=gatewayUrl()!==null;
+  const preview=chatLive && coachPreviewEnabled();
   return createPortal(<>
     {(page==="mealEntry" || page==="workoutEntry") && <LocalLog workout={page==="workoutEntry"}/>}
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
     {page==="quick"
       ? (quickLogOn ? (premium ? <PremiumDraft quick/> : <Offer/>) : <UnderConstruction source="quick"/>)
+      : (page==="chat" && preview) ? <CoachChat/>
       : (page==="intro" || page==="reward" || page==="offer" || page==="chat")
         ? (coachOn
-          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : <PremiumDraft quick={false}/>)
+          ? ((page==="intro" || page==="reward") ? <Introduction/> : (page==="offer" || !premium) ? <Offer/> : chatLive ? <CoachChat/> : <PremiumDraft quick={false}/>)
           : <UnderConstruction source="coach"/>)
         : null}
     <Sheet open={sheet==="progress"} close={()=>present(null)} label="Reward progress">

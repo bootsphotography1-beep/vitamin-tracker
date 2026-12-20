@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+*.log
+.tmp/
+secrets.json
+bench/reports/mock-latest.*
+bench/reports/live-*

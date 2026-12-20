@@ -78,6 +78,12 @@ export function setCoachEnabled(enabled: boolean): void {
   coachOn = enabled;
 }
 
+/** Development builds only: `?coachPreview=1` opens the gateway Coach chat
+ *  without the paywall so it can be checked. Always false in production. */
+export function coachPreviewEnabled(): boolean {
+  return import.meta.env.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("coachPreview") === "1";
+}
+
 /** Quick Log (the premium notes-page logger on Today). While off, opening
  *  Quick Log shows the "Under construction" screen, never triggers its
  *  paywall/trial, and makes no LLM calls. Flip to `true` to re-enable Quick Log. */
