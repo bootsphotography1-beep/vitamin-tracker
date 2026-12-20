@@ -1,6 +1,7 @@
 import { InlineReveal } from "../motion/InlineReveal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOODS } from "../../data/foods";
+import { defaultLogMeal } from "../../lib/diaryMeals";
 import { haptic } from "../../lib/haptics";
 import { capturePhoto, checkPhoto, readMeal, scanMeal, type MealReview, type PhotoCapture } from "../../lib/localMeal";
 import { gatewayAvailable, typeLog } from "../../lib/llmGateway";
@@ -113,7 +114,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     if (busy) return;
     report("");
     field.current?.blur();
-    setBusy(source ? "Checking photo…" : "Checking entry…");
+    setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
     try {
       if (workout) {
         let result = parseTypedWorkout(text, data.settings.unit);
@@ -128,9 +129,26 @@ export function LocalLog({ workout }: { workout: boolean }) {
         }
         if (!result.draft) { report(result.errors[0]); return; }
         setReview({ draft: result.draft });
-      } else if (source && gatewayAvailable()) {
+      } else if (source === "camera" || (source === "library" && gatewayAvailable())) {
         const captured = await capturePhoto(source);
-        if (captured) { setCaption(""); setFrame(DEFAULT_VIEW); setPhoto(captured); setReview(undefined); }
+        if (!captured) return;
+        setCaption("");
+        setFrame(DEFAULT_VIEW);
+        setPhoto(captured);
+        setReview(undefined);
+        // The shutter confirms the native crop. A library pick still needs framing.
+        if (source === "camera") {
+          try {
+            await analyze(captured, "", DEFAULT_VIEW);
+          } catch (err) {
+            // A real shot is still useful for manual entry if recognition failed.
+            setAnalysis(value => value + 1);
+            setReview({ meal: {
+              photo: true, preview: captured.upload ?? captured.preview, items: [], meal: defaultLogMeal(),
+              notice: err instanceof Error ? err.message : "Couldn’t identify the food. Add it below or retake the photo.",
+            } });
+          }
+        }
       } else {
         const meal = source ? await scanMeal(source) : await readMeal(text.trim(), state.customFoods);
         if (meal) { setUnmatched(false); if (meal.photo) setAnalysis(value => value + 1); setReview({ meal }); }
@@ -142,14 +160,18 @@ export function LocalLog({ workout }: { workout: boolean }) {
     }
   }
 
+  async function analyze(capture: PhotoCapture, note: string, crop: FrameView) {
+    setBusy("Checking photo…");
+    const meal = await checkPhoto(capture, note, crop);
+    setAnalysis(value => value + 1);
+    setReview({ meal });
+  }
+
   async function check() {
     if (!photo || busy) return;
     report("");
-    setBusy("Checking photo…");
     try {
-      const meal = await checkPhoto(photo, caption, frame);
-      setAnalysis(value => value + 1);
-      setReview({ meal });
+      await analyze(photo, caption, frame);
     } catch (err) {
       report(err instanceof Error ? err.message : "Couldn’t check this photo. Please try again.");
     } finally {
@@ -166,11 +188,18 @@ export function LocalLog({ workout }: { workout: boolean }) {
     show("summary");
   }
 
+  if (photo?.framed && photoSrc && busy && !meal?.photo) {
+    return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label="Checking photo">
+      <button className="mc-icon-btn" aria-label="Cancel" onClick={() => show(null)}><Icon name="close"/></button>
+      <PlateFramer src={photoSrc} framed view={frame} onView={setFrame} status={busy}/>
+    </div>;
+  }
+
   if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label="Review meal">
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
         onBack={() => { setReview(undefined); setPhoto(undefined); report(""); }}
-        onRetake={() => void prepare("camera")} onRecheck={photo ? () => void check() : undefined}
-        onLogged={() => show(null)}/>
+        onRetake={() => void prepare("camera")} onRecheck={photo && gatewayAvailable() ? () => void check() : undefined}
+        caption={caption} onCaption={setCaption} onLogged={() => show(null)}/>
   </div>;
 
   const title = notepad ? "Quick log" : review ? "Review workout" : photo ? "Add a note" : "Type a workout";

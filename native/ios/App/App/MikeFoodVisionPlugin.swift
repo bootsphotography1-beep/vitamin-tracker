@@ -115,10 +115,10 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         activeCall = call
 
         // Mike's own camera: a square plate frame in the viewfinder, and the shot is cropped to it.
-        let camera = MikePlateCameraViewController { [weak self] outcome in
+        let camera = MikePlateCameraViewController { [weak self] camera, outcome in
             Task { @MainActor in
                 guard let self, self.sessionID == id else { return }
-                self.handlePickerOutcome(outcome, source: "camera")
+                self.handlePickerOutcome(outcome, source: "camera", camera: camera)
             }
         }
         presenter.present(camera, animated: true)
@@ -148,7 +148,7 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @MainActor
-    private func handlePickerOutcome(_ outcome: MikeFoodVisionPickerOutcome, source: String) {
+    private func handlePickerOutcome(_ outcome: MikeFoodVisionPickerOutcome, source: String, camera: MikePlateCameraViewController? = nil) {
         guard let call = activeCall else { return }
         activeCall = nil
         activeCoordinator = nil
@@ -169,7 +169,10 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
                     framed: framed
                 )
                 await MainActor.run {
+                    // Keep the still and guide up during Vision. The web view can now
+                    // show that same capture while it finishes the meal check.
                     call.resolve(payload)
+                    camera?.dismiss(animated: true)
                 }
             }
         }
@@ -231,11 +234,8 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
 
 // MARK: - Plate Camera
 
-/// The photo-log camera: a live 3:4 preview with a square plate frame (four
-/// corner strokes over a frosted vignette, "Frame your plate" above on glass).
-/// Pinch or tap the zoom control. The shot is cropped to the frame before Apple
-/// Vision or the upload sees it, so other plates, drinks and table clutter
-/// stay out of the estimate.
+/// A circular shutter and a 3:4 preview. Only the square marked by the
+/// rounded corners goes to Apple Vision or to the photo check.
 ///
 /// Keep `frameFraction` in step with FRAME_FRACTION in src/lib/plateFrame.ts:
 /// the frame spans that share of the preview's width, which is the photo's
@@ -245,7 +245,7 @@ private final class MikeFoodVisionPickerCoordinator: NSObject,
 private final class MikePlateCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
     static let frameFraction: CGFloat = 0.88
 
-    private let completion: (MikeFoodVisionPickerOutcome) -> Void
+    private let completion: (MikePlateCameraViewController, MikeFoodVisionPickerOutcome) -> Void
     private var finished = false
     private var capturing = false
     private let session = AVCaptureSession()
@@ -253,8 +253,7 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     private let sessionQueue = DispatchQueue(label: "app.mike.plate-camera", qos: .userInitiated)
     private let preview = MikeCameraPreviewView()
     private let guide = MikePlateGuideView()
-    private let hintGlass = UIVisualEffectView(effect: nil)
-    private let titleLabel = UILabel()
+    private let still = UIImageView()
     private let closeGlass = UIVisualEffectView(effect: nil)
     private let closeButton = UIButton(type: .system)
     private let shutter = UIButton(type: .custom)
@@ -263,9 +262,8 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
     private var captureDevice: AVCaptureDevice?
     private var currentZoom: CGFloat = 1
     private var pinchStartZoom: CGFloat = 1
-    private let zoomButton = UIButton(type: .system)
 
-    init(completion: @escaping (MikeFoodVisionPickerOutcome) -> Void) {
+    init(completion: @escaping (MikePlateCameraViewController, MikeFoodVisionPickerOutcome) -> Void) {
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
@@ -293,27 +291,11 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         view.addSubview(preview)
 
         preview.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinchChanged(_:))))
+        still.contentMode = .scaleAspectFit
+        still.backgroundColor = .black
+        still.isHidden = true
+        view.addSubview(still)
         view.addSubview(guide)
-
-        zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
-        zoomButton.setTitleColor(Self.chromeInk, for: .normal)
-        zoomButton.accessibilityLabel = "Camera zoom"
-        zoomButton.layer.cornerRadius = 22
-        zoomButton.addTarget(self, action: #selector(toggleZoom), for: .touchUpInside)
-        zoomButton.isHidden = true
-        view.addSubview(zoomButton)
-
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
-        titleLabel.adjustsFontForContentSizeCategory = true
-        titleLabel.text = "Frame your plate"
-        titleLabel.textColor = Self.chromeInk
-        titleLabel.textAlignment = .center
-        titleLabel.numberOfLines = 0
-        titleLabel.accessibilityTraits.insert(.header)
-        hintGlass.contentView.addSubview(titleLabel)
-        hintGlass.layer.cornerCurve = .continuous
-        hintGlass.layer.masksToBounds = true
-        view.addSubview(hintGlass)
 
         view.addSubview(closeGlass)
         var close = UIButton.Configuration.plain()
@@ -328,7 +310,7 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         view.addSubview(closeButton)
 
         shutter.accessibilityLabel = "Take photo"
-        shutter.accessibilityHint = "Takes a framed photo of your plate"
+        shutter.accessibilityHint = "Center your food inside the four corners. Take a photo to review the meal."
         shutter.layer.borderColor = Self.warmWhite.cgColor
         shutter.layer.borderWidth = 4
         shutter.layer.shadowColor = UIColor.black.cgColor
@@ -362,34 +344,22 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         let bounds = view.bounds
         let safe = view.safeAreaInsets
         let bottomBar: CGFloat = 132
-        // The hint grows with Dynamic Type; the photo area starts below the
-        // pill so large text never covers the frame. The frame itself stays
-        // the precise centered square below, whatever the bars do.
-        let hintAvailableWidth = max(1, bounds.width - 144)
-        let hintTextSize = titleLabel.sizeThatFits(CGSize(width: max(1, hintAvailableWidth - 28), height: .greatestFiniteMagnitude))
-        let hintHeight = ceil(hintTextSize.height) + 16
-        let topBar = max(60, hintHeight + 16)
+        let topBar: CGFloat = 60
         // The 3:4 photo area, as wide as the screen when it fits between the bars.
         let available = CGRect(x: 0, y: safe.top + topBar, width: bounds.width, height: max(1, bounds.height - safe.top - topBar - safe.bottom - bottomBar))
         let width = min(available.width, available.height * 3 / 4)
         let height = width * 4 / 3
         preview.frame = CGRect(x: available.midX - width / 2, y: available.midY - height / 2, width: width, height: height)
+        still.frame = preview.frame
         guide.frame = preview.frame
         let side = width * Self.frameFraction
         guide.frameRect = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
 
-        zoomButton.bounds = CGRect(x: 0, y: 0, width: 64, height: 44)
-        zoomButton.center = CGPoint(x: bounds.midX, y: preview.frame.maxY - (height - side) / 4)
         closeButton.frame = CGRect(x: safe.left + 14, y: safe.top + (topBar - 44) / 2, width: 44, height: 44)
         closeGlass.frame = closeButton.frame
         closeGlass.layer.cornerRadius = 22
         closeGlass.layer.cornerCurve = .continuous
         closeGlass.layer.masksToBounds = true
-
-        let hintWidth = min(hintAvailableWidth, ceil(hintTextSize.width) + 28)
-        hintGlass.frame = CGRect(x: bounds.midX - hintWidth / 2, y: safe.top + (topBar - hintHeight) / 2, width: hintWidth, height: hintHeight)
-        hintGlass.layer.cornerRadius = min(24, hintHeight / 2)
-        titleLabel.frame = CGRect(x: 14, y: 8, width: max(1, hintWidth - 28), height: max(1, hintHeight - 16))
 
         let shutterSide: CGFloat = 76
         shutter.bounds = CGRect(x: 0, y: 0, width: shutterSide, height: shutterSide)
@@ -435,13 +405,10 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         let solid = UIAccessibility.isReduceTransparencyEnabled
         let fill = Self.chromeFill.resolvedColor(with: traitCollection)
         let edge = Self.chromeInk.resolvedColor(with: traitCollection).withAlphaComponent(0.14)
-        for glass in [hintGlass, closeGlass] {
-            glass.effect = solid ? nil : UIBlurEffect(style: .systemThinMaterial)
-            glass.contentView.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.8)
-            glass.layer.borderWidth = 1
-            glass.layer.borderColor = edge.cgColor
-        }
-        zoomButton.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.92)
+        closeGlass.effect = solid ? nil : UIBlurEffect(style: .systemThinMaterial)
+        closeGlass.contentView.backgroundColor = fill.withAlphaComponent(solid ? 1 : 0.8)
+        closeGlass.layer.borderWidth = 1
+        closeGlass.layer.borderColor = edge.cgColor
     }
 
     // MARK: Session
@@ -465,7 +432,6 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
             session.startRunning()
             Task { @MainActor in
                 self?.captureDevice = device
-                self?.zoomButton.isHidden = device.maxAvailableVideoZoomFactor <= 1
                 self?.updateZoomLabel()
                 self?.shutter.isEnabled = true
             }
@@ -501,7 +467,8 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         shutter.isEnabled = false
         closeButton.isEnabled = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        zoomButton.isEnabled = false
+        shutter.alpha = 0.45
+        UIAccessibility.post(notification: .announcement, argument: "Checking photo")
         guide.setTightened(false)
         guide.setCapturing(true)
         if let connection = photoOutput.connection(with: .video) {
@@ -535,17 +502,16 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         }
     }
 
-    @objc private func toggleZoom() {
-        guard !capturing, !finished else { return }
-        applyZoom(currentZoom > 1 ? 1 : 2)
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
     private func updateZoomLabel() {
-        let label = Double(currentZoom).formatted(.number.precision(.fractionLength(0...1))) + "×"
-        zoomButton.setTitle(label, for: .normal)
-        zoomButton.accessibilityValue = label
-        zoomButton.accessibilityHint = currentZoom > 1 ? "Reset zoom" : "Zoom in"
+        guard let device = captureDevice, device.maxAvailableVideoZoomFactor > 1 else { return }
+        shutter.accessibilityValue = Double(currentZoom).formatted(.number.precision(.fractionLength(0...1))) + "×"
+        shutter.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: currentZoom > 1 ? "Reset zoom" : "Zoom in") { [weak self] _ in
+                guard let self, !self.capturing, !self.finished else { return false }
+                self.applyZoom(self.currentZoom > 1 ? 1 : 2)
+                return true
+            }
+        ]
     }
 
     private func applyZoom(_ zoom: CGFloat) {
@@ -580,6 +546,8 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
             finish(.failed("No photo was captured."))
             return
         }
+        still.image = image
+        still.isHidden = false
         let fraction = frameShare(of: image.size)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let cropped = MikePlateCrop.crop(image, toFraction: fraction)
@@ -619,11 +587,13 @@ private final class MikePlateCameraViewController: UIViewController, AVCapturePh
         finished = true
         let session = self.session
         sessionQueue.async { if session.isRunning { session.stopRunning() } }
-        let completion = self.completion
-        if presentingViewController != nil {
-            dismiss(animated: true) { completion(outcome) }
+        if case .picked = outcome {
+            // The plugin dismisses after Vision returns, avoiding a flash of Quick log.
+            completion(self, outcome)
+        } else if presentingViewController != nil {
+            dismiss(animated: true) { self.completion(self, outcome) }
         } else {
-            completion(outcome)
+            completion(self, outcome)
         }
     }
 

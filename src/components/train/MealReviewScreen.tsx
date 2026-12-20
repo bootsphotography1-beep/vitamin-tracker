@@ -27,6 +27,8 @@ interface Props {
   onCheck?: () => void;
   onRecheck?: () => void;
   onRetake?: () => void;
+  caption?: string;
+  onCaption?: (value: string) => void;
   busy?: boolean;
   message?: string;
 }
@@ -84,12 +86,16 @@ function IngredientRow({ row, update, remove }: {
   </div>;
 }
 
-export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale, onCheck, onRecheck, onRetake, busy, message }: Props) {
+export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale, onCheck, onRecheck, onRetake, caption, onCaption, busy, message }: Props) {
   const { state, dispatch } = useAppState();
   const { today } = useTraining();
   const { profile } = useNutritionProfile();
   const meals = useDiaryMeals();
   const photo = source === "photo";
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    sheet.current?.focus({ preventScroll: true });
+  }, []);
   const [expanded, setExpanded] = useState(false);
   const [whenOverride, setWhenOverride] = useState<Partial<LogWhen>>({});
   const [now, setNow] = useState(() => new Date());
@@ -233,6 +239,11 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
           })}
         </div>
       </section>}</InlineReveal>
+      {photo && onRecheck && onCaption && <label className="local-note">
+        <span>Note for reanalysis <small>Optional</small></span>
+        <input value={caption} maxLength={140} disabled={busy} autoComplete="off"
+          placeholder="Cooked in 1 tbsp olive oil" onChange={e => onCaption(e.target.value)}/>
+      </label>}
       {photo && <div className="review-photo-actions">
         <button disabled={busy} onClick={onRetake}><Icon name="camera" size={16}/>Retake</button>
         {onRecheck && <button disabled={busy} onClick={onRecheck}><Icon name="syncing" size={16}/>Reanalyze</button>}
@@ -261,21 +272,21 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
   </section>;
 
   return <section className="meal-review review-photo" aria-label="Review meal">
-    <div className="mc-detail-scroll">
-      <header className={initialMeal.preview ? "mc-detail-hero" : "review-no-photo"}>
-        {initialMeal.preview && <img className="mc-recipe-photo local-preview" alt="Selected meal" src={initialMeal.preview}/>}
-        <button className="mc-icon-btn mc-back" aria-label="Back" disabled={busy} onClick={onBack}><Icon name="chevronLeft" size={24}/></button>
-        {heart}
-        {initialMeal.preview && <MealHighlights coverage={nutrition.coverage}/>}
-      </header>
-      {details}
+    <header className={initialMeal.preview ? "mc-detail-hero" : "review-no-photo"}>
+      {initialMeal.preview && <img className="mc-recipe-photo local-preview" alt="Selected meal" src={initialMeal.preview}/>}
+      <button className="mc-icon-btn mc-back" aria-label="Back" disabled={busy} onClick={onBack}><Icon name="chevronLeft" size={24}/></button>
+      {heart}
+      {initialMeal.preview && <MealHighlights coverage={nutrition.coverage}/>}
+    </header>
+    <div className="photo-sheet" ref={sheet} tabIndex={-1} role="region" aria-label="Edit scanned meal">
+      <div className="mc-detail-scroll">{details}</div>
+      <footer className="review-footer">
+        {feedback}
+        <button className="mc-log-recipe" disabled={disabled} onClick={log}>
+          {busy ? "Checking photo…" : "Log to " + (meal === "Snacks" ? "snack" : meal.toLowerCase()) +
+            (nutrition.calories != null ? " · " + nutrition.calories + " kcal" : "")}
+        </button>
+      </footer>
     </div>
-    <footer className="review-footer">
-      {feedback}
-      <button className="mc-log-recipe" disabled={disabled} onClick={log}>
-        {busy ? "Checking photo…" : "Log to " + (meal === "Snacks" ? "snack" : meal.toLowerCase()) +
-          (nutrition.calories != null ? " · " + nutrition.calories + " kcal" : "")}
-      </button>
-    </footer>
   </section>;
 }

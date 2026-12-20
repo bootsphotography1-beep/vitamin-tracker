@@ -270,13 +270,17 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
       Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate } } } });
     });
     await button("Take photo").click();
-    await button("Check photo").click();
+    await expect(page.locator(".photo-sheet")).toBeVisible();
+    await expect(button("Check photo")).toHaveCount(0);
     await expect(page.locator(".mc-callout")).toHaveCount(3);
+    await page.getByRole("textbox", { name: /Note/ }).fill("Topped with toasted seeds");
     await button("Reanalyze").click();
     await expect.poll(() => seen.photo.length).toBe(2);
+    expect(seen.photo[1].caption).toBe("Topped with toasted seeds");
     await expect(button("Retake")).toBeEnabled();
     await button("Retake").click();
-    await button("Check photo").click();
+    await expect.poll(() => seen.photo.length).toBe(3);
+    expect(seen.photo[2].caption).toBeFalsy();
     await expect(page.locator(".mc-callout")).toHaveCount(3);
     await button("Edit meal title").click();
     const title = page.getByRole("textbox", { name: "Meal title" });
@@ -514,6 +518,31 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
   });
 }
 
+test("a camera shot with no matches still opens an editable meal without cloud access", async ({ page }) => {
+  const seen = await seed(page, 320, 568);
+  await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
+    dialog.getByRole("button", { name: "Close" }).click());
+  await page.locator(".tr-quick").click();
+  await page.evaluate(() => {
+    localStorage.setItem("mike:cloud-ai-consent:v1", "declined");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 320;
+    const previewDataUrl = canvas.toDataURL("image/jpeg");
+    const captureAndEstimate = async () => ({ status: "analyzed", source: "camera", framed: true, labels: [], previewDataUrl });
+    Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate } } } });
+  });
+  await page.getByRole("button", { name: "Take photo" }).click();
+  const sheet = page.getByRole("region", { name: "Edit scanned meal" });
+  await expect(sheet).toContainText("No food recognized");
+  await expect(sheet.getByRole("button", { name: "Reanalyze" })).toHaveCount(0);
+  await expect(sheet.locator(".mc-log-recipe")).toBeDisabled();
+  await sheet.getByRole("button", { name: "Add food" }).click();
+  await sheet.getByRole("textbox", { name: "Find a food" }).fill("banana");
+  await sheet.locator(".review-search > button").first().click();
+  await expect(sheet.locator(".mc-log-recipe")).toBeEnabled();
+  expect(seen.photo).toHaveLength(0);
+});
+
 for (const [width, height] of [[320, 568], [390, 844]] as const) {
   for (const mode of ["light", "dark"] as const) {
     test(`plate frame crops a library photo to the square before upload at ${width} ${mode}`, async ({ page }) => {
@@ -619,6 +648,13 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
           return canvas.toDataURL("image/jpeg", .9);
         }, camera);
         await stubPlatePhoto(page, camera, original);
+        // Hold the response before the shutter returns. Camera shots are checked immediately.
+        let release!: () => void;
+        const pending = new Promise<void>(resolve => { release = resolve; });
+        await page.route(GATEWAY + "/photo-log", async route => {
+          if (route.request().method() === "POST") await pending;
+          await route.fallback();
+        });
         await page.getByRole("button", { name: camera ? "Take photo" : "Library", exact: true }).click();
         const frame = page.locator(".plate-frame");
         const corners = frame.locator("[data-corner]");
@@ -628,14 +664,20 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
         await expect(frame.locator("button")).toHaveCount(camera ? 0 : 2);
         await expect(corners).toHaveCount(4);
         await expect(frame.locator(camera ? ".plate-frame-still" : "[data-ready]")).toBeVisible();
-        await checkLayout(page, label + "-framing");
-        await expect(page.locator(".local-note input")).toBeInViewport({ ratio: 1 });
         const positions = () => corners.evaluateAll(nodes => nodes.map(n => {
           const { x, y, width, height } = n.getBoundingClientRect();
           return [x, y, width, height];
         }));
-        const resting = await positions();
-        if (!camera) {
+        let resting;
+        if (camera) {
+          await expect(page.locator(".photo-scan")).toBeVisible();
+          await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCSS("background-color", "rgb(41, 39, 37)");
+          await expect(page.getByRole("button", { name: "Check photo" })).toHaveCount(0);
+          await expect(page.locator(".local-note")).toHaveCount(0);
+        } else {
+          await checkLayout(page, label + "-framing");
+          await expect(page.locator(".local-note input")).toBeInViewport({ ratio: 1 });
+          resting = await positions();
           const stage = frame.locator(".plate-frame-stage");
           const box = (await stage.boundingBox())!;
           const fingers = (spread: number) => [-1, 1].map((sign, id) => ({
@@ -651,16 +693,8 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
           await expect(stage).not.toHaveAttribute("data-moving");
           await stage.press("0");
           await expect(frame.locator(".plate-frame-zoom span")).toHaveText("1×");
+          await page.getByRole("button", { name: "Check photo", exact: true }).click();
         }
-
-        // Hold the mocked response while checking both motion preferences, independent of machine speed.
-        let release!: () => void;
-        const pending = new Promise<void>(resolve => { release = resolve; });
-        await page.route(GATEWAY + "/photo-log", async route => {
-          if (route.request().method() === "POST") await pending;
-          await route.fallback();
-        });
-        await page.getByRole("button", { name: "Check photo", exact: true }).click();
         try {
           await expect(frame.getByRole("status")).toHaveText("Checking photo…");
           await expect(frame.getByRole("status")).toBeInViewport();
@@ -670,18 +704,41 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
           expect(await glows.evaluateAll(nodes => nodes.map(n => getComputedStyle(n).animationDelay))).toEqual(["0s", "0.4s", "0.8s", "1.2s"]);
           await expect(glows.first()).toHaveCSS("animation-name", "plate-scan");
           await checkLayout(page, label + "-scanning");
-          expect(await positions()).toEqual(resting);
+          if (resting) expect(await positions()).toEqual(resting);
           const status = frame.getByRole("status");
           expect(await status.evaluate(n => n.clientHeight), "single-line status").toBeLessThan(36);
-          await expect(page.locator(".local-note input")).toBeInViewport({ ratio: 1 });
+          if (!camera) await expect(page.locator(".local-note input")).toBeInViewport({ ratio: 1 });
           await page.emulateMedia({ reducedMotion: "reduce" });
           await expect(glows.first()).toHaveCSS("animation-name", "none");
           await expect(glows.first()).toHaveCSS("opacity", "0.85");
+          if (camera) await page.emulateMedia({ reducedMotion: "no-preference" });
         } finally {
           release();
         }
         await expect(page.locator(".local-item").first()).toBeVisible();
         await expect(frame).toHaveCount(0);
+        const sheet = page.getByRole("region", { name: "Edit scanned meal" });
+        await expect(sheet).toBeVisible();
+        if (camera) await expect(sheet).toHaveCSS("animation-name", "meal-sheet-up");
+        else await expect(sheet).not.toHaveCSS("animation-name", "meal-sheet-up");
+        await expect(sheet.locator(".review-footer button")).toBeInViewport({ ratio: 1 });
+        await checkLayout(page, label + "-review");
+        await expect(sheet.locator(".review-line input").first()).toBeInViewport({ ratio: 1 });
+        const picture = (await page.locator(".local-preview").boundingBox())!;
+        const panel = (await sheet.boundingBox())!;
+        expect(panel.y).toBeGreaterThan(picture.y + 100);
+        expect(panel.y).toBeLessThan(picture.y + picture.height);
+        await sheet.locator(".review-line input").first().fill("125");
+        await page.evaluate(() => {
+          Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: {
+            MikeFoodVision: { captureAndEstimate: async () => ({ status: "cancelled" }) },
+          } } });
+        });
+        await sheet.getByRole("button", { name: "Retake" }).click();
+        await expect(sheet.locator(".review-line input").first()).toHaveValue("125");
+        await sheet.getByRole("button", { name: "Add food" }).click();
+        await expect(sheet.getByPlaceholder("Find a food")).toBeVisible();
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toEqual([]);
         expect(seen.photo).toHaveLength(1);
         const sent = (seen.photo[0].image as { data: string }).data;
         if (camera) {
