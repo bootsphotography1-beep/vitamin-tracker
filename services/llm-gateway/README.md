@@ -15,6 +15,8 @@ Macros always come from USDA FoodData Central (Foundation, SR Legacy and FNDDS, 
 
 The vision reply carries a `count` for food that comes in pieces (nigiri, roll pieces, dumplings, rolls of bread). The review screen turns it into a stepper: one piece at a time for counted food, quarter portions of the photo's estimate for everything else, with the grams field still editable.
 
+The reply also marks each food `main`: true for the plate the photo is framed on, false for other dishes in the frame (a friend's pad thai behind the pho, a second roll at the edge, a drink on the table). Off-plate food comes back unticked with "Beside your plate. Tick it if you ate it." and stays out of the totals and the fat questions until the person ticks it. A reply that marks nothing as main counts everything.
+
 ## Privacy and provider rules (enforced in code)
 
 - **Never** send production photos or health logs to Gemini's free tier, OpenRouter `:free`, Groq free, or DeepSeek first-party. `src/shared/policy.ts` blocks those providers and any `:free` model id, and refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Fin approved the paid Gemini API tier for Mike health, nutrition, workout and medication data on Dec 19, 2026. Coach requests carry no medication data: the app's snapshot holds only food totals, workouts and units.

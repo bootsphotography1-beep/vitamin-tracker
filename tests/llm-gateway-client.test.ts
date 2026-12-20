@@ -162,6 +162,9 @@ describe("grounded foods and portion history", () => {
     expect(amountLabel({ ...rows[1], grams: "30" })).toBe("1½ portions");
     expect(stepGrams({ ...rows[1], grams: "5" }, -1)).toBeNull();
     expect(stepGrams({ ...rows[1], grams: "80" }, 1)).toBeNull();
+    // Food beside the main plate starts unticked with a hint, and keeps its stepper.
+    const beside = await photoReview({ ...reply, items: [{ ...reply.items[1], name: "Cola", main: false }] });
+    expect(beside.rows[0]).toMatchObject({ selected: false, hint: "Beside your plate. Tick it if you ate it.", unitGrams: 20 });
     // A row without a photo estimate has no stepper.
     expect(amountLabel({ food: FOODS[0], grams: "80", selected: true })).toBe("");
   });

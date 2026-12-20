@@ -26,12 +26,15 @@ const HIT_TTL_MS = 30 * 24 * 3600_000;
 const MISS_TTL_MS = 24 * 3600_000;
 const OFF_UA = "MikeNutritionGateway/0.1 (+https://mike-beta.pages.dev)";
 const FDC_SEARCH = "https://api.nal.usda.gov/fdc/v1/foods/search";
+/** A slow lookup must not hold up the photo: past this it counts as a miss. */
+const LOOKUP_TIMEOUT_MS = 6000;
+const timed = (init: RequestInit): RequestInit => ({ ...init, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
 
 async function readCache(key: string, deps: GroundingDeps): Promise<CachePayload | null> {
   if (!deps.supabaseUrl || !deps.serviceKey) return null;
   try {
     const url = `${deps.supabaseUrl}/rest/v1/food_lookup_cache?cache_key=eq.${encodeURIComponent(key)}&select=payload,expires_at&limit=1`;
-    const response = await deps.fetch(url, { headers: { apikey: deps.serviceKey, authorization: `Bearer ${deps.serviceKey}` }, redirect: "error" });
+    const response = await deps.fetch(url, timed({ headers: { apikey: deps.serviceKey, authorization: `Bearer ${deps.serviceKey}` }, redirect: "error" }));
     if (!response.ok) return null;
     const rows = (await response.json()) as Array<{ payload?: CachePayload; expires_at?: string }>;
     const row = rows[0];
@@ -71,11 +74,11 @@ async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps,
     redirect: "error",
   };
   try {
-    let response = await deps.fetch(url, init);
+    let response = await deps.fetch(url, timed(init));
     // A transient 5xx gets one retry from the same hourly budget.
     if (response.status >= 500 && (await deps.limiter.takeUsda(deps.usdaHourlyCap))) {
       await new Promise((resolve) => setTimeout(resolve, 400));
-      response = await deps.fetch(url, init);
+      response = await deps.fetch(url, timed(init));
     }
     if (!response.ok) return null;
     const body = (await response.json()) as { foods?: unknown[] };
@@ -89,7 +92,7 @@ async function offBarcode(code: string, deps: GroundingDeps): Promise<GroundedFo
   try {
     const response = await deps.fetch(
       `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,brands,nutriments`,
-      { headers: { "user-agent": OFF_UA }, redirect: "error" },
+      timed({ headers: { "user-agent": OFF_UA }, redirect: "error" }),
     );
     if (!response.ok) return null;
     const body = (await response.json()) as { status?: number; product?: Record<string, unknown> };
@@ -107,7 +110,7 @@ async function offSearch(query: string, deps: GroundingDeps): Promise<GroundedFo
     url.searchParams.set("json", "1");
     url.searchParams.set("page_size", "5");
     url.searchParams.set("fields", "code,product_name,brands,nutriments");
-    const response = await deps.fetch(url.toString(), { headers: { "user-agent": OFF_UA }, redirect: "error" });
+    const response = await deps.fetch(url.toString(), timed({ headers: { "user-agent": OFF_UA }, redirect: "error" }));
     if (!response.ok) return null;
     const body = (await response.json()) as { products?: unknown[] };
     for (const product of body.products ?? []) {
@@ -134,6 +137,14 @@ export async function groundFood(query: string, options: { packaged?: boolean },
   const core = foodWords(query);
   if (!food && !packaged && core && core !== query.toLowerCase().trim()) {
     const retry = await searchUsda(core, false, deps, query);
+    if (retry === "budget") return null;
+    food = retry;
+  }
+  // "udon noodles with chicken and vegetables" has no USDA record: the dish before "with" is
+  // closer than nothing (the person still sees and can change the match).
+  const head = query.toLowerCase().split(/\s+(?:with|and|in|on)\s+/)[0].trim();
+  if (!food && !packaged && head && head !== query.toLowerCase().trim() && head.split(/\s+/).length >= 1) {
+    const retry = await searchUsda(head, false, deps);
     if (retry === "budget") return null;
     food = retry;
   }

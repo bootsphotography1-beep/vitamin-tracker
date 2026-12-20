@@ -15,7 +15,7 @@ import { costMicros, priceFor } from "../src/shared/pricing";
 import { foodWords, groundFromOff, lookupKey, macrosFromFdc, pickFdcFood, scaleMacros } from "../src/shared/macros";
 
 const item = (overrides: Record<string, unknown> = {}) => ({
-  name: "Chicken breast", preparation: "grilled", count: 0, estimated_grams: 140, portion_hint: "palm-sized", confidence: 0.9, usda_query: "chicken breast roasted", ...overrides,
+  name: "Chicken breast", main: true, preparation: "grilled", count: 0, estimated_grams: 140, portion_hint: "palm-sized", confidence: 0.9, usda_query: "chicken breast roasted", ...overrides,
 });
 
 describe("vision JSON contract", () => {
@@ -29,10 +29,22 @@ describe("vision JSON contract", () => {
     expect(validateVisionJson(JSON.stringify([item({ count: 61 })]))).toEqual({ ok: false, reason: "bad_item" });
   });
 
-  it("accepts exactly the seven fields and nothing else", () => {
+  it("marks food off the main plate, and treats a reply with no main food as all main", () => {
+    const pho = item({ name: "Pho", usda_query: "soup pho with meat" });
+    const padThai = item({ name: "Pad thai", main: false, usda_query: "pad thai" });
+    expect(validateVisionJson(JSON.stringify([pho, padThai]))).toEqual({ ok: true, items: [pho, padThai] });
+    const { main: _main, ...noMain } = item();
+    expect(validateVisionJson(JSON.stringify([noMain]))).toEqual({ ok: true, items: [item()] });
+    expect(validateVisionJson(JSON.stringify([item({ main: false })]))).toEqual({ ok: true, items: [item()] });
+    expect(validateVisionJson(JSON.stringify([item({ main: "yes" })]))).toEqual({ ok: false, reason: "bad_item" });
+    // Background dishes don't make a plate look busy.
+    expect(escalationReasons({ ok: true, items: [item(), ...Array.from({ length: 5 }, () => item({ main: false }))] })).toEqual([]);
+  });
+
+  it("accepts exactly the eight fields and nothing else", () => {
     const result = validateVisionJson(JSON.stringify([item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180.4 })]));
     expect(result).toEqual({ ok: true, items: [item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180 })] });
-    expect(VISION_RESPONSE_SCHEMA.items.required).toEqual(["name", "preparation", "count", "estimated_grams", "portion_hint", "confidence", "usda_query"]);
+    expect(VISION_RESPONSE_SCHEMA.items.required).toEqual(["name", "main", "preparation", "count", "estimated_grams", "portion_hint", "confidence", "usda_query"]);
   });
 
   it("never lets the model guess macros", () => {
@@ -212,11 +224,17 @@ describe("USDA matching on real meal photos", () => {
     expect(pick("cauliflower roasted", [hit(57, "Cauliflower, pickled", 41), hit(58, "Cauliflower, cooked, as ingredient", 26)])).toBe("Cauliflower, cooked, as ingredient");
     expect(pick("burrata cheese", [hit(60, "Cheese, Mozzarella, NFS", 296)])).toBe("Cheese, Mozzarella, NFS");
     expect(pick("spicy mayo", [hit(61, "Mayonnaise, regular", 680)])).toBe("Mayonnaise, regular");
+    expect(pick("pho", [hit(75, "Soup, pho, no meat", 37), hit(76, "Soup, pho, with meat", 77)])).toBe("Soup, pho, with meat");
+    expect(pick("ponzu sauce", [hit(77, "Soy sauce", 53)])).toBe("Soy sauce");
+    expect(pick("udon yaki", [hit(80, "Noodles, cooked", 137)])).toBe("Noodles, cooked");
+    expect(pick("chili oil", [hit(78, "Vegetable oil, NFS", 884)])).toBe("Vegetable oil, NFS");
     expect(pick("tomatoes cherry raw", [hit(62, "Cherries, raw", 63), hit(63, "Tomatoes, raw", 20)])).toBe("Tomatoes, raw");
     expect(pick("plum tomatoes", [hit(72, "Plum, raw", 46), hit(63, "Tomatoes, raw", 20)])).toBe("Tomatoes, raw");
     expect(pick("bacon", [hit(73, "Canadian bacon, cooked, pan-fried", 146), hit(74, "Pork bacon, cooked", 468)])).toBe("Pork bacon, cooked");
     expect(pick("mixed greens raw", [hit(64, "Mixed salad greens, raw", 21), hit(65, "Asparagus, green, raw", 20)])).toBe("Mixed salad greens, raw");
-    expect(pick("beef bulgogi", [hit(66, "Beef burgundy", 148)])).toBeNull();
+    expect(pick("beef bulgogi", [hit(66, "Beef burgundy", 148), hit(79, "Beef, NFS", 231)])).toBe("Beef, NFS");
+    expect(pick("dessert spring roll fried", [hit(80, "Rolls, dinner, egg", 307), hit(81, "Egg roll, meatless", 270), hit(82, "Egg roll, with shrimp", 258)])).toBe("Egg roll, meatless");
+    expect(pick("shrimp spring roll", [hit(80, "Rolls, dinner, egg", 307), hit(81, "Egg roll, meatless", 270), hit(82, "Egg roll, with shrimp", 258)])).toBe("Egg roll, with shrimp");
     expect(pick("caprese salad", [hit(67, "Beef salad", 261)])).toBeNull();
     expect(pick("chocolate tart", [hit(68, "Tart, all types", 316)])).toBe("Tart, all types");
     expect(pick("salmon fillet baked", [hit(69, "Fish, salmon, baked or broiled", 274)])).toBe("Fish, salmon, baked or broiled");

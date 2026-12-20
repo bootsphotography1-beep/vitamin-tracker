@@ -102,7 +102,7 @@ const SYNONYMS: Record<string, string> = {
   nigiri: "sushi", maki: "sushi", uramaki: "sushi", temaki: "sushi", ahi: "tuna", hamachi: "yellowtail", unagi: "eel",
   beetroot: "beet", scallion: "onion", courgette: "zucchini", aubergine: "eggplant", prawn: "shrimp", mince: "ground",
   gyoza: "dumpling", potsticker: "dumpling", dumpling: "dumpling", mandu: "dumpling",
-  udon: "noodle", soba: "noodle", burrata: "mozzarella",
+  udon: "noodle", soba: "noodle", yakisoba: "noodle", burrata: "mozzarella", bulgogi: "beef", galbi: "beef", kalbi: "beef",
 };
 
 function menuText(text: string): string {
@@ -112,6 +112,9 @@ function menuText(text: string): string {
     // Menu sauces USDA files under another name.
     .replace(/\b(eel|unagi) sauce\b/g, "teriyaki sauce").replace(/\bspicy (mayo|mayonnaise)\b/g, "mayonnaise")
     .replace(/\b(cherry|grape|plum|roma) tomato(es)?\b|\btomato(es)? (cherry|grape|plum|roma)\b/g, "tomatoes")
+    .replace(/\bponzu( sauce)?\b/g, "soy sauce").replace(/\byaki\b/g, " ").replace(/\b(chili|chile|chilli) oil\b/g, "vegetable oil")
+    // USDA files spring rolls as egg rolls; one with no meat named is the meatless kind.
+    .replace(/\bspring rolls?\b/g, (_m, _at: number, all: string) => /\b(pork|chicken|beef|shrimp|turkey|meat)\b/.test(all) ? "egg roll" : "egg roll meatless")
     .replace(/[^a-z0-9 ]+/g, " ");
 }
 
@@ -145,7 +148,7 @@ const FORM_ALIASES: Record<string, string[]> = {
  *  sweet potato tots, sandwich steak). Fine when the query asks for them, a weak match otherwise. */
 const VARIANTS = new Set([
   "glutinous", "raab", "canned", "stuffed", "sandwich", "tots", "nuggets", "sticks", "processed", "imitation", "patty", "unheated",
-  "candied", "paste", "school", "babyfood", "pickled", "glazed", "creamed", "roll", "luncheon", "deli", "free", "oven", "canadian",
+  "candied", "paste", "school", "babyfood", "pickled", "glazed", "creamed", "roll", "luncheon", "deli", "free", "oven", "canadian", "burgundy", "stew", "ground", "giblets", "capons",
 ].map(stem));
 
 const COOKED_QUERY = /\b(cooked|grilled|fried|baked|boiled|steamed|roasted|sauteed|braised|broiled|seared|poached|toasted|smoked)\b/;
@@ -176,7 +179,7 @@ export function matchScore(query: string, description: string): number {
   const matched = content.filter((t) => d.has(t)).length;
   if (content.length && matched * 2 < content.length) return 0;
   // A partial match must not bring in another food: "chocolate tart" may take "Tart, all types",
-  // but "beef bulgogi" never takes "Beef burgundy" and "caprese salad" never "Beef salad".
+  // but "caprese salad" never takes "Beef salad".
   const strayFood = matched < content.length && [...d].some((t) => !PREP.has(t) && !q.includes(t));
   const total = q.reduce((sum, t) => sum + weight(t), 0);
   const hits = q.filter((t) => d.has(t)).reduce((sum, t) => sum + weight(t), 0);
@@ -189,6 +192,9 @@ export function matchScore(query: string, description: string): number {
   const wrongFrying = (/\bfried\b/.test(lowerQuery) && /\bnot fried\b/.test(lowerDescription))
     // Frying adds a lot of fat: steamed broccoli is not "Fried broccoli".
     || (/\bfried\b/.test(lowerDescription) && !/\bnot fried\b/.test(lowerDescription) && !/\bfr(ied|y)\b/.test(lowerQuery));
+  // "Soup, pho, no meat" and "Egg roll, meatless" only when the query asks for no meat.
+  const meatless = /\b(no meat|meatless|without meat|vegetarian)\b/;
+  const lessThanAsked = meatless.test(lowerDescription) && !meatless.test(lowerQuery);
   // A mixed dish ("Beef and broccoli") is not the plain food the query named.
   const composite = /\b(and|with)\b/.test(lowerDescription) && !/\b(and|with)\b/.test(lowerQuery);
   // Chain-restaurant records ("APPLEBEE'S, mozzarella sticks") only when the query names the chain.
@@ -196,7 +202,7 @@ export function matchScore(query: string, description: string): number {
   const otherChain = !!chain && !lowerQuery.includes(chain[0].slice(0, -1).toLowerCase().replace(/'s$/, ""));
   // Short, specific descriptions beat long composite ones.
   const brevity = 1 / (1 + Math.max(0, d.size - q.length) * 0.05);
-  return (hits / total) * brevity * (wrongForm ? 0.25 : 1) * (variant ? 0.5 : 1) * (rawForCooked ? 0.7 : 1) * (wrongFrying ? 0.4 : 1) * (composite ? 0.6 : 1) * (strayFood ? 0.5 : 1) * (otherChain ? 0.4 : 1);
+  return (hits / total) * brevity * (wrongForm ? 0.25 : 1) * (variant ? 0.5 : 1) * (rawForCooked ? 0.7 : 1) * (wrongFrying ? 0.4 : 1) * (composite ? 0.6 : 1) * (strayFood ? 0.5 : 1) * (otherChain ? 0.4 : 1) * (lessThanAsked ? 0.5 : 1);
 }
 
 /** The best FDC hit that carries all four macros. */

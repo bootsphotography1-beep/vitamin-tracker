@@ -180,7 +180,8 @@ export async function runPhotoPipeline(
       extra.push(ingredient);
     }
   }
-  const hidden = suggestHiddenIngredients(items, caption);
+  // Only the plate the photo is framed on: a shared dish at the edge doesn't get fat questions.
+  const hidden = suggestHiddenIngredients(items.filter((item) => item.main), caption);
 
   // One lookup per distinct query, three at a time, so a busy plate cannot burst the USDA budget.
   const queries = [...new Set([...items.map((i) => i.usda_query), ...extra.map((i) => i.usdaQuery), ...hidden.map((i) => i.usdaQuery)])];
@@ -203,7 +204,7 @@ export async function runPhotoPipeline(
     ...item, food: hiddenFoods[index], macros: macrosFor(hiddenFoods[index], item.grams),
   }));
   const totals = sumMacros([
-    ...groundedItems.map((item) => item.macros).filter((m): m is Macros => m != null),
+    ...groundedItems.filter((item) => item.main).map((item) => item.macros).filter((m): m is Macros => m != null),
     ...captionItems.map((item) => item.macros).filter((m): m is Macros => m != null),
   ]);
   return {

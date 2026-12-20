@@ -38,6 +38,8 @@ export interface PhotoItem {
   preparation: string;
   /** Pieces in the photo; 0 or missing when the food isn't counted in pieces. */
   count?: number;
+  /** False for food beside the main plate (another dish, a drink on the table). */
+  main?: boolean;
   estimated_grams: number;
   portion_hint: string;
   confidence: number;

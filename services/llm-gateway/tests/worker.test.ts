@@ -186,6 +186,17 @@ describe("/photo-log", () => {
       items: [{ name: "Chicken", food: { id: "usda-171477" } }, { name: "Rice" }] });
   });
 
+  it("keeps dishes off the main plate out of the totals and the fat questions", async () => {
+    const f = scriptedFetch([auth, usda, cache, [/generativelanguage\.googleapis\.com/, () => geminiJson([
+      visionItem("Chicken breast", 140, 0.9, "chicken breast roasted", "grilled"),
+      { ...visionItem("Rice", 200, 0.9, "rice white cooked"), main: false },
+    ])]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    const body = await response.json() as Record<string, any>;
+    expect(body.items).toMatchObject([{ name: "Chicken breast", main: true }, { name: "Rice", main: false, macros: { kcal: 260 } }]);
+    expect(body.totals.kcal).toBe(231);
+  });
+
   it("passes piece counts through and searches USDA again with the food words when the cooking word misled it", async () => {
     const searches: string[] = [];
     const broccoli = { fdcId: 170379, description: "Broccoli, cooked, boiled, drained", dataType: "SR Legacy", nutrients: [35, 2.4, 0.4, 7.2] };
@@ -205,6 +216,20 @@ describe("/photo-log", () => {
     expect(body.items[0]).toMatchObject({ name: "Chicken breast", count: 2, estimated_grams: 300 });
     expect(body.items[1]).toMatchObject({ name: "Broccoli", count: 0, food: { id: "usda-170379" }, macros: { kcal: 35 } });
     expect(searches).toEqual(expect.arrayContaining(["broccoli steamed", "broccoli"]));
+  });
+
+  it("gives every USDA lookup a deadline, and a lookup that times out leaves the food unmatched", async () => {
+    const signals: unknown[] = [];
+    const f = scriptedFetch([auth, cache, [/api\.nal\.usda\.gov/, (_url, init) => {
+      signals.push(init.signal);
+      return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
+    }], [/generativelanguage\.googleapis\.com/, () => geminiJson([visionItem("Chicken breast", 150, 0.9, "chicken breast roasted", "grilled")])]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+    const body = await response.json() as Record<string, any>;
+    expect(body.items[0]).toMatchObject({ name: "Chicken breast", food: null });
+    expect(signals.length).toBeGreaterThan(0);
+    for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
   });
 
   it("answers an unreadable reply with a gentle 422 after escalation also fails", async () => {

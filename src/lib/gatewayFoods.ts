@@ -154,6 +154,13 @@ function rowFor(food: Food, estimated: number, origin: ReviewRow["origin"], hist
 async function photoRow(item: PhotoItem): Promise<ReviewRow | null> {
   const food = item.food ? foodFromGateway(item.food, item.name) : await localFoodFor(item.usda_query || item.name);
   if (!food) return null;
+  const row = photoItemRow(item, food);
+  // Food beside the main plate starts unticked: one tap adds it if the person ate it too.
+  if (item.main === false) return { ...row, selected: false, hint: "Beside your plate. Tick it if you ate it." };
+  return row;
+}
+
+function photoItemRow(item: PhotoItem, food: Food): ReviewRow {
   const count = Math.round(item.count ?? 0);
   if (count >= 1 && item.estimated_grams > 0) {
     // Counted pieces start from the photo's count; a remembered gram weight
