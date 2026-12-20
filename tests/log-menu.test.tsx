@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider, useAppState, type AppState } from "../src/state/AppStateContext";
 import { BottomNav } from "../src/components/AppShell";
 import { NAV_ADD_LABEL } from "../src/components/navItems";
-import { setQuickLogEnabled } from "../src/lib/mikeFeatures";
+import { QUICK_LOG_ENABLED, setQuickLogEnabled } from "../src/lib/mikeFeatures";
 import { blobOffset } from "../src/components/LogMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,7 +17,7 @@ afterEach(() => {
   host?.remove();
   root = null;
   host = null;
-  setQuickLogEnabled(false);
+  setQuickLogEnabled(QUICK_LOG_ENABLED);
 });
 
 function renderDock(): { plus: HTMLElement; state: () => AppState } {
@@ -52,6 +52,7 @@ const labels = () => [...document.querySelectorAll(".mlm-item .mlm-label")].map(
 
 describe("the log menu behind the +", () => {
   it("offers Mike's real logging actions in sentence case, Quick Log only behind its flag", async () => {
+    setQuickLogEnabled(false);
     const { plus } = renderDock();
     expect(menu()).toBeNull();
     tap(plus);

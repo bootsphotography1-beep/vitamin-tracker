@@ -67,14 +67,16 @@ describe("Coach and Quick Log under-construction gating", () => {
     document.body.innerHTML = "";
   });
 
-  it("defaults both Coach and Quick Log flags to disabled", () => {
-    expect(COACH_ENABLED).toBe(false);
-    expect(QUICK_LOG_ENABLED).toBe(false);
-    expect(coachEnabled()).toBe(false);
-    expect(quickLogEnabled()).toBe(false);
+  it("defaults both Coach and Quick Log flags to enabled for Build 162 staging", () => {
+    expect(COACH_ENABLED).toBe(true);
+    expect(QUICK_LOG_ENABLED).toBe(true);
+    expect(coachEnabled()).toBe(true);
+    expect(quickLogEnabled()).toBe(true);
   });
 
   it("shows Under construction with the headband-and-dumbbell mascot when opening Coach, without paywall or LLM calls", () => {
+    setCoachEnabled(false);
+    setQuickLogEnabled(false);
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
@@ -111,6 +113,8 @@ describe("Coach and Quick Log under-construction gating", () => {
   });
 
   it("opens Under construction from the Train Coach card and supports left-edge swipe back", () => {
+    setCoachEnabled(false);
+    setQuickLogEnabled(false);
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachCard = Array.from(view.host.querySelectorAll<HTMLButtonElement>("button.tr-card")).find(
@@ -149,6 +153,8 @@ describe("Coach and Quick Log under-construction gating", () => {
   });
 
   it("opens on-device Quick Log without enabling Coach, cloud calls or offers", () => {
+    setCoachEnabled(false);
+    setQuickLogEnabled(false);
     const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
     try {
       act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
