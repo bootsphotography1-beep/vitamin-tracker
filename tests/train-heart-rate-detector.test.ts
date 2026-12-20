@@ -266,6 +266,33 @@ describe("seeded resting bpm", () => {
   });
 });
 
+describe("live pre-set baseline", () => {
+  it("requires an actual rise even with a low overnight seed", () => {
+    const walking = [...Array(15).fill(106), 95, 85, ...Array(10).fill(74)];
+    expect(completedAt(series(walking), { restingBpm: 52 })).toEqual([]);
+  });
+
+  it("measures the peak relative to the current resting level", () => {
+    const effort = [100, 110, ...Array(8).fill(115), 105, 95, ...Array(8).fill(90)];
+    expect(completedAt(series([...Array(12).fill(80), ...effort]))).toHaveLength(1);
+    expect(completedAt(series([...Array(12).fill(100), ...effort]))).toEqual([]);
+  });
+
+  it("does not treat a new higher baseline after signal loss as a set", () => {
+    const samples = [
+      ...series([70, 70, 70]),
+      ...series([...Array(12).fill(112), 90, ...Array(10).fill(70)], 2000, T0 + 60_000),
+    ];
+    expect(completedAt(samples)).toEqual([]);
+  });
+
+  it("cannot rearm on a sustained plateau after an incomplete recovery", () => {
+    const high = [...oneSet().slice(0, 12), ...Array(24).fill(110), ...Array(20).fill(135),
+      110, 85, ...Array(10).fill(70)];
+    expect(completedAt(series(high))).toHaveLength(1);
+  });
+});
+
 describe("cooldown and rest", () => {
   it("does not count a set that falls inside the cooldown", () => {
     const samples = [
@@ -287,7 +314,7 @@ describe("cooldown and rest", () => {
   });
 
   // Three quick sets; the rest timer starts only after the first set has
-  // completed, as the app starts it on confirmation.
+  // completed, as the app starts it on detection.
   const restSession = () => [
     ...fast(T0),
     ...series(Array(10).fill(70), 1_000, T0 + 9_000),

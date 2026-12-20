@@ -25,6 +25,7 @@ interface HealthPlugin extends Stream {
   requestHeartRateAccess(): Promise<void>;
   latestRestingHeartRate(): Promise<{ restingBpm?: number }>;
   startHeartRate(): Promise<void>;
+  startWatchHeartRate?(): Promise<void>;
   stopHeartRate(): Promise<void>;
 }
 interface StrapPlugin extends Stream {

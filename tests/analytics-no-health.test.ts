@@ -70,8 +70,12 @@ const DENIED_KEYS = new Set([
   "steps",
   "activity_source",
   "glucose",
+  "bpm",
+  "heartRate",
+  "restingBpm",
+  "autoLogged",
 ]);
-const DENIED_KEY_PREFIX = /^(health_|sleep_|workout|steps_|weight_|active_energy|resting_energy|glucose|blood_glucose)/;
+const DENIED_KEY_PREFIX = /^(heart_rate|resting_bpm|health_|sleep_|workout|steps_|weight_|active_energy|resting_energy|glucose|blood_glucose)/;
 
 function isDeniedKey(key: string): boolean {
   return DENIED_KEYS.has(key) || DENIED_KEY_PREFIX.test(key);
@@ -79,7 +83,7 @@ function isDeniedKey(key: string): boolean {
 
 /** Identifiers that carry HealthKit-derived values. A property value that
  *  reads one of these is a leak regardless of the property's name. */
-const HEALTH_VALUE_IDENT = /appleHealth|healthActivity|workoutSummary|HealthKit|healthKit|sleepDuration|restingEnergy|activeEnergy|bodyMass|workoutCount|avgDailyActive|[gG]lucose|mgDl/;
+const HEALTH_VALUE_IDENT = /appleHealth|healthActivity|workoutSummary|HealthKit|healthKit|sleepDuration|restingEnergy|activeEnergy|bodyMass|workoutCount|avgDailyActive|[gG]lucose|mgDl|[hH]eartRate|[bB]pm|autoLogged/;
 
 /** `activity_level` is allowed ONLY where the value is the person's own manual
  *  pick (the activity buttons), never the Apple Health level. Each pair below
@@ -94,7 +98,7 @@ const MANUAL_ACTIVITY_LEVEL_EVENTS = new Set([
 // ---------------------------------------------------------------------------
 
 const SINK_FUNCTIONS = new Set(["trackEvent", "trackOnboardingStep", "identifyUser"]);
-const SINK_METHODS = new Set(["capture", "identify"]);
+const SINK_METHODS = new Set(["capture", "identify", "setUserAttributes", "register"]);
 
 /** Pass-through spreads inside the wrapper itself (it forwards whatever its
  *  caller passed). Every caller is scanned, so these are safe. */
@@ -326,6 +330,8 @@ describe("static: every analytics call site in src/ is free of Health-derived fi
       trackEvent("onboarding_step_completed", { step: "weight", weight_kg: 81.2 });
       client.capture("x", { sleep: 463 });
       identifyUser("u", { workouts: 7 });
+      client.capture("x", { bpm: 95 });
+      MikeSuperwall.setUserAttributes({ heart_rate: sample.bpm });
       trackEvent("onboarding_step_completed", { step: "activity", ...someHealthObject });
     `;
     const { violations } = scanSource("synthetic.tsx", leak);
@@ -334,6 +340,8 @@ describe("static: every analytics call site in src/ is free of Health-derived fi
     expect(messages).toContain('denied property "weight_kg"');
     expect(messages).toContain('denied property "sleep"');
     expect(messages).toContain('denied property "workouts"');
+    expect(messages).toContain('denied property "bpm"');
+    expect(messages).toContain('denied property "heart_rate"');
     expect(messages).toContain("unresolvable spread someHealthObject");
   });
 

@@ -1,8 +1,4 @@
-/* Heart rate (PM-39): the source and strap controls in Train settings, and the
-   "Log set?" confirm pill in the workout logger. Loaded by TrainSettings.tsx and
-   Workout.tsx. Every rule is scoped under .tr and built from the existing --tr-*
-   tokens (plus --mike-cta for the pill, like the workout bubble), so
-   hybrid-dark.css re-skins it with the rest of Train in dark. */
+/* Train settings and active workout heart rate. */
 
 /* ---- Settings: source rows, strap list, status ---- */
 .tr-hr-src > svg:last-child { color: var(--tr-faint); }
@@ -27,37 +23,22 @@
 .tr-hr-status { display: block; }
 .tr-hr-msg[data-error="true"] { color: var(--tr-red); }
 
-/* ---- Workout logger: the floating "Log set?" pill ----
-   Positioned absolute inside .tr-logger (fixed), above the bottom safe area;
-   Workout.tsx lifts it further when the rest glassbar is showing. Presence via
-   usePresence: every pose change is a transition, so reopening mid-close turns
-   around from the current position (interruptible, no keyframes). */
-.tr.tr-hr-pill {
-  position: absolute; left: var(--tr-gutter); right: var(--tr-gutter); z-index: 6;
-  display: flex; align-items: center; gap: 8px; min-height: 60px;
-  border-radius: 30px; padding: 8px 8px 8px 14px;
-  background: var(--mike-cta); color: var(--mike-on-cta);
-  box-shadow: 0 6px 20px rgba(16, 17, 19, .18), 0 2px 6px rgba(16, 17, 19, .08);
-  font: 600 15px/1.35 Inter, -apple-system, sans-serif; letter-spacing: -.015em;
-  transition: opacity 200ms ease, transform 240ms var(--tr-ease);
+/* Keep the rest timer reachable while Undo is visible. */
+body:has(.tr-logger[data-open=true] .tr-glassbar) .mike-undo-toast.mike-undo-toast--train {
+  bottom: calc(var(--safe-bottom, 0px) + 84px);
 }
-.tr-hr-pill[data-state="pre"], .tr-hr-pill[data-state="closing"] {
-  opacity: 0; transform: translateY(16px) scale(.94); pointer-events: none;
+.tr .tr-hr-target {
+  width: 44px; min-height: 44px; flex: none; color: var(--tr-muted);
+  transition: color 180ms ease, opacity 180ms ease;
 }
-.tr-hr-pill[data-state="closing"] { transition: opacity 170ms ease, transform 200ms var(--tr-ease); }
-.tr .tr-hr-pill-main { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; min-height: 44px; color: inherit; text-align: left; }
-.tr-hr-pill-main > span { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
-.tr .tr-hr-pill-main small {
-  max-width: 100%; overflow-wrap: anywhere; white-space: normal;
-  font-size: 12.5px; font-weight: 550; color: inherit; opacity: .75;
+.tr .tr-hr-target[aria-pressed=true] { color: var(--mike-accent-text); }
+.tr .tr-hr-target:disabled { opacity: .35; }
+.tr .tr-hr-missing { display: block; padding: 4px 8px 8px; color: var(--tr-muted); }
+.tr .tr-set[data-auto-logged=true] .tr-check-btn path {
+  animation: wl-check 240ms cubic-bezier(.23, 1, .32, 1);
 }
-.tr-hr-heart { flex: none; color: light-dark(#ff8f9b, #e5484d); }
-.tr-hr-pill-main > svg:last-child { flex: none; opacity: .8; }
-.tr .tr-hr-pill-x { flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; color: inherit; }
-
 @media (prefers-reduced-motion: reduce) {
-  .tr.tr-hr-pill[data-state] { transition: opacity 160ms linear; }
-  .tr-hr-pill[data-state="pre"], .tr-hr-pill[data-state="closing"] { transform: none; }
+  .tr .tr-set[data-auto-logged=true] .tr-check-btn path { animation: none; }
 }
 
 .tr-hr-device-row > span:first-child { overflow-wrap:anywhere; }

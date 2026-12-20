@@ -23,7 +23,7 @@ async function seed(page: Page, width: number, height: number) {
 
 async function checkLayout(page: Page, label: string) {
   await page.waitForTimeout(320);
-  const overflow = await page.locator(".tr-completion, .tr-hist-card, .local-log, .local-log .tr-scroll, .local-item, .tr-hr-fold, .tr-hr-pill, .v7-when-sheet, .v7-connect, .agent-workouts, .agent-review").evaluateAll(nodes =>
+  const overflow = await page.locator(".tr-completion, .tr-hist-card, .local-log, .local-log .tr-scroll, .local-item, .tr-hr-fold, .tr-logger .tr-lift, .mike-undo-toast--train, .v7-when-sheet, .v7-connect, .agent-workouts, .agent-review").evaluateAll(nodes =>
     nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
   expect(overflow).toEqual([]);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + "/" + label + ".png" });
@@ -37,6 +37,14 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     page.on("pageerror", e => errors.push(e.message));
     await page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: dark ? "reduce" : "no-preference" });
     await seed(page, width, height);
+    // Quick log requires an active Premium week when QUICK_LOG_ENABLED is on.
+    await page.evaluate(() => {
+      const key = "mike:coach:v1";
+      const training = JSON.parse(localStorage.getItem(key)!);
+      training.earnedOn = new Date().toLocaleDateString("sv-SE");
+      localStorage.setItem(key, JSON.stringify(training));
+    });
+    await page.reload();
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
@@ -200,7 +208,7 @@ test("MCP setup, workout review, retry, explicit sharing and revoke", async ({ p
   await expect(page.getByTestId("open-connected-agents")).toBeVisible();
 });
 
-test("a heart rate recovery prompts once and starts rest only after confirmation", async ({ page }) => {
+test("a heart rate recovery logs once, starts rest and supports Undo", async ({ page }) => {
   await seed(page, 320, 640);
   await page.evaluate(async () => {
     const modulePath = "/src/lib/train/workout.ts";
@@ -216,15 +224,72 @@ test("a heart rate recovery prompts once and starts rest only after confirmation
   await page.goto("/?mockHeartRate=1");
   await page.locator(".tr-bubble-main").click();
   await expect(page.getByText("Heart rate live", { exact:false }).first()).toBeVisible({timeout:8000});
-  await page.clock.runFor(85000);
-  const prompt = page.getByRole("button", {name:/Log set\?/});
-  await expect(prompt).toHaveCount(1);
   const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem("mike:coach:v1")!).draft);
+  await page.clock.runFor(45000);
   expect((await draft()).lifts[0].rows[0].done).toBeFalsy();
-  await checkLayout(page, "hr-prompt");
-  expect(await page.locator(".tr-hr-pill small").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await prompt.click();
-  await expect(prompt).toHaveCount(0);
-  expect((await draft()).lifts[0].rows[0].done).toBeTruthy();
+  await page.clock.runFor(25000);
+  const undo = page.getByTestId("undo-toast-action");
+  await expect(undo).toBeVisible();
+  await expect(page.locator(".tr-logger [data-auto-logged=true]")).toHaveCount(1);
+  await expect(page.getByTestId("workout-rest-bar")).toBeVisible();
   expect((await draft()).timer.endAt).toBeGreaterThan(0);
+  await checkLayout(page, "hr-auto-log");
+  await undo.click();
+  expect((await draft()).lifts[0].rows[0].done).toBeFalsy();
+  expect((await draft()).timer).toBeUndefined();
+  await page.getByRole("button", { name: "Complete set 1" }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.locator(".tr-completion")).toBeVisible();
+});
+
+test("Start workout connects Apple Watch and logs heart rate recovery on an added exercise", async ({ page }) => {
+  await seed(page, 390, 844);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    let started = false;
+    const health = {
+      heartRateStatus: async () => ({ needsRequest: true }),
+      startHeartRate: async () => { throw Error("Unexpected Health query"); },
+      startWatchHeartRate: async () => { started = true; },
+      stopHeartRate: async () => { started = false; },
+      addListener(name: string, receive: (reading: unknown) => void) {
+        const listener = (event: Event) => { if (started) receive((event as CustomEvent).detail); };
+        window.addEventListener(name, listener);
+        return { remove: () => window.removeEventListener(name, listener) };
+      },
+    };
+    Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeHealth: health } } });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByTestId("nav-tab-recommendations").click();
+  await button("Train settings").click();
+  await page.getByRole("switch", { name: "Detect sets from heart rate" }).click();
+  await page.getByRole("radio", { name: "Apple Watch" }).click();
+  await page.locator(".tr-detail-back").click();
+  await button("Start workout").click();
+  await expect(page.locator(".tr-hr-status")).toHaveText("Waiting for Apple Watch");
+  await page.getByTestId("workout-add-exercise").click();
+  await page.getByPlaceholder("Search exercises").fill("bench press");
+  await button("Barbell bench press").click();
+  await button("Add 1 exercise").click();
+  await page.clock.install();
+  await page.evaluate(() => {
+    [74, 75, 76, 95, 116, 123, 125, 123, 111, 99, 90, 83, 80].forEach((bpm, index) => {
+      setTimeout(() => window.dispatchEvent(new CustomEvent("heartRate", {
+        detail: { t: Date.now(), bpm },
+      })), index * 4000);
+    });
+  });
+  await page.clock.runFor(49000);
+  await expect(button("Complete set 1")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Complete set 2")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".tr-hr-missing")).toBeVisible();
+  await checkLayout(page, "watch-recovery");
+  await page.getByLabel("Barbell bench press weight 1").fill("60");
+  await page.getByLabel("Barbell bench press reps 1").fill("8");
+  await expect(page.locator(".tr-hr-missing")).toBeHidden();
+  await page.reload();
+  await page.locator(".tr-bubble-main").click();
+  await expect(button("Complete set 1")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Barbell bench press weight 1")).toHaveValue("60");
 });

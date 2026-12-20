@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WKApplication</key>
+	<true/>
+	<key>WKCompanionAppBundleIdentifier</key>
+	<string>com.bootsphotography.Mike</string>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Mike reads live heart rate to log sets during your workout on iPhone.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Mike starts a strength workout to measure heart rate. Your set log stays in Mike.</string>
+</dict>
+</plist>

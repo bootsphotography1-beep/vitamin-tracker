@@ -91,9 +91,9 @@ export function acceptHint(row: Row): Row {
   return { ...row, weight: row.hint.weight, unit: row.hint.unit, reps: row.reps || row.hint.reps };
 }
 
-/** A row counts toward the workout only once it was typed or accepted, and ticked. */
+/** A detected set counts immediately, even while its details are incomplete. */
 export function rowCounts(row: Row): boolean {
-  return !!row.done && /^\d+$/.test(row.reps) && +row.reps > 0;
+  return !!row.done && (row.autoLogged || (/^\d+$/.test(row.reps) && +row.reps > 0));
 }
 
 /** Sets that count so far, for the header ("4 of 9 sets"). */

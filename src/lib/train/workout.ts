@@ -4,7 +4,8 @@ import { localDateKey, todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
-import { withHints } from "./suggestions";
+import { startRest } from "./rest";
+import { acceptHint, hintFromSets, lastSets, withHints } from "./suggestions";
 import type { CustomPlan } from "./plans";
 
 export const byId = new Map(exercises.map(e => [e.id, e]));
@@ -51,6 +52,8 @@ export const plans = groups.flatMap(g => g.plans);
 export interface Hint { weight: string; reps: string; unit: WeightUnit }
 export interface Row {
   id: string; kind: SetKind; weight: string; reps: string; rest: number; done?: string; pain?: boolean; hint?: Hint;
+  /** Recovery recorded the set. Missing load or reps still need entry before finishing. */
+  autoLogged?: boolean;
   /** Unit of `weight` when it differs from the workout's (an accepted lbs hint in a kg workout). */
   unit?: WeightUnit;
 }
@@ -58,6 +61,7 @@ export interface Lift { id: string; slot: ExerciseSlot; rows: Row[]; note?: stri
 export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
+  activeLiftId?: string;
   /** The custom plan this workout started from. */
   customPlanId?: string;
   /** The past session this workout was copied from ("Copy and start"). */
@@ -141,8 +145,62 @@ export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
   const limit = exercise.loadKind.startsWith("dumbbell") ? 200 : exercise.loadKind === "machine-stack" ? 1000 : 600;
   return (kg > 0 || (exercise.loadKind === "bodyweight-plus" && !row.weight)) && kg <= limit;
 }
+/** The selected exercise stays active until its working rows are exhausted. */
+export function heartRateTarget(d: Draft) {
+  const pending = (r: Row) => r.kind === "working" && !r.done;
+  const lift = d.lifts.find(l => l.id === d.activeLiftId && l.rows.some(pending))
+    ?? d.lifts.find(l => l.rows.some(pending));
+  const row = lift?.rows.find(pending);
+  return lift && row ? { lift, row } : undefined;
+}
+
+export function withRowHint(d: Draft, sessions: Training["sessions"], lift: Lift, row: Row): Row {
+  if (row.hint) return row;
+  const sets = lastSets(lift.slot.exerciseId, sessions, d.sourceSessionId);
+  const index = lift.rows.findIndex(r => r.id === row.id);
+  return sets ? { ...row, hint: hintFromSets(sets, Math.max(0, index), d.unit, row.kind) } : row;
+}
+
+export function completeSet(d: Draft, lift: Lift, row: Row, at: number): Draft {
+  const timer = startRest(row.id, row.rest, at) ?? (d.timer?.id === row.id ? undefined : d.timer);
+  const done = new Date(at).toISOString();
+  return { ...d, timer, activeLiftId: row.autoLogged ? d.activeLiftId : lift.id,
+    lifts: d.lifts.map(l => l.id === lift.id
+      ? { ...l, rows: l.rows.map(r => r.id === row.id ? { ...row, done } : r) } : l) };
+}
+
+/** Recheck the exact target against the latest state, including batched bridge events. */
+export function logDetectedSet(data: Training, draftId: string, rowId: string, at: number): Training {
+  const d = data.draft;
+  if (!data.settings.heartRate || !d || d.id !== draftId || (d.timer?.endAt ?? 0) > at) return data;
+  const target = heartRateTarget(d);
+  if (!target || target.row.id !== rowId) return data;
+  const { lift, row } = target;
+  // A pulse cannot tell us the weight or reps. Use only entered values and visible hints.
+  const accepted = acceptHint(withRowHint(d, data.sessions, lift, row));
+  return { ...data, draft: completeSet(d, lift, { ...accepted, autoLogged: true }, at) };
+}
+
+export function undoDetectedSet(data: Training, draftId: string, before: Row, logged: Row): Training {
+  const d = data.draft;
+  if (!d || d.id !== draftId) return data;
+  const lift = d.lifts.find(l => l.rows.some(r => r.id === logged.id && r.autoLogged && r.done === logged.done));
+  if (!lift) return data;
+  const rows = lift.rows.map(r => r.id !== logged.id ? r : {
+    ...r, done: undefined, autoLogged: undefined, hint: before.hint,
+    reps: r.reps === logged.reps ? before.reps : r.reps,
+    ...(r.weight === logged.weight && r.unit === logged.unit ? { weight: before.weight, unit: before.unit } : {}),
+  });
+  return { ...data, draft: { ...d, timer: d.timer?.id === logged.id ? undefined : d.timer,
+    lifts: d.lifts.map(l => l === lift ? { ...l, rows } : l) } };
+}
+
+export function needsSetDetails(d: Draft, lift: Lift, row: Row) {
+  return !row.done || !canComplete(row, byId.get(lift.slot.exerciseId)!, row.unit ?? d.unit);
+}
+
 export function finishDraft(d: Draft): WorkoutSession | null {
-  if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => !r.done || !canComplete(r, byId.get(l.slot.exerciseId)!, r.unit ?? d.unit)))) return null;
+  if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => needsSetDetails(d, l, r)))) return null;
   const now = new Date().toISOString();
   return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
     endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,

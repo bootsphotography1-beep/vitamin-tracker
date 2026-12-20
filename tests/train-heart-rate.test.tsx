@@ -23,6 +23,7 @@ function bridge() {
     }),
     emit(event: string, data: unknown) { listeners.get(event)?.forEach(handler => handler(data)); },
     count(event: string) { return listeners.get(event)?.size ?? 0; },
+    startWatchHeartRate: vi.fn(async () => {}),
     startHeartRate: vi.fn(async () => {}),
     stopHeartRate: vi.fn(async () => {}),
     requestHeartRateAccess: vi.fn(async () => {}),
@@ -53,7 +54,7 @@ function Settings() {
   </TrainNavContext.Provider> : null;
 }
 
-async function render(source?: CoachSettings["heartRate"], settings = false) {
+async function render(source?: CoachSettings["heartRate"], settings = false, configure?: (training: ReturnType<typeof initialTraining>) => void) {
   const training = initialTraining();
   training.settings.heartRate = source;
   const lift = newLift("barbell-bench-press");
@@ -66,6 +67,7 @@ async function render(source?: CoachSettings["heartRate"], settings = false) {
       { id: "earlier", kind: "working", load: { amount: 95, unit: "lb" }, reps: 8, completedAt: "2026-12-01T08:15:00Z" },
     ] }],
   });
+  configure?.(training);
   localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(training));
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -77,9 +79,9 @@ async function render(source?: CoachSettings["heartRate"], settings = false) {
   if (!settings) await click(document.querySelector(".tr-bubble-main"));
 }
 
-function spike(plugin = health) {
+function spike(plugin = health, range?: [number, number]) {
   const now = vi.spyOn(Date, "now");
-  const samples = mockHeartRate({ start: Date.now(), sets: 1 });
+  const samples = mockHeartRate({ start: Date.now(), sets: 1 }).slice(...(range ?? [0]));
   act(() => {
     for (const reading of samples) {
       now.mockReturnValue(reading.t);
@@ -116,47 +118,125 @@ describe("Train heart rate", () => {
     expect(button(/Log set\?/)).toBeUndefined();
   });
 
-  it("waits for confirmation, accepts previous units and reps, and starts rest exactly once", async () => {
+  it("logs automatically with previous units and reps, and starts rest exactly once", async () => {
     await render({ source: "health" });
     expect(health.startHeartRate).toHaveBeenCalledTimes(1);
     spike();
-    expect(readTraining().draft?.timer).toBeUndefined();
-    expect(readTraining().draft?.lifts[0].rows[0].done).toBeUndefined();
-    await click(button(/Log set\?/i));
+    expect(button(/Log set\?/i)).toBeUndefined();
     const { timer, lifts } = readTraining().draft!;
     const [first, second] = lifts[0].rows;
     expect(first).toMatchObject({ weight: "95", unit: "lb", reps: "8", done: expect.any(String) });
     expect(second.done).toBeUndefined();
     expect(timer).toMatchObject({ id: first.id, seconds: 90 });
     expect(document.querySelector(".tr-glassbar-rest")).toBeTruthy();
-    expect(button(/^Undo$/)).toBeUndefined();
+    expect(button(/^Undo$/)).toBeTruthy();
+    expect(document.body.textContent).toContain("Set 1 auto-logged");
     expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toMatch(/"bpm"|restingBpm/);
   });
 
-  it("uses the strap alone and dismisses without editing or starting rest", async () => {
+  it("uses the strap alone and undoes both accepted hints and rest", async () => {
     await render({ source: "strap", strapId: "strap-1" });
     expect(strap.connect).toHaveBeenCalledWith({ id: "strap-1" });
     expect(health.startHeartRate).not.toHaveBeenCalled();
     act(() => strap.emit("status", { state: "connected" }));
     const before = readTraining().draft;
     spike(strap);
-    expect(button(/Log set\?/i)).toBeTruthy();
-    await click(button(/dismiss.*set|dismiss.*suggestion/i));
+    expect(readTraining().draft?.timer).toBeTruthy();
+    await click(button(/^Undo$/));
     expect(readTraining().draft).toEqual(before);
     expect(document.querySelector(".tr-glassbar-rest")).toBeNull();
-    expect(document.querySelector(".tr-hr-pill")?.getAttribute("aria-hidden")).toBe("true");
-    expect(button(/Log set\?/i)?.disabled).toBe(true);
-  });
-
-  it("rejects delayed samples and never toggles a row back off after a manual check", async () => {
-    await render({ source: "health" });
-    act(() => mockHeartRate({ start: Date.now() - 600_000, sets: 1 }).forEach(s => health.emit("heartRate", s)));
-    expect(button(/Log set\?/i)).toBeUndefined();
-    spike();
-    expect(button(/Log set\?/i)).toBeTruthy();
     await click(button(/^Complete set 1$/));
     expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
-    expect(document.querySelector('[data-state="open"] button[aria-label^="Log set"]')).toBeNull();
+  });
+
+  it("rejects delayed and implausible data and never double logs a manual set", async () => {
+    await render({ source: "health" });
+    act(() => {
+      mockHeartRate({ start: Date.now() - 600_000, sets: 1 }).forEach(s => health.emit("heartRate", s));
+      for (const bpm of [0, 260, NaN]) health.emit("heartRate", { t: Date.now(), bpm });
+    });
+    expect(document.querySelector(".tr-header")?.textContent).toContain("Waiting for heart rate");
+    expect(readTraining().draft?.timer).toBeUndefined();
+    spike(health, [0, 16]);
+    await click(button(/^Complete set 1$/));
+    const before = readTraining().draft;
+    spike();
+    expect(readTraining().draft?.lifts).toEqual(before?.lifts);
+    expect(button(/^Undo$/)).toBeUndefined();
+  });
+
+  it("starts only the Watch stream, targets the chosen lift and skips warm-up and drop rows", async () => {
+    await render({ source: "watch" }, false, training => {
+      const lift = newLift("push-up");
+      lift.rows.unshift({ ...newRow(0), kind: "warmup" }, { ...newRow(0), kind: "drop" });
+      lift.rows[2].reps = "12";
+      training.draft!.lifts.push(lift);
+    });
+    expect(health.startWatchHeartRate).toHaveBeenCalledOnce();
+    expect(health.startHeartRate).not.toHaveBeenCalled();
+    expect(strap.connect).not.toHaveBeenCalled();
+    await click(button(/Auto-log sets for push/i));
+    spike();
+    const { lifts, timer } = readTraining().draft!;
+    expect(lifts[0].rows.some(r => r.done)).toBe(false);
+    expect(lifts[1].rows.map(r => !!r.done)).toEqual([false, false, true]);
+    expect(timer?.id).toBe(lifts[1].rows[2].id);
+    expect(lifts[1].rows[2]).toMatchObject({ reps: "12", autoLogged: true });
+  });
+
+  it("records an empty working set without inventing reps or load, supports edits and finishes", async () => {
+    await render({ source: "health" }, false, training => {
+      training.sessions = [];
+      training.draft!.lifts[0].rows.pop();
+    });
+    spike();
+    const { done, weight, reps } = readTraining().draft!.lifts[0].rows[0];
+    expect(done).toBeTruthy();
+    expect([weight, reps]).toEqual(["", ""]);
+    expect(document.querySelector(".tr-hr-missing")?.textContent).toContain("before finishing");
+    expect(document.querySelector(".tr-header")?.textContent).toContain("1 of 1 sets");
+    await click(button(/^Finish$/));
+    expect(readTraining().sessions).toHaveLength(0);
+    for (const [name, value] of [["weight", "42"], ["reps", "9"]]) {
+      const input = document.querySelector<HTMLInputElement>('input[aria-label$="' + name + ' 1"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    expect(document.querySelector('.mike-inline-reveal[aria-hidden="false"] .tr-hr-missing')).toBeNull();
+    expect(readTraining().draft?.timer).toBeTruthy();
+    await click(button(/^Finish$/));
+    expect(readTraining().draft).toBeUndefined();
+    expect(readTraining().sessions[0].exercises[0].sets).toEqual([
+      expect.objectContaining({ completedAt: done, kind: "working", reps: 9, load: { amount: 42, unit: "kg" } }),
+    ]);
+    expect(health.stopHeartRate).toHaveBeenCalledOnce();
+    expect(health.count("heartRate")).toBe(0);
+  });
+
+  it("does not transfer a partially detected effort to a different exercise", async () => {
+    await render({ source: "health" }, false, training => {
+      training.draft!.lifts.push(newLift("push-up"));
+    });
+    const samples = mockHeartRate({ start: Date.now(), sets: 1 });
+    const now = vi.spyOn(Date, "now");
+    const emit = (reading: typeof samples[number]) => {
+      now.mockReturnValue(reading.t);
+      health.emit("heartRate", reading);
+    };
+    act(() => samples.slice(0, 18).forEach(emit));
+    await click(button(/Auto-log sets for push/i));
+    act(() => samples.slice(18).forEach(emit));
+    expect(readTraining().draft!.lifts.flatMap(l => l.rows).some(r => r.done)).toBe(false);
+    expect(health.startHeartRate).toHaveBeenCalledOnce();
+  });
+
+  it("does not log a set without an active exercise or create rows beyond the plan", async () => {
+    await render({ source: "health" }, false, training => { training.draft!.lifts = []; });
+    spike();
+    expect(readTraining().draft?.lifts).toEqual([]);
+    expect(button(/^Undo$/)).toBeUndefined();
   });
 
   it("keeps the last source visible but inert during collapse and reverses on a second tap", async () => {
@@ -243,20 +323,28 @@ describe("Train heart rate", () => {
     expect(document.querySelector(".tr-header")?.textContent).toContain("unavailable");
   });
 
-  it("keeps the development waveform separate from native streams and never logs by itself", async () => {
+  it("does not accept events from a lost or unrelated strap", async () => {
+    await render({ source: "strap", strapId: "id1" });
+    act(() => strap.emit("status", { state: "connected", id: "id2" }));
+    spike(strap);
+    act(() => strap.emit("status", { state: "disconnected" }));
+    spike(strap);
+    expect(readTraining().draft?.lifts[0].rows.some(r => r.done)).toBe(false);
+  });
+
+  it("keeps the development waveform separate and logs each recovery once across rest", async () => {
     vi.useFakeTimers();
     history.replaceState(null, "", "/?mockHeartRate=1");
     await render({ source: "health" });
     await vi.dynamicImportSettled();
     expect(health.startHeartRate).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(85_000); });
-    expect(button(/Log set\?/i)).toBeTruthy();
-    expect(readTraining().draft?.lifts[0].rows.some(r => r.done)).toBe(false);
-    await click(button(/Log set\?/i));
+    const count = () => readTraining().draft!.lifts[0].rows.filter(r => r.done).length;
+    expect(count()).toBe(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(button(/Log set\?/i)).toBeUndefined();
+    expect(count()).toBe(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(130_000); });
-    expect(button(/Log set\?/i)?.getAttribute("aria-label")).toContain("set 2");
+    expect(count()).toBe(2);
   });
 
   it("keeps listening when settings closes over a minimized workout", async () => {
@@ -266,9 +354,9 @@ describe("Train heart rate", () => {
     await click(document.querySelector(".tr-detail-back"));
     expect(strap.disconnect).not.toHaveBeenCalled();
     expect(strap.count("heartRate")).toBe(1);
-    await click(document.querySelector(".tr-bubble-main"));
     spike(strap);
-    expect(button(/Log set\?/i)).toBeTruthy();
+    await click(document.querySelector(".tr-bubble-main"));
+    expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
   });
 
   it("does not interpret a completed permission request as a live reading", async () => {

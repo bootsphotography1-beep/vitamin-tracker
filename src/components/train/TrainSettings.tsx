@@ -44,7 +44,7 @@ export function TrainSettingsPage() {
   const [msg, setMsg] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const s = data.settings;
-  // PM-39: heart-rate source (Apple Health or a Bluetooth strap). Undefined is off.
+  // PM-39: heart-rate source (Apple Watch, Apple Health or a Bluetooth strap). Undefined is off.
   const hr = useHeartRateSettings(s.heartRate);
 
   function patch(next: Partial<CoachSettings>) {
@@ -52,7 +52,7 @@ export function TrainSettingsPage() {
   }
 
   const hrSource = s.heartRate?.source;
-  function selectSource(source: "health" | "strap") {
+  function selectSource(source: "health" | "watch" | "strap") {
     if (hrSource === source) return;
     haptic("selection");
     patch({ heartRate: { source } });
@@ -123,11 +123,15 @@ export function TrainSettingsPage() {
       <section className="tr-card tr-tset-card" aria-label="Heart rate">
         <SwitchRow label="Detect sets from heart rate" checked={!!s.heartRate}
           onToggle={() => patch({ heartRate: s.heartRate ? undefined : { source: "health" } })} />
-        <p className="tr-tset-copy-muted">When your heart rate drops after a set, Mike asks before logging it.</p>
+        <p className="tr-tset-copy-muted">Mike logs a working set when your heart rate rises and recovers. Tap the heart to choose an exercise. You can edit or undo each set.</p>
         <InlineReveal>{s.heartRate && <div className="tr-hr-fold">
           <div className="tr-tset-rule" role="separator" />
           <div role="radiogroup" aria-label="Heart rate source">
-            <button type="button" role="radio" aria-checked={hrSource === "health"} className="tr-tset-row tr-hr-src" onClick={() => selectSource("health")}>
+            <button type="button" role="radio" aria-checked={hrSource === "watch"} className="tr-tset-row tr-hr-src" onClick={() => selectSource("watch")}>
+              <span>Apple Watch</span>
+              <Icon name={hrSource === "watch" ? "check" : "chevronRight"} size={20} />
+            </button>
+            <button type="button" role="radio" aria-checked={hrSource === "health"} className="tr-tset-row tr-hr-src tr-tset-row-divided" onClick={() => selectSource("health")}>
               <span>Apple Health</span>
               <Icon name={hrSource === "health" ? "check" : "chevronRight"} size={20} />
             </button>

@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
+import { InlineReveal } from "../motion/InlineReveal";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { usePresence } from "../motion/usePresence";
 import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
-import { byId, canComplete, clock, finishDraft, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
+import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
 import type { Exercise, ExerciseSlot } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
@@ -14,7 +15,6 @@ import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/res
 import { unitLabel } from "../../lib/train/units";
 import { Coach, Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
-import { useHeartRatePrompt } from "./useHeartRate";
 import { ExercisePicker } from "./Exercises";
 import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
@@ -183,7 +183,7 @@ function useMinimize(open: boolean, close: () => void) {
 }
 
 export function Workout({ draft: d }: { draft: Draft }) {
-  const { data, setData, premium, coaching, page, show, sheet } = useTraining();
+  const { data, setData, premium, coaching, page, show, sheet, heartRateMessage } = useTraining();
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
@@ -208,32 +208,15 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const sub = elapsed + "  ·  " + countedSets(d) + " of " + rows.length + " sets";
   const tier = premium ? "Premium" : "Free";
   const restText = restEndedFor ? "  ·  rest is up" : left ? "  ·  rest " + clock(left) : "";
-  const hr = useHeartRatePrompt(data.settings.heartRate, d);
-  const suggestedLift = hr.rowId ? d.lifts.find(l => l.rows.some(r => r.id === hr.rowId)) : undefined;
-  const suggestedRow = suggestedLift?.rows.find(r => r.id === hr.rowId && !r.done);
-  const showPrompt = open && !panel && !sheet && !!suggestedRow && !leaving.liftId && !leaving.rowId;
-  const hrPill = usePresence<HTMLDivElement>(showPrompt);
-  // Keep the label through the exit transition, but never keep a stale action.
-  const promptLabel = useRef("");
-  if (showPrompt && suggestedLift && suggestedRow) {
-    const exercise = byId.get(suggestedLift.slot.exerciseId)!;
-    const row = rowWithHint(suggestedLift, suggestedRow, exercise);
-    const { weight, reps, unit } = acceptHint(row);
-    const load = weight ? weight + " " + unitLabel(unit ?? d.unit) + (reps ? " × " + reps : "") : reps ? reps + " reps" : "";
-    promptLabel.current = exercise.name + " · set " + (suggestedLift.rows.indexOf(suggestedRow) + 1) + (load ? " · " + load : "");
-  }
-  function confirmHr() {
-    if (!showPrompt || !suggestedLift || !suggestedRow) return;
-    check(suggestedLift, suggestedRow, byId.get(suggestedLift.slot.exerciseId)!);
-    hr.dismiss();
-  }
+  const activeLift = data.settings.heartRate && heartRateTarget(d)?.lift;
   const save = (draft: Draft) => setData(old => ({ ...old, draft }));
   const patch = (lift: Lift, update: Partial<Lift>, time = d.timer) =>
     save({ ...d, lifts: d.lifts.map(l => l.id === lift.id ? { ...l, ...update } : l), timer: time });
   const edit = (l: Lift, row: Row, update: Partial<Row>) => {
     if (invalid === row.id) mark("");
-    save({ ...d, lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: undefined } : r) } : a),
-      timer: timer?.id === row.id ? undefined : timer });
+    save({ ...d, activeLiftId: l.id, lifts: d.lifts.map(a => a.id === l.id ? { ...a,
+      rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: r.autoLogged ? r.done : undefined } : r) } : a),
+      timer: !row.autoLogged && timer?.id === row.id ? undefined : timer });
   };
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
@@ -286,7 +269,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const finish = () => {
     const session = finishDraft(d);
     if (!session) {
-      const missing = rows.find(r => !r.done);
+      const missing = d.lifts.map(l => l.rows.find(r => needsSetDetails(d, l, r))).find(Boolean);
       if (missing) highlight(missing); else present({ type: "add" });
       return;
     }
@@ -341,26 +324,18 @@ export function Workout({ draft: d }: { draft: Draft }) {
     setLeaving(row ? { rowId: row.id } : { liftId: l.id });
     setTimeout(finishRemove, 230);
   };
-  function rowWithHint(l: Lift, r: Row, exercise: Exercise): Row {
-    if (r.hint) return r;
-    const sets = lastSets(exercise.id, data.sessions, d.sourceSessionId);
-    const index = l.rows.findIndex(b => b.id === r.id);
-    return sets ? { ...r, hint: hintFromSets(sets, Math.max(0, index), d.unit) } : r;
-  }
   function check(l: Lift, r: Row, exercise: Exercise) {
     if (r.done) {
       haptic("light");
       mark("");
       save({ ...d, timer: timer?.id === r.id ? undefined : timer,
-        lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...b, done: undefined } : b) } : a) });
+        lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...b, done: undefined, autoLogged: undefined } : b) } : a) });
       return;
     }
-    const acceptedRow = acceptHint(rowWithHint(l, r, exercise));
+    const acceptedRow = acceptHint(withRowHint(d, data.sessions, l, r));
     if (!canComplete(acceptedRow, exercise, acceptedRow.unit ?? d.unit)) { highlight(r); return; }
     const at = Date.now(); tick(at); mark("");
-    const done = new Date(at).toISOString();
-    const nextTimer = startRest(r.id, r.rest, at) ?? (timer?.id === r.id ? undefined : timer);
-    save({ ...d, timer: nextTimer, lifts: d.lifts.map(a => a.id === l.id ? { ...a, rows: a.rows.map(b => b.id === r.id ? { ...acceptedRow, done } : b) } : a) });
+    save(completeSet(d, l, acceptedRow, at));
     setAccepted(r.id);
     setTimeout(() => setAccepted(cur => cur === r.id ? "" : cur), 220);
     // One haptic per tap: the set's success buzz also marks the rest start.
@@ -376,8 +351,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
     return (target.load ? target.load.amount + " " + d.unit + " × " : "Aim for ") + target.reps.min + (target.load ? "" : " reps");
   }
   const close = () => present(undefined);
-  const selected = panel && "lift" in panel ? panel.lift : undefined;
-  const freshLift = panel && "lift" in panel ? (d.lifts.find(l => l.id === panel.lift.id) ?? panel.lift) : undefined;
+  const selected = panel && "lift" in panel ? d.lifts.find(l => l.id === panel.lift.id) : undefined;
+
   const restRowId = timer?.id || restEndedFor;
   const openRestFor = (rowId: string) => {
     for (const l of d.lifts) {
@@ -417,7 +392,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       <div className="tr-header">
         <button className="tr-grab" aria-label="Minimize workout" {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
         <button aria-label="Minimize" onClick={minimize}><Icon name="chevronDown" size={24}/></button>
-        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{hr.message && <span className="tr-hr-status">{hr.message}</span>}</small></div>
+        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
         <button className="tr-primary" onClick={finish}>Finish</button>
       </div>
       <div className="tr-scroll" ref={scroll}>
@@ -436,19 +411,25 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <div className="tr-lift-head-text">
                 <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: l })}>{exercise.name}</button>
               </div>
+              {data.settings.heartRate && <button type="button" className="tr-hr-target"
+                disabled={!l.rows.some(r => r.kind === "working" && !r.done)}
+                aria-label={"Auto-log sets for " + exercise.name} aria-pressed={activeLift === l}
+                onClick={() => { haptic("selection"); save({ ...d, activeLiftId: l.id }); }}>
+                <Icon name="heart" size={20} filled={activeLift === l}/>
+              </button>}
               <button aria-label={"Options for " + exercise.name} onClick={() => openPanel({ type: "actions", lift: l })}><Icon name="more"/></button>
             </div>
             {coaching && <button className="tr-call" onClick={() => openPanel({ type: "target", lift: l })}><Coach size={32}/>Mike’s call · {call(l)} <Icon name="info"/></button>}
             <div className="tr-set tr-label"><span>Set</span><span>Weight</span><span>Reps</span><span>Rest</span><Icon name="check" size={16}/></div>
             {l.rows.map((r, i) => {
-              const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, i, d.unit) : undefined);
+              const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, i, d.unit, r.kind) : undefined);
               const running = timer?.id === r.id && left > 0;
               return <div key={r.id} className="tr-collapse" data-open={leaving.rowId !== r.id}><div>
               <SwipeRow open={swiped === r.id} label={"Delete set " + (i + 1)}
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
                 onDelete={() => { setSwiped(""); remove(l, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
-                data-just-accepted={accepted === r.id}>
+                data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
                 <button aria-label={"Set " + (i + 1) + " actions"} onClick={() => openPanel({ type: "set", lift: l, row: r })}>{r.kind === "working" ? i + 1 : r.kind === "warmup" ? "W" : "D"}</button>
                 {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={exercise.name + " weight " + (i + 1)}
                   placeholder={hint?.weight ?? ""} value={r.weight}
@@ -465,6 +446,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   onClick={() => check(l, r, exercise)}><Icon name="check" size={20}/></button>
               </div>
               </SwipeRow>
+              <InlineReveal>{r.autoLogged && needsSetDetails(d, l, r) &&
+                <small className="tr-hr-missing">Set logged · Check {body ? "reps" : "weight and reps"} before finishing</small>}
+              </InlineReveal>
               </div></div>;
             })}
             <div className="tr-lift-actions">
@@ -487,36 +471,24 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClick={() => { haptic("light"); openRestFor(restRowId); }}>
           <Icon name="timer" size={16}/>{restEndedFor ? "Rest is up" : <Odometer value={clock(left)}/>}</button>
       </div>}
-      {hrPill.mounted && <div ref={hrPill.panelRef} data-state={hrPill.phase} className="tr tr-hr-pill"
-        role="group" aria-label="Log set prompt" aria-hidden={!showPrompt}
-        style={{ bottom: "calc(var(--safe-bottom, 0px) + " + (restEndedFor ? "86px" : "16px") + ")" }}>
-        <button type="button" className="tr-hr-pill-main" disabled={!showPrompt} onClick={confirmHr} aria-label={"Log set? " + promptLabel.current}>
-          <Icon name="heart" size={16} filled className="tr-hr-heart" />
-          <span>Log set?<small>{promptLabel.current}</small></span>
-          <Icon name="check" size={20} />
-        </button>
-        <button type="button" className="tr-hr-pill-x" aria-label="Dismiss log set prompt" disabled={!showPrompt} onClick={() => { haptic("light"); hr.dismiss(); }}>
-          <Icon name="close" size={20} />
-        </button>
-      </div>}
     </div>
     <Sheet open={!!panel} close={close} label="Workout options">
-      {panel?.type === "rest" && freshLift && (() => {
-        const row = freshLift.rows.find(r => r.id === panel.row.id) ?? panel.row;
-        return <RestCountdown key={row.id} lift={freshLift} row={row}
+      {panel?.type === "rest" && selected && (() => {
+        const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;
+        return <RestCountdown key={row.id} lift={selected} row={row}
           timer={timer?.id === row.id ? timer : undefined} ended={restEndedFor === row.id}
           onClose={close}
-          onStart={(seconds, all) => applyRestLength(freshLift, row, seconds, all, true)}
+          onStart={(seconds, all) => applyRestLength(selected, row, seconds, all, true)}
           onSkip={() => { haptic("light"); save({ ...d, timer: undefined }); close(); }}
-          onApply={(seconds, all, keepOpen) => applyRestLength(freshLift, row, seconds, all, false, keepOpen)}/>;
+          onApply={(seconds, all, keepOpen) => applyRestLength(selected, row, seconds, all, false, keepOpen)}/>;
       })()}
-      {panel?.type === "set" && <>
+      {panel?.type === "set" && selected && <>
         <h2>Set type</h2>
         {(["working", "warmup", "drop"] as const).map((kind, i) => <button key={kind} className="tr-line" onClick={() => {
           haptic("selection");
-          patch(panel.lift, { rows: panel.lift.rows.map(r => r.id === panel.row.id ? { ...r, kind } : r) }); close();
+          patch(selected, { rows: selected.rows.map(r => r.id === panel.row.id ? { ...r, kind } : r) }); close();
         }}>{["Working set", "Warm-up", "Drop set"][i]}{panel.row.kind === kind && <Icon name="check"/>}</button>)}
-        <button className="tr-danger" onClick={() => remove(panel.lift, panel.row)}>Delete set</button>
+        <button className="tr-danger" onClick={() => remove(selected, selected.rows.find(r => r.id === panel.row.id) ?? panel.row)}>Delete set</button>
       </>}
       {selected && panel?.type === "notes" && <form onSubmit={e => { e.preventDefault(); patch(selected, { note: String(new FormData(e.currentTarget).get("note")).trim() }); close(); }}>
         <h2>Notes</h2><textarea name="note" autoFocus defaultValue={selected.note} maxLength={500}/><button className="tr-primary">Done</button>

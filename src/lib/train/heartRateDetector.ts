@@ -83,6 +83,8 @@ export interface HeartRateDetector {
    * steers how long the detector stays parked.
    */
   push(sample: HeartRateSample, restUntil?: number): boolean;
+  /** Break an effort when the target changes without losing the cooldown. */
+  cancelEffort(): void;
 }
 
 type Phase = "idle" | "rising" | "peak" | "recovering" | "cooldown" | "settle";
@@ -179,9 +181,18 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     const first = s.lastT === -Infinity;
     const dt = t - s.lastT;
     const gap = !first && dt > maxGapMs;
-    if (!first && !gap && Math.abs(bpm - s.lastRaw) > maxSampleJumpBpm) return false;
+    // After a missed Watch sample the next valid rise can span ten seconds.
+    // Keep the impulse limit at normal cadence and allow modest extra movement
+    // across a dropout, without admitting a single huge jump.
+    const jumpLimit = maxSampleJumpBpm * Math.min(1.5, Math.sqrt(Math.max(1, dt / 6_000)));
+    if (!first && !gap && Math.abs(bpm - s.lastRaw) > jumpLimit) return false;
 
-    if (!s.seeded) {
+    if (first && s.seeded) {
+      // An overnight resting rate can be far below a standing pre-set rate.
+      // A high first reading alone is never evidence of a rise.
+      s.baseline = Math.max(s.baseline, bpm - riseBpm + 1);
+    }
+    if (!s.seeded || gap) {
       s.seeded = true;
       s.smoothed = bpm;
       s.baseline = bpm;
@@ -205,10 +216,10 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
 
     switch (s.phase) {
       case "idle": {
-        // Roll the rest baseline only while the rate is below the peak zone,
+        // Roll the rest baseline only below the rise threshold,
         // so an elevated stretch (walking to the rack, a set during a rest)
         // cannot drag the baseline up and mask later sets.
-        if (sm <= base + peakBpm) s.baseline += beta * (sm - s.baseline);
+        if (sm < base + riseBpm) s.baseline += beta * (sm - s.baseline);
         if (sm >= base + riseBpm) {
           s.phase = "rising";
           s.riseStart = t;
@@ -287,5 +298,9 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     return completed;
   }
 
-  return { push };
+  function cancelEffort() {
+    if (s.phase !== "idle" && s.phase !== "cooldown") abandon();
+  }
+
+  return { push, cancelEffort };
 }

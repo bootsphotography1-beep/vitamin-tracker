@@ -53,7 +53,7 @@ export interface CoachSettings {
   excludedExercises: string[];
   restTimerSound: boolean;
   /** Absent until enabled. Train remembers the source, never the readings. */
-  heartRate?: { source: "health" | "strap"; strapId?: string };
+  heartRate?: { source: "health" | "watch" | "strap"; strapId?: string };
 }
 
 /** What Coach hands the nutrition targets. One path only: estimateNutritionTargets stays the

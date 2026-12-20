@@ -27,6 +27,7 @@ import Capacitor
 ///   - `requestHeartRateAccess()` -> void
 ///   - `latestRestingHeartRate()` -> { restingBpm?: number }
 ///   - `startHeartRate()`    -> void; live events follow (see below)
+///   - `startWatchHeartRate()` -> void; starts the paired Watch companion
 ///   - `stopHeartRate()`     -> void
 ///
 /// Events, emitted only while `startHeartRate()` is active:
@@ -73,6 +74,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "requestHeartRateAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "latestRestingHeartRate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startHeartRate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startWatchHeartRate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopHeartRate", returnType: CAPPluginReturnPromise)
     ]
 
@@ -118,6 +120,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     private let healthStore = HKHealthStore()
 
     /// Only the main queue touches the live query.
+    private lazy var watchHeartRate = WatchHeartRate(store: healthStore)
     private var liveHeartRateQuery: HKAnchoredObjectQuery?
 
     // MARK: - Methods
@@ -923,7 +926,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                     let readings = (samples as? [HKQuantitySample]) ?? []
                     for sample in readings.sorted(by: { $0.startDate < $1.startDate }) {
                         let bpm = sample.quantity.doubleValue(for: unit)
-                        guard bpm.isFinite, bpm > 0 else { continue }
+                        guard bpm.isFinite, (30...220).contains(bpm),
+                              sample.metadata?[HKMetadataKeyWasUserEntered] as? Bool != true else { continue }
                         let t = (sample.startDate.timeIntervalSince1970 * 1000).rounded()
                         self.notifyListeners("heartRate", data: ["t": t, "bpm": bpm])
                     }
@@ -938,6 +942,18 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func startWatchHeartRate(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [self] in
+            stopLiveHeartRateQuery()
+            watchHeartRate.start(receive: { [weak self] t, bpm in
+                self?.notifyListeners("heartRate", data: ["t": t, "bpm": bpm])
+            }, failed: { [weak self] in
+                self?.notifyListeners("heartRateError", data: ["message": "Check Mike on Apple Watch."])
+            })
+            call.resolve()
+        }
+    }
+
     @objc func stopHeartRate(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.stopLiveHeartRateQuery()
@@ -946,6 +962,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func stopLiveHeartRateQuery() {
+        watchHeartRate.stop()
         if let query = liveHeartRateQuery {
             healthStore.stop(query)
         }
@@ -953,6 +970,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     deinit {
+        let watch = watchHeartRate
+        DispatchQueue.main.async { watch.stop() }
         if let query = liveHeartRateQuery {
             healthStore.stop(query)
         }

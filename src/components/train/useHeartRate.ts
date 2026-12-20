@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { CoachSettings } from "../../lib/coach/types";
 import { createHeartRateDetector } from "../../lib/train/heartRateDetector";
 import { acquireStrap, heartRatePlugins, listen, type Reading, type Status, type Strap } from "../../lib/train/heartRateStream";
-import type { Draft } from "../../lib/train/workout";
+import { useUndoToastOptional, type UndoToastHandle } from "../motion/UndoToast";
+import { haptic } from "../../lib/haptics";
+import { heartRateTarget, logDetectedSet, undoDetectedSet, type Draft, type Row, type Training } from "../../lib/train/workout";
 
 type Source = CoachSettings["heartRate"];
 const accessChanged = "mike:heart-rate-access";
@@ -60,7 +62,7 @@ export function useHeartRateSettings(config: Source) {
     setHealth({ state: "connecting", message: "Checking Apple Health…" });
     void health.heartRateStatus().then(({ needsRequest }) => {
       if (active) setHealth(needsRequest
-        ? { state: "idle", message: "Allow heart rate access to receive set prompts." }
+        ? { state: "idle", message: "Allow heart rate access for automatic set logging." }
         : waitingForHealth);
     }, unavailable);
     return () => { active = false; };
@@ -76,7 +78,10 @@ export function useHeartRateSettings(config: Source) {
   }, [strap, report]);
 
   const commandFailed = () => report(old => ["denied", "unavailable", "error"].includes(old.state) ? old : { state: "error" });
-  const active = source === "health" ? healthStatus : status;
+  const watchStatus: Status = health?.startWatchHeartRate
+    ? { state: "waiting", message: "Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings." }
+    : { state: "unavailable", message: "Apple Watch is unavailable." };
+  const active = source === "health" ? healthStatus : source === "watch" ? watchStatus : status;
   return {
     devices, state: active.state, name: active.name, canScan: !!strap,
     message: active.state === "denied" ? strapMessages.denied : active.message || strapMessages[active.state],
@@ -98,71 +103,118 @@ export function useHeartRateSettings(config: Source) {
   };
 }
 
-export function useHeartRatePrompt(config: Source, draft: Draft) {
+/** Owned by the active draft, even while another screen covers the logger. */
+export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, setData: Dispatch<SetStateAction<Training>>) {
   const { strap, status } = useStrap(config);
   const source = config?.source;
   const id = config?.strapId;
+  const draftId = draft?.id;
   const latest = useRef(draft);
-  latest.current = draft;
-  const [pending, suggest] = useState<string>();
+  const acceptAfter = useRef(0);
+  const connected = useRef(false);
+  const detector = useRef<ReturnType<typeof createHeartRateDetector>>();
+  const [message, setMessage] = useState("");
   const [access, refresh] = useState(0);
+  const undo = useUndoToastOptional();
+  const pending = useRef<{ before: Row; at: number }>();
+  const notice = useRef<{ row: Row; handle: UndoToastHandle }>();
+  useEffect(() => () => {
+    notice.current?.handle.dismiss();
+    notice.current = undefined;
+    pending.current = undefined;
+  }, [draftId]);
+  const targetId = draft && source ? heartRateTarget(draft)?.row.id : undefined;
+  useLayoutEffect(() => { latest.current = draft; }, [draft]);
+  useLayoutEffect(() => {
+    connected.current = source !== "strap" || (status.state === "connected" && (!status.id || status.id === id));
+    acceptAfter.current = Date.now();
+    detector.current?.cancelEffort();
+  }, [source, id, targetId, draft?.timer?.endAt, status.state, status.id]);
+
+  // Only announce a committed change. A manual check or discard may have won the race.
+  useEffect(() => {
+    const previous = notice.current;
+    if (previous && !draft?.lifts.some(l => l.rows.some(r => r.id === previous.row.id && r.done === previous.row.done))) {
+      previous.handle.dismiss();
+      notice.current = undefined;
+    }
+    const event = pending.current;
+    if (!event || !draft) return;
+    pending.current = undefined;
+    const lift = draft.lifts.find(l => l.rows.some(r => r.id === event.before.id));
+    const row = lift?.rows.find(r => r.id === event.before.id);
+    if (!lift || !row?.autoLogged || row.done !== new Date(event.at).toISOString()) return;
+    haptic("success");
+    const handle = undo?.showUndoToast({
+      variant: "train", message: "Set " + (lift.rows.indexOf(row) + 1) + " auto-logged",
+      durationMs: 8000,
+      onUndo: () => setData(old => undoDetectedSet(old, draft.id, event.before, row)),
+    });
+    if (handle) notice.current = { row, handle };
+  }, [draftId, draft?.lifts, setData, undo]);
+
   useEffect(() => {
     if (source !== "health") return;
     const restart = () => refresh(version => version + 1);
     window.addEventListener(accessChanged, restart);
     return () => window.removeEventListener(accessChanged, restart);
   }, [source]);
-  const [message, setMessage] = useState("");
-  const target = pending && draft.lifts.some(l => l.rows.some(r => r.id === pending && !r.done));
-  const resting = (draft.timer?.endAt ?? 0) > Date.now();
-  useEffect(() => {
-    if (!target || resting) suggest(undefined);
-  }, [target, resting]);
 
   useEffect(() => {
-    suggest(undefined);
     setMessage("");
-    if (!source) return;
-    // A development workout can opt in with ?mockHeartRate=1. Play at real
-    // cadence so rest, dismissal and subsequent spikes use the normal clock.
+    if (!source || !draftId) return;
     const mock = import.meta.env.DEV && source === "health" && new URLSearchParams(location.search).get("mockHeartRate") === "1";
-    const health = source === "health" ? heartRatePlugins().health : undefined;
+    const health = source !== "strap" ? heartRatePlugins().health : undefined;
     const plugin = health ?? strap;
-    if (!mock && (!plugin || (source === "strap" && !id))) {
-      setMessage(source === "health" ? "Apple Health unavailable" : "Pair a strap in Train settings");
+    if (!mock && (!plugin || (source === "strap" && !id) || (source === "watch" && !health?.startWatchHeartRate))) {
+      setMessage(source === "strap" ? "Pair a strap in Train settings" : source === "watch" ? "Apple Watch unavailable" : "Apple Health unavailable");
       return;
     }
     let active = true;
     let lost: ReturnType<typeof setTimeout>;
-    let detector: ReturnType<typeof createHeartRateDetector> | undefined;
-    // Query just the latest resting value, without asking for new permissions.
-    if (!mock) void health?.latestRestingHeartRate?.().then(({ restingBpm }) => {
-      if (active && !detector) detector = createHeartRateDetector({ restingBpm });
+    let lastTime = -Infinity;
+    let seed: number | undefined;
+    detector.current = undefined;
+    if (!mock && source === "health") void health?.latestRestingHeartRate?.().then(({ restingBpm }) => {
+      if (active) seed = restingBpm;
     }).catch(() => { /* A live baseline works without a seed. */ });
-    const waiting = () => setMessage("Waiting for heart rate");
+    const waiting = () => setMessage(source === "watch" ? "Waiting for Apple Watch" : "Waiting for heart rate");
     waiting();
     const failed = () => {
       clearTimeout(lost);
-      if (active) setMessage("Heart rate unavailable");
+      if (!active) return;
+      detector.current?.cancelEffort();
+      setMessage(source === "watch" ? "Check Mike on Apple Watch" : "Heart rate unavailable");
     };
-    const sample = ({ t, bpm }: Reading) => {
+    const sample = (reading: Reading) => {
       const d = latest.current;
+      if (!reading || !d || d.id !== draftId || !connected.current) return;
+      const { t, bpm } = reading;
       const now = Date.now();
-      if (!Number.isFinite(t) || t < d.start || t < now - 30_000 || t > now + 1000 || !Number.isFinite(bpm) || bpm <= 0) return;
+      if (!Number.isFinite(t) || t <= lastTime || t < Math.max(d.start, acceptAfter.current) || t < now - 15_000 || t > now + 1000 ||
+          !Number.isFinite(bpm) || bpm < 30 || bpm > 220) return;
+      lastTime = t;
       clearTimeout(lost);
-      lost = setTimeout(waiting, 30_000);
+      lost = setTimeout(waiting, 15_000);
       setMessage("Heart rate live");
-      detector ??= createHeartRateDetector();
-      if (!detector.push({ t, bpm }, d.timer?.endAt) || (d.timer?.endAt ?? 0) > now) return;
-      const row = d.lifts.flatMap(l => l.rows).find(r => !r.done);
-      if (row) suggest(row.id);
+      detector.current ??= createHeartRateDetector({ restingBpm: seed, maxGapMs: 12_000 });
+      const target = heartRateTarget(d);
+      // Keep learning the baseline even before the first exercise is chosen.
+      const restUntil = target ? d.timer?.endAt : t + 1;
+      const completed = detector.current.push(reading, restUntil);
+      if (!completed || !target || (d.timer?.endAt ?? 0) > now) return;
+      pending.current = { before: target.row, at: now };
+      setData(old => {
+        const current = old.settings.heartRate;
+        if (current?.source !== source || current.strapId !== id) return old;
+        return logDetectedSet(old, draftId, target.row.id, now);
+      });
     };
     if (mock) {
       const timers: ReturnType<typeof setTimeout>[] = [];
       void import("../../lib/train/heartRateMock").then(({ mockHeartRate }) => {
         if (!active) return;
         const start = Date.now();
-        // Allow time to recover and confirm before a 90-second rest starts.
         for (const reading of mockHeartRate({ start, restDurationMs: 145_000 })) {
           timers.push(setTimeout(() => sample(reading), reading.t - start));
         }
@@ -176,7 +228,8 @@ export function useHeartRatePrompt(config: Source, draft: Draft) {
     if (!plugin) return;
     const remove = listen(plugin, "heartRate", sample, failed);
     const removeError = health && listen(health, "heartRateError", failed, failed);
-    if (health) void health.startHeartRate().catch(failed);
+    if (source === "watch") void health?.startWatchHeartRate?.().catch(failed);
+    else if (health) void health.startHeartRate().catch(failed);
     return () => {
       active = false;
       clearTimeout(lost);
@@ -184,11 +237,7 @@ export function useHeartRatePrompt(config: Source, draft: Draft) {
       removeError?.();
       if (health) void health.stopHeartRate().catch(() => {});
     };
-  }, [source, id, draft.id, strap, access]);
+  }, [source, id, draftId, strap, access, setData]);
 
-  return {
-    rowId: config && target && !resting ? pending : undefined,
-    dismiss: () => suggest(undefined),
-    message: source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message,
-  };
+  return source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message;
 }
