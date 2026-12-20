@@ -52,10 +52,12 @@ import "../styles/search-inspicado.css";
 import { qualifierLine, resultTitleParts } from "../lib/foodTitle";
 export { qualifierLine, resultTitleParts };
 import type { CustomFoodDraft } from "../lib/labelOcr";
-import { customDraftForMiss, formatBarcodeDigits, type BarcodeMiss } from "../lib/barcodeMiss";
+import { customDraftForMiss, missBarcode, type BarcodeMiss } from "../lib/barcodeMiss";
+import { packageScanAvailable } from "../lib/packageScan";
 import type { UndoToastHandle } from "./motion/undoToastController";
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
+const PackageScan = deferredScreen(async () => (await import("./PackageScan")).PackageScan);
 
 /** The draft destination of the search surface.
  *
@@ -397,28 +399,37 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       });
     });
   };
-  /* Barcode not found (Fin, 2026-12-17): the scanner closes and the miss rises as a toast over Search foods,
-   * with Add food (Custom food, barcode filled in) and a close. It stays until one is tapped, the scanner
-   * opens again or this screen goes. */
+  /* Barcode not recognized (Fin, 2026-12-17, copy and flow 2026-12-20): the scanner closes and the miss slides up
+   * as a toast over Search foods, "Barcode not recognized. Would you like to add food?", with Add food and a close.
+   * Add food photographs the nutrition label, then the front of the package, and Mike reads them into an editable
+   * food saved under the barcode (PackageScan). Where no label reader is set up it opens the typed Custom food form,
+   * barcode filled in. The toast stays until one is tapped, it is swiped away, the scanner opens again or this
+   * screen goes. */
   const missToast = useRef<UndoToastHandle | null>(null);
+  const [packageMiss, setPackageMiss] = useState<BarcodeMiss | null>(null);
+  const createCustom = useCallback((custom: CustomFoodDraft) => {
+    if (draft) draft.onCreateCustom(custom);
+    else dispatch({ type: "openCustom", draft: custom });
+  }, [draft, dispatch]);
   const showBarcodeMiss = useCallback((miss: BarcodeMiss) => {
     if (!undoToast) return;
     missToast.current = undoToast.showUndoToast({
-      message: "Barcode not found",
-      detail: formatBarcodeDigits(miss.digits),
+      message: "Barcode not recognized",
+      detail: "Would you like to add food?",
       undoLabel: "Add food",
       variant: "notice",
       closable: true,
       sticky: true,
       onUndo: () => {
         haptic("selection");
-        const custom = customDraftForMiss(miss);
-        if (draft) draft.onCreateCustom(custom);
-        else dispatch({ type: "openCustom", draft: custom });
+        if (packageScanAvailable()) {
+          PackageScan.preload();
+          setPackageMiss(miss);
+        } else createCustom(customDraftForMiss(miss));
       },
       onDismiss: () => { missToast.current = null; },
     });
-  }, [undoToast, draft, dispatch]);
+  }, [undoToast, createCustom]);
   useEffect(() => () => missToast.current?.dismiss(), []);
   useEffect(() => { if (scannerOpen) missToast.current?.dismiss(); }, [scannerOpen]);
   const canDelete = (food: Food) => food.custom === true && (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals");
@@ -671,6 +682,22 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             setScannerOpen(false);
             if (draft) draft.onCreateCustom();
             else dispatch({ type: "openCustom" });
+          }}
+        />
+      ) : null}
+      {packageMiss ? (
+        <PackageScan
+          barcode={missBarcode(packageMiss)}
+          fromFirstMeal={!!draft}
+          onClose={() => setPackageMiss(null)}
+          onTypeIn={(custom) => {
+            setPackageMiss(null);
+            createCustom(custom);
+          }}
+          onSaved={(food) => {
+            setPackageMiss(null);
+            // Like a recognized barcode: the new food opens straight on its portion page.
+            selectFood(customToFood(food));
           }}
         />
       ) : null}

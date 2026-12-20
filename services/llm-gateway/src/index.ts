@@ -1,4 +1,4 @@
-/** Mike LLM gateway (Cloudflare Worker): POST /photo-log, /type-log, /coach.
+/** Mike LLM gateway (Cloudflare Worker): POST /photo-log, /label-scan, /type-log, /coach.
  *
  *  Every request: CORS check -> Supabase token verification -> per-user daily
  *  cap -> global daily spend reservation -> provider policy -> model call ->
@@ -10,7 +10,8 @@ import { runCoach, normalizeCoachRequest, supabaseMemory } from "./coach";
 import { readConfig, routeAllowed, type Env, type GatewayConfig } from "./env";
 import { groundBarcode, groundFood, type GroundingDeps } from "./grounding";
 import { corsHeaders, fail, json, logUsage, readJsonCapped, type UsageLine } from "./http";
-import { cleanImage, encodeBase64 } from "./image";
+import { cleanImage, encodeBase64, type CleanImage } from "./image";
+import { runLabelScan, UnreadableLabelError } from "./labelScan";
 import { isSquareFrame } from "./shared/vision";
 import { durableLimiter, type CappedRoute, type Limiter } from "./limits";
 import { NoUsableRouteError, UnreadablePhotoError, runPhotoPipeline } from "./photoLog";
@@ -34,6 +35,7 @@ export interface Overrides {
 }
 
 const MAX_PHOTO_BODY = 1_300_000;
+const MAX_LABEL_BODY = 2_600_000;
 const MAX_TEXT_BODY = 16_000;
 
 interface Context {
@@ -125,6 +127,56 @@ async function photoLog(c: Context, body: Record<string, unknown>): Promise<Resp
     usage(c, { route: "photo-log", provider: primary.provider, model: primary.model, inputTokens: 0, outputTokens: 0, status: "error", started });
     if (error instanceof UnreadablePhotoError) {
       return json({ error: { code: "unreadable", message: "Couldn’t read that photo. Try another or type your meal." } }, 422, c.cors);
+    }
+    return fail("upstream", c.cors);
+  }
+}
+
+async function labelScan(c: Context, body: Record<string, unknown>): Promise<Response> {
+  const labelData = (body.label as { data?: unknown } | undefined)?.data;
+  if (typeof labelData !== "string" || !labelData) return fail("bad_request", c.cors);
+  const cleanedLabel = cleanImage(labelData);
+  if (typeof cleanedLabel === "string") return fail(cleanedLabel, c.cors);
+  let cleanedFront: CleanImage | null = null;
+  const frontData = (body.front as { data?: unknown } | undefined)?.data;
+  if (typeof frontData === "string" && frontData) {
+    const cleaned = cleanImage(frontData);
+    if (typeof cleaned === "string") return fail(cleaned, c.cors);
+    cleanedFront = cleaned;
+  }
+  const primary = chain(c, c.config.visionPrimary, c.config.visionFallback)[0] ?? c.config.visionPrimary;
+  // Two high-resolution images (labels are small print), primary plus escalation, reserved up front.
+  const estimate = costMicros(c.config.visionPrimary.model, 2 * imageTokens(c.config.visionPrimary.model, "high") + 400, 1200, c.config.pricing)
+    + costMicros(c.config.visionEscalation.model, 2 * imageTokens(c.config.visionEscalation.model, "high") + 400, 1200, c.config.pricing);
+  const admitted = await admit(c, "photo", estimate);
+  if (admitted instanceof Response) return admitted;
+  const started = c.now();
+  try {
+    const result = await runLabelScan(
+      {
+        label: { mime: cleanedLabel.mime, base64: encodeBase64(cleanedLabel.bytes) },
+        ...(cleanedFront ? { front: { mime: cleanedFront.mime, base64: encodeBase64(cleanedFront.bytes) } } : {}),
+      },
+      { primary: c.config.visionPrimary, escalation: c.config.visionEscalation, ...(c.config.visionFallback ? { fallback: c.config.visionFallback } : {}) },
+      { callModel: callModel(c), routeUsable: (route) => usableRoute(c, route) },
+    );
+    const actual = result.attempts.reduce((sum, a) => sum + costMicros(a.model, a.usage.inputTokens, a.usage.outputTokens, c.config.pricing), 0);
+    admitted(actual);
+    result.attempts.forEach((attempt, index) => {
+      usage(c, { route: "label-scan", provider: attempt.provider, model: attempt.model, inputTokens: attempt.usage.inputTokens,
+        outputTokens: attempt.usage.outputTokens, escalated: index > 0, status: "ok", started: c.now() - attempt.ms });
+    });
+    const barcode = typeof body.barcode === "string" ? body.barcode.replace(/\D/g, "").slice(0, 14) : "";
+    return json({ ...result.reply, barcode: barcode || null, model: result.model, escalated: result.escalated, latencyMs: c.now() - started }, 200, c.cors);
+  } catch (error) {
+    admitted(0);
+    if (error instanceof NoUsableRouteError || error instanceof PolicyBlockedError) {
+      usage(c, { route: "label-scan", provider: primary.provider, model: primary.model, inputTokens: 0, outputTokens: 0, status: "blocked", started });
+      return fail("provider_blocked", c.cors);
+    }
+    usage(c, { route: "label-scan", provider: primary.provider, model: primary.model, inputTokens: 0, outputTokens: 0, status: "error", started });
+    if (error instanceof UnreadableLabelError) {
+      return json({ error: { code: "unreadable", message: "Couldn’t read that label. Try again in better light, or type it in." } }, 422, c.cors);
     }
     return fail("upstream", c.cors);
   }
@@ -237,6 +289,7 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true }, 200, cors);
   const routes: Record<string, (c: Context, body: Record<string, unknown>) => Promise<Response>> = {
     "/photo-log": photoLog,
+    "/label-scan": labelScan,
     "/type-log": typeLog,
     "/coach": coach,
   };
@@ -248,7 +301,8 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
   const limiter = overrides.limiter ?? (env.USAGE_LIMITER ? durableLimiter(env.USAGE_LIMITER) : null);
   // No limiter binding means no caps: fail closed rather than serve unmetered.
   if (!limiter) return fail("provider_blocked", cors);
-  const body = await readJsonCapped(request, url.pathname === "/photo-log" ? MAX_PHOTO_BODY : MAX_TEXT_BODY);
+  const bodyCap = url.pathname === "/photo-log" ? MAX_PHOTO_BODY : url.pathname === "/label-scan" ? MAX_LABEL_BODY : MAX_TEXT_BODY;
+  const body = await readJsonCapped(request, bodyCap);
   if (body === "too_large") return fail("too_large", cors);
   if (!body) return fail("bad_request", cors);
   const now = overrides.now ?? Date.now;

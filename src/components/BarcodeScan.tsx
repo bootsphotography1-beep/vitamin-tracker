@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Food } from "../data/foodTypes";
 import { setTorch, startBarcodeCapture, torchTrackOf, type CapturedBarcode } from "../lib/barcodeCapture";
+import { createTorchToggle } from "../lib/torchToggle";
 import { lookupBarcode, rememberBarcodeFood, warmBarcodeLookup } from "../lib/barcodeLookup";
 import type { CustomFoodDraft } from "../lib/labelOcr";
 import { nativeBarcodePlugin, scanWithNativeCamera } from "../lib/nativeBarcode";
@@ -18,6 +19,9 @@ import { playExitGhost } from "./motion/exitGhost";
 
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
+
+/** How long a native scan's lookup runs with no sheet on screen before "Checking barcode…" appears. */
+export const QUIET_CHECK_MS = 350;
 
 const TITLES: Record<ScanPage, string> = {
   camera: "Scan a barcode",
@@ -51,7 +55,10 @@ export function BarcodeScan({
 }) {
   const [page, setPage] = useState<ScanPage>("camera");
   const hasNativeCamera = !desktop && Boolean(nativeBarcodePlugin());
-  const hideForNativeCamera = hasNativeCamera && page === "camera";
+  /* A code the native scanner read is looked up with no sheet on screen for the first moments: a known product
+   * opens its food page straight from the camera, and "Checking barcode…" only appears when the lookup is slow. */
+  const [quietCheck, setQuietCheck] = useState(false);
+  const hideForNativeCamera = hasNativeCamera && (page === "camera" || (page === "checking" && quietCheck));
   const [digits, setDigits] = useState("");
   const [shortFormat, setShortFormat] = useState<"ean8" | "upc_e" | "">("");
   const [error, setError] = useState("");
@@ -212,6 +219,16 @@ export function BarcodeScan({
     close(onCreate);
   };
 
+  // The quiet window ends on its own: a lookup still running then shows "Checking barcode…".
+  useEffect(() => {
+    if (!quietCheck) return undefined;
+    const timer = window.setTimeout(() => setQuietCheck(false), QUIET_CHECK_MS);
+    return () => window.clearTimeout(timer);
+  }, [quietCheck]);
+  useEffect(() => {
+    if (page !== "checking" && quietCheck) setQuietCheck(false);
+  }, [page, quietCheck]);
+
   useEffect(() => {
     if (desktop || page !== "camera") return;
     const native = nativeBarcodePlugin();
@@ -221,7 +238,10 @@ export function BarcodeScan({
     const started = native
       ? scanWithNativeCamera(native, capture.signal).then((result) => {
           if (capture.signal.aborted) return;
-          if (result.status === "matched") search(result);
+          if (result.status === "matched") {
+            setQuietCheck(true);
+            search(result);
+          }
           else if (result.status === "cancelled") close();
           else if (result.status === "manual") setPage("manual");
           else {
@@ -243,21 +263,30 @@ export function BarcodeScan({
     if (desktop || page !== "camera" || hasNativeCamera) return undefined;
     const el = video.current;
     if (!el) return undefined;
-    const check = () => setTorchTrack(torchTrackOf(el));
+    // A WebView can fire "playing" again after a torch switch: keep the same track (and its state) when it does.
+    const check = () => setTorchTrack((current) => {
+      const next = torchTrackOf(el);
+      return current && next === current ? current : next;
+    });
     el.addEventListener("playing", check);
     check();
     return () => {
       el.removeEventListener("playing", check);
       setTorchTrack(null);
-      setTorchOn(false);
     };
   }, [desktop, page, hasNativeCamera]);
 
-  const toggleTorch = async () => {
-    if (!torch) return;
-    const next = !torchOn;
+  // One switch per track: taps never overlap a running switch, the newest tap wins, a refusal puts the button back.
+  const torchSwitch = useMemo(
+    () => (torch ? createTorchToggle((on) => setTorch(torch, on, video.current), setTorchOn) : null),
+    [torch],
+  );
+  useEffect(() => () => torchSwitch?.reset(), [torchSwitch]);
+
+  const toggleTorch = () => {
+    if (!torchSwitch) return;
     haptic("selection");
-    if (await setTorch(torch, next)) setTorchOn(next);
+    torchSwitch.toggle();
   };
 
   const show = (next: ScanPage) => {
@@ -323,7 +352,7 @@ export function BarcodeScan({
                   data-testid="barcode-torch"
                   aria-pressed={torchOn}
                   aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
-                  onClick={() => void toggleTorch()}
+                  onClick={toggleTorch}
                 >
                   <Icon name="flashlight" size={20} />
                   <span>{torchOn ? "Flashlight on" : "Flashlight"}</span>

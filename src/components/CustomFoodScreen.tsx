@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { type NutrientId } from "../data/nutrients";
 import { submitBarcodeLabel } from "../lib/labelOcr";
-import type { CustomFood } from "../lib/storage";
+import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
 import { Icon } from "./ui/Icon";
 import { FoodRowIcon } from "./ui/FoodRowIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
-import { customToFood } from "../lib/foods";
-import { energyProblem, energyProblemMessage } from "../lib/nutritionPlausibility";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
 import {
@@ -21,10 +19,6 @@ import {
   formatAmount,
   liveNetCarbs,
   liveTotal,
-  parsePerServing,
-  servingGramsOf,
-  servingUnitOf,
-  validateForm,
   type FormErrorKey,
   type FormErrors,
   type FormRow,
@@ -76,43 +70,12 @@ export function CustomFoodScreen({
 
   const save = () => {
     if (savingRef.current) return;
-    const errs = validateForm(draft);
-    // Block numbers that cannot be right (for example 165 kcal in a 1 g serving), instead of saving and logging them.
-    if (Object.keys(errs).length === 0) {
-      const per100g = customToFood({
-        id: "check",
-        name: draft.name.trim(),
-        servingGrams: servingGramsOf(draft),
-        servingLabel: "",
-        perServing: parsePerServing(draft.values),
-        createdAt: 0,
-      }).per100g;
-      const problem = energyProblem(per100g);
-      if (problem) errs.serving = energyProblemMessage(problem, per100g.energy ?? 0);
-    }
+    // Blocks numbers that cannot be right (for example 165 kcal in a 1 g serving), instead of saving and logging them.
+    const errs = draftErrors(draft);
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    const name = draft.name.trim();
-    const servingInput = Number(draft.servingGrams);
-    const selectedUnit = servingUnitOf(servingUnitId);
-    const perServing = parsePerServing(draft.values);
-
-    const food: CustomFood = {
-      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      name,
-      ...(draft.brand?.trim() ? { brand: draft.brand.trim() } : {}),
-      ...(draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
-      ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
-      // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
-      ...(!draft.gtinUpc && draft.shareOptOut === true ? { shareOptOut: true } : {}),
-      servingGrams: servingGramsOf(draft),
-      servingLabel: `${servingInput} ${selectedUnit.shortLabel}`,
-      servingAmount: servingInput,
-      servingUnitId,
-      perServing,
-      createdAt: Date.now(),
-    };
+    const food = customFoodFromDraft({ ...draft, servingUnitId });
     savingRef.current = true;
     setSaving(true);
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });

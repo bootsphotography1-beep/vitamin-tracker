@@ -82,6 +82,12 @@ export interface UndoToastApi {
 
 const UndoToastContext = createContext<UndoToastApi | null>(null);
 
+/** Notice drag: px of travel before the card follows the finger (a tap never moves it). */
+const DRAG_SLOP = 4;
+/** Released this far down, or flicked down faster than DISMISS_VELOCITY px/ms, the notice goes. */
+const DISMISS_DISTANCE = 48;
+const DISMISS_VELOCITY = 0.45;
+
 export function useUndoToast(): UndoToastApi {
   const api = useContext(UndoToastContext);
   if (!api) throw new Error("useUndoToast must be used inside <UndoToastProvider>.");
@@ -175,6 +181,7 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
   const ref = useRef<HTMLDivElement>(null);
   const messageId = useId();
   const swipeStart = useRef(0);
+  const swipeAt = useRef(0);
   const [entered, setEntered] = useState(false);
 
   /* Mount in the "pre" pose, flush that style, then switch to "open" before
@@ -215,9 +222,37 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
         if (event.pointerType === "mouse") release("hover");
         release("press");
       }}
-      onTouchStart={e => { swipeStart.current = e.touches[0].clientY; }}
+      onTouchStart={e => {
+        swipeStart.current = e.touches[0].clientY;
+        swipeAt.current = performance.now();
+      }}
+      onTouchMove={e => {
+        if (item.variant !== "notice" || closing) return;
+        const el = ref.current;
+        if (!el) return;
+        const dy = e.touches[0].clientY - swipeStart.current;
+        if (!el.dataset.dragging && Math.abs(dy) < DRAG_SLOP) return;
+        el.dataset.dragging = "true";
+        // Down follows the finger; up gives a little and stops (the card has nowhere to go).
+        el.style.setProperty("--mike-undo-toast-drag", `${dy > 0 ? dy : Math.max(-10, dy * 0.2)}px`);
+      }}
       onTouchEnd={e => {
-        if (item.variant === "train" && e.changedTouches[0].clientY - swipeStart.current > 28) controller.dismiss(id);
+        const dy = e.changedTouches[0].clientY - swipeStart.current;
+        if (item.variant === "train" && dy > 28) controller.dismiss(id);
+        if (item.variant !== "notice") return;
+        const el = ref.current;
+        const dragged = el?.dataset.dragging === "true";
+        if (el) delete el.dataset.dragging;
+        if (!dragged) return;
+        const velocity = dy / Math.max(1, performance.now() - swipeAt.current);
+        if (dy > DISMISS_DISTANCE || (dy > DRAG_SLOP && velocity > DISMISS_VELOCITY)) controller.dismiss(id);
+        else el?.style.setProperty("--mike-undo-toast-drag", "0px");
+      }}
+      onTouchCancel={() => {
+        const el = ref.current;
+        if (!el?.dataset.dragging) return;
+        delete el.dataset.dragging;
+        el.style.setProperty("--mike-undo-toast-drag", "0px");
       }}
       onPointerDown={() => hold("press")}
       onPointerUp={() => release("press")}

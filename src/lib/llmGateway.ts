@@ -1,6 +1,6 @@
 /**
  * Mike's LLM gateway client (services/llm-gateway): one Cloudflare Worker for
- * /photo-log, /type-log and /coach. Provider keys live only in the Worker; the
+ * /photo-log, /label-scan, /type-log and /coach. Provider keys live only in the Worker; the
  * app sends the signed-in person's Supabase token and nothing else secret.
  *
  * Nothing leaves the iPhone unless all of these hold:
@@ -14,8 +14,10 @@ import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
 import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
 import { parseCoachEvent, type CoachEvent } from "../../services/llm-gateway/src/shared/coach";
 import type { HiddenKey } from "../../services/llm-gateway/src/shared/hidden";
+import type { LabelScanReply } from "../../services/llm-gateway/src/shared/labelScan";
 
 export type { CoachEvent } from "../../services/llm-gateway/src/shared/coach";
+export type { LabelScanReply } from "../../services/llm-gateway/src/shared/labelScan";
 
 /* ------------------------------- Responses ------------------------------- */
 
@@ -206,6 +208,31 @@ export async function photoLog(request: PhotoLogRequest): Promise<PhotoLogReply 
     ...(request.mealSlot ? { mealSlot: request.mealSlot } : {}),
   }, request.signal);
   return (await response.json()) as PhotoLogReply;
+}
+
+/* ------------------------------ Label scan ------------------------------ */
+
+export interface LabelScanClientRequest {
+  /** The nutrition facts panel, as an image data URL already resized for upload. */
+  label: string;
+  /** The front of the package (name, brand, category), same format. */
+  front?: string;
+  /** The scanned barcode, only echoed back. */
+  barcode?: string;
+  signal?: AbortSignal;
+}
+
+/** Read a packaged food's label. Null when the gateway is off or the person kept AI on the iPhone. */
+export async function labelScan(request: LabelScanClientRequest): Promise<LabelScanReply | null> {
+  const route = await gatewayRoute();
+  if (!route) return null;
+  const barcode = request.barcode?.replace(/\D/g, "").slice(0, 14);
+  const response = await post(route, "/label-scan", {
+    label: { data: request.label },
+    ...(request.front ? { front: { data: request.front } } : {}),
+    ...(barcode ? { barcode } : {}),
+  }, request.signal);
+  return (await response.json()) as LabelScanReply;
 }
 
 /* ------------------------------ Type to log ----------------------------- */
