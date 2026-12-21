@@ -9,6 +9,7 @@ import { blobOffset } from "../src/components/LogMenu";
 import { AuthProvider } from "../src/state/AuthContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { getSupplementSheetState, resetSupplementSheet } from "../src/lib/supplements/sheetStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,6 +22,7 @@ afterEach(() => {
   root = null;
   host = null;
   setQuickLogEnabled(QUICK_LOG_ENABLED);
+  resetSupplementSheet();
   localStorage.clear();
 });
 
@@ -71,17 +73,17 @@ const menu = () => document.querySelector("[data-testid='log-menu']");
 const labels = () => [...document.querySelectorAll(".mlm-item .mlm-label")].map((el) => el.textContent);
 
 describe("the log menu behind the +", () => {
-  it("offers Mike's real logging actions in sentence case, Quick Log only behind its flag", async () => {
+  it("offers Mike's real logging actions in sentence case, Quick Log only behind its flag, Log Supplements always", async () => {
     setQuickLogEnabled(false);
     const { plus } = renderDock();
     expect(menu()).toBeNull();
     tap(plus);
     await settle();
     expect(menu()?.getAttribute("data-state")).toBe("open");
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food"]);
-    expect(document.querySelectorAll("[role='menuitem']")).toHaveLength(3);
+    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Log Supplements"]);
+    expect(document.querySelectorAll("[role='menuitem']")).toHaveLength(4);
     // The goo layer draws the + copy plus one blob per action.
-    expect(document.querySelectorAll(".mlm-blob")).toHaveLength(4);
+    expect(document.querySelectorAll(".mlm-blob")).toHaveLength(5);
     expect(document.querySelector("#mlm-goo-filter feColorMatrix")).not.toBeNull();
   });
 
@@ -90,7 +92,50 @@ describe("the log menu behind the +", () => {
     const { plus } = renderDock({ premium: true });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log"]);
+    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log", "Log Supplements"]);
+  });
+
+  it("puts Log Supplements one bubble above Quick Log, in the same blob, label and stagger as the others", async () => {
+    setQuickLogEnabled(true);
+    const { plus } = renderDock({ premium: true });
+    tap(plus);
+    await settle();
+    const quick = document.querySelector<HTMLElement>("[data-testid='log-menu-quick-log']")!;
+    const supp = document.querySelector<HTMLElement>("[data-testid='log-menu-supplement']")!;
+    expect(supp.className).toBe(quick.className);
+    expect(supp.querySelector(".mlm-label")?.textContent).toBe("Log Supplements");
+    expect(supp.querySelector(".mlm-icon svg")).not.toBeNull();
+    // Index 0 rests nearest the +; Quick Log is index 3, Log Supplements index 4, one step above it.
+    expect(quick.style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(3)}px`);
+    expect(supp.style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(4)}px`);
+    // It unrolls right after Quick Log on the way out, and melts back first on the way in.
+    expect(parseInt(supp.style.getPropertyValue("--mlm-in"))).toBeGreaterThan(parseInt(quick.style.getPropertyValue("--mlm-in")));
+    expect(parseInt(supp.style.getPropertyValue("--mlm-out"))).toBeLessThan(parseInt(quick.style.getPropertyValue("--mlm-out")));
+    // Its goo blob is drawn on the same filtered layer.
+    const blobs = document.querySelectorAll<SVGCircleElement>(".mlm-blob:not(.mlm-blob-fab)");
+    expect(blobs).toHaveLength(5);
+    expect(blobs[4].style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(4)}px`);
+  });
+
+  it("Log Supplements opens the supplement sheet for a free account and retires the menu under it", async () => {
+    setQuickLogEnabled(true);
+    const { plus, state } = renderDock({ premium: false });
+    tap(plus);
+    await settle();
+    expect(getSupplementSheetState().open).toBe(false);
+    tap(document.querySelector("[data-testid='log-menu-supplement']")!);
+    expect(getSupplementSheetState().open).toBe(true);
+    expect(getSupplementSheetState().request?.source).toBe("menu");
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
+    // Like Quick Log, the menu hands off instead of melting back over the sheet: it goes inert at once.
+    expect(menu()?.hasAttribute("inert")).toBe(true);
+    expect(menu()?.getAttribute("aria-hidden")).toBe("true");
+    await settle(250);
+    expect(menu()).toBeNull();
+    // No paywall, no Quick Log, nothing else opened.
+    expect(state().quickLog.open).toBe(false);
+    expect(state().search.open).toBe(false);
+    expect(document.querySelector(".pw-upgrade")).toBeNull();
   });
 
   it("shows Quick Log to a free account, but a tap while the paywall is off opens nothing and shows the calm founding note", async () => {
@@ -98,7 +143,7 @@ describe("the log menu behind the +", () => {
     const { plus, state } = renderDock({ premium: false });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log"]);
+    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log", "Log Supplements"]);
     tap(document.querySelector("[data-testid='log-menu-quick-log']")!);
     await settle();
     expect(state().quickLog.open).toBe(false);

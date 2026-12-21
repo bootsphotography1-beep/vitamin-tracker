@@ -21,6 +21,7 @@ import { LogMenu, type LogMenuAction } from "./LogMenu";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { quickLogEnabled } from "../lib/mikeFeatures";
 import { useQuickLogGate } from "../lib/useQuickLogGate";
+import { openSupplementSheet } from "../lib/supplements/sheetStore";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -645,6 +646,13 @@ export function BottomNav({ onNavigate, onAdd }: {
     if (quickLogAllowed) {
       actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: openQuickLog });
     }
+    // One bubble above Quick Log. Free for everyone, so it stays when Quick Log is hidden.
+    actions.push({
+      id: "supplement",
+      label: "Log Supplements",
+      icon: "pill",
+      run: () => openSupplementSheet({ source: "menu" }),
+    });
     return actions;
   }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog, activeId]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.

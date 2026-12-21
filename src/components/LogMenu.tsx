@@ -241,9 +241,10 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
               // Out, or still unrolling (the first frames): a melting menu takes no taps.
               if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
               haptic("selection");
-              // The portalled + sits above full-screen pages. Retire it and
-              // all of its hit targets together as Quick Log slides over it.
-              if (action.id === "quick-log") setHandoff(true);
+              // The portalled + sits above full-screen pages and sheets. Retire it and
+              // all of its hit targets together as Quick Log or the supplement sheet
+              // slides over it, instead of melting back on top of them.
+              if (action.id === "quick-log" || action.id === "supplement") setHandoff(true);
               onClose("action");
               action.run(event.currentTarget);
             }}
