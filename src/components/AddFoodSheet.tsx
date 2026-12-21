@@ -358,6 +358,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     const swiped = swipedBack.current;
     swipedBack.current = false;
     if (!open || !from || from === subRoute) return;
+    // The page under the finger is gone: a drag still in progress must not move the new one.
+    edgeBack.current = null;
     const pushing = SUBROUTE_DEPTH[subRoute] > SUBROUTE_DEPTH[from];
     // A pop back to the results lands where the list was; a push starts at the top.
     const pane = scrollRef.current;
@@ -580,6 +582,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         if (active instanceof HTMLElement && active !== sheetRef.current && sheetRef.current?.contains(active)) active.blur();
         const land = () => {
           swipeCommitting.current = false;
+          // A link or a notification closed the sheet while the page was still leaving: nothing to go back to.
+          if (!wasOpen.current || !sheetRef.current?.isConnected) return;
           if (eb.mode === "pop") popToResults();
           else swipeAway();
         };

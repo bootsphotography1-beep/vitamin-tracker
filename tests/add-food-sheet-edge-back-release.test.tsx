@@ -213,6 +213,38 @@ describe("AddFoodSheet edge-back release", () => {
     unmount();
   });
 
+  it("stays closed when a link leaves the sheet while the page is still going", () => {
+    const { unmount, sheet, body, getApp, dispatch } = setup();
+    act(() => {
+      fireTouch(sheet, "touchstart", at(12));
+      fireTouch(sheet, "touchmove", at(212, 305));
+      fireTouch(sheet, "touchend", [], at(212, 305));
+    });
+    const out = bodyAnims(body).pop()!;
+    act(() => dispatch({ type: "navigate", view: "nutrients", immediate: true }));
+    act(() => out.anim.fire("finish"));
+    expect(getApp().search.open).toBe(false);
+    expect(getApp().portion).toBeNull();
+    expect(getApp().view).toBe("nutrients");
+    unmount();
+  });
+
+  it("drops a drag whose page was replaced under the finger", () => {
+    const { unmount, sheet, body, getApp, dispatch } = setup();
+    act(() => {
+      fireTouch(sheet, "touchstart", at(12));
+      fireTouch(sheet, "touchmove", at(112, 305));
+    });
+    act(() => dispatch({ type: "backToSearch" }));
+    act(() => {
+      fireTouch(sheet, "touchmove", at(212, 305));
+      fireTouch(sheet, "touchend", [], at(212, 305));
+    });
+    expect(body.style.transform).toBe("");
+    expect(getApp().search.open).toBe(true);
+    unmount();
+  });
+
   it("swipes the search sheet itself off Today and leaves nothing behind", async () => {
     const { unmount, sheet, getApp, dispatch, host } = setup();
     act(() => dispatch({ type: "backToSearch" }));
