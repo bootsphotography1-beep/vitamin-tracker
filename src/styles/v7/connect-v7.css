@@ -1,15 +1,9 @@
-/* Connect an agent (v7 frame 13). Section gap 10, side margin 20. */
-.v7-connect {
-  position: fixed; inset: env(safe-area-inset-top, 0px) 0 0; z-index: 120; overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 10px; background: var(--v7-bg); color: var(--v7-ink);
-  /* Keep scrolling text below the clock and cover the underlying header. */
-  box-shadow: 0 calc(-1 * env(safe-area-inset-top, 0px)) var(--v7-bg);
-  padding: 12px max(20px, calc((100vw - 393px) / 2)) calc(env(safe-area-inset-bottom, 0px) + 32px);
-}
+/* Connect an agent: one of the Profile pages (more-you.css), with the v7 cards inside. */
+.v7-connect { display: flex; flex-direction: column; gap: 12px; }
 .v7-connect > * { flex: none; }
 .v7-connect-head { display: flex; align-items: center; gap: 12px; }
 .v7-connect-title { margin: 0; font-family: var(--v7-sans); font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; }
-.v7-connect-intro { margin: 0; font-size: 13px; line-height: 1.4; color: var(--v7-ink-2); }
+.v7-connect-intro { margin: 0; font-size: 13px; line-height: 18px; color: var(--v7-ink-2); }
 .v7-connect-status { margin: 4px 0; font-size: 13px; color: var(--v7-ink-3); }
 .v7-connect-error { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--v7-ink-2); }
 .v7-connect-error p, .v7-connect-error-line { margin: 0; }
@@ -23,7 +17,14 @@
 .v7-revoke-actions { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
 .v7-revoke-actions .v7-pill { min-height: 50px; border-radius: 26px; padding: 0 20px; justify-content: center; }
 
-.v7-connect { animation:agent-enter 230ms cubic-bezier(.22,1,.36,1); overflow-wrap:anywhere; }
+.v7-connect { overflow-wrap: break-word; }
+.v7-connect .mo-head { margin-bottom: 12px; }
+.v7-connect :is(.v7-label, .agent-reload .v7-label) { font-size: 17px; line-height: 20px; font-weight: 700; letter-spacing: 0.43px; color: var(--mo-ink); }
+.v7-connect > .v7-label, .v7-connect > .agent-reload, .v7-connect-grant { margin-top: 20px; }
+.v7-connect .v7-card { border: 0; border-radius: 18px; background: var(--mo-card); }
+.v7-connect :is(.v7-perm-title, .v7-agent-name) { font-size: 15px; line-height: 18px; font-weight: 600; }
+.v7-connect :is(.v7-perm-sub, .v7-agent-status) { font-size: 13px; line-height: 16px; color: var(--mo-ink-2); }
+.v7-connect-empty { padding: 16px; }
 .v7-connect .v7-field-value { white-space:normal; user-select:text; -webkit-user-select:text; }
 .v7-connect .v7-field-row { flex-wrap:wrap; }
 .v7-connect .v7-field-text { min-width:120px; }
@@ -39,15 +40,14 @@
 .agent-workouts { padding:16px; grid-template-columns:minmax(0,1fr); }
 .agent-workouts .mike-inline-reveal { margin-top:-8px; }
 .agent-review { padding-top:8px; }
-.agent-workouts [role=status] { animation:agent-reveal 160ms ease-out; }
+.agent-workouts [role=status] { animation: agent-reveal 260ms var(--mo-ease); }
 .agent-workouts p { margin:0; white-space:pre-wrap; font-size:14px; line-height:1.45; color:var(--v7-ink-2); }
 .agent-workouts button, .agent-reload button { min-height:44px; font:inherit; font-size:15px; font-weight:600; }
 .agent-workouts button { background:var(--v7-bg); border:none; border-radius:14px; padding:8px 12px; color:var(--v7-ink); }
-.v7-connect button { transition:scale 160ms ease-out, background-color 180ms ease-out, opacity 160ms ease-out; }
-.v7-connect button:active { scale:.97; transition-duration:100ms; }
+.v7-connect button { transition: scale 240ms var(--mo-ease), background-color 240ms var(--mo-ease), opacity 240ms var(--mo-ease); }
+.v7-connect button:active { scale: .97; }
 .v7-connect button:disabled { opacity:.5; }
-.v7-revoke-confirm, .v7-agent-list, .v7-connect-grant, .v7-connect-error, .v7-connect-empty { animation:agent-reveal 180ms ease-out; }
-@keyframes agent-enter { from { opacity:0; transform:translateX(24px); } }
+.v7-revoke-confirm, .v7-agent-list, .v7-connect-grant, .v7-connect-error, .v7-connect-empty { animation: agent-reveal 260ms var(--mo-ease); }
 @keyframes agent-reveal { from { opacity:0; transform:translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) {
   .v7-connect, .v7-connect * { animation:none; transition:none; }

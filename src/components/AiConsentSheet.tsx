@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 import "../styles/ai-consent.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
-/** Keep the sheet and More › Privacy in sync for both gateway and food-text-only builds. */
+/** Keep the sheet and Profile › Privacy in sync for both gateway and food-text-only builds. */
 export const AI_GOOGLE_USE =
   msg("Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.");
 
@@ -122,7 +122,7 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
           </Button>
         </div>
         <p className="mike-ai-consent-note">
-          {t.rich("Change it later in More › Privacy · <a>Privacy policy</a>", {
+          {t.rich("Change it later in Profile › Privacy · <a>Privacy policy</a>", {
             a: (s) => <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">{s}</a>,
           })}
         </p>

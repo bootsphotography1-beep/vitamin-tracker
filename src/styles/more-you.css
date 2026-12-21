@@ -3,15 +3,19 @@
  * Account, Account deleting, Apple Health and Export, light and dark.
  *
  * Shared parts, from the frames' own values:
- *  - page: 24 pt side margins, 45 pt semibold title, "Back" 13 pt semibold top right.
- *  - section label: SF Pro Bold 17, with an optional quiet 13 pt note on the right.
+ *  - page: 24 pt side margins, 45 pt semibold title; a round Back button sits at the left of the top bar.
+ *  - section label: SF Pro Bold 17, with an optional quiet 13 pt note on the right; 32 pt between sections.
  *  - card: 354 wide (full width inside the margins), radius 18, #F6F6F6 / #0D0D0D, no dividers.
- *  - row (More row 297:5790 / 297:5803): min 44 pt, padding 10 / 14 / 10 / 16, 12 pt gap, 20 pt icon,
+ *  - row: min 56 pt, padding 10 / 14 / 10 / 14, 14 pt gap, 20 pt icon in a 36 pt tile (radius 10),
  *    title 15 semibold, detail 13 regular #666 / #A8A8A8, value 15 regular, 20 pt arrow.
+ *  - motion: every press, toggle and reveal uses Mike's S-curve (--mo-ease).
  *  - toggle 46 x 28: green #1F9254 with a white knob in light; lime #AFF36A with a #101515 knob in dark.
  * Numbers use proportional figures, as in Figma.
  */
 :root {
+  --mo-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --mo-tile: #ffffff;
+  --mo-press: rgba(0, 0, 0, 0.05);
   --mo-bg: #ffffff;
   --mo-ink: #000000;
   --mo-ink-2: #666666;
@@ -36,6 +40,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --mo-tile: #2f2d29;
+    --mo-press: rgba(255, 255, 255, 0.06);
     --mo-bg: #000000;
     --mo-ink: #ffffff;
     --mo-ink-2: #a8a8a8;
@@ -57,6 +63,8 @@
   }
 }
 :root[data-theme="dark"] {
+  --mo-tile: #2f2d29;
+  --mo-press: rgba(255, 255, 255, 0.06);
   --mo-bg: #000000;
   --mo-ink: #ffffff;
   --mo-ink-2: #a8a8a8;
@@ -91,7 +99,7 @@
 /* While an account deletion can still be undone, everything under the title dims (303:6619); the title and
  * Back stay as they are. */
 .mo-page > * {
-  transition: opacity 200ms ease-out;
+  transition: opacity 240ms var(--mo-ease);
 }
 .mo-page[data-dimmed="true"] > :not(.mo-head) {
   opacity: 0.4;
@@ -99,16 +107,17 @@
 }
 
 .mo-head {
+  margin: 4px 0 24px;
+}
+.mo-head-line {
   display: flex;
-  /* Figma 299:5726: Back is centred on the title line, not on its baseline. */
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: -5px 0 21px;
 }
-/* Figma 299:5725: SF Pro Semibold 45, no tracking. The `:root` prefix lifts this over the Bone Mono
- * screen-title rule (Inter, -0.02em), which set these titles about 5% wider than the design. */
-:root .mo-head > .mo-title.mike-page-title {
+/* SF Pro Semibold 45, no tracking. The `:root` prefix lifts this over the Bone Mono screen-title rule
+ * (Inter, -0.02em), which set these titles about 5% wider than the design. */
+:root .mo-head .mo-title.mike-page-title {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
   font-size: 45px;
@@ -117,20 +126,31 @@
   letter-spacing: -0.33px;
   color: var(--mo-ink);
   min-width: 0;
+  overflow-wrap: break-word;
+}
+/* A long title drops a size so it stays on one line. */
+:root .mo-head .mo-title.mike-page-title[data-long="true"] {
+  font-size: 34px;
+  line-height: 42px;
 }
 /* Larger text keeps the shared heading scale, as before. */
-html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
+html[data-mike-large-text] .mo-head .mo-title.mike-page-title {
   font-size: clamp(26px, 7.2vw, 33px);
   line-height: 1.14;
 }
+.mo-intro {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mo-ink-2);
+  text-wrap: pretty;
+}
+/* Back where there is no phone top bar (desktop). */
 .mo-back {
   appearance: none;
   border: 0;
   background: none;
-  /* Flush-right button: extra leading padding widens the hit area leftwards without moving the label,
-   * and the matching negative margin keeps the head layout exactly as Figma has it. 14 px clears the
-   * 44 pt minimum target size (WCAG 2.5.5) at default text; min-width/min-height hold that floor at
-   * any font metric, and nothing clips because the button paints no background or border. */
+  /* Extra leading padding widens the hit area leftwards without moving the label. */
   padding: 12px 0 12px 14px;
   margin: -12px 0;
   min-width: 44px;
@@ -143,26 +163,20 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
   cursor: pointer;
   flex: none;
 }
+.phone-shell .mo-back {
+  display: none;
+}
 
 /* ---------- section label + card ---------- */
 
 .mo-section {
-  margin-top: 24px;
+  margin-top: 32px;
 }
 /* Only a section straight under the page head starts flush; one after a card (More's identity card,
- * Apple Health's status card) keeps the 24 pt gap the frames show. */
+ * Apple Health's status card) keeps the 32 pt gap. */
 .mo-head + .mo-section,
 .mo-you-head + .mo-section {
   margin-top: 0;
-}
-/* Figma: a first section label sits at y 200 (Account 303:6542, Export 303:6929), 4 pt lower than a first
- * card (More 299:5727, Apple Health 303:6802 at 196); You's avatar box starts at 194 (300:6061). */
-.mo-head + .mo-section:has(> .mo-label-row) {
-  /* Padding, not margin: a margin here collapses into the head's 21 pt bottom margin and does nothing. */
-  padding-top: 4px;
-}
-.mo-head + .mo-you-head {
-  margin-top: -2px;
 }
 .mo-label-row {
   display: flex;
@@ -195,6 +209,41 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
 .mo-card + .mo-card {
   margin-top: 16px;
 }
+/* The first and last rows breathe a little inside the card's round corners. */
+.mo-card > .mo-row:first-child:not(:only-child) { padding-top: 14px; }
+.mo-card > .mo-row:last-child:not(:only-child) { padding-bottom: 14px; }
+/* Plain text in a card: what leaves the phone, notes. */
+.mo-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 16px;
+  list-style: none;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--mo-ink);
+}
+.mo-prose li {
+  position: relative;
+  padding-left: 16px;
+  text-wrap: pretty;
+}
+.mo-prose li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mo-ink-2);
+}
+.mo-prose li:only-child { padding-left: 0; }
+.mo-prose li:only-child::before { display: none; }
+.mo-reveal {
+  overflow: hidden;
+}
 .mo-footnote {
   margin: 10px 0 0;
   font-size: 13px;
@@ -218,11 +267,11 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  min-height: 44px;
+  min-height: 56px;
   box-sizing: border-box;
-  padding: 10px 14px 10px 16px;
+  padding: 10px 14px;
   border: 0;
   background: var(--mo-card);
   color: var(--mo-ink);
@@ -230,14 +279,11 @@ html[data-mike-large-text] .mo-head > .mo-title.mike-page-title {
   text-align: left;
   -webkit-tap-highlight-color: transparent;
 }
-/* Figma 303:6815: a one-line row with a 28 pt toggle stays 44 pt (8 pt above and below the toggle). */
-.mo-row[data-toggle="true"] {
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
 .mo-row[data-kv="true"] {
-  padding-top: 12px;
-  padding-bottom: 12px;
+  min-height: 52px;
+}
+a.mo-row {
+  text-decoration: none;
 }
 button.mo-row {
   cursor: pointer;
@@ -245,9 +291,29 @@ button.mo-row {
 /* Let the card paint one continuous surface. Touch scrolling can leave
    WebKit's active row tinted after a sheet opens. */
 .mo-card .mo-row { background: transparent; }
+/* Pressing: the tile and the arrow answer the finger, on the S-curve, and settle back. */
+.mo-row-icon,
+.mo-row-arrow,
+.mo-row-title,
+.mo-row-value {
+  transition: transform 260ms var(--mo-ease), opacity 260ms var(--mo-ease), color 260ms var(--mo-ease), background-color 260ms var(--mo-ease);
+}
+:is(button, a).mo-row:active:not(:disabled) .mo-row-icon {
+  transform: scale(0.92);
+}
+:is(button, a).mo-row:active:not(:disabled) .mo-row-arrow,
+.mo-identity:active .mo-row-arrow {
+  transform: translateX(3px);
+}
+:is(button, a).mo-row:active:not(:disabled) .mo-row-title {
+  opacity: 0.6;
+}
 @media (hover: hover) and (pointer: fine) {
-  button.mo-row:active:not(:disabled) {
-    background: color-mix(in srgb, var(--mo-card) 88%, var(--mo-ink));
+  .mo-card :is(button, a).mo-row {
+    transition: background-color 200ms var(--mo-ease);
+  }
+  .mo-card :is(button, a).mo-row:hover:not(:disabled) {
+    background: var(--mo-press);
   }
 }
 button.mo-row:disabled {
@@ -255,17 +321,20 @@ button.mo-row:disabled {
 }
 .mo-row-icon {
   flex: none;
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  color: var(--mo-icon);
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--mo-tile);
+  color: var(--mo-ink);
 }
 .mo-row-copy {
   flex: 1 1 auto;
   min-width: min-content;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .mo-row-title {
   font-size: 15px;
@@ -280,6 +349,7 @@ button.mo-row:disabled {
   line-height: 16px;
   color: var(--mo-ink-2);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .mo-row-value {
   flex: 0 1 auto;
@@ -344,7 +414,7 @@ button.mo-row:disabled {
   height: 28px;
   border-radius: 14px;
   background: var(--mo-toggle-off);
-  transition: background-color 150ms ease-out;
+  transition: background-color 260ms var(--mo-ease);
 }
 .mo-toggle::after {
   content: "";
@@ -356,7 +426,7 @@ button.mo-row:disabled {
   border-radius: 50%;
   background: var(--mo-toggle-knob-off);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  transition: transform 150ms ease-out, background-color 150ms ease-out;
+  transition: transform 260ms var(--mo-ease), background-color 260ms var(--mo-ease), width 260ms var(--mo-ease);
 }
 .mo-toggle[data-on="true"] {
   background: var(--mo-toggle-on);
@@ -365,11 +435,25 @@ button.mo-row:disabled {
   transform: translateX(18px);
   background: var(--mo-toggle-knob-on);
 }
+/* Held down, the knob stretches toward the other side, as iOS switches do. */
+.mo-row:active:not(:disabled) .mo-toggle::after { width: 28px; }
+.mo-row:active:not(:disabled) .mo-toggle[data-on="true"]::after { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) {
   .mo-toggle,
   .mo-toggle::after,
+  .mo-row-icon,
+  .mo-row-arrow,
+  .mo-row-title,
+  .mo-row-value,
+  .mo-identity,
   .mo-page > * {
     transition: none;
+  }
+  :is(button, a).mo-row:active .mo-row-icon,
+  :is(button, a).mo-row:active .mo-row-arrow,
+  .mo-identity:active,
+  .mo-identity:active .mo-row-arrow {
+    transform: none;
   }
 }
 
@@ -402,7 +486,7 @@ button.mo-row:disabled {
   gap: 14px;
   width: 100%;
   box-sizing: border-box;
-  padding: 16px 16px 10px;
+  padding: 18px 14px 18px 16px;
   border: 0;
   border-radius: 18px;
   background: var(--mo-card);
@@ -411,15 +495,19 @@ button.mo-row:disabled {
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: transform 260ms var(--mo-ease);
+}
+.mo-identity:active {
+  transform: scale(0.985);
 }
 .mo-identity-top {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .mo-identity-name {
-  font-size: 17px;
-  line-height: 20px;
+  font-size: 22px;
+  line-height: 26px;
   font-weight: 600;
 }
 .mo-identity-sub {
@@ -655,61 +743,59 @@ button.mo-row:disabled {
   display: none;
 }
 
-/* ---------- top bar "Back" (More and its pages, once the large title has scrolled away) ---------- */
+/* ---------- top bar Back (Profile and its pages): the same round button as the profile avatar ---------- */
 
 .mike-header-back {
   appearance: none;
   position: relative;
   flex: none;
-  margin: 0 6px 0 0;
-  padding: 0 2px;
-  min-height: 44px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  /* In line with the 24 pt page gutter; the bar itself starts at 18. */
+  margin: 0 0 0 6px;
+  padding: 0;
   border: 0;
-  background: none;
-  color: var(--mike-ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 16px;
+  border-radius: 50%;
+  background: var(--mo-card);
+  color: var(--mo-ink);
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity 240ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)), transform 240ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
+  transition: transform 240ms var(--mo-ease), opacity 240ms var(--mo-ease);
+  animation: mo-back-in 260ms var(--mo-ease) both;
   -webkit-tap-highlight-color: transparent;
 }
-.mike-header-back[data-shown="true"] {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
+/* 48 pt to tap, 40 pt to look at. */
+.mike-header-back::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
+.mike-header-back svg { margin-right: 2px; }
+.mike-header-back:active { transform: scale(0.92); }
 .mike-header-back:focus-visible {
   outline: 2px solid var(--mike-accent);
   outline-offset: 2px;
-  border-radius: 6px;
+}
+@keyframes mo-back-in {
+  from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mike-header-back { transition: none; transform: none; }
-}
-/* Figma 299:5839 / 299:5840: on More and its pages the compact title and Back sit on one line centred
- * 20 pt under the status bar (y 82), 9 pt above the shared bar's centre. `translate` leaves the fade-in
- * transform alone. Today's compact title keeps the shared position. */
-.ms-header[data-compact-back="true"] .mike-header-compact,
-.ms-header[data-compact-back="true"] .mike-header-back {
-  translate: 0 -9px;
+  .mike-header-back { transition: none; animation: none; }
+  .mike-header-back:active { transform: none; }
 }
 
 /* ---------- SF tracking ----------
  * iOS draws the system font with SF Pro's size-specific tracking (-0.43 pt at 17, -0.24 at 15, -0.08 at 13);
  * Figma sets SF Pro with none, so set copy here came out 3 to 5% narrower than the frames. These cancel it. */
-.mo-label, .mo-identity-name, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
+.mo-label, .mo-sheet-title, .mo-unit, .mo-unit-fixed, .mo-cta {
   letter-spacing: 0.43px;
 }
 .mo-row-title, .mo-row-value, .mo-sheet-cancel {
   letter-spacing: 0.24px;
 }
 .mo-back, .mo-label-note, .mo-footnote, .mo-row-detail, .mo-row-notice, .mo-identity-sub, .mo-footer,
-.mo-you-sub, .mo-sheet-note, .mo-sheet-error, .mike-header-back, .export-message {
+.mo-you-sub, .mo-sheet-note, .mo-sheet-error, .export-message {
   letter-spacing: 0.08px;
 }
 
@@ -756,10 +842,8 @@ button.mo-row:disabled {
 /* Figma: toggles end 16 pt in from the card edge (x 316-362 on a 354 card at x 24). */
 .mo-row .mo-toggle { margin-right: 2px; }
 
-/* Figma 300:6175: scrolled content on More pages shows up to y 108 under the compact title (the "Goal" heading
- * at 115 is whole). The shared scroller starts under the 58 pt header at 120, so here it starts 12 pt higher,
- * under the (transparent) header, with 12 pt of padding so nothing moves at rest. */
-.scroll-viewport:has(.mo-page) {
-  margin-top: -12px;
-  padding-top: 12px;
+/* Scrolled content melts away under the top bar instead of ending on a hard line. */
+.mike-refresh-surface > .scroll-viewport:has(.mo-page) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 26px), transparent 100%);
 }

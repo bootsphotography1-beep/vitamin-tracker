@@ -4,9 +4,11 @@ export type IconName =
   | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
   | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
-  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe" | "pill" | "globe";
+  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe" | "pill" | "globe" | "signOut" | "bell";
 
 const paths: Record<IconName, string> = {
+  signOut: "M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z M10 21h4",
   train: "M2 10v4 M5 7v10 M8 6v12 M8 12h8 M16 6v12 M19 7v10 M22 10v4",
   gift: "M3 10h18v11H3z M2 7h20v3H2z M12 7v14 M12 7C4 8 5 1 8 2q3 0 4 5C20 8 19 1 16 2q-3 0-4 5",
   trophy: "M7 3h10v6a5 5 0 0 1-10 0z M7 5H3q0 6 5 6 M17 5h4q0 6-5 6 M12 14v6 M8 21h8",

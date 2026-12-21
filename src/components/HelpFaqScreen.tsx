@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useDisclosureState } from "../lib/disclosureState";
 import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
-import { MikeMascot } from "./motion/MikeMascot";
+import { MoCard, MoPageHead, MoReveal, MoRow, MoSection } from "./more/MoreUi";
 import { Icon } from "./ui/Icon";
 import {
   FOOD_SCALE_PICKS,
@@ -59,7 +59,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "privacy",
     question: msg("Where is my food log stored?"),
     answer: msg(
-      "On your iPhone. If you sign in, Mike also backs up your diary, custom foods, goals and preferences to your account so they sync between devices. More › Privacy lists everything that leaves your iPhone, including Mike’s optional cloud AI.",
+      "On your iPhone. If you sign in, Mike also backs up your diary, custom foods, goals and preferences to your account so they sync between devices. Profile › Privacy lists everything that leaves your iPhone, including Mike’s optional cloud AI.",
     ),
   },
 ];
@@ -118,7 +118,7 @@ export function HelpFaqScreen() {
   const t = useT();
   const { dispatch } = useAppState();
   const [openFaqId, setOpenFaqId] = useDisclosureState<string | null>("help-faq-open", null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const resolvedAnchorRef = useRef<MeasuringGuideAnchor | null | undefined>(undefined);
   const hasAffiliateTag = hasAffiliateScaleLinks();
 
@@ -173,66 +173,32 @@ export function HelpFaqScreen() {
   const close = () => dispatch({ type: "navigate", view: "preferences" });
 
   return (
-    <div className="mike-help-screen" data-testid="help-faq-screen">
-      <div className="screen-head">
-        <h1 ref={headingRef} className="mike-page-title" tabIndex={-1}>
-          {t("Help & FAQ")}
-        </h1>
-        <button
-          type="button"
-          className="mike-close-btn"
-          aria-label={t("Close")}
-          onClick={close}
-        >
-          <Icon name="close" size={20} />
-        </button>
-      </div>
+    <div className="mo-page mike-help-screen" data-testid="help-faq-screen">
+      <MoPageHead title={t("Help & FAQ")} onBack={close} headingRef={headingRef} intro={t("Quick guides, short videos, and answers.")} />
 
-      <section className="mike-help-hero" aria-label={t("Welcome to Help and FAQ")}>
-        <div className="mike-help-hero-mascot" aria-hidden="true">
-          <MikeMascot size={46} variant="stage" pose="smile" shadow={false} />
-        </div>
-        <div className="mike-help-hero-copy">
-          <h2>{t("Track faster, skip the guesswork")}</h2>
-          <p>{t("Quick guides, short videos, and answers.")}</p>
-        </div>
-      </section>
-
-      <section className="mike-more-list-card" aria-label={t("Ask Mike")}>
-        <button
-          type="button"
-          className="settings-row"
-          data-testid="help-ask-mike"
-          onClick={() => dispatch({ type: "navigate", view: "recommendations" })}
-        >
-          <span className="settings-row-icon" data-icon="mikeChat">
-            <Icon name="mikeChat" size={20} />
-          </span>
-          <span className="settings-row-copy">
-            <strong>{t("Ask Mike")}</strong>
-            <span>{t("Questions about your numbers? Mike can explain.")}</span>
-          </span>
-          <Icon name="arrow" />
-        </button>
-      </section>
-
-      <section className="mike-help-section" aria-labelledby="help-food-scale-ask-heading" data-testid="food-scale-ask-mike">
-        <h2 id="help-food-scale-ask-heading" className="mike-help-section-title">{t("Using a food scale?")}</h2>
-        <p className="mike-help-section-sub">{t("Mike walks you through it in chat: tare, units, jars and raw vs. cooked.")}</p>
-        <button
-          type="button"
-          className="mike-ask-mike-row"
-          data-testid="help-ask-mike-scale"
-          onClick={() => {
-            dispatch({ type: "navigate", view: "recommendations" });
-            dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
-          }}
-        >
-          <Icon name="scale" size={20} />
-          <span>{t("Ask Mike how to use a food scale")}</span>
-          <Icon name="arrow" size={16} />
-        </button>
-      </section>
+      <MoSection>
+        <MoCard>
+          <MoRow
+            icon="mikeChat"
+            title={t("Ask Mike")}
+            detail={t("Questions about your numbers? Mike can explain.")}
+            arrow
+            testId="help-ask-mike"
+            onClick={() => dispatch({ type: "navigate", view: "recommendations" })}
+          />
+          <MoRow
+            icon="scale"
+            title={t("Ask Mike how to use a food scale")}
+            detail={t("Mike walks you through it in chat: tare, units, jars and raw vs. cooked.")}
+            arrow
+            testId="help-ask-mike-scale"
+            onClick={() => {
+              dispatch({ type: "navigate", view: "recommendations" });
+              dispatch({ type: "openMikeChat", prompt: FOOD_SCALE_PROMPT });
+            }}
+          />
+        </MoCard>
+      </MoSection>
 
       {MEASURING_GUIDES.filter((guide) => guide.id !== "food-scale").map((guide) => {
         const headingId = `${guide.anchorId}-heading`;
@@ -357,11 +323,11 @@ export function HelpFaqScreen() {
                     <Icon name="chevronUp" size={16} />
                   </span>
                 </button>
-                {expanded ? (
+                <MoReveal show={expanded}>
                   <p id={`faq-panel-${item.id}`} className="mike-faq-answer">
                     {t(item.answer)}
                   </p>
-                ) : null}
+                </MoReveal>
               </div>
             );
           })}

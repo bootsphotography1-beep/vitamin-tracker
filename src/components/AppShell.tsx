@@ -103,7 +103,7 @@ export function useRouteFooterTarget(): HTMLElement | null {
 export type CompactHeaderTitle = {
   text: string;
   scrolled: boolean;
-  /** More and its pages: a "Back" link takes the avatar's place and fades in with the title. */
+  /** Profile and its pages: a round Back button at the left takes the avatar's place. */
   back?: { label: string; onBack: () => void };
   /** Who published it, so a page leaving after its replacement arrived does not clear the new title. */
   owner?: symbol;
@@ -194,6 +194,17 @@ export function AppHeader({
       data-mascot-pose={minimal ? undefined : effectivePose}
       style={scrollDir != null ? ({ "--mike-scroll-dir": scrollDir } as CSSProperties) : undefined}
     >
+      {compactShown?.back ? (
+        <button
+          type="button"
+          className="mike-header-back"
+          data-testid="header-back"
+          aria-label={compactShown.back.label}
+          onClick={compactShown.back.onBack}
+        >
+          <Icon name="chevronLeft" size={20} />
+        </button>
+      ) : null}
       {compactShown ? (
         <span className="mike-header-compact" aria-hidden="true" data-testid="header-compact-title">
           <span>{compactShown.text}</span>
@@ -219,19 +230,7 @@ export function AppHeader({
       {/* Phone: pushed to the trailing edge, since the bar has no brand block to its left. */}
       <div className="mike-header-stats" style={minimal ? { marginInlineStart: "auto" } : undefined}>
         {minimal ? null : <HeaderStreaks suppressAutomaticPopup={suppressStreakPopups} />}
-        {compactShown?.back ? (
-          <button
-            type="button"
-            className="mike-header-back"
-            data-testid="header-back"
-            data-shown={compactShown.scrolled ? "true" : "false"}
-            tabIndex={compactShown.scrolled ? undefined : -1}
-            aria-hidden={compactShown.scrolled ? undefined : true}
-            onClick={compactShown.back.onBack}
-          >
-            {compactShown.back.label}
-          </button>
-        ) : (
+        {compactShown?.back ? null : (
         <button
           type="button"
           className="mike-header-avatar"

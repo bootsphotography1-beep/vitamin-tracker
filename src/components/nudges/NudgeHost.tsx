@@ -5,7 +5,7 @@ import { useNutrientNudgesOptional, type NudgeAccess } from "../../state/Nutrien
 import { GapsSheet } from "./GapsSheet";
 import { NudgeExplainerSheet } from "./NudgeExplainerSheet";
 
-/** Opens More › Notifications from anywhere (the Gaps sheet, a denied explainer). */
+/** Opens Profile › Notifications from anywhere (the Gaps sheet, a denied explainer). */
 export function useOpenNotificationSettings() {
   const { dispatch } = useAppState();
   return useCallback(() => {

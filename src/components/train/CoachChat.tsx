@@ -110,7 +110,7 @@ export function CoachChat() {
       if (!stream) {
         if (!mounted.current) return;
         dropFailedTurns();
-        setError(t("Coach needs you signed in with cloud AI on. You can turn it on in More › Privacy."));
+        setError(t("Coach needs you signed in with cloud AI on. You can turn it on in Profile › Privacy."));
         setValue(v => v || message);
         return;
       }

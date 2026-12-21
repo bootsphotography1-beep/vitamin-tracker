@@ -172,7 +172,7 @@ describe("consent sheet and More › Privacy", () => {
     expect(sheet?.querySelectorAll("button")).toHaveLength(2);
     expect(host.querySelector("[data-testid='ai-consent-allow']")?.textContent).toBe("Allow");
     expect(host.querySelector("[data-testid='ai-consent-decline']")?.textContent).toBe("Don’t allow");
-    expect(sheet?.textContent).toContain("More › Privacy");
+    expect(sheet?.textContent).toContain("Profile › Privacy");
     expect(sheet?.querySelector("a")?.getAttribute("href")).toBe(PRIVACY_POLICY_URL);
 
     await act(async () => {

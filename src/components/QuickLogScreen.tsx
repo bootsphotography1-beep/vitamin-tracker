@@ -119,7 +119,7 @@ function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" 
 }
 
 /** "Log with your agent": the way into Connect an agent. Shown where connected agents exist (signed in, Premium, server set up)
- *  until it is dismissed with the x; dismissing is remembered on this device and More › Connected agents still reaches the screen. */
+ *  until it is dismissed with the x; dismissing is remembered on this device and Profile › Connected agents still reaches the screen. */
 function AgentRow() {
   const t = useT();
   const { dispatch } = useAppState();

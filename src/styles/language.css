@@ -217,14 +217,7 @@
   outline: 2px solid var(--lang-accent);
   outline-offset: -2px;
 }
-.lang-list[data-variant="settings"] .lang-row + .lang-row::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  inset-inline: 16px 0;
-  height: 1px;
-  background: var(--lang-hair);
-}
+.lang-list[data-variant="settings"] .lang-row { min-height: 56px; }
 .lang-row-copy {
   flex: 1 1 0;
   min-width: 0;

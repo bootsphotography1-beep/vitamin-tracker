@@ -168,7 +168,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
         <MoCard>
           <MoRow icon="download" title={t("Export and backup")} arrow testId="account-open-export" onClick={() => setShowExport(true)} />
           {signedIn ? (
-            <MoRow icon="chevronLeft" title={auth.busy ? t("Signing out…") : t("Sign out")} disabled={auth.busy || deleting} testId="account-sign-out" onClick={() => void signOut()} />
+            <MoRow icon="signOut" title={auth.busy ? t("Signing out…") : t("Sign out")} disabled={auth.busy || deleting} testId="account-sign-out" onClick={() => void signOut()} />
           ) : null}
         </MoCard>
         {/* Deleting is instant with Undo; where Undo can't be shown, the row is not offered at all. */}

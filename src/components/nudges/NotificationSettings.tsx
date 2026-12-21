@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { MoPageHead, MoReveal } from "../more/MoreUi";
 import type { NutrientId } from "../../data/nutrients";
 import { formatTime12h } from "../../lib/localTime";
 import { DAILY_NUDGE_NUTRIENTS, AGE_SEX_REQUIRED_NUTRIENTS, hasDriAgeAndSex } from "../../lib/lowNutrients";
@@ -14,7 +15,7 @@ import { useRemindersOptional } from "../../state/ReminderContext";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
-import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
+import { BellOffIcon, CheckIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
 import { haptic } from "../../lib/haptics";
 import { msg, useT } from "../../i18n";
 
@@ -33,7 +34,7 @@ export const SETTINGS_COPY = {
   quietFoot: msg("Quiet hours apply to every Mike notification."),
   nutrients: msg("Nutrients"),
   nutrientsSub: msg("Mike only nudges about what you pick. A nutrient with no food data never counts as low."),
-  ageSexFoot: msg("Iron, calcium and potassium need your age and sex for a fair target. Add them in More › Daily targets."),
+  ageSexFoot: msg("Iron, calcium and potassium need your age and sex for a fair target. Add them in Profile › Daily targets."),
   lockScreen: msg("Lock Screen"),
   showNames: msg("Show names and amounts"),
   showNamesSub: msg("When off, nudges say “You have a gentle nutrient note.”"),
@@ -61,13 +62,13 @@ function quietOptions(): string[] {
   return out;
 }
 
-/** More › Notifications (07; 06 when iOS has notifications off for Mike). */
+/** Profile › Notifications (07; 06 when iOS has notifications off for Mike). */
 export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const t = useT();
   const nudges = useNutrientNudges();
   const { profile } = useNutritionProfile();
   const { settings, updateSettings, access, effectiveEnabled, quietHours, setQuietHours } = nudges;
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [quietOpen, setQuietOpen] = useState(false);
   const sendId = useId();
   const denied = access === "denied";
@@ -107,12 +108,8 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const dim = effectiveEnabled ? "" : " nn-disabled";
 
   return (
-    <div className="v7 nn nn-page" data-testid="notification-settings">
-      <button type="button" className="v7-back" aria-label={t("Back")} onClick={onBack}>
-        <ChevronLeftIcon />
-      </button>
-      <h1 ref={headingRef} tabIndex={-1} className="nn-title">{t(SETTINGS_COPY.title)}</h1>
-      <p className="nn-sub">{t(SETTINGS_COPY.intro)}</p>
+    <div className="v7 nn nn-page mo-page" data-testid="notification-settings">
+      <MoPageHead title={t(SETTINGS_COPY.title)} onBack={onBack} headingRef={headingRef} intro={t(SETTINGS_COPY.intro)} />
 
       {denied ? (
         <div className="nn-card nn-denied-wrap" data-testid="nudge-denied">
@@ -217,7 +214,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               <ChevronRightIcon />
             </span>
           </button>
-          {quietOpen ? (
+          <MoReveal show={quietOpen}>
             <div className="nn-quiet-editor">
               <label>
                 {t("From")}
@@ -232,7 +229,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
                 </select>
               </label>
             </div>
-          ) : null}
+          </MoReveal>
         </div>
         <p className="nn-foot nn-group-foot">{t(SETTINGS_COPY.quietFoot)}</p>
         {sendInQuiet ? <p className="nn-warn" role="status">{t(SETTINGS_COPY.sendInQuiet)}</p> : null}

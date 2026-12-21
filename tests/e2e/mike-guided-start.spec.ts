@@ -101,7 +101,6 @@ test("PortionScreen -> measuring sheet -> Help anchor + axe 0 violations on all 
 
   // The food-scale guide now lives in Ask Mike; Help keeps a section that links to it.
   const toolsSection = page.locator("#help-measuring-tools");
-  await expect(page.getByTestId("food-scale-ask-mike")).toBeVisible();
   await expect(page.getByTestId("help-ask-mike-scale")).toBeVisible();
   await expect(toolsSection).toBeVisible();
   await expect(page.getByTestId("measuring-tools-guide")).toHaveAttribute("id", "help-measuring-tools");

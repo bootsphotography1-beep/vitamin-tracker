@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("More", () => {
-  it("Profile is minimal: the identity card, five groups in order, and none of the removed rows", () => {
+  it("Profile is minimal: the identity card, six groups in order, and none of the removed rows", () => {
     mount(createElement(PreferencesScreen));
     expect(document.querySelector("h1")?.textContent).toBe("Profile");
     expect(q("more-identity-name")?.textContent).toBe("Alex");
@@ -65,7 +65,7 @@ describe("More", () => {
     expect(q("more-stat-kcal")).toBeNull();
     expect(q("more-stat-weight")).toBeNull();
     const labels = Array.from(document.querySelectorAll(".mo-label")).map((n) => n.textContent);
-    expect(labels).toEqual(["Goals and health", "Reminders and streaks", "App", "Account and data", "Help"]);
+    expect(labels).toEqual(["Goals and health", "Reminders and streaks", "App", "Mike Premium", "Account and data", "Help"]);
     const titles = Array.from(document.querySelectorAll(".mo-row-title")).map((n) => n.textContent);
     for (const removed of ["Today page", "Intro tour", "Nutrient references"]) expect(titles).not.toContain(removed);
     expect(q("more-other-settings")).toBeNull();
@@ -222,7 +222,7 @@ describe("Apple Health settings", () => {
 });
 
 describe("Top bar Back on More pages", () => {
-  it("takes the avatar's place and only shows once the large title has scrolled under the bar", () => {
+  it("takes the avatar's place from the start, and the bar's title waits for the large one to scroll away", () => {
     let backs = 0;
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -237,17 +237,17 @@ describe("Top bar Back on More pages", () => {
       ),
     ));
     expect(host.querySelector('[data-testid="header-profile-avatar"]')).toBeNull();
-    // The bar with Back lifts its compact line to Figma's y 82 (299:5839); Today's bar has no Back.
     expect(host.querySelector("header.ms-header")?.getAttribute("data-compact-back")).toBe("true");
     const back = host.querySelector<HTMLButtonElement>('[data-testid="header-back"]')!;
-    expect(back.getAttribute("data-shown")).toBe("false");
-    expect(back.tabIndex).toBe(-1);
+    expect(back.getAttribute("aria-label")).toBe("Back");
+    expect(back.hasAttribute("tabindex")).toBe(false);
+    const bar = host.querySelector("header.ms-header")!;
+    expect(bar.getAttribute("data-title-scrolled") ?? bar.getAttribute("data-compact")).not.toBe("true");
 
     // The title's bottom edge passes the scroller's top edge.
     const title = host.querySelector("h1")!;
     title.getBoundingClientRect = () => ({ top: -60, bottom: -6, left: 0, right: 0, width: 0, height: 54, x: 0, y: -60, toJSON: () => ({}) });
     act(() => scroller().dispatchEvent(new Event("scroll")));
-    expect(host.querySelector('[data-testid="header-back"]')?.getAttribute("data-shown")).toBe("true");
     expect(host.querySelector('[data-testid="header-compact-title"]')?.textContent).toBe("More");
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="header-back"]')!.click());
     expect(backs).toBe(1);

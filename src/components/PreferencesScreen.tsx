@@ -52,7 +52,7 @@ import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { useRemindersOptional } from "../state/ReminderContext";
 import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
-import { MoAvatar, MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
+import { MoAvatar, MoCard, MoPageHead, MoReveal, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
 import { MoChoiceSheet } from "./more/MoSheets";
 import { YouScreen } from "./more/YouScreen";
 import { LanguageSettings, LanguageSettingsRow } from "./language/LanguageSettings";
@@ -398,7 +398,7 @@ export function PreferencesScreen() {
             onClick={() => { haptic("light"); setShowYou(true); }}
           >
             <span className="mo-identity-top">
-              <MoAvatar name={name} size={48} premium={plan.premium || plan.founding} />
+              <MoAvatar name={name} size={60} premium={plan.premium || plan.founding} />
               <span className="mo-row-copy">
                 <span className="mo-identity-name" data-testid="more-identity-name">{name || t("Add your name")}</span>
                 <span className="mo-identity-sub">{planLabel(plan)}</span>
@@ -448,7 +448,7 @@ export function PreferencesScreen() {
                     testId="daily-reminder-toggle"
                     onToggle={() => void toggleReminder()}
                   />
-                  {reminderOn ? (
+                  <MoReveal show={reminderOn}>
                     <MoRow
                       icon="timing"
                       title={t("Reminder time")}
@@ -458,7 +458,7 @@ export function PreferencesScreen() {
                       testId="daily-reminder-time-row"
                       onClick={() => setSheet("reminderTime")}
                     />
-                  ) : null}
+                  </MoReveal>
                 </>
               ) : null}
               {nudges ? (
@@ -491,28 +491,8 @@ export function PreferencesScreen() {
             </MoCard>
           </MoSection>
 
-          <MoSection label={t("Account and data")}>
+          <MoSection label="Mike Premium" testId="more-premium">
             <MoCard>
-              <MoRow
-                icon="user"
-                title={t("Account")}
-                detail={accountRowDetail}
-                notice={signedIn ? syncProblem(sync) : null}
-                noticeTestId="account-sync-problem"
-                arrow
-                testId="open-account"
-                onClick={() => dispatch({ type: "navigate", view: "account" })}
-              />
-              <MoRow icon="download" title={t("Export and backup")} detail={t("Spreadsheet or full backup file")} arrow testId="open-data-export" onClick={() => setShowExport(true)} />
-              <MoRow icon="lock" title={t("Privacy")} detail={t("Cloud AI, your data and the privacy policy")} arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
-              <MoRow
-                icon="syncing"
-                title={t("Restore purchases")}
-                detail={restoringPurchases ? t("Checking App Store purchases…") : "Mike Premium"}
-                arrow
-                testId="restore-purchases-row"
-                onClick={() => void handleRestorePurchases()}
-              />
               {showManageSubscription ? (
                 <MoRow
                   icon="calendar"
@@ -529,6 +509,31 @@ export function PreferencesScreen() {
                   onClick={() => void handleManageSubscription()}
                 />
               ) : null}
+              <MoRow
+                icon="syncing"
+                title={t("Restore purchases")}
+                detail={restoringPurchases ? t("Checking App Store purchases…") : t("Bought on another iPhone? Bring it back.")}
+                arrow
+                testId="restore-purchases-row"
+                onClick={() => void handleRestorePurchases()}
+              />
+            </MoCard>
+          </MoSection>
+
+          <MoSection label={t("Account and data")}>
+            <MoCard>
+              <MoRow
+                icon="user"
+                title={t("Account")}
+                detail={accountRowDetail}
+                notice={signedIn ? syncProblem(sync) : null}
+                noticeTestId="account-sync-problem"
+                arrow
+                testId="open-account"
+                onClick={() => dispatch({ type: "navigate", view: "account" })}
+              />
+              <MoRow icon="download" title={t("Export and backup")} detail={t("Spreadsheet or full backup file")} arrow testId="open-data-export" onClick={() => setShowExport(true)} />
+              <MoRow icon="lock" title={t("Privacy")} detail={t("Cloud AI, your data and the privacy policy")} arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
             </MoCard>
           </MoSection>
 
@@ -656,9 +661,9 @@ function StreaksSettingsRows() {
   return (
     <>
       <MoToggleRow icon="flame" title={t("Daily streaks")} detail={t("Show your streak in the header")} on={visible} testId="streaks-visible-toggle" onToggle={toggleVisible} />
-      {visible ? (
-        <MoToggleRow icon="flame" title={t("Streak pop-ups")} detail={t("A reminder on your first meal each day")} on={popups} testId="streak-popups-toggle" onToggle={togglePopups} />
-      ) : null}
+      <MoReveal show={visible}>
+        <MoToggleRow icon="bell" title={t("Streak pop-ups")} detail={t("A reminder on your first meal each day")} on={popups} testId="streak-popups-toggle" onToggle={togglePopups} />
+      </MoReveal>
     </>
   );
 }

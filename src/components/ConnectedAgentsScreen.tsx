@@ -1,7 +1,6 @@
 import { AgentWorkouts } from "./AgentWorkouts";
-import { useExitGhost } from "./motion/exitGhost";
+import { MoPageHead } from "./more/MoreUi";
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { formatDate, msg, t, useT } from "../i18n";
 import {
   AgentGrantError,
@@ -14,7 +13,6 @@ import {
 } from "../lib/agentGrants";
 import { haptic } from "../lib/haptics";
 import { useAppState } from "../state/AppStateContext";
-import { Icon } from "./ui/Icon";
 import { ConnectedAgentCard, ConnectionCard, PermissionsCard, RevokeButton, SectionLabel, type Permission } from "./v7/ConnectCards";
 import "../styles/v7/v7.css";
 import "../styles/v7/connect-v7.css";
@@ -74,11 +72,10 @@ function permissionsFor(grant: AgentGrant): Permission[] {
   ];
 }
 
-/** More › Connect an agent (v7 frame 13): the server address for setup, who is connected, what they may do, and a way to cut any of them off. */
+/** Profile › Connect an agent (v7 frame 13): the server address for setup, who is connected, what they may do, and a way to cut any of them off. */
 export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
   const t = useT();
   const { dispatch } = useAppState();
-  const exit = useExitGhost<HTMLDivElement>("page");
   const [now, setNow] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -122,23 +119,16 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
 
   const grants = load.phase === "ready" ? load.grants : [];
 
-  const screen = (
-    <div ref={exit} className="v7 v7-connect" data-testid="connected-agents-screen">
-      <div className="v7-connect-head">
-        <button
-          type="button"
-          className="v7-back"
-          aria-label={t("Back")}
-          onClick={() => {
-            haptic("light");
-            onBack();
-          }}
-        >
-          <Icon name="chevronLeft" size={20} />
-        </button>
-        <h1 className="v7-connect-title" tabIndex={-1}>{t("Connect an agent")}</h1>
-      </div>
-      <p className="v7-connect-intro">{t("Connect your AI over MCP to read nutrition, log meals or suggest workouts. You choose the permissions.")}</p>
+  return (
+    <div className="v7 v7-connect mo-page" data-testid="connected-agents-screen">
+      <MoPageHead
+        title={t("Connect an agent")}
+        onBack={() => {
+          haptic("light");
+          onBack();
+        }}
+        intro={t("Connect your AI over MCP to read nutrition, log meals or suggest workouts. You choose the permissions.")}
+      />
 
       {serverUrl ? (
         <>
@@ -228,6 +218,4 @@ export function ConnectedAgentsScreen({ onBack }: { onBack: () => void }) {
       ) : null}
     </div>
   );
-  // A portal: the Settings stack is transformed, which would trap a fixed full-screen layer.
-  return typeof document === "undefined" ? screen : createPortal(screen, document.body);
 }

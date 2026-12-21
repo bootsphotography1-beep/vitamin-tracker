@@ -9471,41 +9471,6 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   padding-bottom: 12px;
 }
 
-.mike-help-hero {
-  display: flex;
-  align-items: center;
-  gap: var(--mike-space-12);
-  padding: var(--mike-space-18);
-  border-radius: 18px;
-  background: var(--mike-surface);
-  border: 0;
-}
-
-.mike-help-hero-mascot {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--mike-radius-12);
-  background: var(--mike-green);
-}
-
-.mike-help-hero-copy h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--mike-text);
-}
-
-.mike-help-hero-copy p {
-  margin: var(--mike-space-6) 0 0;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--mike-text-2);
-}
-
 .mike-help-section {
   display: flex;
   flex-direction: column;

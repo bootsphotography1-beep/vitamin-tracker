@@ -1,5 +1,6 @@
 import { MACRO_COLORS } from "../../lib/macroColors";
-import { useLayoutEffect, useRef, useState } from "react";
+import { MoPageHead } from "../more/MoreUi";
+import { useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { t, useT } from "../../i18n";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useUndoToast } from "../motion/UndoToast";
@@ -27,7 +28,7 @@ import {
 } from "./dailyTargetsModel";
 import "../../styles/daily-targets.css";
 
-/** Daily targets (More › Daily targets): the calorie goal and the macro split.
+/** Daily targets (Profile › Daily targets): the calorie goal and the macro split.
  *
  *  The split lives in ONE place, `profile.macroSplit`, which `estimateNutritionTargets` reads for every macro
  *  target (Today, My Goals, Mike). This screen only writes it through the profile hook's `update`, and a split
@@ -51,7 +52,7 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
   const { showUndoToast } = useUndoToast();
   const [view, setView] = useState<View>("summary");
   const [error, setError] = useState<string | null>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const profileRef = useRef<NutritionProfile>(profile);
   profileRef.current = profile;
 
@@ -102,8 +103,8 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
 
   if (view === "presets") {
     return (
-      <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets-presets">
-        <Head title={t("Macro split")} backLabel={t("Daily targets")} headingRef={headingRef} onBack={() => setView("summary")} />
+      <div className="mo-page dt-screen" data-testid="daily-targets-presets">
+        <MoPageHead title={t("Macro split")} backLabel={t("Daily targets")} headingRef={headingRef} onBack={() => setView("summary")} />
         <p className="mike-sub dt-sub">{trackOnly ? t("Pick a split for your macro targets.") : t("Pick a split for your {kcal} kcal goal.", { kcal: groupThousands(energy) })}</p>
         <div className="dt-card dt-presets" role="radiogroup" aria-label={t("Macro split preset")}>
           {MACRO_PRESETS.map((preset) => (
@@ -168,8 +169,8 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
   }
 
   return (
-    <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets">
-      <Head title={t("Daily targets")} backLabel={t("Back")} headingRef={headingRef} onBack={onClose} />
+    <div className="mo-page dt-screen" data-testid="daily-targets">
+      <MoPageHead title={t("Daily targets")} backLabel={t("Back")} headingRef={headingRef} onBack={onClose} />
 
       <h2 className="dt-section">{t("Calories")}</h2>
       <button type="button" className="dt-card dt-goal-row" data-testid="dt-calorie-goal" onClick={onOpenGoals}>
@@ -242,26 +243,10 @@ function SplitPercents({ split }: { split: PercentSplit }) {
   );
 }
 
-function Head({ title, backLabel, headingRef, onBack }: {
-  title: string;
-  backLabel: string;
-  headingRef: React.RefObject<HTMLHeadingElement>;
-  onBack: () => void;
-}) {
-  return (
-    <div className="screen-head">
-      <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">{title}</h1>
-      <button type="button" className="mike-row-action" style={{ minHeight: 44 }} onClick={onBack}>
-        {backLabel}
-      </button>
-    </div>
-  );
-}
-
 function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
   energy: number;
   split: PercentSplit;
-  headingRef: React.RefObject<HTMLHeadingElement>;
+  headingRef: MutableRefObject<HTMLHeadingElement | null>;
   onBack: () => void;
   onSave: (shares: MacroSplit) => void;
   error: string | null;
@@ -282,8 +267,8 @@ function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
   const hintId = "dt-save-hint";
 
   return (
-    <div className="tab-panel mike-enter dt-screen" data-testid="daily-targets-custom">
-      <Head title={t("Custom split")} backLabel={t("Macro split")} headingRef={headingRef} onBack={onBack} />
+    <div className="mo-page dt-screen" data-testid="daily-targets-custom">
+      <MoPageHead title={t("Custom split")} backLabel={t("Macro split")} headingRef={headingRef} onBack={onBack} />
 
       <div className="dt-section-line">
         <h2 className="dt-section">{t("Macros")}</h2>

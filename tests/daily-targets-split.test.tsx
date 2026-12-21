@@ -328,7 +328,7 @@ describe("phase G regressions: what the sim pass reported", () => {
     click(q("dt-preset-higher-protein"));
     const higher = storedSplit();
     expect(higher).toBeTruthy();
-    click(Array.from(document.querySelectorAll("button.mike-row-action")).find((b) => b.textContent === "Daily targets"));
+    click(Array.from(document.querySelectorAll("button.mo-back")).find((b) => b.textContent === "Daily targets"));
     click(q("dt-reset"));
     expect(storedSplit()).toBeUndefined();
     click(Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Undo"));

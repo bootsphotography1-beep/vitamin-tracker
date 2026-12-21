@@ -1,4 +1,4 @@
-/** What Mike reads from Apple Health, one switch per kind (More › Apple Health, "Mike reads").
+/** What Mike reads from Apple Health, one switch per kind (Profile › Apple Health, "Mike reads").
  *
  *  These sit under the connection itself (`isAppleHealthEnabled`): a kind is read only while the
  *  connection is on AND its own switch is on. Every switch defaults to on, so a person who connected

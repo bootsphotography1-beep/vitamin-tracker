@@ -9,7 +9,7 @@ import { setGlp1Profile, useGlp1Profile } from "../../state/devicePrefs";
 import { useReminders } from "../../state/ReminderContext";
 import { useT } from "../../i18n";
 
-/** More › GLP-1: change or clear the Yes/No answer and how often. The answer stays on this
+/** Profile › GLP-1: change or clear the Yes/No answer and how often. The answer stays on this
  *  device. Every change goes through setGlp1Profile, and the reminder planner picks it up
  *  from the device preferences, so reminders are rescheduled straight away. Choosing Yes asks for
  *  notification permission (iOS asks only once). */

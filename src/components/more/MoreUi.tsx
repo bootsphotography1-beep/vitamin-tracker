@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type MutableRefObject, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { clearCompactHeaderTitle, setCompactHeaderTitle } from "../AppShell";
@@ -6,8 +6,8 @@ import "../../styles/more-you.css";
 
 type IconName = ComponentProps<typeof Icon>["name"];
 
-/** Once the large title scrolls under the top bar, the bar shows the title centred and "Back" on the right
- *  (Figma 299:5824). The large title's own Back scrolls away with it. */
+/** Settings pages put a round Back button at the left of the top bar, and the bar's centred title fades in
+ *  once the large title has scrolled under it. */
 function useCompactHead(title: string, onBack: (() => void) | undefined, backLabel: string) {
   const ref = useRef<HTMLHeadingElement | null>(null);
   const backRef = useRef(onBack);
@@ -54,9 +54,13 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
   return ref;
 }
 
-/** Page head from the More/You frames: 45 pt title on the left, "Back" on the right. */
-export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = false }: {
+/** The one page head for Profile and every page under it: the large title and an optional short intro.
+ *  On the phone Back lives in the top bar; this Back shows where there is no such bar (desktop). */
+export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = false, intro, headingRef }: {
   title: string;
+  intro?: ReactNode;
+  /** The heading node, for pages that move focus to it themselves. */
+  headingRef?: MutableRefObject<HTMLHeadingElement | null>;
   onBack?: () => void;
   backLabel?: string;
   titleId?: string;
@@ -83,12 +87,62 @@ export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = f
   }, [focusOnMount]);
   return (
     <div className="mo-head">
-      <h1 ref={titleRef} id={titleId} className="mo-title mike-page-title" tabIndex={-1}>{title}</h1>
-      {onBack ? (
-        <button type="button" className="mo-back" data-testid="mo-back" onClick={onBack}>
-          {resolvedBackLabel}
-        </button>
-      ) : null}
+      <div className="mo-head-line">
+        <h1
+          ref={(node) => {
+            titleRef.current = node;
+            if (headingRef) headingRef.current = node;
+          }}
+          id={titleId}
+          className="mo-title mike-page-title"
+          data-long={title.length > 13 ? "true" : undefined}
+          tabIndex={-1}
+        >
+          {title}
+        </h1>
+        {onBack ? (
+          <button type="button" className="mo-back" data-testid="mo-back" onClick={onBack}>
+            {resolvedBackLabel}
+          </button>
+        ) : null}
+      </div>
+      {intro ? <p className="mo-intro">{intro}</p> : null}
+    </div>
+  );
+}
+
+const REVEAL_MS = 300;
+const S_CURVE = "cubic-bezier(0.65, 0, 0.35, 1)";
+
+/** Rows that appear or leave with a setting: they open and close on Mike's S-curve instead of popping. */
+export function MoReveal({ show, children }: { show: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(show);
+  const wasShown = useRef(show);
+  const last = useRef(children);
+  if (show) last.current = children;
+  if (show && !mounted) setMounted(true);
+
+  useLayoutEffect(() => {
+    if (wasShown.current === show) return undefined;
+    wasShown.current = show;
+    const node = ref.current;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!node || typeof node.animate !== "function" || still) {
+      if (!show) setMounted(false);
+      return undefined;
+    }
+    const open = { height: `${node.scrollHeight}px`, opacity: 1 };
+    const shut = { height: "0px", opacity: 0 };
+    const run = node.animate(show ? [shut, open] : [open, shut], { duration: REVEAL_MS, easing: S_CURVE, fill: show ? "none" : "forwards" });
+    if (!show) run.onfinish = () => setMounted(false);
+    return () => run.cancel();
+  }, [show]);
+
+  if (!mounted && !show) return null;
+  return (
+    <div ref={ref} className="mo-reveal" {...(show ? {} : { inert: "" })}>
+      {show ? children : last.current}
     </div>
   );
 }
@@ -143,11 +197,13 @@ export interface MoRowProps {
   onClick?: () => void;
   /** Extra control at the end (a select), for rows that are not buttons. */
   control?: ReactNode;
+  /** A small mark before the arrow, such as the "new" dot. */
+  badge?: ReactNode;
 }
 
 /** The More row (Figma 297:5790 / 297:5803): icon, title and quiet detail, optional value, arrow. */
 export function MoRow({
-  title, detail, value, icon, arrow, checked, tone, keyValue, notice, noticeTestId, testId, id, ariaLabel, disabled, onClick, control,
+  title, detail, value, icon, arrow, checked, tone, keyValue, notice, noticeTestId, testId, id, ariaLabel, disabled, onClick, control, badge,
 }: MoRowProps) {
   const detailId = useId();
   const body = (
@@ -166,6 +222,7 @@ export function MoRow({
       {value != null && value !== "" ? <span className="mo-row-value">{value}</span> : null}
       {control ? <span className="mo-row-control">{control}</span> : null}
       {checked ? <span className="mo-row-check" aria-hidden="true"><Icon name="check" size={20} /></span> : null}
+      {badge}
       {arrow ? <span className="mo-row-arrow" aria-hidden="true"><Icon name="arrow" size={20} /></span> : null}
     </>
   );

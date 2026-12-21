@@ -1,13 +1,3 @@
-.mike-help-screen .screen-head {
-  min-width: 0;
-  gap: var(--mike-space-12, 12px);
-}
-
-.mike-help-screen .screen-head .mike-page-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 #help-food-scale,
 #help-measuring-tools {
   scroll-margin-top: var(--mike-space-12, 12px);
@@ -110,4 +100,58 @@
   .mike-guide-video-link:active {
     transform: none;
   }
+}
+
+/* Help & FAQ shares the Profile pages' type, cards and motion (more-you.css). */
+.mike-help-screen { display: block; padding-bottom: 24px; }
+.mike-help-screen .mike-help-section { gap: 0; margin-top: 32px; }
+.mike-help-screen .mike-help-section-title {
+  font-size: 17px; line-height: 20px; font-weight: 700; letter-spacing: 0.43px; color: var(--mo-ink);
+}
+.mike-help-screen .mike-help-section-sub {
+  margin: 4px 0 12px; font-size: 13px; line-height: 18px; color: var(--mo-ink-2);
+}
+.mike-help-screen .mike-help-section-title + :not(.mike-help-section-sub) { margin-top: 12px; }
+.mike-help-screen :is(.mike-scale-steps, .mike-scale-picks, .mike-faq-list) {
+  gap: 0; border-radius: 18px; background: var(--mo-card); overflow: hidden;
+}
+.mike-help-screen .mike-scale-step {
+  gap: 14px; padding: 12px 16px 12px 14px; border-radius: 0; background: transparent;
+}
+.mike-help-screen .mike-scale-step:first-child { padding-top: 16px; }
+.mike-help-screen .mike-scale-step:last-child { padding-bottom: 16px; }
+.mike-help-screen .mike-scale-step-num {
+  width: 36px; height: 36px; border-radius: 10px; background: var(--mo-tile); color: var(--mo-ink); font-size: 15px; font-weight: 600;
+}
+.mike-help-screen :is(.mike-scale-step-body strong, .mike-scale-pick-name, .mike-guide-video-title) {
+  font-size: 15px; line-height: 19px; font-weight: 600; color: var(--mo-ink);
+}
+.mike-help-screen :is(.mike-scale-step-body p, .mike-scale-pick-desc, .mike-guide-video-meta) {
+  margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--mo-ink-2);
+}
+.mike-help-screen .mike-guide-video-link {
+  gap: 14px; min-height: 56px; padding: 12px 14px; border-radius: 18px; background: var(--mo-card);
+  transition: transform 260ms var(--mo-ease);
+}
+.mike-help-screen .mike-guide-video-play {
+  width: 36px; height: 36px; border-radius: 10px; background: var(--mo-tile); color: var(--mo-ink);
+}
+.mike-help-screen .mike-scale-pick {
+  gap: 14px; min-height: 56px; padding: 12px 14px 12px 16px; border-radius: 0; background: transparent;
+  transition: transform 260ms var(--mo-ease), opacity 260ms var(--mo-ease);
+}
+.mike-help-screen .mike-scale-pick-price { font-size: 13px; font-weight: 600; color: var(--mo-ink-2); }
+.mike-help-screen :is(.mike-scale-pick, .mike-guide-video-link):active { transform: scale(0.985); }
+.mike-help-screen :is(.mike-scale-pick-arrow, .mike-guide-video-arrow) { color: var(--mo-icon); }
+.mike-help-screen .mike-scale-disclosure {
+  margin: 10px 0 0; font-size: 13px; line-height: 18px; color: var(--mo-ink-2); opacity: 1;
+}
+.mike-help-screen .mike-faq-item + .mike-faq-item { margin-top: 0; }
+.mike-help-screen .mike-faq-trigger {
+  min-height: 56px; padding: 12px 16px; font-size: 15px; line-height: 20px; color: var(--mo-ink);
+}
+.mike-help-screen .mike-faq-trigger .mike-chevron { color: var(--mo-icon); transition: transform 300ms var(--mo-ease); }
+.mike-help-screen .mike-faq-answer { padding: 0 40px 18px 16px; font-size: 15px; line-height: 21px; color: var(--mo-ink-2); }
+@media (prefers-reduced-motion: reduce) {
+  .mike-help-screen :is(.mike-scale-pick, .mike-guide-video-link, .mike-chevron) { transition: none; }
 }

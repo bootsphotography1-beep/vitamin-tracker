@@ -14,7 +14,7 @@ export const EXPLAINER_COPY = {
   ],
   turnOn: msg("Turn on nudges"),
   notNow: msg("Not now"),
-  footnote: msg("Change this anytime in More › Notifications."),
+  footnote: msg("Change this anytime in Profile › Notifications."),
 } as const;
 
 /** 04 · Pre-permission explainer. iOS asks for permission only after "Turn on nudges". */

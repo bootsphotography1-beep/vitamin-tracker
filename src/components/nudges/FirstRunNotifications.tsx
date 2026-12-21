@@ -70,7 +70,7 @@ export function FirstRunNotifications({ result, onBack, onDone }: Props) {
       </div>
       <div className="fm-actions">
         {failed ? <p className="fm-error" role="alert">{t("Mike couldn’t request access. Try again or continue without alerts.")}</p> : (
-          <p className="fm-alerts-note">{native ? t("Change timing and Lock Screen details in More › Notifications.") : t("Alerts work while Mike is open in your browser. Change them in More › Notifications.")}</p>
+          <p className="fm-alerts-note">{native ? t("Change timing and Lock Screen details in Profile › Notifications.") : t("Alerts work while Mike is open in your browser. Change them in Profile › Notifications.")}</p>
         )}
         <button type="button" className="mike-button mike-button-full" data-onb-cta
           data-testid="fm-notifications-enable" disabled={busy} aria-busy={busy} onClick={() => void answer(true)}>

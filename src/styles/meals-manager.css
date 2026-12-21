@@ -21,58 +21,22 @@
   gap: 0;
 }
 
-.meals-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-}
-.meals-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--mike-sunken);
-  color: var(--mike-ink);
-  cursor: pointer;
-}
-.meals-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.15;
-  color: var(--mike-ink);
-}
-.meals-hint {
-  margin: 4px 0 8px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--mike-ink-2);
-}
-
 .meals-card {
   list-style: none;
   margin: 0;
-  padding: 0 10px;
-  background: var(--mike-surface);
-  border-radius: var(--mike-radius-18);
+  padding: 6px 12px 6px 8px;
+  background: var(--mo-card);
+  border-radius: 18px;
 }
 .meals-row {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 46px;
-  padding: 5px 0;
-  background: var(--mike-surface);
+  min-height: 56px;
+  padding: 6px 0;
+  background: var(--mo-card);
   touch-action: pan-y;
-}
-.meals-row + .meals-row {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mike-ink) 10%, transparent);
 }
 .meals-row[data-dragging="true"] {
   z-index: 2;
@@ -149,9 +113,9 @@
   flex: 1 1 96px;
   min-width: 72px;
   letter-spacing: -0.01em;
-  font-size: 17px;
-  line-height: 22px;
-  font-weight: 500;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
   color: var(--mike-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -168,7 +132,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--mike-sunken);
+  background: var(--mo-tile);
   color: var(--mike-ink);
   cursor: pointer;
 }
@@ -189,17 +153,18 @@
   position: relative;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 96px;
+  max-width: 108px;
   height: auto;
   min-height: 36px;
-  padding: 4px 6px;
+  padding: 4px 12px;
   border: 0;
   border-radius: 999px;
-  background: var(--mike-sunken);
+  background: var(--mo-tile);
   color: var(--mike-ink);
   font: inherit;
-  font-size: 14px;
-  line-height: 17px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
   text-align: center;
   text-wrap: balance;
   white-space: normal;
@@ -222,8 +187,7 @@
 .meals-pill:active,
 .meals-add:active,
 .meals-save:active,
-.meals-cancel:active,
-.meals-back:active {
+.meals-cancel:active {
   transform: scale(0.97);
 }
 .meals-pencil:focus-visible,
@@ -231,8 +195,7 @@
 .meals-add:focus-visible,
 .meals-input:focus-visible,
 .meals-save:focus-visible,
-.meals-cancel:focus-visible,
-.meals-back:focus-visible {
+.meals-cancel:focus-visible {
   outline: 2px solid var(--meals-gold);
   outline-offset: 2px;
 }

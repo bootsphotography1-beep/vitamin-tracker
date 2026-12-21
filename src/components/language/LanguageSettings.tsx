@@ -11,12 +11,9 @@ export function LanguageSettings({ onBack }: { onBack: () => void }) {
   const t = useT();
   return (
     <div className="mo-page lang-page" data-testid="language-settings">
-      <MoPageHead title={t("Language")} onBack={onBack} focusOnMount />
-      <MoSection
-        label={t("App language")}
-        note={t("Changes apply right away. Food names from the food database stay as they are.")}
-      >
-        <MoCard>
+      <MoPageHead title={t("Language")} onBack={onBack} focusOnMount intro={t("Changes apply right away. Food names from the food database stay as they are.")} />
+      <MoSection>
+        <MoCard label={t("App language")}>
           <LanguageList withDevice />
         </MoCard>
       </MoSection>

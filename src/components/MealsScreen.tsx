@@ -34,6 +34,7 @@ import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { displayMealName } from "../lib/mealDisplay";
 import { useDiaryMeals } from "../state/useDiaryMeals";
+import { MoPageHead } from "./more/MoreUi";
 import { Icon } from "./ui/Icon";
 import { MotionSheet } from "./motion/MotionSheet";
 import { useUndoToast } from "./motion/UndoToast";
@@ -160,14 +161,8 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
   const draftId = target?.kind === "add" && sheetOpen ? target.id : null;
 
   return (
-    <div className="mike-agents-subpage meals-page" data-testid="meals-screen">
-      <header className="meals-head">
-        <button type="button" className="meals-back" aria-label={t("Back")} onClick={() => { haptic("light"); onBack(); }}>
-          <Icon name="back" size={20} />
-        </button>
-        <h1 className="meals-title" tabIndex={-1}>{t("Meals")}</h1>
-      </header>
-      <p className="meals-hint">{t("Drag to reorder. Changes apply to every day.")}</p>
+    <div className="mo-page meals-page" data-testid="meals-screen">
+      <MoPageHead title={t("Meals")} onBack={() => { haptic("light"); onBack(); }} intro={t("Drag to reorder. Changes apply to every day.")} />
 
       <ul className="meals-card" aria-label={t("Your meals")} data-testid="meals-list">
         {visible.map((meal, index) => (

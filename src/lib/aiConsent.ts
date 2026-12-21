@@ -12,7 +12,7 @@
  *  - "declined" cloud AI off. Mike answers on the device, matches foods
  *               itself, and asks for label numbers to be typed in.
  *
- * The answer is kept on the device and can be changed in More › Privacy.
+ * The answer is kept on the device and can be changed in Profile › Privacy.
  * If the AI provider ever changes, bump AI_CONSENT_KEY so everyone is asked
  * again (the privacy policy promises this).
  */

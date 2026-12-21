@@ -245,3 +245,37 @@
 .nn-add::before { content: ""; position: absolute; inset: -5px; }
 .nn-add svg { width: 18px; height: 18px; }
 .nn-gaps-actions { margin-top: 28px; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- Notifications as one of the Profile pages (more-you.css) ---------- */
+.nn-page.mo-page { padding: 0 6px 24px; }
+.mo-page .nn-group { margin-top: 32px; }
+.mo-page .nn-label { font-size: 17px; line-height: 20px; font-weight: 700; letter-spacing: 0.43px; color: var(--mo-ink); }
+.mo-page .nn-group > .nn-label { margin-bottom: 12px; }
+.mo-page :is(.nn-sub, .nn-foot, .nn-note, .nn-warn) { font-size: 13px; line-height: 18px; }
+.mo-page :is(.nn-sub, .nn-foot, .nn-note) { color: var(--mo-ink-2); }
+.mo-page .nn-card { border: 0; background: var(--mo-card); }
+.mo-page .nn-row { min-height: 56px; padding: 10px 16px; }
+.mo-page .nn-card--hero .nn-row { min-height: 64px; padding-block: 14px; }
+.mo-page .nn-row + .nn-row { border-top: 0; }
+.mo-page .nn-row-title { font-size: 15px; line-height: 18px; letter-spacing: 0.24px; color: var(--mo-ink); }
+.mo-page .nn-row-sub { font-size: 13px; line-height: 16px; color: var(--mo-ink-2); }
+.mo-page .nn-row-value { font-family: inherit; font-size: 15px; color: var(--mo-ink-2); }
+.mo-page .nn-row-value svg { transition: transform 260ms var(--mo-ease); }
+.mo-page .nn-row:active .nn-row-title { opacity: 0.6; }
+.mo-page .nn-row-title { transition: opacity 260ms var(--mo-ease); }
+.mo-page .nn-quiet-editor { padding: 4px 16px 16px; }
+.mo-page .nn-quiet-editor select { border: 0; background: var(--mo-tile); }
+.mo-page .nn-switch { width: 46px; height: 28px; border-radius: 14px; background: var(--mo-toggle-off); transition: background-color 260ms var(--mo-ease); }
+.mo-page .nn-switch::after {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--mo-toggle-knob-off);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); transition: transform 260ms var(--mo-ease), background-color 260ms var(--mo-ease);
+}
+.mo-page .nn-switch[data-on="true"] { background: var(--mo-toggle-on); }
+.mo-page .nn-switch[data-on="true"]::after { transform: translateX(18px); background: var(--mo-toggle-knob-on); }
+.mo-page .nn-disabled { transition: opacity 260ms var(--mo-ease); }
+.mo-page .nn-chip { min-height: 44px; border-radius: 22px; transition: background-color 260ms var(--mo-ease), color 260ms var(--mo-ease), border-color 260ms var(--mo-ease); }
+.mo-page .nn-radio-dot { transition: border-width 260ms var(--mo-ease), border-color 260ms var(--mo-ease), background-color 260ms var(--mo-ease); }
+@media (prefers-reduced-motion: reduce) {
+  .mo-page :is(.nn-switch, .nn-switch::after, .nn-row-title, .nn-row-value svg, .nn-disabled, .nn-chip, .nn-radio-dot) { transition: none; }
+  .mo-page .nn-switch::after { transition: none; }
+}
