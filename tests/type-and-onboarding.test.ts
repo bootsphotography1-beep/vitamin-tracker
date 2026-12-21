@@ -25,7 +25,6 @@ describe("type: Satoshi replaces the serif", () => {
     expect(JSON.parse(read("package.json")).dependencies?.["@fontsource/newsreader"]).toBeUndefined();
     const files = [...walk("src").filter((f) => /\.(tsx?|css)$/.test(f))];
     for (const f of files) {
-      if (f.includes("/mascot/")) continue;
       expect(code(f), f).not.toMatch(/newsreader/i);
     }
   });
@@ -58,7 +57,7 @@ describe("type: Satoshi replaces the serif", () => {
 describe("onboarding progress: one bar", () => {
   it("names the fixed chrome and each shared element in the motion stylesheet", () => {
     const motion = code("src/styles/onboarding-motion.css");
-    for (const name of ["step", "header", "cta", "buddy", "ring"]) {
+    for (const name of ["step", "header", "cta", "ring"]) {
       expect(motion).toContain(`view-transition-name: onb-${name};`);
       expect(motion).toContain(`::view-transition-group(onb-${name})`);
     }
@@ -74,12 +73,9 @@ describe("onboarding progress: one bar", () => {
   it("keeps Back and frees the onboarding headers for the larger progress bar", () => {
     expect(read("src/components/nutrition-setup/NutritionSetup.tsx")).toContain("OnboardingBackButton");
     expect(read("src/components/SigninScreen.tsx")).toContain("OnboardingBackButton");
-    for (const f of ["src/components/nutrition-setup/NutritionSetup.tsx", "src/components/SigninScreen.tsx", "src/components/firstmeal/FirstMealTargetsReveal.tsx", "src/components/firstmeal/FirstMealConnectAgent.tsx"]) {
-      expect(read(f), f).not.toContain("OnboardingBuddyChip");
-    }
   });
 
-  it("holds the intro header at one height whether the Mike mark or the buddy chip is shown", () => {
+  it("holds the intro header at one height", () => {
     expect(code("src/styles/v7/intro.css")).toMatch(/\.v7-intro-top\s*\{[^}]*min-height:\s*calc\(env\(safe-area-inset-top, 0px\) \+ 52px\)/);
   });
 
@@ -93,25 +89,16 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
-  it("uses the full Sprig celebration and the selected buddy on setup screens", () => {
-    const result = read("src/components/firstmeal/FirstMealResult.tsx");
-    expect(result).toContain('BuddyArt buddy="sprig"');
-    expect(result).toContain("fm-sprig-celebration");
+  it("asks no buddy or GLP-1 question and shows no character on any first-run screen", () => {
     const files = [
-      "src/components/firstmeal/FirstMealChooseMeal.tsx",
-      "src/components/nutrition-setup/NutritionSetup.tsx",
-      "src/components/nutrition-setup/AppleHealthPanel.tsx",
-      "src/components/nutrition-setup/MikeActivitySpeech.tsx",
+      "src/components/onboarding/OnboardingIdentity.tsx",
+      ...["FirstMealFlow", "FirstMealWelcome", "InspicadoWelcome", "FirstMealChooseMeal", "FirstMealResult"].map((n) => `src/components/firstmeal/${n}.tsx`),
+      ...["NutritionSetup", "AppleHealthPanel", "MikeActivitySpeech"].map((n) => `src/components/nutrition-setup/${n}.tsx`),
     ];
-    for (const f of files) {
-      expect(read(f), f).not.toContain("MikeMascot");
-      expect(read(f), f).toContain("OnboardingBuddyFace");
-    }
+    for (const f of files) expect(read(f), f).not.toMatch(/sprig|buddy|ringo|glp-?1|MikeMascot|fm-step-mascot/i);
   });
 
   it("replaced the three old styles", () => {
-    expect(read("src/components/v7/V7Intro.tsx")).not.toContain("v7-progress");
-    expect(read("src/components/v7/V7Intro.tsx")).toContain("OnboardingProgress");
     for (const f of ["src/components/firstmeal/FirstMealFlow.tsx", "src/components/nutrition-setup/NutritionSetup.tsx", "src/components/nutrition-setup/TargetsProgress.tsx"]) expect(read(f), f).toContain("OnboardingProgress");
   });
 });

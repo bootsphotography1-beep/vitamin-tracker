@@ -1,4 +1,4 @@
-// Mike v7 pill app icon ("Capsule, one icon for every buddy"): light, dark and tinted, 1024 x 1024, no transparency.
+// Mike v7 pill app icon: light, dark and tinted, 1024 x 1024, no transparency.
 // macOS only (uses Quick Look to rasterise the SVG). Run: node scripts/make-app-icons.mjs
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";

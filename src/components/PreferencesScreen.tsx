@@ -40,12 +40,8 @@ import { consumePendingPreferencesSubpage } from "../lib/gettingStartedModel";
 import { agentMcpBaseUrl } from "../lib/agentGrants";
 import { isUuid } from "../lib/sync/types";
 import { consumeConnectedAgentsRequest } from "../lib/agentsRequest";
-import { EarnedItems } from "./mascot/EarnedItems";
-import { BuddyPicker } from "./v7/BuddyPicker";
 import { Glp1Settings } from "./v7/Glp1Settings";
-import { BuddyAvatar } from "./v7/BuddyAvatar";
-import { buddyById } from "./v7/buddies";
-import { useBuddyPrefs, useGlp1Profile } from "../state/buddyStore";
+import { useGlp1Profile } from "../state/devicePrefs";
 import { GLP1_SETTINGS_COPY, glp1SettingsDetail } from "../lib/glp1Copy";
 import { ConnectedAgentsScreen } from "./ConnectedAgentsScreen";
 import { PrivacyPanel } from "./PrivacyPanel";
@@ -99,17 +95,13 @@ export function PreferencesScreen() {
   const [showExport, setShowExport] = useState(false);
   const [showAgents, setShowAgents] = useState(consumeConnectedAgentsRequest);
   const [showPrivacy, setShowPrivacy] = useState(false);
-  const [showBuddy, setShowBuddy] = useState(false);
   const [showGlp1, setShowGlp1] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMeals, setShowMeals] = useState(false);
-  const [showItems, setShowItems] = useState(false);
   const [showLanguage, setShowLanguage] = useState(false);
   const [sheet, setSheet] = useState<"cutoff" | "reminderTime" | null>(null);
   const mealCount = useDiaryMeals().visible.length;
   const nudges = useNutrientNudgesOptional();
-  const buddyPrefs = useBuddyPrefs();
-  const buddyName = buddyById(buddyPrefs.buddy)?.name ?? t("Choose a buddy");
   const glp1Profile = useGlp1Profile();
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
@@ -236,7 +228,7 @@ export function PreferencesScreen() {
     ? moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)
     : t("Sign in to back up your diary");
 
-  const subKey = showItems ? "mascotItems" : showDaily
+  const subKey = showDaily
     ? "dailyTargets"
     : showYou
       ? "you"
@@ -244,8 +236,6 @@ export function PreferencesScreen() {
         ? "health"
         : showExport
           ? "export"
-          : showBuddy
-            ? "buddy"
             : showGlp1
               ? "glp1"
             : showNotifications
@@ -280,14 +270,12 @@ export function PreferencesScreen() {
     }
   };
   const closeSub = () => {
-    if (showItems) { setShowItems(false); return; }
     if (showDaily) { closeDaily(); return; }
     setShowYou(false);
     setShowHealth(false);
     setShowExport(false);
     setShowAgents(false);
     setShowPrivacy(false);
-    setShowBuddy(false);
     setShowGlp1(false);
     setShowNotifications(false);
     setShowMeals(false);
@@ -364,9 +352,7 @@ export function PreferencesScreen() {
   return (
     <div ref={stackRef} className="mo-stack" style={{ display: "contents" }}>
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {showItems ? (
-        <EarnedItems onBack={() => setShowItems(false)} />
-      ) : showDaily ? (
+      {showDaily ? (
         <DailyTargetsScreen
           onClose={closeDaily}
           onOpenGoals={() => {
@@ -392,8 +378,6 @@ export function PreferencesScreen() {
         <Glp1Settings onBack={() => setShowGlp1(false)} />
       ) : showNotifications && nudges ? (
         <NotificationSettings onBack={() => setShowNotifications(false)} />
-      ) : showBuddy ? (
-        <BuddyPicker onBack={() => setShowBuddy(false)} onItems={() => setShowItems(true)} />
       ) : showMeals ? (
         <MealsScreen onBack={() => setShowMeals(false)} />
       ) : showAgents ? (
@@ -503,7 +487,6 @@ export function PreferencesScreen() {
                 onClick={() => setSheet("cutoff")}
               />
               <LanguageSettingsRow onOpen={() => setShowLanguage(true)} />
-              <MoRow icon="spark" title={t("Buddy")} detail={buddyName} arrow testId="open-buddy-picker" onClick={() => setShowBuddy(true)} />
               <SoundEffectsRow />
             </MoCard>
           </MoSection>
@@ -564,7 +547,6 @@ export function PreferencesScreen() {
           </MoSection>
 
           <footer className="mo-footer" data-testid="more-footer">
-            <BuddyAvatar buddy="sprig" size={40} />
             <p data-testid="more-version">{APP_VERSION}</p>
           </footer>
 

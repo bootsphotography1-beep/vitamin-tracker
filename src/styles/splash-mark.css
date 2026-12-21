@@ -1,0 +1,99 @@
+/* Mike's app-icon mark on the cold-start splash (src/components/SplashMark.tsx).
+ *
+ * Each move lives on its own wrapper, so the pop, the idle loop and the exit compose:
+ *   .splash-mark__hop   exit: lifts and shrinks away as the iris opens
+ *   .splash-mark__bob   idle: a soft 5 px bob while Mike loads
+ *   .splash-mark__pop   a small bounce at the reveal
+ *   .splash-mark__leaf  sways from the stem
+ * Every animation's first frame is the mark at rest, the picture the native launch screen and veil show
+ * (scripts/make-launch-mark.mjs), so the veil dissolves onto the same picture. */
+
+.splash-mark {
+  --splash-mark-size: 132px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--splash-mark-size);
+  height: var(--splash-mark-size);
+  margin: calc(var(--splash-mark-size) / -2) 0 0 calc(var(--splash-mark-size) / -2);
+  pointer-events: none;
+}
+
+.splash-mark__hop,
+.splash-mark__bob,
+.splash-mark__pop,
+.splash-mark__layer {
+  position: absolute;
+  inset: 0;
+}
+
+.splash-mark__hop,
+.splash-mark__pop {
+  transform-origin: 50% 92%;
+}
+
+.splash-mark__layer :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.splash-mark__pop {
+  animation: splash-mark-pop 560ms both;
+}
+
+@keyframes splash-mark-pop {
+  0% { scale: 1 1; animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1); }
+  22% { scale: 1.05 0.94; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  55% { scale: 0.97 1.05; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  100% { scale: 1 1; }
+}
+
+.splash-mark__leaf {
+  animation: splash-mark-sway 2400ms 560ms ease-in-out infinite;
+}
+
+@keyframes splash-mark-sway {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -7deg; }
+  75% { rotate: 6deg; }
+}
+
+.splash-mark__bob {
+  animation: splash-mark-bob 1200ms 560ms ease-in-out infinite alternate;
+}
+
+@keyframes splash-mark-bob {
+  from { translate: 0 0; }
+  to { translate: 0 -5px; }
+}
+
+/* The exit ends just before the iris does, at any launch speed. */
+.cold-start-splash.is-iris-started .splash-mark__hop {
+  animation: splash-mark-exit calc(var(--splash-iris-ms, 460ms) * 0.9) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes splash-mark-exit {
+  from { translate: 0 0; scale: 1; opacity: 1; }
+  45% { opacity: 1; }
+  to { translate: 0 -44px; scale: 0.5; opacity: 0; }
+}
+
+/* Under the native launch veil nothing moves: every animation waits at its first frame until the reveal. */
+.cold-start-splash.is-awaiting-reveal .splash-mark,
+.cold-start-splash.is-awaiting-reveal .splash-mark * {
+  animation-play-state: paused;
+}
+
+.cold-start-splash.is-still .splash-mark,
+.cold-start-splash.is-still .splash-mark * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-mark,
+  .splash-mark * {
+    animation: none !important;
+  }
+}

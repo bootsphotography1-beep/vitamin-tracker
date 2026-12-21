@@ -9,7 +9,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.use({ colorScheme: scheme });
     test(`trends ${scheme}`, async ({ page }) => {
       await page.addInitScript(() => {
-        localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "cap", introDone: true, glp1: "no" }));
+        localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no" }));
       });
       await seedSignedIn(page, { withDiary: false });
       await tab(page, "Trends");

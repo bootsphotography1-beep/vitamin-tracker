@@ -76,7 +76,7 @@
 
 :root[data-skin="bone-mono"] .fm-overlay :is(
   .fm-card, .fm-card.fm-card-soft, .fm-food-list, .fm-more-card, .fm-search-pill,
-  .fm-keep-card, .fm-resume, .fm-step-mascot, .fm-result-stage, .fm-targets-micros,
+  .fm-keep-card, .fm-resume, .fm-result-stage, .fm-targets-micros,
   .ns-suggestion, .ns-target-preview, .ns-health-card, .ns-mike-bubble,
   .ns-track-only-note, .ns-pace-orb, .ns-wheel, .ns-pace-summary
 ),

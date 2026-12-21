@@ -92,9 +92,8 @@
 
     /* Setup and targets keep the same header mounted, outside the changing
        content. Leave it live so linked and manual progress never crossfade. */
-    html[data-onb-vt]:not([data-onb-vt="setup"], [data-onb-vt="targets"]) :is(.v7-intro, .fm-journey) [data-onb-header] { view-transition-name: onb-header; }
-    html[data-onb-vt]:not([data-onb-lift]) :is(.v7-intro, .fm-journey) [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
-    html[data-onb-vt="intro"] .v7-intro [data-onb-buddy] { view-transition-name: onb-buddy; }
+    html[data-onb-vt]:not([data-onb-vt="setup"], [data-onb-vt="targets"]) .fm-journey [data-onb-header] { view-transition-name: onb-header; }
+    html[data-onb-vt]:not([data-onb-lift]) .fm-journey [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
     html[data-onb-vt] .fm-journey [data-onb-ring],
     html[data-onb-today] .mike-today .mike-score-stage { view-transition-name: onb-ring; }
 
@@ -128,23 +127,10 @@
       animation-duration: calc(140ms * var(--onb-time));
     }
 
-    html[data-onb-vt]::view-transition-group(onb-buddy),
     html[data-onb-vt]::view-transition-group(onb-ring) {
       z-index: 1;
       transform-origin: top left;
       animation: none;
-    }
-
-    html[data-onb-move-buddy]::view-transition-group(onb-buddy) {
-      --onb-from: var(--onb-buddy-from);
-      --onb-to: var(--onb-buddy-to);
-      animation: onb-shared-move calc(420ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
-    }
-
-    @supports (animation-timing-function: linear(0, 1)) {
-      html[data-onb-move-buddy]::view-transition-group(onb-buddy) {
-        animation-timing-function: var(--onb-buddy-spring);
-      }
     }
 
     html[data-onb-move-ring]::view-transition-group(onb-ring) {
@@ -153,19 +139,14 @@
       animation: onb-shared-move calc(420ms * var(--onb-time)) cubic-bezier(.22, 1, .36, 1) both;
     }
 
-    html[data-onb-vt]::view-transition-old(onb-buddy),
-    html[data-onb-vt]::view-transition-new(onb-buddy) { animation-duration: calc(420ms * var(--onb-time)); }
-
     html[data-onb-vt]::view-transition-old(onb-ring),
     html[data-onb-vt]::view-transition-new(onb-ring) { animation-duration: calc(420ms * var(--onb-time)); }
 
     /* Shared names that exist on only one side exit or enter with the step instead of lingering. */
-    html[data-onb-vt]::view-transition-old(onb-buddy):only-child,
     html[data-onb-vt]::view-transition-old(onb-ring):only-child {
       animation: onb-host-out-flat calc(260ms * var(--onb-time)) cubic-bezier(0.4, 0, 1, 1) both;
     }
 
-    html[data-onb-vt]::view-transition-new(onb-buddy):only-child,
     html[data-onb-vt]::view-transition-new(onb-ring):only-child {
       animation: onb-host-in-flat calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
     }
@@ -276,14 +257,6 @@
       --onb-layer-y: 12px;
       --onb-layer-scale: 0.98;
       animation: onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards;
-    }
-
-    .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-step-mascot {
-      --onb-layer-y: 12px;
-      --onb-layer-scale: 0.9;
-      animation:
-        onb-layer-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms backwards,
-        onb-hero-breathe 4.4s ease-in-out 1s infinite;
     }
 
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] :is(.fm-title, .ns-title, .fm2-title) {

@@ -1,4 +1,4 @@
-// Seeds a signed-in, onboarded Mike with a realistic day (2026-12-10) and a chosen buddy.
+// Seeds a signed-in, onboarded Mike with a realistic day (2026-12-10).
 export const DAY = "2026-12-10";
 const diary = [
   ["b1", "breakfast", "usda-173904", "Rolled oats, dry", 28],
@@ -12,9 +12,9 @@ const diary = [
 ];
 const favs = ["usda-173904", "usda-173424", "usda-171705", "usda-173944", "usda-169097"].map((id, i) => ({ foodId: id, name: id, starredAt: 100 - i }));
 
-export async function seed(page, { buddy = "cap", hour = 8, minute = 12, withDiary = true, withFavs = true, intro = true, premium = true } = {}) {
+export async function seed(page, { hour = 8, minute = 12, withDiary = true, withFavs = true, intro = true, premium = true } = {}) {
   await page.clock.setFixedTime(new Date(2026, 11, 10, hour, minute));
-  await page.addInitScript(({ diary, DAY, buddy, withDiary, favs, withFavs, intro, premium }) => {
+  await page.addInitScript(({ diary, DAY, withDiary, favs, withFavs, intro, premium }) => {
     if (localStorage.getItem("bloom:v1") || localStorage.getItem("mike.seeded")) return;
     localStorage.setItem("mike.seeded", "1");
     const CLAIMED = "2026-12-01T10:00:00.000Z";
@@ -30,7 +30,7 @@ export async function seed(page, { buddy = "cap", hour = 8, minute = 12, withDia
       }));
       localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: CLAIMED, dismissedAt: CLAIMED, claimedAt: premium ? CLAIMED : undefined }));
       if (withFavs) localStorage.setItem("mike:favourite-foods:v1", JSON.stringify(favs));
-      if (buddy) localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy, glp1: "no", glp1Schedule: null, introDone: true }));
+      localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no" }));
     }
-  }, { diary, DAY, buddy, withDiary, favs, withFavs, intro, premium });
+  }, { diary, DAY, withDiary, favs, withFavs, intro, premium });
 }

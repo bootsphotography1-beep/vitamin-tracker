@@ -99,7 +99,6 @@ test("the welcome opens the meal step and Back preserves a draft", async ({ page
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome to Mike" })).toBeVisible();
-  await expect(page.locator(".v7-intro")).toHaveCount(0);
   await page.getByTestId("fm-get-started").click();
   await page.getByTestId("fm-quick-log").click();
   await page.getByLabel("What you ate").fill("2 eggs and a banana");
@@ -112,13 +111,12 @@ test("the welcome opens the meal step and Back preserves a draft", async ({ page
   const selenium = page.locator(".fm-result-chips li").filter({ hasText: "Selenium" });
   await expect(selenium).toContainText("58%");
   await expect(selenium.locator("strong")).toContainText("mcg");
-  await expect(page.locator(".fm-sprig-celebration")).toHaveCSS("animation-name", "sprig-celebrate");
 });
 
 test("Reduce Motion keeps the welcome still and sign-in reachable", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.locator(".ob-insp-sprig")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".ob-insp-ring")).toHaveCSS("animation-name", "none");
   await page.getByTestId("fm-welcome-signin").click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByTestId("signin-use-email").click();

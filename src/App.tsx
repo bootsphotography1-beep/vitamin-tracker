@@ -1,5 +1,3 @@
-import { EarnedItems } from "./components/mascot/EarnedItems";
-import { MascotLayer } from "./components/mascot/MascotLayer";
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
@@ -289,7 +287,7 @@ function FirstMealHost({
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
-  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: false, desktop });
+  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
   useLayoutEffect(() => {
@@ -530,7 +528,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       return;
     }
     // Settings is reached from the avatar, not a tab: back returns to Today.
-    if (state.view === "preferences" || state.view === "mascotItems") {
+    if (state.view === "preferences") {
       dispatch({ type: "navigate", view: "diary" });
       return;
     }
@@ -1020,8 +1018,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
           </RouteBlend>
         </div>
       </div>
-      {/* The buddy: a see-through layer above Today's scroll content and below the dock (.phone-bottom, z 11) and every sheet. */}
-      <MascotLayer scroller={scroller} suspended={suspended} />
       {/* Add food sheet renders before the dock footer so its commit lane precedes the dock in DOM and tab order. */}
       <AddFoodSheet
         open={isAddFoodSheetOpen}
@@ -1116,7 +1112,6 @@ function headerScrollTitle(route: string, view: View): string {
     case "recommendations":
       return t("Train");
     case "preferences":
-    case "mascotItems":
       return "";
     case "signin":
       return t("Sign in");
@@ -1142,8 +1137,6 @@ function viewLabel(view: View): string {
       return t("Train");
     case "preferences":
       return t("More");
-    case "mascotItems":
-      return t("Earned items");
     case "education":
       return t("Vitamin guide");
     case "account":
@@ -1175,11 +1168,9 @@ function PrimaryTabView({ view }: { view: View }) {
 
 /** Underlying phone content beneath the full-screen AddFoodSheet modal. */
 const MobileBaseContent = memo(function MobileBaseContent() {
-  const { state, dispatch } = useAppState();
+  const { state } = useAppState();
   if (state.portion && state.portion.entryId) return <PortionScreen />;
   switch (state.view) {
-    case "mascotItems":
-      return <EarnedItems onBack={() => dispatch({ type: "navigate", view: "diary" })} />;
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":

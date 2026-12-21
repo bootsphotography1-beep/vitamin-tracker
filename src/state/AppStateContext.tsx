@@ -39,7 +39,6 @@ export type View =
   | "nutrients"
   | "recommendations"
   | "preferences"
-  | "mascotItems"
   | "education"
   | "account"
   | "signin"

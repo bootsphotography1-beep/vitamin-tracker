@@ -10,7 +10,7 @@ test.use({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, reducedM
 
 async function openDailyTargets(page: Page) {
   await page.addInitScript(() => {
-    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     localStorage.setItem("bloom:nutrition-profile:v1", JSON.stringify({
       version: 1, calorieMode: "manual", manualCalories: 2000, goal: "maintain",
       macroSplit: { protein: 0.28, carbohydrates: 0.45, totalFat: 0.27 },

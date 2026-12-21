@@ -1,7 +1,11 @@
 import "../../styles/v7/v7.css";
+import type { CSSProperties } from "react";
 import { Icon } from "../ui/Icon";
-import { SELECTION_STYLE } from "./BuddyCard";
+import { springCss, SELECTION_SPRING } from "../../lib/spring";
 import { useT } from "../../i18n";
+
+const sel = springCss(SELECTION_SPRING.response, SELECTION_SPRING.dampingFraction);
+const SELECTION_STYLE = { "--v7-sel-dur": `${sel.durationMs}ms`, "--v7-sel-ease": sel.easing } as CSSProperties;
 
 export interface ChoiceOption<T extends string> {
   value: T;

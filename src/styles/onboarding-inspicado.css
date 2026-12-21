@@ -38,8 +38,13 @@
   background: color-mix(in srgb, #44c883 10%, transparent);
   border-radius: 50%;
 }
-.ob-insp-sprig { position: absolute; width: 54%; left: 23%; top: 28%; }
-.ob-insp-board :is(.ob-insp-sprig, .ob-insp-food) img { width: 100%; height: auto; }
+.ob-insp-ring { position: absolute; inset: 9% 6% 3%; display: grid; place-items: center; }
+.ob-insp-ring .fmr { margin: 0; }
+.ob-insp-ring-count {
+  font: 600 44px/1 var(--font-display); letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums; color: inherit;
+}
+.ob-insp-board .ob-insp-food img { width: 100%; height: auto; }
 .ob-insp-food, .ob-star { position: absolute; }
 .ob-insp-food:nth-of-type(1) { width: 21%; left: 4%; top: 11%; transform: rotate(-21deg); }
 .ob-insp-food:nth-of-type(2) { width: 19%; left: 39%; top: -1%; transform: rotate(13deg); }
@@ -88,7 +93,7 @@
 .ob-insp-actions button:active { transform: scale(.975); opacity: .82; }
 @media (prefers-reduced-motion: no-preference) {
   .ob-insp[data-motion="animated"] .ob-insp-food img { animation: mike-drift 4.6s ease-in-out infinite; }
-  .ob-insp[data-motion="animated"] .ob-insp-sprig { animation: mike-drift 5.2s ease-in-out infinite reverse; }
+  .ob-insp[data-motion="animated"] .ob-insp-ring { animation: mike-drift 5.2s ease-in-out infinite reverse; }
 }
 @keyframes mike-drift {
   0%, 100% { transform: translateY(3px) rotate(-2deg); }

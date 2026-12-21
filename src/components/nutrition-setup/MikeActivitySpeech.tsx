@@ -1,6 +1,5 @@
 import { t, useLocale } from "../../i18n";
 import { ACTIVITY_OPTIONS, type ActivityLevel } from "../../lib/nutritionTargets";
-import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import type { MikePose } from "../motion/motionModel";
 
 export const ACTIVITY_SPEECH: Record<ActivityLevel, { pose: MikePose; text: string }> = {
@@ -44,9 +43,6 @@ export function MikeActivitySpeech({
       role="status"
       aria-live="polite"
     >
-      <div className="ns-mike-speech-avatar" aria-hidden="true">
-        <OnboardingBuddyFace size={48} />
-      </div>
       <div className="ns-mike-bubble">
         <p className="ns-mike-bubble-title">{t(label)}</p>
         <p className="ns-mike-bubble-text">{info.text}</p>

@@ -6,14 +6,11 @@ import {
   COLD_START_EARLY_HOLD_MS,
   COLD_START_FADE_MS,
   COLD_START_HARD_CAP_MS,
-  COLD_START_HEAD_TURN_MS,
   COLD_START_MIN_MS,
   COLD_START_REDUCED_FADE_MS,
   COLD_START_REDUCED_MIN_HOLD_MS,
   COLD_START_REVEAL_FALLBACK_MS,
   COLD_START_SKIP_FADE_MS,
-  HANDOFF_MASCOT_MS,
-  HANDOFF_RING_MS,
   HANDOFF_TARGET_WAIT_MS,
   LAUNCH_REVEAL_EVENT,
   NATIVE_VEIL_DISSOLVE_MS,
@@ -22,8 +19,6 @@ import {
   shouldShowColdStartSplash,
 } from "../src/components/ColdStartSplash";
 import { COLD_START_MARK_HOLD_MS, COLD_START_MARK_IRIS_MS, COLD_START_VISIBLE_LATENCY_MS as L } from "../src/lib/splashTimeline";
-import { SELECTED_ART_SCALE, SPLASH_SPRIG_FLIGHT_MS, SPRIG_MORPH_ATTR } from "../src/components/ColdStartSplash";
-import { getBuddyPrefs, setBuddyPrefs } from "../src/state/buddyStore";
 import {
   cancelOnboardingTransition,
   ONBOARDING_LAZY_WAIT_MS,
@@ -85,40 +80,17 @@ describe("cold-start splash", () => {
     expect(COLD_START_SKIP_FADE_MS).toBe(160);
     expect(COLD_START_REDUCED_FADE_MS).toBe(200);
     expect(COLD_START_REDUCED_MIN_HOLD_MS).toBe(300);
-    expect(HANDOFF_MASCOT_MS).toBe(200);
-    expect(HANDOFF_RING_MS).toBe(350);
-    expect(COLD_START_HEAD_TURN_MS).toBe(1100);
   });
 
-  it("shows Sprig alone: his layered art in both themes, with no ring, sweep head, or wordmark behind him", () => {
+  it("shows Mike's app-icon mark alone, in its three layers, with no ring and no wordmark", () => {
     render(false);
-    expect(splash()).not.toBeNull();
-    // No glow, no loading dots, no ring, no sweep head, no wordmark.
-    expect(host.querySelector(".cold-start-splash__glow")).toBeNull();
-    expect(host.querySelectorAll(".cold-start-splash__dot")).toHaveLength(0);
-    // Sprig: limbs, body, leaf, face and sparkles, light and dark.
-    const sprig = host.querySelector('[data-testid="cold-start-mascot"] [data-testid="cold-start-sprig-figure"]');
-    expect(sprig).not.toBeNull();
-    for (const theme of ["light", "dark"]) {
-      const art = sprig!.querySelector(`.splash-sprig__art--${theme}`)!;
-      expect(art.getAttribute("data-sprig-art")).toBe("layers");
-      expect(Array.from(art.querySelectorAll("[data-sprig-layer]"), (el) => el.getAttribute("data-sprig-layer"))).toEqual([
-        "limbs",
-        "body",
-        "leaf",
-        "face",
-        "sparkles",
-      ]);
-    }
-    expect(host.querySelector(".cold-start-splash__wordmark")).toBeNull();
-    expect(splash()?.textContent ?? "").not.toContain("Mike");
+    const mark = host.querySelector('[data-testid="cold-start-mark"]')!;
+    expect(Array.from(mark.querySelectorAll(".splash-mark__layer"), (el) => el.className.split("__").pop())).toEqual(["body", "leaf", "face"]);
+    expect(splash()?.textContent).toBe("");
     expect(host.querySelector('[data-testid="cold-start-ring"]')).toBeNull();
-    expect(host.querySelectorAll(".cold-start-splash__seg")).toHaveLength(0);
-    expect(host.querySelector('[data-testid="cold-start-head"]')).toBeNull();
-    expect(host.querySelector(".cold-start-splash__buddy-overlay")).toBeNull();
   });
 
-  it.each([0, 100])("holds the 300 ms storyboard hold even when the app is ready at %i ms", (readyAt) => {
+  it.each([0, 100])("holds the full hold even when the app is ready at %i ms", (readyAt) => {
     render(false);
     advance(readyAt);
     render(true);
@@ -140,7 +112,7 @@ describe("cold-start splash", () => {
     expect(splash()?.getAttribute("data-exit")).toBe("hard-cap");
   });
 
-  it("opens the iris for a returning mark figure and unmounts once the iris completes", () => {
+  it("opens the iris for a returning launch and unmounts once the iris completes", () => {
     const onDone = vi.fn();
     render(true, onDone);
     advance(COLD_START_MARK_HOLD_MS + L);
@@ -216,11 +188,8 @@ describe("cold-start splash styles", () => {
     expect(css).not.toContain("cold-start-splash__head");
     expect(css).not.toContain("cold-start-splash__wordmark");
     expect(css).toContain("--cold-start-ring: 176px");
-    expect(css).toContain("--cold-start-mark: 104px");
     expect(css).toContain("--cold-start-group: var(--cold-start-ring);");
     expect(css).toMatch(/\.cold-start-splash__backdrop\.is-iris-css:not\(\.is-iris-opening\):not\(\.is-iris-active\)/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*cold-start-splash__m[\s\S]*animation: none/);
-    expect(css).toMatch(/\.is-still \.cold-start-splash__m[\s\S]*animation: none/);
   });
 });
 
@@ -279,7 +248,7 @@ describe("cold-start splash under the native launch veil", () => {
     expect(post).toHaveBeenCalledWith("splash");
   });
 
-  it("starts the motion and the 300 ms hold when the veil starts to lift", () => {
+  it("starts the motion and the hold when the veil starts to lift", () => {
     render(true);
     advance(300);
     act(() => {
@@ -391,24 +360,6 @@ describe("cold-start splash first-launch hand-off", () => {
     advance(COLD_START_FADE_MS);
     expect(splash()).toBeNull();
     expect(onLanded).toHaveBeenCalledTimes(1);
-  });
-
-  it("crossfades at once, without the 3 s wait, when the first-run intro has taken the Welcome's place", () => {
-    welcomeRing.remove();
-    const intro = document.createElement("div");
-    intro.className = "v7 v7-intro";
-    document.body.appendChild(intro);
-    try {
-      const onLanded = vi.fn();
-      render(true, undefined, { handoff: true, onLanded });
-      advance(60);
-      expect(splash()?.getAttribute("data-phase")).toBe("fading");
-      advance(COLD_START_FADE_MS);
-      expect(splash()).toBeNull();
-      expect(onLanded).toHaveBeenCalledTimes(1);
-    } finally {
-      intro.remove();
-    }
   });
 
   it("finds a Welcome target that appears a moment late (shell swapped for the app)", () => {
@@ -601,168 +552,5 @@ describe("onboarding step transition timing", () => {
     await flushMicrotasks();
     expect(skip).toHaveBeenCalledTimes(1);
     expect(stepHost.isConnected).toBe(true);
-  });
-});
-
-describe("cold-start splash first run: Sprig flies onto his card on the buddy intro", () => {
-  // Sprig's card in the intro (402 x 874): the 56 pt art slot and its image, drawn at 105% (v7.css).
-  const ART = { left: 37.5, top: 339.19, width: 56, height: 56 };
-  const IMG = { left: 36.1, top: 339.19, width: 58.8, height: 58.8 };
-  const RING = { left: 113, top: 322, width: 176, height: 176 };
-  let intro: HTMLElement;
-  let art: HTMLElement;
-  let img: HTMLImageElement;
-  const clearPrefs = () => act(() => setBuddyPrefs({ buddy: null, glp1: null, glp1Schedule: null, introDone: false }));
-  // Where the morph lands his card art: its selected size (1.04 about the slot's centre).
-  const cx = ART.left + ART.width / 2;
-  const cy = ART.top + ART.height / 2;
-  const landed = {
-    left: cx + (IMG.left - cx) * SELECTED_ART_SCALE,
-    top: cy + (IMG.top - cy) * SELECTED_ART_SCALE,
-    width: IMG.width * SELECTED_ART_SCALE,
-  };
-  // The splash's Sprig figure (132 pt, centred in the 176 pt ring box).
-  const FIGURE = { left: RING.left + 22, top: RING.top + 22, width: 132, height: 132 };
-
-  function buildIntro(withSprig = true) {
-    intro = document.createElement("div");
-    intro.className = "v7 v7-intro";
-    intro.setAttribute("data-step", "buddy");
-    intro.innerHTML = withSprig
-      ? `<div class="v7-intro-cards"><button class="v7-buddy-card" data-buddy="cap"><span class="v7-art"><img class="v7-art-light v7-art-full"></span></button>` +
-        `<button class="v7-buddy-card" data-buddy="sprig"><span class="v7-art">` +
-        `<img class="v7-art-light v7-art-full"><img class="v7-art-dark v7-art-full"></span></button></div>`
-      : `<div class="v7-intro-cards"></div>`;
-    document.body.appendChild(intro);
-    art = intro.querySelector('[data-buddy="sprig"] .v7-art') as HTMLElement;
-    img = intro.querySelector('[data-buddy="sprig"] img.v7-art-light.v7-art-full') as HTMLImageElement;
-  }
-
-  beforeEach(() => {
-    clearPrefs();
-    buildIntro();
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      const box = (r: { left: number; top: number; width: number; height: number }) =>
-        ({ ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => ({}) }) as DOMRect;
-      if (art && this === art) return box(ART);
-      if (img && this === img) return box(IMG);
-      if (this.getAttribute("data-testid") === "cold-start-ring") return box(RING);
-      if (this.getAttribute("data-testid") === "cold-start-sprig-figure") return box(FIGURE);
-      return box({ left: 0, top: 0, width: 0, height: 0 });
-    });
-  });
-
-  afterEach(() => {
-    intro.remove();
-    vi.restoreAllMocks();
-    document.documentElement.removeAttribute(SPRIG_MORPH_ATTR);
-    clearPrefs();
-  });
-
-
-  it("flies onto Sprig's card art instead of crossfading, and hides the card's own Sprig while he lands", () => {
-    const onLanded = vi.fn();
-    render(true, undefined, { handoff: true, onLanded });
-    expect(splash()?.getAttribute("data-phase")).toBe("morph");
-    expect(splash()?.classList.contains("is-morph")).toBe(true);
-    expect(splash()?.classList.contains("is-handoff")).toBe(false);
-    expect(document.documentElement.getAttribute(SPRIG_MORPH_ATTR)).toBe("owned");
-    // The same Sprig the splash showed is the one that travels: no second, partial Sprig is drawn.
-    expect(host.querySelector('[data-testid="cold-start-sprig"]')).toBeNull();
-    expect(host.querySelector('[data-testid="cold-start-sprig-figure"]')).not.toBeNull();
-    expect(onLanded).not.toHaveBeenCalled();
-    expect(getBuddyPrefs().buddy).toBeNull();
-  });
-
-  it("lands when the flight ends: the card art takes over as the splash goes and Sprig is preselected", () => {
-    const onLanded = vi.fn();
-    const onDone = vi.fn();
-    render(true, onDone, { handoff: true, onLanded });
-    advance(SPLASH_SPRIG_FLIGHT_MS + 120 - 1);
-    expect(splash()).not.toBeNull();
-    expect(getBuddyPrefs().buddy).toBeNull();
-    advance(1);
-    expect(splash()).toBeNull();
-    expect(onLanded).toHaveBeenCalledTimes(1);
-    expect(onDone).toHaveBeenCalledTimes(1);
-    expect(shouldShowColdStartSplash()).toBe(false);
-    // Preselected as a real pick (what tapping the card stores), and the intro itself is not finished.
-    expect(getBuddyPrefs().buddy).toBe("sprig");
-    expect(getBuddyPrefs().introDone).toBe(false);
-    expect(JSON.parse(window.localStorage.getItem("mike.v7.buddy")!).buddy).toBe("sprig");
-    // The card's own Sprig shows again in the same commit (he was whole all the way, limbs included).
-    expect(document.documentElement.hasAttribute(SPRIG_MORPH_ATTR)).toBe(false);
-  });
-
-  it("never replaces a buddy that was already picked", () => {
-    act(() => setBuddyPrefs({ buddy: "cap" }));
-    render(true, undefined, { handoff: true });
-    advance(SPLASH_SPRIG_FLIGHT_MS + 120);
-    expect(splash()).toBeNull();
-    expect(getBuddyPrefs().buddy).toBe("cap");
-  });
-
-  it("under Reduce Motion is the plain crossfade, onto Sprig already preselected", () => {
-    mockReducedMotion(true);
-    const onLanded = vi.fn();
-    render(true, undefined, { handoff: true, onLanded });
-    expect(splash()?.getAttribute("data-phase")).toBe("fading");
-    expect(splash()?.getAttribute("data-exit")).toBe("reduced");
-    expect(document.documentElement.hasAttribute(SPRIG_MORPH_ATTR)).toBe(false);
-    expect(getBuddyPrefs().buddy).toBe("sprig");
-    advance(COLD_START_REDUCED_FADE_MS);
-    expect(splash()).toBeNull();
-    expect(onLanded).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the old crossfade, and picks nobody, when the intro is not on its buddy step", () => {
-    intro.remove();
-    buildIntro(false);
-    render(true, undefined, { handoff: true });
-    expect(splash()?.getAttribute("data-phase")).toBe("fading");
-    expect(splash()?.getAttribute("data-exit")).toBe("handoff-fallback");
-    advance(COLD_START_FADE_MS);
-    expect(splash()).toBeNull();
-    expect(getBuddyPrefs().buddy).toBeNull();
-  });
-
-  it("with Web Animations: one spring flight lands his figure exactly on the card art, and its end lands the splash", async () => {
-    const calls: Array<{ el: Element; keyframes: Keyframe[]; options: KeyframeAnimationOptions }> = [];
-    let finishFlight: () => void = () => {};
-    const proto = Element.prototype as unknown as { animate?: unknown };
-    const original = proto.animate;
-    proto.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
-      const finished = new Promise<void>((resolve) => {
-        if ((this as HTMLElement).classList?.contains("cold-start-splash__mascot")) finishFlight = resolve;
-      });
-      calls.push({ el: this, keyframes, options });
-      return { finished, cancel: () => {} };
-    };
-    try {
-      const onLanded = vi.fn();
-      render(true, undefined, { handoff: true, onLanded });
-      const flight = calls.find((c) => c.el.matches(".cold-start-splash__mascot"))!;
-      expect(flight.options).toMatchObject({ duration: SPLASH_SPRIG_FLIGHT_MS, fill: "forwards" });
-      expect(String(flight.options.easing)).toMatch(/^linear\(/);
-      expect(flight.keyframes[0].transform).toBe("translate3d(0px, 0px, 0px) scale(1)");
-      // Same function list at both ends, pixels only: centre on the card art's centre at its selected size.
-      const [dx, dy] = String(flight.keyframes[1].transform).match(/-?[\d.]+(?=px)/g)!.map(Number);
-      expect(dx).toBeCloseTo(landed.left + landed.width / 2 - (FIGURE.left + FIGURE.width / 2), 3);
-      expect(dy).toBeCloseTo(landed.top + landed.width / 2 - (FIGURE.top + FIGURE.height / 2), 3);
-      const scale = Number(String(flight.keyframes[1].transform).match(/scale\(([\d.]+)\)/)![1]);
-      expect(scale).toBeCloseTo(landed.width / FIGURE.width, 5);
-      expect(onLanded).not.toHaveBeenCalled();
-      await act(async () => {
-        finishFlight();
-        await Promise.resolve();
-      });
-      expect(splash()).toBeNull();
-      expect(onLanded).toHaveBeenCalledTimes(1);
-      expect(getBuddyPrefs().buddy).toBe("sprig");
-      expect(document.documentElement.hasAttribute(SPRIG_MORPH_ATTR)).toBe(false);
-    } finally {
-      if (original === undefined) delete proto.animate;
-      else proto.animate = original;
-    }
   });
 });

@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppStateProvider, initialAppState, type AppState } from "../src/state/AppStateContext";
 import { AuthProvider, useAuth } from "../src/state/AuthContext";
 import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
-import { setBuddyPrefs } from "../src/state/buddyStore";
-import { V7Intro } from "../src/components/v7/V7Intro";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { GetStartedCard } from "../src/components/GetStartedCard";
@@ -466,7 +464,6 @@ describe("Foreground-only session time, tabs, and deduplicated screens", () => {
       expect(tabNameFor("recommendations", false)).toBe("train");
       expect(tabNameFor("recommendations", true)).toBe("mike");
       expect(tabNameFor("preferences", true)).toBe("settings");
-      expect(screenNameFor(base, { onboarding: false, intro: true, desktop: false })).toBe("onboarding_intro");
 
       // StrictMode must only emit one tab_viewed and one $pageview for Today.
       expect(events.filter((e) => e.event === "tab_viewed")).toHaveLength(1);
@@ -532,57 +529,6 @@ describe("Foreground-only session time, tabs, and deduplicated screens", () => {
 });
 
 describe("StrictMode deduplication and onboarding step events", () => {
-  it("V7Intro emits buddy and intro_reminders step events once under StrictMode without leaking GLP-1 values", () => {
-    act(() => setBuddyPrefs({ buddy: null, glp1: null, glp1Schedule: null, introDone: false }));
-    const events: analytics.AnalyticsRecord[] = [];
-    const off = analytics.onAnalyticsEvent((r) => events.push(r));
-
-    const mounted = mount(createElement(StrictMode, null, createElement(V7Intro)));
-    try {
-      const viewed1 = events.filter((e) => e.event === "onboarding_step_viewed");
-      expect(viewed1).toHaveLength(1);
-      expect(viewed1[0].properties).toMatchObject({ step: "buddy", step_index: 1 });
-
-      // Select Cap and tap Continue -> moves to second intro step
-      const capBtn = Array.from(mounted.host.querySelectorAll('[role="radio"]')).find((el) =>
-        el.textContent?.includes("Cap"),
-      ) as HTMLElement;
-      act(() => capBtn.click());
-      const continueBtn = mounted.host.querySelector<HTMLButtonElement>("button.v7-primary")!;
-      act(() => continueBtn.click());
-
-      // Select Yes + Weekly on GLP-1 question, then finish
-      const yesRadio = mounted.host.querySelectorAll<HTMLElement>('.v7-choice-list[aria-label="GLP-1 medications"] [role="radio"]')[0];
-      act(() => yesRadio.click());
-      const weeklyRadio = mounted.host.querySelectorAll<HTMLElement>('.v7-followup [role="radio"]')[0];
-      act(() => weeklyRadio.click());
-      act(() => mounted.host.querySelector<HTMLButtonElement>("button.v7-primary")!.click());
-
-      expect(events.filter((e) => e.event === "onboarding_step_viewed").map((e) => e.properties.step)).toEqual([
-        "buddy",
-        "intro_reminders",
-      ]);
-      expect(events.filter((e) => e.event === "onboarding_step_completed").map((e) => e.properties.step)).toEqual([
-        "buddy",
-        "intro_reminders",
-      ]);
-
-      // Hard privacy guarantee: no GLP-1 mentions, answer values or buddy names anywhere in properties.
-      for (const record of events) {
-        expect(record.properties).not.toHaveProperty("glp1");
-        expect(record.properties).not.toHaveProperty("glp1Schedule");
-        expect(record.properties).not.toHaveProperty("buddy");
-        const serialized = JSON.stringify(record.properties);
-        expect(serialized).not.toMatch(/glp-?1/i);
-        expect(serialized).not.toContain("weekly");
-        expect(serialized).not.toContain("cap");
-      }
-    } finally {
-      off();
-      mounted.unmount();
-    }
-  });
-
   it("FirstMealFlow, NutritionSetup, GetStartedCard and HelpFaqScreen fire mount events once under StrictMode", () => {
     const events: analytics.AnalyticsRecord[] = [];
     const off = analytics.onAnalyticsEvent((r) => events.push(r));

@@ -23,7 +23,7 @@ import { favouriteAdd, useFavouriteCatalogReady, useFavouriteFoods } from "../li
 import { QuickLogActions } from "./StickyActions";
 import { haptic } from "../lib/haptics";
 import { requestConnectedAgents } from "../lib/agentsRequest";
-import { setBuddyPrefs, useBuddyPrefs } from "../state/buddyStore";
+import { setDevicePrefs, useDevicePrefs } from "../state/devicePrefs";
 import { listGrants, agentMcpBaseUrl } from "../lib/agentGrants";
 import { useAuthOptional } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
@@ -125,7 +125,7 @@ function AgentRow() {
   const { dispatch } = useAppState();
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
-  const { agentRowDismissed } = useBuddyPrefs();
+  const { agentRowDismissed } = useDevicePrefs();
   const available = auth?.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null && premium?.isPremium === true;
   const [connected, setConnected] = useState<string | null>(null);
   useEffect(() => {
@@ -164,7 +164,7 @@ function AgentRow() {
         aria-label={t("Hide Log with your agent")}
         onClick={() => {
           haptic("light");
-          setBuddyPrefs({ agentRowDismissed: true });
+          setDevicePrefs({ agentRowDismissed: true });
         }}
       >
         <Icon name="close" size={16} />

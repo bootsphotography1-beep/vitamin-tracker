@@ -5,13 +5,13 @@ import { Icon } from "../ui/Icon";
 import { ChoiceList, Glp1Choice, type ChoiceOption } from "./Glp1Choice";
 import { FREQUENCY_TITLES, GLP1_SETTINGS_COPY, glp1SettingsIntro } from "../../lib/glp1Copy";
 import type { Glp1Frequency, Glp1Profile } from "../../lib/glp1Profile";
-import { setGlp1Profile, useBuddyPrefs, useGlp1Profile } from "../../state/buddyStore";
+import { setGlp1Profile, useGlp1Profile } from "../../state/devicePrefs";
 import { useReminders } from "../../state/ReminderContext";
 import { useT } from "../../i18n";
 
 /** More › GLP-1: change or clear the Yes/No answer and how often. The answer stays on this
  *  device. Every change goes through setGlp1Profile, and the reminder planner picks it up
- *  from the buddy store, so reminders are rescheduled straight away. Choosing Yes asks for
+ *  from the device preferences, so reminders are rescheduled straight away. Choosing Yes asks for
  *  notification permission (iOS asks only once). */
 export function Glp1Settings({ onBack }: { onBack: () => void }) {
   const t = useT();
@@ -20,21 +20,20 @@ export function Glp1Settings({ onBack }: { onBack: () => void }) {
     [t],
   );
   const profile = useGlp1Profile();
-  const buddy = useBuddyPrefs().buddy;
   const { privacyMode, setPrivacyMode, enableNativeNotifications } = useReminders();
   const choice = profile.onGlp1 === null ? null : profile.onGlp1 ? "yes" : "no";
   const showsDetails = privacyMode === "progress";
   const update = (next: Glp1Profile) => setGlp1Profile(next);
 
   return (
-    <div className="v7 v7-buddy-picker" data-testid="glp1-settings">
+    <div className="v7 v7-glp1" data-testid="glp1-settings">
       <div className="v7-connect-head" style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
         <button type="button" className="v7-back" aria-label={t("Back")} onClick={onBack}>
           <Icon name="chevronLeft" size={20} />
         </button>
         <h1 className="v7-title" style={{ fontSize: 30 }} tabIndex={-1}>{GLP1_SETTINGS_COPY.title}</h1>
       </div>
-      <p className="v7-subline">{glp1SettingsIntro(buddy)}</p>
+      <p className="v7-subline">{glp1SettingsIntro()}</p>
 
       <p className="v7-followup-q" style={{ marginTop: 16 }}>{GLP1_SETTINGS_COPY.question}</p>
       <div className="v7-intro-cards" style={{ marginTop: 8 }}>

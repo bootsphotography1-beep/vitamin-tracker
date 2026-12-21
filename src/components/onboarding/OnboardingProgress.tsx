@@ -5,7 +5,7 @@ import "../../styles/onboarding-progress.css";
 
 /**
  * The one onboarding progress bar: four short segments, one per chapter, in the fixed header on every first-run screen.
- *   1 You (buddy, health question, welcome)   2 First meal (add food, result)   3 Your day (about you ... reveal)   4 Keep it (account, connect)
+ *   1 You (welcome)   2 First meal (add food, result)   3 Your day (about you ... reveal)   4 Keep it (account, connect)
  * Each segment fills from the left in proportion to the sub-steps done, so the count is always 4 and always honest.
  */
 export const ONBOARDING_CHAPTERS = [msg("You"), msg("First meal"), msg("Your day"), msg("Keep it")] as const;

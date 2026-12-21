@@ -51,8 +51,6 @@
 .tr .tr-secondary {color:var(--tr-ink);background:var(--tr-card)}
 .tr .tr-danger {color:var(--tr-red);background:none}
 .tr .tr-back {align-self:flex-start;min-width:44px;justify-content:flex-start;text-align:left}
-.tr .tr-coach {display:block;flex:none}
-.tr .tr-coach img {height:100%;width:100%;object-fit:contain}
 .tr .tr-avatar {width:56px;height:56px;border-radius:50%;background:var(--tr-card)}
 .phone-shell[data-route=recommendations] .app-header {display:none;pointer-events:none}
 .phone-shell[data-route=recommendations] .page-content:has(.tr-home,.tr-page) {padding:0 0 calc(135px + var(--safe-bottom))}
@@ -215,7 +213,7 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 .tr.tr-full.meal-note .tr-scroll { animation: none; }
 .tr-construction-body {display:flex;flex-direction:column;justify-content:center;align-items:center;padding-block:24px 32px}
 .tr-construction-hero {display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:320px;margin:auto 0}
-.tr-construction .tr-coach {margin-bottom:4px;filter:drop-shadow(0 10px 22px var(--tr-mascot-shadow));animation:tr-mascot-settle 280ms var(--tr-ease) both}
+.tr-construction .tr-coach {margin-bottom:4px;animation:tr-mascot-settle 280ms var(--tr-ease) both}
 .tr-construction h1 {text-wrap:balance}
 .tr-construction p {max-width:300px;font-size:16px;text-wrap:pretty}
 .tr .tr-example {display:flex;gap:10px;align-items:flex-start;padding:16px;margin:24px 0}

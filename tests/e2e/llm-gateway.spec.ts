@@ -87,7 +87,7 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
   await page.addInitScript(({ token, premium }) => {
     if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
-    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: premium ? claimed : null }));
     if (premium) localStorage.setItem("mike:entitlements:v1", JSON.stringify({

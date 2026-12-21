@@ -10,7 +10,7 @@ rows = {
  "mike:auth-session:v1": {"accessToken":"local-v7","refreshToken":"local-v7-r","expiresAt":4102444800000,"user":{"id":"11111111-1111-4111-8111-111111111111","email":"qa@example.com","firstName":"Fin","foundingPremiumClaimedAt":CL}},
  "mike:premium-paywall:v1": {"variant":"claim","firstShownAt":CL,"dismissedAt":CL,"claimedAt":CL},
  "mike:favourite-foods:v1": [{"foodId":f,"name":f,"starredAt":100-i} for i,f in enumerate(["usda-173904","usda-173424","usda-171705","usda-173944","usda-169097"])],
- "mike.v7.buddy": {"buddy":"cap","glp1":"no","glp1Schedule":None,"introDone":True,"agentRowDismissed":False},
+ "mike.device-prefs.v1": {"glp1": "no", "glp1Schedule": None, "agentRowDismissed": False},
 }
 c = sqlite3.connect(db)
 for k, v in rows.items():

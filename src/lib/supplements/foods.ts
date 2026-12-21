@@ -83,8 +83,7 @@ function per100Of(def: SupplementDef): Food["per100g"] {
 }
 
 /** The Food a `supp-…` id resolves to: name, explicit per-basis nutrients, and one serving for screens that
- *  list servings. `description` says "Dietary supplement" so the buddy's earning rule (food counts fully,
- *  supplements at most half of a target) recognises it. */
+ *  list servings. `description` says "Dietary supplement" so screens can tell it from food. */
 export function getSupplementFood(foodId: string): Food | undefined {
   const cached = FOOD_CACHE.get(foodId);
   if (cached) return cached;

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { isSupplementFood } from "../src/components/mascot/earnCoverage";
 import { NUTRIENT_MAP } from "../src/data/nutrients";
 import { getFoodResolver } from "../src/lib/foods";
 import { computeTotals } from "../src/lib/nutrition";
@@ -15,7 +14,7 @@ import {
 } from "../src/lib/supplements/foods";
 
 describe("getSupplementFood and resolver integration", () => {
-  it("builds a complete label food for supp-vitamin-d3 recognised by earnCoverage", () => {
+  it("builds a complete label food for supp-vitamin-d3", () => {
     const food = getSupplementFood("supp-vitamin-d3")!;
     expect(food).toBeDefined();
     expect(food.per100g.vitaminD).toBe(100);
@@ -23,7 +22,6 @@ describe("getSupplementFood and resolver integration", () => {
     expect(food.per100g.energy).toBe(0);
     expect(food.source).toBe("label");
     expect(food.description).toContain("Dietary supplement");
-    expect(isSupplementFood(food)).toBe(true);
   });
 
   it("returns undefined for unknown supplement ids and non-supplement ids", () => {

@@ -68,30 +68,30 @@ describe("the scheduler's GLP-1 branches", () => {
   });
 
   describe("Yes, Weekly: one weekly-rhythm check-in instead of the meal check-ins", () => {
-    it("schedules only the next Sunday's check-in, at 18:00 local, in the buddy's voice", () => {
-      const items = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, buddy: "cap" }));
+    it("schedules only the next Sunday's check-in, at 18:00 local", () => {
+      const items = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY }));
       expect(items).toEqual([
         {
           id: `weekly@${SUNDAY}`,
           fireAt: `${SUNDAY}T18:00:00.000Z`,
           kind: "weekly",
-          title: "Cap",
-          subtitle: "Weekly check-in: look back on your week together.",
-          body: "Open Mike to see which nutrients ran below reference intake.",
+          title: "Mike",
+          subtitle: "A gentle weekly check-in.",
+          body: "Open Mike to look back at your week, whenever suits you.",
           privacyMode: "progress",
         },
       ]);
     });
 
     it("has no meal slot, so no daily check-in is queued", () => {
-      const items = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, buddy: "ringo" }));
+      const items = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY }));
       expect(items.some((item) => item.mealSlot !== undefined)).toBe(false);
       expect(items.every((item) => item.kind === "weekly")).toBe(true);
     });
 
     it("counts today when Sunday is still ahead, and the Sunday after", () => {
       const sundayMorning = new Date(`${SUNDAY}T09:00:00Z`);
-      const ids = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, buddy: "sprig", now: sundayMorning })).map(
+      const ids = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, now: sundayMorning })).map(
         (item) => item.id,
       );
       expect(ids).toEqual([`weekly@${SUNDAY}`, "weekly@2026-12-20"]);
@@ -105,7 +105,7 @@ describe("the scheduler's GLP-1 branches", () => {
     });
 
     it("keeps the private lock-screen copy generic and weekly, with the same timing", () => {
-      const [item] = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, privacyMode: "private", buddy: "cap" }));
+      const [item] = buildMissedMealScheduleItems(input({ glp1: YES_WEEKLY, privacyMode: "private" }));
       expect(item).toMatchObject({
         id: `weekly@${SUNDAY}`,
         title: "Mike",
@@ -118,7 +118,7 @@ describe("the scheduler's GLP-1 branches", () => {
 
   describe("Yes, Daily: meal check-ins with the tailored content", () => {
     it("keeps today's meal timing and tailors each line", () => {
-      const items = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "cap" }));
+      const items = buildMissedMealScheduleItems(input({ glp1: YES_DAILY }));
       expect(items.map((item) => item.id)).toEqual(MEAL_IDS);
       expect(items.map((item) => item.fireAt)).toEqual([
         `${TODAY}T13:15:00.000Z`,
@@ -132,53 +132,38 @@ describe("the scheduler's GLP-1 branches", () => {
         fireAt: `${TODAY}T13:15:00.000Z`,
         mealSlot: "lunch",
         kind: "meal",
-        title: "Cap",
-        subtitle: "Water counts too. Have a glass with lunch.",
-        body: "Open Mike to log lunch when you're ready.",
+        title: "Mike",
+        subtitle: "Sip some water with lunch, whenever it feels right.",
+        body: "Open Mike to log lunch, whenever suits you.",
         privacyMode: "progress",
       });
       expect(byId(items, `dinner@${TODAY}`)).toMatchObject({
-        title: "Cap",
-        subtitle: "Smaller portions today? Make them count: add a micronutrient-rich food.",
-        body: "Open Mike to log dinner when you're ready.",
+        title: "Mike",
+        subtitle: "Smaller portions can still count. Add one micronutrient-rich food.",
+        body: "Open Mike to log dinner, whenever suits you.",
       });
       expect(byId(items, "breakfast@2026-12-11")).toMatchObject({
-        title: "Cap",
-        subtitle: "Start with protein and one micronutrient-rich food.",
+        title: "Mike",
+        subtitle: "A little protein to start, plus one micronutrient-rich food.",
       });
     });
 
     it("uses the water-logged lunch line only when a water log exists for that day", () => {
-      const withWater = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "cap", diary: [water(TODAY)] }));
-      expect(byId(withWater, `lunch@${TODAY}`)?.subtitle).toBe("You're tracking water today. Keep those glasses coming.");
+      const withWater = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, diary: [water(TODAY)] }));
+      expect(byId(withWater, `lunch@${TODAY}`)?.subtitle).toBe("Your water is logged today. A glass with lunch feels nice.");
 
-      const waterYesterday = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "cap", diary: [water("2026-12-09")] }));
-      expect(byId(waterYesterday, `lunch@${TODAY}`)?.subtitle).toBe("Water counts too. Have a glass with lunch.");
-    });
-
-    it("uses the sprig and ringo voices too", () => {
-      const sprig = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "sprig" }));
-      expect(byId(sprig, `dinner@${TODAY}`)).toMatchObject({
-        title: "Sprig",
-        subtitle: "Smaller portions can still count. Add one micronutrient-rich food.",
-      });
-      const ringo = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "ringo" }));
-      expect(byId(ringo, `dinner@${TODAY}`)).toMatchObject({
-        title: "Ringo",
-        subtitle: "Smaller portion: add one micronutrient-rich food to round it out.",
-      });
+      const waterYesterday = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, diary: [water("2026-12-09")] }));
+      expect(byId(waterYesterday, `lunch@${TODAY}`)?.subtitle).toBe("Sip some water with lunch, whenever it feels right.");
     });
 
     it("never sounds like guilt about a missed meal", () => {
-      for (const buddy of ["cap", "sprig", "ringo"] as const) {
-        for (const item of buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy, diary: [water(TODAY)] }))) {
-          expect(`${item.subtitle} ${item.body}`).not.toMatch(GUILT);
-        }
+      for (const item of buildMissedMealScheduleItems(input({ glp1: YES_DAILY, diary: [water(TODAY)] }))) {
+        expect(`${item.subtitle} ${item.body}`).not.toMatch(GUILT);
       }
     });
 
     it("keeps the private lock-screen copy as it is today, though the timing is the same", () => {
-      const tailored = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, privacyMode: "private", buddy: "cap" }));
+      const tailored = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, privacyMode: "private" }));
       const today = buildMissedMealScheduleItems(input({ privacyMode: "private" }));
       expect(tailored).toEqual(today);
     });
@@ -186,9 +171,9 @@ describe("the scheduler's GLP-1 branches", () => {
 
   describe("Yes, Not sure, and Yes with no frequency: the same daily meal rhythm", () => {
     it("matches Yes, Daily exactly", () => {
-      const daily = buildMissedMealScheduleItems(input({ glp1: YES_DAILY, buddy: "cap" }));
-      expect(buildMissedMealScheduleItems(input({ glp1: YES_UNSURE, buddy: "cap" }))).toEqual(daily);
-      expect(buildMissedMealScheduleItems(input({ glp1: YES_NO_FREQUENCY, buddy: "cap" }))).toEqual(daily);
+      const daily = buildMissedMealScheduleItems(input({ glp1: YES_DAILY }));
+      expect(buildMissedMealScheduleItems(input({ glp1: YES_UNSURE }))).toEqual(daily);
+      expect(buildMissedMealScheduleItems(input({ glp1: YES_NO_FREQUENCY }))).toEqual(daily);
     });
   });
 
@@ -210,16 +195,16 @@ describe("the scheduler's GLP-1 branches", () => {
       expect(items.map((item) => item.id)).toEqual(MEAL_IDS);
     });
 
-    it("ignores the buddy for No and for unanswered", () => {
+    it("plans the same for No and for unanswered", () => {
       const plain = buildMissedMealScheduleItems(input());
-      expect(buildMissedMealScheduleItems(input({ glp1: NO, buddy: "cap" }))).toEqual(plain);
-      expect(buildMissedMealScheduleItems(input({ glp1: UNANSWERED_GLP1, buddy: "ringo" }))).toEqual(plain);
-      expect(buildMissedMealScheduleItems(input({ glp1: null, buddy: "sprig" }))).toEqual(plain);
+      expect(buildMissedMealScheduleItems(input({ glp1: NO }))).toEqual(plain);
+      expect(buildMissedMealScheduleItems(input({ glp1: UNANSWERED_GLP1 }))).toEqual(plain);
+      expect(buildMissedMealScheduleItems(input({ glp1: null }))).toEqual(plain);
     });
 
     it("does not switch to Weekly or water copy for No, even with a water log", () => {
       const plain = buildMissedMealScheduleItems(input({ diary: [water(TODAY)] }));
-      expect(buildMissedMealScheduleItems(input({ glp1: NO, buddy: "cap", diary: [water(TODAY)] }))).toEqual(plain);
+      expect(buildMissedMealScheduleItems(input({ glp1: NO, diary: [water(TODAY)] }))).toEqual(plain);
       expect(byId(plain, `lunch@${TODAY}`)?.subtitle).toBe("Lunch window is passing");
       expect(plain.some((item) => item.kind === "weekly")).toBe(false);
     });

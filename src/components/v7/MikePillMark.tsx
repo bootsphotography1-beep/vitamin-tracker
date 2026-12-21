@@ -1,7 +1,5 @@
 /**
- * The Mike mark: Sprig, cropped like the app icon (face and leaves; no arms, feet or sparkles).
- * Paths are copied from assets/v7/buddies/sprig-light.svg (the dark file is identical art).
- * The cheeks use the app icon's blush, #FF7A8A at 85%, so the mark matches the icon.
+ * The Mike mark: the face on the app icon. The same paths as assets/mike-mark.svg, which the launch screen and splash use.
  * No ids or defs, so it is safe to render more than once.
  */
 export function MikePillMark({ size = 22 }: { size?: number }) {

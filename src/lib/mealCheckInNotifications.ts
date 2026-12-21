@@ -18,7 +18,6 @@ import { mealIdeasEnabled } from "./mikeFeatures";
 import { glp1MealCopy, glp1WeeklyCopy, WEEKLY_PRIVATE_COPY, WIDGET_WEEKLY_HEADLINE } from "./glp1Copy";
 import { reminderCadence, tailorsReminders, type Glp1Profile } from "./glp1Profile";
 import { PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
-import type { BuddyId } from "../state/buddyStore";
 
 export type MealCheckInSlot = "breakfast" | "lunch" | "dinner";
 export type NotificationPrivacyMode = "private" | "progress";
@@ -46,8 +45,6 @@ export interface MealCheckInInputs {
   pausedDates?: readonly string[];
   /** The GLP-1 profile (device only). Null or unanswered, or No, keeps today's reminders. */
   glp1?: Glp1Profile | null;
-  /** The buddy who speaks tailored reminders. Null falls back to Mike. */
-  buddy?: BuddyId | null;
   /** The person's meals (default: this device's). A check-in is never scheduled for a default meal they hid. */
   meals?: MealConfig;
 }
@@ -222,7 +219,7 @@ export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMe
         privacyMode,
       };
       if (!tailored) return item;
-      const copy = glp1MealCopy(input.buddy ?? null, slot, hasWaterLog(diary, date));
+      const copy = glp1MealCopy(slot, hasWaterLog(diary, date));
       return { ...item, title: copy.title, subtitle: copy.subtitle, body: copy.body };
     });
 }
@@ -243,7 +240,7 @@ function weeklyCheckInItems(input: MealCheckInInputs, schedule: ReminderSchedule
     if (fire == null || fire <= now.getTime()) continue;
     if (isInsideQuietWindow(fire, schedule) || isPastBedtime(fire, date, schedule)) continue;
     const copy = showsProgress
-      ? glp1WeeklyCopy(input.buddy ?? null)
+      ? glp1WeeklyCopy()
       : { title: PRIVATE_PAYLOAD_TITLE, ...WEEKLY_PRIVATE_COPY };
     items.push({
       id: `weekly@${date}`,

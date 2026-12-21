@@ -1,5 +1,5 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
-import { OnboardingBackButton, OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
+import { OnboardingBackButton } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { msg, t, useT } from "../../i18n";
 import { useDisclosureState } from "../../lib/disclosureState";
@@ -1248,9 +1248,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("Make it yours")}</h1>
                 <p className="ns-body">{t.rich("<b>Your age and gender</b> set your daily vitamin and mineral targets.", { b: (s) => <strong className="ns-body-strong">{s}</strong> })}</p>
               </div>
-              <div className="fm-step-mascot" aria-hidden="true">
-                <OnboardingBuddyFace size={62} />
-              </div>
             </div>
 
             <div className="ns-field">
@@ -1719,9 +1716,6 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 <p className="ns-body">
                   {t("Wear an Apple Watch or fitness tracker? Sync your workouts from Apple Health.")}
                 </p>
-              </div>
-              <div className="fm-step-mascot" aria-hidden="true">
-                <OnboardingBuddyFace size={62} />
               </div>
             </div>
 

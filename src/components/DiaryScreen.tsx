@@ -54,12 +54,7 @@ import { agentSourceOf } from "../lib/agentSource";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
-import { publishMascotDay } from "./mascot/mascotDay";
-import { setMascotHome } from "./mascot/mascotHome";
-import { computeEarnCovered } from "./mascot/earnCoverage";
-import { nutrientsAboveLimit } from "../lib/upperLimits";
-import { MikePillMark } from "./v7/MikePillMark";
-import { useBuddyPrefs, useTodayProteinFocus } from "../state/buddyStore";
+import { useTodayProteinFocus } from "../state/devicePrefs";
 import "../styles/connected-agents.css";
 import {
   averageScore,
@@ -301,22 +296,6 @@ export function DiaryScreen() {
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
-  // The buddy's reward gates read the same score the ring shows. Nothing here is stored or sent.
-  useEffect(() => {
-    if (preview) return;
-    const energy = totals.totals.energy.sum;
-    publishMascotDay({
-      dayKey: date,
-      todayKey: todayKey(),
-      isSample: summaryEntries.length > 0 && summaryEntries.every((e) => e.id.startsWith("demo-")),
-      hasEntries,
-      score,
-      earnCovered: computeEarnCovered(summaryEntries, getFood, profile),
-      aboveLimit: nutrientsAboveLimit(totals.totals),
-      caloriesRatio: !trackOnly && energy != null && targets.energy > 0 ? energy / targets.energy : null,
-    });
-    return () => publishMascotDay(null);
-  }, [preview, date, summaryEntries, totals, hasEntries, score, getFood, profile, trackOnly, targets.energy]);
   // Only the seven days before the selected one feed the weekly comparison, so
   // a change to today's rows (restore, delete, log) leaves this list, and the
   // scoring below, as it was.
@@ -448,7 +427,6 @@ export function DiaryScreen() {
   // scroller's top edge: the root shrinks by the title's own height, so the
   // large title is never seen sliced.
   const titleLabel = relativeLabel(date);
-  const buddyPrefs = useBuddyPrefs();
   const proteinFocus = useTodayProteinFocus();
   const titleRef = useRef<HTMLParagraphElement | null>(null);
   const [titleScrolled, setTitleScrolled] = useState(false);
@@ -570,12 +548,6 @@ export function DiaryScreen() {
       <h1 className="sr-only mike-page-title" tabIndex={-1}>{t("Today")}</h1>
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
-        {/* v7: the chosen buddy's face sits top-left, inside the scroll content, as an empty soft perch when the buddy is off or away (the Mike pill mark until one is chosen). */}
-        {buddyPrefs.buddy ? (
-          <span className="mk-home-perch" data-mascot-home ref={setMascotHome} />
-        ) : (
-          <span className="v7-mike-mark-tile v7-today-mark" aria-hidden="true"><MikePillMark size={26} /></span>
-        )}
         <div className="mike-today-heading">
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>

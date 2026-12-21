@@ -25,7 +25,6 @@ import "./styles/motion-tokens.css";
 import "./styles/popover.css";
 import "./styles/v7/hybrid-dark.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
-import { registerMascotHandoff } from "./lib/splashMascotHandoff";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
@@ -55,8 +54,6 @@ applyStoredMikeTheme();
 // desktop shell resolve at once; another language is one local JSON chunk.
 await initLocale({ desktopShell: isDesktopShellViewport() });
 
-// The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
-void import("./components/mascot/useMascotController").then((m) => registerMascotHandoff(m.startFromPerch));
 initAnalytics();
 // Uncaught errors, unhandled rejections and last run's native crash, scrubbed (crashReporting.ts).
 installGlobalCrashHandlers();

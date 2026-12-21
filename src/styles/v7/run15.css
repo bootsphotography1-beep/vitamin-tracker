@@ -2,8 +2,7 @@
  * Run 15 (owner, 2026-12-10), designed in Figma first (v7 file, page "v7 run 15"):
  *  1. Dark Today text sits in the glass: pure white eases to #E6E6E6 and the greys to #9C9C9C (still AA on the card fill).
  *  2. Every pill and card casts a slight soft shadow (--v7-soft-shadow, defined in glass.css).
- *  3. The tab bar is one more see-through pill that contains Today, Trends and the buddy tab; the + stays separate.
- * The top-left buddy is deliberately untouched.
+ *  3. The tab bar is one more see-through pill that contains Today, Trends and the third tab; the + stays separate.
  */
 
 /* 1 · softer text, dark only */
@@ -29,5 +28,5 @@
   box-shadow: var(--v7-soft-shadow);
 }
 /* The idle tabs are 52 pt wide, but a flex-basis alone is not counted by the dock's own max-content width,
- * which is what left the buddy tab hanging outside the pill. A real width makes the pill contain all three. */
+ * which is what left the third tab hanging outside the pill. A real width makes the pill contain all three. */
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item:not(.nav-item-active) { width: 52px; min-width: 52px; }

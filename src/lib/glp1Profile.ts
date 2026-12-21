@@ -1,6 +1,6 @@
 /** The GLP-1 profile: the one place that says what the stored answers mean.
  *
- *  Storage stays in buddyStore (`mike.v7.buddy`, on this device only). Every
+ *  Storage stays in devicePrefs (on this device only). Every
  *  reader and writer goes through the helpers here, so onboarding, Settings
  *  and the reminder scheduler cannot disagree about what "Yes, weekly" or
  *  "No" means.
@@ -18,7 +18,7 @@ export interface Glp1Profile {
   frequency: Glp1Frequency | null;
 }
 
-/** The raw fields buddyStore keeps. */
+/** The raw fields devicePrefs keeps. */
 export interface StoredGlp1Answers {
   glp1: "yes" | "no" | null;
   glp1Schedule: Glp1Frequency | null;

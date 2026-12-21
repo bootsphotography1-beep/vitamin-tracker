@@ -36,7 +36,7 @@ const { AuthProvider } = await import("../src/state/AuthContext");
 const { AppStateProvider } = await import("../src/state/AppStateContext");
 const { ReminderProvider } = await import("../src/state/ReminderContext");
 const { Glp1Settings } = await import("../src/components/v7/Glp1Settings");
-const { getBuddyPrefs, setBuddyPrefs } = await import("../src/state/buddyStore");
+const { getDevicePrefs, setDevicePrefs } = await import("../src/state/devicePrefs");
 const { REMINDERS_STORAGE_KEY, defaultPersistedReminders, defaultSchedule } = await import("../src/lib/reminderSchedule");
 const { NOTIFICATION_PRIVACY_KEY } = await import("../src/lib/mealCheckInNotifications");
 
@@ -100,7 +100,7 @@ beforeEach(() => {
   native.syncs = 0;
   native.clears = 0;
   native.permissionRequests = 0;
-  setBuddyPrefs({ buddy: "cap", glp1: null, glp1Schedule: null, introDone: true });
+  setDevicePrefs({ glp1: null, glp1Schedule: null });
   window.localStorage.setItem(
     REMINDERS_STORAGE_KEY,
     JSON.stringify({ ...defaultPersistedReminders(), schedule: { ...defaultSchedule("UTC"), revision: 1, savedAt: 1 } }),
@@ -127,7 +127,7 @@ describe("GLP-1 Settings: only Yes gets meal reminders, and changes reschedule t
   });
 
   it("No schedules nothing", async () => {
-    setBuddyPrefs({ glp1: "no", glp1Schedule: null });
+    setDevicePrefs({ glp1: "no", glp1Schedule: null });
     mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
     expect(native.queue).toEqual([]);
@@ -140,29 +140,29 @@ describe("GLP-1 Settings: only Yes gets meal reminders, and changes reschedule t
     const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
 
-    // Yes: no frequency yet, so the daily meal check-ins are tailored for Cap. Permission is requested.
+    // Yes: no frequency yet, so the daily meal check-ins are tailored. Permission is requested.
     await press(radio(host, "GLP-1 medications", "Yes"));
-    expect(getBuddyPrefs()).toMatchObject({ glp1: "yes", glp1Schedule: null });
+    expect(getDevicePrefs()).toMatchObject({ glp1: "yes", glp1Schedule: null });
     expect(native.permissionRequests).toBe(1);
     expect(ids()).toEqual(MEAL_IDS);
-    expect(native.queue.every((item) => item.title === "Cap")).toBe(true);
+    expect(native.queue.every((item) => item.title === "Mike")).toBe(true);
 
     // Weekly: the meal check-ins are replaced by one weekly check-in.
     await press(radio(host, "How often", "Weekly"));
-    expect(getBuddyPrefs()).toMatchObject({ glp1: "yes", glp1Schedule: "weekly" });
+    expect(getDevicePrefs()).toMatchObject({ glp1: "yes", glp1Schedule: "weekly" });
     expect(native.queue).toEqual([
-      expect.objectContaining({ id: SUNDAY_ID, kind: "weekly", title: "Cap", fireAt: "2026-12-13T18:00:00.000Z" }),
+      expect.objectContaining({ id: SUNDAY_ID, kind: "weekly", title: "Mike", fireAt: "2026-12-13T18:00:00.000Z" }),
     ]);
     expect(native.queue.some((item) => item.mealSlot !== undefined)).toBe(false);
 
     // Daily: back to meal check-ins.
     await press(radio(host, "How often", "Daily"));
-    expect(getBuddyPrefs()).toMatchObject({ glp1Schedule: "daily" });
+    expect(getDevicePrefs()).toMatchObject({ glp1Schedule: "daily" });
     expect(ids()).toEqual(MEAL_IDS);
 
     // No: the frequency is dropped and the native queue is cleared.
     await press(radio(host, "GLP-1 medications", "No"));
-    expect(getBuddyPrefs()).toMatchObject({ glp1: "no", glp1Schedule: null });
+    expect(getDevicePrefs()).toMatchObject({ glp1: "no", glp1Schedule: null });
     expect(native.queue).toEqual([]);
     expect(host.querySelector('[aria-label="How often"]')).toBeNull();
     expect(host.querySelector('[data-testid="lock-screen-details-toggle"]')).toBeNull();
@@ -171,7 +171,7 @@ describe("GLP-1 Settings: only Yes gets meal reminders, and changes reschedule t
     await press(radio(host, "GLP-1 medications", "Yes"));
     expect(ids()).toEqual(MEAL_IDS);
     await press(buttonWith(host, "Clear answer"));
-    expect(getBuddyPrefs()).toMatchObject({ glp1: null, glp1Schedule: null });
+    expect(getDevicePrefs()).toMatchObject({ glp1: null, glp1Schedule: null });
     expect(native.queue).toEqual([]);
   });
 
@@ -182,7 +182,7 @@ describe("GLP-1 Settings: only Yes gets meal reminders, and changes reschedule t
   });
 
   it("a stored Yes and Weekly, set outside Settings, is what the planner sees on mount", async () => {
-    setBuddyPrefs({ glp1: "yes", glp1Schedule: "weekly" });
+    setDevicePrefs({ glp1: "yes", glp1Schedule: "weekly" });
     mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
     expect(ids()).toEqual([SUNDAY_ID]);
@@ -213,8 +213,8 @@ describe("GLP-1 Settings: Show details on lock screen", () => {
     await press(host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!);
     expect(window.localStorage.getItem(NOTIFICATION_PRIVACY_KEY)).toBe("progress");
     expect(host.querySelector('[data-testid="lock-screen-details-toggle"]')!.getAttribute("aria-checked")).toBe("true");
-    expect(native.queue.every((item) => item.title === "Cap" && item.privacyMode === "progress")).toBe(true);
-    expect(native.queue.find((item) => item.id === "lunch@2026-12-10")?.subtitle).toBe("Water counts too. Have a glass with lunch.");
+    expect(native.queue.every((item) => item.title === "Mike" && item.privacyMode === "progress")).toBe(true);
+    expect(native.queue.find((item) => item.id === "lunch@2026-12-10")?.subtitle).toBe("Sip some water with lunch, whenever it feels right.");
 
     await press(host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!);
     expect(window.localStorage.getItem(NOTIFICATION_PRIVACY_KEY)).toBe("private");
@@ -223,7 +223,7 @@ describe("GLP-1 Settings: Show details on lock screen", () => {
 
   it("in private mode, a Weekly user gets the weekly private line, not the meal line", async () => {
     window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
-    setBuddyPrefs({ glp1: "yes", glp1Schedule: "weekly" });
+    setDevicePrefs({ glp1: "yes", glp1Schedule: "weekly" });
     mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
     await settle();
     expect(native.queue).toEqual([

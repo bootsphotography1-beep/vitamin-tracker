@@ -7,7 +7,6 @@ import { buildPrivatePayload } from "../src/lib/notificationPayload";
 import { UNANSWERED_GLP1 as NO_ANSWER } from "../src/lib/glp1Profile";
 import {
   FREQUENCY_TITLES,
-  GLP1_BUDDY_NAMES,
   GLP1_SETTINGS_COPY,
   glp1MealCopy,
   glp1ReminderCatalogue,
@@ -16,7 +15,6 @@ import {
   glp1WeeklyCopy,
   type ReminderCopy,
 } from "../src/lib/glp1Copy";
-import { BUDDIES } from "../src/components/v7/buddies";
 import { UNANSWERED_GLP1, type Glp1Profile } from "../src/lib/glp1Profile";
 
 /* Copy rules for everything GLP-1 related. The reminder lines are what the
@@ -35,7 +33,7 @@ const BANNED_CLAIMS = /\b(dose|doses|dosing|dosage|injection|injections|inject|i
 const REMINDER_ONLY_BANNED = /glp|medication|medicine/i;
 
 /** Proper nouns that may start mid-sentence. */
-const PROPER_NOUNS = new Set(["Mike", "Cap", "Sprig", "Ringo", "GLP-1"]);
+const PROPER_NOUNS = new Set(["Mike", "GLP-1"]);
 
 function settingsStrings(): string[] {
   const details: Glp1Profile[] = [
@@ -46,12 +44,11 @@ function settingsStrings(): string[] {
     { onGlp1: true, frequency: "daily" },
     { onGlp1: true, frequency: "unsure" },
   ];
-  const intros = [null, ...BUDDIES.map((b) => b.id)].map((id) => glp1SettingsIntro(id));
   return [
     ...Object.values(GLP1_SETTINGS_COPY),
     ...Object.values(FREQUENCY_TITLES),
     ...details.map(glp1SettingsDetail),
-    ...intros,
+    glp1SettingsIntro(),
   ];
 }
 
@@ -111,25 +108,16 @@ describe("GLP-1 copy rules", () => {
     }
   });
 
-  it("speaks as the chosen buddy, with that buddy's name as the title", () => {
-    expect(GLP1_BUDDY_NAMES).toEqual(Object.fromEntries(BUDDIES.map((b) => [b.id, b.name])));
-    for (const buddy of BUDDIES) {
-      expect(glp1MealCopy(buddy.id, "lunch", false).title).toBe(buddy.name);
-      expect(glp1WeeklyCopy(buddy.id).title).toBe(buddy.name);
-    }
-  });
-
-  it("falls back to Mike as the title when no buddy is chosen", () => {
-    expect(glp1MealCopy(null, "dinner", false).title).toBe("Mike");
-    expect(glp1WeeklyCopy(null).title).toBe("Mike");
+  it("speaks as Mike", () => {
+    for (const { title } of ALL_REMINDER_LINES) expect(title).toBe("Mike");
   });
 
   it("keeps the approved tailored content: small meals, protein, micronutrients, water", () => {
-    const dinner = glp1MealCopy("cap", "dinner", false).subtitle;
+    const dinner = glp1MealCopy("dinner", false).subtitle;
     expect(dinner).toContain("Smaller portions");
     expect(dinner).toContain("micronutrient-rich food");
-    expect(glp1MealCopy("cap", "breakfast", false).subtitle).toContain("protein");
-    expect(glp1MealCopy("cap", "lunch", false).subtitle).toContain("Water");
+    expect(glp1MealCopy("breakfast", false).subtitle).toContain("protein");
+    expect(glp1MealCopy("lunch", false).subtitle).toContain("water");
   });
 });
 
@@ -144,14 +132,12 @@ describe("no meal ideas or suggestions in notification copy", () => {
   it("bans the phrase in every scheduled item, widget snapshot and payload the code can produce", () => {
     const strings: string[] = [];
     for (const glp1 of profiles) {
-      for (const buddy of [null, "cap", "sprig", "ringo"] as const) {
-        for (const privacyMode of ["private", "progress"] as const) {
-          for (const diary of [[], [water]]) {
-            const input = { schedule: defaultSchedule("UTC"), diary, energyLogged: null, energyTarget: 2000, streakDays: 0, privacyMode, now: NOW, glp1, buddy };
-            for (const item of buildMissedMealScheduleItems(input)) strings.push(item.title, item.subtitle, item.body);
-            const widget = buildMealCheckInWidgetSnapshot(input);
-            strings.push(widget.headline, widget.footer, widget.timeRange ?? "");
-          }
+      for (const privacyMode of ["private", "progress"] as const) {
+        for (const diary of [[], [water]]) {
+          const input = { schedule: defaultSchedule("UTC"), diary, energyLogged: null, energyTarget: 2000, streakDays: 0, privacyMode, now: NOW, glp1 };
+          for (const item of buildMissedMealScheduleItems(input)) strings.push(item.title, item.subtitle, item.body);
+          const widget = buildMealCheckInWidgetSnapshot(input);
+          strings.push(widget.headline, widget.footer, widget.timeRange ?? "");
         }
       }
     }

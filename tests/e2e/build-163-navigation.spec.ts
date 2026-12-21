@@ -15,7 +15,7 @@ for (const premium of [false, true]) {
         fetchedAt: Date.now(),
       }));
       localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
-      localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", introDone: true }));
+      localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no" }));
       localStorage.setItem("bloom:v1", JSON.stringify({
         version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
         firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },

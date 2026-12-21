@@ -261,7 +261,7 @@ struct TodayWidgetView: View {
             Rectangle().fill(track).frame(width: 1, height: 110).accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
-                header("Macros", showsSprig: false)
+                header("Macros", showsMark: false)
                 macroRows(compact: true)
             }
             .frame(width: 124, alignment: .leading)
@@ -269,10 +269,10 @@ struct TodayWidgetView: View {
         .padding(16)
     }
 
-    private func header(_ title: String, showsSprig: Bool = true) -> some View {
+    private func header(_ title: String, showsMark: Bool = true) -> some View {
         HStack(spacing: 6) {
-            if showsSprig {
-                Image("WidgetSprig")
+            if showsMark {
+                Image("WidgetMark")
                     .resizable()
                     .frame(width: 26.4, height: 26.4)
                     .frame(width: 20, height: 20)

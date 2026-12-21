@@ -1,9 +1,8 @@
 import { startTransition } from "react";
 import { flushSync } from "react-dom";
-import { DROPDOWN_SPRING, springCss } from "../../lib/spring";
 import { anchors, animateArrival } from "./onboardingArrival";
 
-type Scope = "journey" | "setup" | "food" | "intro" | "targets";
+type Scope = "journey" | "setup" | "food" | "targets";
 
 /** The step host that is lifted into its own visual layer for each scope. The
  *  host is the ONLY live content tree: it is never cloned or mounted twice.
@@ -14,7 +13,6 @@ const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   journey: ".fm-step-host",
   food: ".fm-journey .fm-food-view",
   setup: ".ns-step-content",
-  intro: ".v7-intro-step",
   targets: ".tv3-targets-step",
 };
 
@@ -217,17 +215,16 @@ function endMotion(): void {
   clearFlags();
 }
 
-/** Find the newly committed host, including the handoff from the intro. */
+/** Find the newly committed host. */
 function incomingHost(scope: Scope): HTMLElement | null {
-  return document.querySelector<HTMLElement>(HOST_SELECTOR[scope]!) ??
-    (scope === "intro" ? document.querySelector<HTMLElement>(HOST_SELECTOR.journey!) : null);
+  return document.querySelector<HTMLElement>(HOST_SELECTOR[scope]!);
 }
 
 /** Where the old picture sits and how big it is, relative to the new step's
  *  box (see pinOldPicture). The stylesheet reads these; nothing else does. */
 const PICTURE_VARS = ["--onb-old-left", "--onb-old-top", "--onb-old-w", "--onb-old-h"];
-const SHARED = ["buddy", "ring", "cta"] as const;
-const OVERLAY = ".v7-intro, .fm-overlay.fm-journey";
+const SHARED = ["ring", "cta"] as const;
+const OVERLAY = ".fm-overlay.fm-journey";
 
 function sharedRect(name: typeof SHARED[number], overlay: Element | null): DOMRect | undefined {
   const elements = overlay?.querySelectorAll(name === "ring" ? "[data-onb-ring], .mike-score-stage" : `[data-onb-${name}]`);
@@ -243,7 +240,6 @@ function moveShared(name: typeof SHARED[number], before: DOMRect | undefined, af
   if (!before || !after) return;
   const style = document.documentElement.style;
   document.documentElement.setAttribute(`data-onb-move-${name}`, "");
-  if (name === "buddy") style.setProperty("--onb-buddy-spring", springCss(DROPDOWN_SPRING.response, DROPDOWN_SPRING.dampingFraction).easing);
   style.setProperty(`--onb-${name}-from`, `translate(${before.x}px, ${before.y}px) scale(${before.width / after.width}, ${before.height / after.height})`);
   style.setProperty(`--onb-${name}-to`, `translate(${after.x}px, ${after.y}px)`);
 }
@@ -257,7 +253,6 @@ function clearFlags(): void {
   root.removeAttribute("data-onb-live");
   root.removeAttribute("data-onb-lift");
   document.querySelectorAll("[data-onb-item]").forEach(item => item.removeAttribute("data-onb-item"));
-  root.style.removeProperty("--onb-buddy-spring");
   for (const name of PICTURE_VARS) root.style.removeProperty(name);
   for (const name of SHARED) {
     root.removeAttribute(`data-onb-move-${name}`);
@@ -389,7 +384,7 @@ export function transitionOnboarding(
   }
 
   // Search, portion and list can reuse the same React host element.
-  const quick = scope === "intro" || scope === "targets" || scope === "food";
+  const quick = scope === "targets" || scope === "food";
   const fade = () => {
     if (!quick) return;
     const next = incomingHost(scope);
@@ -441,7 +436,7 @@ export function transitionOnboarding(
     transition = start(() => {
       // The step the browser just pictured, measured before it is replaced.
       const before = host.isConnected ? host.getBoundingClientRect() : null;
-      const live = scope !== "intro" && typeof host.animate === "function";
+      const live = typeof host.animate === "function";
       const from = live ? anchors(host, !!options.lift) : null;
       const oldShared = from ? [] : SHARED.map((name) => sharedRect(name, overlay));
       // Today ships with the shell. Commit it inside the browser's update

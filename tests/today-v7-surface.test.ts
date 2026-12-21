@@ -126,10 +126,9 @@ describe("Today v7 surface tokens", () => {
     expect(css).toMatch(/\.mike-macro-unit \{ margin-left: 0\.2em/);
   });
 
-  it("keeps the chosen buddy’s perch in the header, never an emoji", () => {
+  it("heads Today with words only, no buddy, mark or emoji", () => {
     const diary = read("src/components/DiaryScreen.tsx");
-    expect(diary).toContain('className="mk-home-perch" data-mascot-home ref={setMascotHome}');
-    expect(diary).not.toContain("<BuddyArt");
+    expect(diary).not.toMatch(/MikePillMark|Mascot|buddyStore/);
     expect(diary).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 

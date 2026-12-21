@@ -36,7 +36,7 @@ import { selectDiaryTargets } from "../components/diaryNutrientPreviewModel";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import { useAppState } from "./AppStateContext";
 import { useLocale } from "../i18n";
-import { useGlp1Profile } from "./buddyStore";
+import { useGlp1Profile } from "./devicePrefs";
 import { useRemindersOptional } from "./ReminderContext";
 import { askBrowserPermission, browserPermission, scheduleBrowserNudge } from "../lib/webNutrientNotifications";
 

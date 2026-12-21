@@ -27,7 +27,7 @@ import {
   type NotificationPrivacyMode,
 } from "../lib/mealCheckInNotifications";
 import { glp1ProfileFromStored } from "../lib/glp1Profile";
-import { useBuddyPrefs } from "./buddyStore";
+import { useDevicePrefs } from "./devicePrefs";
 import { useDiaryMeals } from "./useDiaryMeals";
 import {
   clearMealReminders,
@@ -300,12 +300,12 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   const result = useMemo(() => planMealOpportunities(planInput), [planInput]);
 
-  // The GLP-1 profile and the buddy come from the device-only buddy store. Changing
+  // The GLP-1 profile comes from the device-only preferences. Changing
   // either changes checkInInput, which re-plans and re-syncs the native reminders.
-  const buddyPrefs = useBuddyPrefs();
+  const devicePrefs = useDevicePrefs();
   const glp1 = useMemo(
-    () => glp1ProfileFromStored(buddyPrefs),
-    [buddyPrefs.glp1, buddyPrefs.glp1Schedule],
+    () => glp1ProfileFromStored(devicePrefs),
+    [devicePrefs.glp1, devicePrefs.glp1Schedule],
   );
 
   // A hidden default meal gets no check-in, so the schedule re-plans when the person's meals change.
@@ -330,9 +330,8 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       now,
       pausedDates: stored.pausedDates,
       glp1,
-      buddy: buddyPrefs.buddy,
     }),
-    [diaryMeals.config, checkInSchedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
+    [diaryMeals.config, checkInSchedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1],
   );
   const locale = useLocale();
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput, locale]);

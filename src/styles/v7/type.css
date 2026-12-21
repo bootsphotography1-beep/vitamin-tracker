@@ -25,8 +25,8 @@
   --type-display: 600 41px/44px var(--font-display);       --type-display-ls: -0.025em;  /* welcome headline */
   --type-title: 600 33px/40px var(--font-display);          --type-title-ls: -0.02em;     /* v7 and onboarding question titles */
   --type-heading: 600 29px/32px var(--font-display);        --type-heading-ls: -0.02em;   /* Today greeting, Yes and No */
-  --type-subheading: 600 23px/28px var(--font-display);     --type-subheading-ls: -0.015em; /* buddy card name */
-  --type-chip: 600 19px/24px var(--font-display);           --type-chip-ls: -0.01em;      /* buddy chip, Mike mark name */
+  --type-subheading: 600 23px/28px var(--font-display);     --type-subheading-ls: -0.015em;
+  --type-chip: 600 19px/24px var(--font-display);           --type-chip-ls: -0.01em;      /* Mike mark name */
   --type-body: 400 16px/24px var(--font-ui);
   --type-body-s: 400 14px/20px var(--font-ui);
   --type-caption: 500 12px/16px var(--font-ui);              /* hints, bubbles, labels: sentence case */
@@ -49,8 +49,7 @@
   font: var(--type-heading); letter-spacing: var(--type-heading-ls); font-style: normal;
 }
 :root:root .v7-choice-title { font: var(--type-heading); letter-spacing: var(--type-heading-ls); }
-:root:root .v7-buddy-card-name { font: var(--type-subheading); letter-spacing: var(--type-subheading-ls); }
-:root:root :is(.v7-buddy-chip-name, .v7-mike-mark-name) { font: var(--type-chip); letter-spacing: var(--type-chip-ls); }
+:root:root .v7-mike-mark-name { font: var(--type-chip); letter-spacing: var(--type-chip-ls); }
 :root:root :is(.tv3-act-name, .tv3-reading-level, .pw-f-h, .mc-empty-title) { font-family: var(--font-display); font-weight: 600; letter-spacing: var(--type-heading-ls); font-style: normal; }
 :root:root .wnr-name { font-family: var(--font-display); font-weight: 500; }
 :root:root :is(.mc-card-copy h3, .mc-detail-copy h2, .mc-detail-copy h3) { font-weight: 600; letter-spacing: -0.01em; }

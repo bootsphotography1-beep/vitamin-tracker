@@ -43,5 +43,5 @@ export function springCss(response: number, dampingFraction: number): SpringCss 
 
 /** Dropdown open and close: grows out of the unit pill. */
 export const DROPDOWN_SPRING = { response: 0.35, dampingFraction: 0.85 } as const;
-/** Selection (buddy card, Yes/No). */
+/** Selection (Yes/No and radio cards). */
 export const SELECTION_SPRING = { response: 0.3, dampingFraction: 0.8 } as const;

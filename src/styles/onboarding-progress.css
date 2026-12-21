@@ -35,4 +35,3 @@
   border: 0; border-radius: 50%; background: var(--mike-sunken, #f0f0f0); color: var(--mike-ink, currentColor); cursor: pointer;
 }
 .fm-back.onb-back-icon::before { content: none; }
-.onb-buddy-face { display: inline-flex; flex: none; line-height: 0; }

@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MotionSheet } from "../motion/MotionSheet";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import light from "./coach-light.svg";
-import dark from "./coach-dark.svg";
 
+/** The coach's mark: a whistle on a round tile. */
 export function Coach({size=36}: {size?:number}) {
   return <span className="tr-coach" style={{width:size,height:size}} aria-hidden="true">
-    <img className="v7-art-light" width={size} height={size} src={light} alt=""/>
-    <img className="v7-art-dark" width={size} height={size} src={dark} alt=""/>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8.75 9.25h11.5v3.9h-6.36A5.25 5.25 0 1 1 8.75 9.25Z"/>
+      <circle cx="8.75" cy="14.5" r="1.75"/>
+      <path d="M8.75 6.4V4.5M5.3 7.2 4.1 5.7M12.2 7.2l1.2-1.5"/>
+    </svg>
   </span>;
 }
 export function Sheet({open,close,label,children}: {open:boolean;close:()=>void;label:string;children:ReactNode}) {

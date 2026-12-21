@@ -11188,23 +11188,6 @@ html.kb-open .mike-add-sheet-footer {
   margin-bottom: 7px;
 }
 
-.fm-step-mascot {
-  box-sizing: content-box;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  padding: 5px;
-  border-radius: 14px;
-  background: var(--mike-green);
-}
-
-.fm-step-mascot svg {
-  width: 100%;
-  height: 100%;
-}
-
 .fm-step-intro-meal > .meal-icon {
   flex: none;
   align-self: center;
@@ -11297,13 +11280,6 @@ html.kb-open .mike-add-sheet-footer {
   line-height: 1.35;
 }
 
-.ms-choose-meal .fm-step-mascot {
-  width: 50px;
-  height: 50px;
-  padding: 4px;
-  border-radius: 12px;
-}
-
 .ms-choose-meal .fm-actions {
   position: sticky;
   bottom: 0;
@@ -11375,10 +11351,6 @@ html.kb-open .mike-add-sheet-footer {
 
 .fm-journey:not([data-welcome-bleed="true"]) :is(.mike-button, .fm-option, .ns-diet-option, .ns-exclusions .chip):active:not(:disabled) {
   transform: scale(.985);
-}
-
-html[data-mike-large-text] .fm-step-mascot {
-  display: none;
 }
 
 .mike-route-status {
@@ -11982,13 +11954,6 @@ html[data-mike-large-text] .ns-choice-grid {
   }
 }
 
-.ns-mike-speech-avatar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .ns-mike-bubble {
   position: relative;
   flex: 1;
@@ -12000,28 +11965,6 @@ html[data-mike-large-text] .ns-choice-grid {
 }
 
 .ns-mike-bubble::before,
-.ns-mike-bubble::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  transform: translateY(-50%) rotate(45deg);
-  pointer-events: none;
-}
-
-.ns-mike-bubble::before {
-  left: -4px;
-  background: var(--mike-surface);
-  border-left: 0;
-  border-bottom: 0;
-}
-
-.ns-mike-bubble::after {
-  left: -4px;
-  background: var(--mike-surface);
-}
-
 .ns-mike-bubble-title {
   margin: 0 0 4px;
   font-size: 12.5px;

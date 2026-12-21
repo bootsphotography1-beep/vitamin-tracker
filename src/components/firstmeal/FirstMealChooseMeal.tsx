@@ -1,7 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "../../i18n";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
-import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
 import { mealTitleLower } from "./firstMealFormat";
 
@@ -48,9 +47,6 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
       <div className="fm-step-intro">
         <div>
           <h1 className="fm-title" tabIndex={-1}>{t("Let’s log your first meal")}</h1>
-        </div>
-        <div className="fm-step-mascot" aria-hidden="true">
-          <OnboardingBuddyFace size={56} />
         </div>
       </div>
 

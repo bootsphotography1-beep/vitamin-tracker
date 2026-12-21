@@ -9,7 +9,7 @@ for (const w of widths) {
   for (const scheme of ["light", "dark"]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: w === 375 ? 667 : 932 }, deviceScaleFactor: 2, colorScheme: scheme, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { try { localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "cap", glp1: null, glp1Schedule: null, introDone: true })); } catch {} });
+    await page.addInitScript(() => { try { localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: null })); } catch {} });
     await page.goto(url, { waitUntil: "networkidle" });
     await page.waitForTimeout(500);
     if (setup) await setup(page, { w, scheme });

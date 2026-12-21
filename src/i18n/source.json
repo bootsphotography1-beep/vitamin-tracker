@@ -52,7 +52,7 @@
     " · ≥ means some foods lack data": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:136"
+        "components/firstmeal/FirstMealResult.tsx:132"
       ]
     },
     "\"{what}\" could be {shown} — add a qualifier (for example dumbbell, barbell, cable or machine)": {
@@ -126,8 +126,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1308",
-        "components/DiaryScreen.tsx:945"
+        "components/DiaryScreen.tsx:1280",
+        "components/DiaryScreen.tsx:917"
       ]
     },
     "+{count} micros · per serving": {
@@ -437,7 +437,7 @@
     "A gentle weekly check-in.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:111"
+        "lib/glp1Copy.ts:62"
       ]
     },
     "A late-day check on what’s left toward today’s nutrient targets.": {
@@ -455,7 +455,7 @@
     "A little protein to start, plus one micronutrient-rich food.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:60"
+        "lib/glp1Copy.ts:35"
       ]
     },
     "A matching row already exists{detail}.": {
@@ -479,7 +479,7 @@
     "A physically demanding job or hard training 6–7 days a week with high daily energy burn.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/MikeActivitySpeech.tsx:21"
+        "components/nutrition-setup/MikeActivitySpeech.tsx:20"
       ]
     },
     "A related row is not on the server yet{detail}.": {
@@ -491,7 +491,7 @@
     "A reminder on your first meal each day": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:678"
+        "components/PreferencesScreen.tsx:660"
       ]
     },
     "A simple idea for this meal.": {
@@ -563,8 +563,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1124",
-        "App.tsx:1150",
+        "App.tsx:1119",
+        "App.tsx:1143",
         "components/AccountScreen.tsx:106"
       ],
       "more": 1
@@ -572,7 +572,7 @@
     "Account and data": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:511"
+        "components/PreferencesScreen.tsx:494"
       ]
     },
     "Account created — you’re signed in.": {
@@ -611,7 +611,7 @@
     "Active calories are shown separately from suggested intake.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:290"
+        "components/nutrition-setup/AppleHealthPanel.tsx:286"
       ]
     },
     "Active energy": {
@@ -624,7 +624,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:93",
-        "components/nutrition-setup/AppleHealthPanel.tsx:242"
+        "components/nutrition-setup/AppleHealthPanel.tsx:241"
       ]
     },
     "Active subscription": {
@@ -637,7 +637,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:109",
-        "components/nutrition-setup/AppleHealthPanel.tsx:283"
+        "components/nutrition-setup/AppleHealthPanel.tsx:279"
       ]
     },
     "Activity": {
@@ -657,7 +657,7 @@
     "Activity source": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1768"
+        "components/nutrition-setup/NutritionSetup.tsx:1762"
       ]
     },
     "Adapting {day} · {planned} / {target} kcal ({diff} kcal left)": {
@@ -781,7 +781,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1095"
+        "components/DiaryScreen.tsx:1067"
       ]
     },
     "Add exercise": {
@@ -809,7 +809,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1106",
+        "App.tsx:1102",
         "components/AddFoodSheet.tsx:714",
         "components/PackageScan.tsx:165"
       ],
@@ -830,7 +830,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:976"
+        "components/DiaryScreen.tsx:948"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -923,7 +923,7 @@
     "Add your age, height, weight and activity level and Mike can put a number on it.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1685"
+        "components/nutrition-setup/NutritionSetup.tsx:1682"
       ]
     },
     "Add your age, height, weight, sex and activity in your profile for a personalized target.": {
@@ -955,7 +955,7 @@
     "Add your name": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:419",
+        "components/PreferencesScreen.tsx:403",
         "components/more/YouScreen.tsx:167"
       ]
     },
@@ -1111,7 +1111,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:323",
-        "components/nutrition-setup/NutritionSetup.tsx:1258"
+        "components/nutrition-setup/NutritionSetup.tsx:1255"
       ]
     },
     "Age must be a whole number of years between {min} and {max}.": {
@@ -1171,12 +1171,6 @@
         "lib/todayWidgets.ts:61"
       ]
     },
-    "All covered for today.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:25"
-      ]
-    },
     "All equipment": {
       "part": "core",
       "refs": [
@@ -1210,7 +1204,7 @@
     "All meals logged today": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:295"
+        "lib/mealCheckInNotifications.ts:292"
       ]
     },
     "All muscles": {
@@ -1240,7 +1234,7 @@
     "Allergens & exclusions": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1919"
+        "components/nutrition-setup/NutritionSetup.tsx:1913"
       ]
     },
     "Allow": {
@@ -1318,13 +1312,13 @@
     "Already have an account? <b>Sign in</b>": {
       "part": "core",
       "refs": [
-        "components/firstmeal/InspicadoWelcome.tsx:52"
+        "components/firstmeal/InspicadoWelcome.tsx:56"
       ]
     },
     "Already have an account? Sign in": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealWelcome.tsx:211"
+        "components/firstmeal/FirstMealWelcome.tsx:200"
       ]
     },
     "Already saved in Train.": {
@@ -1509,13 +1503,13 @@
     "App": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:494"
+        "components/PreferencesScreen.tsx:478"
       ]
     },
     "App Store subscriptions": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:542"
+        "components/PreferencesScreen.tsx:525"
       ]
     },
     "App language": {
@@ -1527,8 +1521,8 @@
     "Apple Health activity": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:430",
-        "components/nutrition-setup/AppleHealthPanel.tsx:598",
+        "components/nutrition-setup/AppleHealthPanel.tsx:426",
+        "components/nutrition-setup/AppleHealthPanel.tsx:594",
         "components/nutrition-setup/NutritionProfileEditor.tsx:97"
       ]
     },
@@ -1571,26 +1565,26 @@
     "Apple Health sets your activity level": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1735"
+        "components/nutrition-setup/NutritionSetup.tsx:1729"
       ]
     },
     "Apple Health sets your activity level: {level}.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:672",
+        "components/nutrition-setup/AppleHealthPanel.tsx:668",
         "components/nutrition-setup/NutritionSetup.tsx:805"
       ]
     },
     "Apple Health suggests: {level}.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:676"
+        "components/nutrition-setup/AppleHealthPanel.tsx:672"
       ]
     },
     "Apple Health sync is available in the Mike iPhone app when Apple Health is supported.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:315"
+        "components/nutrition-setup/AppleHealthPanel.tsx:311"
       ]
     },
     "Apple Health unavailable": {
@@ -1602,13 +1596,13 @@
     "Apple Health will set your activity level": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1752"
+        "components/nutrition-setup/NutritionSetup.tsx:1746"
       ]
     },
     "Apple Health will set your activity level as soon as it has workouts or movement to go on. Until then, Mike uses your own choice.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:679"
+        "components/nutrition-setup/AppleHealthPanel.tsx:675"
       ]
     },
     "Apple Health workouts": {
@@ -1626,13 +1620,13 @@
     "Apple Health workouts aren’t available right now.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:575"
+        "components/nutrition-setup/AppleHealthPanel.tsx:571"
       ]
     },
     "Apple Health workouts aren’t connected yet.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:681"
+        "components/nutrition-setup/AppleHealthPanel.tsx:677"
       ]
     },
     "Apple Health · {level}": {
@@ -1682,8 +1676,7 @@
     "Are you on any GLP-1 medications?": {
       "part": "core",
       "refs": [
-        "components/v7/V7Intro.tsx:208",
-        "lib/glp1Copy.ts:147"
+        "lib/glp1Copy.ts:85"
       ]
     },
     "Are you sure?": {
@@ -1944,7 +1937,7 @@
     "Available in the Mike iPhone app": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:528"
+        "components/nutrition-setup/AppleHealthPanel.tsx:524"
       ]
     },
     "Available in the iPhone app": {
@@ -2023,7 +2016,7 @@
         "components/ChartsDetailPages.tsx:54",
         "components/ConnectedAgentsScreen.tsx:131"
       ],
-      "more": 37
+      "more": 34
     },
     "Back in sync.": {
       "part": "core",
@@ -2083,12 +2076,6 @@
       ],
       "more": 1
     },
-    "Backflip": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:36"
-      ]
-    },
     "Backlit display": {
       "part": "core",
       "refs": [
@@ -2120,12 +2107,6 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:1724"
-      ]
-    },
-    "Bandana": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:21"
       ]
     },
     "Banded Pallof press": {
@@ -2256,13 +2237,13 @@
     "Based on FDA Daily Values": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:135"
+        "components/firstmeal/FirstMealResult.tsx:131"
       ]
     },
     "Based on your daily targets": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:135"
+        "components/firstmeal/FirstMealResult.tsx:131"
       ]
     },
     "Based on your log, you have {amounts} left today.": {
@@ -2287,12 +2268,6 @@
       "part": "core",
       "refs": [
         "lib/train/healthWorkouts.ts:19"
-      ]
-    },
-    "Beanie": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:16"
       ]
     },
     "Beans, lentils, whole grains, nuts, and organ meats. Amounts vary with soil.": {
@@ -2828,7 +2803,7 @@
       "refs": [
         "components/firstmeal/firstMealFormat.ts:12",
         "lib/foodModes.ts:16",
-        "lib/mealCheckInNotifications.ts:87"
+        "lib/mealCheckInNotifications.ts:84"
       ],
       "more": 3
     },
@@ -2841,13 +2816,13 @@
     "Bring in Apple Health": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:222"
+        "components/nutrition-setup/AppleHealthPanel.tsx:221"
       ]
     },
     "Bring in active calories": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:222"
+        "components/nutrition-setup/AppleHealthPanel.tsx:221"
       ]
     },
     "Bring the handles slowly back toward your chest until you feel a comfortable stretch across your pecs.": {
@@ -2874,56 +2849,10 @@
         "lib/train/exerciseMedia.ts:1519"
       ]
     },
-    "Bring {name} back": {
-      "part": "core",
-      "refs": [
-        "components/mascot/MascotLayer.tsx:187"
-      ]
-    },
     "Broadening the search past “{words}”…": {
       "part": "core",
       "refs": [
         "lib/mikeRecipeAssistant.ts:2697"
-      ]
-    },
-    "Buddy": {
-      "part": "core",
-      "refs": [
-        "components/PreferencesScreen.tsx:506",
-        "components/v7/BuddyPicker.tsx:25",
-        "components/v7/V7Intro.tsx:155"
-      ]
-    },
-    "Buddy actions": {
-      "part": "core",
-      "refs": [
-        "components/mascot/MascotLayer.tsx:206",
-        "components/mascot/MascotLayer.tsx:213"
-      ]
-    },
-    "Buddy haptics": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:49"
-      ]
-    },
-    "Buddy items": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:54",
-        "components/v7/BuddyPicker.tsx:31"
-      ]
-    },
-    "Buddy on Today": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:52"
-      ]
-    },
-    "Buddy reactions": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:48"
       ]
     },
     "Build a repeatable lift with your own exercises, sets and rest times.": {
@@ -3121,14 +3050,14 @@
     "Calories out are shown separately from suggested intake.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:289"
+        "components/nutrition-setup/AppleHealthPanel.tsx:285"
       ]
     },
     "Calories out · {date}": {
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:90",
-        "components/nutrition-setup/AppleHealthPanel.tsx:239"
+        "components/nutrition-setup/AppleHealthPanel.tsx:238"
       ]
     },
     "Calories, vitamins, minerals and electrolytes, and your score": {
@@ -3306,7 +3235,7 @@
     "Change plan, cancel or ask for a refund": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:541"
+        "components/PreferencesScreen.tsx:524"
       ]
     },
     "Change this anytime in More › Notifications.": {
@@ -3330,7 +3259,7 @@
     "Changed in another tab": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1715"
+        "state/AppStateContext.tsx:1714"
       ]
     },
     "Changes apply right away. Food names from the food database stay as they are.": {
@@ -3465,13 +3394,13 @@
     "Checking App Store purchases…": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:528"
+        "components/PreferencesScreen.tsx:511"
       ]
     },
     "Checking Apple Health…": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:435",
+        "components/nutrition-setup/AppleHealthPanel.tsx:431",
         "components/train/useHeartRate.ts:78"
       ]
     },
@@ -3544,7 +3473,7 @@
     "Checking…": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1941",
+        "components/nutrition-setup/NutritionSetup.tsx:1935",
         "components/train/MealReviewScreen.tsx:359"
       ]
     },
@@ -3658,12 +3587,6 @@
         "components/PackageScan.tsx:645"
       ]
     },
-    "Choose a buddy": {
-      "part": "core",
-      "refs": [
-        "components/PreferencesScreen.tsx:112"
-      ]
-    },
     "Choose a date": {
       "part": "core",
       "refs": [
@@ -3709,7 +3632,7 @@
     "Choose a meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealChooseMeal.tsx:57",
+        "components/firstmeal/FirstMealChooseMeal.tsx:53",
         "components/firstmeal/FirstMealConfirm.tsx:27",
         "components/firstmeal/FirstMealFlow.tsx:58"
       ],
@@ -3861,13 +3784,6 @@
         "components/WeightLogPicker.tsx:331"
       ]
     },
-    "Choose your buddy": {
-      "part": "core",
-      "refs": [
-        "components/v7/V7Intro.tsx:115",
-        "components/v7/V7Intro.tsx:154"
-      ]
-    },
     "Choose your language": {
       "part": "core",
       "refs": [
@@ -3986,7 +3902,7 @@
     "Clear answer": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:150"
+        "lib/glp1Copy.ts:88"
       ]
     },
     "Clear note": {
@@ -4011,14 +3927,14 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1112"
+        "components/DiaryScreen.tsx:1084"
       ]
     },
     "Cleared {meal}": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1193",
-        "state/AppStateContext.tsx:1196"
+        "state/AppStateContext.tsx:1192",
+        "state/AppStateContext.tsx:1195"
       ]
     },
     "Climbing": {
@@ -4124,7 +4040,7 @@
     "Cloud AI, your data and the privacy policy": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:524"
+        "components/PreferencesScreen.tsx:507"
       ]
     },
     "Cloud sign-in isn’t available yet. Your account is saved here.": {
@@ -4136,7 +4052,7 @@
     "Coach": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:584",
+        "components/DiaryScreen.tsx:556",
         "components/train/CoachChat.tsx:180",
         "components/train/CoachChat.tsx:183"
       ],
@@ -4335,24 +4251,6 @@
         "components/SigninScreen.tsx:311"
       ]
     },
-    "Collection complete.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:33"
-      ]
-    },
-    "Collection complete. Thank you.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:32"
-      ]
-    },
-    "Collection complete. Thanks for the company!": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:31"
-      ]
-    },
     "Come to a controlled stop and hinge down with a flat spine to set the bar back on the floor.": {
       "part": "content",
       "refs": [
@@ -4522,7 +4420,7 @@
       "refs": [
         "components/ConnectedAgentsScreen.tsx:168",
         "components/ConnectedAgentsScreen.tsx:177",
-        "components/PreferencesScreen.tsx:557"
+        "components/PreferencesScreen.tsx:540"
       ]
     },
     "Connected agents aren’t available in this build.": {
@@ -4578,7 +4476,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:224",
-        "components/nutrition-setup/AppleHealthPanel.tsx:340",
+        "components/nutrition-setup/AppleHealthPanel.tsx:336",
         "components/train/WearableConnect.tsx:125"
       ]
     },
@@ -4608,7 +4506,7 @@
         "components/firstmeal/FirstMealConnectAgent.tsx:131",
         "components/firstmeal/FirstMealFlow.tsx:811"
       ],
-      "more": 16
+      "more": 15
     },
     "Continue alternating legs with each step while maintaining an upright torso and steady rhythm.": {
       "part": "content",
@@ -4834,7 +4732,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1079"
+        "components/DiaryScreen.tsx:1051"
       ]
     },
     "Copy items to {meal}": {
@@ -5067,7 +4965,7 @@
     "Couldn’t mark this day complete. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1796"
+        "state/AppStateContext.tsx:1795"
       ]
     },
     "Couldn’t match a verified food automatically": {
@@ -5165,7 +5063,7 @@
     "Couldn’t reopen this day. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1796"
+        "state/AppStateContext.tsx:1795"
       ]
     },
     "Couldn’t request access. Check Apple Health settings.": {
@@ -5177,7 +5075,7 @@
     "Couldn’t restore purchases. Try again.": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:155",
+        "components/PreferencesScreen.tsx:147",
         "components/premium/MikeProPaywall.tsx:126"
       ]
     },
@@ -5515,7 +5413,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1108",
+        "App.tsx:1104",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:180"
       ],
@@ -5530,7 +5428,7 @@
     "Custom food saved": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1102"
+        "state/AppStateContext.tsx:1101"
       ]
     },
     "Custom food · per serving": {
@@ -5563,8 +5461,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1298",
-        "components/DiaryScreen.tsx:1306"
+        "components/DiaryScreen.tsx:1270",
+        "components/DiaryScreen.tsx:1278"
       ],
       "more": 2
     },
@@ -5618,7 +5516,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:535",
-        "components/nutrition-setup/NutritionSetup.tsx:1642"
+        "components/nutrition-setup/NutritionSetup.tsx:1639"
       ]
     },
     "Cycle": {
@@ -5656,9 +5554,8 @@
       "refs": [
         "components/charts/TrendChart.tsx:102",
         "components/nudges/NotificationSettings.tsx:50",
-        "components/v7/V7Intro.tsx:197"
-      ],
-      "more": 1
+        "lib/glp1Copy.ts:95"
+      ]
     },
     "Daily Value (DV)": {
       "part": "core",
@@ -5724,7 +5621,7 @@
     "Daily streaks": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:676"
+        "components/PreferencesScreen.tsx:658"
       ]
     },
     "Daily target": {
@@ -5744,7 +5641,7 @@
     "Daily targets": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:430",
+        "components/PreferencesScreen.tsx:414",
         "components/nutrition-setup/DailyTargetsScreen.tsx:106",
         "components/nutrition-setup/DailyTargetsScreen.tsx:172"
       ]
@@ -5752,13 +5649,13 @@
     "Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:443"
+        "components/PreferencesScreen.tsx:427"
       ]
     },
     "Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g, {kcal} kcal": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:442"
+        "components/PreferencesScreen.tsx:426"
       ]
     },
     "Daily total with this food": {
@@ -5854,8 +5751,8 @@
     "Day resets at": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:498",
-        "components/PreferencesScreen.tsx:573"
+        "components/PreferencesScreen.tsx:482",
+        "components/PreferencesScreen.tsx:555"
       ]
     },
     "Day summary": {
@@ -6245,7 +6142,7 @@
       "refs": [
         "components/firstmeal/firstMealFormat.ts:12",
         "lib/foodModes.ts:18",
-        "lib/mealCheckInNotifications.ts:89"
+        "lib/mealCheckInNotifications.ts:86"
       ],
       "more": 3
     },
@@ -6711,7 +6608,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1023"
+        "components/DiaryScreen.tsx:995"
       ]
     },
     "Drop set": {
@@ -6867,38 +6764,6 @@
         "components/charts/TrendChart.tsx:409"
       ]
     },
-    "Earned by {at} days logged": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:61"
-      ]
-    },
-    "Earned by {at} goal days": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:111",
-        "components/mascot/catalog.ts:62"
-      ]
-    },
-    "Earned items": {
-      "part": "core",
-      "refs": [
-        "App.tsx:1146",
-        "components/v7/BuddyPicker.tsx:33"
-      ]
-    },
-    "Earned on your first full day": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:63"
-      ]
-    },
-    "Earned on your first goal day": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:62"
-      ]
-    },
     "Easy ideas": {
       "part": "core",
       "refs": [
@@ -6914,14 +6779,14 @@
     "Eating pattern": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1905"
+        "components/nutrition-setup/NutritionSetup.tsx:1899"
       ]
     },
     "Edit": {
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:599",
+        "components/DiaryScreen.tsx:571",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 3
@@ -6929,7 +6794,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:746",
+        "components/DiaryScreen.tsx:718",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -7015,7 +6880,7 @@
     "Edit your GLP-1 answer": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:145"
+        "lib/glp1Copy.ts:83"
       ]
     },
     "Edit {food}": {
@@ -7056,9 +6921,8 @@
       "refs": [
         "components/ChartsRingCards.tsx:219",
         "components/DiaryNutrientPreview.tsx:308",
-        "components/mascot/catalog.ts:10"
-      ],
-      "more": 1
+        "components/todayGlanceModel.ts:25"
+      ]
     },
     "Elliptical": {
       "part": "core",
@@ -7343,20 +7207,14 @@
     "Entries removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:655"
+        "state/AppStateContext.tsx:654"
       ]
     },
     "Entry removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1022",
-        "state/AppStateContext.tsx:1024"
-      ]
-    },
-    "Equip {name}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:71"
+        "state/AppStateContext.tsx:1021",
+        "state/AppStateContext.tsx:1023"
       ]
     },
     "Equipment": {
@@ -7380,12 +7238,6 @@
         "components/train/TrainSettings.tsx:179"
       ]
     },
-    "Equipped": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:77"
-      ]
-    },
     "Error": {
       "part": "core",
       "refs": [
@@ -7404,7 +7256,7 @@
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:622",
         "components/nutrition-setup/NutritionProfileForm.tsx:626",
-        "components/nutrition-setup/NutritionSetup.tsx:1539"
+        "components/nutrition-setup/NutritionSetup.tsx:1536"
       ],
       "more": 3
     },
@@ -7472,18 +7324,6 @@
       "part": "core",
       "refs": [
         "components/AccountScreen.tsx:132"
-      ]
-    },
-    "Everything covered for today!": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:23"
-      ]
-    },
-    "Everything is covered today. Well done.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:24"
       ]
     },
     "Evidence about chromium's role in human health is mixed. Researchers have studied its possible involvement in glucose metabolism.": {
@@ -7587,7 +7427,7 @@
       "part": "core",
       "refs": [
         "components/AccountScreen.tsx:169",
-        "components/PreferencesScreen.tsx:523"
+        "components/PreferencesScreen.tsx:506"
       ]
     },
     "Export canceled. You can try again.": {
@@ -7825,7 +7665,7 @@
       "part": "core",
       "refs": [
         "components/more/MoSheets.tsx:249",
-        "components/nutrition-setup/NutritionSetup.tsx:1370"
+        "components/nutrition-setup/NutritionSetup.tsx:1367"
       ]
     },
     "Female": {
@@ -7948,7 +7788,7 @@
     "Finish setup": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:37"
+        "components/firstmeal/FirstMealResult.tsx:36"
       ]
     },
     "Finish tall with hips locked and shoulders stacked over the bar rather than hyperextending your spine.": {
@@ -8029,12 +7869,6 @@
         "components/train/MealReviewScreen.tsx:355"
       ]
     },
-    "Flag": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:25"
-      ]
-    },
     "Flashlight": {
       "part": "core",
       "refs": [
@@ -8087,12 +7921,6 @@
       "part": "content",
       "refs": [
         "data/nutrients.ts:196"
-      ]
-    },
-    "Focused and precise. Fills in as you go.": {
-      "part": "core",
-      "refs": [
-        "components/v7/buddies.ts:21"
       ]
     },
     "Folate": {
@@ -8234,7 +8062,7 @@
     "Food scale guide and answers": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:554"
+        "components/PreferencesScreen.tsx:537"
       ]
     },
     "Food search results": {
@@ -8301,7 +8129,7 @@
     "Foods to leave out": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1899"
+        "components/nutrition-setup/NutritionSetup.tsx:1893"
       ]
     },
     "Foods you log show up here.": {
@@ -8337,7 +8165,7 @@
     "For late nights": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:499"
+        "components/PreferencesScreen.tsx:483"
       ]
     },
     "For now I log food. Tell me what you ate, like “2 eggs and toast” or “a banana at lunch”, and I’ll add it to your diary.": {
@@ -8575,7 +8403,7 @@
     "From your workouts and everyday movement. It keeps itself up to date.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1740"
+        "components/nutrition-setup/NutritionSetup.tsx:1734"
       ]
     },
     "Front": {
@@ -8666,12 +8494,6 @@
         "components/PortionScreen.tsx:966"
       ]
     },
-    "Full score": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:91"
-      ]
-    },
     "Full setup steps": {
       "part": "core",
       "refs": [
@@ -8693,15 +8515,14 @@
     "GLP-1": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:144",
-        "lib/glp1Copy.ts:146"
+        "lib/glp1Copy.ts:82",
+        "lib/glp1Copy.ts:84"
       ]
     },
     "GLP-1 medications": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:53",
-        "components/v7/V7Intro.tsx:115"
+        "components/v7/Glp1Choice.tsx:57"
       ]
     },
     "Gain": {
@@ -8715,7 +8536,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:535",
-        "components/nutrition-setup/NutritionSetup.tsx:1642"
+        "components/nutrition-setup/NutritionSetup.tsx:1639"
       ]
     },
     "Gain weight": {
@@ -8746,7 +8567,7 @@
     "Gender (for nutrition references)": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1290"
+        "components/nutrition-setup/NutritionSetup.tsx:1287"
       ]
     },
     "Gender (for references)": {
@@ -8773,12 +8594,6 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:101"
-      ]
-    },
-    "Gentle and calm. Grows with you.": {
-      "part": "core",
-      "refs": [
-        "components/v7/buddies.ts:20"
       ]
     },
     "Gentle pace": {
@@ -8816,7 +8631,7 @@
       "part": "core",
       "refs": [
         "components/GetStartedCard.tsx:108",
-        "components/firstmeal/FirstMealWelcome.tsx:203"
+        "components/firstmeal/FirstMealWelcome.tsx:192"
       ]
     },
     "Getting App Store prices…": {
@@ -8935,7 +8750,7 @@
     "Goals and health": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:426"
+        "components/PreferencesScreen.tsx:410"
       ]
     },
     "Goblet squat": {
@@ -8954,12 +8769,6 @@
       "part": "core",
       "refs": [
         "lib/train/healthWorkouts.ts:19"
-      ]
-    },
-    "Good morning. No rush.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:42"
       ]
     },
     "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.": {
@@ -9164,12 +8973,6 @@
         "lib/mikeCustomization.ts:66"
       ]
     },
-    "Headband": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:14"
-      ]
-    },
     "Health": {
       "part": "core",
       "refs": [
@@ -9254,7 +9057,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:439",
-        "components/nutrition-setup/NutritionSetup.tsx:1422"
+        "components/nutrition-setup/NutritionSetup.tsx:1419"
       ]
     },
     "Height (ft & in)": {
@@ -9290,9 +9093,9 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1130",
-        "App.tsx:1156",
-        "components/PreferencesScreen.tsx:552"
+        "App.tsx:1125",
+        "App.tsx:1149",
+        "components/PreferencesScreen.tsx:535"
       ],
       "more": 1
     },
@@ -9311,7 +9114,7 @@
     "Here is another idea.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:557"
+        "state/ReminderContext.tsx:556"
       ]
     },
     "Here {curatedCount, plural, one {is a USDA-verified meal that matches} other {are # USDA-verified meals that match}} your request.": {
@@ -9378,13 +9181,6 @@
       "part": "core",
       "refs": [
         "components/QuickLogScreen.tsx:164"
-      ]
-    },
-    "Hide buddy": {
-      "part": "core",
-      "refs": [
-        "components/mascot/MascotLayer.tsx:207",
-        "components/mascot/MascotLayer.tsx:214"
       ]
     },
     "Hide foods": {
@@ -9704,7 +9500,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionSetup.tsx:1209",
-        "components/nutrition-setup/NutritionSetup.tsx:1718"
+        "components/nutrition-setup/NutritionSetup.tsx:1715"
       ]
     },
     "How complete today's log is": {
@@ -9765,15 +9561,13 @@
       "part": "core",
       "refs": [
         "components/nudges/NotificationSettings.tsx:29",
-        "components/v7/V7Intro.tsx:221",
-        "lib/glp1Copy.ts:149"
+        "lib/glp1Copy.ts:87"
       ]
     },
     "How often do you take it?": {
       "part": "core",
       "refs": [
-        "components/v7/V7Intro.tsx:220",
-        "lib/glp1Copy.ts:148"
+        "lib/glp1Copy.ts:86"
       ]
     },
     "How quickly do you want to gain {magnitude}?": {
@@ -9799,14 +9593,14 @@
     "How tall are you?": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1341"
+        "components/nutrition-setup/NutritionSetup.tsx:1338"
       ]
     },
     "How targets work": {
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:661",
-        "components/nutrition-setup/NutritionSetup.tsx:1580"
+        "components/nutrition-setup/NutritionSetup.tsx:1577"
       ]
     },
     "How to and history": {
@@ -9954,7 +9748,7 @@
     "I do not take any": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:58"
+        "components/v7/Glp1Choice.tsx:62"
       ]
     },
     "I found a recipe that fits.": {
@@ -10002,7 +9796,7 @@
     "I take one or more": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:57"
+        "components/v7/Glp1Choice.tsx:61"
       ]
     },
     "IU, natural (d-alpha)": {
@@ -10044,13 +9838,13 @@
     "If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the active and resting energy, workouts, body weight, and sleep it records.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:301"
+        "components/nutrition-setup/AppleHealthPanel.tsx:297"
       ]
     },
     "If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the active and resting energy, workouts, body weight, and sleep it records. You can connect later from You.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:300"
+        "components/nutrition-setup/AppleHealthPanel.tsx:296"
       ]
     },
     "Imperial": {
@@ -10058,7 +9852,7 @@
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:374",
         "components/nutrition-setup/NutritionSetup.tsx:1098",
-        "components/nutrition-setup/NutritionSetup.tsx:1353"
+        "components/nutrition-setup/NutritionSetup.tsx:1350"
       ],
       "more": 1
     },
@@ -10108,7 +9902,7 @@
       "part": "core",
       "refs": [
         "components/more/MoSheets.tsx:252",
-        "components/nutrition-setup/NutritionSetup.tsx:1395"
+        "components/nutrition-setup/NutritionSetup.tsx:1392"
       ]
     },
     "Incline barbell bench press": {
@@ -10352,12 +10146,6 @@
       "refs": [
         "components/train/TrainSettings.tsx:162",
         "components/train/TrainSettings.tsx:200"
-      ]
-    },
-    "Juggle": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:35"
       ]
     },
     "Just enter protein, carbs & fat": {
@@ -10786,12 +10574,6 @@
         "lib/train/muscleMap.ts:116"
       ]
     },
-    "Laurel": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:18"
-      ]
-    },
     "Layer fresh spinach onto the warm toast and pile the creamy lemon-herb tuna salad on top.": {
       "part": "core",
       "refs": [
@@ -10977,7 +10759,7 @@
     "Let’s log your first meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealChooseMeal.tsx:50"
+        "components/firstmeal/FirstMealChooseMeal.tsx:49"
       ]
     },
     "Let’s set you up": {
@@ -11218,7 +11000,7 @@
     "Lit {lit} of 28 vitamins and minerals": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:93"
+        "components/firstmeal/FirstMealResult.tsx:92"
       ]
     },
     "Live Apple Health readings are unavailable.": {
@@ -11316,7 +11098,7 @@
       "part": "core",
       "refs": [
         "components/GetStartedCard.tsx:65",
-        "components/firstmeal/FirstMealWelcome.tsx:182"
+        "components/firstmeal/FirstMealWelcome.tsx:171"
       ]
     },
     "Log a meal and I’ll show what’s missing.": {
@@ -11389,7 +11171,7 @@
     "Log food from Claude, ChatGPT and more": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:558"
+        "components/PreferencesScreen.tsx:541"
       ]
     },
     "Log food from your own AI": {
@@ -11564,13 +11346,13 @@
     "Log your first meal and see how it adds up across 28 vitamins and minerals.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/InspicadoWelcome.tsx:46"
+        "components/firstmeal/InspicadoWelcome.tsx:50"
       ]
     },
     "Log your first meal — Welcome": {
       "part": "core",
       "refs": [
-        "main.tsx:178"
+        "main.tsx:175"
       ]
     },
     "Log your first meal — {description}": {
@@ -11600,7 +11382,7 @@
     "Log {meal}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealChooseMeal.tsx:96"
+        "components/firstmeal/FirstMealChooseMeal.tsx:92"
       ]
     },
     "Log {name}": {
@@ -11683,12 +11465,6 @@
         "components/supplements/LogSupplementSheet.tsx:606"
       ]
     },
-    "Logged.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:48"
-      ]
-    },
     "Looking for recipes…": {
       "part": "core",
       "refs": [
@@ -11731,12 +11507,6 @@
       "part": "core",
       "refs": [
         "lib/nutritionTargets.ts:63"
-      ]
-    },
-    "Lovely. Added.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:47"
       ]
     },
     "Low": {
@@ -12248,7 +12018,7 @@
       "refs": [
         "components/firstmeal/firstMealFormat.ts:12",
         "lib/foodModes.ts:17",
-        "lib/mealCheckInNotifications.ts:88"
+        "lib/mealCheckInNotifications.ts:85"
       ],
       "more": 3
     },
@@ -12349,7 +12119,7 @@
         "components/ChartsRingCards.tsx:139",
         "components/ChartsRingCards.tsx:201"
       ],
-      "more": 4
+      "more": 3
     },
     "Macros (7 days)": {
       "part": "core",
@@ -12471,7 +12241,7 @@
     "Manage subscription": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:536"
+        "components/PreferencesScreen.tsx:519"
       ]
     },
     "Manage wearable": {
@@ -12483,7 +12253,7 @@
     "Manage your subscription in Settings › Apple Account › Subscriptions.": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:135"
+        "components/PreferencesScreen.tsx:127"
       ]
     },
     "Manganese": {
@@ -12612,8 +12382,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1128",
-        "App.tsx:1154"
+        "App.tsx:1123",
+        "App.tsx:1147"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -12658,7 +12428,7 @@
       "part": "core",
       "refs": [
         "components/MealsScreen.tsx:106",
-        "components/firstmeal/FirstMealResult.tsx:37"
+        "components/firstmeal/FirstMealResult.tsx:36"
       ]
     },
     "Meal saved": {
@@ -12676,7 +12446,7 @@
     "Meal sync": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:514"
+        "components/nutrition-setup/AppleHealthPanel.tsx:510"
       ]
     },
     "Meal tab": {
@@ -12708,9 +12478,9 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:657",
+        "components/DiaryScreen.tsx:629",
         "components/MealsScreen.tsx:168",
-        "components/PreferencesScreen.tsx:451"
+        "components/PreferencesScreen.tsx:435"
       ],
       "more": 1
     },
@@ -12731,7 +12501,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionSetup.tsx:1090",
-        "components/nutrition-setup/NutritionSetup.tsx:1345"
+        "components/nutrition-setup/NutritionSetup.tsx:1342"
       ]
     },
     "Measurement units": {
@@ -12757,12 +12527,6 @@
       "part": "content",
       "refs": [
         "data/micronutrientEducation.ts:250"
-      ]
-    },
-    "Medal": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:23"
       ]
     },
     "Medicinal ingredients / Ingrédients médicinaux": {
@@ -12816,7 +12580,7 @@
     "Merged backup into your diary": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1237"
+        "state/AppStateContext.tsx:1236"
       ]
     },
     "Message Coach": {
@@ -12838,7 +12602,7 @@
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:382",
         "components/nutrition-setup/NutritionSetup.tsx:1107",
-        "components/nutrition-setup/NutritionSetup.tsx:1362"
+        "components/nutrition-setup/NutritionSetup.tsx:1359"
       ],
       "more": 1
     },
@@ -12865,12 +12629,6 @@
       "refs": [
         "components/MealIdeasSection.tsx:396",
         "components/PortionScreen.tsx:1054"
-      ]
-    },
-    "Micronutrients covered today.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:27"
       ]
     },
     "Micronutrients in this entry": {
@@ -12928,7 +12686,7 @@
     "Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1585"
+        "components/nutrition-setup/NutritionSetup.tsx:1582"
       ]
     },
     "Mike Premium · founding member": {
@@ -12940,7 +12698,7 @@
     "Mike also reads your workouts, weight and sleep where available, so you can follow them next to what you eat. You choose what to share in Apple’s sheet, and you can change it any time in You.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:68"
+        "components/nutrition-setup/AppleHealthPanel.tsx:67"
       ]
     },
     "Mike asks before the first request": {
@@ -12952,7 +12710,7 @@
     "Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on Save meals to Apple Health).": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:321"
+        "components/nutrition-setup/AppleHealthPanel.tsx:317"
       ]
     },
     "Mike can use your live heart rate to mark sets as you train. You enter reps and weight.": {
@@ -13012,7 +12770,7 @@
     "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:570",
+        "components/nutrition-setup/AppleHealthPanel.tsx:566",
         "components/nutrition-setup/NutritionSetup.tsx:181"
       ]
     },
@@ -13038,7 +12796,7 @@
     "Mike couldn’t read your Apple Health workouts. Try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:573",
+        "components/nutrition-setup/AppleHealthPanel.tsx:569",
         "components/nutrition-setup/NutritionSetup.tsx:184"
       ]
     },
@@ -13051,13 +12809,13 @@
     "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:443"
+        "components/nutrition-setup/AppleHealthPanel.tsx:439"
       ]
     },
     "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:88",
+        "components/nutrition-setup/AppleHealthPanel.tsx:87",
         "lib/appleHealth.ts:349"
       ]
     },
@@ -13094,33 +12852,33 @@
     "Mike couldn’t save your workouts. Try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:646"
+        "components/nutrition-setup/AppleHealthPanel.tsx:642"
       ]
     },
     "Mike couldn’t turn off the Apple Health activity. Nothing was changed.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:660",
+        "components/nutrition-setup/AppleHealthPanel.tsx:656",
         "components/nutrition-setup/NutritionSetup.tsx:843"
       ]
     },
     "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:93",
+        "components/nutrition-setup/AppleHealthPanel.tsx:92",
         "lib/appleHealth.ts:351"
       ]
     },
     "Mike couldn’t update the meal sync setting. Nothing was changed — try again.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:446"
+        "components/nutrition-setup/AppleHealthPanel.tsx:442"
       ]
     },
     "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:576",
+        "components/nutrition-setup/AppleHealthPanel.tsx:572",
         "components/nutrition-setup/NutritionSetup.tsx:178"
       ]
     },
@@ -13169,7 +12927,7 @@
     "Mike is opening": {
       "part": "core",
       "refs": [
-        "components/ColdStartSplash.tsx:1382"
+        "components/ColdStartSplash.tsx:1075"
       ]
     },
     "Mike keeps Apple Health data on your iPhone.": {
@@ -13253,7 +13011,7 @@
     "Mike tracks all 28 vitamins and minerals.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealWelcome.tsx:171"
+        "components/firstmeal/FirstMealWelcome.tsx:160"
       ]
     },
     "Mike uses Google’s free Gemini tier: {googleUse}": {
@@ -13278,7 +13036,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:541",
-        "components/nutrition-setup/NutritionSetup.tsx:1630"
+        "components/nutrition-setup/NutritionSetup.tsx:1627"
       ]
     },
     "Mike writes": {
@@ -13429,7 +13187,7 @@
         "components/CustomFoodScreen.tsx:294",
         "components/DiaryNutrientPreview.tsx:307"
       ],
-      "more": 4
+      "more": 3
     },
     "Minimize": {
       "part": "core",
@@ -13534,7 +13292,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1144",
+        "App.tsx:1139",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:86"
       ]
@@ -13548,7 +13306,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:963"
+        "components/DiaryScreen.tsx:935"
       ]
     },
     "More {macro}": {
@@ -13561,18 +13319,6 @@
       "part": "core",
       "refs": [
         "lib/dailyReminder.ts:232"
-      ]
-    },
-    "Morning! Ready when you are.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:41"
-      ]
-    },
-    "Morning. Let's log.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:43"
       ]
     },
     "Most session volume": {
@@ -13609,7 +13355,7 @@
     "Mostly sitting through the day — like a desk job with everyday errands and little structured exercise.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/MikeActivitySpeech.tsx:9"
+        "components/nutrition-setup/MikeActivitySpeech.tsx:8"
       ]
     },
     "Move down": {
@@ -13651,7 +13397,7 @@
     "Moved to when you usually open Mike": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:471"
+        "components/PreferencesScreen.tsx:455"
       ]
     },
     "Moved {name} to {meal}": {
@@ -13798,12 +13544,6 @@
         "components/AiConsentSheet.tsx:24"
       ]
     },
-    "New": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:49"
-      ]
-    },
     "New best on {exercise}: {load} × {reps}. That beats your last top set by {delta}.": {
       "part": "core",
       "refs": [
@@ -13815,12 +13555,6 @@
       "refs": [
         "components/MealIdeasSection.tsx:1768",
         "components/MealIdeasSection.tsx:768"
-      ]
-    },
-    "New items": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:34"
       ]
     },
     "New meal": {
@@ -13836,18 +13570,6 @@
         "components/train/Plans.tsx:458"
       ]
     },
-    "New sticker in your collection.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:29"
-      ]
-    },
-    "New: {name}. See it in your {buddyName} items.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:28"
-      ]
-    },
     "Newest reading {when}, {ago} · {source}": {
       "part": "core",
       "refs": [
@@ -13857,7 +13579,7 @@
     "Next": {
       "part": "core",
       "refs": [
-        "components/firstmeal/InspicadoWelcome.tsx:49",
+        "components/firstmeal/InspicadoWelcome.tsx:53",
         "components/train/Completion.tsx:123"
       ]
     },
@@ -13900,12 +13622,6 @@
         "data/micronutrientEducation.ts:148"
       ]
     },
-    "Nice one!": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:46"
-      ]
-    },
     "Nice — I found {onlineCount, plural, one {# fresh online recipe} other {# fresh online recipes}} for \"{query}\".": {
       "part": "core",
       "refs": [
@@ -13921,8 +13637,8 @@
     "No": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:58",
-        "lib/glp1Copy.ts:169"
+        "components/v7/Glp1Choice.tsx:62",
+        "lib/glp1Copy.ts:107"
       ]
     },
     "No Apple Watch needed. See workouts from WHOOP, Garmin or other apps that share with Apple Health. Log sets and reps here or during a Mike workout.": {
@@ -13946,7 +13662,7 @@
     "No active or resting calories are available for this day. Check your wearable’s sync and Mike’s Health access in Apple Health.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:307"
+        "components/nutrition-setup/AppleHealthPanel.tsx:303"
       ]
     },
     "No active or resting energy data for this day.": {
@@ -13958,7 +13674,7 @@
     "No active purchases found": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:153"
+        "components/PreferencesScreen.tsx:145"
       ]
     },
     "No active subscription found.": {
@@ -14014,7 +13730,7 @@
     "No comparable micronutrient values were reported for this meal.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:111"
+        "components/firstmeal/FirstMealResult.tsx:107"
       ]
     },
     "No comparison yet": {
@@ -14091,7 +13807,7 @@
     "No exclusions": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1951"
+        "components/nutrition-setup/NutritionSetup.tsx:1945"
       ]
     },
     "No exercises found — type one per line, for example \"bench press 100kg 3x5\"": {
@@ -14265,7 +13981,7 @@
     "No meal check-ins right now": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:295"
+        "lib/mealCheckInNotifications.ts:292"
       ]
     },
     "No muscles worked": {
@@ -14295,7 +14011,7 @@
     "No other idea fits this meal right now.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:540"
+        "state/ReminderContext.tsx:539"
       ]
     },
     "No other meals logged yet.": {
@@ -14399,7 +14115,7 @@
     "No tracked nutrients": {
       "part": "core",
       "refs": [
-        "lib/supplements/foods.ts:275"
+        "lib/supplements/foods.ts:274"
       ]
     },
     "No vitamins or minerals reported for this amount.": {
@@ -14484,7 +14200,7 @@
     "No, set activity manually": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1792"
+        "components/nutrition-setup/NutritionSetup.tsx:1786"
       ]
     },
     "Nobody is completely sure, but yawning seems to help cool and wake up the brain. If you are yawning a lot, it is often a nudge toward water, a short walk, or an earlier night. Tell me what you have eaten today and I will check whether food could help.": {
@@ -14514,7 +14230,7 @@
     "None selected": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1925",
+        "components/nutrition-setup/NutritionSetup.tsx:1919",
         "components/ui/MikeMultiSelect.tsx:64"
       ]
     },
@@ -14563,7 +14279,7 @@
     "Not counted in nutrients": {
       "part": "core",
       "refs": [
-        "lib/supplements/foods.ts:273"
+        "lib/supplements/foods.ts:272"
       ]
     },
     "Not enough data": {
@@ -14616,7 +14332,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:945"
+        "components/DiaryScreen.tsx:917"
       ]
     },
     "Not logged yet.": {
@@ -14636,7 +14352,7 @@
       "refs": [
         "components/nudges/FirstRunNotifications.tsx:80",
         "components/nudges/NudgeExplainerSheet.tsx:16",
-        "components/nutrition-setup/AppleHealthPanel.tsx:421"
+        "components/nutrition-setup/AppleHealthPanel.tsx:417"
       ]
     },
     "Not now, set activity manually": {
@@ -14649,7 +14365,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:180",
-        "lib/glp1Copy.ts:168"
+        "lib/glp1Copy.ts:106"
       ]
     },
     "Not set. Change it in My Goals": {
@@ -14681,8 +14397,7 @@
     "Not sure": {
       "part": "core",
       "refs": [
-        "components/v7/V7Intro.tsx:198",
-        "lib/glp1Copy.ts:158"
+        "lib/glp1Copy.ts:96"
       ]
     },
     "Not sure about this one. Check it.": {
@@ -14798,7 +14513,7 @@
     "Nothing’s recorded in Apple Health in the last {days} days yet. Your level updates on its own as soon as it is.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:574"
+        "components/nutrition-setup/AppleHealthPanel.tsx:570"
       ]
     },
     "Nothing’s recorded in the last {days} days yet. As soon as it is, your level updates on its own.": {
@@ -14891,7 +14606,7 @@
     "Nutrient nudges": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:483",
+        "components/PreferencesScreen.tsx:467",
         "components/nudges/NotificationSettings.tsx:24"
       ]
     },
@@ -15031,14 +14746,14 @@
       "refs": [
         "components/CustomFoodScreen.tsx:313",
         "components/CustomMealSheet.tsx:644",
-        "components/PreferencesScreen.tsx:484"
+        "components/PreferencesScreen.tsx:468"
       ],
-      "more": 5
+      "more": 4
     },
     "Off in iOS Settings": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:484"
+        "components/PreferencesScreen.tsx:468"
       ]
     },
     "Off · Mike stays on your iPhone": {
@@ -15047,34 +14762,16 @@
         "components/PrivacyPanel.tsx:23"
       ]
     },
-    "Off · no buzzes from your buddy": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:49"
-      ]
-    },
     "Off · nothing is written to Apple Health": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:533"
+        "components/nutrition-setup/AppleHealthPanel.tsx:529"
       ]
     },
-    "Off · the perch stays empty": {
+    "Off: Mike shows a short line only. On: the full reminder shows.": {
       "part": "core",
       "refs": [
-        "components/v7/BuddyPicker.tsx:47"
-      ]
-    },
-    "Off · your buddy stays still and quiet": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:48"
-      ]
-    },
-    "Off: Mike shows a short line only. On: your buddy's wording shows.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:152"
+        "lib/glp1Copy.ts:90"
       ]
     },
     "Offer ended": {
@@ -15124,9 +14821,9 @@
       "refs": [
         "components/CustomFoodScreen.tsx:313",
         "components/CustomMealSheet.tsx:644",
-        "components/PreferencesScreen.tsx:484"
+        "components/PreferencesScreen.tsx:468"
       ],
-      "more": 4
+      "more": 3
     },
     "On its way. Lock your iPhone now.": {
       "part": "core",
@@ -15143,7 +14840,7 @@
     "On your feet part of the day, regular walks, or light workouts about 1–3 days a week.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/MikeActivitySpeech.tsx:13"
+        "components/nutrition-setup/MikeActivitySpeech.tsx:12"
       ]
     },
     "On your iPhone. If you sign in, Mike also backs up your diary, custom foods, goals and preferences to your account so they sync between devices. More › Privacy lists everything that leaves your iPhone, including Mike’s optional cloud AI.": {
@@ -15152,34 +14849,16 @@
         "components/HelpFaqScreen.tsx:61"
       ]
     },
-    "On · one tap when a moment peaks": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:49"
-      ]
-    },
     "On · saves logged calories and macros": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:532"
+        "components/nutrition-setup/AppleHealthPanel.tsx:528"
       ]
     },
     "On · sends what Mike needs to {provider}": {
       "part": "core",
       "refs": [
         "components/PrivacyPanel.tsx:22"
-      ]
-    },
-    "On · small moves and short speech bubbles": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:48"
-      ]
-    },
-    "On · your buddy keeps you company on Today": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:47"
       ]
     },
     "Onboarding progress": {
@@ -15291,93 +14970,43 @@
         "components/train/ExerciseDetail.tsx:272"
       ]
     },
-    "Open Mike to log breakfast when you're ready.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:43"
-      ]
-    },
     "Open Mike to log breakfast, whenever suits you.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:61"
-      ]
-    },
-    "Open Mike to log breakfast.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:79"
-      ]
-    },
-    "Open Mike to log dinner when you're ready.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:55"
+        "lib/glp1Copy.ts:36"
       ]
     },
     "Open Mike to log dinner, whenever suits you.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:73"
-      ]
-    },
-    "Open Mike to log dinner.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:91"
-      ]
-    },
-    "Open Mike to log lunch when you're ready.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:47",
-        "lib/glp1Copy.ts:51"
+        "lib/glp1Copy.ts:48"
       ]
     },
     "Open Mike to log lunch, whenever suits you.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:65",
-        "lib/glp1Copy.ts:69"
-      ]
-    },
-    "Open Mike to log lunch.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:83",
-        "lib/glp1Copy.ts:87"
+        "lib/glp1Copy.ts:40",
+        "lib/glp1Copy.ts:44"
       ]
     },
     "Open Mike to log {meal}.": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:221"
+        "lib/mealCheckInNotifications.ts:218"
       ]
     },
     "Open Mike to look back at your week, whenever suits you.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:112"
-      ]
-    },
-    "Open Mike to review which nutrients ran below reference intake.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:116"
-      ]
-    },
-    "Open Mike to see which nutrients ran below reference intake.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:108"
+        "lib/glp1Copy.ts:63"
       ]
     },
     "Open Mike when you're ready.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:99",
-        "lib/mealCheckInNotifications.ts:221",
-        "lib/mealCheckInNotifications.ts:274"
+        "lib/glp1Copy.ts:55",
+        "lib/mealCheckInNotifications.ts:218",
+        "lib/mealCheckInNotifications.ts:271"
       ]
     },
     "Open Quick log": {
@@ -15395,15 +15024,7 @@
     "Open Today": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:40"
-      ]
-    },
-    "Open earned items": {
-      "part": "core",
-      "refs": [
-        "components/mascot/MascotLayer.tsx:208",
-        "components/mascot/MascotLayer.tsx:215",
-        "components/mascot/RewardToast.tsx:16"
+        "components/firstmeal/FirstMealResult.tsx:39"
       ]
     },
     "Open iPhone Settings → Privacy & Security → Bluetooth and turn on access for Mike.": {
@@ -15475,7 +15096,7 @@
     "Opening…": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:539"
+        "components/PreferencesScreen.tsx:522"
       ]
     },
     "Opens Train": {
@@ -15535,7 +15156,7 @@
     "Optional. With Apple Health, Mike can use your active and resting energy to estimate how much you burn each day, which helps set your calorie target.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:65"
+        "components/nutrition-setup/AppleHealthPanel.tsx:64"
       ]
     },
     "Optional. Your details stay here and are used for suggestions only.": {
@@ -15697,12 +15318,6 @@
         "components/nutrientProgressModel.ts:71"
       ]
     },
-    "Party hat": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:17"
-      ]
-    },
     "Password": {
       "part": "core",
       "refs": [
@@ -15832,12 +15447,6 @@
         "lib/train/catalog.ts:1191"
       ]
     },
-    "Paused. Settings brings me back.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:38"
-      ]
-    },
     "Peanuts": {
       "part": "core",
       "refs": [
@@ -15909,7 +15518,7 @@
     "Personalize nutrition": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealWelcome.tsx:191"
+        "components/firstmeal/FirstMealWelcome.tsx:180"
       ]
     },
     "Pets are famous for that, and the safe move is to keep an eye on them and call your vet if they act off or ate something they should not have. Pet food and human food are not interchangeable, so ask your vet about anything unusual. Meanwhile, what have you eaten today?": {
@@ -16213,12 +15822,6 @@
         "data/nutrients.ts:222"
       ]
     },
-    "Pom-poms": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:24"
-      ]
-    },
     "Popular": {
       "part": "core",
       "refs": [
@@ -16241,7 +15844,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1107"
+        "App.tsx:1103"
       ]
     },
     "Portion for {name}": {
@@ -16638,12 +16241,6 @@
         "components/AgentWorkouts.tsx:52"
       ]
     },
-    "Preview {name}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:107"
-      ]
-    },
     "Previous best": {
       "part": "core",
       "refs": [
@@ -16687,7 +16284,7 @@
     "Privacy": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:524",
+        "components/PreferencesScreen.tsx:507",
         "components/PrivacyPanel.tsx:67",
         "components/premium/MikeProPaywall.tsx:186"
       ],
@@ -16696,7 +16293,7 @@
     "Profile": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:407"
+        "components/PreferencesScreen.tsx:391"
       ]
     },
     "Profile and settings": {
@@ -16763,12 +16360,6 @@
         "components/nutrition-setup/GoalPacePanel.tsx:214"
       ]
     },
-    "Protein first, then one micronutrient-rich food.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:78"
-      ]
-    },
     "Protein g": {
       "part": "core",
       "refs": [
@@ -16821,8 +16412,8 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:630",
-        "components/nutrition-setup/NutritionSetup.tsx:1547",
-        "components/nutrition-setup/NutritionSetup.tsx:1863"
+        "components/nutrition-setup/NutritionSetup.tsx:1544",
+        "components/nutrition-setup/NutritionSetup.tsx:1857"
       ]
     },
     "Protein · carbs · fat": {
@@ -17016,7 +16607,7 @@
     "Purchases restored": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:151"
+        "components/PreferencesScreen.tsx:143"
       ]
     },
     "Push": {
@@ -17499,7 +17090,7 @@
     "Reading your Apple Health workouts…": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1803"
+        "components/nutrition-setup/NutritionSetup.tsx:1797"
       ]
     },
     "Reading your message": {
@@ -17606,14 +17197,14 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:169",
-        "components/nutrition-setup/AppleHealthPanel.tsx:362",
+        "components/nutrition-setup/AppleHealthPanel.tsx:358",
         "components/train/HealthWorkouts.tsx:46"
       ]
     },
     "Refresh workouts": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:707"
+        "components/nutrition-setup/AppleHealthPanel.tsx:703"
       ]
     },
     "Refreshing…": {
@@ -17662,14 +17253,14 @@
     "Reminder time": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:470",
-        "components/PreferencesScreen.tsx:589"
+        "components/PreferencesScreen.tsx:454",
+        "components/PreferencesScreen.tsx:571"
       ]
     },
     "Reminders and streaks": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:455"
+        "components/PreferencesScreen.tsx:439"
       ]
     },
     "Remove": {
@@ -17732,9 +17323,9 @@
       "refs": [
         "components/CustomMealSheet.tsx:546",
         "components/firstmeal/FirstMealAddFood.tsx:387",
-        "components/mascot/EarnedItems.tsx:71"
+        "components/v7/FavoriteTile.tsx:10"
       ],
-      "more": 2
+      "more": 1
     },
     "Removed": {
       "part": "core",
@@ -17745,7 +17336,7 @@
     "Removed from saved portions": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1380"
+        "state/AppStateContext.tsx:1379"
       ]
     },
     "Removes your diary, foods and meals.": {
@@ -17781,7 +17372,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1060"
+        "components/DiaryScreen.tsx:1032"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -17850,7 +17441,7 @@
     "Requesting Apple Health access…": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:530"
+        "components/nutrition-setup/AppleHealthPanel.tsx:526"
       ]
     },
     "Requesting access…": {
@@ -18004,19 +17595,13 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:92",
-        "components/nutrition-setup/AppleHealthPanel.tsx:241"
+        "components/nutrition-setup/AppleHealthPanel.tsx:240"
       ]
     },
     "Resting heart rate (Apple Health)": {
       "part": "core",
       "refs": [
         "components/SleepAnalysisScreen.tsx:275"
-      ]
-    },
-    "Resting. I'm in settings when you want me.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:37"
       ]
     },
     "Restore": {
@@ -18040,7 +17625,7 @@
     "Restore entry": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1028"
+        "state/AppStateContext.tsx:1027"
       ]
     },
     "Restore from backup": {
@@ -18064,7 +17649,7 @@
     "Restore purchases": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:527",
+        "components/PreferencesScreen.tsx:510",
         "components/premium/MikeProPaywall.tsx:184",
         "components/premium/PremiumUpgradeSheet.tsx:129"
       ]
@@ -18078,7 +17663,7 @@
     "Restore purchases is available in the iOS app": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:149"
+        "components/PreferencesScreen.tsx:141"
       ]
     },
     "Restore, {name}": {
@@ -18090,7 +17675,7 @@
     "Restored backup": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1216"
+        "state/AppStateContext.tsx:1215"
       ]
     },
     "Restored from backup.": {
@@ -18376,12 +17961,6 @@
         "lib/mikeChat.ts:621"
       ]
     },
-    "Round glasses": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:19"
-      ]
-    },
     "Row the bar firmly into your lower ribcage without jerking your chest upright.": {
       "part": "content",
       "refs": [
@@ -18440,7 +18019,7 @@
     "Sample diary cleared": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1253"
+        "state/AppStateContext.tsx:1252"
       ]
     },
     "Saturated": {
@@ -18541,7 +18120,7 @@
     "Save meals to Apple Health": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:525"
+        "components/nutrition-setup/AppleHealthPanel.tsx:521"
       ]
     },
     "Save name": {
@@ -18589,7 +18168,7 @@
     "Saved changes": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1118"
+        "state/AppStateContext.tsx:1117"
       ]
     },
     "Saved chats": {
@@ -18657,7 +18236,7 @@
     "Saved this portion": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1366"
+        "state/AppStateContext.tsx:1365"
       ]
     },
     "Saved to My plans": {
@@ -18676,13 +18255,13 @@
     "Saves calories, protein, carbs, and fat as you log, edit, or remove meals. Existing entries aren’t uploaded retroactively.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:546"
+        "components/nutrition-setup/AppleHealthPanel.tsx:542"
       ]
     },
     "Saving logged meals to Apple Health is available in the Mike iPhone app when Apple Health is supported.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:542"
+        "components/nutrition-setup/AppleHealthPanel.tsx:538"
       ]
     },
     "Saving meals · not reading": {
@@ -18727,12 +18306,6 @@
       "part": "core",
       "refs": [
         "components/train/WearableConnect.tsx:145"
-      ]
-    },
-    "Scarf": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:22"
       ]
     },
     "Scatter toasted sunflower seeds over the avocado for savory crunch.": {
@@ -18911,12 +18484,6 @@
         "lib/coach/copy.ts:45"
       ]
     },
-    "See details for {name}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/Bubble.tsx:16"
-      ]
-    },
     "See every nutrient": {
       "part": "core",
       "refs": [
@@ -18962,7 +18529,7 @@
     "Selected": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealChooseMeal.tsx:80",
+        "components/firstmeal/FirstMealChooseMeal.tsx:76",
         "components/firstmeal/FirstMealConfirm.tsx:48"
       ]
     },
@@ -19161,7 +18728,7 @@
     "Set it myself for now": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1762"
+        "components/nutrition-setup/NutritionSetup.tsx:1756"
       ]
     },
     "Set logged · Check reps before finishing": {
@@ -19179,7 +18746,7 @@
     "Set my targets": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:142"
+        "components/firstmeal/FirstMealResult.tsx:138"
       ]
     },
     "Set removed": {
@@ -19474,12 +19041,6 @@
         "components/more/YouScreen.tsx:232"
       ]
     },
-    "Shades": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:20"
-      ]
-    },
     "Share": {
       "part": "core",
       "refs": [
@@ -19561,16 +19122,10 @@
         "components/PortionScreen.tsx:1075"
       ]
     },
-    "Show buddy on Today": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:47"
-      ]
-    },
     "Show details on lock screen": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:151"
+        "lib/glp1Copy.ts:89"
       ]
     },
     "Show fewer micronutrients": {
@@ -19594,7 +19149,7 @@
     "Show your streak in the header": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:676"
+        "components/PreferencesScreen.tsx:658"
       ]
     },
     "Show {name}": {
@@ -19636,8 +19191,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1122",
-        "App.tsx:1152",
+        "App.tsx:1117",
+        "App.tsx:1145",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -19682,7 +19237,7 @@
     "Sign in to back up your diary": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:237"
+        "components/PreferencesScreen.tsx:229"
       ]
     },
     "Sign in to sync your diary to your account.": {
@@ -19915,7 +19470,7 @@
     "Sip some water with lunch, whenever it feels right.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:64"
+        "lib/glp1Copy.ts:39"
       ]
     },
     "Sit against the back pad with your knees level with the machine pivot and the roller just above your ankles.": {
@@ -20042,8 +19597,8 @@
       "part": "core",
       "refs": [
         "components/firstmeal/JourneyStartsMoment.tsx:271",
-        "components/nutrition-setup/NutritionSetup.tsx:1471",
-        "components/nutrition-setup/NutritionSetup.tsx:1568"
+        "components/nutrition-setup/NutritionSetup.tsx:1468",
+        "components/nutrition-setup/NutritionSetup.tsx:1565"
       ],
       "more": 2
     },
@@ -20052,19 +19607,19 @@
       "refs": [
         "components/SigninScreen.tsx:515",
         "components/firstmeal/FirstMealNameStep.tsx:151",
-        "components/firstmeal/FirstMealResult.tsx:145"
+        "components/firstmeal/FirstMealResult.tsx:141"
       ]
     },
     "Skip meal for now": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealChooseMeal.tsx:104"
+        "components/firstmeal/FirstMealChooseMeal.tsx:100"
       ]
     },
     "Skip profile details": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1333"
+        "components/nutrition-setup/NutritionSetup.tsx:1330"
       ]
     },
     "Skip rest": {
@@ -20082,7 +19637,7 @@
     "Skipped. You can still log the meal in your diary.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:529"
+        "state/ReminderContext.tsx:528"
       ]
     },
     "Sleep": {
@@ -20169,22 +19724,10 @@
         "data/micronutrientEducation.ts:372"
       ]
     },
-    "Smaller portion: add one micronutrient-rich food to round it out.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:90"
-      ]
-    },
     "Smaller portions can still count. Add one micronutrient-rich food.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:72"
-      ]
-    },
-    "Smaller portions today? Make them count: add a micronutrient-rich food.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:54"
+        "lib/glp1Copy.ts:47"
       ]
     },
     "Smaller split servings (~500 mg or less at a time) absorb better, and pairing with adequate vitamin D helps uptake.": {
@@ -20230,7 +19773,7 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealKeepCard.tsx:14",
-        "components/firstmeal/FirstMealResult.tsx:46",
+        "components/firstmeal/FirstMealResult.tsx:45",
         "components/firstmeal/firstMealFormat.ts:134"
       ],
       "more": 2
@@ -20270,13 +19813,13 @@
     "Snoozing would land inside your quiet hours, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:486"
+        "state/ReminderContext.tsx:485"
       ]
     },
     "Snoozing would run past your bedtime, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:489"
+        "state/ReminderContext.tsx:488"
       ]
     },
     "Snowboarding": {
@@ -20408,7 +19951,7 @@
     "Sound effects": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:633"
+        "components/PreferencesScreen.tsx:615"
       ]
     },
     "Sounds like a packed start. Is it that you won’t have time to eat, or more that you’re not sure what to grab?": {
@@ -20421,7 +19964,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:114",
-        "components/nutrition-setup/AppleHealthPanel.tsx:286"
+        "components/nutrition-setup/AppleHealthPanel.tsx:282"
       ]
     },
     "Source: {source}": {
@@ -20464,12 +20007,6 @@
       "part": "core",
       "refs": [
         "lib/foodScalePicks.ts:43"
-      ]
-    },
-    "Spin": {
-      "part": "core",
-      "refs": [
-        "components/mascot/catalog.ts:34"
       ]
     },
     "Split open the hot baked potato, fluff the inside with a fork, spoon the spiced lentils and broccoli over top, and finish with lemon and toasted sunflower seeds.": {
@@ -20535,7 +20072,7 @@
     "Spreadsheet or full backup file": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:523"
+        "components/PreferencesScreen.tsx:506"
       ]
     },
     "Spreadsheet ready.": {
@@ -21007,12 +20544,6 @@
         "components/firstmeal/FirstMealAddFood.tsx:345"
       ]
     },
-    "Start with protein and one micronutrient-rich food.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:42"
-      ]
-    },
     "Start with the bar resting on your front delts, forearms vertical, and glutes squeezed tight.": {
       "part": "content",
       "refs": [
@@ -21061,9 +20592,9 @@
     "Stats": {
       "part": "core",
       "refs": [
+        "App.tsx:1107",
         "App.tsx:1111",
-        "App.tsx:1115",
-        "App.tsx:1140"
+        "App.tsx:1135"
       ]
     },
     "Steady": {
@@ -21081,7 +20612,7 @@
     "Steady movement most days or moderate workouts like jogging, cycling, or lifting 3–5 days a week.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/MikeActivitySpeech.tsx:17"
+        "components/nutrition-setup/MikeActivitySpeech.tsx:16"
       ]
     },
     "Steady split vs the {period}": {
@@ -21176,12 +20707,6 @@
         "components/firstmeal/MealStepProgress.tsx:8"
       ]
     },
-    "Stickers <count>{earned} of {total}</count>": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:86"
-      ]
-    },
     "Still low on {nutrients}.": {
       "part": "core",
       "refs": [
@@ -21218,8 +20743,8 @@
     "Stop importing": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:351",
-        "components/nutrition-setup/AppleHealthPanel.tsx:386"
+        "components/nutrition-setup/AppleHealthPanel.tsx:347",
+        "components/nutrition-setup/AppleHealthPanel.tsx:382"
       ]
     },
     "Stop reading Apple Health": {
@@ -21324,7 +20849,7 @@
     "Streak pop-ups": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:678"
+        "components/PreferencesScreen.tsx:660"
       ]
     },
     "Streak pop-ups off. Turn them back on in Settings.": {
@@ -21336,7 +20861,7 @@
     "Streak reminder": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:461"
+        "components/PreferencesScreen.tsx:445"
       ]
     },
     "Strength training": {
@@ -21452,7 +20977,7 @@
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:622",
         "components/nutrition-setup/NutritionProfileForm.tsx:626",
-        "components/nutrition-setup/NutritionSetup.tsx:1539"
+        "components/nutrition-setup/NutritionSetup.tsx:1536"
       ],
       "more": 3
     },
@@ -21485,12 +21010,6 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:196"
-      ]
-    },
-    "Sun hat": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:15"
       ]
     },
     "Sunday": {
@@ -21558,7 +21077,7 @@
       "part": "core",
       "refs": [
         "components/supplements/SupplementsSection.tsx:42",
-        "state/AppStateContext.tsx:1026"
+        "state/AppStateContext.tsx:1025"
       ]
     },
     "Support the sled with your legs nearly straight and keep your knees slightly bent.": {
@@ -21773,7 +21292,7 @@
     "Sync Apple Health workouts": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:707"
+        "components/nutrition-setup/AppleHealthPanel.tsx:703"
       ]
     },
     "Sync didn't finish. Your changes are saved here and will try again.": {
@@ -21847,7 +21366,7 @@
       "refs": [
         "components/SyncStatus.tsx:157",
         "components/more/accountModel.ts:34",
-        "components/nutrition-setup/AppleHealthPanel.tsx:707"
+        "components/nutrition-setup/AppleHealthPanel.tsx:703"
       ],
       "more": 1
     },
@@ -21936,12 +21455,6 @@
         "lib/train/catalog.ts:947"
       ]
     },
-    "Taking a break. Bring me back in settings.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:36"
-      ]
-    },
     "Talk to Mike": {
       "part": "core",
       "refs": [
@@ -21954,7 +21467,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:784"
+        "components/DiaryScreen.tsx:756"
       ]
     },
     "Tap any food row on Today to adjust its portion or meal, or swipe left to Delete with an instant Undo bar.": {
@@ -22181,7 +21694,7 @@
     "That entry couldn't be restored. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1754"
+        "state/AppStateContext.tsx:1753"
       ]
     },
     "That file isn’t valid JSON.": {
@@ -22211,7 +21724,7 @@
     "That meal couldn't be removed.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:62"
+        "components/firstmeal/FirstMealResult.tsx:61"
       ]
     },
     "That meal couldn't be restored.": {
@@ -22695,16 +22208,10 @@
         "components/nutrition-setup/CalorieGoalField.tsx:104"
       ]
     },
-    "This helps {name} tailor your reminders. It stays here.": {
+    "This helps Mike tailor your reminders. It stays here.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:163"
-      ]
-    },
-    "This helps {name} tailor your reminders. Share only what you are comfortable with, and change it anytime.": {
-      "part": "core",
-      "refs": [
-        "components/v7/V7Intro.tsx:210"
+        "lib/glp1Copy.ts:101"
       ]
     },
     "This hurt": {
@@ -22716,7 +22223,7 @@
     "This idea has no time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:478"
+        "state/ReminderContext.tsx:477"
       ]
     },
     "This idea is not available right now": {
@@ -22734,7 +22241,7 @@
     "This idea is too close to the meal time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:483"
+        "state/ReminderContext.tsx:482"
       ]
     },
     "This is past your bedtime": {
@@ -22947,8 +22454,8 @@
     "Time to log a meal.": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:220",
-        "lib/mealCheckInNotifications.ts:265"
+        "lib/mealCheckInNotifications.ts:217",
+        "lib/mealCheckInNotifications.ts:262"
       ]
     },
     "Time: {time}. Change meal and time": {
@@ -23003,9 +22510,9 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1132",
-        "App.tsx:1158",
-        "components/DiaryScreen.tsx:570"
+        "App.tsx:1127",
+        "App.tsx:1151",
+        "components/DiaryScreen.tsx:548"
       ],
       "more": 7
     },
@@ -23079,7 +22586,7 @@
     "Top nutrients": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:114"
+        "components/firstmeal/FirstMealResult.tsx:110"
       ]
     },
     "Top with crispy tofu, sliced avocado, a squeeze of lemon, and chili flakes.": {
@@ -23242,8 +22749,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1117",
-        "App.tsx:1142",
+        "App.tsx:1113",
+        "App.tsx:1137",
         "components/navItems.ts:19"
       ],
       "more": 7
@@ -23342,12 +22849,6 @@
       "refs": [
         "components/train/Exercises.tsx:246",
         "lib/train/muscleMap.ts:120"
-      ]
-    },
-    "Tricks": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:102"
       ]
     },
     "Try Quick Log?": {
@@ -23458,7 +22959,7 @@
     "Turn on notifications in iOS Settings to get your daily reminder.": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:341"
+        "components/PreferencesScreen.tsx:329"
       ]
     },
     "Turn on nudges": {
@@ -23623,7 +23124,7 @@
     "Unavailable": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:537"
+        "components/nutrition-setup/AppleHealthPanel.tsx:533"
       ]
     },
     "Unbend your elbows slowly to return the bar to thigh level.": {
@@ -23651,13 +23152,13 @@
     "Undo meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:151"
+        "components/firstmeal/FirstMealResult.tsx:147"
       ]
     },
     "Undo · {count} items": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:661"
+        "state/AppStateContext.tsx:660"
       ]
     },
     "Unit": {
@@ -23761,12 +23262,6 @@
         "components/DashboardInsights.tsx:230"
       ]
     },
-    "Upbeat and encouraging. Cheers every win.": {
-      "part": "core",
-      "refs": [
-        "components/v7/buddies.ts:19"
-      ]
-    },
     "Upcoming meals do not interrupt a streak.": {
       "part": "core",
       "refs": [
@@ -23849,7 +23344,7 @@
     "Use a lead time between {min} and {max} minutes.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:462"
+        "state/ReminderContext.tsx:461"
       ]
     },
     "Use a low thirty-degree bench angle so your upper chest does the work instead of just your front delts.": {
@@ -23927,7 +23422,7 @@
     "Use my manual activity": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:717"
+        "components/nutrition-setup/AppleHealthPanel.tsx:713"
       ]
     },
     "Use numbers only.": {
@@ -24061,7 +23556,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:648"
+        "components/DiaryScreen.tsx:620"
       ]
     },
     "View pass": {
@@ -24359,8 +23854,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1126",
-        "App.tsx:1148",
+        "App.tsx:1121",
+        "App.tsx:1141",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -24378,7 +23873,7 @@
         "components/CustomFoodScreen.tsx:293",
         "components/DiaryNutrientPreview.tsx:306"
       ],
-      "more": 3
+      "more": 2
     },
     "Vitamins and choline": {
       "part": "core",
@@ -24528,12 +24023,6 @@
         "components/train/WearableConnect.tsx:155"
       ]
     },
-    "Wardrobe": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:59"
-      ]
-    },
     "Warm black beans with chili powder, cumin, and a squeeze of lime for 3 minutes.": {
       "part": "core",
       "refs": [
@@ -24558,24 +24047,6 @@
         "components/train/Workout.tsx:683"
       ]
     },
-    "Water counts too. Have a glass with lunch.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:46"
-      ]
-    },
-    "Water is logged today. Keep the count going at lunch.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:86"
-      ]
-    },
-    "Water with lunch. Quick and simple.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:82"
-      ]
-    },
     "Water-soluble and widely available as standard oral or sublingual tablets — especially important if you eat mostly plant-based meals.": {
       "part": "core",
       "refs": [
@@ -24586,12 +24057,6 @@
       "part": "core",
       "refs": [
         "lib/supplementSuggestions.ts:155"
-      ]
-    },
-    "Watering can": {
-      "part": "core",
-      "refs": [
-        "components/mascot/renderers/svg/accessories.ts:26"
       ]
     },
     "We couldn’t match this food to a public database, so it isn’t shared and stays only for you. You can still log and edit it.": {
@@ -24639,7 +24104,7 @@
     "Wear an Apple Watch or fitness tracker? Sync your workouts from Apple Health.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1720"
+        "components/nutrition-setup/NutritionSetup.tsx:1717"
       ]
     },
     "Wearable connected": {
@@ -24684,9 +24149,8 @@
       "refs": [
         "components/train/MuscleFocus.tsx:108",
         "components/train/MuscleMap.tsx:117",
-        "components/v7/V7Intro.tsx:196"
-      ],
-      "more": 1
+        "lib/glp1Copy.ts:94"
+      ]
     },
     "Weekly change": {
       "part": "core",
@@ -24698,19 +24162,7 @@
       "part": "core",
       "refs": [
         "components/nudges/NotificationSettings.tsx:55",
-        "lib/glp1Copy.ts:103"
-      ]
-    },
-    "Weekly check-in.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:115"
-      ]
-    },
-    "Weekly check-in: look back on your week together.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:107"
+        "lib/glp1Copy.ts:59"
       ]
     },
     "Weekly stats": {
@@ -24763,14 +24215,14 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:469",
-        "components/nutrition-setup/NutritionSetup.tsx:1504"
+        "components/nutrition-setup/NutritionSetup.tsx:1501"
       ]
     },
     "Weight (lb)": {
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:469",
-        "components/nutrition-setup/NutritionSetup.tsx:1504"
+        "components/nutrition-setup/NutritionSetup.tsx:1501"
       ]
     },
     "Weight ({unit})": {
@@ -24796,7 +24248,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:500",
-        "components/nutrition-setup/NutritionSetup.tsx:1599"
+        "components/nutrition-setup/NutritionSetup.tsx:1596"
       ]
     },
     "Weight must be between {min} and {max} kg.": {
@@ -24808,7 +24260,7 @@
     "Weight unit": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1483",
+        "components/nutrition-setup/NutritionSetup.tsx:1480",
         "components/train/TrainSettings.tsx:108",
         "components/train/TrainSettings.tsx:110"
       ],
@@ -24853,7 +24305,7 @@
     "Welcome to Mike": {
       "part": "core",
       "refs": [
-        "components/firstmeal/InspicadoWelcome.tsx:45"
+        "components/firstmeal/InspicadoWelcome.tsx:49"
       ]
     },
     "What am I low on today?": {
@@ -24993,13 +24445,13 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionSetup.tsx:1177",
-        "components/nutrition-setup/NutritionSetup.tsx:1593"
+        "components/nutrition-setup/NutritionSetup.tsx:1590"
       ]
     },
     "What’s your weight?": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1479"
+        "components/nutrition-setup/NutritionSetup.tsx:1476"
       ]
     },
     "When": {
@@ -25301,8 +24753,8 @@
     "Yes": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:57",
-        "lib/glp1Copy.ts:172"
+        "components/v7/Glp1Choice.tsx:61",
+        "lib/glp1Copy.ts:110"
       ]
     },
     "Yes — tap Serving Size on any food to switch between grams, oz, lb, ml, fl oz, tsp, tbsp, cups, or package servings, and Mike converts automatically.": {
@@ -25326,13 +24778,13 @@
     "Yes, sync Apple Health workouts": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1778"
+        "components/nutrition-setup/NutritionSetup.tsx:1772"
       ]
     },
     "Yes, {frequency}": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:171"
+        "lib/glp1Copy.ts:109"
       ]
     },
     "Yesterday": {
@@ -25352,7 +24804,7 @@
     "You": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:413",
+        "components/PreferencesScreen.tsx:397",
         "components/WeightLogScreen.tsx:293",
         "components/WeightLogSheet.tsx:144"
       ],
@@ -25463,7 +24915,7 @@
     "You have already snoozed this one.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:475"
+        "state/ReminderContext.tsx:474"
       ]
     },
     "You hit it on {hitDays} of {logged} logged days.": {
@@ -25475,7 +24927,7 @@
     "You hit {percent}% or more of your daily target for {lit} of 28 vitamins and minerals.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:110"
+        "components/firstmeal/FirstMealResult.tsx:106"
       ]
     },
     "You log these": {
@@ -25499,7 +24951,7 @@
     "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1584"
+        "components/nutrition-setup/NutritionSetup.tsx:1581"
       ]
     },
     "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal: 20/50/30 to maintain, 25/45/30 to cut, 25/50/25 to gain.": {
@@ -25531,12 +24983,6 @@
       "refs": [
         "components/premium/PaywallClaimedScreen.tsx:125",
         "components/premium/PaywallClaimedScreen.tsx:148"
-      ]
-    },
-    "You're tracking water today. Keep those glasses coming.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:50"
       ]
     },
     "You:": {
@@ -25590,19 +25036,13 @@
     "Your activity level": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1811"
+        "components/nutrition-setup/NutritionSetup.tsx:1805"
       ]
     },
     "Your age and gender help Mike set your daily nutrient targets.": {
       "part": "core",
       "refs": [
         "components/nutrition-setup/NutritionSetup.tsx:1060"
-      ]
-    },
-    "Your buddy": {
-      "part": "core",
-      "refs": [
-        "components/v7/BuddyPicker.tsx:23"
       ]
     },
     "Your changes are saved here and will go out once sync starts again.": {
@@ -25653,7 +25093,7 @@
       "refs": [
         "components/nutrition-setup/NutritionProfileForm.tsx:622",
         "components/nutrition-setup/NutritionProfileForm.tsx:626",
-        "components/nutrition-setup/NutritionSetup.tsx:1539"
+        "components/nutrition-setup/NutritionSetup.tsx:1536"
       ],
       "more": 3
     },
@@ -25884,7 +25324,7 @@
     "Your meal idea is ready.": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:266"
+        "lib/mealCheckInNotifications.ts:263"
       ]
     },
     "Your meal lit {lit} of 28 nutrients": {
@@ -25938,7 +25378,7 @@
     "Your own activity choice is kept for when you turn this off.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/AppleHealthPanel.tsx:685"
+        "components/nutrition-setup/AppleHealthPanel.tsx:681"
       ]
     },
     "Your own food stays as you saved it.": {
@@ -26110,13 +25550,13 @@
     "Your water is logged today. A glass with lunch feels nice.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:68"
+        "lib/glp1Copy.ts:43"
       ]
     },
     "Your weekly check-in is ready.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:98"
+        "lib/glp1Copy.ts:54"
       ]
     },
     "Your {meal}": {
@@ -27419,7 +26859,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1307"
+        "components/DiaryScreen.tsx:1279"
       ]
     },
     "vitamin A": {
@@ -27615,7 +27055,7 @@
     "{amount} {unit} {label}": {
       "part": "core",
       "refs": [
-        "lib/supplements/foods.ts:265"
+        "lib/supplements/foods.ts:264"
       ]
     },
     "{amount} {unit} × {reps, plural, one {# rep} other {# reps}}": {
@@ -27817,13 +27257,13 @@
     "{count, plural, one {# item} other {# items}}": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1181"
+        "state/AppStateContext.tsx:1180"
       ]
     },
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1062"
+        "components/DiaryScreen.tsx:1034"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -28093,7 +27533,7 @@
     "{count} entries removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:659"
+        "state/AppStateContext.tsx:658"
       ]
     },
     "{count} kcal today": {
@@ -28384,8 +27824,8 @@
     "{energy} kcal per day": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionSetup.tsx:1545",
-        "components/nutrition-setup/NutritionSetup.tsx:1861"
+        "components/nutrition-setup/NutritionSetup.tsx:1542",
+        "components/nutrition-setup/NutritionSetup.tsx:1855"
       ]
     },
     "{entries} diary entries · {foods} custom foods · {recipes} recipes": {
@@ -28651,12 +28091,6 @@
         "components/train/mealReviewModel.ts:68"
       ]
     },
-    "{first} and {second}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:16"
-      ]
-    },
     "{first} – {last}": {
       "part": "core",
       "refs": [
@@ -28711,24 +28145,6 @@
         "lib/dailyReminder.ts:258"
       ]
     },
-    "{groups} are covered for today.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:19"
-      ]
-    },
-    "{groups} covered for today!": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:18"
-      ]
-    },
-    "{groups}: covered.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:20"
-      ]
-    },
     "{highLabel} day: {date} · {value} {unit}": {
       "part": "core",
       "refs": [
@@ -28763,12 +28179,6 @@
       "part": "core",
       "refs": [
         "lib/mikeChat.ts:780"
-      ]
-    },
-    "{items} and {last}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:17"
       ]
     },
     "{kcal} active kcal": {
@@ -28867,12 +28277,6 @@
         "lib/voiceFoodLog.ts:592"
       ]
     },
-    "{label} is above its upper limit today. See details.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/copy.ts:50"
-      ]
-    },
     "{label} moved to position {pos} of {total}.": {
       "part": "core",
       "refs": [
@@ -28883,7 +28287,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1039"
+        "components/DiaryScreen.tsx:1011"
       ]
     },
     "{label} per serving": {
@@ -28932,18 +28336,6 @@
       "part": "core",
       "refs": [
         "components/today/AddWidgetSheet.tsx:151"
-      ]
-    },
-    "{label} sticker {tier}, earned": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:93"
-      ]
-    },
-    "{label} sticker {tier}, locked": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:93"
       ]
     },
     "{label} trend": {
@@ -29087,7 +28479,7 @@
     "{list} + {count} more": {
       "part": "core",
       "refs": [
-        "lib/supplements/foods.ts:267"
+        "lib/supplements/foods.ts:266"
       ]
     },
     "{list} · {minutes} min": {
@@ -29148,25 +28540,19 @@
     "{logged} of {total} meals logged today · {energy} / {target} kcal": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:640"
+        "state/ReminderContext.tsx:639"
       ]
     },
     "{logged} of {total} meals logged today · {energy} kcal": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:321"
+        "lib/mealCheckInNotifications.ts:318"
       ]
     },
     "{logged} · {share} of calories": {
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:185"
-      ]
-    },
-    "{logging, plural, one {# day} other {# days}} logged · {goals, plural, one {# goal day} other {# goal days}}": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:57"
       ]
     },
     "{macro} can be {min} to {max} g.": {
@@ -29214,7 +28600,7 @@
     "{meal} check-in coming up": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:300"
+        "lib/mealCheckInNotifications.ts:297"
       ]
     },
     "{meal} is earlier in the day than the meal before it. Mark it as the next day, or move it later.": {
@@ -29239,14 +28625,14 @@
     "{meal} tomorrow": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:299"
+        "lib/mealCheckInNotifications.ts:296"
       ]
     },
     "{meal} window is passing": {
       "part": "core",
       "refs": [
-        "lib/mealCheckInNotifications.ts:220",
-        "lib/mealCheckInNotifications.ts:300"
+        "lib/mealCheckInNotifications.ts:217",
+        "lib/mealCheckInNotifications.ts:297"
       ]
     },
     "{meal} · {date}": {
@@ -29295,7 +28681,7 @@
     "{minutes, plural, one {Snoozed for # minute.} other {Snoozed for # minutes.}}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:506"
+        "state/ReminderContext.tsx:505"
       ]
     },
     "{minutes} min": {
@@ -29401,12 +28787,6 @@
         "components/train/WearableConnect.tsx:120"
       ]
     },
-    "{name} items": {
-      "part": "core",
-      "refs": [
-        "components/mascot/EarnedItems.tsx:54"
-      ]
-    },
     "{name} options": {
       "part": "core",
       "refs": [
@@ -29496,13 +28876,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1230"
+        "components/DiaryScreen.tsx:1202"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1232"
+        "components/DiaryScreen.tsx:1204"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29520,13 +28900,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1234"
-      ]
-    },
-    "{name}, your buddy. Double tap to say hi.": {
-      "part": "core",
-      "refs": [
-        "components/mascot/MascotLayer.tsx:192"
+        "components/DiaryScreen.tsx:1206"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29544,13 +28918,13 @@
     "{name}, {plan}. Open your details": {
       "part": "core",
       "refs": [
-        "components/PreferencesScreen.tsx:413"
+        "components/PreferencesScreen.tsx:397"
       ]
     },
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1235"
+        "components/DiaryScreen.tsx:1207"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
@@ -29884,7 +29258,7 @@
       "part": "core",
       "refs": [
         "components/train/MuscleFocus.tsx:55",
-        "lib/mealCheckInNotifications.ts:302"
+        "lib/mealCheckInNotifications.ts:299"
       ]
     },
     "{start} – {end} · {percent} efficient · {count, plural, one {# cycle} other {# cycles}}": {
@@ -29965,7 +29339,7 @@
     "{timeRange} · {footer}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:651"
+        "state/ReminderContext.tsx:650"
       ]
     },
     "{time} min": {
@@ -30002,7 +29376,7 @@
     "{title} logged.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:107"
+        "components/firstmeal/FirstMealResult.tsx:103"
       ]
     },
     "{title} · {caveat}": {
@@ -30038,7 +29412,7 @@
     "{title}: energy unknown.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:86"
+        "components/firstmeal/FirstMealResult.tsx:85"
       ]
     },
     "{title}: lit {lit} of 28 vitamins and minerals": {
@@ -30056,7 +29430,7 @@
     "{title}: {kcal} kcal.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealResult.tsx:87"
+        "components/firstmeal/FirstMealResult.tsx:86"
       ]
     },
     "{toGo} g to your protein target": {

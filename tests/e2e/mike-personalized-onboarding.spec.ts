@@ -449,8 +449,6 @@ const ONBOARDING_MOTION_ANIMATIONS = [
   "onb-layer-in",
   "onb-hero-breathe",
   "onb-layer-hover",
-  "splash-sprig-pop",
-  "splash-sprig-bob",
 ];
 
 /** One frame of the browser's snapshot layer while a step change plays: the
@@ -608,10 +606,6 @@ test("Reduce Motion: onboarding steps swap with a plain short fade, with no blur
   await startMotionProbe(page);
   const setup = await walkToSetup(page);
 
-  // The setup's first step never plays a second entrance inside its host, and
-  // the hero has no loop.
-  await expect(page.locator(".fm-step-mascot")).toHaveCSS("animation-name", "none");
-
   // Instant: the next step is committed by the click itself (a frame or two),
   // never after a 140 ms exit.
   const elapsedMs = await page.evaluate(() => new Promise<number>((resolve) => {
@@ -642,54 +636,10 @@ test("Reduce Motion: onboarding steps swap with a plain short fade, with no blur
   for (const name of ONBOARDING_MOTION_ANIMATIONS) expect(probe.animations).not.toContain(name);
   await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
   await expect(page.locator("[data-leaving]")).toHaveCount(0);
-  await expect(page.locator(".fm-step-mascot")).toHaveCSS("animation-name", "none");
-});
-
-test("Reduce Motion: the cold-start splash shows Sprig whole and still", async ({ page }) => {
-  await page.goto("/?splash=1");
-  await expect(page.locator(".cold-start-splash__wordmark")).toHaveCount(0);
-  for (const selector of [".splash-sprig__pop", ".splash-sprig__bob", ".splash-sprig__leaf", ".splash-sprig__limbs"]) {
-    const layer = page.locator(selector).first();
-    await expect(layer).toHaveCSS("animation-name", "none");
-    await expect(layer).toHaveCSS("opacity", "1");
-  }
 });
 
 test.describe("full motion", () => {
   test.use({ reducedMotion: "no-preference" });
-
-  test("the cold-start splash pops Sprig in, then he bobs, sways his leaf and cheers", async ({ page }) => {
-    await page.goto("/?splash=1");
-    await expect(page.locator(".cold-start-splash__wordmark")).toHaveCount(0);
-    await expect(page.locator(".splash-sprig__pop").first()).toHaveCSS("animation-name", "splash-sprig-pop");
-    await expect(page.locator(".splash-sprig__bob").first()).toHaveCSS("animation-name", "splash-sprig-bob");
-    await expect(page.locator(".splash-sprig__leaf").first()).toHaveCSS("animation-name", "splash-sprig-leaf-grow, splash-sprig-leaf-sway");
-    await expect(page.locator(".splash-sprig__limbs").first()).toHaveCSS("animation-name", "splash-sprig-limbs-in, splash-sprig-cheer");
-  });
-
-  test("under the native launch veil the splash keeps Sprig paused at rest, then wakes him up when the veil lifts", async ({ page }) => {
-    // A stand-in for the iOS shell: it takes the splash's "painted" message and
-    // answers with the reveal event only when the test says the veil is lifting.
-    await page.addInitScript(() => {
-      const posted: unknown[] = [];
-      (window as unknown as { __posted: unknown[] }).__posted = posted;
-      (window as unknown as { webkit: unknown }).webkit = {
-        messageHandlers: { mikeFirstPaint: { postMessage: (body: unknown) => posted.push(body) } },
-      };
-    });
-    await page.goto("/?splash=1");
-    const splash = page.getByTestId("cold-start-splash");
-    const pop = page.locator(".splash-sprig__pop").first();
-    await expect(splash).toHaveAttribute("data-phase", "veiled");
-    await expect(pop).toHaveCSS("animation-play-state", "paused");
-    await expect(pop).toHaveCSS("opacity", "1");
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __posted: unknown[] }).__posted)).toContain("splash");
-
-    await page.evaluate(() => window.dispatchEvent(new Event("mike:launch-reveal")));
-    await expect(splash).toHaveAttribute("data-phase", "hold");
-    await expect(pop).toHaveCSS("animation-play-state", "running");
-    await expect(pop).toHaveCSS("opacity", "1", { timeout: 5_000 });
-  });
 
   test("the old step and the new step overlap: old blurs, fades and shrinks while the new one sharpens in", async ({ page }) => {
     await openFreshOnboarding(page);
@@ -755,23 +705,6 @@ test.describe("full motion", () => {
     expect(probe.maxSetupHosts).toBeLessThanOrEqual(1);
     await expect(page.locator("html[data-onb-vt]")).toHaveCount(0);
     await expect(page.locator(".ns-step-content")).toHaveCSS("filter", "none");
-  });
-
-  test("hero and headline are separate layers a beat apart, entering inside the new step", async ({ page }) => {
-    await openFreshOnboarding(page);
-    const setup = await walkToSetup(page);
-    const layers = await page.evaluate(() => {
-      const read = (selector: string) => {
-        const style = getComputedStyle(document.querySelector(selector)!);
-        return { name: style.animationName, delay: parseFloat(style.animationDelay) };
-      };
-      return { hero: read(".fm-step-mascot"), headline: read(".ns-title") };
-    });
-    expect(layers.hero.name).toContain("onb-layer-in");
-    expect(layers.hero.name).toContain("onb-hero-breathe");
-    expect(layers.headline.name).toBe("onb-layer-in");
-    expect(layers.hero.delay).toBeLessThan(layers.headline.delay);
-    await expect(setup).toHaveAttribute("data-step", "profile");
   });
 
   test("the next step is live at once and answers taps while the old one is still fading", async ({ page }) => {
@@ -1936,7 +1869,7 @@ test.describe("welcome nutrient ring: native launch veil", () => {
     await page.goto("/");
     const splash = page.getByTestId("cold-start-splash");
     await expect(splash).toHaveAttribute("data-phase", "veiled");
-    // The static first frame: Sprig waiting at his first frame over the hidden track, no head.
+    // The static first frame: the mark waiting at its first frame over the hidden track, no head.
     await expect(page.locator(".cold-start-splash__head")).toHaveCSS("opacity", "0");
     await expect(page.locator(".cold-start-splash__seg")).toHaveCount(28);
     expect((await ringState(page)).held).toBe("true");

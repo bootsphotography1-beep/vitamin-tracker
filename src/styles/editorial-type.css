@@ -51,7 +51,6 @@
 
 /* First run: no Mike tile beside the targets questions (owner: "remove the
  * mike in the top right"). Settings keeps it. */
-:root .fm-overlay .ns-form .fm-step-mascot { display: none; }
 
 /* First run account: the form sits on the page, not in a card. */
 :root .signin-onboarding .signin-account {

@@ -3,9 +3,6 @@ import { useT } from "../../i18n";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
-import { useBuddyPrefs } from "../../state/buddyStore";
-import { BuddyAvatar } from "../v7/BuddyAvatar";
-import { buddyById } from "../v7/buddies";
 import { MikePillMark } from "../v7/MikePillMark";
 import "../../styles/v7/intro.css";
 import {
@@ -75,7 +72,6 @@ function RingWelcome({
 }: FirstMealWelcomeProps) {
   const t = useT();
   const reduced = useReducedMotion();
-  const buddy = buddyById(useBuddyPrefs().buddy);
   const reveal = useWelcomeReveal(reduced, settled, handoff);
 
   // The held first frame and Reduce Motion stay silent.
@@ -109,17 +105,10 @@ function RingWelcome({
     >
       {!fromYou ? (
         <div className="v7 v7-intro-top lf-onb-header" data-onb-header>
-          {buddy ? (
-            <span className="v7-buddy-chip">
-              <BuddyAvatar buddy={buddy.id} size={36} />
-              <span className="v7-buddy-chip-name">{buddy.name}</span>
-            </span>
-          ) : (
-            <span className="v7-mike-mark">
-              <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
-              <span className="v7-mike-mark-name">Mike</span>
-            </span>
-          )}
+          <span className="v7-mike-mark">
+            <span className="v7-mike-mark-tile"><MikePillMark size={22} /></span>
+            <span className="v7-mike-mark-name">Mike</span>
+          </span>
           <OnboardingProgress chapter={1} fill={1} className="v7-intro-progress" />
         </div>
       ) : null}

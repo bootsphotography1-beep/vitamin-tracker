@@ -45,7 +45,7 @@ rows = {
     "mike:auth-session:v1": {"accessToken": "local-v7", "refreshToken": "local-v7-r", "expiresAt": 4102444800000,
                              "user": {"id": "11111111-1111-4111-8111-111111111111", "email": "qa@example.com", "firstName": "Fin", "foundingPremiumClaimedAt": CL}},
     "mike:premium-paywall:v1": {"variant": "claim", "firstShownAt": CL, "dismissedAt": CL, "claimedAt": CL},
-    "mike.v7.buddy": {"buddy": "cap", "glp1": "no", "glp1Schedule": None, "introDone": True, "agentRowDismissed": False},
+    "mike.device-prefs.v1": {"glp1": "no", "glp1Schedule": None, "agentRowDismissed": False},
     "mike:nutrients-tutorial-seen:v1": "1",
 }
 

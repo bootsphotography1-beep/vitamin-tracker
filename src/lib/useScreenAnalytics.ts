@@ -8,7 +8,6 @@ const VIEW_SCREENS: Record<View, string> = {
   nutrients: "charts",
   recommendations: "mike",
   preferences: "settings",
-  mascotItems: "settings",
   education: "education",
   account: "account",
   signin: "signin",
@@ -25,8 +24,6 @@ export interface ScreenInputs {
   onboarding: boolean;
   /** The onboarding step on screen, when known. */
   onboardingStep?: string | null;
-  /** The v7 intro covers the app (buddy + initial reminder setup steps). */
-  intro?: boolean;
   desktop: boolean;
 }
 
@@ -48,7 +45,6 @@ export function tabNameFor(view: View, desktop: boolean): string | null {
 
 /** The analytics name of what the person is looking at. Topmost layer wins. */
 export function screenNameFor(state: AppState, inputs: ScreenInputs): string {
-  if (inputs.intro) return "onboarding_intro";
   if (inputs.onboarding) return inputs.onboardingStep ? `onboarding_${inputs.onboardingStep}` : "onboarding";
   if (state.portion) return "portion";
   if (state.customOpen) return "custom_food";
@@ -101,7 +97,7 @@ export function useOverlayScreen(screen: string | null, props?: ScreenProps): vo
 export function useScreenAnalytics(state: AppState, inputs: ScreenInputs): void {
   const screen = screenNameFor(state, inputs);
   const layout = inputs.desktop ? "desktop" : "phone";
-  const tab = inputs.onboarding || inputs.intro ? null : tabNameFor(state.view, inputs.desktop);
+  const tab = inputs.onboarding ? null : tabNameFor(state.view, inputs.desktop);
   const previousScreen = useRef(screen);
 
   useEffect(() => {

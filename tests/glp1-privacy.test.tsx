@@ -28,7 +28,7 @@ const { Glp1Settings } = await import("../src/components/v7/Glp1Settings");
 const { AuthProvider } = await import("../src/state/AuthContext");
 const { AppStateProvider } = await import("../src/state/AppStateContext");
 const { ReminderProvider } = await import("../src/state/ReminderContext");
-const { setBuddyPrefs, getBuddyPrefs } = await import("../src/state/buddyStore");
+const { setDevicePrefs, getDevicePrefs } = await import("../src/state/devicePrefs");
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,7 +42,6 @@ const ALLOWED = new Set([
   "src/components/v7/DevGallery.tsx", // the dev-only gallery
   "src/components/v7/Glp1Choice.tsx", // the Yes/No control
   "src/components/v7/Glp1Settings.tsx", // the Settings screen
-  "src/components/v7/V7Intro.tsx", // onboarding's GLP-1 step
   "src/lib/glp1Copy.ts", // copy
   "src/lib/glp1Profile.ts", // the single source of truth
   "src/lib/mealCheckInNotifications.ts", // the reminder scheduler
@@ -50,7 +49,7 @@ const ALLOWED = new Set([
   "src/lib/privacyScrub.ts", // REDACTS GLP-1 medication words from crash reports before anything is sent
   "src/state/NutrientNudgeContext.tsx", // passes the GLP-1 cadence to the nudge planner
   "src/state/ReminderContext.tsx", // re-plans reminders when the answer changes
-  "src/state/buddyStore.ts", // on-device storage
+  "src/state/devicePrefs.ts", // on-device storage
 ]);
 
 /** Outbound code: analytics, crash reporting, RevenueCat, entitlements, the AI services, account sync and the backend. */
@@ -97,7 +96,7 @@ describe("GLP-1 data never leaves the device", () => {
   it("emits no analytics event and no network request when the answers change", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}"));
     vi.stubGlobal("fetch", fetchSpy);
-    setBuddyPrefs({ buddy: "cap", glp1: null, glp1Schedule: null });
+    setDevicePrefs({ glp1: null, glp1Schedule: null });
 
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -121,7 +120,7 @@ describe("GLP-1 data never leaves the device", () => {
     radio("GLP-1 medications", "Yes");
     press((el) => el.textContent === "Clear answer");
 
-    expect(getBuddyPrefs()).toMatchObject({ glp1: null, glp1Schedule: null });
+    expect(getDevicePrefs()).toMatchObject({ glp1: null, glp1Schedule: null });
     expect(recorded.events).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
 

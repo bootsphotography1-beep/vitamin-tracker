@@ -142,8 +142,6 @@
 }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-date { font-family: var(--v7-num); font-size: 12px; line-height: 16px; margin: 0; }
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-head.v7-today-head { min-height: 44px; padding: 2px 0 0; gap: 10px; }
-/* The chosen buddy's art (Cap, Sprig or Ringo), 40 pt. */
-:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .v7-today-head .v7-art { width: 40px; height: 40px; border-radius: 12px; }
 /* "Meals" is a plain section heading: sans, not serif. */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-today-meals > .mike-today-row .mike-today-section-title {
   font-family: var(--v7-sans);

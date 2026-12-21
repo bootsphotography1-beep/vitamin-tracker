@@ -268,24 +268,24 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         veil.isUserInteractionEnabled = true
         veil.translatesAutoresizingMaskIntoConstraints = false
 
-        // Sprig at rest (Dec 15 2026, replacing "Mike in the ring"): the veil
+        // Mike's app-icon mark at rest: the veil
         // shows the static first frame of the web cold-start splash (theme
-        // canvas and Sprig's card art at 132 pt in one transparent 176 x 176
+        // canvas and the mark at 132 pt in one transparent 176 x 176
         // image) and nothing else, so the system LaunchScreen.storyboard, this
-        // veil and the first WKWebView frame are the same picture. He sits at
-        // the centre of the screen; he starts to move once the veil lifts.
-        // Images: scripts/make-launch-sprig.mjs.
+        // veil and the first WKWebView frame are the same picture. It sits at
+        // the centre of the screen and starts to move once the veil lifts.
+        // Images: scripts/make-launch-mark.mjs.
         //
-        // Two images, one picture: "LaunchSprigVeil" holds the sRGB pixels
+        // Two images, one picture: "LaunchMarkVeil" holds the sRGB pixels
         // (tagged sRGB; UIKit and the web view colour-manage them identically).
-        // "LaunchSprig", which the system LaunchScreen.storyboard draws,
+        // "LaunchMark", which the system LaunchScreen.storyboard draws,
         // holds the same picture with its pixels converted sRGB -> Display P3:
         // the launch-screen renderer draws image pixels as Display P3 without
         // colour matching, so it needs P3 numbers to land on the same colours
         // (measured on a signed Release build: mascot (65,224,172) in the web
         // view; the sRGB pixels came out (0,227,168) in the launch screen, the
         // P3 pixels come out (63,223,171)).
-        let markView = UIImageView(image: UIImage(named: "LaunchSprigVeil"))
+        let markView = UIImageView(image: UIImage(named: "LaunchMarkVeil"))
         markView.contentMode = .scaleAspectFit
         markView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -335,8 +335,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     /// ring appeared). So the veil only starts to lift once a snapshot of the
     /// web view shows the splash (anything but the bare canvas) where the ring
     /// is. The reveal is announced to the web layer in the same main-thread turn
-    /// the dissolve starts, so t = 0 of the web motion (the buddy swap, the
-    /// wordmark, the beat clock) is when the veil starts to lift; announcing it
+    /// the dissolve starts, so t = 0 of the web motion is when the veil starts to lift; announcing it
     /// first ran the web timeline for the length of the snapshot poll (100 ms or
     /// more) hidden under the opaque veil. A 1 s bound keeps a stuck web view
     /// from holding the veil.
@@ -465,7 +464,6 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             installAccessibilitySettings(in: webView)
             installAnalyticsInstallId(in: webView)
             installKeyboardVisibility(in: webView)
-            installBuddyEnvironment(in: webView)
             installScrollLock(in: webView)
             installSafeArea(in: webView)
             configureScrollView(in: webView)
@@ -673,32 +671,6 @@ final class MikeBridgeViewController: CAPBridgeViewController {
             "window.dispatchEvent(new CustomEvent('mike:app-lifecycle', { detail: { state: '\(state)' } }));",
             completionHandler: nil
         )
-    }
-
-    private func installBuddyEnvironment(in webView: WKWebView) {
-        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        webView.configuration.userContentController.addUserScript(WKUserScript(
-            source: "window.__mikeBuddyEnvironment = { active: true, lowPower: \(lowPower) };",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true
-        ))
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(buddyPowerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil
-        )
-    }
-
-    @objc private func buddyPowerChanged() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.publishBuddyEnvironment(active: self.view.window?.windowScene?.activationState == .foregroundActive)
-        }
-    }
-
-    func publishBuddyEnvironment(active: Bool) {
-        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        webView?.evaluateJavaScript("""
-            window.__mikeBuddyEnvironment = { active: \(active), lowPower: \(lowPower) };
-            window.dispatchEvent(new Event('mike:buddy-environment'));
-            """)
     }
 
     private func installAccessibilitySettings(in webView: WKWebView) {
@@ -920,13 +892,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// also tells the page the keyboard is closed.
     func sceneDidBecomeActive(_ scene: UIScene) {
         let controller = window?.rootViewController as? MikeBridgeViewController
-        controller?.publishBuddyEnvironment(active: true)
         controller?.refreshSafeAreaInsets()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
         let controller = window?.rootViewController as? MikeBridgeViewController
-        controller?.publishBuddyEnvironment(active: false)
         controller?.resetKeyboardState(notifyWeb: false)
     }
 

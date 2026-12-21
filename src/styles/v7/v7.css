@@ -4,7 +4,7 @@
  *
  * Scoped to `.v7`, so Bone Mono screens that v7 does not touch keep their own palette.
  * Type rules (owner, 2026-12-10):
- *   · Satoshi (serif) only for screen titles, headers, buddy names and the words Yes / No.
+ *   · Satoshi (serif) only for screen titles, headers and the words Yes / No.
  *   · Every number is the system sans with tabular figures (`.v7-num`). Never the serif.
  *   · No all caps. Group labels are sentence case, same small grey size, no letter-spacing.
  */
@@ -108,15 +108,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Theme-swapped art (buddy illustrations). */
-.v7-art-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .v7-art-light { display: none; }
-  :root:not([data-theme="light"]) .v7-art-dark { display: block; }
-}
-:root[data-theme="dark"] .v7-art-light { display: none; }
-:root[data-theme="dark"] .v7-art-dark { display: block; }
-
 /* ---------- primary button ---------- */
 .v7-primary {
   display: flex; align-items: center; justify-content: center;
@@ -143,29 +134,13 @@
   letter-spacing: 0; text-transform: none;
 }
 
-/* ---------- buddy avatar + art ---------- */
-.v7-avatar {
-  position: relative; flex: none; overflow: hidden; border-radius: 50%;
-  background: var(--v7-pill);
+/* The coach's mark: a whistle on a round tile (Today, Train, Coach, Mike Pro). */
+.tr-coach {
+  position: relative; display: block; flex: none; border-radius: 50%;
+  color: inherit; background: color-mix(in srgb, currentColor 8%, transparent);
 }
-.v7-avatar img {
-  position: absolute; width: 240%; height: 240%; left: -70%; top: -61%;
-  max-width: none; pointer-events: none; user-select: none;
-}
-.v7-art {
-  position: relative; flex: none; overflow: hidden; background: var(--v7-pill);
-  border-radius: 24%;
-}
-.v7-art img { position: absolute; width: 105%; height: 105%; left: -2.5%; top: 0; max-width: none; }
+.tr-coach svg { position: absolute; inset: 23%; width: 54%; height: 54%; }
 
-/* top-left chosen-buddy pill (onboarding) */
-.v7-buddy-chip {
-  display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px;
-  border-radius: 24px; background: var(--v7-pill);
-}
-.v7-buddy-chip-name {
-  font-family: var(--v7-serif); font-size: 20px; letter-spacing: -0.02em; line-height: 1;
-}
 .v7-mike-mark { display: inline-flex; align-items: center; gap: 8px; }
 .v7-mike-mark-tile {
   width: 34px; height: 34px; border-radius: 9px; background: var(--v7-bg);
@@ -173,22 +148,6 @@
 }
 .v7-mike-mark-name { font-family: var(--v7-serif); font-size: 22px; letter-spacing: -0.02em; line-height: 1; }
 
-/* ---------- buddy card ---------- */
-.v7-buddy-card {
-  display: flex; align-items: center; gap: 16px; width: 100%; height: 130px;
-  padding: 14px 16px 14px 14px; border-radius: 30px; text-align: left;
-  background: var(--v7-card); border: 1px solid var(--v7-rule); cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: border-color var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease),
-    border-width var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease),
-    transform var(--v7-sel-dur, 300ms) var(--v7-sel-ease, ease);
-}
-.v7-buddy-card[aria-checked="true"] { border: 2.5px solid var(--v7-ink); }
-.v7-buddy-card:active { transform: scale(0.985); }
-.v7-buddy-card .v7-art { width: 102px; height: 102px; border-radius: 24.5px; }
-.v7-buddy-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.v7-buddy-card-name { font-family: var(--v7-serif); font-size: 30px; letter-spacing: -0.02em; line-height: 1.05; }
-.v7-buddy-card-blurb { font-size: 13px; line-height: 1.35; color: var(--v7-ink-2); }
 .v7-check-disc {
   flex: none; width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center;
   background: var(--v7-ink); color: var(--v7-bg);
@@ -411,7 +370,7 @@
 /* ---------- reduce motion: crossfade only ---------- */
 @media (prefers-reduced-motion: reduce) {
   .v7-dropdown { transform: none !important; transition: opacity 150ms ease; }
-  .v7-buddy-card, .v7-choice, .v7-check-disc, .v7-radio svg, .v7-followup, .v7-unit-pill svg { transition-property: opacity, background-color, border-color; transition-duration: 150ms; transition-timing-function: ease; }
+  .v7-choice, .v7-check-disc, .v7-radio svg, .v7-followup, .v7-unit-pill svg { transition-property: opacity, background-color, border-color; transition-duration: 150ms; transition-timing-function: ease; }
   .v7-check-disc { transform: none; }
   [aria-checked="true"] > .v7-check-disc { transform: none; }
   [aria-checked="true"] > .v7-radio svg { transform: none; }

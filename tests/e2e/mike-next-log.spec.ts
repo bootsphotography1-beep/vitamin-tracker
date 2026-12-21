@@ -8,7 +8,7 @@ async function seed(page: Page, width: number, height: number) {
   await page.addInitScript(() => {
     if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
-    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({
       accessToken: "local-test", refreshToken: "local-refresh", expiresAt: Date.now() + 3600000,

@@ -10,7 +10,7 @@ async function openSearch(page: Page) {
   await page.clock.setFixedTime(new Date(2026, 11, 12, 18, 40));
   await page.addInitScript(({ CLAIMED }) => {
     if (localStorage.getItem("bloom:v1")) return;
-    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     const food = (id: string, name: string, energy: number, protein: number, carbohydrates: number, totalFat: number, createdAt: number) => ({
       id, name, servingGrams: 240, servingLabel: "1 serving", perServing: { energy, protein, carbohydrates, totalFat }, createdAt,
     });

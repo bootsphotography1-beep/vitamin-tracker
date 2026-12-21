@@ -1,6 +1,5 @@
 import { FOOD_ART } from "../../lib/foodIconArt";
 import { useT } from "../../i18n";
-import { buddyById } from "../v7/buddies";
 import glintOrange from "../../assets/onboarding/glint-orange.svg";
 import glintGreen from "../../assets/onboarding/glint-green.svg";
 import glintBlue from "../../assets/onboarding/glint-blue.svg";
@@ -9,7 +8,12 @@ import "../../styles/onboarding-inspicado.css";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import type { FirstMealWelcomeProps } from "./FirstMealWelcome";
 import { useVeilFirstPaint } from "./useVeilFirstPaint";
+import { RING_NUTRIENT_ORDER } from "../micronutrientRingGeometry";
+import { MealNutrientRing } from "./MealNutrientRing";
 import { LanguagePill } from "../language/LanguagePill";
+
+/** Decoration: a day part-way there, every nutrient family showing. */
+const HERO_PERCENTS = RING_NUTRIENT_ORDER.map((_, i) => (i % 7 === 5 || i % 9 === 7 ? 0 : 100));
 
 const foods = ["avocado", "berries-red", "banana", "egg", "berries-blue"] as const;
 
@@ -18,7 +22,6 @@ export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: F
   const t = useT();
   const reduced = useReducedMotion();
   useVeilFirstPaint(handoff);
-  const mike = buddyById("sprig")!;
   return (
     <div className="ob-insp" data-testid="fm-welcome" data-layout="inspicado"
       data-motion={reduced ? "still" : "animated"} data-fm-settled={settled}
@@ -29,9 +32,10 @@ export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: F
         </div>
         <div className="ob-insp-board" aria-hidden="true">
           <div className="ob-insp-halo" />
-          <div className="ob-insp-sprig">
-            <img className="v7-art-light" src={mike.light} alt="" />
-            <img className="v7-art-dark" src={mike.dark} alt="" />
+          <div className="ob-insp-ring">
+            <MealNutrientRing percents={HERO_PERCENTS} size={148} animate={false} label="">
+              <span className="ob-insp-ring-count">28</span>
+            </MealNutrientRing>
           </div>
           {foods.map((food, i) => (
             <span className="ob-insp-food" key={food} data-food-icon={food}>

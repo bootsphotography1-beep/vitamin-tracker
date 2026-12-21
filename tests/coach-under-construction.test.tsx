@@ -83,7 +83,7 @@ describe("Coach and Quick Log under-construction gating", () => {
     expect(quickLogEnabled()).toBe(true);
   });
 
-  it("shows Under construction with the headband-and-dumbbell mascot when opening Coach, without paywall or LLM calls", () => {
+  it("shows Under construction with the whistle mark when opening Coach, without paywall or LLM calls", () => {
     setCoachEnabled(false);
     setQuickLogEnabled(false);
     const view = renderApp(createElement(TrainScreen));
@@ -102,10 +102,8 @@ describe("Coach and Quick Log under-construction gating", () => {
       expect(dialog!.textContent).not.toMatch(/Start 7-day free trial|Lift with Coach|Meet Coach|Message Coach/);
       expect(dialog!.querySelector("textarea")).toBeNull();
 
-      const lightImg = dialog!.querySelector<HTMLImageElement>("img.v7-art-light");
-      const darkImg = dialog!.querySelector<HTMLImageElement>("img.v7-art-dark");
-      expect(lightImg?.getAttribute("src")).toContain("coach-light.svg");
-      expect(darkImg?.getAttribute("src")).toContain("coach-dark.svg");
+      expect(dialog!.querySelector(".tr-coach svg")).toBeTruthy();
+      expect(dialog!.querySelector("img")).toBeNull();
 
       expect(fetchSpy).not.toHaveBeenCalled();
 

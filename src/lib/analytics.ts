@@ -35,8 +35,6 @@ import { fingerprintError, scrubDeep, scrubErrorName, scrubText, scrubUrl } from
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
 export type OnboardingStepName =
-  | "buddy"
-  | "intro_reminders"
   | "welcome"
   | "name"
   | "journey_starts"
@@ -128,11 +126,6 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   premium_signin_started: ["variant"],
   premium_claimed: ["variant", "was_guest"],
   premium_banner_tapped: ["variant"],
-  mascot_hidden: ["via"],
-  mascot_shown: ["via"],
-  mascot_item_equipped: ["slot", "item_id"],
-  mascot_cap_tab_opened: [],
-  mascot_reward_earned: ["reward_kind", "reward_id"],
   // RevenueCat purchases through Mike's own paywall screens (revenueCat.ts). Coarse error
   // categories only (never StoreKit message text); no receipts, no transaction ids.
   purchase_started: PURCHASE_PROPERTIES,

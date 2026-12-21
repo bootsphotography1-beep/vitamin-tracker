@@ -9,7 +9,7 @@ import {
 } from "../src/lib/glp1Profile";
 import { glp1SettingsDetail } from "../src/lib/glp1Copy";
 
-const KEY = "mike.v7.buddy";
+const KEY = "mike.device-prefs.v1";
 
 describe("GLP-1 profile: what the stored answers mean", () => {
   it("reads Yes with its frequency, No without one, and unanswered as unanswered", () => {
@@ -69,7 +69,7 @@ describe("GLP-1 profile: what the stored answers mean", () => {
   });
 });
 
-describe("buddyStore is the only place the answers are stored", () => {
+describe("devicePrefs is the only place the answers are stored", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.resetModules();
@@ -77,13 +77,13 @@ describe("buddyStore is the only place the answers are stored", () => {
   afterEach(() => window.localStorage.clear());
 
   it("setGlp1Profile writes through the stored fields and keeps the rest of the prefs", async () => {
-    const store = await import("../src/state/buddyStore");
-    store.setBuddyPrefs({ buddy: "ringo", introDone: true });
+    const store = await import("../src/state/devicePrefs");
+    store.setDevicePrefs({ agentRowDismissed: true });
     store.setGlp1Profile({ onGlp1: true, frequency: "daily" });
-    expect(store.getBuddyPrefs()).toMatchObject({ buddy: "ringo", introDone: true, glp1: "yes", glp1Schedule: "daily" });
+    expect(store.getDevicePrefs()).toMatchObject({ agentRowDismissed: true, glp1: "yes", glp1Schedule: "daily" });
     store.setGlp1Profile({ onGlp1: false, frequency: "weekly" });
-    expect(store.getBuddyPrefs()).toMatchObject({ glp1: "no", glp1Schedule: null, buddy: "ringo" });
+    expect(store.getDevicePrefs()).toMatchObject({ glp1: "no", glp1Schedule: null, agentRowDismissed: true });
     store.setGlp1Profile(UNANSWERED_GLP1);
-    expect(JSON.parse(window.localStorage.getItem(KEY)!)).toMatchObject({ glp1: null, glp1Schedule: null, buddy: "ringo" });
+    expect(JSON.parse(window.localStorage.getItem(KEY)!)).toMatchObject({ glp1: null, glp1Schedule: null, agentRowDismissed: true });
   });
 });

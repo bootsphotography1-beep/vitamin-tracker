@@ -1,25 +1,17 @@
-/* Cold-start splash: Sprig alone while Mike loads, then an opening into Today (Sprig himself: splash-sprig.css).
+/* Cold-start splash: Mike's mark while Mike loads, then an opening into Today (the mark itself: splash-mark.css).
  *
  * Layer order (top to bottom):
- *   1. Native UIKit launch veil (Sprig at rest, dissolves over 240 ms)
- *   2. .cold-start-splash__stack (z-index: 2, Sprig centred, pointer-events: none)
- *   3. .cold-start-splash__backdrop (z-index: 1, solid v7 ground #FFFFFF/#000000 until the iris opens;
- *      at the iris beat four veil panels and a circular hole open from Sprig's body centre using
- *      compositor-only transform animations)
- *   4. Today underneath (MascotLayer hidden via html[data-splash-owns-buddy="true"] until hand-off)
+ *   1. Native UIKit launch veil (the mark at rest, dissolves over 240 ms)
+ *   2. .cold-start-splash__stack (z-index: 2, the mark centred, pointer-events: none)
+ *   3. .cold-start-splash__backdrop (z-index: 1, solid ground until the iris opens; then four veil panels and a
+ *      circular hole open from the mark's centre using compositor-only transform animations)
+ *   4. Today underneath
  *
  * Rules: only transform and opacity animate. No ring, no wordmark, no filter: blur on
  * exit, no glow, no rules or borders, no all caps. */
 
-:root[data-splash-owns-buddy="true"] [data-mascot-layer],
-:root[data-splash-owns-buddy="true"] [data-mascot-home] .mk-buddy {
-  opacity: 0 !important;
-  visibility: hidden !important;
-}
-
 .cold-start-splash {
   --cold-start-ring: 176px;
-  --cold-start-mark: 104px;
   --cold-start-group: var(--cold-start-ring);
   --cold-start-ease: var(--mike-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
   --cold-start-fade-ms: 200ms;
@@ -48,29 +40,11 @@
   transition-timing-function: linear;
 }
 
-:root[data-splash-fade] [data-mascot-layer],
-:root[data-splash-fade] [data-mascot-home] .mk-buddy {
-  animation: cold-start-mascot-in var(--splash-fade-ms, 160ms) linear both;
-}
-
-@keyframes cold-start-mascot-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.cold-start-splash.is-handoff {
-  pointer-events: none;
-}
-
 /* ---- Backdrop with iris opening ----
- * Before the iris actually begins (veiled, hold, squash, fading), the backdrop is a solid opaque canvas
- * with the hole/veil layers hidden so nothing behind Sprig can ever peek through when he pops, bobs or squats.
+ * Before the iris actually begins (veiled, hold, fading), the backdrop is a solid opaque canvas
+ * with the hole/veil layers hidden so nothing can peek through behind the mark.
  * On the exact frame the iris opens (.is-iris-opening / .is-iris-active), the solid background drops and
- * the five compositor-only transform layers expand smoothly from a 0 px pinpoint behind Sprig's body. */
+ * the five compositor-only transform layers expand smoothly from a 0 px pinpoint behind the mark. */
 
 .cold-start-splash__backdrop {
   position: absolute;
@@ -213,7 +187,7 @@
   opacity: 0;
 }
 
-/* ---- Sprig alone, centred on screen ---- */
+/* ---- The mark, centred on screen ---- */
 
 .cold-start-splash__stack {
   position: absolute;
@@ -233,52 +207,12 @@
   height: var(--cold-start-ring);
 }
 
-.cold-start-splash__mascot {
-  position: absolute;
-  left: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
-  top: calc((var(--cold-start-ring) - var(--cold-start-mark)) / 2);
-  width: var(--cold-start-mark);
-  height: var(--cold-start-mark);
-  transform-origin: 50% 50%;
-  will-change: opacity, transform;
-}
-
-.cold-start-splash__m {
-  width: 100%;
-  height: 100%;
-  opacity: 1;
-  will-change: opacity;
-}
-
-.cold-start-splash.is-handoff .cold-start-splash__mascot {
-  opacity: 0;
-  transform: scale(0.9);
-  transition: opacity 200ms var(--cold-start-ease), transform 200ms var(--cold-start-ease);
-}
-
-/* ---- First run with the buddy intro showing: Sprig flies onto his own card ---- */
-.cold-start-splash.is-morph .cold-start-splash__backdrop {
-  background: var(--mike-canvas, #FFFFFF);
-  opacity: 0;
-  transition: opacity 350ms var(--cold-start-ease);
-}
-
-.cold-start-splash.is-morph .cold-start-splash__backdrop > * {
-  visibility: hidden;
-}
-
 /* ---- Reduce Motion: static hold, then one 200 ms opacity crossfade ---- */
 
 @media (prefers-reduced-motion: reduce) {
   .cold-start-splash__veil,
   .cold-start-splash__hole {
     animation: none !important;
-  }
-
-  .cold-start-splash__m {
-    animation: none !important;
-    transform: none !important;
-    filter: none !important;
   }
 
   .cold-start-splash__stack,
@@ -298,11 +232,6 @@
   animation: none !important;
 }
 
-.cold-start-splash.is-still .cold-start-splash__m {
-  animation: none !important;
-  transform: none !important;
-  filter: none !important;
-}
 
 .cold-start-splash.is-still .cold-start-splash__stack,
 .cold-start-splash.is-still.is-fading .cold-start-splash__stack {

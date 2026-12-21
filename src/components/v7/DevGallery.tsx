@@ -4,13 +4,9 @@ import { FoodRow } from "./FoodRow";
 import { FavoriteTile } from "./FavoriteTile";
 import { AmountCard, type UnitGroup } from "./AmountCard";
 import { MicroList } from "./MicroList";
-import { BUDDIES } from "./buddies";
-import { BuddyCard } from "./BuddyCard";
-import { BuddyAvatar } from "./BuddyAvatar";
 import { ChoiceList, Glp1Choice } from "./Glp1Choice";
 import { ConnectionCard, ConnectedAgentCard, PermissionsCard, RevokeButton, SectionLabel } from "./ConnectCards";
 import { Num } from "./Num";
-import type { BuddyId } from "../../state/buddyStore";
 
 const GROUPS: UnitGroup[] = [
   { label: "Serving", options: [{ id: "serving", label: "serving", grams: "28 g" }] },
@@ -52,7 +48,6 @@ const MICROS = [
 
 /** Dev-only: every v7 component in one place, light and dark follow the system. Reach it at #/dev/gallery. */
 export function DevGallery() {
-  const [buddy, setBuddy] = useState<BuddyId>("cap");
   const [glp, setGlp] = useState<"yes" | "no" | null>("yes");
   const [freq, setFreq] = useState<"weekly" | "daily" | "unsure" | null>(null);
   const [added, setAdded] = useState<Record<string, boolean>>({ "Rolled oats": true });
@@ -82,16 +77,6 @@ export function DevGallery() {
         <AmountCard value="1,250" unitId="g" groups={GROUPS} onUnitChange={() => undefined} perLabel="Per 0.5 g" />
         <MicroList rows={MICROS} />
         <p className="v7-subline">Amount: <Num>{amount} {unit}</Num></p>
-      </section>
-      <section>
-        <h2>Buddy avatar and cards</h2>
-        <div style={{ display: "flex", gap: 12 }}>
-          {BUDDIES.map((b) => <BuddyAvatar key={b.id} buddy={b.id} size={46} />)}
-          {BUDDIES.map((b) => <BuddyAvatar key={b.id} buddy={b.id} size={36} />)}
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }} role="radiogroup" aria-label="Buddy">
-          {BUDDIES.map((b) => <BuddyCard key={b.id} buddy={b} selected={buddy === b.id} onSelect={() => setBuddy(b.id)} />)}
-        </div>
       </section>
       <section>
         <h2>GLP-1 Yes / No and follow-up</h2>

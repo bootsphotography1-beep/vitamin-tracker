@@ -28,7 +28,6 @@ import {
   type MikeHealthDailyEnergy,
 } from "../../lib/appleHealth";
 import { ACTIVITY_OPTIONS, NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
-import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { healthDateLabel } from "./healthFormat";
 
 export type AppleHealthView =
@@ -261,9 +260,6 @@ export function AppleHealthPanel({
               <div>
                 <h1 ref={headingRef} className="ns-title" tabIndex={-1}>{title}</h1>
                 <p className="ns-body">{t(ONBOARDING_OFFER_LEAD)}</p>
-              </div>
-              <div className="fm-step-mascot" aria-hidden="true">
-                <OnboardingBuddyFace size={62} />
               </div>
             </div>
           ) : (

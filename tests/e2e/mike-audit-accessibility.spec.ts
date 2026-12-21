@@ -52,7 +52,7 @@ async function seedDiary(page: Page, diary: Array<Record<string, unknown>> = [])
     }));
     // Skip the v7 "Choose your buddy" intro, the premium paywall, the streak
     // commitment sheet and the nutrients tutorial.
-    localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
+    localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     localStorage.setItem("mike:streak-committed-date:v1", TODAY);

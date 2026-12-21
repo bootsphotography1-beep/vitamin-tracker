@@ -9,7 +9,7 @@ import { ReminderProvider, useReminders } from "../src/state/ReminderContext";
 import { NutrientNudgeProvider } from "../src/state/NutrientNudgeContext";
 import { NotificationSettings } from "../src/components/nudges/NotificationSettings";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
-import { setGlp1Profile } from "../src/state/buddyStore";
+import { setGlp1Profile } from "../src/state/devicePrefs";
 import { clearMealReminders } from "../src/lib/nativeNotifications";
 
 /* From the switch in the app to the call iOS receives, through the real providers and a fake plugin.

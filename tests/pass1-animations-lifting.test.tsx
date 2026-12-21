@@ -7,7 +7,6 @@ import { formatLatticeTime, latticeLabel, LatticeLoader, resolvePattern } from "
 import { ringPercentText, tickOwners, RING_TICKS } from "../src/components/RingMeter";
 import { swipeRelease, SET_REVEAL_PX } from "../src/components/train/SwipeRow";
 import { dockProgress } from "../src/components/train/HubDock";
-import * as mascotCopy from "../src/components/mascot/copy";
 import { MacrosMeter } from "../src/components/ChartsRingCards";
 import type { MacroSplitModel } from "../src/components/macroTotalsModel";
 
@@ -114,13 +113,6 @@ describe("hub dock", () => {
     expect(dockProgress(0)).toBe(1);
     expect(dockProgress(36)).toBeCloseTo(0.5);
     expect(dockProgress(-20)).toBe(1);
-  });
-});
-
-describe("welcome back", () => {
-  it("has no welcome-back line left to show on reopen", () => {
-    expect("welcomeBack" in mascotCopy).toBe(false);
-    expect(JSON.stringify(Object.values(mascotCopy))).not.toMatch(/welcome back/i);
   });
 });
 
