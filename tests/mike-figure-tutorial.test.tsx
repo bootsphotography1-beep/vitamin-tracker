@@ -41,7 +41,7 @@ describe("food photos", () => {
 });
 
 describe("MikeFigure", () => {
-  it("renders all six expressions as the original green mascot, labelled", () => {
+  it("renders all six expressions as Sprig, labelled", () => {
     expect(MIKE_FIGURE_EXPRESSIONS).toEqual(["happy", "wave", "celebrate", "curious", "sleepy", "thinking"]);
     for (const expression of MIKE_FIGURE_EXPRESSIONS) {
       const markup = renderToStaticMarkup(<MikeFigure expression={expression} size={60} />);

@@ -282,15 +282,6 @@
 }
 
 :root[data-skin="bone-mono"] .fm-overlay .fm-result-line strong { color: var(--mike-accent-text); }
-:root[data-skin="bone-mono"] .fm-overlay .mike-figure {
-  --mike-mascot-limb: var(--mike-hero);
-  --mike-mascot-sole: var(--mike-hero-sub);
-}
-:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="body-shape"] {
-  fill: var(--mike-accent);
-}
-:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="sprout"] [fill]:not([fill="none"]) { fill: var(--mike-accent-text); }
-:root[data-skin="bone-mono"] .fm-overlay [data-mike-part="sprout"] [stroke] { stroke: var(--mike-accent-text); }
 
 /* The plan lands in the same inverted treatment as Today's calorie card. */
 :root[data-skin="bone-mono"] .fm-targets .fm-targets-hero {

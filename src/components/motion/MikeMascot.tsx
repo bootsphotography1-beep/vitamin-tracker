@@ -1,213 +1,57 @@
-import { useId, type CSSProperties } from "react";
+import { useId } from "react";
+import { SPRIG_BODY, SPRIG_FACE, SPRIG_LEAF } from "../v7/MikePillMark";
 import { normalizeMikePose, type MikePose } from "./motionModel";
-import { useMikeAppearanceOptional } from "../../state/MikeCustomizationContext";
-import { findMikeTheme, type MikeAppearance } from "../../lib/mikeCustomization";
 import { useT } from "../../i18n";
 
 export interface MikeMascotProps {
-  /* Expressions */
-  blink?: number;
-  lookX?: number;
-  lookY?: number;
-  mouthOpen?: number;
-
-  /* Movement (degrees / pixels) */
-  leftArmAngle?: number;
-  rightArmAngle?: number;
-  sproutAngle?: number;
-  bodyY?: number;
-  bodyScale?: number;
-  leftLegAngle?: number;
-  rightLegAngle?: number;
-
-  /* Colors */
-  mint?: string;
-  lime?: string;
-  coral?: string;
-  navy?: string;
-
-  /* Options */
-  glasses?: boolean;
-  shadow?: boolean;
-  background?: string;
   size?: number;
   className?: string;
   pose?: MikePose;
   variant?: "stage" | "wordmark";
   reactionKey?: number;
-  attentive?: boolean;
-  appearanceOverride?: Partial<MikeAppearance>;
 }
 
-export const MIKE_LEFT_HIP = { x: 237, y: 376 };
-export const MIKE_RIGHT_HIP = { x: 301, y: 376 };
-export const MIKE_BODY_PIVOT = { x: 269, y: 265 };
+const LIMB = "#1E9E6C";
 
-export type MikeMascotStyle = CSSProperties;
-
-const LIMB = "var(--mike-mascot-limb, #102B3F)";
-const SOLE = "var(--mike-mascot-sole, #8BBBAA)";
-
-export function MikeMascot({
-  size = 400,
-  className,
-  pose = "rest",
-  variant,
-  reactionKey,
-  attentive,
-  appearanceOverride,
-}: MikeMascotProps) {
+/** Sprig, Mike's logo. At rest he is exactly the face on the app icon; a celebration adds his feet and raised arms.
+ *  Motion (the leaf's sway, the arms going up) is in app.css under "Sprig". */
+export function MikeMascot({ size, className, pose = "rest", variant = "stage", reactionKey }: MikeMascotProps) {
   const t = useT();
-  const baseAppearance = useMikeAppearanceOptional();
-  const appearance = { ...baseAppearance, ...appearanceOverride };
-  const theme = findMikeTheme(appearance.themeId);
   const svgId = useId();
-  const bodyGradientId = `mike-body-${svgId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const resolvedVariant = variant ?? (size < 120 ? "wordmark" : "stage");
   const mood = normalizeMikePose(pose);
-  const glassesStroke = resolvedVariant === "wordmark" ? 9 : 7;
-  const frameColor = "#102B3F";
-  const sproutDark = theme.sproutDark;
-  const sproutLight = theme.sproutLight;
-
-  let viewBox = "93 45 370 426";
-  if (resolvedVariant === "wordmark") viewBox = "121 49 310 412";
-  else if (mood === "thumbs-up") viewBox = "72 45 440 426";
-
-  const rootClass = ["mike-mascot", `mike-mascot--${pose}`, `mike-mascot--mood-${mood}`, `mike-mascot--${resolvedVariant}`, className].filter(Boolean).join(" ");
-
-  const svgProps: Record<string, unknown> = {
-    id: svgId,
-    className: rootClass,
-    viewBox,
-    role: resolvedVariant === "wordmark" ? undefined : "img",
-    "aria-label": resolvedVariant === "wordmark" ? undefined : t("Mike nutrition mascot"),
-    "aria-hidden": resolvedVariant === "wordmark" ? true : undefined,
-    "data-mike-pose": pose,
-    "data-mike-mood": mood,
-    "data-mike-attentive": attentive || undefined,
-    "data-mike-variant": resolvedVariant,
-    preserveAspectRatio: "xMidYMid meet",
-  };
-  if (resolvedVariant === "wordmark") {
-    svgProps.width = size;
-    svgProps.height = size;
-  } else if (size !== undefined) {
-    svgProps.width = size;
-    svgProps.height = size;
-  }
-
-  const miniTu = resolvedVariant === "wordmark";
-
+  const wordmark = variant === "wordmark";
+  const celebrating = mood === "thumbs-up" && !wordmark;
+  const reaction = mood === "thumbs-up" ? `up-${reactionKey ?? 0}` : "rest";
   return (
-    <svg {...svgProps}>
+    <svg
+      id={svgId}
+      className={["mike-mascot", `mike-mascot--${variant}`, className].filter(Boolean).join(" ")}
+      viewBox={celebrating ? "0 1 107.1 107.1" : "13.5 12.5 80 80"}
+      width={size}
+      height={size}
+      fill="none"
+      role={wordmark ? undefined : "img"}
+      aria-label={wordmark ? undefined : t("Mike nutrition mascot")}
+      aria-hidden={wordmark ? true : undefined}
+      data-mike-pose={pose}
+      data-mike-mood={mood}
+      data-mike-variant={variant}
+      preserveAspectRatio="xMidYMid meet"
+    >
       <g className="mike-figure" data-mike-part="figure">
-        {/* 1. legs */}
-        <g className="mike-legs" data-mike-part="legs">
-          <g className="mike-leg mike-leg-left" data-mike-part="left-leg">
-            <path d="M268 368 Q262 400 248 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M265 425 Q253 417 240 421 Q218 425 216 442 Q216 455 233 456 H267 Q280 456 280 444 Q279 433 265 425 Z" fill={LIMB} />
-            <path d="M228 443 H266" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-          <g className="mike-leg mike-leg-right" data-mike-part="right-leg">
-            <path d="M294 368 Q300 400 314 430" fill="none" stroke={LIMB} strokeWidth={17} strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M297 425 Q309 417 322 421 Q344 425 346 442 Q346 455 329 456 H295 Q282 456 282 444 Q283 433 297 425 Z" fill={LIMB} />
-            <path d="M296 443 H334" fill="none" stroke={SOLE} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        </g>
-        {/* 2. left arm */}
-        <g className="mike-arm mike-arm-left" data-mike-part="left-arm">
-          <path d="M152 288 Q126 306 113 331" fill="none" stroke={LIMB} strokeWidth={13} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M101 332 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill={LIMB} />
-        </g>
-        {/* 3. right arm */}
-        <g className="mike-arm mike-arm-right" data-mike-part="right-arm">
-          <path d="M411 302 Q437 313 448 336" fill="none" stroke={LIMB} strokeWidth={13} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M437 338 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill={LIMB} />
-        </g>
-        {/* 4. thumbs-up arm */}
-        <g key={mood === "thumbs-up" ? `tu-${reactionKey ?? 0}` : "tu-idle"} className="mike-arm mike-arm-thumbs-up" data-mike-part="thumbs-up">
-          {miniTu ? (
-            <g transform="translate(90 -14) scale(.69 .79)">
-              <path d="M404 287 Q444 293 457 250" fill="none" stroke={LIMB} strokeWidth={15} strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M445 244 Q442 235 447 227 L453 218 L452 203 Q452 193 460 193 Q467 194 469 203 L471 214 L486 213 Q495 213 497 220 Q498 223 496 227 Q500 231 496 236 Q499 242 494 246 Q493 254 484 256 L464 257 Q450 257 445 244 Z" fill={LIMB} />
-              <path d="M475 228 H489 M475 238 H489" fill="none" stroke={SOLE} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+        {celebrating ? (
+          <g key={reaction} data-mike-part="limbs" stroke={LIMB} strokeWidth="9" strokeLinecap="round">
+            <path className="mike-arm mike-arm-left" d="M22.7588 64.26C14.7263 62.475 10.2638 55.7812 9.37125 44.1787" />
+            <path className="mike-arm mike-arm-right" d="M84.3412 64.26C92.3737 62.475 96.8362 55.7812 97.7287 44.1787" />
+            <g fill={LIMB} stroke="none" data-mike-part="feet">
+              <ellipse cx="41.5" cy="91.035" rx="6.694" ry="4.016" />
+              <ellipse cx="65.6" cy="91.035" rx="6.694" ry="4.016" />
             </g>
-          ) : (
-            <>
-              <path d="M404 287 Q444 293 457 250" fill="none" stroke={LIMB} strokeWidth={15} strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M445 244 Q442 235 447 227 L453 218 L452 203 Q452 193 460 193 Q467 194 469 203 L471 214 L486 213 Q495 213 497 220 Q498 223 496 227 Q500 231 496 236 Q499 242 494 246 Q493 254 484 256 L464 257 Q450 257 445 244 Z" fill={LIMB} />
-              <path d="M475 228 H489 M475 238 H489" fill="none" stroke={SOLE} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
-            </>
-          )}
-        </g>
-        {/* 5. body */}
-        <g className="mike-body" data-mike-part="body">
-          {/* One M-shaped silhouette: three even legs, two rounded arches, and
-              the theme's two body colours blended left to right. */}
-          <defs>
-            <linearGradient id={bodyGradientId} gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0">
-              <stop data-mike-part="body-left" offset="0" stopColor={theme.bodyLeft} />
-              <stop data-mike-part="body-right" offset="1" stopColor={theme.bodyRight} />
-            </linearGradient>
-          </defs>
-          <path data-mike-part="body-shape" d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill={`url(#${bodyGradientId})`} />
-        </g>
-        {/* 6. sprout */}
-        <g key={mood === "thumbs-up" ? `sp-${reactionKey ?? 0}` : "sp-idle"} className="mike-sprout" data-mike-part="sprout">
-          <path d="M339 126 Q343 97 324 78" fill="none" stroke={sproutDark} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill={sproutDark} />
-          <path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill={sproutLight} />
-        </g>
-        {/* 7. glasses */}
-        <g className="mike-glasses" data-mike-part="glasses">
-          <path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke={frameColor} strokeWidth={glassesStroke} strokeLinecap="round" strokeLinejoin="round" />
-          <g fill="#FFFDF2" stroke={frameColor} strokeWidth={glassesStroke}>
-            <ellipse cx="231" cy="220" rx="33" ry="31" />
-            <ellipse cx="330" cy="220" rx="33" ry="31" />
           </g>
-        </g>
-        {/* 8. cheeks */}
-        <g className="mike-cheeks" data-mike-part="cheeks">
-          <path d="M200 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86" />
-          <path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86" />
-        </g>
-        {/* 9. eyes */}
-        <g className="mike-eyes mike-eyes--open" data-mike-part="eyes">
-          <path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F" />
-          <path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2" />
-          <path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F" />
-          <path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2" />
-        </g>
-        <g className="mike-eyes mike-eyes--happy" data-mike-part="eyes-happy">
-          <path d="M218 225 Q231 208 244 225" fill="none" stroke="#102B3F" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M316 225 Q329 208 342 225" fill="none" stroke="#102B3F" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-        <g className="mike-eyes mike-eyes--chill" data-mike-part="eyes-chill">
-          <path d="M221 224 a10 8 0 1 0 20 0 a10 8 0 1 0 -20 0 Z" fill="#102B3F" />
-          <path d="M319 224 a10 8 0 1 0 20 0 a10 8 0 1 0 -20 0 Z" fill="#102B3F" />
-        </g>
-        <g className="mike-eyelids mike-eyelids--chill" data-mike-part="eyelids">
-          <path d="M215 220 Q231 218 247 220" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M313 220 Q329 218 345 220" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-        <g className="mike-eyelids mike-eyelids--blink" data-mike-part="eyelids-blink">
-          <path d="M215 224 Q231 227 247 224" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M313 224 Q329 227 345 224" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-        {/* 10. mouths */}
-        <g className="mike-mouth mike-mouth--smile" data-mike-part="mouth">
-          <path d="M254 259 Q281 269 307 258 Q304 289 281 292 Q258 289 254 259 Z" fill="#102B3F" />
-          <path d="M269 284 Q281 277 293 284 Q281 293 269 284 Z" fill="#FF8C86" />
-        </g>
-        <g className="mike-mouth mike-mouth--grin" data-mike-part="mouth-grin">
-          <path d="M250 258 Q281 268 312 258 Q310 292 281 298 Q252 292 250 258 Z" fill="#102B3F" />
-          <path d="M257 261 Q282 268 305 261 L303 270 Q282 277 260 270 Z" fill="#FFFDF2" />
-          <path d="M268 289 Q281 279 295 289 Q282 299 268 289 Z" fill="#FF8C86" />
-        </g>
-        <g className="mike-mouth mike-mouth--chill" data-mike-part="mouth-chill">
-          <path d="M264 266 Q281 282 298 267" fill="none" stroke="#102B3F" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-        </g>
+        ) : null}
+        <g data-mike-part="body">{SPRIG_BODY}</g>
+        <g key={`leaf-${reaction}`} className="mike-sprout" data-mike-part="sprout">{SPRIG_LEAF}</g>
+        <g data-mike-part="face">{SPRIG_FACE}</g>
       </g>
     </svg>
   );

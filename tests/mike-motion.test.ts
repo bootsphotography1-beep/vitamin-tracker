@@ -12,8 +12,9 @@ import {
 } from "../src/state/AppStateContext";
 import { useFirstMeal } from "../src/state/useFirstMeal";
 import { STORAGE_KEY, loadState, type DiaryEntry } from "../src/lib/storage";
-import { MikeMascot, MIKE_BODY_PIVOT, MIKE_LEFT_HIP, MIKE_RIGHT_HIP } from "../src/components/motion/MikeMascot";
+import { MikeMascot } from "../src/components/motion/MikeMascot";
 import { MikeStage } from "../src/components/motion/MikeStage";
+import { MikePillMark } from "../src/components/v7/MikePillMark";
 import { MIKE_FLECKS, type MikePose } from "../src/components/motion/motionModel";
 import { useMascotMood } from "../src/components/motion/useMascotMood";
 
@@ -232,45 +233,30 @@ describe("the save signal", () => {
 /* ------------------------------------------------------------------ */
 
 describe("the mascot artwork", () => {
-  it("renders the flat Duolingo-style SVG at every size — no 3D studio image or micro pips", () => {
-    for (const size of [32, 52, 400]) {
-      const { host, unmount } = renderInto(createElement(MikeMascot, { size }));
-      expect(host.querySelector("svg.mike-mascot")).not.toBeNull();
-      expect(host.querySelector(".mike-mascot-studio-img")).toBeNull();
-      expect(host.querySelector(".mike-micro-pip")).toBeNull();
-      expect(host.querySelectorAll(".mike-micro-pip")).toHaveLength(0);
+  it("is Sprig, exactly the app-icon mark, at every size", () => {
+    const { host: mark, unmount: done } = renderInto(createElement(MikePillMark));
+    const shapes = Array.from(mark.querySelectorAll("path"), (path) => path.getAttribute("d"));
+    done();
+    expect(shapes).toHaveLength(10);
+    for (const props of [{ size: 32 }, { size: 400 }, { size: 30, variant: "wordmark" as const }]) {
+      const { host, unmount } = renderInto(createElement(MikeMascot, props));
+      const svg = host.querySelector("svg.mike-mascot")!;
+      expect(Array.from(svg.querySelectorAll("path"), (path) => path.getAttribute("d"))).toEqual(shapes);
+      expect(svg.getAttribute("viewBox")).toBe("13.5 12.5 80 80");
       unmount();
     }
   });
 
-  it("paints one M-shaped body that blends the mint and lime theme colours", () => {
-    const { host, unmount } = renderInto(createElement(MikeMascot, { size: 400 }));
-    const body = host.querySelector('[data-mike-part="body"]');
-    expect(body).not.toBeNull();
-    const shapes = body!.querySelectorAll('[data-mike-part="body-shape"]');
-    expect(shapes).toHaveLength(1);
-    const left = body!.querySelector('[data-mike-part="body-left"]');
-    const right = body!.querySelector('[data-mike-part="body-right"]');
-    expect(left?.getAttribute("stop-color")).toBe("#31DEB6");
-    expect(right?.getAttribute("stop-color")).toBe("#AFF36A");
-    const gradient = left!.closest("linearGradient")!;
-    expect(shapes[0].getAttribute("fill")).toBe(`url(#${gradient.id})`);
+  it("raises his arms behind his body to celebrate", () => {
+    const { host, unmount } = renderInto(createElement(MikeMascot, { size: 400, pose: "celebrate" }));
+    const parts = Array.from(host.querySelectorAll("svg [data-mike-part]"), (el) => el.getAttribute("data-mike-part"));
+    expect(host.querySelectorAll(".mike-arm")).toHaveLength(2);
+    expect(parts.indexOf("limbs")).toBeGreaterThanOrEqual(0);
+    expect(parts.indexOf("body")).toBeGreaterThan(parts.indexOf("limbs"));
     unmount();
   });
 
-  it("paints both legs before the body so the sneakers stay behind the silhouette", () => {
-    const { host, unmount } = renderInto(createElement(MikeMascot, { size: 400 }));
-    const svg = host.querySelector("svg.mike-mascot")!;
-    const order = Array.from(svg.querySelectorAll("[data-mike-part]"));
-    const index = (part: string) => order.findIndex((el) => el.getAttribute("data-mike-part") === part);
-    expect(index("left-leg")).toBeGreaterThanOrEqual(0);
-    expect(index("right-leg")).toBeGreaterThanOrEqual(0);
-    expect(index("body")).toBeGreaterThan(index("left-leg"));
-    expect(index("body")).toBeGreaterThan(index("right-leg"));
-    unmount();
-  });
-
-  it("maps every pose and alias to the right mood, keeping the thumbs-up viewBox on stage", () => {
+  it("maps every pose and alias to the right mood, with room for raised arms on stage", () => {
     const poses: Array<[MikePose, string]> = [
       ["walk", "walk"],
       ["smile", "smile"],
@@ -285,7 +271,7 @@ describe("the mascot artwork", () => {
       unmount();
     }
     const { host, unmount } = renderInto(createElement(MikeStage, { size: "success", pose: "celebrate" }));
-    expect(host.querySelector("svg.mike-mascot")?.getAttribute("viewBox")).toBe("72 45 440 426");
+    expect(host.querySelector("svg.mike-mascot")?.getAttribute("viewBox")).toBe("0 1 107.1 107.1");
     unmount();
   });
 
@@ -298,14 +284,6 @@ describe("the mascot artwork", () => {
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
     unmount();
-  });
-});
-
-describe("the master 500-unit pivots", () => {
-  it("uses the approved body and hip anchors", () => {
-    expect(MIKE_BODY_PIVOT).toEqual({ x: 269, y: 265 });
-    expect(MIKE_LEFT_HIP).toEqual({ x: 237, y: 376 });
-    expect(MIKE_RIGHT_HIP).toEqual({ x: 301, y: 376 });
   });
 });
 

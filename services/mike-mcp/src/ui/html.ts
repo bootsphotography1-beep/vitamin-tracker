@@ -213,35 +213,18 @@ ${opts.body}
 `;
 }
 
-/**
- * Mike's mascot as a simple inline SVG stand-in: the body silhouette in the
- * logo gradient (mint, green, lime), sprout, glasses, eyes and a smile.
- */
+/** Sprig, Mike's logo: the face on the app icon (the app's src/assets/mike-mark.svg). */
 export function mikeMascotSvg(size = 84): string {
-  return `<svg class="mascot" width="${size}" height="${size}" viewBox="140 50 285 315" role="img" aria-label="Mike" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<linearGradient id="mike-grad" gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0">
-<stop offset="0" stop-color="#31DEB6"/>
-<stop offset="0.5" stop-color="#6FE998"/>
-<stop offset="1" stop-color="#AFF36A"/>
-</linearGradient>
-</defs>
-<path d="M339 126 Q343 97 324 78" fill="none" stroke="#38A95B" stroke-width="8" stroke-linecap="round"/>
-<path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill="#38A95B"/>
-<path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill="#6FE998"/>
-<path d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#mike-grad)"/>
-<path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke="#102B3F" stroke-width="7" stroke-linecap="round"/>
-<g fill="#FFFDF2" stroke="#102B3F" stroke-width="7">
-<ellipse cx="231" cy="220" rx="33" ry="31"/>
-<ellipse cx="330" cy="220" rx="33" ry="31"/>
-</g>
-<path d="M200 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/>
-<path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/>
-<path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/>
-<path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/>
-<path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/>
-<path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/>
-<path d="M254 259 Q281 269 307 258 Q304 289 281 292 Q258 289 254 259 Z" fill="#102B3F"/>
-<path d="M269 284 Q281 277 293 284 Q281 293 269 284 Z" fill="#FF8C86"/>
+  return `<svg class="mascot" width="${size}" height="${size}" viewBox="13.5 12.5 80 80" role="img" aria-label="Mike" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M53.55 91.035C71.2949 91.035 85.68 77.8487 85.68 61.5825C85.68 45.3163 71.2949 32.13 53.55 32.13C35.8051 32.13 21.42 45.3163 21.42 61.5825C21.42 77.8487 35.8051 91.035 53.55 91.035Z" fill="#34D399"/>
+<path d="M53.55 33.4687V26.775" stroke-width="4" stroke-linecap="round" stroke="#1E9E6C"/>
+<path d="M53.55 29.4525C42.84 29.4525 37.485 22.7587 38.8237 14.7262C47.5256 14.7262 53.55 20.7506 53.55 29.4525Z" fill="#B5E04B"/>
+<path d="M53.55 29.4525C63.5906 29.4525 69.615 22.7587 68.2762 14.7262C59.5744 14.7262 53.55 20.7506 53.55 29.4525Z" fill="#5EDB98"/>
+<path d="M39.4931 63.2559C41.7244 59.9091 43.9556 59.9091 46.1869 63.2559" stroke-width="3" stroke-linecap="round" stroke="#1A1A1A"/>
+<path d="M60.9131 63.2559C63.1444 59.9091 65.3756 59.9091 67.6069 63.2559" stroke-width="3" stroke-linecap="round" stroke="#1A1A1A"/>
+<path opacity="0.85" d="M34.8075 72.6272C36.4711 72.6272 37.8197 71.2786 37.8197 69.615C37.8197 67.9514 36.4711 66.6028 34.8075 66.6028C33.1439 66.6028 31.7953 67.9514 31.7953 69.615C31.7953 71.2786 33.1439 72.6272 34.8075 72.6272Z" fill="#FF7A8A"/>
+<path opacity="0.85" d="M72.2925 72.6272C73.9561 72.6272 75.3047 71.2786 75.3047 69.615C75.3047 67.9514 73.9561 66.6028 72.2925 66.6028C70.6289 66.6028 69.2803 67.9514 69.2803 69.615C69.2803 71.2786 70.6289 72.6272 72.2925 72.6272Z" fill="#FF7A8A"/>
+<path d="M46.8563 69.615C51.3188 76.755 55.7813 76.755 60.2438 69.615H46.8563Z" fill="#1A1A1A"/>
+<path d="M50.2031 74.97C52.4344 73.6312 54.6656 73.6312 56.8969 74.97C54.6656 77.2012 52.4344 77.2012 50.2031 74.97Z" fill="#FF6B5E"/>
 </svg>`;
 }

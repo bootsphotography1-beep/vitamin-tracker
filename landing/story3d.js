@@ -1,8 +1,8 @@
 import {
-  AmbientLight, NoToneMapping, CanvasTexture, Color, DirectionalLight, ExtrudeGeometry, Float32BufferAttribute, Group, LineCurve3, Mesh,
+  AmbientLight, NoToneMapping, CanvasTexture, Color, DirectionalLight, ExtrudeGeometry, Group, LineCurve3, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, PerspectiveCamera, PlaneGeometry,
   PMREMGenerator, QuadraticBezierCurve3, Quaternion, RoomEnvironment, Scene, Shape, ShapeGeometry, SphereGeometry,
-  SRGBColorSpace, SVGLoader, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, Box3, Path, toCreasedNormals,
+  SRGBColorSpace, SVGLoader, TubeGeometry, Vector2, Vector3, WebGLRenderer, Box3, Path, toCreasedNormals,
   BoxGeometry, Euler,
   ShaderMaterial,
 } from "./assets/vendor/three-r187/three-story.2.min.js";
@@ -234,95 +234,75 @@ function buildRing() {
   return { holder, tilt, spin, segs };
 }
 
-/* ---------- Mike (from the mascot SVG, as the X ad's buildMike), with hip pivots for walking ---------- */
-/* The mascot SVG (assets/brand/mike-3d.svg), inlined so Mike needs no extra request. */
-const MASCOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="86 49 388 412" overflow="visible"><g id="x-fig"><g id="x-legs"><g id="x-leg-l" style="transform-origin:268px 370px"><path d="M268 368 Q262 400 248 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M265 425 Q253 417 240 421 Q218 425 216 442 Q216 455 233 456 H267 Q280 456 280 444 Q279 433 265 425 Z" fill="#102B3F"/><path d="M228 443 H266" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g><g id="x-leg-r" style="transform-origin:294px 370px"><path d="M294 368 Q300 400 314 430" fill="none" stroke="#102B3F" stroke-width="17" stroke-linecap="round"/><path d="M297 425 Q309 417 322 421 Q344 425 346 442 Q346 455 329 456 H295 Q282 456 282 444 Q283 433 297 425 Z" fill="#102B3F"/><path d="M296 443 H334" fill="none" stroke="#8BBBAA" stroke-width="4.5" stroke-linecap="round"/></g></g><g id="x-arm-l" style="transform-origin:152px 288px"><path d="M152 288 Q126 306 113 331" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M101 332 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-arm-r" style="transform-origin:411px 302px"><path d="M411 302 Q437 313 448 336" fill="none" stroke="#102B3F" stroke-width="13" stroke-linecap="round"/><path d="M437 338 a11 12 0 1 0 22 0 a11 12 0 1 0 -22 0 Z" fill="#102B3F"/></g><g id="x-body"><defs><linearGradient id="x-grad" gradientUnits="userSpaceOnUse" x1="144" y1="0" x2="419" y2="0"><stop offset="0" stop-color="#31DEB6"/><stop offset=".5" stop-color="#6FE998"/><stop offset="1" stop-color="#AFF36A"/></linearGradient><linearGradient id="x-shade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#0B3B33" stop-opacity="0"/><stop offset="1" stop-color="#0B3B33" stop-opacity=".12"/></linearGradient></defs><path id="x-m" d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-grad)"/><path d="M144 357 V215 C144 152 180 118 226 118 C252 118 270 127 281 142 C292 127 310 118 336 118 C382 118 419 152 419 215 V357 A31 31 0 0 1 357 357 V319 A23.5 23.5 0 0 0 310 319 V355 A29 29 0 0 1 252 355 V319 A23 23 0 0 0 206 319 V357 A31 31 0 0 1 144 357 Z" fill="url(#x-shade)"/></g><g id="x-sprout" style="transform-origin:339px 126px"><path d="M339 126 Q343 97 324 78" fill="none" stroke="#38A95B" stroke-width="8" stroke-linecap="round"/><path d="M332 104 C306 101 294 81 299 57 C323 58 343 77 332 104 Z" fill="#38A95B"/><path d="M340 112 C344 89 364 73 389 78 C389 100 367 114 340 112 Z" fill="#69C94B"/></g><g id="x-glasses"><path d="M193 218 L185 212 M367 218 L378 212 M263 220 Q280 208 296 220" fill="none" stroke="#102B3F" stroke-width="9" stroke-linecap="round"/><g fill="#FFFDF2" stroke="#102B3F" stroke-width="9"><ellipse cx="231" cy="220" rx="33" ry="31"/><ellipse cx="330" cy="220" rx="33" ry="31"/></g></g><g><path d="M200 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/><path d="M334 261 a13 8 0 1 0 26 0 a13 8 0 1 0 -26 0 Z" fill="#FF8C86"/></g><g id="x-eyes" style="transform-origin:280px 224px"><path d="M220 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M230.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/><path d="M318 224 a11 17 0 1 0 22 0 a11 17 0 1 0 -22 0 Z" fill="#102B3F"/><path d="M328.6 218 a3.4 3.4 0 1 0 6.8 0 a3.4 3.4 0 1 0 -6.8 0 Z" fill="#FFFDF2"/></g><g id="x-mouth"><path d="M254 259 Q281 269 307 258 Q304 289 281 292 Q258 289 254 259 Z" fill="#102B3F"/><path d="M269 284 Q281 277 293 284 Q281 293 269 284 Z" fill="#FF8C86"/></g></g></svg>`;
-const MK = { cx: 281, cy: 255 };
+/* ---------- Mike as Sprig (from the logo SVG), with pivots for walking and waving ---------- */
+/* Sprig, the logo (the app's src/assets/mike-mark.svg), inlined so he needs no extra request. */
+const MASCOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="13.5 12.5 80 80" fill="none"><g id="body"><path d="M53.55 91.035C71.2949 91.035 85.68 77.8487 85.68 61.5825C85.68 45.3163 71.2949 32.13 53.55 32.13C35.8051 32.13 21.42 45.3163 21.42 61.5825C21.42 77.8487 35.8051 91.035 53.55 91.035Z" fill="#34D399"/></g><g id="leaf"><path d="M53.55 33.4687V26.775" stroke-width="4" stroke-linecap="round" stroke="#1E9E6C"/><path d="M53.55 29.4525C42.84 29.4525 37.485 22.7587 38.8237 14.7262C47.5256 14.7262 53.55 20.7506 53.55 29.4525Z" fill="#B5E04B"/><path d="M53.55 29.4525C63.5906 29.4525 69.615 22.7587 68.2762 14.7262C59.5744 14.7262 53.55 20.7506 53.55 29.4525Z" fill="#5EDB98"/></g><g id="face"><path d="M39.4931 63.2559C41.7244 59.9091 43.9556 59.9091 46.1869 63.2559" stroke-width="3" stroke-linecap="round" stroke="#1A1A1A"/><path d="M60.9131 63.2559C63.1444 59.9091 65.3756 59.9091 67.6069 63.2559" stroke-width="3" stroke-linecap="round" stroke="#1A1A1A"/><path opacity="0.85" d="M34.8075 72.6272C36.4711 72.6272 37.8197 71.2786 37.8197 69.615C37.8197 67.9514 36.4711 66.6028 34.8075 66.6028C33.1439 66.6028 31.7953 67.9514 31.7953 69.615C31.7953 71.2786 33.1439 72.6272 34.8075 72.6272Z" fill="#FF7A8A"/><path opacity="0.85" d="M72.2925 72.6272C73.9561 72.6272 75.3047 71.2786 75.3047 69.615C75.3047 67.9514 73.9561 66.6028 72.2925 66.6028C70.6289 66.6028 69.2803 67.9514 69.2803 69.615C69.2803 71.2786 70.6289 72.6272 72.2925 72.6272Z" fill="#FF7A8A"/><path d="M46.8563 69.615C51.3188 76.755 55.7813 76.755 60.2438 69.615H46.8563Z" fill="#1A1A1A"/><path d="M50.2031 74.97C52.4344 73.6312 54.6656 73.6312 56.8969 74.97C54.6656 77.2012 52.4344 77.2012 50.2031 74.97Z" fill="#FF6B5E"/></g></svg>`;
+/* The drawing's units: the middle of his body, and how many world units one of them is. */
+const MK = { cx: 53.55, cy: 61.58, k: 4.3 };
 function buildMike(svgText, envMap) {
   const root = new Group();
-  const P2 = (v) => new Vector2(v.x - MK.cx, -(v.y - MK.cy));
+  const P2 = (v) => new Vector2((v.x - MK.cx) * MK.k, -(v.y - MK.cy) * MK.k);
   const flip = (shapes) => shapes.map((sh) => { const ex = sh.extractPoints(16), s = new Shape(ex.shape.map(P2)); s.holes = ex.holes.map((h) => new Path(h.map(P2))); return s; });
   const data = new SVGLoader().parse(svgText);
   // Standard materials (not physical/clearcoat): far quicker to compile on phones, same toy gloss with the room light.
   const std = (o) => new MeshStandardMaterial(Object.assign({ envMap, envMapIntensity: 1, metalness: 0 }, o));
-  const navy = std({ color: "#0F2536", roughness: 0.34 });
-  const cream = std({ color: "#FFFDF2", roughness: 0.18 });
-  const pink = std({ color: "#FF8C86", roughness: 0.55 });
-  const leafA = std({ color: "#2E9C50", roughness: 0.45 }), leafB = std({ color: "#58BE3E", roughness: 0.45 });
-  const sole = std({ color: "#8BBBAA", roughness: 0.5 });
-  const bodyM = std({ vertexColors: true, color: "#ffffff", roughness: 0.24, envMapIntensity: 1.15 });
-  const DEP = 70, BT = 18, FRONT = DEP / 2 + BT;
-  const parts = { arms: {}, legs: {}, eyes: null, sprout: null };
-  const at = (x, y, z = 0) => new Vector3(x - MK.cx, -(y - MK.cy), z);
+  const ink = std({ color: "#1A1A1A", roughness: 0.34 });
+  const cheek = std({ color: "#FF7A8A", roughness: 0.55 }), tongue = std({ color: "#FF6B5E", roughness: 0.55 });
+  const leafA = std({ color: "#B5E04B", roughness: 0.45 }), leafB = std({ color: "#5EDB98", roughness: 0.45 });
+  const limb = std({ color: "#1E9E6C", roughness: 0.4 });
+  const bodyM = std({ color: "#34D399", roughness: 0.24, envMapIntensity: 1.15 });
+  const DEP = 70, BT = 26, FRONT = DEP / 2 + BT;
+  const parts = { arms: {}, legs: {}, sprout: null };
+  const at = (x, y, z = 0) => new Vector3((x - MK.cx) * MK.k, -(y - MK.cy) * MK.k, z);
   const tube = (pts, r, mat, z) => {
     const v = pts.map((p) => at(p[0], p[1], z));
     const curve = v.length === 3 ? new QuadraticBezierCurve3(...v) : new LineCurve3(...v);
-    const m = new Mesh(new TubeGeometry(curve, 16, r, 10, false), mat);
+    const m = new Mesh(new TubeGeometry(curve, 16, r, 12, false), mat);
     for (const e of [v[0], v[v.length - 1]]) { const cap = new Mesh(new SphereGeometry(r, 14, 10), mat); cap.position.copy(e); m.add(cap); }
     return m;
   };
   const pivot = (x, y, z = 0) => { const g = new Group(); g.position.copy(at(x, y, z)); return g; };
   const inPivot = (g, m) => { m.position.sub(g.position); g.add(m); return m; };
-  parts.legs.l = pivot(268, 368); parts.legs.r = pivot(294, 368);
-  root.add(parts.legs.l, parts.legs.r);
+  parts.sprout = pivot(53.55, 32.5); root.add(parts.sprout);
   for (const p of data.paths) {
     const node = p.userData.node, gid = (node.closest && node.closest("g[id]") && node.closest("g[id]").id) || "", fill = (p.userData.style.fill || "").toUpperCase();
-    if (node.id === "x-m") {
-      const geo = extrude(flip(SVGLoader.createShapes(p)), { depth: DEP, bevelThickness: BT, bevelSize: 15, bevelOffset: -15, bevelSegments: 4 });
+    if (!/^#/.test(fill)) continue; // the stem and the eyes are lines: drawn as tubes below
+    const shapes = flip(SVGLoader.createShapes(p));
+    if (gid === "body") {
+      const geo = extrude(shapes, { depth: DEP, bevelThickness: BT, bevelSize: 22, bevelOffset: -22, bevelSegments: 8 });
       geo.translate(0, 0, -DEP / 2);
-      const pos = geo.attributes.position, cols = [], c = new Color(), a = new Color().setRGB(0.192, 0.871, 0.714, SRGBColorSpace),
-        mid = new Color().setRGB(0.435, 0.914, 0.596, SRGBColorSpace), b = new Color().setRGB(0.686, 0.953, 0.416, SRGBColorSpace);
-      for (let i = 0; i < pos.count; i += 1) {
-        const u = clamp((pos.getX(i) + MK.cx - 144) / 275);
-        c.copy(u < 0.5 ? a : mid).lerp(u < 0.5 ? mid : b, u < 0.5 ? u * 2 : (u - 0.5) * 2);
-        cols.push(c.r, c.g, c.b);
-      }
-      geo.setAttribute("color", new Float32BufferAttribute(cols, 3));
       root.add(new Mesh(geo, bodyM));
-    } else if (gid === "x-sprout" && /#/.test(fill)) {
-      if (!parts.sprout) { parts.sprout = pivot(339, 126); root.add(parts.sprout); }
-      const isL = fill === "#38A95B";
-      const leaf = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 5, bevelThickness: 2.5, bevelSize: 2, bevelSegments: 3 }), isL ? leafA : leafB);
+    } else if (gid === "leaf") {
+      const isL = fill === "#B5E04B";
+      const leaf = new Mesh(extrude(shapes, { depth: 5, bevelThickness: 2.5, bevelSize: 2, bevelSegments: 3 }), isL ? leafA : leafB);
       leaf.geometry.translate(0, 0, -2.5);
       const lg = new Group(); lg.add(leaf);
-      const pv = at(isL ? 330 : 342, isL ? 104 : 112);
-      leaf.position.sub(pv); lg.position.copy(pv); lg.rotation.y = isL ? 0.55 : -0.55; lg.rotation.x = isL ? -0.15 : 0.12;
+      const pv = at(53.55, 29.45);
+      leaf.position.sub(pv); lg.position.copy(pv); lg.rotation.y = isL ? 0.4 : -0.4; lg.rotation.x = isL ? -0.15 : 0.12;
       inPivot(parts.sprout, lg);
-    } else if (gid === "x-glasses" && fill === "#FFFDF2") {
-      const lens = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 2, bevelThickness: 3, bevelSize: 2.5, bevelSegments: 3 }), cream);
-      lens.position.z = FRONT - 1; root.add(lens);
-    } else if (gid === "x-eyes") {
-      if (!parts.eyes) { parts.eyes = pivot(280, 224); root.add(parts.eyes); }
-      const hi = fill === "#FFFDF2";
-      const e = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 1.5, bevelThickness: hi ? 1.2 : 2, bevelSize: hi ? 0.8 : 1.6, bevelSegments: 3 }), hi ? cream : navy);
-      e.position.z = FRONT + (hi ? 9.5 : 5.5); inPivot(parts.eyes, e);
-    } else if (gid === "x-mouth") {
-      const tongue = fill === "#FF8C86";
-      const m = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 1.5, bevelThickness: 1.5, bevelSize: 1.2, bevelSegments: 3 }), tongue ? pink : navy);
-      m.position.z = FRONT + (tongue ? 3.2 : 0.4); root.add(m);
-    } else if (fill === "#FF8C86") {
-      const ch = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 1, bevelThickness: 1.5, bevelSize: 1.5, bevelSegments: 3 }), pink);
-      ch.position.z = FRONT; root.add(ch);
-    } else if ((gid === "x-leg-l" || gid === "x-leg-r") && fill === "#102B3F") {
-      const shoe = new Mesh(extrude(flip(SVGLoader.createShapes(p)), { depth: 22, bevelThickness: 6, bevelSize: 5, bevelOffset: -5, bevelSegments: 4 }), navy);
-      shoe.geometry.translate(0, 0, -11); shoe.position.z = 6;
-      inPivot(gid === "x-leg-l" ? parts.legs.l : parts.legs.r, shoe);
+    } else if (fill === "#FF7A8A") {
+      const m = new Mesh(extrude(shapes, { depth: 1, bevelThickness: 1.5, bevelSize: 1.5, bevelSegments: 3 }), cheek);
+      m.position.z = FRONT; root.add(m);
+    } else {
+      const lick = fill === "#FF6B5E";
+      const m = new Mesh(extrude(shapes, { depth: 1.5, bevelThickness: 1.5, bevelSize: 1.2, bevelSegments: 3 }), lick ? tongue : ink);
+      m.position.z = FRONT + (lick ? 3.2 : 0.4); root.add(m);
     }
   }
-  for (const cx of [231, 330]) { const t = new Mesh(new TorusGeometry(33, 4.6, 14, 56), navy); t.scale.set(1, 31 / 33, 1.2); t.position.copy(at(cx, 220, FRONT + 4)); root.add(t); }
-  root.add(tube([[263, 220], [280, 208], [296, 220]], 4.5, navy, FRONT + 4));
-  root.add(tube([[193, 218], [185, 212]], 4.5, navy, FRONT + 2)); root.add(tube([[367, 218], [378, 212]], 4.5, navy, FRONT + 2));
-  if (parts.sprout) inPivot(parts.sprout, tube([[339, 126], [343, 97], [324, 78]], 4, leafA, 0));
-  for (const [id, sx, sy, cx2, cy2, ex, ey, hx, hy] of [["l", 152, 288, 126, 306, 113, 331, 112, 332], ["r", 411, 302, 437, 313, 448, 336, 448, 338]]) {
-    const pv = pivot(sx, sy); root.add(pv); parts.arms[id] = pv;
-    inPivot(pv, tube([[sx, sy], [cx2, cy2], [ex, ey]], 6.5, navy, 0));
-    const hand = new Mesh(new SphereGeometry(11, 20, 14), navy); hand.scale.set(1, 12 / 11, 0.95); hand.position.copy(at(hx, hy)); inPivot(pv, hand);
+  inPivot(parts.sprout, tube([[53.55, 34.5], [53.55, 27.5]], 2 * MK.k, limb, 0));
+  for (const x of [39.49, 60.91]) root.add(tube([[x, 63.26], [x + 3.35, 58.2], [x + 6.7, 63.26]], 1.5 * MK.k, ink, FRONT + 1));
+  // Arms rest at his sides, so the scene can swing them, wave them and hook them over the tile.
+  for (const [id, sx, cx2, ex] of [["l", 23.9, 17.5, 13.6], ["r", 83.2, 89.6, 93.5]]) {
+    const pv = pivot(sx, 69); root.add(pv); parts.arms[id] = pv;
+    inPivot(pv, tube([[sx, 69], [cx2, 73], [ex, 80]], 3.9 * MK.k, limb, 0));
+    const hand = new Mesh(new SphereGeometry(4.3 * MK.k, 20, 14), limb); hand.position.copy(at(ex, 80)); inPivot(pv, hand);
     parts.arms[id + "Hand"] = hand;
   }
-  inPivot(parts.legs.l, tube([[268, 368], [262, 400], [248, 430]], 8.5, navy, 0));
-  inPivot(parts.legs.r, tube([[294, 368], [300, 400], [314, 430]], 8.5, navy, 0));
-  inPivot(parts.legs.l, tube([[228, 443], [266, 443]], 2.4, sole, 18));
-  inPivot(parts.legs.r, tube([[296, 443], [334, 443]], 2.4, sole, 18));
+  // His feet hang just under his body; the pivots sit inside it, so a step swings them forwards.
+  for (const [id, x] of [["l", 41.5], ["r", 65.6]]) {
+    const pv = pivot(x, 80); root.add(pv); parts.legs[id] = pv;
+    const foot = new Mesh(new SphereGeometry(6.7 * MK.k, 22, 14), limb); foot.scale.set(1, 0.66, 1.25); foot.position.copy(at(x, 91.4, 10)); inPivot(pv, foot);
+  }
   const box = new Box3().setFromObject(root);
   return { root, parts, height: box.max.y - box.min.y, feet: box.min.y, top: box.max.y, width: box.max.x - box.min.x };
 }
@@ -528,9 +508,9 @@ export async function mountStory(canvas, context, { screens: screenUrls, onProgr
       // behind the tile, lifting it by its top edge: head and hands peek over
       groundShadow = 0;
       x = tile ? tile.cx - L.W / 2 : L.mike.stopX;
-      // hands out at his sides, just past the M, gripping the tile's top edge beside his face
-      arms.r.rotation.set(0, -0.35, 1.34);
-      arms.l.rotation.set(0, 0.35, -1.1);
+      // hands out at his sides, gripping the tile's top edge beside his face
+      arms.r.rotation.set(0, -0.35, 0.8);
+      arms.l.rotation.set(0, 0.35, -0.8);
       mikeRoot.position.set(0, 0, 0); mikeTurn.rotation.y = 0; mikeRoot.scale.setScalar(s);
       mikeRoot.updateMatrixWorld(true);
       const hy = Math.max(mike.parts.arms.lHand.getWorldPosition(tmpV).y, mike.parts.arms.rHand.getWorldPosition(tmpV).y);

@@ -163,7 +163,7 @@ html:has(.desktop-shell):has(dialog:modal, [aria-modal="true"]:not(dialog)) { ov
   .rail-add { width: 48px; height: 48px; min-height: 48px; padding: 4px; display: grid; place-items: center; }
   .rail-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .rail-local-note { display: none; }
-  /* R5: the 48 px icon rail has no room for "ike", so only the full emblem shows
+  /* R5: the 48 px icon rail has no room for the word, so only Sprig shows
      (it was clipped to a stray tick by the header's overflow). */
   .desktop-rail .mike-wordmark-tail { display: none; }
   .desktop-rail > .app-header { padding-inline: 0; }

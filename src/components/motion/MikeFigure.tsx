@@ -26,7 +26,7 @@ export interface MikeFigureProps {
 
 const HOP_MS = 320;
 
-/** Each expression is one of the original mascot's poses. */
+/** Each expression is one of Sprig's poses. */
 const POSE_FOR: Record<MikeFigureExpression, MikePose> = {
   happy: "smile",
   wave: "walk",
@@ -46,8 +46,8 @@ const EXPRESSION_LABEL: Record<MikeFigureExpression, string> = {
 };
 
 /**
- * Mike in a scene (Today, check-in, tutorial, chat). He is the original green
- * mascot (MikeMascot); this wrapper adds the tap hop with a light haptic and
+ * Mike in a scene (Today, check-in, tutorial, chat). Drawn as Sprig
+ * (MikeMascot); this wrapper adds the tap hop with a light haptic and
  * the idle styling from mike-figure CSS. Under prefers-reduced-motion it is
  * static.
  */
@@ -82,7 +82,7 @@ export function MikeFigure({ expression, size = 96, className, label }: MikeFigu
       style={style}
       onClick={handleTap}
     >
-      <MikeMascot size={size} pose={POSE_FOR[expression]} variant="stage" shadow={false} />
+      <MikeMascot size={size} pose={POSE_FOR[expression]} variant="stage" />
     </span>
   );
 }

@@ -2477,7 +2477,7 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   white-space: nowrap;
 }
 
-/* The character IS the capital M, sharing the "ike" baseline. */
+/* Sprig stands before the word, on its baseline. */
 .mike-wordmark-m {
   position: relative;
   z-index: 1;
@@ -2485,7 +2485,7 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   align-items: flex-end;
   flex: none;
   height: 1.04em;
-  margin-right: 0.06em;
+  margin-right: 0.2em;
   transform: translateY(0.1em);
   transform-origin: center bottom;
 }
@@ -2507,14 +2507,14 @@ html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
   transform: translateY(0.1em);
 }
 
-/* R5: the header and rail wordmark is set at 29 px, so the Complete-M emblem
+/* R5: the header and rail wordmark is set at 29 px, so Sprig
    (1.04em) is its intended 30 px tall instead of ~15 px inside 14 px body text.
    Scoped to the app header: onboarding and sign-in wordmarks keep their sizes. */
 .app-header .mike-wordmark {
   font-size: 29px;
 }
 
-/* Current screen title glides in next to the "[M]ike" wordmark on scroll. */
+/* Current screen title glides in next to the wordmark on scroll. */
 .mike-header-context {
   display: inline-flex;
   align-items: center;
@@ -7248,37 +7248,15 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
 /* ---------- the flat SVG mascot surface ---------- */
 
 .mike-mascot {
-  --mike-mascot-limb: #102B3F;
-  --mike-mascot-sole: #8BBBAA;
   overflow: visible;
 }
 
-@media (prefers-color-scheme: dark) {
-  .mike-mascot {
-    --mike-mascot-limb: #D8FCE4;
-    --mike-mascot-sole: #5FA88B;
-  }
-}
-
-/* Master 500 x 500 coordinate system: one local pivot per animated group. */
+/* One local pivot, in the drawing's own units. */
 .mike-mascot .mike-figure {
   transform-box: view-box;
-  transform-origin: 269px 265px;
+  transform-origin: 53.55px 61.6px;
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
-
-/* Expression layers crossfade in 120 ms; their transforms settle in 220 ms. */
-.mike-mascot :is(
-  .mike-eyes, .mike-eyelids, .mike-mouth,
-  .mike-eyes--open, .mike-eyes--happy, .mike-eyes--chill,
-  .mike-eyelids--chill, .mike-eyelids--blink,
-  .mike-mouth--smile, .mike-mouth--grin, .mike-mouth--chill
-) {
-  transition: opacity 120ms cubic-bezier(.25, .1, .25, 1),
-              transform 220ms cubic-bezier(.2, .8, .2, 1);
-}
-
-/* Default / smile: bright eyes and the curved smile, everything else hidden. */
 
 /* ---------- pose 1 · walk (720 ms stride) ---------- */
 
@@ -7291,16 +7269,14 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
   animation-name: mike-walk-figure-wordmark;
 }
 
-/* The inward 3° cap keeps the two sneakers from crossing. */
-
 @keyframes mike-walk-figure {
   0%, 50%, 100% { transform: translateY(0px); }
-  25%, 75% { transform: translateY(-6px); }
+  25%, 75% { transform: translateY(-1.5px); }
 }
 
 @keyframes mike-walk-figure-wordmark {
   0%, 50%, 100% { transform: translateY(0px); }
-  25%, 75% { transform: translateY(-3.5px); }
+  25%, 75% { transform: translateY(-0.9px); }
 }
 
 /* ---------- pose 2 · smile (220 ms settle, 120 ms expression) ---------- */
@@ -7309,9 +7285,7 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
   transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 
-/* ---------- pose 3 · thumbs-up (single 440 ms spring raise) ---------- */
-
-/* ---------- pose 4 · chill (breathing + natural blink) ---------- */
+/* ---------- pose 4 · chill (breathing) ---------- */
 
 .mike-mascot[data-mike-mood="chill"] .mike-figure {
   animation: mike-chill-breathe 3200ms cubic-bezier(.42, 0, .58, 1) infinite;
@@ -7319,7 +7293,7 @@ html[data-mike-large-text] .mike-today .mike-meal-title {
 
 @keyframes mike-chill-breathe {
   0%, 100% { transform: translateY(0px) scaleY(1); }
-  50% { transform: translateY(-3px) scaleY(1.018); }
+  50% { transform: translateY(-0.7px) scaleY(1.018); }
 }
 
 /* Nothing animates while the host app is backgrounded. */
@@ -7328,15 +7302,6 @@ html[data-app-hidden="true"] .mike-mascot *,
 html[data-app-hidden="true"] .mike-stage--celebrate .mike-stage-pose,
 html[data-app-hidden="true"] .mike-fleck {
   animation-play-state: paused !important;
-}
-
-.mike-mascot[data-mike-attentive="true"] .mike-figure {
-  animation: mike-attentive-tilt 320ms cubic-bezier(.22, 1, .36, 1) both;
-}
-
-@keyframes mike-attentive-tilt {
-  from { transform: rotate(-4deg); }
-  to { transform: none; }
 }
 
 /* The stage inside the onboarding flow keeps the same rhythm as the rest of
@@ -7663,7 +7628,7 @@ html[data-app-hidden="true"] :is(.day-reward, .day-reward *) {
 
 @media (prefers-reduced-motion: reduce) {
   .day-reward,
-  .day-reward :is(.day-reward-badge, .mike-stage--celebrate .mike-stage-pose, .mike-eyes, .mike-eyelids) {
+  .day-reward :is(.day-reward-badge, .mike-stage--celebrate .mike-stage-pose) {
     animation: none;
   }
 }
@@ -14707,211 +14672,44 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   color: var(--mike-ink-2);
 }
 
-/* §35 mascot (restored green Mike) ================================================== */
-
-.mike-mascot .mike-leg-left {
-  transform-box: view-box;
-  transform-origin: 268px 370px;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.mike-mascot .mike-leg-right {
-  transform-box: view-box;
-  transform-origin: 294px 370px;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.mike-mascot .mike-arm-left {
-  transform-box: view-box;
-  transform-origin: 152px 288px;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.mike-mascot .mike-arm-right {
-  transform-box: view-box;
-  transform-origin: 411px 302px;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1),
-              opacity 120ms cubic-bezier(.25, .1, .25, 1);
-}
-
-.mike-mascot .mike-arm-thumbs-up {
-  transform-box: view-box;
-  transform-origin: 404px 287px;
-  opacity: 0;
-  transform: rotate(24deg) scale(.84);
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1),
-              opacity 120ms cubic-bezier(.25, .1, .25, 1);
-}
+/* §35 Sprig (Mike's logo) ================================================== */
+/* The art is the 107-unit app-icon drawing (MikeMascot.tsx), so every px below is one of its units. */
 
 .mike-mascot .mike-sprout {
   transform-box: view-box;
-  transform-origin: 339px 124px;
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+  transform-origin: 53.55px 32px;
 }
-
-.mike-mascot .mike-eyes--open,
-.mike-mascot .mike-mouth--smile {
-  opacity: 1;
+.mike-mascot .mike-arm {
+  transform-box: view-box;
 }
-
-.mike-mascot .mike-eyes--happy,
-.mike-mascot .mike-eyes--chill,
-.mike-mascot .mike-eyelids--chill,
-.mike-mascot .mike-eyelids--blink,
-.mike-mascot .mike-mouth--grin,
-.mike-mascot .mike-mouth--chill {
-  opacity: 0;
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-eyes--open {
-  opacity: 1;
-  transform: translateX(5px);
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-mouth--smile {
-  opacity: 1;
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-leg-left {
-  animation: mike-walk-leg-left 720ms cubic-bezier(.42, 0, .58, 1) infinite;
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-leg-right {
-  animation: mike-walk-leg-right 720ms cubic-bezier(.42, 0, .58, 1) infinite;
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-arm-left {
-  animation: mike-walk-arm-left 720ms cubic-bezier(.42, 0, .58, 1) infinite;
-}
-
-.mike-mascot[data-mike-mood="walk"] .mike-arm-right {
-  animation: mike-walk-arm-right 720ms cubic-bezier(.42, 0, .58, 1) infinite;
-}
+.mike-mascot .mike-arm-left { transform-origin: 22.8px 64.3px; }
+.mike-mascot .mike-arm-right { transform-origin: 84.3px 64.3px; }
 
 .mike-mascot[data-mike-mood="walk"] .mike-sprout {
   animation: mike-walk-sprout 720ms cubic-bezier(.42, 0, .58, 1) 45ms infinite;
 }
-
-.mike-mascot[data-mike-mood="smile"] .mike-figure,
-.mike-mascot[data-mike-mood="smile"] .mike-arm-left,
-.mike-mascot[data-mike-mood="smile"] .mike-arm-right,
-.mike-mascot[data-mike-mood="smile"] .mike-sprout {
-  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-right {
-  opacity: 0;
-}
-
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-thumbs-up {
-  opacity: 1;
-  transform: rotate(0deg) scale(1);
-  animation: mike-thumbs-up-raise 440ms cubic-bezier(.22, 1, .36, 1) both;
-}
-
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-eyes--happy,
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-mouth--grin {
-  opacity: 1;
-  transition-delay: 60ms;
-}
-
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-eyes--open,
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-eyes--chill,
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-mouth--smile,
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-mouth--chill {
-  opacity: 0;
-}
-
 .mike-mascot[data-mike-mood="thumbs-up"] .mike-sprout {
   animation: mike-thumbs-up-sprout 480ms cubic-bezier(.2, .8, .2, 1) both;
 }
-
-.mike-mascot[data-mike-mood="chill"] .mike-arm-left {
-  transform: rotate(-8deg);
-  transition-duration: 300ms;
-}
-
-.mike-mascot[data-mike-mood="chill"] .mike-arm-right {
-  transform: rotate(8deg);
-  transition-duration: 300ms;
-}
-
-.mike-mascot[data-mike-mood="chill"] .mike-eyes--chill,
-.mike-mascot[data-mike-mood="chill"] .mike-eyelids--chill,
-.mike-mascot[data-mike-mood="chill"] .mike-mouth--chill {
-  opacity: 1;
-  transition: opacity 300ms ease-in;
-}
-
-.mike-mascot[data-mike-mood="chill"] .mike-eyes--open,
-.mike-mascot[data-mike-mood="chill"] .mike-eyes--happy,
-.mike-mascot[data-mike-mood="chill"] .mike-mouth--smile,
-.mike-mascot[data-mike-mood="chill"] .mike-mouth--grin {
-  opacity: 0;
-}
-
 .mike-mascot[data-mike-mood="chill"] .mike-sprout {
   animation: mike-chill-sprout 3200ms cubic-bezier(.42, 0, .58, 1) infinite;
 }
+.mike-mascot .mike-arm-left { animation: mike-sprig-arm-left 440ms cubic-bezier(.22, 1, .36, 1) both; }
+.mike-mascot .mike-arm-right { animation: mike-sprig-arm-right 440ms cubic-bezier(.22, 1, .36, 1) both; }
 
-.mike-mascot[data-mike-mood="chill"] .mike-eyelids--blink {
-  animation: mike-chill-blink-lid 6400ms cubic-bezier(.25, .1, .25, 1) infinite;
+@keyframes mike-sprig-arm-left {
+  from { transform: rotate(-70deg); }
+  to { transform: none; }
 }
 
-.mike-mascot[data-mike-mood="chill"] .mike-eyes--chill,
-.mike-mascot[data-mike-mood="chill"] .mike-eyelids--chill {
-  animation: mike-chill-blink-eye 6400ms cubic-bezier(.25, .1, .25, 1) infinite;
-}
-
-.mike-mascot[data-mike-attentive="true"] .mike-eyes--open {
-  animation: mike-attentive-gaze 320ms ease-out both;
-}
-
-.mike-mascot[data-mike-attentive="true"] .mike-eyelids--blink {
-  animation: mike-attentive-blink 320ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-.mike-mascot[data-mike-mood="thumbs-up"] .mike-arm-thumbs-up {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-    transition: opacity 100ms cubic-bezier(.25, .1, .25, 1);
-  }
-}
-
-@keyframes mike-walk-leg-left {
-  0%, 100% { transform: rotate(19deg); }
-  25%, 75% { transform: rotate(0deg); }
-  50% { transform: rotate(-3deg); }
-}
-
-@keyframes mike-walk-leg-right {
-  0%, 100% { transform: rotate(-19deg); }
-  25%, 75% { transform: rotate(0deg); }
-  50% { transform: rotate(3deg); }
-}
-
-@keyframes mike-walk-arm-left {
-  0%, 100% { transform: rotate(-13deg); }
-  25%, 75% { transform: rotate(0deg); }
-  50% { transform: rotate(13deg); }
-}
-
-@keyframes mike-walk-arm-right {
-  0%, 100% { transform: rotate(13deg); }
-  25%, 75% { transform: rotate(0deg); }
-  50% { transform: rotate(-13deg); }
+@keyframes mike-sprig-arm-right {
+  from { transform: rotate(70deg); }
+  to { transform: none; }
 }
 
 @keyframes mike-walk-sprout {
   0%, 100% { transform: rotate(-7deg); }
   50% { transform: rotate(7deg); }
-}
-
-@keyframes mike-thumbs-up-raise {
-  0% { opacity: 0; transform: rotate(24deg) scale(.84); }
-  68% { opacity: 1; transform: rotate(-6deg) scale(1.04); }
-  100% { opacity: 1; transform: rotate(0deg) scale(1); }
 }
 
 @keyframes mike-thumbs-up-sprout {
@@ -14923,27 +14721,6 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
 @keyframes mike-chill-sprout {
   0%, 100% { transform: rotate(-5deg); }
   50% { transform: rotate(-1deg); }
-}
-
-@keyframes mike-chill-blink-lid {
-  0%, 87.4%, 95.8%, 100% { opacity: 0; }
-  90.16%, 92.34% { opacity: 1; }
-}
-
-@keyframes mike-chill-blink-eye {
-  0%, 87.4%, 95.8%, 100% { opacity: 1; }
-  90.16%, 92.34% { opacity: 0; }
-}
-
-@keyframes mike-attentive-gaze {
-  from { transform: translate(-5px, 3px); }
-  51%, 73%, to { opacity: 1; }
-  56%, 67% { opacity: 0; }
-}
-
-@keyframes mike-attentive-blink {
-  from, 51%, 73%, to { opacity: 0; }
-  56%, 67% { opacity: 1; }
 }
 
 /* §36 motion-pass ================================================== */

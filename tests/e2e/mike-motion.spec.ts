@@ -97,7 +97,6 @@ async function motionState(page: Page) {
     };
     return {
       bounce: read(".mike-stage-pose"),
-      legLeft: read(".mike-leg-left"),
       flecks: document.querySelectorAll(".mike-fleck").length,
       looping: document.getAnimations().filter((a) => {
         const timing = a.effect?.getTiming?.();
@@ -314,38 +313,6 @@ test("the header holds only the profile avatar, still, through ordinary navigati
   expect(await header.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.screenshot({ path: `${VER}/13-header-rest.png`, fullPage: true });
 });
-
-/* Mascot legs take the CURRENT limb token (MikeMascot.tsx LIMB =
- * var(--mike-mascot-limb), set per scheme in app.css `.mike-mascot`). The
- * expected colour is resolved from the live token through a probe, not
- * hard-coded, so a token change moves the expectation with it. */
-for (const scheme of ["light", "dark"] as const) {
-  test(`the mascot legs are filled with the current limb token (${scheme})`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await clearStorage(page);
-    await leaveWalkthrough(page);
-    // MikeMascot left the Today header and (Round 14) the Mike chat; Help & FAQ still shows it.
-    await page.getByRole("button", { name: "Profile and settings" }).click();
-    await page.getByTestId("open-help-faq").click();
-    await expect(page.getByRole("heading", { name: /Help/ }).first()).toBeVisible();
-
-    const foot = page.locator('[data-mike-part="left-leg"] path').nth(1);
-    await expect(foot).toBeAttached();
-    const { token, fill } = await foot.evaluate((path) => {
-      const mascot = path.closest(".mike-mascot") as HTMLElement | null;
-      if (!mascot) throw new Error("legs are not inside .mike-mascot");
-      const raw = getComputedStyle(mascot).getPropertyValue("--mike-mascot-limb").trim();
-      const probe = document.createElement("div");
-      probe.style.color = raw;
-      document.body.append(probe);
-      const resolved = getComputedStyle(probe).color;
-      probe.remove();
-      return { token: resolved, fill: getComputedStyle(path).fill };
-    });
-    expect(token).toMatch(/^rgb\(/);
-    expect(fill).toBe(token);
-  });
-}
 
 test("a real touch scrub moves the dock", async ({ browser, baseURL }) => {
   // A phone context: touch events, a mobile viewport, the real touch
