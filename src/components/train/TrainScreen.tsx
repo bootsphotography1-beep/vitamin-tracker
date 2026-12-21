@@ -14,6 +14,7 @@ import { Coach } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
 import { HubDock } from "./HubDock";
+import { HealthWorkouts } from "./HealthWorkouts";
 import { MuscleMapCard } from "./MuscleMap";
 import "./hub.css";
 import "./polish.css";
@@ -105,7 +106,7 @@ export function weekRange(start: string) {
 }
 
 function Hub() {
-  const { data, setData, premium, today, show } = useTraining();
+  const { data, setData, health, premium, today, show } = useTraining();
   const { push } = useTrainNav();
   const coachOn = coachEnabled();
   // Only pitch Mike Pro while upgrades are on sale (`paywall_enabled`); the avatar still opens Coach.
@@ -117,7 +118,7 @@ function Hub() {
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const offset = (first.getDay() + 6) % 7;
   const month = today.slice(0, 7);
-  const live = liveSessions(data.sessions);
+  const live = liveSessions(health?.sessions ?? data.sessions);
   const dates = live.filter(s => s.date.startsWith(month)).map(s => s.date);
   const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   const thisWeek = weekStart(today);
@@ -154,7 +155,7 @@ function Hub() {
       <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
       <button className="tr-avatar" aria-label="Coach" onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
     </header>
-    <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
+    <button className="tr-card tr-calendar" aria-label={health?.byId.size ? "All workouts" : "Past lifts"} onClick={() => push({ name: "history" })}>
       <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>
       <span className="tr-days">
         {Array.from("MTWTFSS").map((s, i) => <small key={i}>{s}</small>)}
@@ -168,8 +169,9 @@ function Hub() {
     </button>
     <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
     <button className="tr-card tr-line" onClick={() => { haptic("light"); show("workoutEntry"); }}>
-      <span className="tr-tile"><Icon name="edit"/></span><span>Type a workout<small>Enter exercises, sets and reps</small></span><Icon name="chevronRight"/>
+      <span className="tr-tile"><Icon name="edit"/></span><span>Type a workout<small>Log exercises, sets and reps after training</small></span><Icon name="chevronRight"/>
     </button>
+    <HealthWorkouts/>
     <div className="tr-line tr-card tr-plan-today">
       <button type="button" className="tr-plan-open" onClick={() => { haptic("selection"); push({ name: "plans" }); }}>
         <span className="tr-tile"><Icon name="library"/></span>
@@ -191,7 +193,7 @@ function Hub() {
     <MuscleMapCard sessions={data.sessions} today={today}/>
     <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
       <span className="tr-tile"><Icon name="history"/></span>
-      <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionDurationLabel(last) : "Finish a workout to see it here"}</small></span>
+      <span>{health?.byId.size ? "All workouts" : "Past lifts"}<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionDurationLabel(last) : "Finish a workout to see it here"}</small></span>
       <Icon name="chevronRight"/>
     </button>
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>

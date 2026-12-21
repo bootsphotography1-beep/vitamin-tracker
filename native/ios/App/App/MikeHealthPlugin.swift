@@ -61,6 +61,7 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "activeEnergy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restingEnergy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "workoutSummary", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recentWorkouts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bodyWeightHistory", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "latestHeight", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sleepDuration", returnType: CAPPluginReturnPromise),
@@ -235,6 +236,125 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["kilocalories": quantity.doubleValue(for: MikeHealthPlugin.energyUnit)])
         }
         healthStore.execute(query)
+    }
+
+    // Finished sessions from any writer. No new authorizations, writes or raw HR samples.
+    @objc func recentWorkouts(_ call: CAPPluginCall) {
+        let now = Date()
+        guard HKHealthStore.isHealthDataAvailable(),
+              let start = Calendar.current.date(byAdding: .day, value: -30, to: now) else {
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
+            return
+        }
+        let includeEnergy = call.getBool("includeEnergy") ?? false
+        let window = HKQuery.predicateForSamples(withStart: start, end: now, options: [.strictStartDate, .strictEndDate])
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+        let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: window,
+                                  limit: 100, sortDescriptors: [sort]) { _, samples, error in
+            guard error == nil else {
+                call.reject("Could not read workouts.", "READ_FAILED")
+                return
+            }
+            let workouts = (samples as? [HKWorkout] ?? []).filter { $0.duration > 0 }
+            // Resolve missing statistics in sequence to bound HealthKit query concurrency.
+            var rows: [[String: Any]] = []
+            func next(_ index: Int) {
+                guard index < workouts.count else {
+                    call.resolve(["workouts": rows])
+                    return
+                }
+                let workout = workouts[index]
+                var row: [String: Any] = [
+                    "id": workout.uuid.uuidString, "source": workout.sourceRevision.source.name,
+                    "type": Self.activityName(workout.workoutActivityType),
+                    "start": Self.isoString(workout.startDate), "end": Self.isoString(workout.endDate),
+                    "seconds": workout.duration
+                ]
+                self.workoutMetric(workout, .heartRate) { bpm in
+                    row["averageBpm"] = bpm
+                    guard includeEnergy else {
+                        rows.append(row)
+                        next(index + 1)
+                        return
+                    }
+                    self.workoutMetric(workout, .activeEnergyBurned) { kcal in
+                        row["activeKcal"] = kcal
+                        rows.append(row)
+                        next(index + 1)
+                    }
+                }
+            }
+            next(0)
+        }
+        healthStore.execute(query)
+    }
+
+    // Some trackers write quantities separately. Only fall back to samples from
+    // this workout's writer inside its interval, never a different wearable.
+    private func workoutMetric(_ workout: HKWorkout, _ identifier: HKQuantityTypeIdentifier,
+                               completion: @escaping (Double?) -> Void) {
+        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else {
+            completion(nil)
+            return
+        }
+        let heart = identifier == .heartRate
+        func value(_ stats: HKStatistics?) -> Double? {
+            if heart { return stats?.averageQuantity()?.doubleValue(for: HKUnit.count().unitDivided(by: .minute())) }
+            return stats?.sumQuantity()?.doubleValue(for: Self.energyUnit)
+        }
+        if #available(iOS 16.0, *), let measured = value(workout.statistics(for: type)) {
+            completion(measured)
+            return
+        }
+        if !heart, let energy = workout.totalEnergyBurned {
+            completion(energy.doubleValue(for: Self.energyUnit))
+            return
+        }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: workout.sourceRevision.source),
+            HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate,
+                                        options: [.strictStartDate, .strictEndDate])
+        ])
+        let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate,
+                                      options: heart ? .discreteAverage : .cumulativeSum) { _, stats, _ in
+            completion(value(stats))
+        }
+        healthStore.execute(query)
+    }
+
+    private static func activityName(_ activity: HKWorkoutActivityType) -> String {
+        switch activity {
+        case .traditionalStrengthTraining: return "Strength training"
+        case .functionalStrengthTraining: return "Functional strength"
+        case .highIntensityIntervalTraining: return "HIIT"
+        case .crossTraining: return "Cross training"
+        case .coreTraining: return "Core training"
+        case .running: return "Run"
+        case .walking: return "Walk"
+        case .cycling: return "Cycling"
+        case .swimming: return "Swim"
+        case .hiking: return "Hike"
+        case .rowing: return "Rowing"
+        case .elliptical: return "Elliptical"
+        case .stairClimbing, .stairs: return "Stairs"
+        case .yoga: return "Yoga"
+        case .pilates: return "Pilates"
+        case .flexibility: return "Stretching"
+        case .dance, .cardioDance, .socialDance: return "Dance"
+        case .boxing: return "Boxing"
+        case .martialArts: return "Martial arts"
+        case .tennis: return "Tennis"
+        case .pickleball: return "Pickleball"
+        case .basketball: return "Basketball"
+        case .soccer: return "Soccer"
+        case .golf: return "Golf"
+        case .climbing: return "Climbing"
+        case .snowboarding: return "Snowboarding"
+        case .downhillSkiing, .crossCountrySkiing: return "Skiing"
+        case .mixedCardio: return "Mixed cardio"
+        case .cooldown: return "Cooldown"
+        default: return "Workout"
+        }
     }
 
     @objc func workoutSummary(_ call: CAPPluginCall) {

@@ -17,6 +17,7 @@ import {
   isAppleHealthAvailable,
   isAppleHealthEnabled,
   isAppleHealthMealWriteEnabled,
+  supportsRecentWorkouts,
 } from "../lib/appleHealth";
 import { APPLE_HEALTH_READS_EVENT, appleHealthReadsSummary, loadAppleHealthReadPrefs } from "../lib/appleHealthReads";
 import { DataExportPanel } from "./DataExportPanel";
@@ -219,7 +220,7 @@ export function PreferencesScreen() {
     // Unknown until the bridge answers: show the connection state rather than "iPhone app only".
     available: healthAvailable !== false,
     connected: healthEnabled,
-    readsSummary: appleHealthReadsSummary(readPrefs),
+    readsSummary: appleHealthReadsSummary({ ...readPrefs, workouts: readPrefs.workouts && supportsRecentWorkouts() }),
     writesMeals: mealWriteEnabled,
   });
 

@@ -8,6 +8,7 @@ import { WorkoutMuscleMap } from "./MuscleMap";
 import { Icon } from "../ui/Icon";
 import { useExitGhost } from "../motion/exitGhost";
 import type { Exercise, WorkoutSession } from "../../lib/train/types";
+import { sessionMinutes } from "../../lib/train/stats";
 
 /** A session counts for the summary only when it finished and was not deleted. */
 function isLiveSession(s: WorkoutSession | undefined): s is WorkoutSession {
@@ -45,7 +46,7 @@ export function Completion() {
   // must not suppress or inflate today's records.
   const history = data.sessions.filter(s => s.id !== session.id && isLiveSession(s));
   const records=newRecords(session,history);
-  const duration=Math.max(1,Math.round((Date.parse(session.endedAt!)-Date.parse(session.startedAt))/60000));
+  const duration=sessionMinutes(session);
   const name=plans.find(p=>p.id===session.programId)?.days.find(d=>d.id===session.dayId)?.name
     ?? data.plans.find(p=>p.id===session.customPlanId)?.name
     ?? session.name

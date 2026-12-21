@@ -5,16 +5,16 @@
  *  before these switches existed keeps reading exactly what they did. Device preference only: no health
  *  value is stored here and nothing here is ever sent to analytics. */
 
-export type AppleHealthReadKind = "weight" | "height" | "activeEnergy" | "sleep";
+export type AppleHealthReadKind = "weight" | "height" | "activeEnergy" | "sleep" | "workouts";
 
 export const APPLE_HEALTH_READS_KEY = "mike:apple-health-reads:v1";
 export const APPLE_HEALTH_READS_EVENT = "mike:apple-health-reads";
 
-export const APPLE_HEALTH_READ_KINDS: readonly AppleHealthReadKind[] = ["weight", "height", "activeEnergy", "sleep"];
+export const APPLE_HEALTH_READ_KINDS: readonly AppleHealthReadKind[] = ["weight", "height", "activeEnergy", "sleep", "workouts"];
 
 export type AppleHealthReadPrefs = Record<AppleHealthReadKind, boolean>;
 
-const DEFAULTS: AppleHealthReadPrefs = { weight: true, height: true, activeEnergy: true, sleep: true };
+const DEFAULTS: AppleHealthReadPrefs = { weight: true, height: true, activeEnergy: true, sleep: true, workouts: true };
 
 function storage(): Storage | null {
   try {
@@ -65,7 +65,7 @@ export function setAppleHealthReadOn(kind: AppleHealthReadKind, on: boolean): bo
 
 /** "weight and sleep", "weight, height, active energy and sleep", or null when nothing is read. */
 export function appleHealthReadsSummary(prefs: AppleHealthReadPrefs): string | null {
-  const names: Record<AppleHealthReadKind, string> = { weight: "weight", height: "height", activeEnergy: "active energy", sleep: "sleep" };
+  const names: Record<AppleHealthReadKind, string> = { weight: "weight", height: "height", activeEnergy: "active energy", sleep: "sleep", workouts: "workouts" };
   const on = APPLE_HEALTH_READ_KINDS.filter((kind) => prefs[kind]).map((kind) => names[kind]);
   if (on.length === 0) return null;
   if (on.length === 1) return on[0];

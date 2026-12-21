@@ -12,6 +12,7 @@ import { gatewayAvailable, typeLog } from "../../lib/llmGateway";
 import { filterFoods } from "../../lib/search";
 import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkout";
 import { finishDraft, type Draft } from "../../lib/train/workout";
+import { sessionDurationLabel } from "../../lib/train/stats";
 import { DEFAULT_VIEW, type FrameView } from "../../lib/plateFrame";
 import { useAppState } from "../../state/AppStateContext";
 import { useExitGhost } from "../motion/exitGhost";
@@ -27,7 +28,10 @@ type Review = { meal: MealReview } | { draft: Draft };
 
 export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
-  const { data, saveSession, show, premium, backLabel } = useTraining();
+  const { data, saveSession, show, premium, backLabel, health, today } = useTraining();
+  const [attachTo, setAttachTo] = useState<string>();
+  const targets = workout && health ? [...health.byId.values()].filter(({ session }) =>
+    session.date === today && !data.sessions.some(s => s.id === session.id)) : [];
   const [showPhotoOffer, setShowPhotoOffer] = useState(false);
   // Upgrades on sale (`paywall_enabled`): photo logging offers Mike Pro. Off: a calm note instead.
   const sell = Boolean(usePremiumOptional()?.paywallEnabled);
@@ -249,7 +253,12 @@ export function LocalLog({ workout }: { workout: boolean }) {
     if (!review || !("draft" in review)) return;
     const session = finishDraft(review.draft);
     if (!session) { report("Check your weights and reps."); return; }
-    if (!saveSession(session)) { report("Check device storage and try again."); return; }
+    if (attachTo && !targets.some(row => row.session.id === attachTo)) {
+      setAttachTo(undefined);
+      report("That workout is no longer available. Review before saving a separate workout.");
+      return;
+    }
+    if (!saveSession(session, attachTo)) { report("Check device storage and try again."); return; }
     haptic("success");
     show("summary");
   }
@@ -278,7 +287,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     <header className="tr-between">
       <button className="tr-back" onClick={() => {
         if (notepad) { abortOp(); show(null); }
-        else if (review) { abortOp(); setReview(undefined); report(""); }
+        else if (review) { abortOp(); setReview(undefined); setAttachTo(undefined); report(""); }
         else if (photo) { if (!busy) { abortOp(); setPhoto(undefined); report(""); } }
         else { abortOp(); show(null); }
       }}><Icon name="chevronLeft"/>{notepad ? backLabel : review || photo ? "Back" : "Train"}</button>
@@ -321,14 +330,26 @@ export function LocalLog({ workout }: { workout: boolean }) {
         </InlineReveal>
         {busy && <p className="local-feedback" role="status">{busy}</p>}
 
-      </> : "draft" in review && <WorkoutPreview draft={review.draft}/>}
+      </> : "draft" in review && <>
+        <WorkoutPreview draft={review.draft}/>
+        {targets.length > 0 && <section className="local-attach">
+          <strong>Already tracked this workout?</strong>
+          <small>Select today’s Apple Health session to add your sets without logging another workout.</small>
+          {targets.map(({ session, source }) => <button key={session.id} type="button"
+            className="tr-card tr-line" aria-pressed={attachTo === session.id}
+            onClick={() => { haptic("selection"); setAttachTo(id => id === session.id ? undefined : session.id); }}>
+            <span>{session.name}<small>{source} · {new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · {sessionDurationLabel(session)}</small></span>
+            <Icon name={attachTo === session.id ? "check" : "plus"} size={20}/>
+          </button>)}
+        </section>}
+      </>}
       {error && <p className="local-feedback" role="alert">{error}</p>}
     </div>
     {meal && <MealReviewScreen initialMeal={meal} source="typed" stale={stale} onCheck={unmatched ? () => void prepare() : undefined}
       busy={listening || !!busy} onLogged={() => { abortOp(); show(null); }}/>}
     {!meal && (!notepad || unmatched) && <button className="tr-primary" disabled={!!busy || listening || (!photo && !text.trim())}
       onClick={() => review ? saveWorkout() : photo ? void check() : void prepare()}>
-      {review ? "Log workout" : photo ? "Check photo" : workout ? "Review workout" : "Review meal"}
+      {review ? attachTo ? "Add sets to workout" : targets.length ? "Log separate workout" : "Log workout" : photo ? "Check photo" : workout ? "Review workout" : "Review meal"}
     </button>}
   </div>;
 }

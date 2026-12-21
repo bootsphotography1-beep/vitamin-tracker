@@ -75,6 +75,7 @@ interface MikeHealthPlugin {
   restingEnergy?(options: { date: string }): Promise<MikeHealthActiveEnergy>;
   /** Present only in a build whose native plugin reports the workouts. */
   workoutSummary?(options: { days: number }): Promise<unknown>;
+  recentWorkouts?(options: { includeEnergy: boolean }): Promise<unknown>;
   latestHeight?(): Promise<{ cm?: number | null; recordedAtIso?: string } | null | undefined>;
   bodyWeightHistory?(options: { days: number }): Promise<{
     samples?: Array<{ date?: unknown; kg?: unknown; recordedAtIso?: unknown }>;
@@ -140,6 +141,16 @@ function nativePlugin(): MikeHealthPlugin | null {
   const platform = platformId();
   if (platform === "android" || platform === "web") return null;
   return plugin;
+}
+
+export function supportsRecentWorkouts(): boolean {
+  return typeof nativePlugin()?.recentWorkouts === "function";
+}
+
+/** Read only after connection. This is independent of the nutrition activity override. */
+export async function readRecentWorkouts(): Promise<unknown> {
+  if (!isAppleHealthEnabled() || !isAppleHealthReadOn("workouts")) return null;
+  return nativePlugin()?.recentWorkouts?.({ includeEnergy: isAppleHealthReadOn("activeEnergy") });
 }
 
 /** A local-day key (YYYY-MM-DD), the only date the bridge accepts. */

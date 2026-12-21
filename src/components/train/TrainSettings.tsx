@@ -123,7 +123,7 @@ export function TrainSettingsPage() {
       <section className="tr-card tr-tset-card" aria-label="Heart rate">
         <SwitchRow label="Detect sets from heart rate" checked={!!s.heartRate}
           onToggle={() => patch({ heartRate: s.heartRate ? undefined : { source: "health" } })} />
-        <p className="tr-tset-copy-muted">Mike logs a working set when your heart rate rises and recovers. Tap the heart to choose an exercise. You can edit or undo each set.</p>
+        <p className="tr-tset-copy-muted">During a Mike workout, tap the heart to choose an exercise. With live readings, Mike can mark a set when your heart rate rises and recovers. Check your reps and weight. Workouts synced later can’t trigger sets.</p>
         <InlineReveal>{s.heartRate && <div className="tr-hr-fold">
           <div className="tr-tset-rule" role="separator" />
           <div role="radiogroup" aria-label="Heart rate source">

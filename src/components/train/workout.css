@@ -152,20 +152,20 @@
 .tr .tr-picker-row {
   width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left;
   padding: 10px 12px; border-radius: 18px; background: var(--tr-card); margin-top: 8px; min-height: 64px;
-  transition: background-color 160ms ease-out;
+  transition: background-color 160ms var(--tr-ease), scale 175ms var(--tr-ease);
 }
 .tr .tr-picker-row[data-selected=true] { background: light-dark(#E3F4E9, #143125); }
 .tr-picker-name { flex: 1; min-width: 0; font-weight: 600; font-size: 16px; }
 .tr-pick-circle {
   width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center;
   color: transparent; background: transparent; box-shadow: inset 0 0 0 1.5px var(--tr-faint);
-  transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+  transition: background-color 160ms var(--tr-ease), color 160ms var(--tr-ease), box-shadow 160ms var(--tr-ease);
 }
 .tr-pick-circle.tr-pick-plus { color: var(--tr-muted); }
 .tr-picker-row[data-selected=true] .tr-pick-circle { background: var(--tr-green); color: #fff; box-shadow: none; }
-.tr-picker-row[data-selected=true] .tr-pick-circle svg { animation: wl-pop 220ms cubic-bezier(.34, 1.56, .64, 1); }
+.tr-picker-row[data-selected=true] .tr-pick-circle svg { animation: wl-pop 220ms var(--tr-ease); }
 @keyframes wl-pop { from { transform: scale(.6); } to { transform: scale(1); } }
-.tr-picker-foot { flex: none; padding: 10px 0 2px; animation: wl-foot-in 200ms ease-out; }
+.tr-picker-foot { flex: none; padding: 10px 0 2px; animation: wl-foot-in 200ms var(--tr-ease); }
 @keyframes wl-foot-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Rest sheet: a compact typed length; the end state keeps the button's slot so nothing jumps. */

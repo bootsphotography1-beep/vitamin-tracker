@@ -162,6 +162,17 @@ describe("Apple Health settings", () => {
     expect(q("health-read-weight")?.querySelector('[data-icon="weight"]')).not.toBeNull();
   });
 
+  it("offers the workout switch only with the new iOS bridge", async () => {
+    const cap = window as unknown as { Capacitor?: unknown };
+    cap.Capacitor = { getPlatform: () => "ios", Plugins: { MikeHealth: { availability: async () => ({ available: true }), recentWorkouts: vi.fn() } } };
+    try {
+      localStorage.setItem(APPLE_HEALTH_ENABLED_KEY, "true");
+      await act(async () => { mount(createElement(AppleHealthSettings, { onBack: () => undefined })); });
+      click(q("health-read-workouts"));
+      expect(isAppleHealthReadOn("workouts")).toBe(false);
+    } finally { delete cap.Capacitor; }
+  });
+
   it("You fills in a missing height from Apple Health", async () => {
     const latestHeight = vi.fn(async () => ({ cm: 177.8, recordedAtIso: "2026-12-01T08:00:00.000Z" }));
     (window as unknown as { Capacitor?: unknown }).Capacitor = {

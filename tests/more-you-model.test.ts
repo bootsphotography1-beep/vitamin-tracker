@@ -182,23 +182,23 @@ describe("Apple Health read switches", () => {
   });
 
   it("default to on, store one kind at a time and summarise in words", () => {
-    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true });
-    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height, active energy and sleep");
+    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true, workouts: true });
+    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height, active energy, sleep and workouts");
     const heard = vi.fn();
     window.addEventListener("mike:apple-health-reads", heard);
     expect(setAppleHealthReadOn("activeEnergy", false)).toBe(true);
     window.removeEventListener("mike:apple-health-reads", heard);
     expect(heard).toHaveBeenCalledTimes(1);
     expect(isAppleHealthReadOn("activeEnergy")).toBe(false);
-    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height and sleep");
-    expect(appleHealthReadsSummary({ weight: true, height: false, activeEnergy: false, sleep: true })).toBe("weight and sleep");
-    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: true })).toBe("sleep");
-    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: false })).toBeNull();
+    expect(appleHealthReadsSummary(loadAppleHealthReadPrefs())).toBe("weight, height, sleep and workouts");
+    expect(appleHealthReadsSummary({ weight: true, height: false, activeEnergy: false, sleep: true, workouts: false })).toBe("weight and sleep");
+    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: true, workouts: false })).toBe("sleep");
+    expect(appleHealthReadsSummary({ weight: false, height: false, activeEnergy: false, sleep: false, workouts: false })).toBeNull();
   });
 
   it("an unreadable value leaves every kind on", () => {
     localStorage.setItem(APPLE_HEALTH_READS_KEY, "{not json");
-    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true });
+    expect(loadAppleHealthReadPrefs()).toEqual({ weight: true, height: true, activeEnergy: true, sleep: true, workouts: true });
   });
 
   it("reads the latest height only while connected with Height on, and drops implausible values", async () => {

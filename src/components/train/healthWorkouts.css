@@ -1,0 +1,20 @@
+.tr .tr-health { padding-block: 6px 14px; }
+.tr-health .tr-between b { font-size: 17px; font-weight: 700; }
+.tr-health .tr-between button, .tr-health-row .tr-accent { font-size: 14px; }
+.tr-health-row { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.tr .tr-health-row { justify-content: space-between; padding-block: 12px 2px; }
+.tr-health .tr-health-row, .tr-health-all { border-top: 1px solid var(--tr-line); margin-top: 12px; }
+.tr-health-row strong { display: block; margin: 3px 0; font-size: 17px; }
+.tr-health-row .tr-accent { display: block; margin-top: 6px; }
+.tr-health-row svg { color: var(--tr-muted); }
+.tr .tr-health-all { width: 100%; padding-top: 10px; font-size: 15px; font-weight: 600; }
+.tr-health-history { margin-bottom: 12px; }
+.tr-health-history .tr-health-row { padding: 0; }
+.tr-health-today { padding: 13px 16px; background: var(--tr-card); border-radius: 20px; overflow-wrap: anywhere; }
+.tr-health-today small { margin-top: 3px; }
+.tr-edit-add { margin-top: 14px; }
+.tr-edit-sticky small { text-align: center; margin-bottom: 8px; }
+.tr-health, .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-in 240ms var(--tr-ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-health, .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-fade 150ms ease-in-out both; }
+}
