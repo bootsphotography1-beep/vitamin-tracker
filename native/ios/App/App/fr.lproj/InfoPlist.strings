@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike utilise les mesures de fréquence cardiaque de votre ceinture Bluetooth pour enregistrer automatiquement vos séries pendant la récupération.";
+
+"NSCameraUsageDescription" = "Mike utilise l’appareil photo pour scanner des codes-barres et photographier vos repas et étiquettes nutritionnelles. Les photos de repas sont analysées sur votre iPhone par Apple Vision et ne sont pas envoyées en ligne. Si vous autorisez l’IA en ligne de Mike, la photo d’une étiquette nutritionnelle est envoyée par le serveur de Mike à Google Gemini pour en lire les valeurs.";
+
+"NSPhotoLibraryUsageDescription" = "Mike vous permet de choisir dans votre photothèque une photo de repas ou d’étiquette nutritionnelle. Les photos de repas sont analysées sur votre iPhone et ne sont pas envoyées en ligne. Si vous autorisez l’IA en ligne de Mike, la photo d’une étiquette nutritionnelle est envoyée par le serveur de Mike à Google Gemini pour en lire les valeurs.";
+
+"NSHealthShareUsageDescription" = "Mike lit dans Apple Health votre énergie active, votre énergie au repos, vos entraînements, votre poids, l’analyse de votre sommeil, votre fréquence cardiaque et votre glycémie pour afficher les calories dépensées chaque jour, l’évolution de votre poids, la durée de votre sommeil et votre fréquence cardiaque pendant le sommeil, vos mesures de glycémie à côté des repas enregistrés et des résumés d’activité. Pendant les entraînements, Mike peut utiliser la fréquence cardiaque pour enregistrer automatiquement vos séries pendant la récupération. Vos données de santé restent sur votre iPhone et ne servent jamais à la publicité.";
+
+"NSHealthUpdateUsageDescription" = "Si vous le souhaitez, Mike enregistre vos repas (calories alimentaires, protéines, glucides et lipides) dans Apple Health lorsque vous activez Enregistrer les repas dans Apple Health.";
+
+"NSMicrophoneUsageDescription" = "Mike écoute par le micro lorsque vous touchez Parler, pour que vous puissiez enregistrer vos repas à la voix.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike transforme vos repas dictés en texte grâce à la reconnaissance vocale d’Apple, pour que vous puissiez vérifier les portions avant de les enregistrer.";

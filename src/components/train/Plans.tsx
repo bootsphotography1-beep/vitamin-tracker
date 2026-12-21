@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { t, useT } from "../../i18n";
 import { PillTabs } from "./PillTabs";
 import { haptic } from "../../lib/haptics";
 import { canSavePlan, draftFromPlan, move, newPlan, newPlanExercise, newPlanSet, planSummary, type CustomPlan, type PlanExercise } from "../../lib/train/plans";
@@ -19,6 +20,7 @@ import "./plans.css";
  * Mike's free library, and the full-page plan editor with drag reorder. */
 
 export function PopMenu({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const t = useT();
   const [closing, setClosing] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const onCloseRef = useRef(onClose);
@@ -37,7 +39,7 @@ export function PopMenu({ label, onClose, children }: { label: string; onClose: 
   }, [requestClose]);
 
   return <>
-    <button type="button" className="tr-plan-menu-backdrop" aria-label="Close menu" onClick={requestClose} />
+    <button type="button" className="tr-plan-menu-backdrop" aria-label={t("Close menu")} onClick={requestClose} />
     <div role="menu" aria-label={label} className={"tr-plan-menu" + (closing ? " tr-plan-menu-out" : "")}
       onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>
       {children}
@@ -53,6 +55,7 @@ function MenuItem({ icon, label, danger = false, onClick }: { icon: IconName; la
 }
 
 export function PlansPage() {
+  const t = useT();
   const { data, setData, show } = useTraining();
   const { back, push } = useTrainNav();
   const { showUndoToast } = useUndoToast();
@@ -62,6 +65,11 @@ export function PlansPage() {
   const [day, setDay] = useState(0);
 
   const current = programPlans.find(p => p.id === data.planId);
+  /** Exercise display name for preview slots; "" when the id no longer resolves, as before. */
+  const slotExerciseName = (id: string) => {
+    const ex = byId.get(id);
+    return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : "";
+  };
 
   const startCustom = (plan: CustomPlan) => {
     if (data.draft) { show("logger"); return; }
@@ -82,7 +90,7 @@ export function PlansPage() {
   const duplicatePlan = (plan: CustomPlan) => {
     const at = new Date().toISOString();
     const copy: CustomPlan = {
-      ...plan, id: crypto.randomUUID(), name: plan.name + " copy", createdAt: at, updatedAt: at,
+      ...plan, id: crypto.randomUUID(), name: t("{name} copy", { name: plan.name }), createdAt: at, updatedAt: at,
       exercises: plan.exercises.map(e => ({
         ...e, id: crypto.randomUUID(),
         sets: e.sets.map(s => ({ ...s, id: crypto.randomUUID() })),
@@ -95,7 +103,7 @@ export function PlansPage() {
       return { ...old, plans };
     });
     showUndoToast({
-      variant: "train", message: "Plan duplicated", durationMs: 6000,
+      variant: "train", message: t("Plan duplicated"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== copy.id) }));
@@ -108,7 +116,7 @@ export function PlansPage() {
     const index = data.plans.findIndex(p => p.id === plan.id);
     setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== plan.id) }));
     showUndoToast({
-      variant: "train", message: "Plan deleted", durationMs: 6000,
+      variant: "train", message: t("Plan deleted"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         setData(old => {
@@ -128,16 +136,16 @@ export function PlansPage() {
   return <div className="tr tr-page tr-plans-page">
     <header className="tr-plans-head">
       <button type="button" className="tr-plans-back" onClick={() => back()}>
-        <Icon name="chevronLeft" size={20} /> Train
+        <Icon name="chevronLeft" size={20} /> {t("Train")}
       </button>
-      <h1>Plans &amp; programs</h1>
-      <p>Your custom plans and Mike’s free library.</p>
+      <h1>{t("Plans & programs")}</h1>
+      <p>{t("Your custom plans and Mike’s free library.")}</p>
     </header>
     <div className="tr-scroll">
       <div className="tr-plan-section-head">
-        <h2>My plans</h2>
+        <h2>{t("My plans")}</h2>
         <button type="button" className="tr-plan-new" onClick={() => push({ name: "plan" })}>
-          <Icon name="plus" size={16} /> New plan
+          <Icon name="plus" size={16} /> {t("New plan")}
         </button>
       </div>
 
@@ -145,11 +153,11 @@ export function PlansPage() {
         <section className="tr-card tr-plan-emptycard">
           <span className="tr-plan-empty-tile" aria-hidden="true"><Icon name="library" size={20} /></span>
           <span className="tr-plan-empty-text">
-            <strong>No custom plans yet</strong>
-            <small>Build a repeatable lift with your own exercises, sets and rest times.</small>
+            <strong>{t("No custom plans yet")}</strong>
+            <small>{t("Build a repeatable lift with your own exercises, sets and rest times.")}</small>
           </span>
           <button type="button" className="tr-primary tr-plan-create" onClick={() => push({ name: "plan" })}>
-            <Icon name="plus" size={20} /> Create a plan
+            <Icon name="plus" size={20} /> {t("Create a plan")}
           </button>
         </section>
       ) : data.plans.map(plan => (
@@ -162,7 +170,7 @@ export function PlansPage() {
             </span>
           </button>
           <span className="tr-plan-menu-anchor">
-            <button type="button" className="tr-plan-more" aria-label="Plan options" aria-haspopup="menu"
+            <button type="button" className="tr-plan-more" aria-label={t("Plan options")} aria-haspopup="menu"
               aria-expanded={openMenuId === plan.id}
               onClick={() => {
                 if (openMenuId !== plan.id) haptic("medium");
@@ -170,12 +178,12 @@ export function PlansPage() {
               }}>
               <Icon name="more" size={20} />
             </button>
-            {openMenuId === plan.id && <PopMenu label="Plan options" onClose={() => setOpenMenuId(null)}>
-              <MenuItem icon="play" label={data.draft ? "Resume workout" : "Start"} onClick={() => startCustom(plan)} />
-              <MenuItem icon="edit" label="Edit" onClick={() => push({ name: "plan", id: plan.id })} />
-              <MenuItem icon="copy" label="Duplicate" onClick={() => duplicatePlan(plan)} />
+            {openMenuId === plan.id && <PopMenu label={t("Plan options")} onClose={() => setOpenMenuId(null)}>
+              <MenuItem icon="play" label={data.draft ? t("Resume workout") : t("Start")} onClick={() => startCustom(plan)} />
+              <MenuItem icon="edit" label={t("Edit")} onClick={() => push({ name: "plan", id: plan.id })} />
+              <MenuItem icon="copy" label={t("Duplicate")} onClick={() => duplicatePlan(plan)} />
               <div className="tr-plan-menu-line" role="separator" />
-              <MenuItem icon="trash" label="Delete" danger onClick={() => deletePlan(plan)} />
+              <MenuItem icon="trash" label={t("Delete")} danger onClick={() => deletePlan(plan)} />
             </PopMenu>}
           </span>
           <Icon name="chevronRight" size={20} className="tr-plan-card-chev" />
@@ -183,21 +191,21 @@ export function PlansPage() {
       ))}
 
       <div className="tr-plan-section-head tr-plan-library-head">
-        <h2>Program library</h2>
-        <span>All free</span>
+        <h2>{t("Program library")}</h2>
+        <span>{t("All free")}</span>
       </div>
 
       <div className="tr-groups tr-plan-groups">{groups.map((g, i) => (
-        <section className="tr-card" key={g.name}>
+        <section className="tr-card" key={g.icon}>
           <button type="button" className="tr-line" aria-expanded={expanded === i} onClick={() => toggleGroup(i)}>
             <span className="tr-tile"><Icon name={g.icon as IconName} /></span>
-            <span>{g.name}<small>{g.plans.length} programs{current && g.plans.includes(current) ? " · you’re on " + current.name + " " + current.days.length + "-day" : ""}</small></span>
+            <span>{g.name}<small>{t("{count} programs", { count: g.plans.length })}{current && g.plans.includes(current) ? t(" · you’re on {name} {count}-day", { name: t(current.name), count: current.days.length }) : ""}</small></span>
             <Icon name="chevronDown" className="tr-caret" />
           </button>
           <div className="tr-collapse" data-open={expanded === i} {...(expanded !== i ? { inert: "" } : {})}><div>
             {g.plans.map(p => (
               <button type="button" key={p.id} className="tr-line" onClick={() => { setDay(current?.id === p.id ? data.day : 0); setPreview(p); }}>
-                <span>{p.name}<small>{p.days.length > 1 ? p.daysPerWeek + " days a week · " + p.sessionMinutes + " min" : p.summary}</small></span>
+                <span>{t(p.name)}<small>{p.days.length > 1 ? t("{days} days a week · {minutes} min", { days: p.daysPerWeek, minutes: p.sessionMinutes }) : t(p.summary)}</small></span>
                 <Icon name="chevronRight" />
               </button>
             ))}
@@ -206,16 +214,16 @@ export function PlansPage() {
       ))}</div>
     </div>
 
-    <Sheet open={!!preview} close={() => setPreview(undefined)} label="Program detail">
+    <Sheet open={!!preview} close={() => setPreview(undefined)} label={t("Program detail")}>
       {preview && <>
-        <h2>{preview.name}</h2><p>{preview.summary}</p>
-        <PillTabs label="Program days" testId="program-day-tabs" value={day} onChange={setDay}
-          items={preview.days.map((d, i) => ({ id: i, label: d.name }))}/>
+        <h2>{t(preview.name)}</h2><p>{t(preview.summary)}</p>
+        <PillTabs label={t("Program days")} testId="program-day-tabs" value={day} onChange={setDay}
+          items={preview.days.map((d, i) => ({ id: i, label: t(d.name) }))}/>
         {(preview.days[day] ?? preview.days[0]).slots.map(s => (
-          <div className="tr-detail" key={s.id}>{byId.get(s.exerciseId)?.name} <span>{s.sets} × {s.reps.min}–{s.reps.max}</span></div>
+          <div className="tr-detail" key={s.id}>{slotExerciseName(s.exerciseId)} <span>{t("{sets} × {min}–{max}", { sets: s.sets, min: s.reps.min, max: s.reps.max })}</span></div>
         ))}
         <button type="button" className="tr-primary" onClick={() => startProgram(preview, day)}>
-          {data.draft ? "Resume workout" : "Start this program"}
+          {data.draft ? t("Resume workout") : t("Start this program")}
         </button>
       </>}
     </Sheet>
@@ -237,14 +245,20 @@ function formatRest(raw: string): string {
 /** Collapsed-card summary, e.g. "3 sets · 8–12 reps" (typed reps only). */
 function exerciseSummary(exercise: PlanExercise): string {
   const count = exercise.sets.length;
-  const sets = count === 1 ? "1 set" : count + " sets";
+  const sets = t("{count, plural, one {# set} other {# sets}}", { count });
   const reps = exercise.sets.map(s => parseInt(s.reps, 10)).filter(n => Number.isFinite(n) && n > 0);
   if (!reps.length) return sets;
   const min = Math.min(...reps), max = Math.max(...reps);
-  return sets + " · " + (min === max ? min + (min === 1 ? " rep" : " reps") : min + "–" + max + " reps");
+  return t("{sets} · {reps}", {
+    sets,
+    reps: min === max
+      ? t("{count, plural, one {# rep} other {# reps}}", { count: min })
+      : t("{min}–{max} reps", { min, max }),
+  });
 }
 
 export function PlanEditorPage() {
+  const t = useT();
   const { data, setData } = useTraining();
   const { route, back } = useTrainNav();
   const { showUndoToast, dismissUndoToast } = useUndoToast();
@@ -311,7 +325,7 @@ export function PlanEditorPage() {
     setExpandedIds(s => { const next = { ...s }; delete next[exercise.id]; return next; });
     editorToast.current = true;
     showUndoToast({
-      variant: "train", message: "Exercise removed", durationMs: 6000,
+      variant: "train", message: t("Exercise removed"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         if (wasExpanded) setExpandedIds(s => ({ ...s, [exercise.id]: true }));
@@ -350,7 +364,7 @@ export function PlanEditorPage() {
     setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== removed.id) }));
     back();
     showUndoToast({
-      variant: "train", message: "Plan deleted", durationMs: 6000,
+      variant: "train", message: t("Plan deleted"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         setData(old => {
@@ -428,11 +442,11 @@ export function PlanEditorPage() {
   if (missing) {
     return <div className="tr tr-page tr-plan-editor">
       <header className="tr-plan-edit-head">
-        <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
-        <h2>Edit plan</h2>
+        <button type="button" className="tr-plan-x" aria-label={t("Close")} onClick={() => back()}><Icon name="close" size={20} /></button>
+        <h2>{t("Edit plan")}</h2>
         <span className="tr-plan-head-spacer" aria-hidden="true" />
       </header>
-      <div className="tr-scroll"><p className="tr-plan-missing">This plan is no longer here.</p></div>
+      <div className="tr-scroll"><p className="tr-plan-missing">{t("This plan is no longer here.")}</p></div>
     </div>;
   }
 
@@ -440,26 +454,27 @@ export function PlanEditorPage() {
 
   return <div className="tr tr-page tr-plan-editor">
     <header className="tr-plan-edit-head">
-      <button type="button" className="tr-plan-x" aria-label="Close" onClick={() => back()}><Icon name="close" size={20} /></button>
-      <h2>{existing ? "Edit plan" : "New plan"}</h2>
-      <button type="button" className="tr-plan-save" disabled={!canSavePlan(plan)} onClick={save}>Save</button>
+      <button type="button" className="tr-plan-x" aria-label={t("Close")} onClick={() => back()}><Icon name="close" size={20} /></button>
+      <h2>{existing ? t("Edit plan") : t("New plan")}</h2>
+      <button type="button" className="tr-plan-save" disabled={!canSavePlan(plan)} onClick={save}>{t("Save")}</button>
     </header>
     <div className="tr-scroll">
-      <input className="tr-plan-name-input" aria-label="Plan name" placeholder="Plan name (e.g. Upper push)"
+      <input className="tr-plan-name-input" aria-label={t("Plan name")} placeholder={t("Plan name (e.g. Upper push)")}
         value={plan.name} onChange={e => setPlan(p => ({ ...p, name: e.target.value }))} />
-      <input className="tr-plan-name-input" aria-label="Plan notes" placeholder="Notes (optional)"
+      <input className="tr-plan-name-input" aria-label={t("Plan notes")} placeholder={t("Notes (optional)")}
         value={plan.note ?? ""} onChange={e => setPlan(p => ({ ...p, note: e.target.value }))} />
 
       {!plan.exercises.length ? (
         <section className="tr-card tr-plan-first">
           <span className="tr-plan-first-tile" aria-hidden="true"><Icon name="train" size={24} /></span>
-          <h3>Add your first exercise</h3>
-          <p>Pick lifts, then type target weights, reps and rest times.</p>
-          <button type="button" className="tr-primary" onClick={openPicker}><Icon name="plus" size={20} /> Add exercise</button>
+          <h3>{t("Add your first exercise")}</h3>
+          <p>{t("Pick lifts, then type target weights, reps and rest times.")}</p>
+          <button type="button" className="tr-primary" onClick={openPicker}><Icon name="plus" size={20} /> {t("Add exercise")}</button>
         </section>
       ) : <>
         {plan.exercises.map((exercise, index) => {
-          const name = byId.get(exercise.exerciseId)?.name ?? "Exercise";
+          const ex = byId.get(exercise.exerciseId);
+          const name = ex ? (exercise.exerciseId.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
           const isDragged = drag?.id === exercise.id;
           const settled = settleId === exercise.id;
           let style: CSSProperties | undefined;
@@ -479,7 +494,7 @@ export function PlanEditorPage() {
               className={"tr-card tr-plan-ex" + (isDragged && dragging ? " tr-plan-ex-drag" : "") + (isDragged && drag?.settling || settled ? " tr-plan-ex-settle" : "") + (style && !isDragged ? " tr-plan-ex-shift" : "")}
               style={style}>
               <div className="tr-plan-ex-head">
-                <button type="button" className="tr-plan-handle" aria-label={"Reorder " + name}
+                <button type="button" className="tr-plan-handle" aria-label={t("Reorder {name}", { name })}
                   onPointerDown={e => onHandleDown(e, index, exercise)}
                   onPointerMove={onHandleMove}
                   onPointerUp={finishDrag}
@@ -497,7 +512,7 @@ export function PlanEditorPage() {
                   <Icon name="chevronDown" size={20} className="tr-plan-ex-chev" />
                 </button>
                 <span className="tr-plan-menu-anchor">
-                  <button type="button" className="tr-plan-more" aria-label={name + " options"} aria-haspopup="menu"
+                  <button type="button" className="tr-plan-more" aria-label={t("{name} options", { name })} aria-haspopup="menu"
                     aria-expanded={openMenuId === exercise.id}
                     onClick={() => {
                       if (openMenuId !== exercise.id) haptic("medium");
@@ -505,23 +520,23 @@ export function PlanEditorPage() {
                     }}>
                     <Icon name="more" size={20} />
                   </button>
-                  {openMenuId === exercise.id && <PopMenu label={name + " options"} onClose={() => setOpenMenuId(null)}>
-                    <MenuItem icon="edit" label="Notes" onClick={() => setOpenNotes(s => ({ ...s, [exercise.id]: true }))} />
+                  {openMenuId === exercise.id && <PopMenu label={t("{name} options", { name })} onClose={() => setOpenMenuId(null)}>
+                    <MenuItem icon="edit" label={t("Notes")} onClick={() => setOpenNotes(s => ({ ...s, [exercise.id]: true }))} />
                     <div className="tr-plan-menu-line" role="separator" />
-                    <MenuItem icon="trash" label="Remove exercise" danger onClick={() => removeExercise(exercise, index)} />
+                    <MenuItem icon="trash" label={t("Remove exercise")} danger onClick={() => removeExercise(exercise, index)} />
                   </PopMenu>}
                 </span>
               </div>
 
               <div className="tr-collapse tr-plan-ex-collapse" data-open={isOpen} {...(isOpen ? {} : { inert: "" })}><div>
               <div className="tr-plan-setrow tr-plan-sethead" aria-hidden="true">
-                <span>Set</span><span>Weight</span><span>Reps</span><span>Rest</span>
+                <span>{t("Set")}</span><span>{t("Weight")}</span><span>{t("Reps")}</span><span>{t("Rest")}</span>
               </div>
               {exercise.sets.map((set, setIndex) => (
                 <div className="tr-plan-setrow" key={set.id}>
                   <span className="tr-plan-setno">{setIndex + 1}</span>
                   <label className="tr-plan-field">
-                    <input aria-label={"Weight for " + name + " set " + (setIndex + 1)} inputMode="decimal"
+                    <input aria-label={t("Weight for {name} set {number}", { name, number: setIndex + 1 })} inputMode="decimal"
                       value={set.weight} placeholder="0"
                       onChange={e => updateExercise(exercise.id, ex => ({
                         ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, weight: /^\d{0,4}([.,]\d{0,2})?$/.test(e.target.value) ? e.target.value.replace(",", ".") : s.weight } : s),
@@ -529,7 +544,7 @@ export function PlanEditorPage() {
                     <span>{unitLabel(plan.unit)}</span>
                   </label>
                   <label className="tr-plan-field">
-                    <input aria-label={"Reps for " + name + " set " + (setIndex + 1)} inputMode="numeric"
+                    <input aria-label={t("Reps for {name} set {number}", { name, number: setIndex + 1 })} inputMode="numeric"
                       value={set.reps} placeholder="0"
                       onChange={e => updateExercise(exercise.id, ex => ({
                         ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, reps: e.target.value.replace(/\D/g, "").slice(0, 3) } : s),
@@ -537,7 +552,7 @@ export function PlanEditorPage() {
                   </label>
                   <label className="tr-plan-field">
                     <Icon name="timer" size={16} />
-                    <input aria-label={"Rest for " + name + " set " + (setIndex + 1)} inputMode="numeric"
+                    <input aria-label={t("Rest for {name} set {number}", { name, number: setIndex + 1 })} inputMode="numeric"
                       value={restDraft[set.id] ?? clock(set.rest)}
                       onChange={e => {
                         const text = formatRest(e.target.value);
@@ -572,15 +587,15 @@ export function PlanEditorPage() {
                       return { ...ex, sets: [...ex.sets, next] };
                     });
                   }}>
-                  <Icon name="plus" size={16} /> Add set
+                  <Icon name="plus" size={16} /> {t("Add set")}
                 </button>
                 <button type="button" className="tr-plan-notesbtn" aria-expanded={notesShown}
-                  aria-label={"Notes for " + name} onClick={() => toggleNotes(exercise.id)}>
-                  <Icon name="edit" size={16} /> Notes
+                  aria-label={t("Notes for {name}", { name })} onClick={() => toggleNotes(exercise.id)}>
+                  <Icon name="edit" size={16} /> {t("Notes")}
                 </button>
               </div>
               {notesShown && (
-                <textarea className="tr-plan-ex-note" aria-label={"Notes for " + name} placeholder="Notes (optional)" rows={2}
+                <textarea className="tr-plan-ex-note" aria-label={t("Notes for {name}", { name })} placeholder={t("Notes (optional)")} rows={2}
                   value={exercise.note ?? ""}
                   onChange={e => updateExercise(exercise.id, ex => ({ ...ex, note: e.target.value }))} />
               )}
@@ -589,16 +604,16 @@ export function PlanEditorPage() {
           );
         })}
         <button type="button" className="tr-secondary tr-plan-add-ex" onClick={openPicker}>
-          <Icon name="plus" size={20} /> Add exercise
+          <Icon name="plus" size={20} /> {t("Add exercise")}
         </button>
       </>}
 
       {existing && (
-        <button type="button" className="tr-plan-delete" onClick={() => { haptic("warning"); deletePlan(); }}>Delete plan</button>
+        <button type="button" className="tr-plan-delete" onClick={() => { haptic("warning"); deletePlan(); }}>{t("Delete plan")}</button>
       )}
     </div>
 
-    <Sheet open={pickerOpen} close={() => setPickerOpen(false)} label="Add exercise">
+    <Sheet open={pickerOpen} close={() => setPickerOpen(false)} label={t("Add exercise")}>
       <ExercisePicker confirmAdd={addExercises} onClose={() => setPickerOpen(false)} />
     </Sheet>
   </div>;

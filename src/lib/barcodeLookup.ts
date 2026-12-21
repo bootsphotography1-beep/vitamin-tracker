@@ -20,6 +20,7 @@ import { mergeBarcodeFoods } from "./barcodeMerge";
 import { lookupBarcodeOnline, warmOnlineFoodSources } from "./onlineFoodSearch";
 import { scanMark } from "./scanPerf";
 import type { CustomFood } from "./storage";
+import { msg, t } from "../i18n";
 
 export type { BarcodeFormat };
 
@@ -404,7 +405,7 @@ export interface BarcodeLookupOptions {
   fresh?: boolean;
 }
 
-const NOT_FOUND_MESSAGE = "no product matched this barcode";
+const NOT_FOUND_MESSAGE = msg("no product matched this barcode");
 
 async function lookupBarcodeSources(
   raw: string,
@@ -442,7 +443,7 @@ async function lookupBarcodeSources(
   }
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return { status: "unavailable", message: "barcode lookup is unavailable offline" };
+    return { status: "unavailable", message: t("barcode lookup is unavailable offline") };
   }
 
   // A code already answered this session resolves without a request.
@@ -453,7 +454,7 @@ async function lookupBarcodeSources(
   }
   if (!options?.fresh && readMissCache(scan)) {
     scanMark("lookup:miss-cache-hit");
-    return { status: "not-found", message: NOT_FOUND_MESSAGE };
+    return { status: "not-found", message: t(NOT_FOUND_MESSAGE) };
   }
 
   // The shared verified table and the online providers are asked AT THE SAME
@@ -466,7 +467,7 @@ async function lookupBarcodeSources(
   const providers = linkedAbort(signal);
   const verified = linkedAbort(signal);
   const providerResult = lookupProviders(scan, providers.signal).catch(
-    (): BarcodeResult => ({ status: "unavailable", message: "barcode lookup could not be reached" }),
+    (): BarcodeResult => ({ status: "unavailable", message: t("barcode lookup could not be reached") }),
   );
   const verifiedRequest = lookupVerifiedBarcodeFood(scan, verified.signal);
 
@@ -489,7 +490,7 @@ async function lookupBarcodeSources(
   if (signal?.aborted) {
     providers.abort();
     providers.release();
-    return { status: "unavailable", message: "barcode lookup cancelled" };
+    return { status: "unavailable", message: t("barcode lookup cancelled") };
   }
   if (verifiedFoods && verifiedFoods.length > 0) {
     providers.abort();
@@ -529,11 +530,11 @@ async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promi
         return { status: "match", foods: distinctFoods(direct.foods) };
       }
       if (direct.status === "not-found") {
-        return { status: "not-found", message: "no product matched this barcode" };
+        return { status: "not-found", message: t("no product matched this barcode") };
       }
-      return { status: "unavailable", message: "barcode lookup could not be reached" };
+      return { status: "unavailable", message: t("barcode lookup could not be reached") };
     } catch {
-      return { status: "unavailable", message: "barcode lookup could not be reached" };
+      return { status: "unavailable", message: t("barcode lookup could not be reached") };
     }
   }
 
@@ -541,7 +542,7 @@ async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promi
   try {
     target = new URL(base, typeof location !== "undefined" ? location.href : undefined);
   } catch {
-    return { status: "unavailable", message: "barcode lookup URL is invalid" };
+    return { status: "unavailable", message: t("barcode lookup URL is invalid") };
   }
   // Send the provider search term, not the printed code: an explicitly
   // declared UPC-E is expanded to its UPC-A with the verified GS1 table. The
@@ -558,12 +559,12 @@ async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promi
       signal,
     });
   } catch {
-    return { status: "unavailable", message: "barcode lookup could not be reached" };
+    return { status: "unavailable", message: t("barcode lookup could not be reached") };
   }
 
   if (response.status === 400) {
     let reason = "invalid_code";
-    let message = "the barcode was rejected";
+    let message = t("the barcode was rejected");
     try {
       const payload = (await response.json()) as { reason?: string; message?: string };
       if (typeof payload.reason === "string") reason = payload.reason;
@@ -574,21 +575,21 @@ async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promi
     return { status: "invalid", reason, message };
   }
   if (response.status === 429 || response.status === 503 || response.status >= 500 || !response.ok) {
-    return { status: "unavailable", message: "barcode lookup is temporarily unavailable" };
+    return { status: "unavailable", message: t("barcode lookup is temporarily unavailable") };
   }
 
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    return { status: "unavailable", message: "barcode lookup returned an unreadable response" };
+    return { status: "unavailable", message: t("barcode lookup returned an unreadable response") };
   }
   if (!payload || typeof payload !== "object") {
-    return { status: "unavailable", message: "barcode lookup returned an unexpected response" };
+    return { status: "unavailable", message: t("barcode lookup returned an unexpected response") };
   }
   const result = payload as { status?: string; foods?: unknown };
   if (result.status === "not-found") {
-    return { status: "not-found", message: "no product matched this barcode" };
+    return { status: "not-found", message: t("no product matched this barcode") };
   }
   if (result.status === "match" && Array.isArray(result.foods)) {
     const foods = result.foods
@@ -600,9 +601,9 @@ async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promi
       // Return explicit choices; the caller decides which one (if any) to use.
       return { status: "match", foods: distinctFoods(foods) };
     }
-    return { status: "not-found", message: "no product matched this barcode" };
+    return { status: "not-found", message: t("no product matched this barcode") };
   }
-  return { status: "unavailable", message: "barcode lookup returned an unexpected response" };
+  return { status: "unavailable", message: t("barcode lookup returned an unexpected response") };
 }
 
 // ── Connection warm-up ───────────────────────────────────────────────────────

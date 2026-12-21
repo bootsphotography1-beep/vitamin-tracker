@@ -11,6 +11,8 @@
  * Dates are local day keys "YYYY-MM-DD" naming the day the night ENDS on (the
  * wake-up day), the same key `readAppleHealthSleepStages(date)` takes. */
 
+import { t } from "../i18n";
+
 /* ── Input types (structural) ─────────────────────────────────────────────── */
 
 export type SleepStageKey = "awake" | "rem" | "core" | "deep";
@@ -53,7 +55,12 @@ export interface SleepNightData {
 export const SLEEP_LANE_ORDER: readonly SleepStageKey[] = ["awake", "rem", "core", "deep"];
 /** Order of the "Heart rate × stage" and "Stage breakdown" lists. */
 export const SLEEP_LIST_ORDER: readonly SleepStageKey[] = ["deep", "core", "rem", "awake"];
-export const SLEEP_STAGE_NAMES: Record<SleepStageKey, string> = { awake: "Awake", rem: "REM", core: "Core", deep: "Deep" };
+export const SLEEP_STAGE_NAMES: Record<SleepStageKey, string> = {
+  get awake() { return t("Awake"); },
+  get rem() { return t("REM"); },
+  get core() { return t("Core"); },
+  get deep() { return t("Deep"); },
+};
 
 const MIN_MS = 60_000;
 /** Two samples further apart than this are not joined by a line. */
@@ -330,7 +337,7 @@ export function readingAt(a: ReadySleepAnalysis, rawMs: number): SleepReading {
 
 export function stageDisplayName(stage: SleepSegmentStage | null): string | null {
   if (stage === null) return null;
-  return stage === "unspecified" ? "Asleep" : SLEEP_STAGE_NAMES[stage];
+  return stage === "unspecified" ? t("Asleep") : SLEEP_STAGE_NAMES[stage];
 }
 
 /** "3:10 AM · Deep · 52 bpm". The clock follows the user's locale. */
@@ -419,14 +426,19 @@ export function formatPercent(fraction: number): string {
 /** The chart's accessible description. */
 export function describeSleepNight(a: ReadySleepAnalysis): string {
   const parts = [
-    `Asleep ${formatDurationMs(a.asleepMs)}, in bed ${formatDurationMs(a.inBedMs)}, ${clockLabel(a.startMs)} to ${clockLabel(a.endMs)}.`,
+    t("Asleep {asleep}, in bed {inBed}, {start} to {end}.", {
+      asleep: formatDurationMs(a.asleepMs),
+      inBed: formatDurationMs(a.inBedMs),
+      start: clockLabel(a.startMs),
+      end: clockLabel(a.endMs),
+    }),
     SLEEP_LIST_ORDER.map((k) => `${SLEEP_STAGE_NAMES[k]} ${formatDurationMs(a.stageMs[k])}`).join(", ") + ".",
   ];
   if (a.heartRate?.lowest) {
     const low = a.heartRate.lowest;
-    parts.push(`Lowest heart rate ${formatBpm(low.bpm)} at ${clockLabel(low.ms)}.`);
+    parts.push(t("Lowest heart rate {bpm} at {time}.", { bpm: formatBpm(low.bpm), time: clockLabel(low.ms) }));
   } else {
-    parts.push("No heart rate recorded.");
+    parts.push(t("No heart rate recorded."));
   }
   return parts.join(" ");
 }
@@ -478,7 +490,7 @@ export function nightDateRange(date: string): string {
 export function nightLabel(date: string, today: string): string {
   const wake = parseDayKey(date);
   if (Number.isNaN(wake.getTime())) return date;
-  const prefix = date === today ? "Last night" : wake.toLocaleDateString(undefined, { weekday: "short" });
+  const prefix = date === today ? t("Last night") : wake.toLocaleDateString(undefined, { weekday: "short" });
   return `${prefix} · ${nightDateRange(date)}`;
 }
 

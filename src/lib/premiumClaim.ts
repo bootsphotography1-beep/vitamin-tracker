@@ -1,12 +1,13 @@
 import { isOfferOpen, pickRandomPaywallVariant, OFFER_CLOSES_MS } from "./premiumOffer";
 import { claimFoundingPremium, type AuthUser } from "./supabaseAuth";
+import { msg, t } from "../i18n";
 
 export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
 
 export const OFFLINE_CLAIM_SAVED_MESSAGE =
-  "Saved — we'll finish locking it in when you're online.";
+  msg("Saved — we'll finish locking it in when you're online.");
 
-export const FOUNDING_OFFER_CLOSED_MESSAGE = "The free founding member offer has ended.";
+export const FOUNDING_OFFER_CLOSED_MESSAGE = msg("The free founding member offer has ended.");
 
 export interface LocalPaywallRecord {
   variant?: "subscribe" | "claim";
@@ -126,7 +127,7 @@ export async function executeFoundingClaim(options?: {
   const pendingAt = typeof existing.pendingClaimAt === "string" ? existing.pendingClaimAt.trim() : "";
   const nowDate = options?.now ? options.now() : new Date();
   if (!pendingAt && !isOfferOpen(nowDate)) {
-    return { status: "closed", claimedAt: "", message: FOUNDING_OFFER_CLOSED_MESSAGE };
+    return { status: "closed", claimedAt: "", message: t(FOUNDING_OFFER_CLOSED_MESSAGE) };
   }
   const claimedAt = pendingAt || nowDate.toISOString();
   const variant =
@@ -163,7 +164,7 @@ export async function executeFoundingClaim(options?: {
   return {
     status: "pending",
     claimedAt,
-    message: OFFLINE_CLAIM_SAVED_MESSAGE,
+    message: t(OFFLINE_CLAIM_SAVED_MESSAGE),
   };
 }
 
@@ -199,6 +200,6 @@ export async function retryPendingFoundingClaim(options?: {
   return {
     status: "pending",
     claimedAt: pendingAt,
-    message: OFFLINE_CLAIM_SAVED_MESSAGE,
+    message: t(OFFLINE_CLAIM_SAVED_MESSAGE),
   };
 }

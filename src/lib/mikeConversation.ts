@@ -12,6 +12,7 @@
  * Pure helpers plus one request function. This module imports nothing from
  * mikeChat / mikeNotes so both of them can depend on it.
  */
+import { t } from "../i18n";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import type { NutrientId } from "../data/nutrients";
 import type { MikeChatContext } from "./mikeChat";
@@ -406,7 +407,7 @@ export function guardConversationReply(
   // however it was asked for (the cloud edge applies the same rule).
   if (energyBasis === "none") out = dropTrackOnlyTargetSentences(out);
   if (isMealAdviceAsk(prompt) && textViolatesPreferences(out, diet, exclusions)) {
-    return MIKE_PREFERENCE_HOLD_REPLY;
+    return t("I held that reply back because it conflicted with your food preferences. Ask me again and I'll keep it within them.");
   }
   return out;
 }
@@ -437,7 +438,7 @@ function dropTrackOnlyTargetSentences(reply: string): string {
   });
   if (!dropped) return reply;
   const result = rebuilt.join("").replace(/\n{3,}/g, "\n\n").trim();
-  return result.length > 0 ? result : "I can't confirm numbers for your day from here.";
+  return result.length > 0 ? result : t("I can't confirm numbers for your day from here.");
 }
 
 export interface AskMikeConversationParams {

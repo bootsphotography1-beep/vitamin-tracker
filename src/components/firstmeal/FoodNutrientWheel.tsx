@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { t, useT } from "../../i18n";
 import { cue } from "../../lib/sfx";
 import { wheelFoods, type WheelFood } from "./foodWheelData";
 import { FoodGlyph } from "./foodGlyphs";
@@ -38,6 +39,7 @@ function position(index: number, step: number, count: number): number {
  * the first full turn. Tapping a card on the side turns it to the front.
  */
 export function FoodNutrientWheel({ entered, still }: FoodNutrientWheelProps) {
+  const t = useT();
   const foods = useMemo(wheelFoods, []);
   const count = foods.length;
   const [step, setStep] = useState(0);
@@ -93,8 +95,8 @@ export function FoodNutrientWheel({ entered, still }: FoodNutrientWheelProps) {
       data-entered={entered ? "true" : undefined}
       data-still={still ? "true" : undefined}
       role="group"
-      aria-roledescription="carousel"
-      aria-label="What’s in everyday foods"
+      aria-roledescription={t("carousel")}
+      aria-label={t("What’s in everyday foods")}
       style={{ "--fm2-wheel-turn": `${step * -STEP_DEG}deg` } as CSSProperties}
     >
       <p className="ms-sr-only" aria-live="off">
@@ -122,7 +124,7 @@ export function FoodNutrientWheel({ entered, still }: FoodNutrientWheelProps) {
                     data-testid={`fm-wheel-card-${food.glyph}`}
                     tabIndex={visible && pos !== 0 ? 0 : -1}
                     aria-hidden={visible ? undefined : true}
-                    aria-label={pos === 0 ? describe(food) : `Show ${food.name}`}
+                    aria-label={pos === 0 ? describe(food) : t("Show {name}", { name: food.name })}
                     onClick={() => bringToFront(index)}
                   >
                     <span className="fm2-wheel-glyph" aria-hidden="true">
@@ -135,14 +137,14 @@ export function FoodNutrientWheel({ entered, still }: FoodNutrientWheelProps) {
                       <small> kcal</small>
                     </span>
                     <span className="fm2-wheel-macros" aria-hidden="true">
-                      <span data-macro="protein"><i>Protein</i><b>{food.protein}g</b></span>
-                      <span data-macro="carbs"><i>Carbs</i><b>{food.carbs}g</b></span>
-                      <span data-macro="fat"><i>Fat</i><b>{food.fat}g</b></span>
+                      <span data-macro="protein"><i>{t("Protein")}</i><b>{food.protein}g</b></span>
+                      <span data-macro="carbs"><i>{t("Carbs")}</i><b>{food.carbs}g</b></span>
+                      <span data-macro="fat"><i>{t("Fat")}</i><b>{food.fat}g</b></span>
                     </span>
                     <span className="fm2-wheel-micros" aria-hidden="true">
                       {food.micros.map((micro) => (
                         <span key={micro.id} className="fm2-wheel-micro">
-                          {micro.label} <b>{micro.percentDv}%</b>
+                          {t(micro.label)} <b>{micro.percentDv}%</b>
                         </span>
                       ))}
                     </span>
@@ -159,8 +161,11 @@ export function FoodNutrientWheel({ entered, still }: FoodNutrientWheelProps) {
 }
 
 function describe(food: WheelFood): string {
-  const micros = food.micros.map((micro) => `${micro.label} ${micro.percentDv}% of the Daily Value`).join(", ");
-  return `${food.name}, ${food.serving}: ${food.kcal} kcal, protein ${food.protein} g, carbs ${food.carbs} g, fat ${food.fat} g${micros ? `; ${micros}` : ""}.`;
+  const micros = food.micros.map((micro) => t("{label} {percent}% of the Daily Value", { label: t(micro.label), percent: micro.percentDv })).join(", ");
+  const values = { name: food.name, serving: food.serving, kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat };
+  return micros
+    ? t("{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g; {micros}.", { ...values, micros })
+    : t("{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.", values);
 }
 
 /** Flat food illustrations in Mike's palette, drawn on a 48 × 48 grid. */

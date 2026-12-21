@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -14,9 +14,11 @@ import { ChoiceList, Glp1Choice } from "./Glp1Choice";
 import { MikePillMark } from "./MikePillMark";
 import { setBuddyPrefs, setGlp1Profile, useBuddyPrefs, type BuddyId } from "../../state/buddyStore";
 import type { Glp1Frequency } from "../../lib/glp1Profile";
+import { msg, useT } from "../../i18n";
 
 /** The first two onboarding steps: choose a buddy, then the GLP-1 question. Everything stays on this device. */
 export function V7Intro({ onDone }: { onDone?: () => void }) {
+  const t = useT();
   const prefs = useBuddyPrefs();
   const reduced = useReducedMotion();
   const [step, setStep] = useState<"buddy" | "glp1">("buddy");
@@ -110,11 +112,11 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
       data-motion={reduced ? "still" : "animated"}
       role="dialog"
       aria-modal="true"
-      aria-label={step === "buddy" ? "Choose your buddy" : "GLP-1 medications"}
+      aria-label={step === "buddy" ? t("Choose your buddy") : t("GLP-1 medications")}
     >
       <div className="v7-intro-top" data-onb-header>
         {step === "glp1" ? (
-          <button type="button" className="v7-back" aria-label="Back" data-testid="v7-intro-back" onClick={back}>
+          <button type="button" className="v7-back" aria-label={t("Back")} data-testid="v7-intro-back" onClick={back}>
             <Icon name="chevronLeft" size={20} />
           </button>
         ) : null}
@@ -149,8 +151,8 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
       <div key={step} className="v7-intro-step" ref={stage}>
         {step === "buddy" ? (
           <>
-            <h1 className="v7-title v7-intro-title">Choose your buddy</h1>
-            <div className="v7-intro-cards" data-first role="radiogroup" aria-label="Buddy">
+            <h1 className="v7-title v7-intro-title">{t("Choose your buddy")}</h1>
+            <div className="v7-intro-cards" data-first role="radiogroup" aria-label={t("Buddy")}>
               {BUDDIES.map((b) => (
                 <BuddyCard
                   key={b.id}
@@ -183,7 +185,7 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
             }, "intro");
           } : finish}
         >
-          Continue
+          {t("Continue")}
         </button>
       </div>
     </div>
@@ -191,19 +193,21 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
 }
 
 const SCHEDULES: ReadonlyArray<{ value: Glp1Frequency; title: string }> = [
-  { value: "weekly", title: "Weekly" },
-  { value: "daily", title: "Daily" },
-  { value: "unsure", title: "Not sure" },
+  { value: "weekly", title: msg("Weekly") },
+  { value: "daily", title: msg("Daily") },
+  { value: "unsure", title: msg("Not sure") },
 ];
 
 function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) {
+  const t = useT();
   const prefs = useBuddyPrefs();
   const def = buddyById(buddyId);
+  const schedules = useMemo(() => SCHEDULES.map((s) => ({ ...s, title: t(s.title) })), [t]);
   return (
     <>
-      <h1 className="v7-title v7-intro-title">Are you on any GLP-1 medications?</h1>
+      <h1 className="v7-title v7-intro-title">{t("Are you on any GLP-1 medications?")}</h1>
       <p className="v7-subline v7-intro-sub">
-        This helps {name} tailor your reminders. Share only what you are comfortable with, and change it anytime.
+        {t("This helps {name} tailor your reminders. Share only what you are comfortable with, and change it anytime.", { name })}
       </p>
       <div className="v7-intro-cards">
         <Glp1Choice
@@ -213,8 +217,8 @@ function Glp1Step({ name, buddyId }: { name: string; buddyId: BuddyId | null }) 
         <div className="v7-followup" data-open={prefs.glp1 === "yes"} aria-hidden={prefs.glp1 !== "yes"}>
           <div>
             <div className="v7-followup-inner">
-              <p className="v7-followup-q">How often do you take it?</p>
-              <ChoiceList compact label="How often" options={SCHEDULES} value={prefs.glp1Schedule} onChange={(v) => setGlp1Profile({ onGlp1: true, frequency: v })} />
+              <p className="v7-followup-q">{t("How often do you take it?")}</p>
+              <ChoiceList compact label={t("How often")} options={schedules} value={prefs.glp1Schedule} onChange={(v) => setGlp1Profile({ onGlp1: true, frequency: v })} />
             </div>
           </div>
         </div>

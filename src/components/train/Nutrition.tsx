@@ -10,6 +10,7 @@ import { selectDiaryTargets } from "../diaryNutrientPreviewModel";
 import { useTraining, useTrainingOptional } from "./TrainingContext";
 import { useUndoToast } from "../motion/UndoToast";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 function useInputs() {
   const {state}=useAppState();
@@ -19,6 +20,7 @@ function useInputs() {
   return {state,getFood,targets:{kcal:goals.energy,proteinG:goals.protein,carbsG:goals.carbohydrates,fatG:goals.totalFat}};
 }
 export function NutritionReview() {
+  const t = useT();
   const {today}=useTraining();
   const {state,getFood,targets}=useInputs();
   const days=Array.from({length:7},(_,i)=>{
@@ -28,8 +30,8 @@ export function NutritionReview() {
     return {date,foodCount:entries.length,proteinG:totals.protein.sum,kcal:totals.energy.sum};
   });
   const review=runNutritionFirstCheck(days,targets);
-  if(review.leadWithProtein) return <p>Protein ran under your target on {review.proteinShortDays} days this week. Try adding protein to your next meal.</p>;
-  if(review.leadWithEnergy) return <p>You logged well under your energy target most of this week. Review your meals before adding weight.</p>;
+  if(review.leadWithProtein) return <p>{t("Protein ran under your target on {count, plural, one {# day} other {# days}} this week. Try adding protein to your next meal.", { count: review.proteinShortDays })}</p>;
+  if(review.leadWithEnergy) return <p>{t("You logged well under your energy target most of this week. Review your meals before adding weight.")}</p>;
   return null;
 }
 export function CoachPick({meal,date}:{meal:MealSlot;date:string}) {
@@ -37,6 +39,7 @@ export function CoachPick({meal,date}:{meal:MealSlot;date:string}) {
   return training?.coaching && date===training.today ? <Suggestion meal={meal}/> : null;
 }
 function Suggestion({meal}:{meal:MealSlot}) {
+  const t = useT();
   const {data,setData,today}=useTraining();
   const {dispatch}=useAppState();
   const {state,getFood,targets}=useInputs();
@@ -62,10 +65,10 @@ function Suggestion({meal}:{meal:MealSlot}) {
   return <div className="tr tr-pick">
     <button onClick={()=>{
       dispatch({type:"openSearch",meal});dispatch({type:"setSearchQuery",query:pick.searchTerm});
-    }}><span><small>Mike’s pick</small>{pick.foodName}</span><Icon name="plus"/></button>
-    <button aria-label="Dismiss suggestion" onClick={()=>{
+    }}><span><small>{t("Mike’s pick")}</small>{pick.foodName}</span><Icon name="plus"/></button>
+    <button aria-label={t("Dismiss suggestion")} onClick={()=>{
       setData(old=>({...old,dismissed:[...old.dismissed.filter(d=>d.date>=addDays(today,-6)),{foodId:pick.foodId,date:today}]}));
-      showUndoToast({variant:"train",durationMs:6000,message:"Suggestion hidden",onUndo:()=>{
+      showUndoToast({variant:"train",durationMs:6000,message:t("Suggestion hidden"),onUndo:()=>{
         setData(old=>({...old,dismissed:old.dismissed.filter(d=>d.foodId!==pick.foodId)}));
       }});
     }}><Icon name="close" size={16}/></button>

@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../i18n";
 import type { NutrientId } from "../data/nutrients";
 import { hashString } from "./hash";
 import { isValidTimeZone, localDateInZone, resolveLocalTime } from "./localTime";
@@ -213,44 +214,44 @@ export const PRIVATE_NUDGE_TITLE = "Mike";
 export const PRIVATE_NUDGE_BODY = "You have a gentle nutrient note. Open Mike when you're ready.";
 /** How a nutrient reads inside a sentence. */
 const NAME_IN_SENTENCE: Partial<Record<NutrientId, string>> = {
-  protein: "protein",
-  carbohydrates: "carbs",
-  totalFat: "fat",
-  fiber: "fiber",
-  vitaminD: "vitamin D",
-  calcium: "calcium",
-  potassium: "potassium",
-  magnesium: "magnesium",
-  iron: "iron",
-  folateDfe: "folate",
-  vitaminB12: "B12",
-  vitaminC: "vitamin C",
-  zinc: "zinc",
-  vitaminA: "vitamin A",
-  vitaminE: "vitamin E",
-  vitaminK: "vitamin K",
-  choline: "choline",
+  get protein() { return t("protein"); },
+  get carbohydrates() { return t("carbs"); },
+  get totalFat() { return t("fat"); },
+  get fiber() { return t("fiber"); },
+  get vitaminD() { return t("vitamin D"); },
+  get calcium() { return t("calcium"); },
+  get potassium() { return t("potassium"); },
+  get magnesium() { return t("magnesium"); },
+  get iron() { return t("iron"); },
+  get folateDfe() { return t("folate"); },
+  get vitaminB12() { return t("B12"); },
+  get vitaminC() { return t("vitamin C"); },
+  get zinc() { return t("zinc"); },
+  get vitaminA() { return t("vitamin A"); },
+  get vitaminE() { return t("vitamin E"); },
+  get vitaminK() { return t("vitamin K"); },
+  get choline() { return t("choline"); },
 };
 
 /** A display label for a nudge nutrient ("Vitamin B12", "Folate"). */
 export const NUDGE_LABELS: Partial<Record<NutrientId, string>> = {
-  protein: "Protein",
-  carbohydrates: "Carbs",
-  totalFat: "Fat",
-  fiber: "Fiber",
-  vitaminD: "Vitamin D",
-  calcium: "Calcium",
-  potassium: "Potassium",
-  magnesium: "Magnesium",
-  iron: "Iron",
-  folateDfe: "Folate",
-  vitaminB12: "Vitamin B12",
-  vitaminC: "Vitamin C",
-  zinc: "Zinc",
-  vitaminA: "Vitamin A",
-  vitaminE: "Vitamin E",
-  vitaminK: "Vitamin K",
-  choline: "Choline",
+  get protein() { return t("Protein"); },
+  get carbohydrates() { return t("Carbs"); },
+  get totalFat() { return t("Fat"); },
+  get fiber() { return t("Fiber"); },
+  get vitaminD() { return t("Vitamin D"); },
+  get calcium() { return t("Calcium"); },
+  get potassium() { return t("Potassium"); },
+  get magnesium() { return t("Magnesium"); },
+  get iron() { return t("Iron"); },
+  get folateDfe() { return t("Folate"); },
+  get vitaminB12() { return t("Vitamin B12"); },
+  get vitaminC() { return t("Vitamin C"); },
+  get zinc() { return t("Zinc"); },
+  get vitaminA() { return t("Vitamin A"); },
+  get vitaminE() { return t("Vitamin E"); },
+  get vitaminK() { return t("Vitamin K"); },
+  get choline() { return t("Choline"); },
 };
 
 /** "Magnesium", "Magnesium and fiber", "Magnesium, fiber and vitamin D". */
@@ -258,7 +259,7 @@ export function joinNutrientNames(ids: readonly NutrientId[]): string {
   const names = ids.map((id) => NAME_IN_SENTENCE[id] ?? id);
   const sentence = names.length <= 1
     ? names.join("")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    : t("{rest} and {last}", { rest: names.slice(0, -1).join(", "), last: names[names.length - 1] });
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
@@ -268,20 +269,26 @@ export interface NudgeCopy {
 }
 
 export function remainingAmount(item: DailyDeficit): string {
-  const amount = item.remaining.toLocaleString("en-US", { maximumFractionDigits: item.remaining < 1 ? 2 : 1 });
-  return `${amount} ${item.unit}`;
+  const amount = formatNumber(item.remaining, { maximumFractionDigits: item.remaining < 1 ? 2 : 1 });
+  return t("{amount} {unit}", { amount, unit: item.unit });
 }
 
 export function nudgeCopy(named: readonly DailyDeficit[], showNames: boolean): NudgeCopy {
-  if (!showNames) return { title: PRIVATE_NUDGE_TITLE, body: PRIVATE_NUDGE_BODY };
+  if (!showNames) return { title: PRIVATE_NUDGE_TITLE, body: t("You have a gentle nutrient note. Open Mike when you're ready.") };
   if (!named.length) return {
-    title: "Today's targets",
-    body: "When a target is still open, you'll see the nutrient and amount left here.",
+    title: t("Today's targets"),
+    body: t("When a target is still open, you'll see the nutrient and amount left here."),
   };
-  const amounts = named.map(item => `${remainingAmount(item)} of ${NAME_IN_SENTENCE[item.nutrientId]}`);
+  const amounts = named.map(item => t("{amount} of {nutrient}", {
+    amount: remainingAmount(item),
+    nutrient: NAME_IN_SENTENCE[item.nutrientId] ?? item.nutrientId,
+  }));
+  const listed = amounts.length <= 1
+    ? amounts.join("")
+    : t("{rest} and {last}", { rest: amounts.slice(0, -1).join(" and "), last: amounts[amounts.length - 1] });
   return {
-    title: "Today's targets",
-    body: `Based on your log, you have ${amounts.join(" and ")} left today.`,
+    title: t("Today's targets"),
+    body: t("Based on your log, you have {amounts} left today.", { amounts: listed }),
   };
 }
 

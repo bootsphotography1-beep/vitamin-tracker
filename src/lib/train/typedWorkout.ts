@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { byId, canComplete, newLift, newRow, type Draft } from "./workout";
 import { unitLabel } from "./units";
 import type { Exercise, SetKind, TypedLoad, WeightUnit } from "./types";
@@ -318,7 +319,7 @@ function tokenizeRemainder(s: string, errors: string[], label: string): Tok[] {
         j = k + unitMatch.len;
       } else if (j < s.length && /[a-z]/.test(s[j]) && s[j] !== "x") {
         const letters = /^[a-z]+/.exec(s.slice(j))![0];
-        errors.push(`${label}: unknown unit "${letters}" after ${raw} — use kg or lbs`);
+        errors.push(t("{exercise}: unknown unit \"{unit}\" after {value} — use kg or lbs", { exercise: label, unit: letters, value: raw }));
         j += letters.length;
       }
       toks.push({ k: "num", v: value, raw, unit });
@@ -334,7 +335,7 @@ function tokenizeRemainder(s: string, errors: string[], label: string): Tok[] {
       else toks.push({ k: "word", w });
       continue;
     }
-    errors.push(`${label}: couldn't understand "${ch}"`);
+    errors.push(t("{exercise}: couldn't understand \"{token}\"", { exercise: label, token: ch }));
     i++;
   }
   return toks;
@@ -353,17 +354,17 @@ function parseSetSpecs(
   defaultUnit: WeightUnit,
   initialWeight?: TypedLoad,
 ): ScanResult {
-  const label = exercise.name;
+  const label = exercise.id.startsWith("custom-") ? exercise.name : t(exercise.name);
   const errors: string[] = [];
   const bodyweight = exercise.loadKind === "bodyweight";
   const bodyweightPlus = exercise.loadKind === "bodyweight-plus";
 
   if (/\d+(?:\.\d+)?\s*(?:-)\s*\d+/.test(remainder) || /\d+(?:\.\d+)?\s+to\s+\d+/.test(remainder)) {
-    return { specs: [], errors: [`${label}: ranges aren't exact — type one weight and one rep count per set`] };
+    return { specs: [], errors: [t("{exercise}: ranges aren't exact — type one weight and one rep count per set", { exercise: label })] };
   }
-  if (/-\s*\.?\d/.test(remainder)) return { specs: [], errors: [label + ": enter positive values."] };
+  if (/-\s*\.?\d/.test(remainder)) return { specs: [], errors: [t("{exercise}: enter positive values.", { exercise: label })] };
   if (/\.\.\./.test(remainder)) {
-    return { specs: [], errors: [`${label}: that looks unfinished — finish the sets or remove the trailing dots`] };
+    return { specs: [], errors: [t("{exercise}: that looks unfinished — finish the sets or remove the trailing dots", { exercise: label })] };
   }
 
   const toks = tokenizeRemainder(remainder, errors, label);
@@ -379,24 +380,24 @@ function parseSetSpecs(
   let bodyweightErrorDone = false;
 
   const wordAt = (idx: number, ...words: string[]): boolean => {
-    const t = toks[idx];
-    return !!t && t.k === "word" && words.includes(t.w);
+    const tok = toks[idx];
+    return !!tok && tok.k === "word" && words.includes(tok.w);
   };
   const sepAt = (idx: number, c: "@" | "+"): boolean => {
-    const t = toks[idx];
-    return !!t && t.k === "sep" && t.c === c;
+    const tok = toks[idx];
+    return !!tok && tok.k === "sep" && tok.c === c;
   };
 
   function makeWeight(amount: number, unit?: WeightUnit): TypedLoad | undefined {
     if (bodyweight) {
       if (!bodyweightErrorDone) {
-        errors.push(`${label} is bodyweight, so it needs no weight — remove the weight or pick a weighted exercise`);
+        errors.push(t("{exercise} is bodyweight, so it needs no weight — remove the weight or pick a weighted exercise", { exercise: label }));
         bodyweightErrorDone = true;
       }
       return undefined;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      errors.push(`${label}: weight must be more than 0 (got ${amount})`);
+      errors.push(t("{exercise}: weight must be more than 0 (got {amount})", { exercise: label, amount }));
       return undefined;
     }
     return { amount, unit: unit ?? defaultUnit };
@@ -404,7 +405,7 @@ function parseSetSpecs(
 
   function emit(weight: TypedLoad | undefined, repsRaw: number): void {
     if (!Number.isInteger(repsRaw) || repsRaw < 1 || repsRaw > 999) {
-      errors.push(`${label}: reps must be a whole number from 1 to 999 (got ${repsRaw})`);
+      errors.push(t("{exercise}: reps must be a whole number from 1 to 999 (got {reps})", { exercise: label, reps: repsRaw }));
       return;
     }
     specs.push({ weight: weight ? { ...weight } : undefined, reps: repsRaw, kind: pendingKind ?? "working" });
@@ -412,17 +413,17 @@ function parseSetSpecs(
 
   function emitScheme(weight: TypedLoad | undefined, setsRaw: number, repsRaw: number): void {
     if (!Number.isInteger(setsRaw) || setsRaw < 1 || setsRaw > 50) {
-      errors.push(`${label}: sets must be a whole number from 1 to 50 (got ${setsRaw})`);
+      errors.push(t("{exercise}: sets must be a whole number from 1 to 50 (got {sets})", { exercise: label, sets: setsRaw }));
       return;
     }
     for (let n = 0; n < setsRaw; n++) emit(weight, repsRaw);
   }
 
   function consumeUnitToken(j: number, existing?: WeightUnit): { unit?: WeightUnit; j: number } {
-    const t = toks[j];
-    if (t?.k === "unit") {
-      if (existing && existing !== t.unit) errors.push(`${label}: two different units on one weight`);
-      return { unit: existing ?? t.unit, j: j + 1 };
+    const tok = toks[j];
+    if (tok?.k === "unit") {
+      if (existing && existing !== tok.unit) errors.push(t("{exercise}: two different units on one weight", { exercise: label }));
+      return { unit: existing ?? tok.unit, j: j + 1 };
     }
     return { unit: existing, j };
   }
@@ -455,7 +456,7 @@ function parseSetSpecs(
       currentWeight = w;
       lastWeightOnlyAssignAt = -1;
     } else {
-      errors.push(`${label}: two different weights for the same sets`);
+      errors.push(t("{exercise}: two different weights for the same sets", { exercise: label }));
       currentWeight = w;
       lastWeightOnlyAssignAt = -1;
     }
@@ -484,7 +485,7 @@ function parseSetSpecs(
       return;
     }
     if (seq.some((n) => !Number.isInteger(n.v))) {
-      errors.push(`${label}: reps must be whole numbers`);
+      errors.push(t("{exercise}: reps must be whole numbers", { exercise: label }));
       return;
     }
     if (currentWeight) {
@@ -495,7 +496,7 @@ function parseSetSpecs(
         return;
       }
       if (seq.length === 1 && seq[0].v > 100 && !bodyweightPlus) {
-        errors.push(`${label}: "${seq[0].raw}" could be a weight or reps — add a unit or write the reps plainly`);
+        errors.push(t("{exercise}: \"{value}\" could be a weight or reps — add a unit or write the reps plainly", { exercise: label, value: seq[0].raw }));
         return;
       }
       for (const n of seq) emit(currentWeight, n.v);
@@ -519,71 +520,71 @@ function parseSetSpecs(
 
   let pos = 0;
   while (pos < toks.length) {
-    const t = toks[pos];
+    const tok = toks[pos];
 
-    if (t.k === "sep" && t.c === "+") { pendingPlus = true; pos++; continue; }
-    if (t.k === "sep" && t.c === "@") { expectWeight = true; pos++; continue; }
+    if (tok.k === "sep" && tok.c === "+") { pendingPlus = true; pos++; continue; }
+    if (tok.k === "sep" && tok.c === "@") { expectWeight = true; pos++; continue; }
 
     if (expectWeight) {
-      if (t.k !== "num") {
-        errors.push(`${label}: "@" must be followed by a weight`);
+      if (tok.k !== "num") {
+        errors.push(t("{exercise}: \"@\" must be followed by a weight", { exercise: label }));
         expectWeight = false;
         continue;
       }
-      const taken = consumeUnitToken(pos + 1, t.unit ?? pendingUnit);
+      const taken = consumeUnitToken(pos + 1, tok.unit ?? pendingUnit);
       pendingUnit = undefined;
       pendingPlus = false;
-      assignWeightOnly(t.v, taken.unit);
+      assignWeightOnly(tok.v, taken.unit);
       pos = taken.j;
       expectWeight = false;
       continue;
     }
 
-    if (t.k === "unit") {
-      if (pendingUnit) errors.push(`${label}: two units in a row`);
-      pendingUnit = t.unit;
+    if (tok.k === "unit") {
+      if (pendingUnit) errors.push(t("{exercise}: two units in a row", { exercise: label }));
+      pendingUnit = tok.unit;
       pos++;
       continue;
     }
 
-    if (t.k === "word") {
-      const w = t.w;
+    if (tok.k === "word") {
+      const w = tok.w;
       if (w === "warmup" || w === "warm-up" || w === "warm") { pendingKind = "warmup"; pos++; continue; }
       if (w === "bw" || w === "bodyweight") { pos++; continue; }
       if (w === "and" || w === "then" || w === "also") { pos++; continue; }
       if (["at", "for", "of", "per", "each", "across"].includes(w)) {
         const nt = toks[pos + 1];
         if (nt?.k === "num" || nt?.k === "unit") { pos++; continue; }
-        errors.push(`${label}: unexpected "${w}"`);
+        errors.push(t("{exercise}: unexpected \"{token}\"", { exercise: label, token: w }));
         pos++;
         continue;
       }
       if (w === "x") {
         const nt = toks[pos + 1];
         if (nt?.k === "num") {
-          if (nt.unit || pendingUnit) errors.push(`${label}: reps can't have a unit`);
+          if (nt.unit || pendingUnit) errors.push(t("{exercise}: reps can't have a unit", { exercise: label }));
           else emit(currentWeight, nt.v);
           pos += 2;
           clearPending();
           continue;
         }
-        errors.push(`${label}: incomplete "x" — add reps after x`);
+        errors.push(t("{exercise}: incomplete \"x\" — add reps after x", { exercise: label }));
         pos++;
         continue;
       }
       if (w === "set" || w === "sets" || w === "rep" || w === "reps") {
-        errors.push(`${label}: unexpected "${w}"`);
+        errors.push(t("{exercise}: unexpected \"{token}\"", { exercise: label, token: w }));
         pos++;
         continue;
       }
-      errors.push(`${label}: couldn't understand "${w}"`);
+      errors.push(t("{exercise}: couldn't understand \"{token}\"", { exercise: label, token: w }));
       pos++;
       continue;
     }
 
     // Number token: pick a pattern by what follows it.
-    if (t.k !== "num") continue;
-    const n1 = t;
+    if (tok.k !== "num") continue;
+    const n1 = tok;
     const pu = pendingUnit;
     pendingUnit = undefined;
     const pf = pendingPlus;
@@ -593,7 +594,7 @@ function parseSetSpecs(
     // "<n> sets of <m> [reps]"
     if (wordAt(pos + 1, "set", "sets")) {
       if (u1) {
-        errors.push(`${label}: a weight can't come before "sets" like that`);
+        errors.push(t("{exercise}: a weight can't come before \"sets\" like that", { exercise: label }));
         pos += 2;
         clearPending();
         continue;
@@ -602,12 +603,12 @@ function parseSetSpecs(
       while (wordAt(j, "of", "for", "at", "x", "per", "across")) j++;
       const n2 = toks[j];
       if (n2?.k !== "num") {
-        errors.push(`${label}: "${n1.raw} sets" needs a rep count after it`);
+        errors.push(t("{exercise}: \"{count} sets\" needs a rep count after it", { exercise: label, count: n1.raw }));
         pos = j;
         clearPending();
         continue;
       }
-      if (n2.unit) errors.push(`${label}: reps can't have a unit`);
+      if (n2.unit) errors.push(t("{exercise}: reps can't have a unit", { exercise: label }));
       j++;
       if (wordAt(j, "rep", "reps")) j++;
       pos = j;
@@ -621,7 +622,7 @@ function parseSetSpecs(
     // "<m> reps ..."
     if (wordAt(pos + 1, "rep", "reps")) {
       if (u1) {
-        errors.push(`${label}: reps can't have a unit`);
+        errors.push(t("{exercise}: reps can't have a unit", { exercise: label }));
         pos += 2;
         clearPending();
         continue;
@@ -665,7 +666,7 @@ function parseSetSpecs(
     if (wordAt(pos + 1, "x")) {
       const n2 = toks[pos + 2];
       if (n2?.k !== "num") {
-        errors.push(`${label}: incomplete "${n1.raw}x" — add a number after x`);
+        errors.push(t("{exercise}: incomplete \"{value}x\" — add a number after x", { exercise: label, value: n1.raw }));
         pos += 2;
         clearPending();
         continue;
@@ -685,7 +686,7 @@ function parseSetSpecs(
       pos = j;
       const start = specs.length;
       if (u1 && u2) {
-        errors.push(`${label}: "${n1.raw}x${n2.raw}" has a unit on both sides`);
+        errors.push(t("{exercise}: \"{first}x{second}\" has a unit on both sides", { exercise: label, first: n1.raw, second: n2.raw }));
       } else if (u1) {
         const w = makeWeight(n1.v, u1);
         emit(w, n2.v);
@@ -716,7 +717,7 @@ function parseSetSpecs(
       const followsScheme = n2?.k === "num" && (wordAt(pos + 2, "x") || wordAt(pos + 2, "set", "sets"));
       if (n2?.k === "num" && !followsScheme) {
         if (n2.unit) {
-          errors.push(`${label}: two weights in a row (${n1.raw} and ${n2.raw})`);
+          errors.push(t("{exercise}: two weights in a row ({first} and {second})", { exercise: label, first: n1.raw, second: n2.raw }));
           pos += 2;
           clearPending();
           continue;
@@ -762,16 +763,16 @@ function parseSetSpecs(
     clearPending();
   }
 
-  if (pendingUnit) errors.push(`${label}: a unit with no number after it`);
-  if (expectWeight) errors.push(`${label}: "@" must be followed by a weight`);
-  if (pendingKind) errors.push(`${label}: "warmup" with no set after it`);
-  if (pendingPlus) errors.push(`${label}: "+" with no weight after it`);
+  if (pendingUnit) errors.push(t("{exercise}: a unit with no number after it", { exercise: label }));
+  if (expectWeight) errors.push(t("{exercise}: \"@\" must be followed by a weight", { exercise: label }));
+  if (pendingKind) errors.push(t("{exercise}: \"warmup\" with no set after it", { exercise: label }));
+  if (pendingPlus) errors.push(t("{exercise}: \"+\" with no weight after it", { exercise: label }));
 
   if (!specs.length) {
-    errors.push(`${label}: no sets found — add reps, for example "3x5"`);
+    errors.push(t("{exercise}: no sets found — add reps, for example \"3x5\"", { exercise: label }));
     return { specs, errors };
   }
-  if (specs.length > 100) errors.push(`${label}: too many sets in one exercise`);
+  if (specs.length > 100) errors.push(t("{exercise}: too many sets in one exercise", { exercise: label }));
 
   // A trailing lone weight either completes weightless sets before it
   // ("bench 3x5 100kg") or is dangling and rejected ("bench 100x5 90kg" is
@@ -780,12 +781,14 @@ function parseSetSpecs(
     if (specs.some((s) => !s.weight) && currentWeight) {
       for (const s of specs) if (!s.weight) s.weight = { ...currentWeight };
     } else if (!bodyweight) {
-      errors.push(`${label}: a weight at the end has no reps or sets after it`);
+      errors.push(t("{exercise}: a weight at the end has no reps or sets after it", { exercise: label }));
     }
   }
 
   if (!bodyweight && !bodyweightPlus && specs.some((s) => !s.weight)) {
-    errors.push(`${label}: add a weight, for example "${label.toLowerCase()} 100${unitLabel(defaultUnit)} 3x5"`);
+    errors.push(t("{exercise}: add a weight, for example \"{example} 100{unit} 3x5\"", {
+      exercise: label, example: label.toLowerCase(), unit: unitLabel(defaultUnit),
+    }));
   }
 
   return { specs, errors };
@@ -811,7 +814,10 @@ function matchPhrasePrefix(seg: string, ctx: ParseCtx): { exercise: Exercise; re
     if (seg === phrase || (seg.startsWith(phrase) && boundaryAfter(seg, phrase.length))) {
       const ids = ctx.index.phraseMap.get(phrase)!;
       if (ids.length > 1) {
-        return { ambiguous: ids.map((id) => byId.get(id)?.name ?? id) };
+        return { ambiguous: ids.map((id) => {
+          const ex = byId.get(id);
+          return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : id;
+        }) };
       }
       const exercise = byId.get(ids[0]);
       if (!exercise) return null;
@@ -828,8 +834,10 @@ function headTokens(seg: string): { head: string; headEnd: number } {
 }
 
 function ambiguousMessage(what: string, names: string[]): string {
-  const shown = names.slice(0, 5).join(", ") + (names.length > 5 ? `, and ${names.length - 5} more` : "");
-  return `"${what}" could be ${shown} — add a qualifier (for example dumbbell, barbell, cable or machine)`;
+  const shown = names.length > 5
+    ? t("{list}, and {count} more", { list: names.slice(0, 5).join(", "), count: names.length - 5 })
+    : names.slice(0, 5).join(", ");
+  return t("\"{what}\" could be {shown} — add a qualifier (for example dumbbell, barbell, cable or machine)", { what, shown });
 }
 
 function processSingleSegment(ctx: ParseCtx, rawSeg: string): void {
@@ -874,7 +882,7 @@ function processSingleSegment(ctx: ParseCtx, rawSeg: string): void {
 
   if (digitStart || !head) {
     if (!ctx.lastEntry) {
-      ctx.errors.push(`Sets with no exercise: "${seg.slice(0, 60)}" — name the exercise first`);
+      ctx.errors.push(t("Sets with no exercise: \"{text}\" — name the exercise first", { text: seg.slice(0, 60) }));
       return;
     }
     const target = ctx.lastEntry;
@@ -891,7 +899,7 @@ function processSingleSegment(ctx: ParseCtx, rawSeg: string): void {
 
   const tokens = head.split(/\s+/).filter((w) => w && !["the", "a", "an"].includes(w)).map(expandToken);
   const matches = ctx.index.entries.filter((entry) =>
-    entry.tokenSets.some((set) => tokens.every((t) => set.has(t))),
+    entry.tokenSets.some((set) => tokens.every((tok) => set.has(tok))),
   );
 
   if (matches.length === 1) {
@@ -899,14 +907,16 @@ function processSingleSegment(ctx: ParseCtx, rawSeg: string): void {
     return;
   }
   if (matches.length > 1) {
-    ctx.errors.push(ambiguousMessage(head, matches.map((m) => m.exercise.name)));
+    ctx.errors.push(ambiguousMessage(head, matches.map((m) => m.exercise.id.startsWith("custom-") ? m.exercise.name : t(m.exercise.name))));
     ctx.lastEntry = null;
     return;
   }
 
   const suggestions = suggestExercises(head).slice(0, 3);
   ctx.errors.push(
-    `Unknown exercise "${head}"${suggestions.length ? ` — did you mean ${suggestions.join(", ")}?` : " — check the spelling"}`,
+    suggestions.length
+      ? t("Unknown exercise \"{name}\" — did you mean {suggestions}?", { name: head, suggestions: suggestions.map((s) => t(s)).join(", ") })
+      : t("Unknown exercise \"{name}\" — check the spelling", { name: head }),
   );
   ctx.lastEntry = null;
 }
@@ -977,13 +987,13 @@ function formatWeight(amount: number): string {
 
 export function parseTypedWorkout(text: string, unit: WeightUnit): { draft: Draft | null; errors: string[] } {
   if (unit !== "kg" && unit !== "lb") {
-    return { draft: null, errors: ["Choose kg or lbs for this workout first"] };
+    return { draft: null, errors: [t("Choose kg or lbs for this workout first")] };
   }
   if (typeof text !== "string" || !text.trim()) {
-    return { draft: null, errors: ['Type a workout first — for example "bench press 100kg 3x5"'] };
+    return { draft: null, errors: [t("Type a workout first — for example \"bench press 100kg 3x5\"")] };
   }
 
-  if (text.length > 500) return { draft: null, errors: ["Use 500 characters or fewer."] };
+  if (text.length > 500) return { draft: null, errors: [t("Use 500 characters or fewer.")] };
   const ctx: ParseCtx = { index: getIndex(), unit, entries: [], errors: [], lastEntry: null };
   for (const raw of text.split(/\r\n|\r|\n|;|·/)) {
     const seg = normalizeSegment(raw);
@@ -992,11 +1002,11 @@ export function parseTypedWorkout(text: string, unit: WeightUnit): { draft: Draf
 
   if (ctx.errors.length) return { draft: null, errors: ctx.errors };
   if (!ctx.entries.length) {
-    return { draft: null, errors: ['No exercises found — type one per line, for example "bench press 100kg 3x5"'] };
+    return { draft: null, errors: [t("No exercises found — type one per line, for example \"bench press 100kg 3x5\"")] };
   }
 
   if (ctx.entries.reduce((n, entry) => n + entry.specs.length, 0) > 100) {
-    return { draft: null, errors: ["Log up to 100 sets at a time."] };
+    return { draft: null, errors: [t("Log up to 100 sets at a time.")] };
   }
   const now = Date.now();
   const doneAt = new Date(now).toISOString();
@@ -1012,8 +1022,11 @@ export function parseTypedWorkout(text: string, unit: WeightUnit): { draft: Draf
       row.done = doneAt;
       if (spec.weight && spec.weight.unit !== unit) row.unit = spec.weight.unit;
       if (!canComplete(row, entry.exercise, row.unit ?? unit)) {
-        const loadText = spec.weight ? ` ${formatWeight(spec.weight.amount)} ${unitLabel(spec.weight.unit)}` : "";
-        errors.push(`${entry.exercise.name}: ${loadText.trim()} for ${spec.reps} reps can't be saved — check the weight and reps`);
+        const name = entry.exercise.id.startsWith("custom-") ? entry.exercise.name : t(entry.exercise.name);
+        const load = spec.weight ? `${formatWeight(spec.weight.amount)} ${unitLabel(spec.weight.unit)}` : "";
+        errors.push(t("{exercise}: {load} for {reps} reps can't be saved — check the weight and reps", {
+          exercise: name, load, reps: spec.reps,
+        }));
       }
       return row;
     });
@@ -1024,7 +1037,7 @@ export function parseTypedWorkout(text: string, unit: WeightUnit): { draft: Draf
   if (errors.length) return { draft: null, errors };
 
   return {
-    draft: { id: uid(), name: "Workout", start: now, unit, lifts },
+    draft: { id: uid(), name: t("Workout"), start: now, unit, lifts },
     errors: [],
   };
 }

@@ -1,5 +1,6 @@
 import { CONSENT_VERSION, DEFAULT_LEAD_MINUTES, MAX_LEAD_MINUTES, MIN_LEAD_MINUTES } from "../data/planVersions";
 import { isValidTimeZone, resolveLocalTime } from "./localTime";
+import { t } from "../i18n";
 
 /** The user's own meal rhythm.
  *
@@ -104,9 +105,9 @@ export function defaultSchedule(timeZone: string): ReminderSchedule {
   return {
     id: "schedule-default",
     meals: [
-      { id: "meal-breakfast", name: "Breakfast", time: "08:00", dayOffset: 0, enabled: true },
-      { id: "meal-lunch", name: "Lunch", time: "12:30", dayOffset: 0, enabled: true },
-      { id: "meal-dinner", name: "Dinner", time: "18:30", dayOffset: 0, enabled: true },
+      { id: "meal-breakfast", name: t("Breakfast"), time: "08:00", dayOffset: 0, enabled: true },
+      { id: "meal-lunch", name: t("Lunch"), time: "12:30", dayOffset: 0, enabled: true },
+      { id: "meal-dinner", name: t("Dinner"), time: "18:30", dayOffset: 0, enabled: true },
     ],
     bedtime: "22:30",
     quietFrom: "21:30",
@@ -144,30 +145,30 @@ export function validateSchedule(schedule: ReminderSchedule): ScheduleIssue[] {
   const issues: ScheduleIssue[] = [];
 
   if (!schedule.meals.length) {
-    issues.push({ field: "meals", message: "Add at least one meal." });
+    issues.push({ field: "meals", message: t("Add at least one meal.") });
   }
   schedule.meals.forEach((meal, index) => {
     if (!meal.name.trim()) {
-      issues.push({ field: "meals", mealIndex: index, message: "Give this meal a name." });
+      issues.push({ field: "meals", mealIndex: index, message: t("Give this meal a name.") });
     } else if (meal.name.trim().length > 60) {
-      issues.push({ field: "meals", mealIndex: index, message: "Keep the meal name under 60 characters." });
+      issues.push({ field: "meals", mealIndex: index, message: t("Keep the meal name under 60 characters.") });
     }
     if (!isValidClockTime(meal.time)) {
-      issues.push({ field: "time", mealIndex: index, message: "Use a time like 8:00 AM." });
+      issues.push({ field: "time", mealIndex: index, message: t("Use a time like 8:00 AM.") });
     }
     if (meal.dayOffset !== 0 && meal.dayOffset !== 1) {
-      issues.push({ field: "meals", mealIndex: index, message: "A meal is either on this day or the next day." });
+      issues.push({ field: "meals", mealIndex: index, message: t("A meal is either on this day or the next day.") });
     }
   });
 
   if (!isValidClockTime(schedule.bedtime)) {
-    issues.push({ field: "bedtime", message: "Use a time like 10:30 PM for bedtime." });
+    issues.push({ field: "bedtime", message: t("Use a time like 10:30 PM for bedtime.") });
   }
   if (!isValidClockTime(schedule.quietFrom) || !isValidClockTime(schedule.quietUntil)) {
-    issues.push({ field: "quiet", message: "Use times like 9:30 PM and 7:00 AM for quiet hours." });
+    issues.push({ field: "quiet", message: t("Use times like 9:30 PM and 7:00 AM for quiet hours.") });
   }
   if (!isValidTimeZone(schedule.timeZone)) {
-    issues.push({ field: "timeZone", message: "We don't recognise that time zone." });
+    issues.push({ field: "timeZone", message: t("We don't recognise that time zone.") });
   }
 
   if (issues.length === 0) {
@@ -206,7 +207,7 @@ export function chronologyIssue(schedule: ReminderSchedule): ScheduleIssue | nul
         return {
           field: "chronology",
           mealIndex: instants[i].index,
-          message: `${meal.name} is earlier in the day than the meal before it. Mark it as the next day, or move it later.`,
+          message: t("{meal} is earlier in the day than the meal before it. Mark it as the next day, or move it later.", { meal: meal.name }),
         };
       }
     }
@@ -245,11 +246,11 @@ export function loadReminders(): { state: PersistedReminders; error: string | nu
     if (!raw) return { state: defaultPersistedReminders(), error: null };
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object") {
-      return { state: defaultPersistedReminders(), error: "Saved reminder settings were unreadable." };
+      return { state: defaultPersistedReminders(), error: t("Saved reminder settings were unreadable.") };
     }
     return { state: migrateReminders(parsed as Partial<PersistedReminders>), error: null };
   } catch {
-    return { state: defaultPersistedReminders(), error: "Saved reminder settings were unreadable." };
+    return { state: defaultPersistedReminders(), error: t("Saved reminder settings were unreadable.") };
   }
 }
 
@@ -259,7 +260,7 @@ export function saveReminders(state: PersistedReminders): string | null {
     window.localStorage.setItem(REMINDERS_STORAGE_KEY, JSON.stringify(state));
     return null;
   } catch {
-    return "Your reminder settings couldn't be saved. Your changes are still here.";
+    return t("Your reminder settings couldn't be saved. Your changes are still here.");
   }
 }
 

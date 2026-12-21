@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { clearCompactHeaderTitle, setCompactHeaderTitle } from "../AppShell";
 import "../../styles/more-you.css";
@@ -54,7 +55,7 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
 }
 
 /** Page head from the More/You frames: 45 pt title on the left, "Back" on the right. */
-export function MoPageHead({ title, onBack, backLabel = "Back", titleId, focusOnMount = false }: {
+export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = false }: {
   title: string;
   onBack?: () => void;
   backLabel?: string;
@@ -64,7 +65,9 @@ export function MoPageHead({ title, onBack, backLabel = "Back", titleId, focusOn
    *  sheet's field, and screens that don't pass it keep their current focus behaviour. */
   focusOnMount?: boolean;
 }) {
-  const titleRef = useCompactHead(title, onBack, backLabel);
+  const t = useT();
+  const resolvedBackLabel = backLabel ?? t("Back");
+  const titleRef = useCompactHead(title, onBack, resolvedBackLabel);
   useEffect(() => {
     if (!focusOnMount) return;
     const node = titleRef.current;
@@ -83,7 +86,7 @@ export function MoPageHead({ title, onBack, backLabel = "Back", titleId, focusOn
       <h1 ref={titleRef} id={titleId} className="mo-title mike-page-title" tabIndex={-1}>{title}</h1>
       {onBack ? (
         <button type="button" className="mo-back" data-testid="mo-back" onClick={onBack}>
-          {backLabel}
+          {resolvedBackLabel}
         </button>
       ) : null}
     </div>

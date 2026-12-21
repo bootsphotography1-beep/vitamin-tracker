@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { usePresence } from "../motion/usePresence";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { useT } from "../../i18n";
 
 export interface MikeMultiSelectOption {
   value: string;
@@ -57,8 +58,10 @@ export function MikeMultiSelect({
   testId,
   disabled = false,
   className = "",
-  placeholder = "None selected",
+  placeholder,
 }: MikeMultiSelectProps) {
+  const t = useT();
+  const effectivePlaceholder = placeholder ?? t("None selected");
   const autoId = useId();
   const triggerId = id ?? `mike-multiselect-${autoId}`;
   const listboxId = `${triggerId}-listbox`;
@@ -90,7 +93,7 @@ export function MikeMultiSelect({
 
   const summaryText =
     selectedLabels.length === 0
-      ? placeholder
+      ? effectivePlaceholder
       : selectedLabels.length <= 2
         ? selectedLabels.join(", ")
         : `${selectedLabels.slice(0, 2).join(", ")} +${selectedLabels.length - 2}`;
@@ -427,14 +430,14 @@ export function MikeMultiSelect({
                     disabled={values.length === 0}
                     onClick={() => onChange([])}
                   >
-                    Clear all
+                    {t("Clear all")}
                   </button>
                   <button
                     type="button"
                     className="mike-dropdown-multi-done"
                     onClick={() => closeMenu(true)}
                   >
-                    Done
+                    {t("Done")}
                   </button>
                 </div>
               </div>

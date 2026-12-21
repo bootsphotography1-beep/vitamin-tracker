@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { cue } from "../../lib/sfx";
 import { haptic } from "../../lib/haptics";
 import { familyColor, familyOfRingIndex } from "../../lib/nutrientFamilies";
@@ -35,6 +36,7 @@ const ROW_AT = [1 / 3, 2 / 3, 1] as const;
  * after 600 ms.
  */
 export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const [progress, setProgress] = useState(reduced ? 1 : 0);
   const done = useRef(onDone);
@@ -55,9 +57,9 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
     let timer = 0;
     const tick = (now: number) => {
       if (startedAt == null) startedAt = now;
-      const t = Math.min(1, (now - startedAt) / BUILD_MS);
+      const elapsed = Math.min(1, (now - startedAt) / BUILD_MS);
       // Gently eased at both ends, so the ring starts and lands softly.
-      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const eased = elapsed < 0.5 ? 2 * elapsed * elapsed : 1 - Math.pow(-2 * elapsed + 2, 2) / 2;
       setProgress(eased);
       const lit = Math.floor(eased * SEGMENTS + 1e-6);
       if (lit > lastLit) {
@@ -67,7 +69,7 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
           haptic("selection");
         }
       }
-      if (t < 1) {
+      if (elapsed < 1) {
         frame = requestAnimationFrame(tick);
       } else if (!closed) {
         closed = true;
@@ -84,7 +86,7 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
 
   const percent = Math.round(progress * 100);
   const lit = Math.floor(progress * SEGMENTS + 1e-6);
-  const rows = ["Vitamin and mineral targets", "Calories and macros", `Your ${meal}`];
+  const rows = [t("Vitamin and mineral targets"), t("Calories and macros"), t("Your {meal}", { meal })];
 
   return (
     <div className="fm-inner tv3-build" data-testid="fm-targets-building" data-percent={percent}>
@@ -92,7 +94,7 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
         className="tv3-build-ring"
         data-onb-ring
         role="progressbar"
-        aria-label="Building your day"
+        aria-label={t("Building your day")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
@@ -124,7 +126,7 @@ export function BuildingYourDay({ meal, onDone }: BuildingYourDayProps) {
       </div>
 
       <h1 className="tv3-build-title" tabIndex={-1}>
-        Building your day
+        {t("Building your day")}
       </h1>
 
       <ul className="tv3-build-list" data-testid="fm-targets-checklist">

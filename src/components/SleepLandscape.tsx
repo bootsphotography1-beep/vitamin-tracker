@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 import { fitCurves, fitPathData } from "./charts/fitCurve";
 import {
   useCallback,
@@ -147,6 +148,7 @@ export interface SleepLandscapeProps {
 }
 
 export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps) {
+  const t = useT();
   const chartRef = useRef<HTMLDivElement>(null);
   const describedBy = useId();
   const gradientId = `sl-hr-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -332,8 +334,6 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
 
   if (typeof document === "undefined") return null;
 
-  const cycleWord = cycles.length === 1 ? "cycle" : "cycles";
-
   return createPortal(
     <div
       className={`sl-overlay${rotated ? " is-rotated" : ""}${closing ? " is-closing" : ""}`}
@@ -353,28 +353,27 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
       onPointerCancel={() => (swipeRef.current = null)}
       role="dialog"
       aria-modal="true"
-      aria-label="Full night sleep view"
+      aria-label={t("Full night sleep view")}
     >
       <div className="sl-box">
         <div className="sl-head">
           <div className="sl-titles">
             <b className="sl-title" data-testid="sl-title">
-              {nightDateRange(date)} · {formatDurationMs(analysis.asleepMs)} asleep
+              {t("{range} · {duration} asleep", { range: nightDateRange(date), duration: formatDurationMs(analysis.asleepMs) })}
             </b>
             <span className="sl-subtitle" data-testid="sl-subtitle">
-              {clockLabel(startMs)} – {clockLabel(endMs)} · {formatPercent(analysis.efficiency)} efficient ·{" "}
-              {cycles.length} {cycleWord}
+              {t("{start} – {end} · {percent} efficient · {count, plural, one {# cycle} other {# cycles}}", { start: clockLabel(startMs), end: clockLabel(endMs), percent: formatPercent(analysis.efficiency), count: cycles.length })}
             </span>
           </div>
           <div className="sl-readout" data-testid="sl-readout" data-active={active ? "true" : "false"}>
             <span className="sl-readout-time">{clockLabel(reading.ms)}</span>
             <i className={`sl-swatch is-${reading.stage ?? "unspecified"}`} aria-hidden="true" />
-            <span className="sl-readout-stage">{stage ?? "—"}</span>
+            <span className="sl-readout-stage">{stage == null ? "—" : t(stage)}</span>
             <span className={`sl-readout-hr${reading.bpm === null ? " is-empty" : ""}`}>
-              ♥ {reading.bpm !== null ? `${Math.round(reading.bpm)} bpm` : "—"}
+              ♥ {reading.bpm !== null ? t("{count} bpm", { count: Math.round(reading.bpm) }) : "—"}
             </span>
           </div>
-          <button type="button" ref={closeRef} className="sl-close" aria-label="Close full night view" data-testid="sl-close" onClick={requestClose}>
+          <button type="button" ref={closeRef} className="sl-close" aria-label={t("Close full night view")} data-testid="sl-close" onClick={requestClose}>
             <span aria-hidden="true">✕</span>
           </button>
         </div>
@@ -386,7 +385,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
             data-testid="sl-surface"
             role="slider"
             tabIndex={0}
-            aria-label="Full night timeline"
+            aria-label={t("Full night timeline")}
             aria-orientation="horizontal"
             aria-valuemin={startMs}
             aria-valuemax={endMs}
@@ -410,7 +409,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
               {/* Sleep cycles: one pill per REM-ended cycle. */}
               <g className="sl-cycles" data-testid="sl-cycles">
                 <text className="sl-band-label" x={plotLeft - 8} y={BAND_TOP + 12} textAnchor="end">
-                  Cycles
+                  {t("Cycles")}
                 </text>
                 {cycles.map((cycle) => {
                   const x = scale.x(cycle.startMs) + 1;
@@ -419,7 +418,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                     <g key={cycle.index} data-testid={`sl-cycle-${cycle.index}`}>
                       <rect className={`sl-cycle${cycle.index % 2 === 0 ? " is-even" : " is-odd"}`} x={x} y={BAND_TOP} width={w} height={BAND_H} rx={5} />
                       <text className="sl-cycle-label" x={x + w / 2} y={BAND_TOP + 12.5} textAnchor="middle">
-                        Cycle {cycle.index}
+                        {t("Cycle {count}", { count: cycle.index })}
                       </text>
                     </g>
                   );
@@ -432,7 +431,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                   <g key={key}>
                     <rect className="sl-lane" x={plotLeft} y={LANE_TOP + i * LANE_H + 1} width={plotRight - plotLeft} height={LANE_H - 2} rx={4} />
                     <text className="sl-lane-label" x={plotLeft - 8} y={laneCenter(key) + 4} textAnchor="end">
-                      {SLEEP_STAGE_NAMES[key]}
+                      {t(SLEEP_STAGE_NAMES[key])}
                     </text>
                   </g>
                 ))}
@@ -478,10 +477,10 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                       </g>
                     ))}
                     <text className="sl-hr-axis-title" x={plotLeft - 8} y={hrTop + 14} textAnchor="end">
-                      Heart
+                      {t.ctx("heart rate axis title", "Heart")}
                     </text>
                     <text className="sl-hr-axis-title" x={plotLeft - 8} y={hrTop + 28} textAnchor="end">
-                      rate
+                      {t.ctx("heart rate axis title", "rate")}
                     </text>
                   </>
                 ) : null}
@@ -509,7 +508,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                       <g data-testid="sl-hr-avg">
                         <line className="sl-avg-line" x1={plotLeft} x2={plotRight} y1={yBpm(hr.asleepAvg)} y2={yBpm(hr.asleepAvg)} />
                         <text className="sl-avg-label" x={plotRight - 4} y={yBpm(hr.asleepAvg) - 6} textAnchor="end">
-                          avg asleep {Math.round(hr.asleepAvg)}
+                          {t("avg asleep {count}", { count: Math.round(hr.asleepAvg) })}
                         </text>
                       </g>
                     ) : null}
@@ -525,7 +524,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                   </g>
                 ) : (
                   <text className="sl-hr-empty" x={(plotLeft + plotRight) / 2} y={hrTop + hrH / 2} textAnchor="middle">
-                    No heart rate recorded for this night.
+                    {t("No heart rate recorded for this night.")}
                   </text>
                 )}
               </g>
@@ -555,19 +554,19 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
           {SLEEP_LIST_ORDER.map((key) => (
             <span key={key} className="sl-total" data-testid={`sl-total-${key}`}>
               <i className={`sl-swatch is-${key}`} aria-hidden="true" />
-              {SLEEP_STAGE_NAMES[key]} <b>{formatDurationMs(analysis.stageMs[key])}</b> · {formatPercent(stageShare(analysis, key))}
+              {t(SLEEP_STAGE_NAMES[key])} <b>{formatDurationMs(analysis.stageMs[key])}</b> · {formatPercent(stageShare(analysis, key))}
             </span>
           ))}
           {hr ? (
             <span className="sl-total-hr" data-testid="sl-total-hr">
               {hr.lowest ? (
                 <>
-                  Lowest <b>{formatBpm(hr.lowest.bpm)}</b>
+                  {t.rich("Lowest <b>{bpm}</b>", { b: (s) => <b>{s}</b> }, { bpm: formatBpm(hr.lowest.bpm) })}
                 </>
               ) : null}
               {hr.asleepAvg !== null ? (
                 <>
-                  {" · "}Avg asleep <b>{formatBpm(hr.asleepAvg)}</b>
+                  {" · "}{t.rich("Avg asleep <b>{bpm}</b>", { b: (s) => <b>{s}</b> }, { bpm: formatBpm(hr.asleepAvg) })}
                 </>
               ) : null}
             </span>

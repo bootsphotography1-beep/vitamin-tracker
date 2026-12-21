@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { groupThousands } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { round } from "../../lib/nutrition";
@@ -94,8 +95,9 @@ export function WeightGoalWheel({
   currentWeightKg,
   onChange,
   calories,
-  caloriesLabel = "Target",
+  caloriesLabel,
 }: WeightGoalWheelProps) {
+  const t = useT();
   const reducedMotion = useReducedMotion();
   const ruler = useMemo(() => rulerFor(units), [units]);
   const [index, setIndex] = useState(() => indexFor(ruler, magnitudeKg, units));
@@ -265,7 +267,9 @@ export function WeightGoalWheel({
     ? goal === "cut" ? round(current - value, 1) : round(current + value, 1)
     : null;
 
-  const label = goal === "cut" ? "Target weight change" : "Target weight gain";
+  const label = goal === "cut" ? t("Target weight change") : t("Target weight gain");
+  const decreaseLabel = goal === "cut" ? t("Decrease target weight change") : t("Decrease target weight gain");
+  const increaseLabel = goal === "cut" ? t("Increase target weight change") : t("Increase target weight gain");
 
   return (
     <div className="ns-wheel" data-testid="ns-goal-wheel" data-goal={goal}>
@@ -317,7 +321,7 @@ export function WeightGoalWheel({
           type="button"
           className="ns-wheel-nudge"
           data-testid="ns-goal-wheel-down"
-          aria-label={`Decrease ${label.toLowerCase()}`}
+          aria-label={decreaseLabel}
           onClick={() => applyIndex(indexRef.current - 1)}
         >
           −
@@ -326,7 +330,7 @@ export function WeightGoalWheel({
           type="button"
           className="ns-wheel-nudge"
           data-testid="ns-goal-wheel-up"
-          aria-label={`Increase ${label.toLowerCase()}`}
+          aria-label={increaseLabel}
           onClick={() => applyIndex(indexRef.current + 1)}
         >
           +
@@ -334,12 +338,12 @@ export function WeightGoalWheel({
       </div>
 
       <p className="ns-wheel-hint">
-        Drag the ruler, scroll it, or use the arrow keys.
+        {t("Drag the ruler, scroll it, or use the arrow keys.")}
       </p>
 
       {calories != null ? (
         <p className="ns-wheel-calories" data-testid="ns-goal-wheel-calories">
-          {caloriesLabel} {groupThousands(calories)} kcal per day
+          {t("{label} {kcal} kcal per day", { label: caloriesLabel ?? t("Target"), kcal: groupThousands(calories) })}
         </p>
       ) : null}
     </div>

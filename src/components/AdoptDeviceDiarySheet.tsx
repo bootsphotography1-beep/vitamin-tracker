@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { formatList, isEnglish, msg, t, useT } from "../i18n";
 import type { GuestSummary } from "../lib/sync/adoption";
 import { isNativeShell } from "../lib/webRoutes";
 import "../styles/adopt-device-diary.css";
@@ -48,22 +49,21 @@ export function diaryPlace(): DiaryPlace {
   return deviceClass() ?? "device";
 }
 
-export const adoptTitle = (place: DiaryPlace): string => (place === "browser" ? "Add this browser’s diary to your account?" : "Add your diary to your account?");
-export const adoptKeepLabel = (place: DiaryPlace): string => (place === "browser" ? "Keep in this browser only" : "Keep here only");
-export const ADOPT_ADD_LABEL = "Add";
-
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+export const adoptTitle = (place: DiaryPlace): string => (place === "browser" ? t("Add this browser’s diary to your account?") : t("Add your diary to your account?"));
+export const adoptKeepLabel = (place: DiaryPlace): string => (place === "browser" ? t("Keep in this browser only") : t("Keep here only"));
+export const ADOPT_ADD_LABEL = msg("Add");
 
 /** "42 entries, 3 recipes and your goals": what Add would send, in words. */
 export function describeGuest(summary: GuestSummary): string {
   const parts: string[] = [];
-  if (summary.entries > 0) parts.push(plural(summary.entries, "entry", "entries"));
-  if (summary.customFoods > 0) parts.push(plural(summary.customFoods, "custom food", "custom foods"));
-  if (summary.recipes > 0) parts.push(plural(summary.recipes, "recipe", "recipes"));
-  if (summary.savedPortions > 0) parts.push(plural(summary.savedPortions, "saved portion", "saved portions"));
-  if (summary.goals) parts.push("your goals");
-  if (summary.preferences) parts.push("your food preferences");
+  if (summary.entries > 0) parts.push(t("{n, plural, one {# entry} other {# entries}}", { n: summary.entries }));
+  if (summary.customFoods > 0) parts.push(t("{n, plural, one {# custom food} other {# custom foods}}", { n: summary.customFoods }));
+  if (summary.recipes > 0) parts.push(t("{n, plural, one {# recipe} other {# recipes}}", { n: summary.recipes }));
+  if (summary.savedPortions > 0) parts.push(t("{n, plural, one {# saved portion} other {# saved portions}}", { n: summary.savedPortions }));
+  if (summary.goals) parts.push(t("your goals"));
+  if (summary.preferences) parts.push(t("your food preferences"));
   if (parts.length <= 1) return parts[0] ?? "";
+  if (!isEnglish()) return formatList(parts);
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
@@ -78,6 +78,7 @@ export interface AdoptDeviceDiarySheetProps {
 }
 
 export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }: AdoptDeviceDiarySheetProps) {
+  const t = useT();
   const where = place ?? diaryPlace();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -112,7 +113,6 @@ export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }
   }, []);
 
   const list = describeGuest(summary);
-  const here = where === "browser" ? "this browser" : "here";
 
   return (
     <dialog
@@ -135,14 +135,16 @@ export function AdoptDeviceDiarySheet({ summary, onAdd, onKeep, onClose, place }
       <div className="mike-adopt-body">
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>{adoptTitle(where)}</h2>
         <p id={descId} className="mike-adopt-lead">
-          {where === "browser" ? `On ${here} and not on any account yet:` : "Saved here and not on any account yet:"} {list}.
+          {where === "browser"
+            ? t("On this browser and not on any account yet: {list}.", { list })
+            : t("Saved here and not on any account yet: {list}.", { list })}
         </p>
         <p className="mike-adopt-hint">
-          Add backs this up to your account. Keep leaves it here: it is never sent, and you won’t be asked again.
+          {t("Add backs this up to your account. Keep leaves it here: it is never sent, and you won’t be asked again.")}
         </p>
         <div className="mike-adopt-actions">
           <button type="button" className="mike-adopt-primary" data-testid="adopt-add" onClick={onAdd}>
-            {ADOPT_ADD_LABEL}
+            {t(ADOPT_ADD_LABEL)}
           </button>
           <button type="button" className="mike-adopt-secondary" data-testid="adopt-keep" onClick={onKeep}>
             {adoptKeepLabel(where)}

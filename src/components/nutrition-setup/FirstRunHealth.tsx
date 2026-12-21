@@ -1,4 +1,5 @@
 import { useId, type RefObject } from "react";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 
 interface FirstRunHealthProps {
@@ -12,15 +13,16 @@ interface FirstRunHealthProps {
 /** The iOS permission sheet opens only from the primary action. Returning
  *  here via Back shows the existing connection without requesting it again. */
 export function FirstRunHealth({ headingRef, linked, busy, error, onAnswer }: FirstRunHealthProps) {
+  const t = useT();
   const fill = useId();
   return (
     <div className="ns-form tv3-form tv3-health" data-testid="apple-health-panel"
       data-state={busy ? "connecting" : error ? "error" : linked ? "connected" : "offer"}>
       <h1 ref={headingRef} className="ns-title" tabIndex={-1}>
-        {linked ? "Apple Health linked" : "Link Apple Health?"}
+        {linked ? t("Apple Health linked") : t("Link Apple Health?")}
       </h1>
       <p className="fm-profile-intro">
-        Mike can use your workouts and active energy to estimate your daily calorie needs.
+        {t("Mike can use your workouts and active energy to estimate your daily calorie needs.")}
       </p>
       <svg className="tv3-health-art" viewBox="0 0 300 228" aria-hidden="true" fill="none">
         <defs>
@@ -44,16 +46,16 @@ export function FirstRunHealth({ headingRef, linked, busy, error, onAnswer }: Fi
         {error ? <p className="ns-error" role="alert">{error}</p> : (
           <p className="tv3-health-privacy">
             <Icon name="lock" size={16} />
-            You choose what to share and can change access anytime in Apple Health.
+            {t("You choose what to share and can change access anytime in Apple Health.")}
           </p>
         )}
         <button type="button" className="mike-button mike-button-full" data-onb-cta
           data-testid="apple-health-connect" onClick={() => onAnswer(true)} disabled={busy} aria-busy={busy}>
-          {busy ? "Linking…" : linked ? "Continue" : error ? "Try again" : "Link Apple Health"}
+          {busy ? t("Linking…") : linked ? t("Continue") : error ? t("Try again") : t("Link Apple Health")}
         </button>
         <button type="button" className="text-link tv3-health-manual" data-testid="apple-health-not-now"
           onClick={() => onAnswer(false)} disabled={busy}>
-          {linked ? "Unlink and set activity manually" : "Not now, set activity manually"}
+          {linked ? t("Unlink and set activity manually") : t("Not now, set activity manually")}
         </button>
       </div>
     </div>

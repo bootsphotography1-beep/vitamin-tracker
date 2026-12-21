@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useT } from "../i18n";
 import { useDisclosureState } from "../lib/disclosureState";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
@@ -59,6 +60,7 @@ export interface SigninScreenProps {
  *  no guest path and no dead OAuth button — social options only appear when
  *  they can actually complete. */
 export function SigninScreen(props: SigninScreenProps = {}) {
+  const t = useT();
   const {
     initialMode = "signup",
     onModeChange,
@@ -190,8 +192,8 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
   // Only a failed Sign in with Apple offers these two choices; other errors (such as a wrong email password) don't.
   const applePrompt = appleFailed ? (
-    <div className="signin-apple-prompt" role="group" aria-label="Other ways to continue">
-      <p className="signin-apple-hint">Continue without an account, or sign in another way?</p>
+    <div className="signin-apple-prompt" role="group" aria-label={t("Other ways to continue")}>
+      <p className="signin-apple-hint">{t("Continue without an account, or sign in another way?")}</p>
       {onboarding && onContinueAsGuest ? (
         <Button
           variant="secondary"
@@ -204,7 +206,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             onContinueAsGuest();
           }}
         >
-          Continue without an account
+          {t("Continue without an account")}
         </Button>
       ) : null}
       <Button
@@ -215,7 +217,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         data-sfx={onboarding ? "none" : undefined}
         onClick={signInAnotherWay}
       >
-        Sign in another way
+        {t("Sign in another way")}
       </Button>
     </div>
   ) : null;
@@ -266,11 +268,11 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         onClick={() => void startOAuth("apple")}
       >
         <AppleBrandMark />
-        Continue with Apple
+        {t("Continue with Apple")}
       </Button>
       {appleAccountMissing ? (
         <p className="signin-apple-hint">
-          Sign in with Apple needs an Apple Account signed in (Settings). You can use Google or email instead.
+          {t("Sign in with Apple needs an Apple Account signed in (Settings). You can use Google or email instead.")}
         </p>
       ) : null}
       <Button
@@ -282,7 +284,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
         onClick={() => void startOAuth("google")}
       >
         <GoogleBrandMark />
-        Continue with Google
+        {t("Continue with Google")}
       </Button>
     </div>
   ) : null;
@@ -301,16 +303,17 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       {verifyEmail ? (
         <>
           <div className="screen-head">
-            <h1 ref={verifyHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Verify your email</h1>
+            <h1 ref={verifyHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{t("Verify your email")}</h1>
           </div>
           <section className="signin-account" data-testid="signin-verify-email">
             <p className="card-body">
-              {onboarding ? <>Code sent to <strong>{verifyEmail}</strong>.</>
-                : <>We sent a link to <strong>{verifyEmail}</strong>. Open the link or enter the code from your email.</>}
+              {onboarding
+                ? t.rich("Code sent to <b>{email}</b>.", { b: (s) => <strong>{s}</strong> }, { email: verifyEmail })
+                : t.rich("We sent a link to <b>{email}</b>. Open the link or enter the code from your email.", { b: (s) => <strong>{s}</strong> }, { email: verifyEmail })}
             </p>
             <form onSubmit={verify}>
               <InputField
-                label="Verification code"
+                label={t("Verification code")}
                 type="text"
                 autoComplete="one-time-code"
                 inputMode="numeric"
@@ -320,10 +323,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               />
               {shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
               {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
-              <Button type="submit" data-testid="signin-verify-submit" disabled={auth.busy || !verifyCode.trim()}>Verify email</Button>
-              <Button type="button" variant="secondary" data-testid="signin-resend-email" disabled={auth.busy} onClick={resend}>Resend verification email</Button>
+              <Button type="submit" data-testid="signin-verify-submit" disabled={auth.busy || !verifyCode.trim()}>{t("Verify email")}</Button>
+              <Button type="button" variant="secondary" data-testid="signin-resend-email" disabled={auth.busy} onClick={resend}>{t("Resend verification email")}</Button>
               <button type="button" className="text-link" data-testid="signin-back-to-signin" disabled={auth.busy} onClick={() => chooseMode("signin")}>
-                Back to sign in
+                {t("Back to sign in")}
               </button>
             </form>
           </section>
@@ -331,22 +334,22 @@ export function SigninScreen(props: SigninScreenProps = {}) {
       ) : confirmSkip && onContinueAsGuest ? (
         <>
           <div className="screen-head">
-            <h1 ref={skipHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>Are you sure?</h1>
+            <h1 ref={skipHeading} className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{t("Are you sure?")}</h1>
           </div>
-          <p className="screen-sub">If you continue as a guest:</p>
+          <p className="screen-sub">{t("If you continue as a guest:")}</p>
           <section className="signin-account signin-skip-confirm" data-testid="signin-skip-confirm">
             <ul className="signin-skip-list">
               <li>
                 <Icon name="close" size={20} />
-                <span><strong>Your diary is saved only here.</strong> It isn't backed up, so if you delete the app, it's gone.</span>
+                <span>{t.rich("<b>Your diary is saved only here.</b> It isn't backed up, so if you delete the app, it's gone.", { b: (s) => <strong>{s}</strong> })}</span>
               </li>
               <li>
                 <Icon name="close" size={20} />
-                <span><strong>It won't sync across your devices.</strong></span>
+                <span><strong>{t("It won't sync across your devices.")}</strong></span>
               </li>
               <li>
                 <Icon name="close" size={20} />
-                <span><strong>You can't talk to Mike.</strong> Mike answers questions only with an account.</span>
+                <span>{t.rich("<b>You can't talk to Mike.</b> Mike answers questions only with an account.", { b: (s) => <strong>{s}</strong> })}</span>
               </li>
             </ul>
             <Button
@@ -357,7 +360,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 chooseMode("signup");
               }}
             >
-              Create account
+              {t("Create account")}
             </Button>
             <button
               type="button"
@@ -365,21 +368,21 @@ export function SigninScreen(props: SigninScreenProps = {}) {
               data-testid="signin-skip-continue"
               onClick={onContinueAsGuest}
             >
-              Continue as guest
+              {t("Continue as guest")}
             </button>
           </section>
         </>
       ) : (
         <>
           <div className="screen-head">
-            <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? "Create your account" : "Sign in")}</h1>
-            {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>Back</button> : null}
+            <h1 className={onboarding ? "fm-title" : "heading"} tabIndex={-1}>{heading ?? (mode === "signup" ? t("Create your account") : t("Sign in"))}</h1>
+            {!onboarding && !hideBack ? <button type="button" className="text-link" onClick={back}>{t("Back")}</button> : null}
           </div>
           {(mode === "signin" || onboarding) && subtitle ? (
             <p className="screen-sub">{subtitle}</p>
           ) : fromWelcome ? (
             <p className="screen-sub">
-              {mode === "signin" ? "Pick up where you left off." : "Choose how to sign in to Mike."}
+              {mode === "signin" ? t("Pick up where you left off.") : t("Choose how to sign in to Mike.")}
             </p>
           ) : null}
           {summary ? summary : summaryNote ? (
@@ -404,7 +407,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                   setEmailExpanded(!emailExpanded);
                 }}
               >
-                Use email instead
+                {t("Use email instead")}
                 {fromWelcome ? <Icon name="chevronDown" size={16} /> : null}
               </button>
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
@@ -428,7 +431,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             {...(onboarding && !emailExpanded ? { inert: "", "aria-hidden": true } : {})}
           >
             <div className="signin-email-fields">
-              <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
+              <div className="mike-segmented" role="tablist" aria-label={t("Choose sign-up or sign-in")}>
                 {(["signup", "signin"] as const).map((option) => (
                   <button
                     key={option}
@@ -450,14 +453,14 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                       modes.current[next]?.focus();
                     }}
                   >
-                    {option === "signup" ? "Sign up" : "Sign in"}
+                    {option === "signup" ? t("Sign up") : t("Sign in")}
                   </button>
                 ))}
               </div>
 
               <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
                 <InputField
-                  label="Email address"
+                  label={t("Email address")}
                   type="email"
                   autoComplete="email"
                   placeholder="you@example.com"
@@ -466,10 +469,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                   onChange={(event) => setEmail(event.target.value)}
                 />
                 <InputField
-                  label="Password"
+                  label={t("Password")}
                   type="password"
                   autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
+                  placeholder={mode === "signup" ? t("At least 8 characters") : t("Your password")}
                   value={password}
                   disabled={auth.busy}
                   onChange={(event) => setPassword(event.target.value)}
@@ -479,7 +482,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 ) : null}
                 {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
                 <Button type="submit" disabled={auth.busy}>
-                  {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
+                  {auth.busy ? t("Working…") : mode === "signup" ? t("Create account") : t("Sign in")}
                 </Button>
               </form>
             </div>
@@ -488,10 +491,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
 
           {onboarding ? (
             <p className="signin-legal" data-testid="signin-legal">
-              By continuing you agree to the{" "}
-              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-terms-link">Terms</a>
-              {" "}and{" "}
-              <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-privacy-link">Privacy policy</a>.
+              {t.rich("By continuing you agree to the <terms>Terms</terms> and <privacy>Privacy policy</privacy>.", {
+                terms: (s) => <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-terms-link">{s}</a>,
+                privacy: (s) => <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" data-testid="signin-privacy-link">{s}</a>,
+              })}
             </p>
           ) : null}
 
@@ -509,10 +512,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                   } else setConfirmSkip(true);
                 }}
               >
-                Skip for now
+                {t("Skip for now")}
               </button>
               {!onboarding ? (
-                <p className="signin-skip-note">Signing up is optional. You can use Mike privately here and create an account anytime in Settings.</p>
+                <p className="signin-skip-note">{t("Signing up is optional. You can use Mike privately here and create an account anytime in Settings.")}</p>
               ) : null}
             </div>
           ) : null}

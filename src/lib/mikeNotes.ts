@@ -6,9 +6,10 @@
  * logged from a line. Nothing here talks to the network; the line router only
  * classifies text and delegates the real food work to `voiceFoodLog`.
  */
+import { formatDate, t } from "../i18n";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
-import { addDays, formatLong, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
+import { addDays, getDayCutoffHour, isValidKey, localDateKey, todayKey } from "./dates";
 import { isFoodScaleQuestion, isMikeRecipeRequest, isRedFlagPrompt, isStatedRestriction } from "./mikeChat";
 import { isGeneralTask, leadsWithTaskVerb } from "./mikeConversation";
 import { isPersistedSuggestion, loadSessions, type PersistedSuggestion } from "./mikeChatHistory";
@@ -370,7 +371,8 @@ export function lastSevenDays(todayDateKey?: string): string[] {
 /** "Thursday, December 3" — the date stamp above the note body. */
 export function formatNoteDateStamp(dateKey: string): string {
   if (!isValidKey(dateKey)) return dateKey;
-  return formatLong(dateKey).replace(/, \d{4}$/, "");
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return formatDate(new Date(y, m - 1, d), { weekday: "long", month: "long", day: "numeric" });
 }
 
 export function appendUserLine(
@@ -649,9 +651,13 @@ const CONVERSATIONAL =
 
 function mealLabel(word: string): string {
   const lower = word.toLowerCase();
-  if (lower === "brunch") return "breakfast";
-  if (lower === "supper") return "dinner";
-  if (lower === "snack") return "snacks";
+  if (lower === "brunch") return t("breakfast");
+  if (lower === "supper") return t("dinner");
+  if (lower === "snack") return t("snacks");
+  if (lower === "breakfast") return t("breakfast");
+  if (lower === "lunch") return t("lunch");
+  if (lower === "dinner") return t("dinner");
+  if (lower === "snacks") return t("snacks");
   return lower;
 }
 
@@ -705,11 +711,11 @@ function matchCase(original: string, plural: string): string {
  *  "sweet potatoes"), and a mass food switches to "How much". */
 export function howManyQuestion(query: string): string {
   const words = query.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "How many?";
+  if (words.length === 0) return t("How many?");
   const last = words[words.length - 1];
   const lower = last.toLowerCase();
-  if (MASS_FOODS.has(lower) || /us$/.test(lower)) return `How much ${words.join(" ")}?`;
-  return `How many ${[...words.slice(0, -1), pluralizeFoodNoun(last)].join(" ")}?`;
+  if (MASS_FOODS.has(lower) || /us$/.test(lower)) return t("How much {food}?", { food: words.join(" ") });
+  return t("How many {food}?", { food: [...words.slice(0, -1), pluralizeFoodNoun(last)].join(" ") });
 }
 
 /** A line that starts with an explicit log command is always a log. */
@@ -768,9 +774,10 @@ export function classifyNoteLine(
   if (line.length > 4000) return { kind: "question" };
   const result = classifyNoteLineCore(line, options);
   // In a general conversation a terse follow-up ("ok and 5 more", "hmm nice")
-  // is a chat line, not a "did you eat that?" dead end.
+  // is a chat line, not a "did you eat that?" dead end. The comparison reads
+  // the same translated text classifyNoteLineCore produced a moment ago.
   if ((options.conversation || options.generalThread) && result.kind === "unclear" &&
-      (result.followUp === GENERIC_UNCLEAR_FOLLOW_UP || result.followUp === EAT_OR_ASK_FOLLOW_UP)) {
+      (result.followUp === t("What would you like to log or ask?") || result.followUp === t("Did you eat that, or are you asking a question?"))) {
     return { kind: "question" };
   }
   // Inside a general conversation only an explicit log command or a plain meal
@@ -837,9 +844,6 @@ function occasionMealWord(line: string): string | null {
   return match[2].toLowerCase().replace(/s$/, "");
 }
 
-const GENERIC_UNCLEAR_FOLLOW_UP = "What would you like to log or ask?";
-const EAT_OR_ASK_FOLLOW_UP = "Did you eat that, or are you asking a question?";
-
 function classifyNoteLineCore(
   line: string,
   options: ClassifyNoteLineOptions = {},
@@ -847,7 +851,7 @@ function classifyNoteLineCore(
   const clean = line.trim();
   const generic: NoteLineClassification = {
     kind: "unclear",
-    followUp: GENERIC_UNCLEAR_FOLLOW_UP,
+    followUp: t("What would you like to log or ask?"),
   };
   if (!clean) return generic;
   if (isRedFlagPrompt(clean)) return { kind: "question" };
@@ -856,15 +860,15 @@ function classifyNoteLineCore(
   // recipe router, which reads it as a request for meal ideas.
   const bareMeal = BARE_MEAL.exec(clean);
   if (bareMeal) {
-    return { kind: "unclear", followUp: `What did you have for ${mealLabel(bareMeal[1])}?` };
+    return { kind: "unclear", followUp: t("What did you have for {meal}?", { meal: mealLabel(bareMeal[1]) }) };
   }
   // "I had a holiday dinner", "we had a rest day brunch": a meal with no food
   // named. Ask what it was instead of searching for "holiday" (fruitcake).
   const occasionMeal = occasionMealWord(clean);
   if (occasionMeal) {
-    const followUp = occasionMeal === "meal" ? "What did you eat?"
-      : occasionMeal === "snack" ? "What did you have for a snack?"
-        : `What did you have for ${mealLabel(occasionMeal)}?`;
+    const followUp = occasionMeal === "meal" ? t("What did you eat?")
+      : occasionMeal === "snack" ? t("What did you have for a snack?")
+        : t("What did you have for {meal}?", { meal: mealLabel(occasionMeal) });
     return { kind: "unclear", followUp };
   }
   if (VAGUE_LINE.test(clean)) return generic;
@@ -997,7 +1001,7 @@ function classifyNoteLineCore(
   if (tokens === 0 && !lead && rest.split(/\s+/).filter(Boolean).length >= 2) {
     return { kind: "question" };
   }
-  return { kind: "unclear", followUp: EAT_OR_ASK_FOLLOW_UP };
+  return { kind: "unclear", followUp: t("Did you eat that, or are you asking a question?") };
 }
 
 /** Resolve a classified food line, keeping unmatched items as a follow-up. */
@@ -1022,7 +1026,7 @@ export async function resolveNoteFoodLine(
   const line = tidyFoodReport(rawLine) || rawLine;
   const plan = await parseAndResolveVoiceLog(line, options);
   if (plan.intent !== "log_food") {
-    return { kind: "unclear", followUp: plan.reply?.trim() || "Which food did you mean?" };
+    return { kind: "unclear", followUp: plan.reply?.trim() || t("Which food did you mean?") };
   }
   const items = plan.items.filter(
     (item): item is VoiceLogResolvedItem => item.checked && item.food != null,
@@ -1039,7 +1043,7 @@ export async function resolveNoteFoodLine(
     return {
       kind: "unclear",
       followUp: parsed.items.map((item) => genericDishFollowUp(item.query)).find(Boolean) ??
-        (isFoodWord && query ? howManyQuestion(query) : "Which food did you mean?"),
+        (isFoodWord && query ? howManyQuestion(query) : t("Which food did you mean?")),
     };
   }
   // A match must share a real word with what was typed. A loose search can

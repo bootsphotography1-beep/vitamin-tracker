@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { Icon } from "../ui/Icon";
 
@@ -27,6 +28,7 @@ export function NoteDictation({
   disabled: boolean;
 }) {
   const [listening, setListening] = useState(false);
+  const t = useT();
   const sessionRef = useRef<SpeechCaptureSession | null>(null);
   const baseTextRef = useRef("");
   const generation = useRef(0);
@@ -120,10 +122,10 @@ export function NoteDictation({
       onError(
         error instanceof Error
           ? error.message
-          : "Dictation is unavailable right now. You can still type.",
+          : t("Dictation is unavailable right now. You can still type."),
       );
     }
-  }, [text, onText, onListening, onError]);
+  }, [text, onText, onListening, onError, t]);
 
   const toggle = useCallback(() => {
     if (disabled) return;
@@ -138,7 +140,7 @@ export function NoteDictation({
     <button
       type="button"
       className="note-dictation"
-      aria-label={listening ? "Stop dictation" : "Dictate"}
+      aria-label={listening ? t("Stop dictation") : t("Dictate")}
       aria-pressed={listening}
       disabled={disabled || stopping}
       onClick={toggle}

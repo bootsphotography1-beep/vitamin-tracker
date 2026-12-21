@@ -8,6 +8,7 @@ import {
 import { FOOD_SCALE_PROMPT } from "../lib/mikeChat";
 import { useAppState } from "../state/AppStateContext";
 import { recordMeasuringGuideOpened } from "../lib/gettingStartedModel";
+import { useT } from "../i18n";
 import { Icon } from "./ui/Icon";
 import "../styles/guidance.css";
 import { useExitGhost } from "./motion/exitGhost";
@@ -29,6 +30,7 @@ export function MeasureGuideSheet({
   onClose,
   onOpenHelp,
 }: MeasureGuideSheetProps) {
+  const t = useT();
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -99,12 +101,12 @@ export function MeasureGuideSheet({
 
         <div className="mike-guide-sheet__header">
           <h2 id={titleId} className="mike-guide-sheet__title">
-            {guide.title}
+            {t(guide.title)}
           </h2>
           <button
             type="button"
             className="mike-guide-sheet__close"
-            aria-label="Close measuring guide"
+            aria-label={t("Close measuring guide")}
             onClick={onClose}
           >
             <Icon name="close" size={20} />
@@ -118,12 +120,12 @@ export function MeasureGuideSheet({
           onClick={askMikeAboutScale}
         >
           <Icon name="scale" size={20} />
-          <span>Using a food scale? Ask Mike</span>
+          <span>{t("Using a food scale? Ask Mike")}</span>
           <Icon name="arrow" size={16} />
         </button>
 
         <div className="mike-guide-sheet__panel" data-testid={`measure-sheet-panel-${guide.id}`}>
-          <p className="mike-guide-sheet__subtitle">{guide.subtitle}</p>
+          <p className="mike-guide-sheet__subtitle">{t(guide.subtitle)}</p>
 
           <ol className="mike-guide-sheet__steps">
             {guide.steps.map((step, index) => (
@@ -132,8 +134,8 @@ export function MeasureGuideSheet({
                   {index + 1}
                 </span>
                 <div className="mike-guide-sheet__step-copy">
-                  <p className="mike-guide-sheet__step-title">{step.title}</p>
-                  <p className="mike-guide-sheet__step-body">{step.body}</p>
+                  <p className="mike-guide-sheet__step-title">{t(step.title)}</p>
+                  <p className="mike-guide-sheet__step-body">{t(step.body)}</p>
                 </div>
               </li>
             ))}
@@ -150,7 +152,7 @@ export function MeasureGuideSheet({
               <Icon name="play" size={16} />
             </span>
             <span className="mike-guide-sheet__video-copy">
-              <span className="mike-guide-sheet__video-title">{guide.video.title}</span>
+              <span className="mike-guide-sheet__video-title">{t(guide.video.title)}</span>
               <span className="mike-guide-sheet__video-meta">
                 {guide.video.duration} · {guide.video.source}
               </span>
@@ -169,7 +171,7 @@ export function MeasureGuideSheet({
               data-testid="measure-sheet-open-help"
               onClick={() => onOpenHelp(guide.anchorId)}
             >
-              Full guide in Help
+              {t("Full guide in Help")}
             </button>
           ) : null}
           <button
@@ -178,7 +180,7 @@ export function MeasureGuideSheet({
             data-testid="measure-sheet-done"
             onClick={onClose}
           >
-            Got it
+            {t("Got it")}
           </button>
         </div>
       </div>

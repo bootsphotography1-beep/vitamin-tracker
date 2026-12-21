@@ -1,6 +1,7 @@
 import { BRANDED_FOODS } from "./brandedFoods";
 import { FOOD_MAP } from "./foods";
 import type { Food, FoodDataset } from "./foodTypes";
+import { t } from "../i18n";
 
 const starterFoods: Record<string, Food> = {
   ...Object.fromEntries(BRANDED_FOODS.map((food) => [food.id, food])),
@@ -48,9 +49,9 @@ export function sourceLineFor(food: Food): string {
   if (food.dataset === "openfoodfacts") {
     return food.brand ? `${food.brand} · Open Food Facts` : "Open Food Facts";
   }
-  if (food.source === "label") return "Your food · per serving";
+  if (food.source === "label") return t("Your food · per serving");
   const dataset = datasetOf(food);
-  if (dataset === "branded") return `${food.brand ?? "Brand"} · USDA branded label`;
+  if (dataset === "branded") return food.brand != null ? t("{brand} · USDA branded label", { brand: food.brand }) : t("Brand · USDA branded label");
   if (dataset === "foundation") return "USDA · Foundation Foods";
   if (dataset === "fndds") return "USDA · Survey (FNDDS)";
   return "USDA · SR Legacy";

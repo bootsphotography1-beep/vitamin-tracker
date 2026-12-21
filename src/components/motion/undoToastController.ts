@@ -22,6 +22,7 @@ import {
   UNDO_TOAST_DURATION_MS,
   UNDO_TOAST_RESUME_FLOOR_MS,
 } from "./motionTokens";
+import { t } from "../../i18n";
 
 export type UndoToastVariant = "compact" | "wide" | "train" | "notice";
 export type UndoToastDismissReason = "timeout" | "undo" | "replaced" | "dismissed";
@@ -134,7 +135,7 @@ export class UndoToastController {
       item: {
         id,
         message: options.message,
-        undoLabel: options.undoLabel ?? "Undo",
+        undoLabel: options.undoLabel ?? t("Undo"),
         variant: options.variant ?? "compact",
         state: "open",
         enterDelayMs,

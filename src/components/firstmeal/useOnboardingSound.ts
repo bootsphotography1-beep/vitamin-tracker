@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { cue, installSfxUnlock, preloadSfx } from "../../lib/sfx";
 import { ONBOARDING_SFX, SFX_KIT, type SfxCue } from "../../lib/sfxKit";
+import { t } from "../../i18n";
 
 const CONTROL = [
   "button",
@@ -44,7 +45,7 @@ export function classifySfx(control: Element): SfxCue | null {
   }
 
   const label = (control.getAttribute("aria-label") ?? control.textContent ?? "").trim().toLowerCase();
-  if (control.matches(".fm-back, .fm2-back, [data-testid$='-back']") || label === "back") return "back";
+  if (control.matches(".fm-back, .fm2-back, [data-testid$='-back']") || label === "back" || label === t("Back").toLowerCase()) return "back";
 
   if (
     control.matches(

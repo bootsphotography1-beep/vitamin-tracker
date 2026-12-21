@@ -1,14 +1,17 @@
 import type { ExclusionTag, Food } from "../data/foodTypes";
+import { msg, t } from "../i18n";
 
-/** Consumer-facing labels for every exclusion tag. */
+/** Consumer-facing labels for every exclusion tag. Marked with msg() (not getters) because
+ *  mikeChat.ts also reads them to build AI-bound text, which must stay English; screens show
+ *  them through t() (matchingExclusionLabels does it here). */
 export const EXCLUSION_LABELS: Record<ExclusionTag, string> = {
-  dairy: "Dairy",
-  eggs: "Eggs",
-  fish: "Fish",
-  peanuts: "Peanuts",
-  treeNuts: "Tree nuts",
-  gluten: "Gluten",
-  meat: "Meat",
+  dairy: msg("Dairy"),
+  eggs: msg("Eggs"),
+  fish: msg("Fish"),
+  peanuts: msg("Peanuts"),
+  treeNuts: msg("Tree nuts"),
+  gluten: msg("Gluten"),
+  meat: msg("Meat"),
 };
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -305,5 +308,8 @@ export function matchingExclusionTags(food: Food, exclusions: readonly Exclusion
 
 /** Return consumer-readable exclusion labels matched by this food ("Dairy", "Tree nuts", …). */
 export function matchingExclusionLabels(food: Food, exclusions: readonly ExclusionTag[]): string[] {
-  return matchingExclusionTags(food, exclusions).map((tag) => EXCLUSION_LABELS[tag] ?? tag);
+  return matchingExclusionTags(food, exclusions).map((tag) => {
+    const label = EXCLUSION_LABELS[tag] as string | undefined;
+    return label === undefined ? tag : t(label);
+  });
 }

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Serving } from "../data/foodTypes";
 import { findUniversalUnit, GRAMS_UNIT_VALUE, resolveServingUnit, UNIVERSAL_UNITS } from "./portionUnits";
 
@@ -132,11 +133,11 @@ function labelHasLeadingCount(label: string): boolean {
 export function formatLoggedAmount(logged: LoggedAmount): string {
   const { amount, unit } = logged;
   const number = formatLoggedNumber(amount, unit);
-  if (unit === "cup" && amount > 1 + 1e-9) return `${number} cups`;
+  if (unit === "cup" && amount > 1 + 1e-9) return t("{number} cups", { number });
   if (isServingLabelUnit(unit) && labelHasLeadingCount(unit)) {
-    return Math.abs(amount - 1) < 1e-9 ? unit : `${number} × ${unit}`;
+    return Math.abs(amount - 1) < 1e-9 ? unit : t("{number} × {unit}", { number, unit });
   }
-  return `${number} ${unit}`;
+  return t("{number} {unit}", { number, unit });
 }
 
 /** Shorthand: the display amount of a stored row (legacy rows read as grams). */

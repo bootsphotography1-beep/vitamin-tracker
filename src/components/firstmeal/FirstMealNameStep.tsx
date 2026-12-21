@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { trackEvent } from "../../lib/analytics";
 import { Icon } from "../ui/Icon";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -41,6 +42,7 @@ export function cleanFirstName(raw: string): string {
  * sanitized at the storage boundary as well as here.
  */
 export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
+  const t = useT();
   const { profile, update } = useNutritionProfile();
   const [name, setName] = useState(() => profile.firstName ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
         <button
           type="button"
           className="fm2-back"
-          aria-label="Back"
+          aria-label={t("Back")}
           data-testid="fm-name-back"
           onClick={onBack}
         >
@@ -94,11 +96,11 @@ export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
         <div
           className="fm2-progress"
           role="progressbar"
-          aria-label="Onboarding progress"
+          aria-label={t("Onboarding progress")}
           aria-valuemin={1}
           aria-valuemax={4}
           aria-valuenow={1}
-          aria-valuetext="Step 1 of 4: Your first name"
+          aria-valuetext={t("Step {step} of {total}: {label}", { step: 1, total: 4, label: t("Your first name") })}
         >
           <span style={{ transform: "scaleX(0.12)" }} />
         </div>
@@ -106,7 +108,7 @@ export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
       </div>
 
       <div className="fm2-editorial">
-        <h1 className="fm2-title">What’s your first name?</h1>
+        <h1 className="fm2-title">{t("What’s your first name?")}</h1>
         <div className="fm2-form">
           <input
             ref={inputRef}
@@ -120,8 +122,8 @@ export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
             autoCorrect="off"
             spellCheck={false}
             maxLength={NAME_MAX}
-            placeholder="First name"
-            aria-label="First name"
+            placeholder={t("First name")}
+            aria-label={t("First name")}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
@@ -143,10 +145,10 @@ export function FirstMealNameStep({ onBack, onNext }: FirstMealNameStepProps) {
           className={`fm2-primary${hasName ? " is-active" : ""}`}
           data-testid="fm-name-continue"
         >
-          Continue
+          {t("Continue")}
         </button>
         <button type="button" className="fm2-skip" data-testid="fm-name-skip" onClick={skip}>
-          Skip for now
+          {t("Skip for now")}
         </button>
       </div>
     </form>

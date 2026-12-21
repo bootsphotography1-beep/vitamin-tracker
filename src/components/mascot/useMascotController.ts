@@ -11,6 +11,7 @@ import { trackMascot } from "./mascotAnalytics";
 import { commitLoggingItems, commitMoment, useMascotPlan } from "./mascotRewards";
 import { applyMoment, getLedger, updateLedger, updateSettings } from "./rewardLedger";
 import type { BuddyRenderer, Reaction } from "./renderers/types";
+import { t } from "../../i18n";
 
 /**
  * The buddy is a face anchored in Today's scroll content. It never moves: there is no position tween, no
@@ -380,7 +381,7 @@ class MascotController {
     }
     if (plan?.kind === "nod" && this.nodDay !== this.inputs.dayKey) {
       this.nodDay = this.inputs.dayKey;
-      this.say(nodLine);
+      this.say(t(nodLine));
       this.play("nod", "nod");
       return true;
     }

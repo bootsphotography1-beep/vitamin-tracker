@@ -6,6 +6,7 @@ import { trackEvent } from "../lib/analytics";
 import { cue } from "../lib/sfx";
 import { arcPath, RING_SIZE } from "./micronutrientRingGeometry";
 import { Icon } from "./ui/Icon";
+import { useT } from "../i18n";
 import "../styles/first-meal-ring.css";
 
 const DISMISSED_KEY = "mike:get-started-dismissed:v1";
@@ -48,6 +49,7 @@ function StepRing({ done }: { done: number }) {
  * step newly found done plays a success buzz the first time Today shows it.
  */
 export function GetStartedCard() {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -60,9 +62,9 @@ export function GetStartedCard() {
   const hasMeal = state.diary.length > 0;
   const days = new Set(state.diary.map((entry) => entry.date)).size;
   const steps = [
-    { id: "meal", label: "Log a meal", done: hasMeal },
-    { id: "targets", label: "Set your targets", done: hasTargets },
-    { id: "tomorrow", label: "Log again tomorrow", done: days >= 2 },
+    { id: "meal", label: t("Log a meal"), done: hasMeal },
+    { id: "targets", label: t("Set your targets"), done: hasTargets },
+    { id: "tomorrow", label: t("Log again tomorrow"), done: days >= 2 },
   ] as const;
   const done = steps.filter((step) => step.done).length;
   const visible = !dismissed && done < steps.length;
@@ -103,8 +105,8 @@ export function GetStartedCard() {
     <section className="mike-get-started" aria-labelledby="mike-get-started-title" data-testid="get-started-card">
       <StepRing done={done} />
       <div>
-        <h2 id="mike-get-started-title" className="mike-get-started-title">Get started</h2>
-        <p className="mike-get-started-sub">{`${done} of 3 done. Each one fills the ring.`}</p>
+        <h2 id="mike-get-started-title" className="mike-get-started-title">{t("Get started")}</h2>
+        <p className="mike-get-started-sub">{t("{done} of 3 done. Each one fills the ring.", { done })}</p>
         <ul className="mike-get-started-list">
           {steps.map((step) => {
             const inner = (
@@ -135,7 +137,7 @@ export function GetStartedCard() {
                 ) : (
                   <p className="mike-get-started-item" data-done={step.done ? "true" : "false"}>
                     {inner}
-                    {step.done ? <span className="ms-sr-only"> (done)</span> : null}
+                    {step.done ? <span className="ms-sr-only"> {t("(done)")}</span> : null}
                   </p>
                 )}
               </li>
@@ -146,7 +148,7 @@ export function GetStartedCard() {
       <button
         type="button"
         className="mike-get-started-close"
-        aria-label="Hide Get started"
+        aria-label={t("Hide Get started")}
         data-testid="get-started-dismiss"
         onClick={() => {
           trackEvent("get_started_dismissed", { done });

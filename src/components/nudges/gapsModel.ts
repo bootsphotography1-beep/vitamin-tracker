@@ -11,6 +11,7 @@ import { remainingAmount, joinNutrientNames, NUDGE_LABELS, type NudgeNote } from
 import { scaleFood } from "../../lib/nutrition";
 import type { DiaryEntry } from "../../lib/storage";
 import { toneOf } from "../../lib/v7Micros";
+import { t } from "../../i18n";
 
 /** Colour family for a row: the v7 micro tones, plus protein and fiber in their macro colours. */
 export type GapTone = "vitamin" | "mineral" | "electrolyte" | "protein" | "fiber";
@@ -40,9 +41,9 @@ export interface GapsView {
 
 export function gapDetail(item: Pick<LowNutrientItem, "daysUnder75" | "countedDays">): string {
   const of = item.countedDays === LOW_NUTRIENT_LOOKBACK_DAYS
-    ? `${item.countedDays} days`
-    : `${item.countedDays} logged ${item.countedDays === 1 ? "day" : "days"}`;
-  return `Low on ${item.daysUnder75} of ${of}`;
+    ? t("{count, plural, one {# day} other {# days}}", { count: item.countedDays })
+    : t("{count, plural, one {# logged day} other {# logged days}}", { count: item.countedDays });
+  return t("Low on {under} of {of}", { under: item.daysUnder75, of });
 }
 
 function rowOf(item: LowNutrientItem): GapRow {
@@ -67,7 +68,7 @@ export function buildDailyGapsView(daily: DailyNutrients, picked: readonly Nutri
     group.push({
       id, label: NUDGE_LABELS[id] ?? id, tone: gapTone(id),
       targetAmount: item.targetAmount,
-      pct: Math.min(99, Math.round(item.pct)), detail: `${remainingAmount(item)} left`,
+      pct: Math.min(99, Math.round(item.pct)), detail: t("{amount} left", { amount: remainingAmount(item) }),
     });
   }
   return view;

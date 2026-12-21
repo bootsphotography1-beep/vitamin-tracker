@@ -1,4 +1,5 @@
 import { FOOD_ART } from "../../lib/foodIconArt";
+import { useT } from "../../i18n";
 import { buddyById } from "../v7/buddies";
 import glintOrange from "../../assets/onboarding/glint-orange.svg";
 import glintGreen from "../../assets/onboarding/glint-green.svg";
@@ -8,11 +9,13 @@ import "../../styles/onboarding-inspicado.css";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import type { FirstMealWelcomeProps } from "./FirstMealWelcome";
 import { useVeilFirstPaint } from "./useVeilFirstPaint";
+import { LanguagePill } from "../language/LanguagePill";
 
 const foods = ["avocado", "berries-red", "banana", "egg", "berries-blue"] as const;
 
 /** The splash and the fast shell both look for this layout before handing off. */
 export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: FirstMealWelcomeProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   useVeilFirstPaint(handoff);
   const mike = buddyById("sprig")!;
@@ -21,6 +24,9 @@ export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: F
       data-motion={reduced ? "still" : "animated"} data-fm-settled={settled}
       data-from-splash={handoff?.fromSplash || undefined}>
       <div className="ob-insp-scroll">
+        <div className="ob-insp-top">
+          <LanguagePill />
+        </div>
         <div className="ob-insp-board" aria-hidden="true">
           <div className="ob-insp-halo" />
           <div className="ob-insp-sprig">
@@ -36,14 +42,14 @@ export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: F
           <img className="ob-star ob-star-leaf" src={glintGreen} alt="" />
           <img className="ob-star ob-star-sky" src={glintBlue} alt="" />
         </div>
-        <h1 className="ob-insp-headline">Welcome to Mike</h1>
-        <p className="ob-insp-body">Log your first meal and see how it adds up across 28 vitamins and minerals.</p>
+        <h1 className="ob-insp-headline">{t("Welcome to Mike")}</h1>
+        <p className="ob-insp-body">{t("Log your first meal and see how it adds up across 28 vitamins and minerals.")}</p>
         <div className="ob-insp-actions">
           <button type="button" className="ob-insp-cta" data-testid="fm-get-started" data-onb-cta onClick={onGetStarted}>
-            Next
+            {t("Next")}
           </button>
           <button type="button" className="ob-insp-link" data-testid="fm-welcome-signin" onClick={onSignIn}>
-            Already have an account? <strong>Sign in</strong>
+            {t.rich("Already have an account? <b>Sign in</b>", { b: (s) => <strong>{s}</strong> })}
           </button>
         </div>
       </div>

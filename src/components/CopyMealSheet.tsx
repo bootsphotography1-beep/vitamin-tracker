@@ -1,5 +1,7 @@
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useMemo, useState } from "react";
+import { formatDate, isEnglish, lowerInSentence, useT } from "../i18n";
+import { displayMealName } from "../lib/mealDisplay";
 import { relativeLabel } from "../lib/dates";
 import { useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
@@ -36,7 +38,8 @@ function formatDayGroupHeader(dateKey: string): string {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!parts) return dateKey;
   const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const options: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" };
+  return isEnglish() ? date.toLocaleDateString(undefined, options) : formatDate(date, options);
 }
 
 /** How many logged days the sheet offers. */
@@ -45,6 +48,7 @@ const RECENT_DAY_LIMIT = 14;
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
 export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose, excludeSupplements = false }: CopyMealSheetProps) {
+  const t = useT();
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
@@ -124,7 +128,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     }
     // Recent days only: the sheet is for "the same as the other day", not an archive.
     return days.slice(0, RECENT_DAY_LIMIT);
-  }, [state.diary, targetDate, targetMeal, filterMode, getFood, config, excludeSupplements]);
+  }, [state.diary, targetDate, targetMeal, filterMode, getFood, config, excludeSupplements, t]);
 
   const visibleEntries = useMemo(
     () => groupsByDay.flatMap((d) => d.meals.flatMap((m) => m.entries)),
@@ -194,13 +198,13 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
         className="mike-add-sheet mike-copy-meal-sheet is-entering"
         role="dialog"
         aria-modal="true"
-        aria-label={`Copy items to ${labelMeal(targetMeal)}`}
+        aria-label={t("Copy items to {meal}", { meal: displayMealName(labelMeal(targetMeal)) })}
         data-testid="copy-meal-sheet"
       >
         <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
         <div className="mike-sheet-head">
-          <h2 className="mike-sheet-title">Copy to {labelMeal(targetMeal)}</h2>
-          <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
+          <h2 className="mike-sheet-title">{t("Copy to {meal}", { meal: displayMealName(labelMeal(targetMeal)) })}</h2>
+          <button type="button" className="mike-close-btn" aria-label={t("Close")} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -209,7 +213,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
           <WhenControl testId="copy-meal-when" value={when} onChange={(next) => setWhen((current) => ({ ...current, ...next }))} />
         </div>
 
-        <div className="mike-segmented" role="tablist" aria-label="Filter meals">
+        <div className="mike-segmented" role="tablist" aria-label={t("Filter meals")}>
           <button
             type="button"
             role="tab"
@@ -218,7 +222,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
             data-testid="copy-meal-filter-same"
             onClick={() => setFilterMode("same")}
           >
-            Same meal
+            {t("Same meal")}
           </button>
           <button
             type="button"
@@ -228,7 +232,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
             data-testid="copy-meal-filter-all"
             onClick={() => setFilterMode("all")}
           >
-            All meals
+            {t("All meals")}
           </button>
         </div>
 
@@ -236,8 +240,8 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
           {groupsByDay.length === 0 ? (
             <p className="mike-sheet-empty">
               {filterMode === "same"
-                ? `No previous ${labelMeal(targetMeal).toLowerCase()} logs yet. Switch to All meals to copy from another meal.`
-                : "No other meals logged yet."}
+                ? t("No previous {meal} logs yet. Switch to All meals to copy from another meal.", { meal: lowerInSentence(displayMealName(labelMeal(targetMeal))) })
+                : t("No other meals logged yet.")}
             </p>
           ) : (
             groupsByDay.map((day) => (
@@ -246,7 +250,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
                 {day.meals.map((batch) => (
                   <section key={batch.key} className="mike-copy-meal-card">
                     <div className="mike-copy-meal-card-head">
-                      <strong>{labelMeal(batch.meal)}</strong>
+                      <strong>{displayMealName(labelMeal(batch.meal))}</strong>
                       <span>
                         {batch.totalKcal != null ? `${formatNumber(batch.totalKcal, "kcal")} kcal` : "— kcal"}
                       </span>
@@ -295,7 +299,11 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
             disabled={count === 0}
             onClick={handleCopy}
           >
-            Copy {count} item{count === 1 ? "" : "s"} to {labelMeal(targetMeal)} · {destDateLabel}
+            {t("{count, plural, one {Copy # item to {meal} · {date}} other {Copy # items to {meal} · {date}}}", {
+              count,
+              meal: displayMealName(labelMeal(targetMeal)),
+              date: destDateLabel,
+            })}
           </button>
         </div>
       </div>

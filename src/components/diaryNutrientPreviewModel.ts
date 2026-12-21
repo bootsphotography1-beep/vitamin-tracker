@@ -11,6 +11,7 @@ import {
 } from "./nutrientProgressModel";
 import { resolveReference } from "./reference/referenceState";
 import { toneOf, type MicroTone } from "../lib/v7Micros";
+import { msg, t } from "../i18n";
 
 /** The Diary's daily-nutrient console (Cronometer target-bar clarity × Mike
  *  open-canvas restraint).
@@ -26,9 +27,9 @@ export const DIARY_PREVIEW_NUTRIENTS: NutrientId[] = ["fiber", "iron", "vitaminC
 export const DIARY_EXTENDED_MICRONUTRIENTS: NutrientId[] = ["calcium", "magnesium", "vitaminD"];
 
 const MACRO_NAMES: Record<string, string> = {
-  protein: "Protein",
-  carbohydrates: "Carbs",
-  totalFat: "Fat",
+  protein: msg("Protein"),
+  carbohydrates: msg("Carbs"),
+  totalFat: msg("Fat"),
 };
 
 const MACRO_KCAL_PER_G: Record<string, number> = {
@@ -90,7 +91,7 @@ export interface DiaryNutrientPreviewModel {
 export function diaryMacroSegment(id: NutrientId, total: NutrientTotal | undefined): string {
   const amount = total?.sum;
   const grams = amount == null || !Number.isFinite(amount) ? EM_DASH : formatAmountWithUnit(amount, "g");
-  return `${MACRO_NAMES[id] ?? id} ${grams}`;
+  return t("{macro} {amount}", { macro: MACRO_NAMES[id] ? t(MACRO_NAMES[id]) : id, amount: grams });
 }
 
 export function previewReadingText(id: NutrientId, row: NutrientProgressRow, total: NutrientTotal): string {
@@ -111,7 +112,7 @@ function buildReading(
   const row = buildProgressRow(id, total, profile);
   return {
     id,
-    label: row.label,
+    label: t(row.label),
     text: previewReadingText(id, row, total),
     fill: row.fill,
     status: row.status,
@@ -221,7 +222,7 @@ export function buildDiaryNutrientPreview(
     return {
       id,
       slug,
-      label: MACRO_NAMES[id] ?? id,
+      label: MACRO_NAMES[id] ? t(MACRO_NAMES[id]) : id,
       gramsText,
       sharePercent,
     };
@@ -232,10 +233,10 @@ export function buildDiaryNutrientPreview(
   const effectivePersonalized = personalized === undefined ? estimateNutritionTargets(profile) : personalized;
   const targets = selectDiaryTargets(profile, effectivePersonalized);
   const targetBars: DiaryTargetBar[] = [
-    buildTargetBar("energy", "energy", "Energy", "kcal", totals.energy?.sum, targets.energy),
-    buildTargetBar("protein", "protein", "Protein", "g", totals.protein?.sum, targets.protein),
-    buildTargetBar("carbohydrates", "carbohydrates", "Carbs", "g", totals.carbohydrates?.sum, targets.carbohydrates),
-    buildTargetBar("totalFat", "total-fat", "Fat", "g", totals.totalFat?.sum, targets.totalFat),
+    buildTargetBar("energy", "energy", t("Energy"), "kcal", totals.energy?.sum, targets.energy),
+    buildTargetBar("protein", "protein", t("Protein"), "g", totals.protein?.sum, targets.protein),
+    buildTargetBar("carbohydrates", "carbohydrates", t("Carbs"), "g", totals.carbohydrates?.sum, targets.carbohydrates),
+    buildTargetBar("totalFat", "total-fat", t("Fat"), "g", totals.totalFat?.sum, targets.totalFat),
   ];
 
   const readings = DIARY_PREVIEW_NUTRIENTS.map((id) => buildReading(id, totals, profile));
@@ -350,7 +351,7 @@ export function buildMicronutrientScore(
       : 0;
     return {
       id: row.id,
-      label: row.label,
+      label: t(row.label),
       group: toneOf(row.id),
       state: hasEntries ? segmentStateOf(row) : "unknown",
       coverage,
@@ -375,7 +376,7 @@ export function buildMicronutrientScore(
     vitamins: groupCount("vitamin"),
     minerals: groupCount("mineral"),
     electrolytes: groupCount("electrolyte"),
-    lowLabels: lowRows.map(({ row }) => row.label),
+    lowLabels: lowRows.map(({ row }) => t(row.label)),
   };
 }
 
@@ -383,7 +384,9 @@ export function buildMicronutrientScore(
 export function scoreDeltaText(score: number | null, previous: number | null): string {
   if (score == null || previous == null) return EM_DASH;
   const delta = Math.round(score - previous);
-  return `${delta < 0 ? "−" : "+"}${Math.abs(delta)} vs last week`;
+  return delta < 0
+    ? t("−{delta} vs last week", { delta: Math.abs(delta) })
+    : t("+{delta} vs last week", { delta: Math.abs(delta) });
 }
 
 export interface CaloriesLeftModel {
@@ -393,6 +396,11 @@ export interface CaloriesLeftModel {
   eatenText: string;
   /** "2,200 target" (empty in track-only mode). */
   targetText: string;
+  /** The kcal eaten alone, "1,640", or an em dash: for layouts that set their own words
+   *  around it (translations put the number anywhere in `eatenText`). */
+  eatenAmount?: string;
+  /** The calorie target alone, "2,200" (empty in track-only mode). */
+  targetAmount?: string;
   isOver: boolean;
   /** 0..1 of the calorie target already eaten, clamped for the bar. */
   fill: number;
@@ -411,8 +419,10 @@ export function buildCaloriesLeft(
   if (trackOnly) {
     return {
       leftText: known ? formatGroupedInteger(energy) : EM_DASH,
-      eatenText: known ? `${formatGroupedInteger(energy)} eaten` : `${EM_DASH} eaten`,
+      eatenText: known ? t("{amount} eaten", { amount: formatGroupedInteger(energy) }) : t("{amount} eaten", { amount: EM_DASH }),
       targetText: "",
+      eatenAmount: known ? formatGroupedInteger(energy) : EM_DASH,
+      targetAmount: "",
       isOver: false,
       fill: 0,
       trackOnly: true,
@@ -421,8 +431,10 @@ export function buildCaloriesLeft(
   const left = known ? targetKcal - energy : null;
   return {
     leftText: left == null ? EM_DASH : formatGroupedInteger(Math.abs(left)),
-    eatenText: known ? `${formatGroupedInteger(energy)} eaten` : `${EM_DASH} eaten`,
-    targetText: `${formatGroupedInteger(targetKcal)} target`,
+    eatenText: known ? t("{amount} eaten", { amount: formatGroupedInteger(energy) }) : t("{amount} eaten", { amount: EM_DASH }),
+    targetText: t("{amount} target", { amount: formatGroupedInteger(targetKcal) }),
+    eatenAmount: known ? formatGroupedInteger(energy) : EM_DASH,
+    targetAmount: formatGroupedInteger(targetKcal),
     isOver: left != null && left < 0,
     fill: known && targetKcal > 0 ? Math.min(1, Math.max(0, energy / targetKcal)) : 0,
     trackOnly: false,
@@ -450,9 +462,9 @@ export interface MacroColumnModel {
 }
 
 const MACRO_COLUMN_LABELS: Array<[MacroColumnModel["id"], string]> = [
-  ["protein", "Protein"],
-  ["carbohydrates", "Carbs"],
-  ["totalFat", "Fat"],
+  ["protein", msg("Protein")],
+  ["carbohydrates", msg("Carbs")],
+  ["totalFat", msg("Fat")],
 ];
 
 export function buildMacroColumns(
@@ -472,7 +484,7 @@ export function buildMacroColumns(
     const goal = targets[id];
     return {
       id,
-      label,
+      label: t(label),
       valueText: known ? formatAmountWithUnit(amount, "g").replace(/ g$/, "") : EM_DASH,
       targetText: trackOnly ? "" : `${formatAmountWithUnit(goal, "g")}`,
       fill: !trackOnly && known && goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : 0,

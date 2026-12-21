@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useT } from "../i18n";
 import { useAuth } from "../state/AuthContext";
 import { useAppState } from "../state/AppStateContext";
 import { useSyncStatus } from "../state/SyncContext";
@@ -29,6 +30,7 @@ const SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
 /** Account (Figma 303:6492 / 304:6781): sign-in and sync, Mike Premium, your data, and Delete account.
  *  Delete is instant with a 5 s Undo (303:6619 / 304:6908): no confirm prompt, ever. */
 export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}) {
+  const t = useT();
   const { dispatch } = useAppState();
   const auth = useAuth();
   const sync = useSyncStatus();
@@ -53,7 +55,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
 
   const signOut = async () => {
     const outcome = await auth.signOut();
-    if (outcome.ok) dispatch({ type: "toast", toast: { kind: "info", message: "Signed out" } });
+    if (outcome.ok) dispatch({ type: "toast", toast: { kind: "info", message: t("Signed out") } });
   };
 
   const startDelete = () => {
@@ -95,22 +97,22 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
   const signedIn = auth.status === "authenticated";
   const d = describeSync(sync);
   const syncDetail = sync.lastSyncedAt != null
-    ? `Last synced ${clockLabel(new Date(sync.lastSyncedAt).getHours(), new Date(sync.lastSyncedAt).getMinutes())}`
-    : "Not synced yet";
+    ? t("Last synced {time}", { time: clockLabel(new Date(sync.lastSyncedAt).getHours(), new Date(sync.lastSyncedAt).getMinutes()) })
+    : t("Not synced yet");
   const unusualSync = Boolean(describeAdoptionLine(sync) || describeKeptCopies(sync) || describeSetAside(sync));
 
   return (
     <div className="mo-page" data-testid="account-screen" data-dimmed={deleting ? "true" : undefined} aria-busy={deleting || undefined}>
-      <MoPageHead title="Account" onBack={back} />
+      <MoPageHead title={t("Account")} onBack={back} />
 
       {signedIn ? (
-        <MoSection label="Sign-in" testId="account-signed-in">
+        <MoSection label={t("Sign-in")} testId="account-signed-in">
           <MoCard>
             <MoRow icon="user" title={signInTitle(auth.hasAppleIdentity === true, auth.configured, auth.hasGoogleIdentity === true)} detail={accountEmailLabel(auth.user?.email)} testId="account-identity" />
             {sync.phase !== "disabled" ? (
               <MoRow
                 icon="syncing"
-                title="Sync"
+                title={t("Sync")}
                 detail={syncDetail}
                 value={syncRowValue(d)}
                 notice={syncProblem(sync)}
@@ -122,12 +124,12 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
           {unusualSync ? <SyncStatusPanel announce={false} onSignIn={() => dispatch({ type: "navigate", view: "signin" })} /> : null}
         </MoSection>
       ) : (
-        <MoSection label="Sign-in" testId="account-guest">
+        <MoSection label={t("Sign-in")} testId="account-guest">
           <MoCard>
             <MoRow
               icon="user"
-              title="Sign up or sign in"
-              detail="Everything already saves privately"
+              title={t("Sign up or sign in")}
+              detail={t("Everything already saves privately")}
               arrow
               testId="account-sign-in"
               onClick={() => dispatch({ type: "navigate", view: "signin" })}
@@ -141,32 +143,32 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
           <MoCard>
             <MoRow
               icon="spark"
-              title={plan.founding ? "Founding member" : "Mike Premium"}
-              detail={plan.founding ? "Premium, free forever" : "Active subscription"}
+              title={plan.founding ? t("Founding member") : "Mike Premium"}
+              detail={plan.founding ? t("Premium, free forever") : t("Active subscription")}
               testId="account-plan"
             />
             {plan.founding && handleOpenPremium ? (
-              <MoRow icon="external" title="View pass" testId="account-view-pass" onClick={handleOpenPremium} />
+              <MoRow icon="external" title={t("View pass")} testId="account-view-pass" onClick={handleOpenPremium} />
             ) : (
-              <MoRow icon="external" title="Manage in App Store" testId="account-manage-subscription" onClick={() => openExternal(SUBSCRIPTIONS_URL)} />
+              <MoRow icon="external" title={t("Manage in App Store")} testId="account-manage-subscription" onClick={() => openExternal(SUBSCRIPTIONS_URL)} />
             )}
           </MoCard>
         </MoSection>
       ) : handleOpenPremium ? (
         <MoSection label="Mike Premium" testId="account-premium-row">
           <MoCard>
-            <MoRow icon="spark" title={offerOpen ? "Claim free Premium" : "Mike Pro"}
-              detail={offerOpen ? "Free forever if you claim by Dec 20" : "Quick Log and personal coaching"}
+            <MoRow icon="spark" title={offerOpen ? t("Claim free Premium") : "Mike Pro"}
+              detail={offerOpen ? t("Free forever if you claim by Dec 20") : t("Quick Log and personal coaching")}
               arrow testId="account-claim" onClick={handleOpenPremium} />
           </MoCard>
         </MoSection>
       ) : null}
 
-      <MoSection label="Your data" testId="account-your-data">
+      <MoSection label={t("Your data")} testId="account-your-data">
         <MoCard>
-          <MoRow icon="download" title="Export and backup" arrow testId="account-open-export" onClick={() => setShowExport(true)} />
+          <MoRow icon="download" title={t("Export and backup")} arrow testId="account-open-export" onClick={() => setShowExport(true)} />
           {signedIn ? (
-            <MoRow icon="chevronLeft" title={auth.busy ? "Signing out…" : "Sign out"} disabled={auth.busy || deleting} testId="account-sign-out" onClick={() => void signOut()} />
+            <MoRow icon="chevronLeft" title={auth.busy ? t("Signing out…") : t("Sign out")} disabled={auth.busy || deleting} testId="account-sign-out" onClick={() => void signOut()} />
           ) : null}
         </MoCard>
         {/* Deleting is instant with Undo; where Undo can't be shown, the row is not offered at all. */}
@@ -175,8 +177,8 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
             <MoRow
               icon="trash"
               tone="danger"
-              title="Delete account"
-              detail="Removes your diary, foods and meals."
+              title={t("Delete account")}
+              detail={t("Removes your diary, foods and meals.")}
               disabled={auth.busy || deleting}
               testId="account-delete"
               onClick={startDelete}

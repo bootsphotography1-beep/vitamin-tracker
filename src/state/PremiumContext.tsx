@@ -15,6 +15,7 @@
  * without an `AppStateProvider`.
  */
 
+import { msg, t } from "../i18n";
 import {
   createContext,
   useCallback,
@@ -123,14 +124,14 @@ const CLOSED_UPGRADE: UpgradeState = {
 };
 
 const PURCHASE_MESSAGES: Record<string, string> = {
-  pending: "Your purchase is waiting for approval. Premium unlocks as soon as it's approved.",
-  network: "The App Store couldn't be reached. Check your connection and try again.",
-  not_allowed: "In-app purchases are turned off in Screen Time. Allow them in Settings, then try again.",
-  product_unavailable: "That plan isn't available right now. Try another plan or try again later.",
-  already_purchased: "You already own this. Tap Restore purchases to unlock it.",
-  receipt_in_use: "This purchase belongs to another Mike account. Sign in to that account to use it.",
+  pending: msg("Your purchase is waiting for approval. Premium unlocks as soon as it's approved."),
+  network: msg("The App Store couldn't be reached. Check your connection and try again."),
+  not_allowed: msg("In-app purchases are turned off in Screen Time. Allow them in Settings, then try again."),
+  product_unavailable: msg("That plan isn't available right now. Try another plan or try again later."),
+  already_purchased: msg("You already own this. Tap Restore purchases to unlock it."),
+  receipt_in_use: msg("This purchase belongs to another Mike account. Sign in to that account to use it."),
 };
-const DEFAULT_PURCHASE_MESSAGE = "The purchase didn't go through, and you weren't charged. Try again.";
+const DEFAULT_PURCHASE_MESSAGE = msg("The purchase didn't go through, and you weren't charged. Try again.");
 
 export function PremiumProvider({
   children,
@@ -311,12 +312,13 @@ export function PremiumProvider({
         settleUpgrade({ result: "unlocked" });
         return;
       }
+      const purchaseMessage = PURCHASE_MESSAGES[outcome.errorCode ?? ""] ?? DEFAULT_PURCHASE_MESSAGE;
       const status =
         outcome.status === "cancelled"
           ? null
           : outcome.status === "purchased"
-            ? "Thanks! Premium is unlocking. It can take a moment."
-            : PURCHASE_MESSAGES[outcome.errorCode ?? ""] ?? DEFAULT_PURCHASE_MESSAGE;
+            ? t("Thanks! Premium is unlocking. It can take a moment.")
+            : t(purchaseMessage);
       setUpgrade((current) => ({ ...current, busy: false, status }));
     },
     [upgrade.trigger, purchasePackage, settleUpgrade],
@@ -344,8 +346,8 @@ export function PremiumProvider({
       busy: false,
       status:
         outcome.status === "restored"
-          ? "No Premium purchase was found for this Apple Account."
-          : "Restore didn't finish. Check your connection and try again.",
+          ? t("No Premium purchase was found for this Apple Account.")
+          : t("Restore didn't finish. Check your connection and try again."),
     }));
   }, [restorePurchases, upgrade.trigger, settleUpgrade]);
 

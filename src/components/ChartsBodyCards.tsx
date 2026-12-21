@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useT } from "../i18n";
 import {
   BODY_METRICS_EVENT,
   formatSleepDuration,
@@ -78,6 +79,7 @@ export function WeightCard({ series, onOpen, onLogWeight }: BodyCardProps & {
   /** Opens the Weight log. Offered as a quiet line only while there are no weigh-ins. */
   onLogWeight?: () => void;
 }) {
+  const t = useT();
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
   const latest = series[0];
@@ -95,7 +97,7 @@ export function WeightCard({ series, onOpen, onLogWeight }: BodyCardProps & {
     >
       <span className="chart-bento-kick">
         <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
-        <span className="chart-bento-title">Weight</span>
+        <span className="chart-bento-title">{t("Weight")}</span>
         <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
       </span>
       <span className="chart-bento-val">
@@ -113,13 +115,13 @@ export function WeightCard({ series, onOpen, onLogWeight }: BodyCardProps & {
       </span>
       <span className="chart-bento-foot">
         <span className="chart-bento-foot-target">
-          {latest ? `Updated ${formatShort(latest.date)}` : "No weigh-ins yet"}
+          {latest ? t("Updated {date}", { date: formatShort(latest.date) }) : t("No weigh-ins yet")}
         </span>
       </span>
       <span className="sr-only">
         {latest
-          ? `Weight: ${weightValueInUnit(latest.kg, units)} ${unitLabel}. Opens your weight trend.`
-          : "No weigh-ins yet. Opens your weight trend."}
+          ? t("Weight: {value} {unit}. Opens your weight trend.", { value: weightValueInUnit(latest.kg, units), unit: unitLabel })
+          : t("No weigh-ins yet. Opens your weight trend.")}
       </span>
     </button>
   );
@@ -131,7 +133,7 @@ export function WeightCard({ series, onOpen, onLogWeight }: BodyCardProps & {
     <div className="chart-bento-weight-wrap">
       {card}
       <button type="button" className="chart-bento-quiet-link" data-testid="charts-weight-log-line" onClick={onLogWeight}>
-        Log weight +
+        {t("Log weight +")}
       </button>
     </div>
   );
@@ -162,6 +164,7 @@ export function useSleepWeekNights(connected: boolean): readonly (number | null)
 }
 
 export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: boolean }) {
+  const t = useT();
   const nights = useSleepWeekNights(connected);
   const lastNight = nights && nights.length > 0 ? nights[nights.length - 1] : null;
   const anyNight = nights?.some((minutes) => minutes != null) ?? false;
@@ -176,7 +179,7 @@ export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: bo
     >
       <span className="chart-bento-kick">
         <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
-        <span className="chart-bento-title">Sleep</span>
+        <span className="chart-bento-title">{t("Sleep")}</span>
         <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
       </span>
       <span className="chart-bento-val">
@@ -193,13 +196,13 @@ export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: bo
       </span>
       <span className="chart-bento-foot">
         <span className="chart-bento-foot-target">
-          {!connected ? "Connect Apple Health to see sleep" : anyNight ? "Last 7 nights" : "No sleep recorded yet"}
+          {!connected ? t("Connect Apple Health to see sleep") : anyNight ? t("Last 7 nights") : t("No sleep recorded yet")}
         </span>
       </span>
       <span className="sr-only">
         {!connected
-          ? "Apple Health is not connected. Opens the sleep page."
-          : `Last night: ${formatSleepDuration(lastNight)}. Opens the sleep page.`}
+          ? t("Apple Health is not connected. Opens the sleep page.")
+          : t("Last night: {duration}. Opens the sleep page.", { duration: formatSleepDuration(lastNight) })}
       </span>
     </button>
   );
@@ -208,6 +211,7 @@ export function SleepCard({ connected, onOpen }: BodyCardProps & { connected: bo
 /** The last card on Trends while Apple Health is not connected: one quiet,
  *  full-width row. It runs the same Health permission request Today used. */
 export function ConnectHealthCard({ onConnect, connecting }: { onConnect: () => void; connecting: boolean }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -217,7 +221,7 @@ export function ConnectHealthCard({ onConnect, connecting }: { onConnect: () => 
       disabled={connecting}
       aria-busy={connecting}
     >
-      <span className="chart-bento-connect-text">{connecting ? "Connecting…" : "Connect Apple Health"}</span>
+      <span className="chart-bento-connect-text">{connecting ? t("Connecting…") : t("Connect Apple Health")}</span>
       <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
     </button>
   );

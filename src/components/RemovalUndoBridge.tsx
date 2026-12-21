@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAppState, useDiaryRecovery, type ToastState } from "../state/AppStateContext";
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useUndoToast } from "./motion/UndoToast";
+import { t } from "../i18n";
 
 /** Mike never confirms a delete: it deletes at once and shows the shared Undo
  *  toast. The reducer records every recoverable removal on `state.toast`; this
@@ -13,9 +14,9 @@ function isRemoval(toast: ToastState | null): toast is ToastState {
 }
 
 function messageFor(toast: ToastState): string {
-  if (toast.restoreRemoved) return "Meal deleted";
+  if (toast.restoreRemoved) return t("Meal deleted");
   const count = toast.undoEntries?.length ?? 1;
-  return count > 1 ? `${count} entries deleted` : "Entry deleted";
+  return t("{count, plural, one {Entry deleted} other {# entries deleted}}", { count });
 }
 
 export function RemovalUndoBridge() {
@@ -43,14 +44,14 @@ export function RemovalUndoBridge() {
         const { diaryRecovery: recovery, firstMeal: meal, dispatch: send } = latest.current;
         if (toast.restoreRemoved) {
           const outcome = meal.restore(toast.restoreRemoved.rows, toast.restoreRemoved.draftId);
-          if (!outcome.ok) fail(outcome.error ?? "That meal couldn't be restored.");
+          if (!outcome.ok) fail(outcome.error ?? t("That meal couldn't be restored."));
           else send({ type: "dismissToast" });
         } else if (toast.undoEntry) {
           const outcome = recovery.restoreEntry(toast.undoEntry, toast.undoCompletedDays);
-          if (!outcome.ok) fail(outcome.error ?? "That entry couldn't be restored.");
+          if (!outcome.ok) fail(outcome.error ?? t("That entry couldn't be restored."));
         } else if (toast.undoEntries?.length) {
           const outcome = recovery.restoreEntries(toast.undoEntries, toast.undoCompletedDays);
-          if (!outcome.ok) fail(outcome.error ?? "That meal couldn't be restored.");
+          if (!outcome.ok) fail(outcome.error ?? t("That meal couldn't be restored."));
         }
       },
       onDismiss: (reason) => {

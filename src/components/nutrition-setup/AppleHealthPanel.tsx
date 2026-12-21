@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { msg, t, useT } from "../../i18n";
 import { todayKey } from "../../lib/dates";
 import {
   APPLE_HEALTH_ACTIVITY_OVERRIDE_EVENT,
@@ -61,10 +62,12 @@ export function recordAppleHealthOfferAnswer(answer: "connected" | "declined"): 
 
 /** What the first-run offer says. It only promises what the native bridge
  *  really reads (active and resting energy, workouts, body weight, sleep). */
-const ONBOARDING_OFFER_LEAD =
-  "Optional. With Apple Health, Mike can use your active and resting energy to estimate how much you burn each day, which helps set your calorie target.";
-const ONBOARDING_OFFER_READS =
-  "Mike also reads your workouts, weight and sleep where available, so you can follow them next to what you eat. You choose what to share in Apple’s sheet, and you can change it any time in You.";
+const ONBOARDING_OFFER_LEAD = msg(
+  "Optional. With Apple Health, Mike can use your active and resting energy to estimate how much you burn each day, which helps set your calorie target.",
+);
+const ONBOARDING_OFFER_READS = msg(
+  "Mike also reads your workouts, weight and sleep where available, so you can follow them next to what you eat. You choose what to share in Apple’s sheet, and you can change it any time in You.",
+);
 
 export interface AppleHealthPanelProps {
   /** The local day to read. Defaults to today. */
@@ -82,12 +85,14 @@ export interface AppleHealthPanelProps {
 }
 
 /** The request failed: the access prompt did not go through. */
-const REQUEST_ERROR =
-  "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
+const REQUEST_ERROR = msg(
+  "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.",
+);
 
 /** The preference could not be stored, so the connection did not change. */
-const PREFERENCE_ERROR =
-  "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.";
+const PREFERENCE_ERROR = msg(
+  "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.",
+);
 
 /**
  * The Apple Health step (design: Apple Health · optional / connected / no
@@ -112,6 +117,7 @@ export function AppleHealthPanel({
   headingRef,
   onEnabledChange,
 }: AppleHealthPanelProps) {
+  const t = useT();
   const [currentView, setView] = useState<AppleHealthView>("checking");
   const [displayDate, setDisplayDate] = useState(date);
   const view = displayDate === date ? currentView : "checking";
@@ -213,7 +219,7 @@ export function AppleHealthPanel({
 
   const isSettings = variant === "settings";
   const isOnboardingOffer = !isSettings && view === "offer";
-  const title = isOnboardingOffer ? "Bring in Apple Health" : view === "offer" ? "Bring in active calories" : "Apple Health";
+  const title = isOnboardingOffer ? t("Bring in Apple Health") : view === "offer" ? t("Bring in active calories") : "Apple Health";
 
   // The panel only knows its answer after the availability check, so focus
   // moves to the heading once the offer (or its result) is on screen.
@@ -230,10 +236,10 @@ export function AppleHealthPanel({
   };
   const bothEnergyPresent = energy != null && energy.activeKcal != null && energy.restingKcal != null;
   const connectedLabel = bothEnergyPresent
-    ? `Calories out · ${healthDateLabel(date)}`
+    ? t("Calories out · {date}", { date: healthDateLabel(date) })
     : energy?.restingKcal != null && energy.activeKcal == null
-      ? `Resting energy · ${healthDateLabel(date)}`
-      : `Active energy · ${healthDateLabel(date)}`;
+      ? t("Resting energy · {date}", { date: healthDateLabel(date) })
+      : t("Active energy · {date}", { date: healthDateLabel(date) });
 
   return (
     <div className="ns-panel" data-testid="apple-health-panel" data-state={view}>
@@ -242,7 +248,7 @@ export function AppleHealthPanel({
           <p className="mike-page-title">{title}</p>
           {onBack ? (
             <button type="button" className="mike-row-action" onClick={onBack}>
-              Back
+              {t("Back")}
             </button>
           ) : null}
         </div>
@@ -254,7 +260,7 @@ export function AppleHealthPanel({
             <div className="fm-step-intro">
               <div>
                 <h1 ref={headingRef} className="ns-title" tabIndex={-1}>{title}</h1>
-                <p className="ns-body">{ONBOARDING_OFFER_LEAD}</p>
+                <p className="ns-body">{t(ONBOARDING_OFFER_LEAD)}</p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
                 <OnboardingBuddyFace size={62} />
@@ -274,50 +280,48 @@ export function AppleHealthPanel({
               ) : null}
               {bothEnergyPresent ? (
                 <p className="ns-note" data-testid="apple-health-energy-breakdown">
-                  Active {Math.round(energy.activeKcal!)} kcal · Resting {Math.round(energy.restingKcal!)} kcal
+                  {t("Active {active} kcal · Resting {resting} kcal", { active: Math.round(energy.activeKcal!), resting: Math.round(energy.restingKcal!) })}
                 </p>
               ) : null}
-              <p className="ns-body">Source · Apple Health</p>
+              <p className="ns-body">{t("Source · Apple Health")}</p>
               <p className="ns-body">
                 {bothEnergyPresent
-                  ? "Calories out are shown separately from suggested intake."
-                  : "Active calories are shown separately from suggested intake."}
+                  ? t("Calories out are shown separately from suggested intake.")
+                  : t("Active calories are shown separately from suggested intake.")}
               </p>
             </>
           ) : null}
 
-          {isOnboardingOffer ? <p className="ns-body">{ONBOARDING_OFFER_READS}</p> : null}
+          {isOnboardingOffer ? <p className="ns-body">{t(ONBOARDING_OFFER_READS)}</p> : null}
 
           {view === "offer" && !isOnboardingOffer ? (
             <p className="ns-body">
-              If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the
-              active and resting energy, workouts, body weight, and sleep it records.
-              {onContinue ? " You can connect later from You." : ""}
+              {onContinue
+                ? t("If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the active and resting energy, workouts, body weight, and sleep it records. You can connect later from You.")
+                : t("If you wear an Apple Watch or another wearable that syncs with Apple Health, Mike can read the active and resting energy, workouts, body weight, and sleep it records.")}
             </p>
           ) : null}
 
           {view === "no-data" ? (
             <p className="ns-body">
-              No active or resting calories are available for this day. Check your wearable’s sync and Mike’s
-              Health access in Apple Health.
+              {t("No active or resting calories are available for this day. Check your wearable’s sync and Mike’s Health access in Apple Health.")}
             </p>
           ) : null}
 
-          {view === "error" ? <p className="ns-body">{errorText}</p> : null}
+          {view === "error" ? <p className="ns-body">{t(errorText)}</p> : null}
 
           {view === "unavailable" ? (
             <p className="ns-body">
-              Apple Health sync is available in the Mike iPhone app when Apple Health is supported.
+              {t("Apple Health sync is available in the Mike iPhone app when Apple Health is supported.")}
             </p>
           ) : null}
 
           {isOnboardingOffer ? null : (
             <p className="ns-note">
-              Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on
-              Save meals to Apple Health).
+              {t("Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on Save meals to Apple Health).")}
             </p>
           )}
-          <p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>
+          <p className="ns-disclaimer">{t(NUTRITION_ESTIMATE_NOTICE)}</p>
 
           <div className="ns-actions">
             {view === "offer" ? (
@@ -327,13 +331,13 @@ export function AppleHealthPanel({
                 data-testid="apple-health-connect"
                 onClick={connect}
               >
-                Connect Apple Health
+                {t("Connect Apple Health")}
               </button>
             ) : null}
 
             {view === "connecting" ? (
               <button type="button" className="mike-button mike-button-full" disabled>
-                Connecting…
+                {t("Connecting…")}
               </button>
             ) : null}
 
@@ -344,7 +348,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-stop"
                 onClick={stopImporting}
               >
-                Stop importing
+                {t("Stop importing")}
               </button>
             ) : null}
 
@@ -355,7 +359,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-refresh"
                 onClick={() => read(date)}
               >
-                Refresh
+                {t("Refresh")}
               </button>
             ) : null}
 
@@ -366,7 +370,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-retry"
                 onClick={() => (lastAction.current === "stop" ? stopImporting() : connect())}
               >
-                Try again
+                {t("Try again")}
               </button>
             ) : null}
 
@@ -379,7 +383,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-stop"
                 onClick={stopImporting}
               >
-                Stop importing
+                {t("Stop importing")}
               </button>
             ) : null}
 
@@ -391,7 +395,7 @@ export function AppleHealthPanel({
                   data-testid="apple-health-continue"
                   onClick={onContinue}
                 >
-                  Continue
+                  {t("Continue")}
                 </button>
               ) : null
             ) : null}
@@ -403,7 +407,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-continue"
                 onClick={onContinue}
               >
-                Continue
+                {t("Continue")}
               </button>
             ) : null}
 
@@ -414,7 +418,7 @@ export function AppleHealthPanel({
                 data-testid="apple-health-not-now"
                 onClick={declineOffer}
               >
-                Not now
+                {t("Not now")}
               </button>
             ) : null}
           </div>
@@ -423,12 +427,12 @@ export function AppleHealthPanel({
             <>
               <AppleHealthMealWriteSection unavailable={view === "unavailable"} />
 
-              <AppleHealthActivitySection heading="Apple Health activity" />
+              <AppleHealthActivitySection heading={t("Apple Health activity")} />
             </>
           ) : null}
         </>
       ) : (
-        <p className="ns-body">Checking Apple Health…</p>
+        <p className="ns-body">{t("Checking Apple Health…")}</p>
       )}
     </div>
   );
@@ -436,12 +440,15 @@ export function AppleHealthPanel({
 
 /* ── Save logged meals to Apple Health ─────────────────────────────────────── */
 
-const MEAL_WRITE_ACCESS_ERROR =
-  "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.";
-const MEAL_WRITE_STORAGE_ERROR =
-  "Mike couldn’t update the meal sync setting. Nothing was changed — try again.";
+const MEAL_WRITE_ACCESS_ERROR = msg(
+  "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.",
+);
+const MEAL_WRITE_STORAGE_ERROR = msg(
+  "Mike couldn’t update the meal sync setting. Nothing was changed — try again.",
+);
 
 export function AppleHealthMealWriteSection({ unavailable }: { unavailable: boolean }) {
+  const t = useT();
   const [mealWriteEnabled, setMealWriteEnabled] = useState<boolean>(() => isAppleHealthMealWriteEnabled());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -504,7 +511,7 @@ export function AppleHealthMealWriteSection({ unavailable }: { unavailable: bool
       data-testid="apple-health-meal-write"
       data-state={unavailable ? "unavailable" : isOn ? "on" : "off"}
     >
-      <p className="ns-group-title">Meal sync</p>
+      <p className="ns-group-title">{t("Meal sync")}</p>
       <button
         type="button"
         role="switch"
@@ -515,39 +522,38 @@ export function AppleHealthMealWriteSection({ unavailable }: { unavailable: bool
         onClick={() => void toggle()}
       >
         <span className="ns-choice-copy">
-          <span className="ns-choice-title">Save meals to Apple Health</span>
+          <span className="ns-choice-title">{t("Save meals to Apple Health")}</span>
           <span className="ns-choice-hint">
             {unavailable
-              ? "Available in the Mike iPhone app"
+              ? t("Available in the Mike iPhone app")
               : busy
-                ? "Requesting Apple Health access…"
+                ? t("Requesting Apple Health access…")
                 : isOn
-                  ? "On · saves logged calories and macros"
-                  : "Off · nothing is written to Apple Health"}
+                  ? t("On · saves logged calories and macros")
+                  : t("Off · nothing is written to Apple Health")}
           </span>
         </span>
         <span className="ns-note" aria-hidden="true">
-          {unavailable ? "Unavailable" : isOn ? "On" : "Off"}
+          {unavailable ? t("Unavailable") : isOn ? t("On") : t("Off")}
         </span>
       </button>
       {unavailable ? (
         <p className="ns-body">
-          Saving logged meals to Apple Health is available in the Mike iPhone app when Apple Health is supported.
+          {t("Saving logged meals to Apple Health is available in the Mike iPhone app when Apple Health is supported.")}
         </p>
       ) : (
         <p className="ns-note">
-          Saves calories, protein, carbs, and fat as you log, edit, or remove meals. Existing entries aren’t uploaded
-          retroactively.
+          {t("Saves calories, protein, carbs, and fat as you log, edit, or remove meals. Existing entries aren’t uploaded retroactively.")}
         </p>
       )}
       {error ? (
         <p className="ns-error" role="alert" data-testid="apple-health-meal-write-error">
-          {error}
+          {t(error)}
         </p>
       ) : null}
       {!error && lastWriteError ? (
         <p className="ns-error" role="status" data-testid="apple-health-meal-write-last-error">
-          {lastWriteError}
+          {t(lastWriteError)}
         </p>
       ) : null}
     </section>
@@ -561,16 +567,18 @@ export interface AppleHealthActivitySectionProps {
   heading?: string;
 }
 
-const ACTIVITY_ACCESS_ERROR =
-  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
-const ACTIVITY_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
-const ACTIVITY_NO_DATA = `Nothing’s recorded in Apple Health in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. Your level updates on its own as soon as it is.`;
-const ACTIVITY_UNAVAILABLE = "Apple Health workouts aren’t available right now.";
-const ACTIVITY_DENIED = "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
+const ACTIVITY_ACCESS_ERROR = msg(
+  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.",
+);
+const ACTIVITY_READ_ERROR = msg("Mike couldn’t read your Apple Health workouts. Try again.");
+const ACTIVITY_NO_DATA = msg("Nothing’s recorded in Apple Health in the last {days} days yet. Your level updates on its own as soon as it is.");
+const ACTIVITY_UNAVAILABLE = msg("Apple Health workouts aren’t available right now.");
+const ACTIVITY_DENIED = msg("Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.");
 
 function activityLabel(level: string | null): string {
   if (!level) return "";
-  return ACTIVITY_OPTIONS.find((option) => option.id === level)?.label ?? "";
+  const label = ACTIVITY_OPTIONS.find((option) => option.id === level)?.label;
+  return label ? t(label) : "";
 }
 
 /**
@@ -585,7 +593,9 @@ function activityLabel(level: string | null): string {
  * cannot serve the data each say what they are, and the summary that is
  * stored is the one the bridge returned.
  */
-export function AppleHealthActivitySection({ heading = "Apple Health activity" }: AppleHealthActivitySectionProps) {
+export function AppleHealthActivitySection({ heading }: AppleHealthActivitySectionProps) {
+  const t = useT();
+  const title = heading ?? t("Apple Health activity");
   const [summary, setSummary] = useState<AppleHealthWorkoutSummary | null>(() => readStoredAppleHealthWorkoutSummary());
   const [override, setOverride] = useState<boolean>(() => isAppleHealthActivityOverrideEnabled());
   const [busy, setBusy] = useState(false);
@@ -633,7 +643,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
     setSummary(readStoredAppleHealthWorkoutSummary());
     setOverride(isAppleHealthActivityOverrideEnabled());
     if (result.outcome === "synced") {
-      if (!result.persisted) setError("Mike couldn’t save your workouts. Try again.");
+      if (!result.persisted) setError(msg("Mike couldn’t save your workouts. Try again."));
       return;
     }
     if (result.outcome === "no_data") setNote(ACTIVITY_NO_DATA);
@@ -647,7 +657,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
     setError(null);
     setNote(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
-      setError("Mike couldn’t turn off the Apple Health activity. Nothing was changed.");
+      setError(msg("Mike couldn’t turn off the Apple Health activity. Nothing was changed."));
       return;
     }
     setOverride(false);
@@ -655,34 +665,34 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
 
   return (
     <section className="ns-activity" data-testid="apple-health-activity" data-state={overrideOn ? "on" : level ? "ready" : "off"}>
-      <p className="ns-group-title">{heading}</p>
+      <p className="ns-group-title">{title}</p>
 
       {overrideOn ? (
         <p className="ns-body" data-testid="apple-health-activity-level">
-          Apple Health sets your activity level: {activityLabel(level)}.
+          {t("Apple Health sets your activity level: {level}.", { level: activityLabel(level) })}
         </p>
       ) : level ? (
         <p className="ns-body" data-testid="apple-health-activity-level">
-          Apple Health suggests: {activityLabel(level)}.
+          {t("Apple Health suggests: {level}.", { level: activityLabel(level) })}
         </p>
       ) : override ? (
-        <p className="ns-body">Apple Health will set your activity level as soon as it has workouts or movement to go on. Until then, Mike uses your own choice.</p>
+        <p className="ns-body">{t("Apple Health will set your activity level as soon as it has workouts or movement to go on. Until then, Mike uses your own choice.")}</p>
       ) : (
-        <p className="ns-body">Apple Health workouts aren’t connected yet.</p>
+        <p className="ns-body">{t("Apple Health workouts aren’t connected yet.")}</p>
       )}
 
       {overrideOn ? (
-        <p className="ns-note">Your own activity choice is kept for when you turn this off.</p>
+        <p className="ns-note">{t("Your own activity choice is kept for when you turn this off.")}</p>
       ) : null}
 
       {error ? (
         <p className="ns-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       ) : null}
       {note ? (
         <p className="ns-note" role="status">
-          {note}
+          {note === ACTIVITY_NO_DATA ? t(ACTIVITY_NO_DATA, { days: APPLE_HEALTH_WORKOUT_DAYS }) : t(note)}
         </p>
       ) : null}
 
@@ -694,7 +704,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
           disabled={busy}
           onClick={() => void sync()}
         >
-          {busy ? "Syncing…" : summary ? "Refresh workouts" : "Sync Apple Health workouts"}
+          {busy ? t("Syncing…") : summary ? t("Refresh workouts") : t("Sync Apple Health workouts")}
         </button>
         {override ? (
           <button
@@ -704,7 +714,7 @@ export function AppleHealthActivitySection({ heading = "Apple Health activity" }
             disabled={busy}
             onClick={turnOff}
           >
-            Use my manual activity
+            {t("Use my manual activity")}
           </button>
         ) : null}
       </div>

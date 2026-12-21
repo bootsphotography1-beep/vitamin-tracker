@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { msg, useT } from "../i18n";
 import type { FormRow } from "../lib/customFoodForm";
 import { basisLocked, editLabelValue, editServing, labelDefaults, labelEntry, labelRow, labelValues, usesAvailableCarbs } from "../lib/labelEntry";
 import type { CustomFoodDraft } from "../lib/labelOcr";
@@ -7,15 +8,16 @@ import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/label-entry.css";
 
 const STANDARDS = [
-  { value: "US", label: "US · FDA" },
-  { value: "CA", label: "Canada · CFIA" },
-  { value: "EU", label: "UK / EU" },
-  { value: "AU", label: "Australia / NZ · NIP" },
-  { value: "auto", label: "Use device region" },
+  { value: "US", label: msg("US · FDA") },
+  { value: "CA", label: msg("Canada · CFIA") },
+  { value: "EU", label: msg("UK / EU") },
+  { value: "AU", label: msg("Australia / NZ · NIP") },
+  { value: "auto", label: msg("Use device region") },
 ];
 
 /** Both mobile forms keep a canonical draft so save, validation, preview and Edit all agree. */
 export function useLabelEntry(draft: CustomFoodDraft, mobile: boolean, update: (patch: Partial<CustomFoodDraft>) => void) {
+  const t = useT();
   const [fallback] = useState(() => mobile ? preferredLabelRegion() : "US" as const);
   // Keep the user's unfinished decimal (including a trailing separator) until blur.
   const [typing, setTyping] = useState<{ id: string; raw: string }>();
@@ -23,7 +25,12 @@ export function useLabelEntry(draft: CustomFoodDraft, mobile: boolean, update: (
   const available = mobile && usesAvailableCarbs(entry.labelRegion);
   const per100 = mobile && entry.labelBasis === "100";
   const hundred = draft.servingUnitId === "ml" ? "100 ml" : "100 g";
-  const basis = per100 ? `per ${hundred}` : "per serving";
+  /** The column the amounts are typed in, as a phrase ("per serving", "per 100 g"). */
+  const basis = per100 ? t("per {amount}", { amount: hundred }) : t("per serving");
+  /** Accessible name for one amount field: a whole message per column, so translators can reorder it. */
+  const fieldLabel = (name: string, unit?: string) => per100
+    ? unit ? t("{label} per {amount} ({unit})", { label: name, amount: hundred, unit }) : t("{label} per {amount}", { label: name, amount: hundred })
+    : unit ? t("{label} per serving ({unit})", { label: name, unit }) : t("{label} per serving", { label: name });
   const values = mobile ? labelValues(draft, entry) : draft.values;
   const locked = basisLocked(draft);
   const change = (next: Partial<typeof entry>) => {
@@ -31,34 +38,35 @@ export function useLabelEntry(draft: CustomFoodDraft, mobile: boolean, update: (
     update({ ...entry, ...next });
   };
   const controls = mobile ? (
-    <section className="label-entry" aria-label="Nutrition label">
-      <label htmlFor="food-label-region">Label standard</label>
-      <MikeSelect id="food-label-region" ariaLabel="Label standard" value={entry.labelRegion} options={STANDARDS}
+    <section className="label-entry" aria-label={t("Nutrition label")}>
+      <label htmlFor="food-label-region">{t("Label standard")}</label>
+      <MikeSelect id="food-label-region" ariaLabel={t("Label standard")} value={entry.labelRegion}
+        options={STANDARDS.map((option) => ({ value: option.value, label: t(option.label) }))}
         onChange={(value) => {
           const region = isLabelRegion(value) ? value : null;
           rememberLabelRegion(region);
           change(labelDefaults({ ...draft, ...entry }, region ?? deviceLabelRegion()));
         }} />
       <div className="label-entry-units">
-        <MikeSelect id="food-label-basis" ariaLabel="Nutrition amounts" compact value={entry.labelBasis} disabled={locked}
-          options={[{ value: "serving", label: "Per serving" }, { value: "100", label: `Per ${hundred}` }]}
+        <MikeSelect id="food-label-basis" ariaLabel={t("Nutrition amounts")} compact value={entry.labelBasis} disabled={locked}
+          options={[{ value: "serving", label: t("Per serving") }, { value: "100", label: t("Per {amount}", { amount: hundred }) }]}
           onChange={(value) => change({ labelBasis: value === "100" ? "100" : "serving" })} />
-        <MikeSelect id="food-label-energy" ariaLabel="Energy unit" compact value={entry.labelEnergy}
+        <MikeSelect id="food-label-energy" ariaLabel={t("Energy unit")} compact value={entry.labelEnergy}
           options={[{ value: "kcal", label: "kcal" }, { value: "kJ", label: "kJ" }]}
           onChange={(value) => change({ labelEnergy: value === "kJ" ? "kJ" : "kcal" })} />
       </div>
       <div aria-live="polite">
         <p key={entry.labelRegion}>
-          {available ? "Enter carbs without fibre. Add fibre on its own line."
-            : entry.labelRegion === "CA" ? "Enter total carbohydrates (glucides), including fibre."
-            : "Enter total carbs, including fiber."}
+          {available ? t("Enter carbs without fibre. Add fibre on its own line.")
+            : entry.labelRegion === "CA" ? t("Enter total carbohydrates (glucides), including fibre.")
+            : t("Enter total carbs, including fiber.")}
         </p>
-        {locked && <p>Enter the serving amount to switch columns.</p>}
+        {locked && <p>{t("Enter the serving amount to switch columns.")}</p>}
       </div>
     </section>
   ) : null;
   return {
-    controls, basis, available, values,
+    controls, basis, per100, hundred, fieldLabel, available, values,
     energyUnit: mobile ? entry.labelEnergy : "kcal",
     region: mobile ? entry.labelRegion : draft.labelRegion,
     row: (row: FormRow) => mobile ? labelRow(row, entry) : row,

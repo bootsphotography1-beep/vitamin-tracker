@@ -1,3 +1,4 @@
+import { formatList, formatNumber, msg, useT } from "../../i18n";
 import { NutritionReview } from "./Nutrition";
 import { newRecords, LB_TO_KG } from "../../lib/train/progress";
 import { byId, plans } from "../../lib/train/workout";
@@ -7,8 +8,25 @@ import { Burst } from "./shared";
 import { WorkoutMuscleMap } from "./MuscleMap";
 import { Icon } from "../ui/Icon";
 import { useExitGhost } from "../motion/exitGhost";
-import type { Exercise, WorkoutSession } from "../../lib/train/types";
+import type { Exercise, MuscleGroup, WorkoutSession } from "../../lib/train/types";
 import { sessionMinutes } from "../../lib/train/stats";
+
+const MUSCLE_LABELS: Record<MuscleGroup, string> = {
+  chest: msg("chest"),
+  "upper-back": msg("upper back"),
+  lats: msg("lats"),
+  shoulders: msg("shoulders"),
+  "rear-delts": msg("rear delts"),
+  biceps: msg("biceps"),
+  triceps: msg("triceps"),
+  forearms: msg("forearms"),
+  quads: msg("quads"),
+  hamstrings: msg("hamstrings"),
+  glutes: msg("glutes"),
+  calves: msg("calves"),
+  adductors: msg("adductors"),
+  core: msg("core"),
+};
 
 /** A session counts for the summary only when it finished and was not deleted. */
 function isLiveSession(s: WorkoutSession | undefined): s is WorkoutSession {
@@ -16,6 +34,7 @@ function isLiveSession(s: WorkoutSession | undefined): s is WorkoutSession {
 }
 
 export function Completion() {
+  const t = useT();
   const {data,premium,show,page}=useTraining();
   const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
   const coaching=coachEnabled() && premium && data.settings.enabled;
@@ -30,13 +49,13 @@ export function Completion() {
   const resolveExercise = (id: string): Exercise | undefined => byId.get(id) ?? customById.get(id);
 
   if (!session) {
-    return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label="Workout summary">
-      <button className="tr-back" aria-label="Close" onClick={()=>show(null)}><Icon name="close" size={24}/></button>
+    return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label={t("Workout summary")}>
+      <button className="tr-back" aria-label={t("Close")} onClick={()=>show(null)}><Icon name="close" size={24}/></button>
       <div className="tr-scroll tr-center">
-        <h1>Workout completed</h1>
-        <p>No finished workout to summarise yet.</p>
+        <h1>{t("Workout completed")}</h1>
+        <p>{t("No finished workout to summarise yet.")}</p>
       </div>
-      <button className="tr-primary" onClick={()=>show(null)}>Done</button>
+      <button className="tr-primary" onClick={()=>show(null)}>{t("Done")}</button>
     </div>;
   }
 
@@ -50,48 +69,57 @@ export function Completion() {
   const name=plans.find(p=>p.id===session.programId)?.days.find(d=>d.id===session.dayId)?.name
     ?? data.plans.find(p=>p.id===session.customPlanId)?.name
     ?? session.name
-    ?? "Workout";
-  const tier=premium ? "Premium" : "Free";
-  const number=(kg:number,lb:boolean)=>Number((kg/(lb?LB_TO_KG:1)).toFixed(2)).toLocaleString();
-  const title=records.length+" new record"+(records.length===1?"":"s");
+    ?? t("Workout");
+  const tier=premium ? t("Premium") : t("Free");
+  const number=(kg:number,lb:boolean)=>formatNumber(Number((kg/(lb?LB_TO_KG:1)).toFixed(2)));
+  const title=t("{count, plural, one {# new record} other {# new records}}", { count: records.length });
   const back=page==="records";
-  return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label={back?title:"Workout completed"}>
+  const setCount = session.exercises.flatMap(e=>e.sets).length;
+  const meta = back
+    ? t("{name} · {tier}", { name, tier })
+    : session.untimed
+      ? t("{name} · {setCount, plural, one {# set} other {# sets}} · {tier}", { name, setCount, tier })
+      : t("{name} · {duration, plural, one {# min} other {# min}} · {setCount, plural, one {# set} other {# sets}} · {tier}", { name, duration, setCount, tier });
+  return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label={back?title:t("Workout completed")}>
     {!back && <Burst/>}
-    <button className="tr-back" aria-label={back?"Back":"Close"} onClick={()=>show(back?"summary":null)}><Icon name={back?"chevronLeft":"close"} size={24}/></button>
+    <button className="tr-back" aria-label={back?t("Back"):t("Close")} onClick={()=>show(back?"summary":null)}><Icon name={back?"chevronLeft":"close"} size={24}/></button>
     <div className="tr-scroll tr-center" key={page}>
       {back && <span className="tr-tile tr-green"><Icon name="trophy" size={24}/></span>}
-      <h1>{back ? title : "Workout completed"}</h1>
-      <p>{name} · {!back && (session.untimed ? "" : duration+" min · ")+session.exercises.flatMap(e=>e.sets).length+" sets · "}{tier}</p>
+      <h1>{back ? title : t("Workout completed")}</h1>
+      <p>{meta}</p>
       {back ? <>
         {records.map(r=>{
           const unit=r.set.load!.unit;
           const value=(n:number)=>number(n,unit==="lb")+" "+unit;
+          const catalogEx = byId.get(r.exerciseId);
+          const customEx = customById.get(r.exerciseId);
+          const exName = catalogEx ? t(catalogEx.name) : customEx ? customEx.name : t("Exercise");
           return <article key={r.exerciseId+r.basis} className="tr-card tr-record">
-            <div className="tr-between"><strong>{r.kind==="heaviest"?"Heaviest weight":r.basis==="session"?"Most session volume":"Most volume"}</strong><b className="tr-accent">+{value(r.value-r.previous)}</b></div>
-            <small>{resolveExercise(r.exerciseId)?.name ?? "Exercise"}</small>
-            <div className="tr-pair"><span><small>Today</small><b>{value(r.value)}</b>
-              <small>{r.basis==="session"?"Session total":r.set.load!.amount+" "+unit+" × "+r.set.reps+" reps"}</small></span>
-              <span><small>Previous best</small><b>{r.previous ? value(r.previous):"–"}</b></span></div>
+            <div className="tr-between"><strong>{r.kind==="heaviest"?t("Heaviest weight"):r.basis==="session"?t("Most session volume"):t("Most volume")}</strong><b className="tr-accent">+{value(r.value-r.previous)}</b></div>
+            <small>{exName}</small>
+            <div className="tr-pair"><span><small>{t("Today")}</small><b>{value(r.value)}</b>
+              <small>{r.basis==="session"?t("Session total"):t("{amount} {unit} × {reps, plural, one {# rep} other {# reps}}", { amount: r.set.load!.amount, unit, reps: r.set.reps })}</small></span>
+              <span><small>{t("Previous best")}</small><b>{r.previous ? value(r.previous):"–"}</b></span></div>
           </article>;
         })}
-        <p>Volume is weight × reps for one set or the total across your working sets for that exercise.</p>
+        <p>{t("Volume is weight × reps for one set or the total across your working sets for that exercise.")}</p>
       </> : <>
-        <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>Muscles worked</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>m.replace("-"," ")).join(", ")}</small></article>
+        <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>{t("Muscles worked")}</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>t(MUSCLE_LABELS[m])).join(", ")}</small></article>
         {coaching && <NutritionReview/>}
         {records.length ? (
           <button className="tr-card tr-line" onClick={()=>show("records")}>
             <span className="tr-tile tr-green"><Icon name="trophy"/></span>
-            <span>{title}<small>{[...new Set(records.map(r=>r.kind==="volume"?"Most volume":"Heaviest weight"))].join(" and ")}</small></span>
+            <span>{title}<small>{formatList([...new Set(records.map(r=>r.kind==="volume"?t("Most volume"):t("Heaviest weight")))])}</small></span>
             <Icon name="chevronRight"/>
           </button>
         ) : (
           <div className="tr-card tr-line" role="note" data-testid="no-records-note">
             <span className="tr-tile tr-green"><Icon name="trophy"/></span>
-            <span>No new records today<small>Keep building at your own pace.</small></span>
+            <span>{t("No new records today")}<small>{t("Keep building at your own pace.")}</small></span>
           </div>
         )}
       </>}
     </div>
-    <button className="tr-primary" onClick={()=>show(!back && records.length?"records":null)}>{!back && records.length?"Next":"Done"}</button>
+    <button className="tr-primary" onClick={()=>show(!back && records.length?"records":null)}>{!back && records.length?t("Next"):t("Done")}</button>
   </div>;
 }

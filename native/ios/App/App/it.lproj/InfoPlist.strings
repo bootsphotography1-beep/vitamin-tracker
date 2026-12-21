@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike usa i valori della frequenza cardiaca della tua fascia Bluetooth per registrare automaticamente le serie durante il recupero.";
+
+"NSCameraUsageDescription" = "Mike usa la fotocamera per scansionare codici a barre e fotografare pasti ed etichette nutrizionali. Le foto dei pasti vengono analizzate sul tuo iPhone da Apple Vision e non vengono caricate online. Se consenti l’IA cloud di Mike, la foto di un’etichetta nutrizionale viene inviata tramite il server di Mike a Google Gemini per leggerne i valori.";
+
+"NSPhotoLibraryUsageDescription" = "Mike ti permette di scegliere dalla tua libreria la foto di un pasto o di un’etichetta nutrizionale. Le foto dei pasti vengono analizzate sul tuo iPhone e non vengono caricate online. Se consenti l’IA cloud di Mike, la foto di un’etichetta nutrizionale viene inviata tramite il server di Mike a Google Gemini per leggerne i valori.";
+
+"NSHealthShareUsageDescription" = "Mike legge da Apple Health l’energia attiva, l’energia a riposo, gli allenamenti, il peso corporeo, l’analisi del sonno, la frequenza cardiaca e la glicemia per mostrarti le calorie consumate ogni giorno, l’andamento del peso, la durata del sonno e la frequenza cardiaca durante il sonno, i valori di glicemia accanto ai pasti registrati e i riepiloghi dell’attività. Durante gli allenamenti, Mike può usare la frequenza cardiaca per registrare automaticamente le serie durante il recupero. I tuoi dati sulla salute restano sul tuo iPhone e non vengono mai usati per la pubblicità.";
+
+"NSHealthUpdateUsageDescription" = "Se lo desideri, Mike salva in Apple Health i pasti che registri (calorie alimentari, proteine, carboidrati e grassi) quando attivi Salva i pasti in Apple Health.";
+
+"NSMicrophoneUsageDescription" = "Mike ascolta tramite il microfono quando tocchi Parla, così puoi registrare i pasti con la voce.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike trasforma in testo i pasti che detti con il riconoscimento vocale di Apple, così puoi controllare le porzioni prima di registrarli.";

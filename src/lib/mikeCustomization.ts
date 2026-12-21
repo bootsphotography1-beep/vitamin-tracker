@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export type MikeThemeId =
   | "classic"
   | "ember"
@@ -28,7 +30,7 @@ export interface MikeTheme {
 export const MIKE_THEMES: readonly MikeTheme[] = [
   {
     id: "classic",
-    label: "Classic",
+    get label() { return t("Classic"); },
     bodyLeft: "#31DEB6",
     bodyRight: "#AFF36A",
     sproutDark: "#38A95B",
@@ -39,7 +41,7 @@ export const MIKE_THEMES: readonly MikeTheme[] = [
   },
   {
     id: "ember",
-    label: "Ember",
+    get label() { return t("Ember"); },
     bodyLeft: "#E85D4A",
     bodyRight: "#FF9A76",
     sproutDark: "#1E7F54",
@@ -50,7 +52,7 @@ export const MIKE_THEMES: readonly MikeTheme[] = [
   },
   {
     id: "tide",
-    label: "Tide",
+    get label() { return t("Tide"); },
     bodyLeft: "#0E7C86",
     bodyRight: "#4DD0E1",
     sproutDark: "#1A7D62",
@@ -61,7 +63,7 @@ export const MIKE_THEMES: readonly MikeTheme[] = [
   },
   {
     id: "harvest",
-    label: "Harvest",
+    get label() { return t("Harvest"); },
     bodyLeft: "#D98A1C",
     bodyRight: "#F7C45F",
     sproutDark: "#2E804E",
@@ -72,7 +74,7 @@ export const MIKE_THEMES: readonly MikeTheme[] = [
   },
   {
     id: "sage",
-    label: "Sage",
+    get label() { return t("Sage"); },
     bodyLeft: "#14805A",
     bodyRight: "#7ED9A4",
     sproutDark: "#196144",

@@ -10,8 +10,10 @@ import { equipItem, getLedger, updateLedger, useLedger } from "./rewardLedger";
 import { accessorySvg, COSMETICS, stickerSvg, type StickerGroup } from "./renderers/svg/accessories";
 import { SvgRenderer } from "./renderers/svg/SvgRenderer";
 import { buddyHaptic } from "./useMascotController";
+import { useT } from "../../i18n";
 
 export function EarnedItems({ onBack }: { onBack: () => void }) {
+  const t = useT();
   const ledger = useLedger();
   const logging = useLoggingDays();
   const buddy = buddyById(useBuddyPrefs().buddy);
@@ -44,17 +46,17 @@ export function EarnedItems({ onBack }: { onBack: () => void }) {
   useLayoutEffect(() => { renderer.current?.setReducedMotion(reduced); }, [reduced, buddy]);
   useLayoutEffect(() => { renderer.current?.equip(ledger.equipped); }, [ledger.equipped, buddy]);
 
-  const newDot = (id: string) => ledger.unseen.includes(id) && <span className="mk-unseen" aria-label="New" />;
+  const newDot = (id: string) => ledger.unseen.includes(id) && <span className="mk-unseen" aria-label={t("New")} />;
   return (
     <div className="v7 mk-items" data-testid="buddy-earned-items">
       <header className="mk-items-head">
-        <button type="button" className="v7-back" aria-label="Back" onClick={onBack}><Icon name="chevronLeft" size={20} /></button>
-        <h1 className="v7-title" tabIndex={-1}>{buddy ? `${buddy.name} items` : "Buddy items"}</h1>
+        <button type="button" className="v7-back" aria-label={t("Back")} onClick={onBack}><Icon name="chevronLeft" size={20} /></button>
+        <h1 className="v7-title" tabIndex={-1}>{buddy ? t("{name} items", { name: buddy.name }) : t("Buddy items")}</h1>
         {buddy && <div className="mk-items-preview mk-buddy" aria-hidden="true" ref={host} />}
       </header>
-      <p className="mk-items-count">{logging} {logging === 1 ? "day" : "days"} logged · {ledger.counters.goalDays} goal {ledger.counters.goalDays === 1 ? "day" : "days"}</p>
+      <p className="mk-items-count">{t("{logging, plural, one {# day} other {# days}} logged · {goals, plural, one {# goal day} other {# goal days}}", { logging, goals: ledger.counters.goalDays })}</p>
       <section aria-labelledby="mk-items-wardrobe">
-        <h2 id="mk-items-wardrobe">Wardrobe</h2>
+        <h2 id="mk-items-wardrobe">{t("Wardrobe")}</h2>
         <ul className="mk-item-grid">
           {COSMETICS.map(({ id, slot }) => {
             const award = COSMETIC_LADDER.find((a) => a.id === id);
@@ -66,13 +68,13 @@ export function EarnedItems({ onBack }: { onBack: () => void }) {
             return (
               <li key={id}>
                 {owned ? (
-                  <button type="button" aria-pressed={equipped} data-haptic="off" aria-label={`${equipped ? "Remove" : "Equip"} ${name}`}
+                  <button type="button" aria-pressed={equipped} data-haptic="off" aria-label={equipped ? t("Remove {name}", { name }) : t("Equip {name}", { name })}
                     onClick={() => {
                       updateLedger((l) => equipItem(l, equipped ? null : id, slot));
                       if (!equipped) trackMascot("mascot_item_equipped", { slot, item_id: id });
                       buddyHaptic("selection");
                     }}>
-                    {newDot(`cosmetic:${id}`)}{illustration}<span>{name}</span>{equipped && <small>Equipped</small>}
+                    {newDot(`cosmetic:${id}`)}{illustration}<span>{name}</span>{equipped && <small>{t("Equipped")}</small>}
                   </button>
                 ) : <>{illustration}<span>{name}</span>{award && <small>{ladderHint(award)}</small>}</>}
               </li>
@@ -81,14 +83,14 @@ export function EarnedItems({ onBack }: { onBack: () => void }) {
         </ul>
       </section>
       <section aria-labelledby="mk-items-stickers">
-        <h2 id="mk-items-stickers">Stickers <small>{ledger.stickers.length} of {allStickerIds().length}</small></h2>
+        <h2 id="mk-items-stickers">{t.rich("Stickers <count>{earned} of {total}</count>", { count: (s) => <small>{s}</small> }, { earned: ledger.stickers.length, total: allStickerIds().length })}</h2>
         <ul className="mk-item-grid mk-sticker-grid">
           {allStickerIds().map((id) => {
             const [group, tier] = id.split(":") as [StickerGroup, string];
             const earned = ledger.stickers.some((s) => s.id === id);
-            const label = group === "full" ? "Full score" : group === "macros" ? "Macros" : GROUP_LABEL[group];
+            const label = group === "full" ? t("Full score") : group === "macros" ? t("Macros") : GROUP_LABEL[group];
             return (
-              <li key={id} aria-label={`${label} sticker ${tier}, ${earned ? "earned" : "locked"}`}>
+              <li key={id} aria-label={earned ? t("{label} sticker {tier}, earned", { label, tier }) : t("{label} sticker {tier}, locked", { label, tier })}>
                 {newDot(`sticker:${id}`)}
                 <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: stickerSvg(group, Number(tier), 34, !earned) }} />
               </li>
@@ -97,16 +99,16 @@ export function EarnedItems({ onBack }: { onBack: () => void }) {
         </ul>
       </section>
       <section aria-labelledby="mk-items-tricks">
-        <h2 id="mk-items-tricks">Tricks</h2>
+        <h2 id="mk-items-tricks">{t("Tricks")}</h2>
         <ul className="mk-item-grid">
           {TRICK_LADDER.map(({ id, at, name }) => (
             <li key={id}>
               {ledger.tricks.includes(id) ? (
-                <button type="button" data-haptic="off" aria-label={`Preview ${name.toLowerCase()}`} onClick={() => {
+                <button type="button" data-haptic="off" aria-label={t("Preview {name}", { name: name.toLowerCase() })} onClick={() => {
                   renderer.current?.setQuiet(false);
                   void renderer.current?.play("trick", { trick: id }).then(() => renderer.current?.setQuiet(true));
                 }}>{newDot(`trick:${id}`)}{name}</button>
-              ) : <><span>{name}</span><small>Earned by {at} goal days</small></>}
+              ) : <><span>{name}</span><small>{t("Earned by {at} goal days", { at })}</small></>}
             </li>
           ))}
         </ul>

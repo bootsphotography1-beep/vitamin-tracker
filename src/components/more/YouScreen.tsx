@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { formatDate, useT } from "../../i18n";
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -63,6 +64,7 @@ export function useLatestWeight(): MergedWeightPoint | null {
 /** You (Figma 300:6044 / 300:6426): body details, goal, food preferences and units. Every value is typed or
  *  chosen in a sheet; nothing is confirmed twice. */
 export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; onOpenDailyTargets: () => void }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const { profile, update, targets: profileTargets } = useNutritionProfile();
@@ -75,7 +77,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
   const name = profile.firstName?.trim() || auth.user?.firstName?.trim() || "";
   const since = memberSinceLabel(firstLoggedDay(state.diary));
   const plan = shortPlanLabel({ premium: isPremium, founding });
-  const subtitle = since ? `${since} · ${plan}` : plan;
+  const subtitle = since ? t("{since} · {plan}", { since, plan }) : plan;
 
   // Apple Health "Mike reads · Height" (303:6826) fills in a height the person hasn't typed; a typed
   // height always wins and is never overwritten.
@@ -118,7 +120,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
     const kg = unit === "lb" ? reading * 0.45359237 : reading;
     const entry = saveManualWeightEntry(todayKey(), kg);
     if (!entry) {
-      dispatch({ type: "toast", toast: { kind: "info", message: "Couldn’t save your weight. Try again." } });
+      dispatch({ type: "toast", toast: { kind: "info", message: t("Couldn’t save your weight. Try again.") } });
       return;
     }
     const nextUnits: UnitSystem = unit === "lb" ? "imperial" : "metric";
@@ -129,58 +131,68 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
     save({ ...profile, weightKg: Math.round(kg * 100) / 100 });
   };
 
+  const healthNoteDate = latest?.source === "health"
+    ? (() => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latest.date);
+        return match ? formatDate(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])), { month: "short", day: "numeric" }) : null;
+      })()
+    : null;
   const healthNote = latest?.source === "health"
     ? (
       <>
         <Icon name="heart" size={16} />
-        <span>Last weigh-in {formatPreciseWeight(latest.kg, units)} on {weightSourceDetail(latest)?.replace("From Apple Health · ", "")}, from Apple Health.</span>
+        <span>
+          {healthNoteDate
+            ? t("Last weigh-in {weight} on {date}, from Apple Health.", { weight: formatPreciseWeight(latest.kg, units), date: healthNoteDate })
+            : t("Last weigh-in {weight}, from Apple Health.", { weight: formatPreciseWeight(latest.kg, units) })}
+        </span>
       </>
     )
     : isAppleHealthEnabled()
       ? (
         <>
           <Icon name="heart" size={16} />
-          <span>Your Apple Health weigh-ins show up here too.</span>
+          <span>{t("Your Apple Health weigh-ins show up here too.")}</span>
         </>
       )
       : null;
 
   return (
     <div className="mo-page" data-testid="you-screen">
-      <MoPageHead title="You" onBack={onBack} focusOnMount />
+      <MoPageHead title={t("You")} onBack={onBack} focusOnMount />
 
       <div className="mo-you-head">
         <MoAvatar name={name} size={56} premium={isPremium} />
         <div>
-          <p className="mo-you-name" data-testid="you-name">{name || "Add your name"}</p>
+          <p className="mo-you-name" data-testid="you-name">{name || t("Add your name")}</p>
           <p className="mo-you-sub">{subtitle}</p>
         </div>
       </div>
 
-      <MoSection label="Body" note="Sets your daily targets" testId="you-body">
+      <MoSection label={t("Body")} note={t("Sets your daily targets")} testId="you-body">
         <MoCard>
-          <MoRow keyValue title="Name" value={name || "Add"} testId="you-name-row" onClick={() => setEditing("name")} />
-          <MoRow keyValue title="Sex" value={sexLabel(profile.sex) ?? "Add"} testId="you-sex-row" onClick={() => setEditing("sex")} />
-          <MoRow keyValue title="Age" value={profile.age != null ? String(profile.age) : "Add"} testId="you-age-row" onClick={() => setEditing("age")} />
-          <MoRow keyValue title="Height" value={profile.heightCm != null ? formatYouHeight(profile.heightCm, heightUnits) : "Add"} testId="you-height-row" onClick={() => setEditing("height")} />
+          <MoRow keyValue title={t("Name")} value={name || t("Add")} testId="you-name-row" onClick={() => setEditing("name")} />
+          <MoRow keyValue title={t("Sex")} value={sexLabel(profile.sex) ?? t("Add")} testId="you-sex-row" onClick={() => setEditing("sex")} />
+          <MoRow keyValue title={t("Age")} value={profile.age != null ? String(profile.age) : t("Add")} testId="you-age-row" onClick={() => setEditing("age")} />
+          <MoRow keyValue title={t("Height")} value={profile.heightCm != null ? formatYouHeight(profile.heightCm, heightUnits) : t("Add")} testId="you-height-row" onClick={() => setEditing("height")} />
           <MoRow
-            title="Weight"
+            title={t("Weight")}
             detail={weightDetail ?? undefined}
-            value={weightKg != null ? formatPreciseWeight(weightKg, units) : "Add"}
+            value={weightKg != null ? formatPreciseWeight(weightKg, units) : t("Add")}
             testId="you-weight-row"
             onClick={() => setEditing("weight")}
           />
         </MoCard>
       </MoSection>
 
-      <MoSection label="Goal" testId="you-goal">
+      <MoSection label={t("Goal")} testId="you-goal">
         <MoCard>
-          <MoRow keyValue title="Goal" value={goalLabel(profile.goal)} testId="you-goal-row" onClick={() => setEditing("goal")} />
-          <MoRow keyValue title="Activity" value={activityLabel(profile.activity) ?? "Add"} testId="you-activity-row" onClick={() => setEditing("activity")} />
+          <MoRow keyValue title={t("Goal")} value={goalLabel(profile.goal)} testId="you-goal-row" onClick={() => setEditing("goal")} />
+          <MoRow keyValue title={t("Activity")} value={activityLabel(profile.activity) ?? t("Add")} testId="you-activity-row" onClick={() => setEditing("activity")} />
           <MoRow
             keyValue
-            title="Calorie goal"
-            value={kcal != null ? `${formatCount(kcal)} kcal` : "Track only"}
+            title={t("Calorie goal")}
+            value={kcal != null ? `${formatCount(kcal)} kcal` : t("Track only")}
             arrow
             testId="you-calorie-goal-row"
             onClick={onOpenDailyTargets}
@@ -188,38 +200,38 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
         </MoCard>
       </MoSection>
 
-      <MoSection label="Food" testId="you-food">
+      <MoSection label={t("Food")} testId="you-food">
         <MoCard>
-          <MoRow keyValue title="Diet" value={DIET_LABELS[state.preferences.diet] ?? "No restrictions"} testId="you-diet-row" onClick={() => setEditing("diet")} />
-          <MoRow keyValue title="Foods to avoid" value={exclusionsLabel(state.preferences.exclusions)} testId="you-avoid-row" onClick={() => setEditing("avoid")} />
+          <MoRow keyValue title={t("Diet")} value={DIET_LABELS[state.preferences.diet] ?? t("No restrictions")} testId="you-diet-row" onClick={() => setEditing("diet")} />
+          <MoRow keyValue title={t("Foods to avoid")} value={exclusionsLabel(state.preferences.exclusions)} testId="you-avoid-row" onClick={() => setEditing("avoid")} />
         </MoCard>
       </MoSection>
 
-      <MoSection label="Units" testId="you-units">
+      <MoSection label={t("Units")} testId="you-units">
         <MoCard>
-          <MoRow keyValue title="Body weight" value={units === "imperial" ? "lb" : "kg"} testId="you-weight-unit-row" onClick={() => setEditing("weightUnit")} />
-          <MoRow keyValue title="Height" value={heightUnits === "imperial" ? "ft and in" : "cm"} testId="you-height-unit-row" onClick={() => setEditing("heightUnit")} />
-          <MoRow keyValue title="Energy" value="kcal" testId="you-energy-unit-row" />
+          <MoRow keyValue title={t("Body weight")} value={units === "imperial" ? "lb" : "kg"} testId="you-weight-unit-row" onClick={() => setEditing("weightUnit")} />
+          <MoRow keyValue title={t("Height")} value={heightUnits === "imperial" ? t("ft and in") : "cm"} testId="you-height-unit-row" onClick={() => setEditing("heightUnit")} />
+          <MoRow keyValue title={t("Energy")} value="kcal" testId="you-energy-unit-row" />
         </MoCard>
         {/* Two short paragraphs, as in Figma 300:6158; amounts never break from their unit. */}
-        <p className="mo-footnote mo-footnote-inset">Foods keep the unit you logged them in, like 5.5{"\u00a0"}oz or ½{"\u00a0"}cup.</p>
-        <p className="mo-footnote mo-footnote-inset mo-footnote-next">Always check food labels for allergies.</p>
+        <p className="mo-footnote mo-footnote-inset">{t("Foods keep the unit you logged them in, like 5.5\u00a0oz or ½\u00a0cup.")}</p>
+        <p className="mo-footnote mo-footnote-inset mo-footnote-next">{t("Always check food labels for allergies.")}</p>
       </MoSection>
 
       {editing === "name" ? (
         <MoTextSheet
-          title="Name"
+          title={t("Name")}
           initial={name}
-          placeholder="First name"
+          placeholder={t("First name")}
           onClose={close}
           onSave={(value) => save({ ...profile, firstName: value || undefined })}
         />
       ) : null}
       {editing === "sex" ? (
         <MoChoiceSheet
-          title="Sex"
+          title={t("Sex")}
           testId="you-sex-sheet"
-          options={[{ id: "female", label: "Female" }, { id: "male", label: "Male" }]}
+          options={[{ id: "female", label: t("Female") }, { id: "male", label: t("Male") }]}
           value={profile.sex ?? null}
           onClose={close}
           onChoose={(sex) => save({ ...profile, sex })}
@@ -227,15 +239,15 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "age" ? (
         <MoNumberSheet
-          title="Age"
+          title={t("Age")}
           testId="you-age-sheet"
           initial={profile.age != null ? String(profile.age) : ""}
-          unit="years"
+          unit={t("years")}
           decimals={false}
           onClose={close}
           validate={(typed) => {
             const value = parseTypedNumber(typed);
-            return value == null || !Number.isInteger(value) || value < 18 || value > 120 ? "Enter an age between 18 and 120." : null;
+            return value == null || !Number.isInteger(value) || value < 18 || value > 120 ? t("Enter an age between 18 and 120.") : null;
           }}
           onSave={(typed) => save({ ...profile, age: Number(typed) })}
         />
@@ -257,9 +269,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "weight" ? (
         <MoNumberSheet
-          title="Weight"
+          title={t("Weight")}
           testId="you-weight-sheet"
-          inputLabel="Weight"
+          inputLabel={t("Weight")}
           initial={weightKg != null ? (units === "imperial" ? kgToLb(weightKg).toFixed(1) : weightKg.toFixed(1)) : ""}
           unit={units === "imperial" ? "lb" : "kg"}
           units={[{ value: "lb", label: "lb" }, { value: "kg", label: "kg" }]}
@@ -272,17 +284,17 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
           onClose={close}
           validate={(typed, unit) => {
             const value = parseTypedNumber(typed);
-            if (value == null) return "Type your weight.";
+            if (value == null) return t("Type your weight.");
             return weighInReadingInRange(value, unit === "lb" ? "imperial" : "metric")
               ? null
-              : unit === "lb" ? "Enter a weight between 35 and 990 lb." : "Enter a weight between 15 and 450 kg.";
+              : unit === "lb" ? t("Enter a weight between 35 and 990 lb.") : t("Enter a weight between 15 and 450 kg.");
           }}
           onSave={saveWeight}
         />
       ) : null}
       {editing === "goal" ? (
         <MoChoiceSheet<WeightGoal>
-          title="Goal"
+          title={t("Goal")}
           testId="you-goal-sheet"
           options={GOAL_CHOICES}
           value={profile.goal ?? "maintain"}
@@ -292,9 +304,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "activity" ? (
         <MoChoiceSheet<ActivityLevel>
-          title="Activity"
+          title={t("Activity")}
           testId="you-activity-sheet"
-          options={ACTIVITY_OPTIONS.map((option) => ({ id: option.id, label: option.label }))}
+          options={ACTIVITY_OPTIONS.map((option) => ({ id: option.id, label: t(option.label) }))}
           value={profile.activity ?? null}
           onClose={close}
           onChoose={(activity) => save({ ...profile, activity, activitySource: "manual" })}
@@ -302,7 +314,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "diet" ? (
         <MoChoiceSheet<DietPattern>
-          title="Diet"
+          title={t("Diet")}
           testId="you-diet-sheet"
           options={DIET_ORDER.map((id) => ({ id, label: DIET_LABELS[id] }))}
           value={state.preferences.diet}
@@ -316,11 +328,11 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "avoid" ? (
         <MoMultiChoiceSheet<ExclusionTag>
-          title="Foods to avoid"
+          title={t("Foods to avoid")}
           testId="you-avoid-sheet"
           options={AVOID_ORDER.map((id) => ({ id, label: EXCLUSION_LABELS[id] }))}
           values={state.preferences.exclusions}
-          note="Always check food labels for allergies."
+          note={t("Always check food labels for allergies.")}
           onClose={close}
           onSave={(exclusions) => {
             dispatch({ type: "setPreferences", preferences: { diet: state.preferences.diet, exclusions } });
@@ -331,7 +343,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "weightUnit" ? (
         <MoChoiceSheet<UnitSystem>
-          title="Body weight"
+          title={t("Body weight")}
           testId="you-weight-unit-sheet"
           options={[{ id: "imperial", label: "lb" }, { id: "metric", label: "kg" }]}
           value={units}
@@ -346,9 +358,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       ) : null}
       {editing === "heightUnit" ? (
         <MoChoiceSheet<UnitSystem>
-          title="Height"
+          title={t("Height")}
           testId="you-height-unit-sheet"
-          options={[{ id: "imperial", label: "ft and in" }, { id: "metric", label: "cm" }]}
+          options={[{ id: "imperial", label: t("ft and in") }, { id: "metric", label: "cm" }]}
           value={heightUnits}
           onClose={close}
           onChoose={(next) => {

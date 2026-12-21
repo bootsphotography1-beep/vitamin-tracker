@@ -4,6 +4,7 @@
 
 import { addDays } from "./dates";
 import type { AppleHealthSleepSegment, AppleHealthSleepStage } from "./appleHealth";
+import { t } from "../i18n";
 
 export const WEIGHT_LOG_STORAGE_KEY = "bloom:weight-log:v1";
 export const DAY_CONTEXT_STORAGE_KEY = "bloom:day-context:v1";
@@ -55,10 +56,10 @@ export interface SleepInterval {
 export type DayContextTag = "cycle" | "sick" | "travel" | "postpartum";
 
 export const DAY_CONTEXT_OPTIONS: ReadonlyArray<{ id: DayContextTag; label: string }> = [
-  { id: "cycle", label: "Cycle" },
-  { id: "sick", label: "Sick" },
-  { id: "travel", label: "Travel" },
-  { id: "postpartum", label: "Postpartum" },
+  { id: "cycle", get label() { return t("Cycle"); } },
+  { id: "sick", get label() { return t("Sick"); } },
+  { id: "travel", get label() { return t("Travel"); } },
+  { id: "postpartum", get label() { return t("Postpartum"); } },
 ];
 
 const VALID_TAGS = new Set<DayContextTag>(["cycle", "sick", "travel", "postpartum"]);
@@ -147,12 +148,12 @@ export function localCalendarKey(at: Date = new Date()): string {
 /** Why a weigh-in date + time cannot be saved, or null when it can. No future
  *  date and no future time is accepted. */
 export function weighInMomentError(dateKey: string, hhmm: string, now: Date = new Date()): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) return "Choose a date.";
-  if (dateKey.trim() > localCalendarKey(now)) return "That date is in the future.";
-  if (!/^\d{2}:\d{2}$/.test(hhmm.trim())) return "Choose a time.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) return t("Choose a date.");
+  if (dateKey.trim() > localCalendarKey(now)) return t("That date is in the future.");
+  if (!/^\d{2}:\d{2}$/.test(hhmm.trim())) return t("Choose a time.");
   const at = weighInInstant(dateKey, hhmm);
-  if (!at) return "Choose a valid date and time.";
-  if (at.getTime() > now.getTime()) return "That time is in the future.";
+  if (!at) return t("Choose a valid date and time.");
+  if (at.getTime() > now.getTime()) return t("That time is in the future.");
   return null;
 }
 
@@ -332,10 +333,10 @@ export type SleepStageId = "deep" | "rem" | "core" | "awake";
 export const SLEEP_STAGE_ORDER: readonly SleepStageId[] = ["awake", "rem", "core", "deep"];
 
 export const SLEEP_STAGE_LABELS: Record<SleepStageId, string> = {
-  awake: "Awake",
-  rem: "REM",
-  core: "Core",
-  deep: "Deep",
+  get awake() { return t("Awake"); },
+  get rem() { return t("REM"); },
+  get core() { return t("Core"); },
+  get deep() { return t("Deep"); },
 };
 
 /** When two sources claim the same minute, the more specific one wins:

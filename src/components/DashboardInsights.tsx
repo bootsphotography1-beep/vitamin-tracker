@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { formatDate, isEnglish, msg, t, useT } from "../i18n";
 import { trackEvent } from "../lib/analytics";
 import type { NutrientId } from "../data/nutrients";
 import { formatShort } from "../lib/dates";
@@ -50,13 +51,14 @@ const CHART_BASE = 96;
 const CHART_HEIGHT = 86;
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MACRO_SERIES = [
-  { key: "protein", label: "Protein", kcalPerGram: 4, color: "var(--mike-protein)" },
-  { key: "carbs", label: "Carbs", kcalPerGram: 4, color: "var(--mike-carbs)" },
-  { key: "fat", label: "Fat", kcalPerGram: 9, color: "var(--mike-fat)" },
+  { key: "protein", label: msg("Protein"), kcalPerGram: 4, color: "var(--mike-protein)" },
+  { key: "carbs", label: msg("Carbs"), kcalPerGram: 4, color: "var(--mike-carbs)" },
+  { key: "fat", label: msg("Fat"), kcalPerGram: 9, color: "var(--mike-fat)" },
 ] as const;
 
 function dayMonthLabel(dateKey: string): string {
-  const [, month, day] = dateKey.split("-");
+  const [year, month, day] = dateKey.split("-");
+  if (!isEnglish()) return formatDate(new Date(Number(year), Number(month) - 1, Number(day)), { day: "numeric", month: "short" });
   return `${Number(day)} ${MONTHS_SHORT[Number(month) - 1]}`;
 }
 
@@ -220,22 +222,22 @@ export function Sparkline({ values, height, color, target, gradientId, fit = tru
 
 /** One line a screen reader gets for a card, since its picture is hidden. */
 function cardSummary(insight: ChartInsight): string {
-  const parts = [`${insight.title}. ${insight.range === "All" ? "All time" : insight.range}.`];
-  if (insight.loggedDays === 0) parts.push("Nothing logged yet.");
-  else if (insight.metric === "balance") parts.push(`${insight.averageText}% protein, carbs and fat.`);
-  else parts.push(`Average ${insight.averageText} ${insight.dayUnit}.`);
-  if (insight.targetText) parts.push(`${insight.targetText}.`);
-  if (insight.change) parts.push(insight.change.direction === "up" ? `Up ${insight.change.amount}% vs the prior period.` : insight.change.direction === "down" ? `Down ${-insight.change.amount}% vs the prior period.` : "Steady vs the prior period.");
+  const parts = [t("{title}. {range}.", { title: t(insight.title), range: insight.range === "All" ? t("All time") : insight.range })];
+  if (insight.loggedDays === 0) parts.push(t("Nothing logged yet."));
+  else if (insight.metric === "balance") parts.push(t("{average}% protein, carbs and fat.", { average: insight.averageText }));
+  else parts.push(t("Average {average} {unit}.", { average: insight.averageText, unit: insight.dayUnit }));
+  if (insight.targetText) parts.push(t("{target}.", { target: insight.targetText }));
+  if (insight.change) parts.push(insight.change.direction === "up" ? t("Up {amount}% vs the prior period.", { amount: insight.change.amount }) : insight.change.direction === "down" ? t("Down {amount}% vs the prior period.", { amount: -insight.change.amount }) : t("Steady vs the prior period."));
   if (insight.sparse) parts.push(insight.sparse);
   return parts.join(" ");
 }
 
 export function DashboardInsights({ model, history, targetKcal, weightText, macroTargets, onNavigateNutrients, onNavigatePreferences, topCards, bottomCards }: DashboardInsightsProps) {
+  const t = useT();
   const nutritionDescription = useId();
   const energyDescription = useId();
   const sparkIds = useId();
   const firstDate = dayMonthLabel(model.days[0].dateKey);
-  const lastDate = "Now";
   const partial = model.days.some((day) => day.hasEntries && (!day.proteinComplete || !day.carbsComplete || !day.fatComplete));
   const recordedEnergy = model.days.filter((day) => completeEnergy(day) !== null);
 
@@ -277,7 +279,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
       enabled: perSeries.some((list) => list[index].enabled),
       reason: perSeries.some((list) => list[index].enabled) ? null : logOnlyReason(logged),
     }));
-  }, [series]);
+  }, [series, t]);
   // Like TrendChart: a range the history cannot fill falls back to All.
   const pressedRange = availability.find((r) => r.enabled && r.id === sharedRange)?.id
     ?? availability.find((r) => r.enabled && r.id === "All")?.id
@@ -297,7 +299,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
       });
     }
     return out;
-  }, [series, sharedRange, targetKcal, macroTargets]);
+  }, [series, sharedRange, targetKcal, macroTargets, t]);
 
   const sparks = useMemo(() => ({
     calories: sparkValues(series.calories, sharedRange, "ema"),
@@ -320,54 +322,62 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
   };
 
   return (
-    <section className="mike-insights" data-testid="dashboard-insights" aria-label="7-day charts">
+    <section className="mike-insights" data-testid="dashboard-insights" aria-label={t("7-day charts")}>
       <div className="mike-insights-grid">
         <button type="button" className="mike-insight-card" aria-describedby={nutritionDescription} onClick={onNavigateNutrients}>
           <span className="mike-insight-head">
-            <strong className="mike-insight-title">Macros (7 days)</strong>
-            <span className="mike-insight-range">{firstDate} – {lastDate}</span>
+            <strong className="mike-insight-title">{t("Macros (7 days)")}</strong>
+            <span className="mike-insight-range">{t("{first} – {last}", { first: firstDate, last: t("Now") })}</span>
           </span>
           <MacroChart days={model.days} />
           <span className="mike-insight-legend" aria-hidden="true">
             {MACRO_SERIES.map((series) => (
               <span key={series.key} className="mike-insight-legend-item">
                 <span className="mike-insight-legend-dot" style={{ background: series.color }} />
-                {series.label}
+                {t(series.label)}
               </span>
             ))}
           </span>
           <span className="mike-insight-foot">
-            <strong>{formatGroupedInteger(completeEnergy(model.selectedDay))} kcal today</strong>
+            <strong>{t("{count} kcal today", { count: formatGroupedInteger(completeEnergy(model.selectedDay)) })}</strong>
             <span className="mike-insight-arrow" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
           </span>
-          {partial ? <span className="mike-insight-range">Some foods did not list all macros</span> : null}
+          {partial ? <span className="mike-insight-range">{t("Some foods did not list all macros")}</span> : null}
         </button>
         <span className="sr-only" id={nutritionDescription}>
           {model.days.some((day) => day.hasEntries)
             ? model.days.filter((day) => day.hasEntries).map((day) =>
-                `${formatShort(day.dateKey)}: ${day.protein ?? "unreported"} g protein, ${day.carbs ?? "unreported"} g carbs, ${day.fat ?? "unreported"} g fat.`).join(" ")
-            : "No foods logged in this range."}
+                t("{date}: {protein} g protein, {carbs} g carbs, {fat} g fat.", {
+                  date: formatShort(day.dateKey),
+                  protein: day.protein ?? t("unreported"),
+                  carbs: day.carbs ?? t("unreported"),
+                  fat: day.fat ?? t("unreported"),
+                })).join(" ")
+            : t("No foods logged in this range.")}
         </span>
         <button type="button" className="mike-insight-card" aria-describedby={energyDescription} onClick={onNavigatePreferences}>
           <span className="mike-insight-head">
-            <strong className="mike-insight-title">Calories &amp; Goal</strong>
-            <span className="mike-insight-range">Goal {formatGroupedInteger(targetKcal)} kcal</span>
+            <strong className="mike-insight-title">{t("Calories & Goal")}</strong>
+            <span className="mike-insight-range">{t("Goal {count} kcal", { count: formatGroupedInteger(targetKcal) })}</span>
           </span>
           <EnergyChart days={model.days} target={targetKcal} />
           <span className="mike-insight-foot">
-            <strong>Weight: {weightText}</strong>
+            <strong>{t("Weight: {weight}", { weight: weightText })}</strong>
             <span className="mike-insight-arrow" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
           </span>
         </button>
         <span className="sr-only" id={energyDescription}>
-          Daily goal {formatGroupedInteger(targetKcal)} calories. {recordedEnergy.length
-            ? recordedEnergy.map((day) => `${formatShort(day.dateKey)}: ${formatGroupedInteger(day.energy)} calories.`).join(" ")
-            : "No days with complete calorie data in this range."}
+          {t("Daily goal {count} calories. {days}", {
+            count: formatGroupedInteger(targetKcal),
+            days: recordedEnergy.length
+              ? recordedEnergy.map((day) => t("{date}: {count} calories.", { date: formatShort(day.dateKey), count: formatGroupedInteger(day.energy) })).join(" ")
+              : t("No days with complete calorie data in this range."),
+          })}
         </span>
       </div>
 
       {/* Phone only (desktop.css hides .phone-trend-charts): the Charts bento. */}
-      <section className="phone-trend-charts" aria-label="Energy and macro trends">
+      <section className="phone-trend-charts" aria-label={t("Energy and macro trends")}>
         <div className="chart-bento" data-testid="chart-bento">
           <div className="chart-bento-glow" aria-hidden="true" />
           {topCards ? (
@@ -376,7 +386,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
             </div>
           ) : null}
 
-          <div className="chart-bento-range" role="group" aria-label="Charts range">
+          <div className="chart-bento-range" role="group" aria-label={t("Charts range")}>
             {availability.map((range) => (
               <button
                 key={range.id}
@@ -387,8 +397,8 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                 onClick={() => chooseRange(range.id, range.enabled, range.reason)}
               >
                 {range.id}
-                {range.enabled ? <span className="sr-only">{range.name}</span> : (
-                  <span className="sr-only">{range.name} unavailable. {range.reason}</span>
+                {range.enabled ? <span className="sr-only">{t(range.name)}</span> : (
+                  <span className="sr-only">{t("{name} unavailable. {reason}", { name: t(range.name), reason: range.reason })}</span>
                 )}
               </button>
             ))}
@@ -411,7 +421,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                 >
                   <span className="chart-bento-kick">
                     {color ? <i className="chart-bento-dot" style={{ background: color }} aria-hidden="true" /> : null}
-                    <span className="chart-bento-title">{insight.title}</span>
+                    <span className="chart-bento-title">{t(insight.title)}</span>
                     <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
                   </span>
                   <span className="chart-bento-val">
@@ -433,7 +443,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                       {change ? change.text : insight.sparse}
                     </span>
                   </span>
-                  <span className="sr-only">{cardSummary(insight)} Opens details.</span>
+                  <span className="sr-only">{t("{summary} Opens details.", { summary: cardSummary(insight) })}</span>
                 </button>
               );
             })}

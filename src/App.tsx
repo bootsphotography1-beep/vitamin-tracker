@@ -83,6 +83,7 @@ import { addButtonMeal, deepLinkMeal } from "./lib/logWhen";
 import { useDockHidden, useDockSwapped } from "./lib/dockVisibility";
 import { useAppModuleVisible, useTodayWidgetsOwner } from "./lib/todayWidgets";
 import { useAuthOptional } from "./state/AuthContext";
+import { setDesktopShell, t, useT } from "./i18n";
 
 const NutrientsScreen = deferredScreen(async () => (await import("./components/NutrientsScreen")).NutrientsScreen);
 const TrainScreen = deferredScreen(async () => (await import("./components/train/TrainScreen")).TrainScreen);
@@ -117,6 +118,8 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
   const landscapeLocked = useLandscapeLocked();
   const shortViewport = useShortViewport(550);
   const desktop = wideViewport && !landscapeLocked && !shortViewport;
+  // The desktop/tablet shell is not localized yet: it renders in English.
+  useLayoutEffect(() => setDesktopShell(desktop), [desktop]);
 
   useEffect(() => {
     const sync = () => { document.documentElement.dataset.appHidden = String(document.hidden); };
@@ -397,6 +400,7 @@ export function useWipeMikeChatOnLeave(view: View): void {
 }
 
 function MobileApp({ suspended }: { suspended: boolean }) {
+  useT();
   // Export brings its own bottom action bar, so the dock steps aside while it is open.
   const dockHidden = useDockHidden();
   // Today's edit mode puts its own Add widget / Done bar where the dock is.
@@ -1099,30 +1103,33 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
 
 /** Short section name that fades in next to the dynamic "[M]ike" wordmark on scroll. */
 function headerScrollTitle(route: string, view: View): string {
-  if (route === "search") return "Add food";
-  if (route === "portion") return "Portion";
-  if (route === "custom") return "Custom food";
-  if (view === "nutrients" && route !== view) return NUTRIENTS.find((nutrient) => nutrient.id === route)?.label ?? "Stats";
+  if (route === "search") return t("Add food");
+  if (route === "portion") return t("Portion");
+  if (route === "custom") return t("Custom food");
+  if (view === "nutrients" && route !== view) {
+    const label = NUTRIENTS.find((nutrient) => nutrient.id === route)?.label;
+    return label ? t(label) : t("Stats");
+  }
   switch (view) {
     case "nutrients":
-      return "Stats";
+      return t("Stats");
     case "recommendations":
-      return "Train";
+      return t("Train");
     case "preferences":
     case "mascotItems":
       return "";
     case "signin":
-      return "Sign in";
+      return t("Sign in");
     case "account":
-      return "Account";
+      return t("Account");
     case "education":
-      return "Vitamin guide";
+      return t("Vitamin guide");
     case "mealIdea":
-      return "Meal idea";
+      return t("Meal idea");
     case "help":
-      return "Help";
+      return t("Help");
     default:
-      return "Today";
+      return t("Today");
   }
 }
 
@@ -1130,25 +1137,25 @@ function headerScrollTitle(route: string, view: View): string {
 function viewLabel(view: View): string {
   switch (view) {
     case "nutrients":
-      return "Stats";
+      return t("Stats");
     case "recommendations":
-      return "Train";
+      return t("Train");
     case "preferences":
-      return "More";
+      return t("More");
     case "mascotItems":
-      return "Earned items";
+      return t("Earned items");
     case "education":
-      return "Vitamin guide";
+      return t("Vitamin guide");
     case "account":
-      return "Account";
+      return t("Account");
     case "signin":
-      return "Sign in";
+      return t("Sign in");
     case "mealIdea":
-      return "Meal idea";
+      return t("Meal idea");
     case "help":
-      return "Help";
+      return t("Help");
     default:
-      return "Today";
+      return t("Today");
   }
 }
 

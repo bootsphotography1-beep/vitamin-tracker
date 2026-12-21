@@ -25,6 +25,7 @@ import { getAiConsent, requestAiConsent } from "./aiConsent";
 import { mealIdeasEnabled } from "./mikeFeatures";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
+import { t } from "../i18n";
 import { applyTaste, learnFromStatement, readTaste, recordShownRecipes, tasteForSearch, tasteScore } from "./recipeTaste";
 
 /**
@@ -1245,11 +1246,16 @@ export function textViolatesPreferences(
 function buildPrefNote(diet: DietPattern, exclusions: readonly ExclusionTag[]): string {
   if (diet === "none" && exclusions.length === 0) return "";
   const parts: string[] = [];
-  if (diet !== "none") parts.push(diet);
+  if (diet !== "none") parts.push(diet === "vegan" ? t("vegan") : diet === "vegetarian" ? t("vegetarian") : diet);
   if (exclusions.length > 0) {
-    parts.push(`${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}-free`);
+    parts.push(t("{list}-free", {
+      list: exclusions.map((tag) => {
+        const label = EXCLUSION_LABELS[tag] ?? tag;
+        return t(label).toLowerCase();
+      }).join("/"),
+    }));
   }
-  return ` Filtered for your ${parts.join(", ")} preferences.`;
+  return ` ${t("Filtered for your {preferences} preferences.", { preferences: parts.join(", ") })}`;
 }
 
 /** True when the reply already tells the person their preferences were applied. */
@@ -1270,8 +1276,8 @@ function buildSafeSummary(
     .map(describeRecipePick);
   const head =
     titles.length > 0
-      ? `Here ${titles.length === 1 ? "is one option that clears" : `are ${titles.length} options that clear`} your filters: ${titles.join(" and ")}.`
-      : "I could not find anything that clears all of your current filters right now.";
+      ? t("{count, plural, one {Here is one option that clears your filters: {titles}.} other {Here are # options that clear your filters: {titles}.}}", { count: titles.length, titles: titles.join(" and ") })
+      : t("I could not find anything that clears all of your current filters right now.");
   return `${head}${buildPrefNote(diet, exclusions)}`;
 }
 
@@ -1283,24 +1289,26 @@ function buildSafeSummary(
  * recipe is never given a macro it did not publish.
  */
 function describeRecipePick(suggestion: MikeRecipeSuggestion): string {
-  const title = suggestionTitle(suggestion);
+  const title = suggestion.kind === "curated" ? t(suggestion.evaluated.recipe.title) : suggestion.title;
   if (!isVerifiedSuggestion(suggestion)) return title;
   const calories = suggestionCalories(suggestion);
   const protein = suggestionProteinGrams(suggestion);
   const carbs = suggestionCarbGrams(suggestion);
   const prep = suggestionPrepMinutes(suggestion);
   const numbers = [
-    calories == null ? "" : `${Math.round(calories)} kcal`,
-    protein == null ? "" : `${Math.round(protein * 10) / 10} g protein`,
-    carbs == null ? "" : `${Math.round(carbs * 10) / 10} g carbs`,
-    Number.isFinite(prep) ? `${prep} min` : "",
+    calories == null ? "" : t("{value} kcal", { value: Math.round(calories) }),
+    protein == null ? "" : t("{value} g protein", { value: Math.round(protein * 10) / 10 }),
+    carbs == null ? "" : t("{value} g carbs", { value: Math.round(carbs * 10) / 10 }),
+    Number.isFinite(prep) ? t("{value} min", { value: prep }) : "",
   ].filter(Boolean);
-  return numbers.length ? `${title} (${numbers.join(", ")})` : title;
+  return numbers.length ? t("{title} ({details})", { title, details: numbers.join(", ") }) : title;
 }
 
 function buildStandoutLine(suggestions: readonly MikeRecipeSuggestion[]): string {
   const picks = suggestions.slice(0, 2).map(describeRecipePick);
-  return picks.length ? ` ${picks.length === 1 ? "My pick is" : "My picks are"} ${picks.join(" and ")}.` : "";
+  return picks.length
+    ? ` ${t("{count, plural, one {My pick is {picks}.} other {My picks are {picks}.}}", { count: picks.length, picks: picks.join(" and ") })}`
+    : "";
 }
 
 /**
@@ -1334,7 +1342,7 @@ function finalizeAiReply(
   const prefNote = buildPrefNote(diet, exclusions);
   const reply = rawReply?.trim().replace(/^(?:on[- ]device|apple intelligence)\s*(?:recipe |meal )?idea\s*:\s*/i, "") ?? "";
   if (reply.length === 0) {
-    return `Here are fresh recipe ideas tailored to your request and preferences.${prefNote}`;
+    return `${t("Here are fresh recipe ideas tailored to your request and preferences.")}${prefNote}`;
   }
   if (/apple intelligence|on[- ]device/i.test(reply) ||
       textViolatesPreferences(reply, diet, exclusions)) {
@@ -1821,14 +1829,31 @@ function distinctRecipes(suggestions: MikeRecipeSuggestion[]): MikeRecipeSuggest
 
 function describeIntentFilter(intent: ParsedIntent, diet: DietPattern, exclusions: readonly ExclusionTag[]): string {
   const parts: string[] = [];
-  if (intent.quickOnly) parts.push("quick");
-  if (intent.highProtein) parts.push("high-protein");
-  if (intent.vitaminBoost) parts.push("vitamin-rich");
-  if (intent.mealSlot) parts.push(intent.mealSlot === "snacks" ? "snack" : intent.mealSlot);
-  else parts.push("meal");
-  if (diet !== "none") parts.push(diet);
-  if (exclusions.length > 0) parts.push(`no ${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}`);
-  return `Looking for ${parts.join(", ")} ideas${describeCalorieGoal(intent)}…`;
+  if (intent.quickOnly) parts.push(t("quick"));
+  if (intent.highProtein) parts.push(t("high-protein"));
+  if (intent.vitaminBoost) parts.push(t("vitamin-rich"));
+  if (intent.mealSlot) {
+    const slotLabels: Record<MealSlot, string> = {
+      breakfast: t("breakfast"),
+      lunch: t("lunch"),
+      dinner: t("dinner"),
+      snacks: t("snack"),
+    };
+    parts.push(slotLabels[intent.mealSlot]);
+  } else {
+    parts.push(t("meal"));
+  }
+  if (diet !== "none") parts.push(diet === "vegan" ? t("vegan") : diet === "vegetarian" ? t("vegetarian") : diet);
+  if (exclusions.length > 0) parts.push(t("no {list}", {
+    list: exclusions.map((tag) => {
+      const label = EXCLUSION_LABELS[tag] ?? tag;
+      return t(label).toLowerCase();
+    }).join("/"),
+  }));
+  return t("Looking for {description} ideas{goal}…", {
+    description: parts.join(", "),
+    goal: describeCalorieGoal(intent),
+  });
 }
 
 /** The numeric goal in words, so the person can see what was understood. */
@@ -1871,19 +1896,31 @@ function describeOnlineQuery(intent: ParsedIntent, terms: readonly string[]): st
 
 /** The filter stage that actually ran, with the number it filtered on. */
 function describeKeptStage(intent: ParsedIntent, kept: number): string {
-  if (intent.maxCalories != null || intent.minCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} within your calorie limits…`;
-  if (intent.targetCalories != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} closest to ${intent.targetCalories} calories…`;
-  if (intent.maxCarbs != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} under ${intent.maxCarbs} g carbs…`;
-  if (intent.minCarbs != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} with at least ${intent.minCarbs} g carbs…`;
-  if (intent.maxFat != null) return `Kept ${kept} USDA-verified meal${kept === 1 ? "" : "s"} under ${intent.maxFat} g fat…`;
-  if (intent.minProteinGrams != null) return `Kept ${kept} recipe${kept === 1 ? "" : "s"} with ${intent.minProteinGrams} g protein or more…`;
-  return `Kept ${kept} recipe${kept === 1 ? "" : "s"} that match your request and preferences…`;
+  if (intent.maxCalories != null || intent.minCalories != null) {
+    return t("{count, plural, one {Kept # recipe within your calorie limits…} other {Kept # recipes within your calorie limits…}}", { count: kept });
+  }
+  if (intent.targetCalories != null) {
+    return t("{count, plural, one {Kept # recipe closest to {calories} calories…} other {Kept # recipes closest to {calories} calories…}}", { count: kept, calories: intent.targetCalories });
+  }
+  if (intent.maxCarbs != null) {
+    return t("{count, plural, one {Kept # USDA-verified meal under {carbs} g carbs…} other {Kept # USDA-verified meals under {carbs} g carbs…}}", { count: kept, carbs: intent.maxCarbs });
+  }
+  if (intent.minCarbs != null) {
+    return t("{count, plural, one {Kept # USDA-verified meal with at least {carbs} g carbs…} other {Kept # USDA-verified meals with at least {carbs} g carbs…}}", { count: kept, carbs: intent.minCarbs });
+  }
+  if (intent.maxFat != null) {
+    return t("{count, plural, one {Kept # USDA-verified meal under {fat} g fat…} other {Kept # USDA-verified meals under {fat} g fat…}}", { count: kept, fat: intent.maxFat });
+  }
+  if (intent.minProteinGrams != null) {
+    return t("{count, plural, one {Kept # recipe with {protein} g protein or more…} other {Kept # recipes with {protein} g protein or more…}}", { count: kept, protein: intent.minProteinGrams });
+  }
+  return t("{count, plural, one {Kept # recipe that match your request and preferences…} other {Kept # recipes that match your request and preferences…}}", { count: kept });
 }
 
 /** The calorie note the person sees under the cards. */
 function buildCalorieNote(intent: ParsedIntent): string {
-  if (intent.maxCalories != null || intent.minCalories != null) return " Calories are shown per serving.";
-  if (intent.targetCalories != null) return ` Closest reported calorie counts to ${intent.targetCalories} are shown first.`;
+  if (intent.maxCalories != null || intent.minCalories != null) return ` ${t("Calories are shown per serving.")}`;
+  if (intent.targetCalories != null) return ` ${t("Closest reported calorie counts to {calories} are shown first.", { calories: intent.targetCalories })}`;
   return "";
 }
 
@@ -2236,7 +2273,7 @@ export async function askMikeCloudCoach(
 export async function askMikeForRecipes(params: AskMikeRecipesParams): Promise<AskMikeRecipesReply> {
   if (!mealIdeasEnabled()) {
     return {
-      reply: "Meal ideas are paused. You can still tell me what you ate to add it to your diary.",
+      reply: t("Meal ideas are paused. You can still tell me what you ate to add it to your diary."),
       suggestions: [],
       searchedOnline: false,
       usedAppleIntelligence: false,
@@ -2389,24 +2426,34 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   }
   report(
     rankedCurated.length > 0
-      ? `Found ${rankedCurated.length} matching USDA meal${rankedCurated.length === 1 ? "" : "s"}…`
-      : "Checked the USDA meal library…",
+      ? t("{count, plural, one {Found # matching USDA meal…} other {Found # matching USDA meals…}}", { count: rankedCurated.length })
+      : t("Checked the USDA meal library…"),
   );
 
   if (planDay) {
-    const action = planDay.replaceTitle ? `replace ${planDay.replaceTitle}` : "add a meal";
-    const budget = `${planDay.dayLabel} has room for ${planAllowance.toLocaleString()} kcal to ${action} within the ${planDay.targetKcal.toLocaleString()} kcal target.`;
+    const budget = planDay.replaceTitle
+      ? t("{day} has room for {allowance} kcal to replace {title} within the {target} kcal target.", {
+          day: t(planDay.dayLabel),
+          allowance: planAllowance.toLocaleString(),
+          title: t(planDay.replaceTitle),
+          target: planDay.targetKcal.toLocaleString(),
+        })
+      : t("{day} has room for {allowance} kcal to add a meal within the {target} kcal target.", {
+          day: t(planDay.dayLabel),
+          allowance: planAllowance.toLocaleString(),
+          target: planDay.targetKcal.toLocaleString(),
+        });
     return finish({
       reply: rankedCurated.length
-        ? `${budget} These verified meals fit your request and preferences.`
-        : `${budget} I couldn’t find a verified match. Try a different craving or swap a meal already in your plan.`,
+        ? `${budget} ${t("These verified meals fit your request and preferences.")}`
+        : `${budget} ${t("I couldn’t find a verified match. Try a different craving or swap a meal already in your plan.")}`,
       suggestions: rankedCurated,
       searchedOnline: false,
     });
   }
 
   if (params.webFirst) {
-    report("Looking for recipes…");
+    report(t("Looking for recipes…"));
     const live = await searchLiveRecipes(webIntent, diet, exclusions, signal, undefined, seen, trimmed);
     const options = { calorieTolerance: strictTolerance, requireIngredients: true, respectSoftAvoid: false };
     const online = orderOnlineRecipes(live.recipes.filter((recipe) =>
@@ -2420,7 +2467,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     ]).slice(0, 3);
     if (web.length > 0) {
       return finish({
-        reply: web.length === 1 ? "I found a recipe that fits." : "I found these recipes for you.",
+        reply: web.length === 1 ? t("I found a recipe that fits.") : t("I found these recipes for you."),
         suggestions: web,
         searchedOnline: true,
       });
@@ -2429,9 +2476,12 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     const suggestions = rankCuratedSuggestions(local, intent, () => true, 3);
     return finish({
       reply: live.offline
-        ? `I couldn’t reach recipe search.${suggestions.length ? " Here’s what I found in Mike’s recipe library." : " I couldn’t find a match in Mike’s recipes, either."}`
-        : suggestions.length ? "I couldn’t find a match online. Here’s what I found in Mike’s recipe library."
-          : "I couldn’t find a recipe that fits. Want to try a different ingredient?",
+        ? suggestions.length
+          ? t("I couldn’t reach recipe search. Here’s what I found in Mike’s recipe library.")
+          : t("I couldn’t reach recipe search. I couldn’t find a match in Mike’s recipes, either.")
+        : suggestions.length
+          ? t("I couldn’t find a match online. Here’s what I found in Mike’s recipe library.")
+          : t("I couldn’t find a recipe that fits. Want to try a different ingredient?"),
       suggestions,
       searchedOnline: true,
       onlineError: live.offline,
@@ -2469,7 +2519,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
       if (matchIntent.keywords.length === 0 && relaxedTolerance != null && !hasCalories()) {
         options = { relaxQuickTo20: true, calorieTolerance: relaxedTolerance, respectSoftAvoid };
         found = select();
-        report("Widening the calorie window for matching meals…");
+        report(t("Widening the calorie window for matching meals…"));
         if (!hasCalories()) {
           options = { relaxQuickTo20: true, respectSoftAvoid };
           found = select();
@@ -2510,7 +2560,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     });
   };
 
-  report(`Searching online recipes for ${describeOnlineQuery(intent, intent.searchTerms)}${describeKcalGoal(intent)}…`);
+  report(t("Searching online recipes for {query}{goal}…", { query: describeOnlineQuery(intent, intent.searchTerms), goal: describeKcalGoal(intent) }));
   const [live, onDevice] = await Promise.all([
     searchLiveRecipes(intent, diet, exclusions, signal, undefined, avoidOnline),
     route ? Promise.resolve(null) : requestApple(),
@@ -2521,7 +2571,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   if (route) {
     let match = chooseMatches(curatedPool, onlineRecipes, intent);
     const screened = prioritizeMatched([...match.curated, ...match.online], intent, true);
-    report("Preparing a reply from matching recipes…");
+    report(t("Preparing a reply from matching recipes…"));
     const cloud = await requestRecipeProxy(route, {
       prompt: trimmed,
       diet,
@@ -2630,7 +2680,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
     const newSuggestions = distinctRecipes(primary).slice(0, 4);
     const rejectedTitles = draft && !safeDraft ? [draft.title] : [];
     const reply = seen.size > 0 && newSuggestions.length === 0
-      ? "I’m out of new matches for that request. Try another ingredient or meal."
+      ? t("I’m out of new matches for that request. Try another ingredient or meal.")
       : newSuggestions.length === 0
         ? buildSafeSummary(newSuggestions, diet, exclusions)
         : finalizeAiReply(ai.reply, newSuggestions, diet, exclusions, rejectedTitles);
@@ -2644,7 +2694,7 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   if (!match.curated.length && !match.online.length && softWords.length) {
     const keywords = intent.keywords.filter((keyword) => !softWords.includes(keyword));
     const wider = { ...intent, keywords, searchTerms: keywords.slice(0, 2) };
-    report(`Broadening the search past “${softWords.slice(0, 2).join("”, “")}”…`);
+    report(t("Broadening the search past “{words}”…", { words: softWords.slice(0, 2).join("”, “") }));
     const extra = await searchLiveRecipes(wider, diet, exclusions, signal, undefined, avoidOnline);
     onlineError = onlineError && extra.offline;
     onlineRecipes = mergeOnlineRecipes(onlineRecipes, extra.recipes);
@@ -2664,13 +2714,13 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   const prefNote = buildPrefNote(diet, exclusions);
   const quickNote =
     intent.quickOnly && /\b(faster|quicker)\b/i.test(trimmed)
-      ? " Showing quicker options."
+      ? ` ${t("Showing quicker options.")}`
       : "";
   const calorieNote = buildCalorieNote(intent);
 
   const nutrientNote =
     intent.requestedNutrients.length > 0
-      ? ` Prioritizing ${intent.requestedNutrients.map((n) => NUTRIENT_MAP[n].label).join(" & ")}.`
+      ? ` ${t("Prioritizing {nutrients}.", { nutrients: intent.requestedNutrients.map((n) => t(NUTRIENT_MAP[n].label)).join(" & ") })}`
       : "";
 
   // Mike is a meal coach: name the standout dish(es) and show the exact USDA
@@ -2678,24 +2728,24 @@ async function askMikeForRecipesInner(params: AskMikeRecipesParams): Promise<Ask
   // publish.
   const standoutLine = buildStandoutLine(matchesForReply);
   const macroNote = hardMacro
-    ? " Every card below is USDA-verified, so the macros are exact."
+    ? ` ${t("Every card below is USDA-verified, so the macros are exact.")}`
     : "";
 
   let reply: string;
   if (matchesForReply.length === 0) {
     reply = seen.size > 0
-      ? "I’m out of new matches for that request. Try another ingredient or meal."
+      ? t("I’m out of new matches for that request. Try another ingredient or meal.")
       : onlineError
-      ? `I couldn't reach online recipes right now and didn't find a match for "${displayLabel}" under your current preferences. Try a different ingredient or meal.`
-      : `I searched online and my USDA library for "${displayLabel}", but nothing matched your request and food preferences${describeCalorieGoal(intent, true)}.${prefNote} Try another ingredient or cuisine!`;
+      ? t("I couldn't reach online recipes right now and didn't find a match for \"{query}\" under your current preferences. Try a different ingredient or meal.", { query: displayLabel })
+      : t("I searched online and my USDA library for \"{query}\", but nothing matched your request and food preferences{goal}.{prefNote} Try another ingredient or cuisine!", { query: displayLabel, goal: describeCalorieGoal(intent, true), prefNote });
   } else if (onlineCount > 0 && curatedCount > 0) {
-    reply = `Nice — I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} plus ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} you can log in one tap.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
+    reply = `${t("Nice — I found {onlineCount, plural, one {# fresh online recipe} other {# fresh online recipes}} plus {curatedCount, plural, one {# USDA-verified meal} other {# USDA-verified meals}} you can log in one tap.", { onlineCount, curatedCount })}${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   } else if (onlineCount > 0) {
-    reply = `Nice — I found ${onlineCount} fresh online recipe${onlineCount === 1 ? "" : "s"} for "${displayLabel}".${standoutLine}${calorieNote}${quickNote}${prefNote}`;
+    reply = `${t("Nice — I found {onlineCount, plural, one {# fresh online recipe} other {# fresh online recipes}} for \"{query}\".", { onlineCount, query: displayLabel })}${standoutLine}${calorieNote}${quickNote}${prefNote}`;
   } else if (onlineError) {
-    reply = `Online search is offline right now, but I found ${curatedCount} USDA-verified meal${curatedCount === 1 ? "" : "s"} that match.${standoutLine}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
+    reply = `${t("Online search is offline right now, but I found {curatedCount, plural, one {# USDA-verified meal} other {# USDA-verified meals}} that match.", { curatedCount })}${standoutLine}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   } else {
-    reply = `Here ${curatedCount === 1 ? "is a USDA-verified meal that matches" : `are ${curatedCount} USDA-verified meals that match`} your request.${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
+    reply = `${t("Here {curatedCount, plural, one {is a USDA-verified meal that matches} other {are # USDA-verified meals that match}} your request.", { curatedCount })}${standoutLine}${calorieNote}${quickNote}${nutrientNote}${macroNote}${prefNote}`;
   }
 
   report(describeKeptStage(intent, matchesForReply.length));

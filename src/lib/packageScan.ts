@@ -15,15 +15,16 @@ import { GatewayError, gatewayAvailable, gatewayUrl, labelScan, resizeForUpload,
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { LABEL_NUTRIENTS } from "../../services/llm-gateway/src/shared/labelScan";
 import type { PackageCaptureStep } from "./nativeFoodVision";
+import { msg, t } from "../i18n";
 
 /** The camera's two steps. The titles are the instructions at the top of the camera, word for word. */
 export const PACKAGE_STEPS: readonly PackageCaptureStep[] = [
-  { title: "Take picture of nutrition label", hint: "Fit the whole panel inside the frame", shape: "label" },
-  { title: "Now take a picture of the front of the package", hint: "Include the name and brand", shape: "package" },
+  { get title() { return t("Take picture of nutrition label"); }, get hint() { return t("Fit the whole panel inside the frame"); }, shape: "label" },
+  { get title() { return t("Now take a picture of the front of the package"); }, get hint() { return t("Include the name and brand"); }, shape: "package" },
 ];
 
 /** The way out of the camera into the typed form, offered on every step. */
-export const TYPE_IT_IN = "Type it in";
+export const TYPE_IT_IN = msg("Type it in");
 
 /** Long edge of the label upload: small print stays legible. The front only needs the name and brand. */
 export const LABEL_UPLOAD_EDGE = 1280;
@@ -47,10 +48,10 @@ export class PackageScanError extends Error {
   }
 }
 
-const UNREADABLE = "Couldn’t read that label. Try again in better light, or type it in.";
-const UNAVAILABLE = "Reading labels needs Mike’s cloud AI. Type it in instead.";
-const CONSENT_OFF = "Cloud AI is off, so Mike can’t read the label. Type it in instead.";
-const GENERIC = "Couldn’t read the label. Try again, or type it in.";
+const UNREADABLE = msg("Couldn’t read that label. Try again in better light, or type it in.");
+const UNAVAILABLE = msg("Reading labels needs Mike’s cloud AI. Type it in instead.");
+const CONSENT_OFF = msg("Cloud AI is off, so Mike can’t read the label. Type it in instead.");
+const GENERIC = msg("Couldn’t read the label. Try again, or type it in.");
 
 /** True when a reader is set up for this person: otherwise "Add food" opens the typed form directly. */
 export function packageScanAvailable(): boolean {
@@ -114,7 +115,7 @@ export function draftFromLabelScan(reply: LabelScanReply, barcode: string): Cust
 
   const warnings = [...new Set(reply.warnings.map((w) => w.trim()).filter(Boolean))];
   if (!servingGrams && !warnings.some((w) => w.startsWith("Serving weight"))) {
-    warnings.unshift("Serving weight wasn’t printed. Check it before saving.");
+    warnings.unshift(t("Serving weight wasn’t printed. Check it before saving."));
   }
   const code = barcode.replace(/\D/g, "");
   return {
@@ -143,21 +144,21 @@ function isAbort(err: unknown): boolean {
 function gatewayFailure(err: GatewayError): PackageScanError {
   if (err.status === 0) return new PackageScanError(err.message, "offline");
   if (err.status === 429) return new PackageScanError(err.message, "busy");
-  if (err.code === "unreadable") return new PackageScanError(err.message || UNREADABLE, "unreadable");
-  return new PackageScanError(err.message || GENERIC, "error");
+  if (err.code === "unreadable") return new PackageScanError(err.message || t(UNREADABLE), "unreadable");
+  return new PackageScanError(err.message || t(GENERIC), "error");
 }
 
 async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
   try {
     const draft = await analyzeNutritionLabelPhoto(photos.label, barcode, signal);
-    if (!draft.name && !Object.keys(draft.values).length) throw new PackageScanError(UNREADABLE, "unreadable");
+    if (!draft.name && !Object.keys(draft.values).length) throw new PackageScanError(t(UNREADABLE), "unreadable");
     // Barcode foods are always shared (no opt-out); the older reader has no category.
     return { ...draft, submitToDb: true };
   } catch (err) {
     if (isAbort(err) || err instanceof PackageScanError) throw err;
-    if (err instanceof Error && err.message === AI_CONSENT_DECLINED) throw new PackageScanError(CONSENT_OFF, "unavailable");
-    if (err instanceof Error && err.message === "not_configured") throw new PackageScanError(UNAVAILABLE, "unavailable");
-    throw new PackageScanError(GENERIC, "error");
+    if (err instanceof Error && err.message === AI_CONSENT_DECLINED) throw new PackageScanError(t(CONSENT_OFF), "unavailable");
+    if (err instanceof Error && err.message === "not_configured") throw new PackageScanError(t(UNAVAILABLE), "unavailable");
+    throw new PackageScanError(t(GENERIC), "error");
   }
 }
 
@@ -168,14 +169,14 @@ export async function readPackage(photos: PackagePhotos, barcode: string, signal
       const reply = await labelScan({ label: photos.label, front: photos.front, barcode, signal });
       if (reply) return draftFromLabelScan(reply, barcode);
       // Null: the person kept AI on the iPhone when asked.
-      throw new PackageScanError(CONSENT_OFF, "unavailable");
+      throw new PackageScanError(t(CONSENT_OFF), "unavailable");
     } catch (err) {
       if (isAbort(err) || err instanceof PackageScanError) throw err;
-      if (!(err instanceof GatewayError)) throw new PackageScanError(GENERIC, "error");
-      if (err.status === 404) throw new PackageScanError(UNAVAILABLE, "unavailable");
+      if (!(err instanceof GatewayError)) throw new PackageScanError(t(GENERIC), "error");
+      if (err.status === 404) throw new PackageScanError(t(UNAVAILABLE), "unavailable");
       throw gatewayFailure(err);
     }
   }
   if (!gatewayUrl() && cloudLabelOcrAvailable()) return readWithCloudOcr(photos, barcode, signal);
-  throw new PackageScanError(UNAVAILABLE, "unavailable");
+  throw new PackageScanError(t(UNAVAILABLE), "unavailable");
 }

@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mikeは、Bluetoothストラップの心拍数データを使って、リカバリー中にセットを自動で記録します。";
+
+"NSCameraUsageDescription" = "Mikeはカメラを使って、バーコードのスキャンや、食事と栄養成分表示の撮影を行います。食事の写真はiPhone上でApple Visionが読み取り、アップロードされません。MikeのクラウドAIを許可した場合、栄養成分表示の写真は数値を読み取るためにMikeのサーバーを経由してGoogle Geminiに送信されます。";
+
+"NSPhotoLibraryUsageDescription" = "Mikeでは、ライブラリから食事や栄養成分表示の写真を選べます。食事の写真はiPhone上で読み取られ、アップロードされません。MikeのクラウドAIを許可した場合、栄養成分表示の写真は数値を読み取るためにMikeのサーバーを経由してGoogle Geminiに送信されます。";
+
+"NSHealthShareUsageDescription" = "Mikeは、Apple Healthからアクティブエネルギー、安静時消費エネルギー、ワークアウト、体重、睡眠分析、心拍数、血糖値を読み取り、1日の消費カロリー、体重の推移、睡眠時間と睡眠中の心拍数、記録した食事と並べた血糖値、アクティビティの概要を表示します。ワークアウト中は、心拍数を使ってリカバリー中にセットを自動で記録できます。健康データはiPhone内にとどまり、広告に使われることはありません。";
+
+"NSHealthUpdateUsageDescription" = "「食事をApple Healthに保存」をオンにすると、Mikeは記録した食事（摂取カロリー、タンパク質、炭水化物、脂質）をApple Healthに保存します。";
+
+"NSMicrophoneUsageDescription" = "「話す」をタップすると、Mikeがマイクで聞き取り、声で食事を記録できます。";
+
+"NSSpeechRecognitionUsageDescription" = "MikeはAppleの音声認識を使って、話した食事をテキストに変換します。記録する前に量を確認できます。";

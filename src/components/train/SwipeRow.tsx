@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -65,6 +66,7 @@ export function SwipeRow({ open, onOpenChange, onDelete, label, children }: {
   label: string;
   children: ReactNode;
 }) {
+  const t = useT();
   const reduce = useReducedMotion();
   const front = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -163,7 +165,7 @@ export function SwipeRow({ open, onOpenChange, onDelete, label, children }: {
             if (performance.now() - openedAt.current < DELETE_ARM_MS) return;
             onDelete();
           }}>
-          <Icon name="trash" size={20}/>Delete
+          <Icon name="trash" size={20}/>{t("Delete")}
         </button>
       </div>
       <div ref={front} className="tr-swipe-front"

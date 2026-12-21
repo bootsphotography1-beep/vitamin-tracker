@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { msg, useT } from "../i18n";
 import {
   loadDayContextMap,
   loadManualWeightLog,
@@ -42,14 +43,15 @@ export interface DataExportPanelProps {
 }
 
 const INCLUDE_ROWS: ReadonlyArray<{ id: ExportIncludeId; title: string; detail?: string }> = [
-  { id: "food-diary", title: "Food diary" },
-  { id: "daily-totals", title: "Daily totals" },
-  { id: "nutrients", title: "Nutrients", detail: "Vitamins, minerals and electrolytes" },
-  { id: "weight", title: "Weight" },
-  { id: "meals-and-my-foods", title: "Meals and my foods" },
+  { id: "food-diary", title: msg("Food diary") },
+  { id: "daily-totals", title: msg("Daily totals") },
+  { id: "nutrients", title: msg("Nutrients"), detail: msg("Vitamins, minerals and electrolytes") },
+  { id: "weight", title: msg("Weight") },
+  { id: "meals-and-my-foods", title: msg("Meals and my foods") },
 ];
 
 export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExportPanelProps) {
+  const t = useT();
   // R6-V3-2: for a syncing account, Replace removes the missing items from the account too, so every
   // signed-in device loses them. The confirmation must say so, not just "this device".
   const syncsToAccount = useSyncStatus().phase !== "disabled";
@@ -93,10 +95,10 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
       });
       await exportTextFile(exportCsvFilename(rangePreset, today), "text/csv;charset=utf-8", csv);
       haptic("success");
-      setStatusMessage("Spreadsheet ready.");
+      setStatusMessage(t("Spreadsheet ready."));
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
-        setError("Couldn’t export your spreadsheet right now. Try again.");
+        setError(t("Couldn’t export your spreadsheet right now. Try again."));
       }
     } finally {
       setBusy(false);
@@ -128,10 +130,10 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
       );
       await exportTextFile(`mike-backup-${today}.json`, "application/json", json);
       haptic("success");
-      setStatusMessage("Full backup exported.");
+      setStatusMessage(t("Full backup exported."));
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
-        setError("Couldn’t create your backup file right now. Try again.");
+        setError(t("Couldn’t create your backup file right now. Try again."));
       }
     } finally {
       setBusy(false);
@@ -154,7 +156,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
       setConfirmReplaceStep(false);
       setPendingRestore({ backup: outcome.backup, counts: outcome.counts });
     } catch {
-      setError("Could not read that backup file.");
+      setError(t("Could not read that backup file."));
     }
   };
 
@@ -183,19 +185,19 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
 
     setPendingRestore(null);
     setConfirmReplaceStep(false);
-    setStatusMessage(mode === "merge" ? "Backup merged with your diary." : "Restored from backup.");
+    setStatusMessage(mode === "merge" ? t("Backup merged with your diary.") : t("Restored from backup."));
   };
 
   return (
     <div className="mo-page export-screen-page" data-testid="data-export-panel">
-      <MoPageHead title="Export" onBack={onBack} />
+      <MoPageHead title={t("Export")} onBack={onBack} />
 
-      <MoSection label="Range">
+      <MoSection label={t("Range")}>
         <div className={isBackup ? "export-dimmed" : undefined}>
           <MoCard>
             <MoRow
               icon="calendar"
-              title="Dates"
+              title={t("Dates")}
               value={formatExportRangeLabel(rangePreset, today)}
               arrow
               disabled={isBackup}
@@ -209,14 +211,14 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         </div>
       </MoSection>
 
-      <MoSection label="Include" note={formatExportIncludeCount(include)}>
+      <MoSection label={t("Include")} note={formatExportIncludeCount(include)}>
         <div className={isBackup ? "export-dimmed" : undefined}>
           <MoCard>
             {INCLUDE_ROWS.map((row) => (
               <MoRow
                 key={row.id}
-                title={row.title}
-                detail={row.detail}
+                title={t(row.title)}
+                detail={row.detail ? t(row.detail) : undefined}
                 checked={include.includes(row.id)}
                 disabled={isBackup}
                 testId={`export-include-${row.id}`}
@@ -230,11 +232,11 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         </div>
       </MoSection>
 
-      <MoSection label="Format">
+      <MoSection label={t("Format")}>
         <MoCard>
           <MoRow
-            title="Spreadsheet (.csv)"
-            detail="Opens in Numbers, Excel or Sheets"
+            title={t("Spreadsheet (.csv)")}
+            detail={t("Opens in Numbers, Excel or Sheets")}
             checked={format === "csv"}
             testId="export-format-csv"
             onClick={() => {
@@ -243,8 +245,8 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
             }}
           />
           <MoRow
-            title="Full backup file"
-            detail="Restores everything into Mike"
+            title={t("Full backup file")}
+            detail={t("Restores everything into Mike")}
             checked={format === "backup"}
             testId="export-format-backup"
             onClick={() => {
@@ -255,7 +257,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         </MoCard>
         {isBackup ? (
           <p className="mo-footnote">
-            A full backup always includes everything, so Range and Include don’t apply.
+            {t("A full backup always includes everything, so Range and Include don’t apply.")}
           </p>
         ) : null}
       </MoSection>
@@ -276,8 +278,8 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
         <MoCard>
           <MoRow
             icon="upload"
-            title="Restore from backup"
-            detail="Bring back a backup file."
+            title={t("Restore from backup")}
+            detail={t("Bring back a backup file.")}
             arrow
             disabled={busy}
             testId="import-json-btn"
@@ -307,7 +309,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
             disabled={submitDisabled}
             onClick={() => void (format === "csv" ? exportCsv() : exportJson())}
           >
-            {busy ? "Exporting…" : "Export"}
+            {busy ? t("Exporting…") : t("Export")}
           </button>
         </div>,
         document.body,
@@ -315,15 +317,15 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
 
       {rangePickerOpen ? (
         // The shared sheet portals to <body>, so the slide-in page's transform never clips it.
-        <MoSheet title="Range" testId="export-range-picker" onClose={() => setRangePickerOpen(false)}>
+        <MoSheet title={t("Range")} testId="export-range-picker" onClose={() => setRangePickerOpen(false)}>
           <div className="mo-choice-list">
             <MoCard>
               {EXPORT_RANGE_PRESETS.map((preset) => (
                 <MoRow
                   key={preset.id}
-                  title={preset.label}
+                  title={t(preset.label)}
                   detail={
-                    preset.id === "all" ? "Every logged day" : formatExportRangeLabel(preset.id, today)
+                    preset.id === "all" ? t("Every logged day") : formatExportRangeLabel(preset.id, today)
                   }
                   checked={rangePreset === preset.id}
                   testId={`export-range-option-${preset.id}`}
@@ -351,16 +353,20 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           <h2 id={dialogTitleId}>
             {confirmReplaceStep
               ? syncsToAccount
-                ? "Replace everything in your account?"
-                : "Replace everything here?"
-              : "Restore backup?"}
+                ? t("Replace everything in your account?")
+                : t("Replace everything here?")
+              : t("Restore backup?")}
           </h2>
           <p id={dialogDescId}>
             {confirmReplaceStep
               ? syncsToAccount
-                ? "Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on."
-                : "Current diary entries, custom foods, and recipes not in this backup will be removed."
-              : `${pendingRestore.counts.diaryEntries} diary entries · ${pendingRestore.counts.customFoods} custom foods · ${pendingRestore.counts.customRecipes} recipes`}
+                ? t("Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on.")
+                : t("Current diary entries, custom foods, and recipes not in this backup will be removed.")
+              : t("{entries} diary entries · {foods} custom foods · {recipes} recipes", {
+                  entries: pendingRestore.counts.diaryEntries,
+                  foods: pendingRestore.counts.customFoods,
+                  recipes: pendingRestore.counts.customRecipes,
+                })}
           </p>
           <div className="mike-confirm-dialog-actions">
             {confirmReplaceStep ? (
@@ -371,14 +377,14 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
                   data-testid="restore-confirm-replace"
                   onClick={() => applyRestore("replace")}
                 >
-                  Yes, replace everything
+                  {t("Yes, replace everything")}
                 </button>
                 <Button
                   variant="secondary"
                   data-testid="restore-cancel-replace"
                   onClick={() => setConfirmReplaceStep(false)}
                 >
-                  Go back
+                  {t("Go back")}
                 </Button>
               </>
             ) : (
@@ -387,7 +393,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
                   data-testid="restore-merge-btn"
                   onClick={() => applyRestore("merge")}
                 >
-                  Merge
+                  {t("Merge")}
                 </Button>
                 <button
                   type="button"
@@ -398,7 +404,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
                     setConfirmReplaceStep(true);
                   }}
                 >
-                  Replace everything
+                  {t("Replace everything")}
                 </button>
                 <Button
                   variant="secondary"
@@ -407,7 +413,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
                     setConfirmReplaceStep(false);
                   }}
                 >
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               </>
             )}

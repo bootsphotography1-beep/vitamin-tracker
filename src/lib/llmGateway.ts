@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
 /**
  * Mike's LLM gateway client (services/llm-gateway): one Cloudflare Worker for
@@ -125,8 +126,6 @@ async function gatewayRoute(): Promise<Route | null> {
   return { url, token: credentials.accessToken };
 }
 
-const OFFLINE = "You’re offline. Check your connection and try again.";
-
 async function post(route: Route, path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   let response: Response;
   try {
@@ -138,10 +137,10 @@ async function post(route: Route, path: string, body: unknown, signal?: AbortSig
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new GatewayError(OFFLINE, 0, "network");
+    throw new GatewayError(t("You’re offline. Check your connection and try again."), 0, "network");
   }
   if (response.ok) return response;
-  let message = "Something went wrong. Try again.";
+  let message = t("Something went wrong. Try again.");
   let code = "error";
   try {
     const data = (await response.json()) as { error?: { code?: string; message?: string } };
@@ -306,6 +305,6 @@ export async function coachStream(
   const route = await gatewayRoute();
   if (!route) return null;
   const response = await post(route, "/coach", { message: message.slice(0, 1000), date, snapshot }, signal);
-  if (!response.body) throw new GatewayError("Something went wrong. Try again.", response.status, "empty");
+  if (!response.body) throw new GatewayError(t("Something went wrong. Try again."), response.status, "empty");
   return readCoachStream(response.body);
 }

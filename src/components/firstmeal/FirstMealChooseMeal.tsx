@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
+import { useT } from "../../i18n";
 import { MEALS, type MealSlot } from "../../lib/nutrition";
 import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
@@ -20,6 +21,7 @@ export interface FirstMealChooseMealProps {
  *  The selected slot is announced with `aria-checked`, so the choice is
  *  never a picture of a highlight. */
 export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChooseMealProps) {
+  const t = useT();
   const [meal, setMeal] = useState<MealSlot>("breakfast");
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -39,20 +41,20 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
     <div className="fm-inner ms-choose-meal" data-testid="fm-choose-meal">
       <div className="fm-top">
         <button type="button" className="fm-back" onClick={onBack}>
-          Back
+          {t("Back")}
         </button>
       </div>
 
       <div className="fm-step-intro">
         <div>
-          <h1 className="fm-title" tabIndex={-1}>Let’s log your first meal</h1>
+          <h1 className="fm-title" tabIndex={-1}>{t("Let’s log your first meal")}</h1>
         </div>
         <div className="fm-step-mascot" aria-hidden="true">
           <OnboardingBuddyFace size={56} />
         </div>
       </div>
 
-      <div className="fm-meal-options fm-reveal" role="radiogroup" aria-label="Choose a meal">
+      <div className="fm-meal-options fm-reveal" role="radiogroup" aria-label={t("Choose a meal")}>
         {MEALS.map((m, index) => {
           const selected = meal === m.id;
           return (
@@ -75,7 +77,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
               <span className="fm-option-text">
                 <span className="fm-option-title">{m.label}</span>
                 {selected ? (
-                  <span className="fm-option-sub">Selected</span>
+                  <span className="fm-option-sub">{t("Selected")}</span>
                 ) : null}
               </span>
               <Icon name={selected ? "check" : "arrow"} />
@@ -91,7 +93,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
           data-testid="fm-log-a-meal-confirm"
           onClick={() => onChoose(meal)}
         >
-          {`Log ${mealTitleLower(meal)}`}
+          {t("Log {meal}", { meal: mealTitleLower(meal) })}
         </button>
         <button
           type="button"
@@ -99,7 +101,7 @@ export function FirstMealChooseMeal({ onBack, onChoose, onExit }: FirstMealChoos
           data-testid="fm-not-eaten-yet"
           onClick={onExit}
         >
-          Skip meal for now
+          {t("Skip meal for now")}
         </button>
       </div>
 

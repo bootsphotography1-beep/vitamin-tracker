@@ -2,6 +2,7 @@ import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { netCarbsOf } from "./netCarbs";
 import type { CustomFood } from "./storage";
+import { msg, t } from "../i18n";
 
 /** Pure model of the custom food form: which rows exist, how they group, how typed text becomes a per-serving record,
  *  validation, and the live total. No React in here so every rule is unit-testable. */
@@ -30,19 +31,20 @@ function row(id: NutrientId, extra: Partial<FormRow> = {}): FormRow {
   return { id, label: def.label, unit: displayUnit(def.unit), ...extra };
 }
 
-/** Energy and macros card, top to bottom. */
+/** Energy and macros card, top to bottom. Override labels are msg()-marked so the extractor
+ *  collects them; screens show every row label through t(row.label). */
 export const MACRO_ROWS: FormRow[] = [
   row("energy"),
   row("protein", { dot: "protein" }),
-  row("carbohydrates", { label: "Total carbs", dot: "carbs" }),
+  row("carbohydrates", { label: msg("Total carbs"), dot: "carbs" }),
   row("fiber", { indent: true }),
   row("sugar", { indent: true }),
   row("netCarbs", { indent: true, derived: true }),
-  row("totalFat", { label: "Total fat", dot: "fat" }),
-  row("saturatedFat", { label: "Saturated", indent: true }),
-  row("monounsaturatedFat", { label: "Monounsaturated", indent: true }),
-  row("polyunsaturatedFat", { label: "Polyunsaturated", indent: true }),
-  row("transFat", { label: "Trans", indent: true }),
+  row("totalFat", { label: msg("Total fat"), dot: "fat" }),
+  row("saturatedFat", { label: msg("Saturated"), indent: true }),
+  row("monounsaturatedFat", { label: msg("Monounsaturated"), indent: true }),
+  row("polyunsaturatedFat", { label: msg("Polyunsaturated"), indent: true }),
+  row("transFat", { label: msg("Trans"), indent: true }),
   row("cholesterol"),
   row("sodium"),
 ];
@@ -109,10 +111,10 @@ export function parsePerServing(values: Record<string, string | undefined>): Cus
 export type FormErrorKey = "name" | "serving" | "saturatedFat";
 export type FormErrors = Partial<Record<FormErrorKey, string>>;
 
-export const ERR_NAME = "Give this food a name.";
-export const ERR_SERVING = "Enter an amount greater than 0.";
-export const ERR_SERVING_MIN = "Enter an amount of at least 0.01 g.";
-export const ERR_SATURATED = "Saturated fat can’t be more than total fat.";
+export const ERR_NAME = msg("Give this food a name.");
+export const ERR_SERVING = msg("Enter an amount greater than 0.");
+export const ERR_SERVING_MIN = msg("Enter an amount of at least 0.01 g.");
+export const ERR_SATURATED = msg("Saturated fat can’t be more than total fat.");
 
 export interface FormInput {
   name: string;
@@ -134,19 +136,17 @@ export function servingGramsOf(draft: Pick<FormInput, "servingGrams" | "servingU
 
 export function validateForm(draft: FormInput): FormErrors {
   const errs: FormErrors = {};
-  if (!draft.name.trim()) errs.name = ERR_NAME;
+  if (!draft.name.trim()) errs.name = t(ERR_NAME);
   const servingInput = Number(draft.servingGrams);
-  if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) errs.serving = ERR_SERVING;
-  else if (servingGramsOf(draft) <= 0) errs.serving = ERR_SERVING_MIN;
+  if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) errs.serving = t(ERR_SERVING);
+  else if (servingGramsOf(draft) <= 0) errs.serving = t(ERR_SERVING_MIN);
   const sat = parseAmount(draft.values.saturatedFat);
   const fat = parseAmount(draft.values.totalFat);
-  if (sat !== null && fat !== null && sat > fat) errs.saturatedFat = ERR_SATURATED;
+  if (sat !== null && fat !== null && sat > fat) errs.saturatedFat = t(ERR_SATURATED);
   return errs;
 }
 
 export function errorSummary(count: number): string | null {
   if (count <= 0) return null;
-  return count === 1
-    ? "1 field needs attention before you can save."
-    : `${count} fields need attention before you can save.`;
+  return t("{count, plural, one {# field needs attention before you can save.} other {# fields need attention before you can save.}}", { count });
 }

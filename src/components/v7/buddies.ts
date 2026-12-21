@@ -5,6 +5,7 @@ import sprigLight from "../../assets/v7/buddies/sprig-light.svg";
 import sprigDark from "../../assets/v7/buddies/sprig-dark.svg";
 import ringoLight from "../../assets/v7/buddies/ringo-light.svg";
 import ringoDark from "../../assets/v7/buddies/ringo-dark.svg";
+import { t } from "../../i18n";
 
 export interface BuddyDef {
   id: BuddyId;
@@ -15,9 +16,9 @@ export interface BuddyDef {
 }
 
 export const BUDDIES: readonly BuddyDef[] = [
-  { id: "cap", name: "Cap", blurb: "Upbeat and encouraging. Cheers every win.", light: capLight, dark: capDark },
-  { id: "sprig", name: "Sprig", blurb: "Gentle and calm. Grows with you.", light: sprigLight, dark: sprigDark },
-  { id: "ringo", name: "Ringo", blurb: "Focused and precise. Fills in as you go.", light: ringoLight, dark: ringoDark },
+  { id: "cap", name: "Cap", get blurb() { return t("Upbeat and encouraging. Cheers every win."); }, light: capLight, dark: capDark },
+  { id: "sprig", name: "Sprig", get blurb() { return t("Gentle and calm. Grows with you."); }, light: sprigLight, dark: sprigDark },
+  { id: "ringo", name: "Ringo", get blurb() { return t("Focused and precise. Fills in as you go."); }, light: ringoLight, dark: ringoDark },
 ];
 
 export function buddyById(id: BuddyId | null | undefined): BuddyDef | null {

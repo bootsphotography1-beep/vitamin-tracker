@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatDate, t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { FOCUS_AXES, formatFocusSets, muscleFocus, type FocusPeriod } from "../../lib/train/muscleFocus";
 import type { WorkoutSession } from "../../lib/train/types";
@@ -45,20 +46,21 @@ function wedgePath(index: number): string {
 }
 
 function shortDay(day: string): string {
-  return new Date(day + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDate(new Date(day + "T12:00"), { month: "short", day: "numeric" });
 }
 
 function rangeLabel(period: FocusPeriod, start: string, end: string): string {
-  if (period === "month") return new Date(start + "T12:00").toLocaleDateString("en-US", { month: "long" });
+  if (period === "month") return formatDate(new Date(start + "T12:00"), { month: "long" });
   const a = new Date(start + "T12:00"), b = new Date(end + "T12:00");
-  return shortDay(start) + " – " + (a.getMonth() === b.getMonth() ? String(b.getDate()) : shortDay(end));
+  return t("{start} – {end}", { start: shortDay(start), end: a.getMonth() === b.getMonth() ? String(b.getDate()) : shortDay(end) });
 }
 
 export function MuscleFocusCard({ sessions, today }: { sessions: readonly WorkoutSession[]; today: string }) {
+  const t = useT();
   const reduced = useReducedMotion();
   const [period, setPeriod] = useState<FocusPeriod>("week");
   const [picked, setPicked] = useState<string | null>(null);
-  const focus = useMemo(() => muscleFocus(sessions, today, period), [sessions, today, period]);
+  const focus = useMemo(() => muscleFocus(sessions, today, period), [sessions, today, period, t]);
   const host = useRef<HTMLElement>(null);
   /** Wedges stay folded into the centre until the card is on screen, then grow out. */
   const [shown, setShown] = useState(false);
@@ -96,17 +98,17 @@ export function MuscleFocusCard({ sessions, today }: { sessions: readonly Workou
     <section ref={host} className="tr-card tr-focus" data-testid="trends-muscle-focus" data-period={period}
       data-shown={shown ? "true" : "false"} data-still={reduced ? "true" : undefined} aria-labelledby="trends-focus-title">
       <div className="tr-between tr-focus-head">
-        <span><b id="trends-focus-title">Muscle focus</b> <small>· {rangeLabel(period, focus.start, focus.end)}</small></span>
+        <span><b id="trends-focus-title">{t("Muscle focus")}</b> <small>· {rangeLabel(period, focus.start, focus.end)}</small></span>
       </div>
       <PillTabs
-        label="Muscle focus period"
+        label={t("Muscle focus period")}
         testId="trends-muscle-focus-period"
         value={period}
         onChange={(next) => { setPicked(null); setPeriod(next); }}
-        items={[{ id: "week", label: "Weekly" }, { id: "month", label: "Monthly" }]}
+        items={[{ id: "week", label: t("Weekly") }, { id: "month", label: t("Monthly") }]}
       />
       <div className="tr-focus-chart">
-        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={empty ? "No sets logged yet" : focus.axes
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={empty ? t("No sets logged yet") : focus.axes
           .filter((a) => a.sets > 0).map((a) => `${a.label} ${formatFocusSets(a.sets)}`).join(", ")}>
           <g className="tr-focus-grid" aria-hidden="true">
             {RINGS.map((k) => <circle key={k} cx={C} cy={C} r={R * k} />)}
@@ -155,20 +157,22 @@ export function MuscleFocusCard({ sessions, today }: { sessions: readonly Workou
         </svg>
         {empty ? (
           <p className="tr-focus-empty" data-testid="trends-muscle-focus-empty">
-            {period === "week" ? "No workouts logged this week yet" : "No workouts logged this month yet"}
+            {period === "week" ? t("No workouts logged this week yet") : t("No workouts logged this month yet")}
           </p>
         ) : null}
       </div>
       <div className="tr-focus-foot" aria-live="polite">
         {pickedAxis ? (
-          <p data-testid="trends-muscle-focus-picked"><b>{pickedAxis.label}</b> · {formatFocusSets(pickedAxis.sets)} · {Math.round(pickedAxis.share * 100)}% of your sets</p>
+          <p data-testid="trends-muscle-focus-picked"><b>{pickedAxis.label}</b> · {formatFocusSets(pickedAxis.sets)} · {t("{percent}% of your sets", { percent: Math.round(pickedAxis.share * 100) })}</p>
         ) : top ? (
           <p data-testid="trends-muscle-focus-summary">
-            Most work went to <b>{top.label.toLowerCase()}</b> ({formatFocusSets(top.sets)})
-            {least ? <>, least to <b>{least.label.toLowerCase()}</b></> : null}. {focus.workouts} workout{focus.workouts === 1 ? "" : "s"}.
+            {least
+              ? t.rich("Most work went to <b>{top}</b> ({sets}), least to <b>{least}</b>.", { b: (s) => <b>{s}</b> }, { top: top.label.toLowerCase(), sets: formatFocusSets(top.sets), least: least.label.toLowerCase() })
+              : t.rich("Most work went to <b>{top}</b> ({sets}).", { b: (s) => <b>{s}</b> }, { top: top.label.toLowerCase(), sets: formatFocusSets(top.sets) })}{" "}
+            {t("{count, plural, one {# workout} other {# workouts}}", { count: focus.workouts })}.
           </p>
         ) : (
-          <p>Finish a workout and each muscle group grows out from the center by how much you trained it.</p>
+          <p>{t("Finish a workout and each muscle group grows out from the center by how much you trained it.")}</p>
         )}
       </div>
     </section>

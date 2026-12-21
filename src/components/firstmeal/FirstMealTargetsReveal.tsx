@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { formatNumber, msg, useT } from "../../i18n";
 import { cue } from "../../lib/sfx";
 import { haptic } from "../../lib/haptics";
 import { MEAL_FAMILY, familyColor, type NutrientFamily } from "../../lib/nutrientFamilies";
@@ -39,9 +40,9 @@ const COUNT_MS = 1100;
 const COUNT_DELAY_MS = 200;
 
 const MACRO_META: Record<MacroKey, { label: string; family: NutrientFamily; gramStep: number }> = {
-  protein: { label: "Protein", family: "sky", gramStep: 5 },
-  carbohydrates: { label: "Carbs", family: "sun", gramStep: 5 },
-  totalFat: { label: "Fat", family: "berry", gramStep: 2 },
+  protein: { label: msg("Protein"), family: "sky", gramStep: 5 },
+  carbohydrates: { label: msg("Carbs"), family: "sun", gramStep: 5 },
+  totalFat: { label: msg("Fat"), family: "berry", gramStep: 2 },
 };
 
 type EditUnit = "pct" | "g";
@@ -54,8 +55,9 @@ type EditUnit = "pct" | "g";
  * under them in both percent and grams, and either can be edited.
  */
 export function FirstMealTargetsReveal({ result, onContinue, continueLabel, alreadyBuilt }: FirstMealTargetsRevealProps) {
+  const t = useT();
   const [phase, setPhase] = useState<"building" | "reveal">(alreadyBuilt ? "reveal" : "building");
-  const meal = result ? mealNoun(result.meal) : "meal";
+  const meal = result ? mealNoun(result.meal) : t("meal");
   const family: NutrientFamily = result ? MEAL_FAMILY[result.meal] : "sun";
 
   return (
@@ -81,6 +83,7 @@ function TargetsRevealBody({
   onContinue,
   continueLabel,
 }: FirstMealTargetsRevealProps & { meal: string }) {
+  const t = useT();
   const { profile, targets, update } = useNutritionProfile();
   const reduced = useReducedMotion();
   const count = useCountUp(!alreadyBuilt && targets ? targets.energy : null, COUNT_MS, COUNT_DELAY_MS);
@@ -106,8 +109,8 @@ function TargetsRevealBody({
     }
     const timers: number[] = [];
     for (let i = 1; i <= 8; i += 1) {
-      const t = 1 - Math.cbrt(1 - i / 9);
-      timers.push(window.setTimeout(() => haptic("selection"), COUNT_DELAY_MS + t * COUNT_MS));
+      const eased = 1 - Math.cbrt(1 - i / 9);
+      timers.push(window.setTimeout(() => haptic("selection"), COUNT_DELAY_MS + eased * COUNT_MS));
     }
     timers.push(window.setTimeout(() => cue("success"), COUNT_DELAY_MS + COUNT_MS));
     return () => timers.forEach((id) => window.clearTimeout(id));
@@ -165,19 +168,19 @@ function TargetsRevealBody({
       {targets ? (
         <>
           <h1 className="fm-targets-title" tabIndex={-1}>
-            Your daily targets
+            {t("Your daily targets")}
           </h1>
           <div className="fm-targets-hero tv3-reveal-hero">
             <p className="fm-targets-kcal" aria-hidden="true" data-testid="fm-targets-kcal">
-              {energy == null ? "—" : Math.round(energy).toLocaleString("en-US")}
+              {energy == null ? "—" : formatNumber(Math.round(energy))}
             </p>
-            <p className="ms-sr-only">{`${targets.energy.toLocaleString("en-US")} calories a day`}</p>
-            <p className="fm-targets-kcal-label">calories a day</p>
+            <p className="ms-sr-only">{t("{count} calories a day", { count: formatNumber(targets.energy) })}</p>
+            <p className="fm-targets-kcal-label">{t("calories a day")}</p>
           </div>
 
           <div className="tv3-macros" data-testid="fm-targets-macros" data-unit={unit}>
             <div className="tv3-macros-head">
-              <div className="tv3-seg" role="group" aria-label="Edit macros as">
+              <div className="tv3-seg" role="group" aria-label={t("Edit macros as")}>
                 <button
                   type="button"
                   className="tv3-seg-tab"
@@ -207,19 +210,20 @@ function TargetsRevealBody({
 
             {MACRO_KEYS.map((key) => {
               const meta = MACRO_META[key];
-              const primary = unit === "pct" ? `${split[key]}%` : `${gramsOf(key).toLocaleString("en-US")} g`;
-              const secondary = unit === "pct" ? `${gramsOf(key).toLocaleString("en-US")} g` : `${split[key]}%`;
+              const macroLabel = t(meta.label);
+              const primary = unit === "pct" ? `${split[key]}%` : `${formatNumber(gramsOf(key))} g`;
+              const secondary = unit === "pct" ? `${formatNumber(gramsOf(key))} g` : `${split[key]}%`;
               const isEditing = editing === key;
               return (
                 <div key={key} className="tv3-macro-row" data-macro={key} data-testid={`fm-macro-${key}`}>
                   <span className="tv3-macro-dot" style={{ background: familyColor(meta.family) }} aria-hidden="true" />
-                  <span className="tv3-macro-name">{meta.label}</span>
+                  <span className="tv3-macro-name">{macroLabel}</span>
                   <span className="tv3-macro-secondary" data-testid={`fm-macro-${key}-secondary`}>{secondary}</span>
                   <div className="tv3-macro-edit">
                     <button
                       type="button"
                       className="tv3-macro-step"
-                      aria-label={`Less ${meta.label.toLowerCase()}`}
+                      aria-label={t("Less {macro}", { macro: macroLabel.toLowerCase() })}
                       data-testid={`fm-macro-${key}-less`}
                       onClick={() => nudge(key, -1)}
                     >
@@ -230,7 +234,7 @@ function TargetsRevealBody({
                         className="tv3-macro-input"
                         autoFocus
                         inputMode="decimal"
-                        aria-label={`${meta.label} in ${unit === "pct" ? "percent" : "grams"}`}
+                        aria-label={t("{macro} in {unit}", { macro: macroLabel, unit: unit === "pct" ? t("percent") : t("grams") })}
                         data-testid={`fm-macro-${key}-input`}
                         value={draft}
                         onChange={(event) => setDraft(event.target.value)}
@@ -241,7 +245,7 @@ function TargetsRevealBody({
                       <button
                         type="button"
                         className="tv3-macro-value"
-                        aria-label={`${meta.label} ${primary}, edit`}
+                        aria-label={t("{macro} {value}, edit", { macro: macroLabel, value: primary })}
                         data-testid={`fm-macro-${key}-value`}
                         onClick={() => {
                           setDraft(String(unit === "pct" ? split[key] : gramsOf(key)));
@@ -254,7 +258,7 @@ function TargetsRevealBody({
                     <button
                       type="button"
                       className="tv3-macro-step"
-                      aria-label={`More ${meta.label.toLowerCase()}`}
+                      aria-label={t("More {macro}", { macro: macroLabel.toLowerCase() })}
                       data-testid={`fm-macro-${key}-more`}
                       onClick={() => nudge(key, 1)}
                     >
@@ -273,7 +277,7 @@ function TargetsRevealBody({
         </>
       ) : (
         <h1 className="fm-targets-title" tabIndex={-1}>
-          Your day, set.
+          {t("Your day, set.")}
         </h1>
       )}
 
@@ -284,9 +288,9 @@ function TargetsRevealBody({
             size={44}
             animate={false}
             shared
-            label={`Your ${meal} lit ${coverage.lit} of 28`}
+            label={t("Your {meal} lit {lit} of 28", { meal, lit: coverage.lit })}
           />
-          <p>{`Your ${meal} lit ${coverage.lit} of 28`}</p>
+          <p>{t("Your {meal} lit {lit} of 28", { meal, lit: coverage.lit })}</p>
         </div>
       ) : null}
 

@@ -10,7 +10,7 @@ import {
 } from "../../lib/nutrientReference";
 import { announceDocumentsChanged } from "../../lib/sync/documents";
 import {
-  MANUAL_CALORIES_MESSAGE,
+  manualCaloriesMessage,
   estimateNutritionTargets,
   parseManualCalories,
   validateNutritionProfile,
@@ -186,8 +186,8 @@ export function useNutritionProfile(): NutritionProfileApi {
     // A manual calorie goal must be a usable whole number: cleaning would
     // otherwise quietly turn it back into automatic.
     if (next?.calorieMode === "manual" && next.goal !== "track-only" && parseManualCalories(next.manualCalories) == null) {
-      setError(MANUAL_CALORIES_MESSAGE);
-      return MANUAL_CALORIES_MESSAGE;
+      setError(manualCaloriesMessage());
+      return manualCaloriesMessage();
     }
 
     const message = saveProfile(next as NutritionProfile);

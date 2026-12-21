@@ -4,6 +4,7 @@ import { NutrientDetails } from "../MealDetail";
 import { FoodGroupGlyph } from "../ui/FoodRowIcon";
 import { Icon } from "../ui/Icon";
 import type { Ingredient, summarize } from "./mealReviewModel";
+import { msg, useT } from "../../i18n";
 
 export function PhotoLabels({ rows, onEdit }: { rows: Ingredient[]; onEdit: (index: number) => void }) {
   // The image analysis supplies foods, not bounding boxes. Keep the centre clear.
@@ -20,31 +21,32 @@ export function PhotoLabels({ rows, onEdit }: { rows: Ingredient[]; onEdit: (ind
 }
 
 const stats = [
-  ["calories", "Calories", "flame"], ["carbs", "Carbs", "grain"],
-  ["protein", "Protein", "meat"], ["fat", "Fat", "oil"],
+  ["calories", msg("Calories"), "flame"], ["carbs", msg("Carbs"), "grain"],
+  ["protein", msg("Protein"), "meat"], ["fat", msg("Fat"), "oil"],
 ] as const;
 
 export function PhotoNutrition({ nutrition, onEdit }: {
   nutrition: ReturnType<typeof summarize>["nutrition"]; onEdit: () => void;
 }) {
+  const t = useT();
   const { coverage } = nutrition;
   const known = coverage.percents.some(value => value != null);
   return <>
     <div className="photo-stats">
       {stats.map(([key, label, glyph]) => <button key={key} data-stat={key} onClick={onEdit}
-        aria-description="Edit ingredients and portions">
+        aria-description={t("Edit ingredients and portions")}>
         {glyph === "flame" ? <span className="food-row-icon"><Icon name="flame" size={20}/></span>
           : <FoodGroupGlyph category={glyph} size={40}/>}
-        <span>{label}<b>{nutrition[key] == null ? "—" : nutrition[key] + (key === "calories" ? " kcal" : " g")}</b></span>
+        <span>{t(label)}<b>{nutrition[key] == null ? "—" : nutrition[key] + (key === "calories" ? " kcal" : " g")}</b></span>
         <Icon name="edit" size={16}/>
       </button>)}
     </div>
     <div className="photo-coverage">
       <NutrientDetails coverage={coverage} summary={<span className="mc-coverage">
         <Icon name="heart" size={20}/>
-        {known ? <span>Nutrient coverage <b>{coverage.lit}/{coverage.percents.length}</b>
-          <progress aria-label="Nutrients reaching 10% of daily needs" max={coverage.percents.length} value={coverage.lit}/>
-        </span> : "Nutrient coverage unavailable"}
+        {known ? <span>{t.rich("Nutrient coverage <b>{lit}/{total}</b>", { b: (s) => <b>{s}</b> }, { lit: coverage.lit, total: coverage.percents.length })}
+          <progress aria-label={t("Nutrients reaching 10% of daily needs")} max={coverage.percents.length} value={coverage.lit}/>
+        </span> : t("Nutrient coverage unavailable")}
       </span>}/>
     </div>
   </>;

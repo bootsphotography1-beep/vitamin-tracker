@@ -1,3 +1,4 @@
+import { msg, t } from "../../i18n";
 import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../coach/types";
 import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { localDateKey, todayKey } from "../dates";
@@ -14,10 +15,10 @@ export const equipment = [...new Set(exercises.flatMap(e => e.equipment))];
 function circuit(name: string, minutes: number, ids: string): Program {
   const lifts = ids.split(" ").map(id => byId.get(id)!);
   return {
-    id: name, name, sessionMinutes: minutes, daysPerWeek: 1, level: "beginner", goal: "muscle",
+    id: name, get name() { return t(name); }, sessionMinutes: minutes, daysPerWeek: 1, level: "beginner", goal: "muscle",
     equipment: [...new Set(lifts.flatMap(e => e.equipment))],
-    summary: lifts.map(e => e.name).join(", ") + " · " + minutes + " min",
-    days: [{ id: name, name, slots: lifts.map(e => ({
+    get summary() { return t("{list} · {minutes} min", { list: lifts.map(e => t(e.name)).join(", "), minutes }); },
+    days: [{ id: name, get name() { return t(name); }, slots: lifts.map(e => ({
       exerciseId: e.id, id: name + e.id, role: "accessory", sets: minutes <= 10 ? 2 : 3,
       reps: { min: 6, max: 10 }, targetRir: 2, restSeconds: 60, progression: "double"
     })) }]
@@ -25,25 +26,25 @@ function circuit(name: string, minutes: number, ids: string): Program {
 }
 
 export const groups = [
-  { name: "Quick at home", icon: "home", plans: [
-    circuit("Living room 15", 15, "push-up bodyweight-squat dead-bug plank"),
-    circuit("Ten-minute reset", 10, "reverse-lunge hip-thrust push-up"),
-    circuit("Chair and floor 20", 20, "step-up split-squat plank dead-bug")
+  { get name() { return t("Quick at home"); }, icon: "home", plans: [
+    circuit(msg("Living room 15"), 15, "push-up bodyweight-squat dead-bug plank"),
+    circuit(msg("Ten-minute reset"), 10, "reverse-lunge hip-thrust push-up"),
+    circuit(msg("Chair and floor 20"), 20, "step-up split-squat plank dead-bug")
   ] },
-  { name: "Full body", icon: "spark", plans: programs },
-  { name: "Intervals", icon: "energy", plans: [
-    circuit("Quick rounds", 15, "bodyweight-squat push-up reverse-lunge"),
-    circuit("Kettlebell rounds", 20, "kettlebell-swing kettlebell-front-squat suitcase-carry"),
-    circuit("Core circuit", 15, "plank dead-bug hanging-leg-raise")
+  { get name() { return t("Full body"); }, icon: "spark", plans: programs },
+  { get name() { return t("Intervals"); }, icon: "energy", plans: [
+    circuit(msg("Quick rounds"), 15, "bodyweight-squat push-up reverse-lunge"),
+    circuit(msg("Kettlebell rounds"), 20, "kettlebell-swing kettlebell-front-squat suitcase-carry"),
+    circuit(msg("Core circuit"), 15, "plank dead-bug hanging-leg-raise")
   ] },
-  { name: "Powerlifting", icon: "train", plans: [
-    circuit("Squat and bench", 40, "barbell-back-squat barbell-bench-press barbell-bent-over-row"),
-    circuit("Deadlift and press", 40, "barbell-deadlift barbell-overhead-press pull-up")
+  { get name() { return t("Powerlifting"); }, icon: "train", plans: [
+    circuit(msg("Squat and bench"), 40, "barbell-back-squat barbell-bench-press barbell-bent-over-row"),
+    circuit(msg("Deadlift and press"), 40, "barbell-deadlift barbell-overhead-press pull-up")
   ] },
-  { name: "Bodybuilding", icon: "trophy", plans: [
-    circuit("Push", 40, "incline-dumbbell-press machine-chest-press dumbbell-lateral-raise rope-triceps-pushdown"),
-    circuit("Pull", 40, "lat-pulldown seated-cable-row face-pull hammer-curl"),
-    circuit("Legs", 40, "leg-press dumbbell-rdl seated-leg-curl leg-extension standing-calf-raise")
+  { get name() { return t("Bodybuilding"); }, icon: "trophy", plans: [
+    circuit(msg("Push"), 40, "incline-dumbbell-press machine-chest-press dumbbell-lateral-raise rope-triceps-pushdown"),
+    circuit(msg("Pull"), 40, "lat-pulldown seated-cable-row face-pull hammer-curl"),
+    circuit(msg("Legs"), 40, "leg-press dumbbell-rdl seated-leg-curl leg-extension standing-calf-raise")
   ] }
 ] as const;
 export const plans = groups.flatMap(g => g.plans);
@@ -147,7 +148,7 @@ function sanitizeDraft(value: unknown, now: number): Draft | undefined {
   const lifts = d.lifts.map(sanitizeLift).filter((l): l is Lift => l !== undefined);
   if (d.lifts.length > 0 && lifts.length === 0) return undefined;
   return { ...d,
-    name: typeof d.name === "string" ? d.name : "Workout",
+    name: typeof d.name === "string" ? d.name : t("Workout"),
     lifts,
     timer: sanitizeTimer(d.timer, lifts, now),
     activeLiftId: typeof d.activeLiftId === "string" && lifts.some(l => l.id === d.activeLiftId) ? d.activeLiftId : undefined,
@@ -197,7 +198,7 @@ export function newLift(exerciseId: string, slot?: ExerciseSlot): Lift {
 }
 export function startDraft(unit: WeightUnit, plan?: Program, index = 0): Draft {
   const day = plan?.days[index];
-  return { id: crypto.randomUUID(), unit, name: day?.name ?? "Workout", start: Date.now(),
+  return { id: crypto.randomUUID(), unit, name: day?.name ?? t("Workout"), start: Date.now(),
     programId: plan?.id, dayId: day?.id, lifts: day?.slots.map(s => newLift(s.exerciseId, s)) ?? [] };
 }
 /** A program workout whose rows start empty, with last session's values as hints. */

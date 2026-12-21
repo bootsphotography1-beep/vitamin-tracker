@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useT } from "../i18n";
 import { LAST_SYNCED_KEY, ROW_OWNERS_KEY, ownerSyncKeys } from "../lib/sync/adapter";
 import { DOC_RETAINED_KEY } from "../lib/sync/documents";
 import { outboxStorageKey } from "../lib/sync/outbox";
@@ -98,6 +99,7 @@ export interface DeleteAccountSheetProps {
  *  states, and a confirmation screen. Rendered only for a signed-in user; it stays mounted through the
  *  sign-out that a successful deletion causes. */
 export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountSheetProps) {
+  const t = useT();
   const auth = useAuth();
   const { dispatch } = useAppState();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -217,7 +219,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
       window.dispatchEvent(new Event("mike:training-erased"));
     }
     forgetDeletedAccountSyncState(ownerId, undefined, { dropRowOwners: eraseDevice });
-    dispatch({ type: "toast", toast: { kind: "info", message: "Account deleted" } });
+    dispatch({ type: "toast", toast: { kind: "info", message: t("Account deleted") } });
     setErased(eraseDevice);
     setAppleRevoked(outcome.appleRevoked === true);
     setAppleLinked(appleLinkedRef.current);
@@ -250,7 +252,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     try {
       result = await auth.reauthenticateWithApple();
     } catch {
-      result = { ok: false, canceled: false, unavailable: false, message: "Apple didn’t confirm. Try again." };
+      result = { ok: false, canceled: false, unavailable: false, message: t("Apple didn’t confirm. Try again.") };
     }
     setAppleBusy(false);
     if (result.ok) {
@@ -260,7 +262,7 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
     }
     // Canceled or failed: stop. Nothing was deleted.
     setAppleNotice(
-      result.canceled ? "You canceled Sign in with Apple, so nothing was deleted." : `${result.message} Nothing was deleted.`,
+      result.canceled ? t("You canceled Sign in with Apple, so nothing was deleted.") : t("{message} Nothing was deleted.", { message: result.message }),
     );
   };
 
@@ -290,11 +292,11 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
       <div className="mike-delete-body">
         {step === "confirm" ? (
           <>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1}>Delete your account?</h2>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{t("Delete your account?")}</h2>
             <p id={descId} className="mike-delete-lead">
               {onDevice
-                ? "This permanently deletes your account here. It was never stored on our servers, so nothing is removed there. It can’t be undone."
-                : "This permanently deletes your account and all the diary data synced to our servers: your logged foods, custom foods, preferences and saved settings. It can’t be undone."}
+                ? t("This permanently deletes your account here. It was never stored on our servers, so nothing is removed there. It can’t be undone.")
+                : t("This permanently deletes your account and all the diary data synced to our servers: your logged foods, custom foods, preferences and saved settings. It can’t be undone.")}
             </p>
             <div className="mike-delete-option">
               <input
@@ -305,24 +307,24 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                 data-testid="delete-erase-device"
                 onChange={(event) => setEraseDevice(event.target.checked)}
               />
-              <label htmlFor={eraseId}>Also erase the data saved here</label>
+              <label htmlFor={eraseId}>{t("Also erase the data saved here")}</label>
               <p id={eraseHintId} className="mike-delete-hint">
                 {eraseDevice
-                  ? "Your diary, custom foods and settings saved here are erased too."
-                  : "Your diary saved here is kept. You can still use the app signed out."}
+                  ? t("Your diary, custom foods and settings saved here are erased too.")
+                  : t("Your diary saved here is kept. You can still use the app signed out.")}
               </p>
             </div>
             {onExport ? (
               <button type="button" className="mike-delete-link" data-testid="delete-export-first" onClick={onExport}>
-                Export a backup first
+                {t("Export a backup first")}
               </button>
             ) : null}
             <div className="mike-delete-actions">
               <button type="button" className="mike-delete-danger" data-testid="delete-continue" onClick={() => setStep("final")}>
-                Continue
+                {t("Continue")}
               </button>
               <button type="button" className="mike-delete-secondary" data-testid="delete-cancel" onClick={close}>
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           </>
@@ -330,20 +332,22 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
 
         {step === "final" || working ? (
           <>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{working ? "Deleting your account…" : "Confirm deletion"}</h2>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{working ? t("Deleting your account…") : t("Confirm deletion")}</h2>
             <p id={descId} className="mike-delete-lead">
               {working
-                ? "Keep this screen open. This can take a few seconds."
-                : `This permanently deletes your account${eraseDevice ? " and erases the data saved here" : ""}. It can’t be undone.`}
+                ? t("Keep this screen open. This can take a few seconds.")
+                : eraseDevice
+                  ? t("This permanently deletes your account and erases the data saved here. It can’t be undone.")
+                  : t("This permanently deletes your account. It can’t be undone.")}
             </p>
             {working ? (
               <div className="mike-delete-progress" role="status" aria-live="polite" data-testid="delete-progress">
                 <span className="mike-delete-bar" aria-hidden="true" />
-                <span className="sr-only">Deleting your account</span>
+                <span className="sr-only">{t("Deleting your account")}</span>
               </div>
             ) : (
               <div className="mike-delete-field">
-                <label htmlFor={typeId}>Type {DELETE_CONFIRM_WORD} to confirm</label>
+                <label htmlFor={typeId}>{t("Type {word} to confirm", { word: DELETE_CONFIRM_WORD })}</label>
                 <input
                   id={typeId}
                   ref={inputRef}
@@ -363,16 +367,15 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                     }
                   }}
                 />
-                <p id={typeHintId} className="mike-delete-hint">Use capital letters. The button unlocks when it matches.</p>
+                <p id={typeHintId} className="mike-delete-hint">{t("Use capital letters. The button unlocks when it matches.")}</p>
                 {appleReauth ? (
                   <p className="mike-delete-note" data-testid="delete-apple-next">
-                    You signed in with Apple, so Apple will ask you to confirm once more before anything is deleted.
+                    {t("You signed in with Apple, so Apple will ask you to confirm once more before anything is deleted.")}
                   </p>
                 ) : null}
                 {appleWebOnly ? (
                   <p className="mike-delete-note" data-testid="delete-apple-web-note">
-                    You signed in with Apple. Apple can’t be disconnected from the web: after deleting, remove this app in
-                    Settings › your name › Sign in with Apple.
+                    {t("You signed in with Apple. Apple can’t be disconnected from the web: after deleting, remove this app in Settings › your name › Sign in with Apple.")}
                   </p>
                 ) : null}
               </div>
@@ -385,10 +388,10 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                 disabled={working || !armed}
                 onClick={() => void submit()}
               >
-                {working ? "Deleting…" : "Delete account"}
+                {working ? t("Deleting…") : t("Delete account")}
               </button>
               <button type="button" className="mike-delete-secondary" data-testid="delete-back" disabled={working} onClick={() => setStep("confirm")}>
-                Back
+                {t("Back")}
               </button>
             </div>
           </>
@@ -396,10 +399,9 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
 
         {step === "apple" ? (
           <>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1}>Confirm with Apple</h2>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{t("Confirm with Apple")}</h2>
             <p id={descId} className="mike-delete-lead">
-              Your account uses Sign in with Apple. Confirm with Apple once more so we can disconnect this app from
-              your Apple Account. Nothing is deleted until you do.
+              {t("Your account uses Sign in with Apple. Confirm with Apple once more so we can disconnect this app from your Apple Account. Nothing is deleted until you do.")}
             </p>
             {appleNotice ? (
               <p className="mike-delete-note" role="status" data-testid="delete-apple-notice">{appleNotice}</p>
@@ -412,10 +414,10 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
                 disabled={appleBusy}
                 onClick={() => void confirmWithApple()}
               >
-                {appleBusy ? "Waiting for Apple…" : "Continue with Apple"}
+                {appleBusy ? t("Waiting for Apple…") : t("Continue with Apple")}
               </button>
               <button type="button" className="mike-delete-secondary" data-testid="delete-apple-back" disabled={appleBusy} onClick={() => setStep("final")}>
-                Back
+                {t("Back")}
               </button>
             </div>
           </>
@@ -423,16 +425,16 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
 
         {step === "error" && failure ? (
           <>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1}>Couldn’t delete your account</h2>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{t("Couldn’t delete your account")}</h2>
             <p id={descId} className="mike-delete-error" role="alert" data-testid="delete-error">{failure.message}</p>
             <div className="mike-delete-actions">
               {failure.status === "unauthorized" ? null : (
                 <button type="button" className="mike-delete-danger" data-testid="delete-retry" onClick={() => void submit()}>
-                  Try again
+                  {t("Try again")}
                 </button>
               )}
               <button type="button" className="mike-delete-secondary" data-testid="delete-cancel" onClick={close}>
-                {failure.status === "unauthorized" ? "Close" : "Cancel"}
+                {failure.status === "unauthorized" ? t("Close") : t("Cancel")}
               </button>
             </div>
           </>
@@ -440,27 +442,32 @@ export function DeleteAccountSheet({ onClose, onExport, reload }: DeleteAccountS
 
         {step === "done" ? (
           <>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1}>Account deleted</h2>
+            <h2 id={titleId} ref={headingRef} tabIndex={-1}>{t("Account deleted")}</h2>
             <p id={descId} className="mike-delete-lead" role="status" data-testid="delete-done">
               {alreadyDeleted
-                ? "This account was already deleted on our servers, so nothing new was removed there."
+                ? erased
+                  ? t("This account was already deleted on our servers, so nothing new was removed there. Data saved here was erased too.")
+                  : t("This account was already deleted on our servers, so nothing new was removed there. Your diary saved here was kept.")
                 : onDevice
-                  ? "Your account was deleted here."
-                  : "Your account and the diary data synced to it were deleted."}{" "}
-              {erased ? "Data saved here was erased too." : "Your diary saved here was kept."}
+                  ? erased
+                    ? t("Your account was deleted here. Data saved here was erased too.")
+                    : t("Your account was deleted here. Your diary saved here was kept.")
+                  : erased
+                    ? t("Your account and the diary data synced to it were deleted. Data saved here was erased too.")
+                    : t("Your account and the diary data synced to it were deleted. Your diary saved here was kept.")}
             </p>
             {appleRevoked ? (
               <p className="mike-delete-hint" data-testid="delete-apple-revoked">
-                Sign in with Apple was disconnected from this app.
+                {t("Sign in with Apple was disconnected from this app.")}
               </p>
             ) : onDevice || (!appleLinked && auth.hasAppleIdentity !== undefined) ? null : (
               <p className="mike-delete-hint" data-testid="delete-apple-hint">
-                To finish removing the link, open Settings › your name › Sign in with Apple, choose this app and tap Stop Using Apple ID.
+                {t("To finish removing the link, open Settings › your name › Sign in with Apple, choose this app and tap Stop Using Apple ID.")}
               </p>
             )}
             <div className="mike-delete-actions">
               <button type="button" className="mike-delete-danger mike-delete-done" data-testid="delete-finish" onClick={finish}>
-                Done
+                {t("Done")}
               </button>
             </div>
           </>

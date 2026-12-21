@@ -7,6 +7,7 @@ import { round, type MealSlot } from "./nutrition";
 import type { DiaryEntry, PersistedState } from "./storage";
 import { GRAMS_UNIT, loggedAmountOf, type LoggedAmount } from "./loggedAmount";
 import { findUniversalUnit } from "./portionUnits";
+import { t } from "../i18n";
 
 /* First-run onboarding · "log a meal you ate today" (Mike M1).
  *
@@ -414,14 +415,14 @@ export function validateDraftRows(draft: FirstMealDraft | null): RowIssue[] {
   const issues: RowIssue[] = [];
   for (const row of draft.rows) {
     if (!Number.isFinite(row.amount) || row.amount <= 0) {
-      issues.push({ rowId: row.rowId, message: "Enter an amount greater than 0." });
+      issues.push({ rowId: row.rowId, message: t("Enter an amount greater than 0.") });
       continue;
     }
     if (row.basis.kind === "serving" && (!Number.isFinite(row.basis.grams) || row.basis.grams <= 0)) {
-      issues.push({ rowId: row.rowId, message: "This serving doesn't have a usable weight. Enter grams instead." });
+      issues.push({ rowId: row.rowId, message: t("This serving doesn't have a usable weight. Enter grams instead.") });
     }
     if (!row.food.foodId || typeof row.food.name !== "string") {
-      issues.push({ rowId: row.rowId, message: "This food is missing details. Remove it and add it again." });
+      issues.push({ rowId: row.rowId, message: t("This food is missing details. Remove it and add it again.") });
     }
   }
   return issues;
@@ -543,11 +544,11 @@ export function buildFirstMealCommit(current: PersistedState, opts: CommitOption
   }
 
   if (!draft) {
-    return { ok: false, error: "Choose a meal and add a food first." };
+    return { ok: false, error: t("Choose a meal and add a food first.") };
   }
 
   if (draft.rows.length === 0) {
-    return { ok: false, error: "Add at least one food to this meal." };
+    return { ok: false, error: t("Add at least one food to this meal.") };
   }
 
   const issues = validateDraftRows(draft);
@@ -556,14 +557,14 @@ export function buildFirstMealCommit(current: PersistedState, opts: CommitOption
   }
 
   if (!isValidKey(draft.date)) {
-    return { ok: false, error: "This meal's date is invalid. Start a new meal." };
+    return { ok: false, error: t("This meal's date is invalid. Start a new meal.") };
   }
 
   // A stale draft never silently shifts: the user must choose.
   if (isStaleDraft(draft, opts.today)) {
     return {
       ok: false,
-      error: "This meal was started on a previous day. Keep that date or move it to today.",
+      error: t("This meal was started on a previous day. Keep that date or move it to today."),
     };
   }
 
@@ -661,7 +662,7 @@ export function buildFirstMealUndo(current: PersistedState, now: number): UndoRe
   const fm = current.firstMeal ?? null;
   const receipt = fm?.receipt ?? null;
   if (!receipt) {
-    return { ok: false, error: "There is no saved meal from onboarding to remove." };
+    return { ok: false, error: t("There is no saved meal from onboarding to remove.") };
   }
   if (receipt.undone) {
     return { ok: true, plan: { kind: "noop" } };
@@ -703,21 +704,21 @@ export function buildFirstMealRestore(
 ): RestoreResult {
   const fm = current.firstMeal ?? null;
   const receipt = fm?.receipt ?? null;
-  if (!receipt) return { ok: false, error: "There is no removed meal to restore." };
+  if (!receipt) return { ok: false, error: t("There is no removed meal to restore.") };
   // An intact (never removed or already restored) receipt has nothing to do.
   if (!receipt.undone) return { ok: true, plan: { kind: "noop" } };
   // Stale payload from a different batch cannot restore this one.
   if (expectedDraftId && receipt.draftId !== expectedDraftId) {
-    return { ok: false, error: "That removal belongs to an earlier meal." };
+    return { ok: false, error: t("That removal belongs to an earlier meal.") };
   }
   if (rows.length === 0 || rows.length !== receipt.entryIds.length) {
-    return { ok: false, error: "That removal no longer matches the saved meal." };
+    return { ok: false, error: t("That removal no longer matches the saved meal.") };
   }
   // Restore ONLY the exact ids this deletion removed — unrelated entries and
   // later drafts survive untouched.
   const removed = new Set(receipt.entryIds);
   if (rows.some((row) => !removed.has(row.id)) || removed.size !== new Set(rows.map((row) => row.id)).size) {
-    return { ok: false, error: "That removal no longer matches the saved meal." };
+    return { ok: false, error: t("That removal no longer matches the saved meal.") };
   }
   // Idempotency: if the rows are already back (a repeated activation after a
   // successful write), do nothing — no second write and no second celebration.

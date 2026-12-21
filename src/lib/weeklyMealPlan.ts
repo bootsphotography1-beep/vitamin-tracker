@@ -5,12 +5,13 @@ import { addDays, isValidKey, localDateKey } from "./dates";
 import { evaluateMealRecipe, matchesRecipePreferences, type EvaluatedMealRecipe } from "./mealRecipes";
 import type { MealSlot } from "./nutrition";
 import type { NutritionProfile } from "./nutrientReference";
+import { msg, t } from "../i18n";
 import { estimateNutritionTargets, type NutritionTargets } from "./nutritionTargets";
 
 export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type PlanSource = "generated" | "manual" | "mike-swap";
 
-export const PLAN_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+export const PLAN_WEEKDAYS = [msg("Monday"), msg("Tuesday"), msg("Wednesday"), msg("Thursday"), msg("Friday"), msg("Saturday"), msg("Sunday")] as const;
 
 export interface WeeklyPlanSchedule {
   autoGenerateEnabled: boolean;
@@ -200,7 +201,7 @@ export function generateWeeklyMealPlan({
   targets?: NutritionTargets | null;
 }): { days: PlannedDay[]; filteredNotice: string | null } {
   const days = buildEmptyWeek(weekStartKey, selectedDays);
-  if (!days.length) return { days, filteredNotice: "Choose a valid week to plan." };
+  if (!days.length) return { days, filteredNotice: t("Choose a valid week to plan.") };
   const personalizedTargets = targets !== undefined ? targets : estimateNutritionTargets(profile);
   const target = personalizedTargets?.energy ?? 2000;
   const eligible = filterEvaluatedRecipes(diet, exclusions, profile);
@@ -238,7 +239,7 @@ export function generateWeeklyMealPlan({
   return {
     days: planned,
     filteredNotice: selectedDays.length > 0 && lastSlotMissing
-      ? "Some meal slots have no verified recipes that match your preferences."
+      ? t("Some meal slots have no verified recipes that match your preferences.")
       : null,
   };
 }

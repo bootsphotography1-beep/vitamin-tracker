@@ -1,5 +1,6 @@
 import { registerSuperProperties, trackEvent } from "./analytics";
 import { localDateKey } from "./dates";
+import { t } from "../i18n";
 
 export const PREMIUM_OFFER_DEADLINE = "2026-12-20T23:59:59-08:00";
 export const PREMIUM_OFFER_DEADLINE_MS = Date.parse(PREMIUM_OFFER_DEADLINE);
@@ -21,8 +22,8 @@ export type PaywallTrigger = "launch" | "onboarding" | "banner" | "account" | "r
 
 /** The A/B is now a single CTA-text variable; everything else is identical. */
 export const PAYWALL_CTA_LABELS: Record<PaywallVariant, string> = {
-  subscribe: "Subscribe forever — it's free",
-  claim: "Claim my free Premium",
+  get subscribe() { return t("Subscribe forever — it's free"); },
+  get claim() { return t("Claim my free Premium"); },
 };
 export type PaywallDismissMethod = "close" | "escape" | "swipe";
 
@@ -36,11 +37,11 @@ export const PREMIUM_BENEFITS: readonly PremiumBenefit[] = [
   // Owner, 2026-12-09: Mike logs food only for now, so the first benefit is
   // logging itself; connecting your own AI over MCP is a paid feature.
   // Chip labels are short so the four chips sit in two rows above the claim button.
-  { id: "log", label: "Log by text and voice", shortLabel: "Log by text & voice" },
-  { id: "coach", label: "Personal coaching", shortLabel: "Coach" },
-  { id: "mcp", label: "Connect your AI (MCP)", shortLabel: "Connect your AI (MCP)" },
-  { id: "future", label: "Every future Premium feature", shortLabel: "Future features" },
-  { id: "nopaywall", label: "Never see a paywall again" },
+  { id: "log", get label() { return t("Log by text and voice"); }, get shortLabel() { return t("Log by text & voice"); } },
+  { id: "coach", get label() { return t("Personal coaching"); }, get shortLabel() { return t("Coach"); } },
+  { id: "mcp", get label() { return t("Connect your AI (MCP)"); }, get shortLabel() { return t("Connect your AI (MCP)"); } },
+  { id: "future", get label() { return t("Every future Premium feature"); }, get shortLabel() { return t("Future features"); } },
+  { id: "nopaywall", get label() { return t("Never see a paywall again"); } },
 ];
 
 export interface PremiumPaywallRecord {
@@ -127,6 +128,7 @@ export function formatOfferCountdown(now?: number | Date): CountdownParts {
   const rawMs = OFFER_CLOSES_MS - nowMs;
 
   if (!Number.isFinite(rawMs) || rawMs <= 0) {
+    const ended = t("Offer ended");
     return {
       totalMs: 0,
       days: 0,
@@ -138,10 +140,10 @@ export function formatOfferCountdown(now?: number | Date): CountdownParts {
       paddedSeconds: "00",
       isLastDay: false,
       isExpired: true,
-      lastDayLabel: "Offer ended",
-      variantBLabel: "Offer ended",
-      bannerLabel: "Offer ended",
-      screenReaderLabel: "Offer ended",
+      lastDayLabel: ended,
+      variantBLabel: ended,
+      bannerLabel: ended,
+      screenReaderLabel: ended,
     };
   }
 
@@ -156,10 +158,7 @@ export function formatOfferCountdown(now?: number | Date): CountdownParts {
   const paddedSeconds = String(seconds).padStart(2, "0");
   const hms = `${paddedHours}:${paddedMinutes}:${paddedSeconds}`;
   const isLastDay = rawMs < MS_PER_DAY;
-  const lastDayLabel = `Last day · ${hms}`;
-
-  const hourWord = hours === 1 ? "hour" : "hours";
-  const minuteWord = minutes === 1 ? "minute" : "minutes";
+  const lastDayLabel = t("Last day · {hms}", { hms });
 
   if (isLastDay) {
     return {
@@ -176,11 +175,13 @@ export function formatOfferCountdown(now?: number | Date): CountdownParts {
       lastDayLabel,
       variantBLabel: lastDayLabel,
       bannerLabel: lastDayLabel,
-      screenReaderLabel: `Last day, ${hours} ${hourWord}, ${minutes} ${minuteWord} left`,
+      screenReaderLabel: t(
+        "Last day, {hours, plural, one {# hour} other {# hours}}, {minutes, plural, one {# minute} other {# minutes}} left",
+        { hours, minutes },
+      ),
     };
   }
 
-  const dayWord = days === 1 ? "day" : "days";
   return {
     totalMs: rawMs,
     days,
@@ -193,9 +194,12 @@ export function formatOfferCountdown(now?: number | Date): CountdownParts {
     isLastDay: false,
     isExpired: false,
     lastDayLabel,
-    variantBLabel: `${days} ${dayWord} · ${hms} left`,
-    bannerLabel: `Claim closes in ${days}d ${hours}h`,
-    screenReaderLabel: `Claim closes in ${days} ${dayWord}, ${hours} ${hourWord}, ${minutes} ${minuteWord}`,
+    variantBLabel: t("{days, plural, one {# day} other {# days}} · {hms} left", { days, hms }),
+    bannerLabel: t("Claim closes in {days}d {hours}h", { days, hours }),
+    screenReaderLabel: t(
+      "Claim closes in {days, plural, one {# day} other {# days}}, {hours, plural, one {# hour} other {# hours}}, {minutes, plural, one {# minute} other {# minutes}}",
+      { days, hours, minutes },
+    ),
   };
 }
 

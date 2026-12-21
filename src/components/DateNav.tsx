@@ -3,8 +3,7 @@ import { useAppState } from "../state/AppStateContext";
 import { addDays, formatLong, formatShort, isFuture, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import { Icon } from "./ui/Icon";
-
-const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { useT, weekdayNames } from "../i18n";
 
 /** The Monday to Sunday week that holds `key`. Calendar arithmetic on local day keys, so a daylight saving change cannot shift a day. */
 export function weekDays(key: string): string[] {
@@ -15,11 +14,12 @@ export function weekDays(key: string): string[] {
 }
 
 function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolean; onClick: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
       className="mike-week-arrow"
-      aria-label={dir < 0 ? "Previous week" : "Next week"}
+      aria-label={dir < 0 ? t("Previous week") : t("Next week")}
       disabled={disabled}
       onClick={() => {
         haptic("selection");
@@ -36,7 +36,9 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled?: boolea
  *  Tapping a day selects it; the arrows step a week. The selected index feeds
  *  the sliding highlight in the strip's single surface. */
 export function WeekStrip() {
+  const t = useT();
   const { state, dispatch } = useAppState();
+  const weekdays = weekdayNames("short");
   const today = todayKey();
   const logged = new Set(state.diary.map((entry) => entry.date));
   // Monday to Sunday, not a rolling seven days: the days after today stay in the strip, dimmed and not selectable.
@@ -50,7 +52,7 @@ export function WeekStrip() {
   return (
     <div className="mike-week">
       <StripArrow dir={-1} onClick={() => stepWeek(-1)} />
-      <div className="mike-week-strip" role="group" aria-label="Week" style={{ "--week-index": selectedIndex } as CSSProperties}>
+      <div className="mike-week-strip" role="group" aria-label={t("Week")} style={{ "--week-index": selectedIndex } as CSSProperties}>
         <span className="mike-week-thumb" aria-hidden="true" />
         {days.map((key) => {
           const [year, month, day] = key.split("-").map(Number);
@@ -66,13 +68,13 @@ export function WeekStrip() {
               data-date={key}
               aria-pressed={isSelected}
               disabled={isFutureDay}
-              aria-label={`${formatLong(key)}, ${hasLog ? "food logged" : "no food logged"}`}
+              aria-label={hasLog ? t("{date}, food logged", { date: formatLong(key) }) : t("{date}, no food logged", { date: formatLong(key) })}
               onClick={() => {
                 haptic("selection");
                 dispatch({ type: "setDate", date: key });
               }}
             >
-              <span className="mike-week-letter" aria-hidden="true">{WEEKDAY_SHORT[weekday]}</span>
+              <span className="mike-week-letter" aria-hidden="true">{weekdays[weekday]}</span>
               <span className="mike-week-chip" aria-hidden="true">{day}</span>
             </button>
           );
@@ -85,11 +87,12 @@ export function WeekStrip() {
 
 /** Shared prev/next day navigation. */
 export function DateNav({ compact = false }: { compact?: boolean }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const date = state.selectedDate;
   return (
     <div className="date-row">
-      <button type="button" className="date-arrow" aria-label="Previous day" onClick={() => dispatch({ type: "setDate", date: addDays(date, -1) })}>
+      <button type="button" className="date-arrow" aria-label={t("Previous day")} onClick={() => dispatch({ type: "setDate", date: addDays(date, -1) })}>
 <Icon name="chevronLeft" size={20} />
       </button>
       <div className="date-button">
@@ -100,7 +103,7 @@ export function DateNav({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         className="date-arrow"
-        aria-label="Next day"
+        aria-label={t("Next day")}
         disabled={isFuture(date)}
         onClick={() => dispatch({ type: "setDate", date: addDays(date, 1) })}
       >

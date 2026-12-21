@@ -16,6 +16,7 @@ import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/barcode-scan.css";
 import { playExitGhost } from "./motion/exitGhost";
+import { msg, t, useT } from "../i18n";
 
 
 type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-found" | "unavailable";
@@ -24,13 +25,13 @@ type ScanPage = "camera" | "manual" | "no-camera" | "checking" | "match" | "not-
 export const QUIET_CHECK_MS = 350;
 
 const TITLES: Record<ScanPage, string> = {
-  camera: "Scan a barcode",
-  manual: "Type barcode",
-  "no-camera": "Use the barcode number",
-  checking: "Checking barcode…",
-  match: "Scan a barcode",
-  "not-found": "Barcode not found",
-  unavailable: "Barcode lookup unavailable",
+  camera: msg("Scan a barcode"),
+  manual: msg("Type barcode"),
+  "no-camera": msg("Use the barcode number"),
+  checking: msg("Checking barcode…"),
+  match: msg("Scan a barcode"),
+  "not-found": msg("Barcode not found"),
+  unavailable: msg("Barcode lookup unavailable"),
 };
 
 
@@ -53,6 +54,7 @@ export function BarcodeScan({
    *  it as a toast with Add food and close, Fin 2026-12-17) instead of the full "Barcode not found" page. */
   onNotFound?: (miss: BarcodeMiss) => void;
 }) {
+  const t = useT();
   const [page, setPage] = useState<ScanPage>("camera");
   const hasNativeCamera = !desktop && Boolean(nativeBarcodePlugin());
   /* A code the native scanner read is looked up with no sheet on screen for the first moments: a known product
@@ -113,7 +115,7 @@ export function BarcodeScan({
       ]);
       search({ digits: result.getText(), format: formats.get(result.getBarcodeFormat()) });
     } catch {
-      if (current()) setBarcodeImageError("We couldn’t read a barcode from that image. Try another image or enter the printed digits.");
+      if (current()) setBarcodeImageError(t("We couldn’t read a barcode from that image. Try another image or enter the printed digits."));
     } finally {
       URL.revokeObjectURL(imageUrl);
     }
@@ -172,7 +174,7 @@ export function BarcodeScan({
       return true;
     }
     if (!rememberBarcodeFood(food)) {
-      setError("This food could not be saved. Try again or enter it from the label.");
+      setError(t("This food could not be saved. Try again or enter it from the label."));
       return false;
     }
     delivered.current = true;
@@ -348,24 +350,24 @@ export function BarcodeScan({
           <button
             type="button"
             className="mike-close-btn"
-            aria-label="Close"
+            aria-label={t("Close")}
             onClick={() => close()}
           >
             <Icon name="close" size={20} />
           </button>
-          <h1 id="barcode-title" className="barcode-title" ref={title} tabIndex={-1}>{TITLES[page]}</h1>
+          <h1 id="barcode-title" className="barcode-title" ref={title} tabIndex={-1}>{t(TITLES[page])}</h1>
           <span className="barcode-head-spacer" aria-hidden="true" />
         </div>
         {page === "camera" ? (
           <>
-            <p className="fm-body barcode-lede">{desktop ? "Choose an image containing a barcode, or enter the printed digits." : "Line up the barcode in the clear square."}</p>
+            <p className="fm-body barcode-lede">{desktop ? t("Choose an image containing a barcode, or enter the printed digits.") : t("Line up the barcode in the clear square.")}</p>
             {desktop ? null : <div className="barcode-preview">
               <video ref={video} muted playsInline aria-hidden="true" />
               <div className="barcode-cutout" data-testid="barcode-cutout" aria-hidden="true" />
             </div>}
             {desktop ? <>
               <input ref={barcodeImageInput} type="file" accept="image/*" className="sr-only" data-testid="barcode-image-input" onChange={handleBarcodeImage} />
-              <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => barcodeImageInput.current?.click()}>Choose barcode image</button>
+              <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => barcodeImageInput.current?.click()}>{t("Choose barcode image")}</button>
               {barcodeImageError ? <p role="alert" className="fm-error">{barcodeImageError}</p> : null}
             </> : null}
             <div className="barcode-camera-actions">
@@ -375,24 +377,24 @@ export function BarcodeScan({
                   className="barcode-tool"
                   data-testid="barcode-torch"
                   aria-pressed={torchOn}
-                  aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+                  aria-label={torchOn ? t("Turn flashlight off") : t("Turn flashlight on")}
                   onClick={toggleTorch}
                 >
                   <Icon name="flashlight" size={20} />
-                  <span>{torchOn ? "Flashlight on" : "Flashlight"}</span>
+                  <span>{torchOn ? t("Flashlight on") : t("Flashlight")}</span>
                 </button>
               ) : null}
               <button type="button" className="barcode-tool" data-testid="barcode-type" onClick={() => { haptic("selection"); show("manual"); }}>
                 <Icon name="keypad" size={20} />
-                <span>Type barcode</span>
+                <span>{t("Type barcode")}</span>
               </button>
             </div>
           </>
         ) : page === "manual" ? (
           <form className="barcode-form" onSubmit={submit}>
-            <p className="fm-body barcode-lede">Type the numbers printed under the barcode.</p>
+            <p className="fm-body barcode-lede">{t("Type the numbers printed under the barcode.")}</p>
             <label className="barcode-field">
-              Barcode number
+              {t("Barcode number")}
               <input
                 ref={input}
                 type="text"
@@ -408,14 +410,14 @@ export function BarcodeScan({
             {isShortCode ? (
               <div className="barcode-field">
                 <label className="field-label" htmlFor="barcode-short-format">
-                  8-digit barcode type
+                  {t("8-digit barcode type")}
                 </label>
                 <MikeSelect
                   id="barcode-short-format"
-                  ariaLabel="8-digit barcode type"
+                  ariaLabel={t("8-digit barcode type")}
                   value={shortFormat}
                   options={[
-                    { value: "", label: "Choose the type" },
+                    { value: "", label: t("Choose the type") },
                     { value: "ean8", label: "EAN-8" },
                     { value: "upc_e", label: "UPC-E" },
                   ]}
@@ -428,22 +430,22 @@ export function BarcodeScan({
               </div>
             ) : null}
             {error ? <p id="barcode-error" className="fm-error" role="alert">{error}</p> : null}
-            <button type="submit" className="mike-button mike-button-full barcode-primary" onClick={() => haptic("selection")}>Find food</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => show("camera")}>Scan barcode</button>
+            <button type="submit" className="mike-button mike-button-full barcode-primary" onClick={() => haptic("selection")}>{t("Find food")}</button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => show("camera")}>{t("Scan barcode")}</button>
           </form>
         ) : page === "checking" ? (
           <div className="barcode-status mike-lookup" role="status">
             <span className="barcode-status-tile" aria-hidden="true"><span className="mike-loading-indicator" /></span>
             <span className="barcode-status-copy">
               <span className="barcode-digits">{formatBarcodeDigits(digits)}</span>
-              <span className="barcode-status-sub">Looking up product…</span>
+              <span className="barcode-status-sub">{t("Looking up product…")}</span>
             </span>
           </div>
         ) : page === "match" ? (
-          <section className="v7 barcode-matches" data-testid="barcode-matches" aria-label={`${foods.length} matches for ${digits}`}>
+          <section className="v7 barcode-matches" data-testid="barcode-matches" aria-label={t("{count} matches for {digits}", { count: foods.length, digits })}>
             <span className="barcode-matches-grab" aria-hidden="true" />
             <div className="barcode-matches-head">
-              <h2>{foods.length} matches</h2>
+              <h2>{t("{count} matches", { count: foods.length })}</h2>
               <span className="barcode-matches-code">{formatBarcodeDigits(digits)}</span>
             </div>
             <div className="v7-card barcode-matches-list">
@@ -473,20 +475,20 @@ export function BarcodeScan({
               })}
             </div>
             {error ? <p className="fm-error" role="alert">{error}</p> : null}
-            <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>None of these · add custom food</button>
+            <button type="button" className="barcode-matches-none" data-testid="barcode-none-of-these" onClick={openManualWithBarcode}>{t("None of these · add custom food")}</button>
           </section>
         ) : page === "no-camera" ? (
           <div className="mike-barcode-not-found" data-state="no-camera">
             <div className="barcode-status">
               <span className="barcode-status-tile" aria-hidden="true"><Icon name="camera" size={24} /></span>
               <span className="barcode-status-copy">
-                <span className="barcode-status-head">{cameraPermissionDenied ? "Camera is off" : "No camera here"}</span>
-                <span className="barcode-status-sub">The barcode number works just as well</span>
+                <span className="barcode-status-head">{cameraPermissionDenied ? t("Camera is off") : t("No camera here")}</span>
+                <span className="barcode-status-sub">{t("The barcode number works just as well")}</span>
               </span>
             </div>
-            <p className="fm-body barcode-lede">{cameraPermissionDenied ? "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode." : "Camera access is unavailable here. Enter the digits under the barcode to look up the food."}</p>
-            <button type="button" className="mike-button mike-button-full barcode-primary" onClick={() => show("manual")}>Type barcode</button>
-            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => close()}>Search foods</button>
+            <p className="fm-body barcode-lede">{cameraPermissionDenied ? t("Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode.") : t("Camera access is unavailable here. Enter the digits under the barcode to look up the food.")}</p>
+            <button type="button" className="mike-button mike-button-full barcode-primary" onClick={() => show("manual")}>{t("Type barcode")}</button>
+            <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" onClick={() => close()}>{t("Search foods")}</button>
           </div>
         ) : page === "not-found" || page === "unavailable" ? (
           <div className="mike-barcode-not-found" data-testid="barcode-not-found" data-state={page}>
@@ -494,13 +496,13 @@ export function BarcodeScan({
               <span className="barcode-status-tile" aria-hidden="true"><Icon name="barcode" size={24} /></span>
               <span className="barcode-status-copy">
                 {digits ? <span className="barcode-code" data-testid="barcode-not-found-digits">{formatBarcodeDigits(digits)}</span> : null}
-                <span className="barcode-status-sub">Barcode number</span>
+                <span className="barcode-status-sub">{t("Barcode number")}</span>
               </span>
             </div>
             <p className="fm-body barcode-lede">
               {page === "unavailable"
-                ? "We couldn’t reach the food databases. Try again, or add this food yourself."
-                : "This product isn’t in the food databases yet. Add it once and it comes up every time you scan it."}
+                ? t("We couldn’t reach the food databases. Try again, or add this food yourself.")
+                : t("This product isn’t in the food databases yet. Add it once and it comes up every time you scan it.")}
             </p>
             {page === "unavailable" ? (
               <button
@@ -509,7 +511,7 @@ export function BarcodeScan({
                 data-testid="barcode-retry"
                 onClick={() => { haptic("selection"); search({ digits, format: isShortCode && shortFormat ? shortFormat : undefined }, { fresh: true }); }}
               >
-                Try again
+                {t("Try again")}
               </button>
             ) : null}
             <button
@@ -518,18 +520,18 @@ export function BarcodeScan({
               data-testid="barcode-add-custom-food"
               onClick={() => { haptic("selection"); openManualWithBarcode(); }}
             >
-              Add custom food
+              {t("Add custom food")}
             </button>
             <button type="button" className="mike-button mike-button-full mike-button-quiet barcode-secondary" data-testid="barcode-scan-again" onClick={() => { haptic("selection"); show("camera"); }}>
-              Scan again
+              {t("Scan again")}
             </button>
             <button type="button" className="barcode-text-action" data-testid="barcode-search-by-name" onClick={() => close()}>
-              Search by name
+              {t("Search by name")}
             </button>
           </div>
         ) : (
           <>
-            <p className="fm-body">Try again later, search by name, or use the nutrition label to create a food.</p>
+            <p className="fm-body">{t("Try again later, search by name, or use the nutrition label to create a food.")}</p>
           </>
         )}
       </div>
@@ -539,10 +541,10 @@ export function BarcodeScan({
 
 /** What a person reads when a typed barcode can't be looked up: plain words, never the validator's own text. */
 export function barcodeEntryError(reason: string): string {
-  if (reason === "empty") return "Type the barcode number first.";
-  if (reason === "non_digit_characters") return "Use numbers only.";
+  if (reason === "empty") return t("Type the barcode number first.");
+  if (reason === "non_digit_characters") return t("Use numbers only.");
   if (reason === "check_digit_invalid" || reason === "upc_e_check_digit_invalid") {
-    return "That number doesn’t look right. Check the digits and try again.";
+    return t("That number doesn’t look right. Check the digits and try again.");
   }
-  return "Barcodes have 8, 12, 13 or 14 digits. Check the number and try again.";
+  return t("Barcodes have 8, 12, 13 or 14 digits. Check the number and try again.");
 }

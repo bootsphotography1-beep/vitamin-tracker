@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { t, useT } from "../../i18n";
 import "../../styles/lattice-loader.css";
 
 /**
@@ -50,7 +51,9 @@ export function formatLatticeTime(ds: number): string {
   return ds < 600 ? `${(ds / 10).toFixed(1)}s` : `${Math.floor(ds / 600)}m ${((ds % 600) / 10).toFixed(1)}s`;
 }
 const spoken = (ds: number) =>
-  ds < 600 ? `${(ds / 10).toFixed(1)} seconds` : `${Math.floor(ds / 600)} minutes ${((ds % 600) / 10).toFixed(1)} seconds`;
+  ds < 600
+    ? t("{seconds} seconds", { seconds: (ds / 10).toFixed(1) })
+    : t("{minutes} minutes {seconds} seconds", { minutes: Math.floor(ds / 600), seconds: ((ds % 600) / 10).toFixed(1) });
 
 export interface LatticeLoaderProps {
   label?: string;
@@ -78,9 +81,9 @@ export interface LatticeLoaderProps {
 }
 
 export function LatticeLoader({
-  label = "Thinking",
-  doneLabel = "Done in",
-  errorLabel = "Stopped after",
+  label,
+  doneLabel,
+  errorLabel,
   status = "working",
   pattern = "orbit",
   grid = 3,
@@ -98,6 +101,10 @@ export function LatticeLoader({
   testId = "lattice-loader",
   quiet = false,
 }: LatticeLoaderProps) {
+  const t = useT();
+  const resolvedLabel = label ?? t("Thinking");
+  const resolvedDoneLabel = doneLabel ?? t("Done in");
+  const resolvedErrorLabel = errorLabel ?? t("Stopped after");
   const n: LatticeGrid = grid === 4 ? 4 : 3;
   const pat = resolvePattern(pattern, n);
   const d = step * pat.scale;
@@ -109,7 +116,7 @@ export function LatticeLoader({
   const markRef = useRef<"done" | "error">("done");
   const mark = status === "working" ? markRef.current : status;
   markRef.current = mark;
-  const [announce, setAnnounce] = useState(`${label}, in progress`);
+  const [announce, setAnnounce] = useState(() => t("{label}, in progress", { label: resolvedLabel }));
 
   const paint = (ds: number) => {
     dsRef.current = ds;
@@ -130,9 +137,12 @@ export function LatticeLoader({
   }, [status, elapsed]);
 
   useEffect(() => {
-    if (status === "working") setAnnounce(`${label}, in progress`);
-    else setAnnounce(`${status === "done" ? doneLabel : errorLabel}${showTimer ? ` ${spoken(dsRef.current)}` : ""}`);
-  }, [status, label, doneLabel, errorLabel, showTimer]);
+    if (status === "working") setAnnounce(t("{label}, in progress", { label: resolvedLabel }));
+    else {
+      const statusLabel = status === "done" ? resolvedDoneLabel : resolvedErrorLabel;
+      setAnnounce(showTimer ? t("{label} {time}", { label: statusLabel, time: spoken(dsRef.current) }) : statusLabel);
+    }
+  }, [status, resolvedLabel, resolvedDoneLabel, resolvedErrorLabel, showTimer, t]);
 
   return (
     <span
@@ -171,9 +181,9 @@ export function LatticeLoader({
         </span>
       </span>
       <span className="ll-words" aria-hidden="true">
-        <span className="ll-text" data-active={status === "working" ? "" : undefined}>{label}</span>
-        <span className="ll-text" data-active={status === "done" ? "" : undefined}>{doneLabel}</span>
-        <span className="ll-text" data-active={status === "error" ? "" : undefined}>{errorLabel}</span>
+        <span className="ll-text" data-active={status === "working" ? "" : undefined}>{resolvedLabel}</span>
+        <span className="ll-text" data-active={status === "done" ? "" : undefined}>{resolvedDoneLabel}</span>
+        <span className="ll-text" data-active={status === "error" ? "" : undefined}>{resolvedErrorLabel}</span>
       </span>
       {showTimer ? (
         <span ref={timerRef} className="ll-timer" aria-hidden="true">0.0s</span>
@@ -184,7 +194,7 @@ export function LatticeLoader({
 }
 
 /** "Thinking…" -> "Thinking": the moving grid already says it is still going. */
-export function latticeLabel(text: string | null | undefined, fallback = "Thinking"): string {
+export function latticeLabel(text: string | null | undefined, fallback?: string): string {
   const trimmed = (text ?? "").trim().replace(/(?:\u2026|\.{3})$/, "").trim();
-  return trimmed || fallback;
+  return trimmed || fallback || t("Thinking");
 }

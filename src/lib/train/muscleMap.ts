@@ -1,3 +1,4 @@
+import { msg, t } from "../../i18n";
 import { countedSets, liveSessions } from "./stats";
 import { focusRange } from "./muscleFocus";
 import { byId } from "./workout";
@@ -18,7 +19,7 @@ export type MapScope = "workout" | "week" | "month";
 /** 0 not worked, 1 light, 2 moderate, 3 strong, 4 max. */
 export type MuscleLevel = 0 | 1 | 2 | 3 | 4;
 
-export const LEVEL_LABELS = ["Not worked", "Light", "Moderate", "Strong", "Max"] as const;
+export const LEVEL_LABELS = [msg("Not worked"), msg("Light"), msg("Moderate"), msg("Strong"), msg("Max")] as const;
 
 /** Weighted sets at which a muscle reaches Moderate, Strong and Max. */
 export const LEVEL_BANDS: Record<MapScope, readonly [number, number, number]> = {
@@ -110,22 +111,22 @@ export function muscleMapFor(
 }
 
 const MUSCLE_NAMES: Record<MuscleGroup, string> = {
-  chest: "Chest",
-  "upper-back": "Upper back",
-  lats: "Lats",
-  shoulders: "Shoulders",
-  "rear-delts": "Rear delts",
-  biceps: "Biceps",
-  triceps: "Triceps",
-  forearms: "Forearms",
-  core: "Core",
-  quads: "Quads",
-  hamstrings: "Hamstrings",
-  glutes: "Glutes",
-  calves: "Calves",
-  adductors: "Adductors",
+  chest: msg("Chest"),
+  "upper-back": msg("Upper back"),
+  lats: msg("Lats"),
+  shoulders: msg("Shoulders"),
+  "rear-delts": msg("Rear delts"),
+  biceps: msg("Biceps"),
+  triceps: msg("Triceps"),
+  forearms: msg("Forearms"),
+  core: msg("Core"),
+  quads: msg("Quads"),
+  hamstrings: msg("Hamstrings"),
+  glutes: msg("Glutes"),
+  calves: msg("Calves"),
+  adductors: msg("Adductors"),
 };
 
 export function muscleName(m: MuscleGroup): string {
-  return MUSCLE_NAMES[m];
+  return t(MUSCLE_NAMES[m]);
 }

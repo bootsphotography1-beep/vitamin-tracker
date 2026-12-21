@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { describeSyncCompact } from "../SyncStatus";
 import type { SyncViewState } from "../../lib/sync";
 /** Account screen copy (Figma 303:6492). Pure, so the screen stays thin and these stay tested. */
@@ -17,28 +18,28 @@ export function accountEmailLabel(email: string | null | undefined): string {
 /** How the Sign-in row names the account. `google` marks a linked Google identity; when Apple and Google
  *  are both linked, both are named so the copy never implies which one was used last. */
 export function signInTitle(apple: boolean, hosted: boolean, google = false): string {
-  if (!hosted) return "Signed in";
-  if (apple && google) return "Signed in with Apple and Google";
-  if (apple) return "Signed in with Apple";
-  if (google) return "Signed in with Google";
-  return "Signed in with email";
+  if (!hosted) return t("Signed in");
+  if (apple && google) return t("Signed in with Apple and Google");
+  if (apple) return t("Signed in with Apple");
+  if (google) return t("Signed in with Google");
+  return t("Signed in with email");
 }
 
 /** The Sync row's right-hand value. Routine sync stays quiet: "Up to date" once a round trip is confirmed. */
 export function syncRowValue(d: { key: string }): string {
   switch (d.key) {
     case "synced":
-      return "Up to date";
+      return t("Up to date");
     case "syncing":
-      return "Syncing…";
+      return t("Syncing…");
     case "offline":
-      return "Offline";
+      return t("Offline");
     case "error":
       return "";
     case "local":
-      return "This device only";
+      return t("This device only");
     default:
-      return "Not yet";
+      return t("Not yet");
   }
 }
 
@@ -46,5 +47,5 @@ export function syncRowValue(d: { key: string }): string {
  *  that is not backed up at all says so, because that is about where the diary lives (owner, 2026-12-14). */
 export function moreAccountDetail(apple: boolean, hosted: boolean, view: SyncViewState, google = false): string {
   const who = signInTitle(apple, hosted, google);
-  return view.phase === "disabled" ? `${who} · ${describeSyncCompact(view)}` : who;
+  return view.phase === "disabled" ? t("{who} · {status}", { who, status: describeSyncCompact(view) }) : who;
 }

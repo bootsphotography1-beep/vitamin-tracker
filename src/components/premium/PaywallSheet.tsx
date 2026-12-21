@@ -15,6 +15,7 @@ import {
 } from "../../lib/premiumOffer";
 import "../../styles/premium-paywall.css";
 import { useExitGhost, useMergedRefs } from "../motion/exitGhost";
+import { useT } from "../../i18n";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -130,6 +131,7 @@ export function PaywallSheet({
   footer,
   children,
 }: PaywallSheetProps) {
+  const t = useT();
   const sheetRef = useRef<HTMLDivElement>(null);
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
@@ -279,7 +281,7 @@ export function PaywallSheet({
           <button
             type="button"
             className="pw-close"
-            aria-label="Close"
+            aria-label={t("Close")}
             onClick={() => onDismiss?.("close")}
           >
             ✕

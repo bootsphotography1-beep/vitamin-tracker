@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { msg, useT } from "../i18n";
 import { GATEWAY_CONSENT, AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
 import { mealPhotosEnabled } from "../lib/mikeFeatures";
 import { Button } from "./ui/Button";
@@ -7,28 +8,28 @@ import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** Keep the sheet and More › Privacy in sync for both gateway and food-text-only builds. */
 export const AI_GOOGLE_USE =
-  "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.";
+  msg("Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.");
 
 export const AI_SENT_ITEMS: readonly string[] = GATEWAY_CONSENT ? [
   mealPhotosEnabled()
-    ? "Quick log sends your food or exercise text, meal photos and package scans when needed."
-    : "Quick log sends your food or exercise text and photos of package labels when needed.",
-  "Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data.",
+    ? msg("Quick log sends your food or exercise text, meal photos and package scans when needed.")
+    : msg("Quick log sends your food or exercise text and photos of package labels when needed."),
+  msg("Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data."),
 ] : [
-  "The food you type or say to log it (the words, never the audio), and the hour of the day",
+  msg("The food you type or say to log it (the words, never the audio), and the hour of the day"),
 ];
 
 export const AI_NOT_SENT = GATEWAY_CONSENT
-  ? "Mike keeps Apple Health data on your iPhone."
-  : "Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.";
+  ? msg("Mike keeps Apple Health data on your iPhone.")
+  : msg("Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.");
 
 export const AI_GATEWAY_USE =
-  "Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.";
+  msg("Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.");
 
 export const AI_SHEET_POINTS: readonly string[] = GATEWAY_CONSENT ? [
   ...AI_SENT_ITEMS, AI_GATEWAY_USE, AI_NOT_SENT,
 ] : [
-  "Sends only the food you type or say to log.",
+  msg("Sends only the food you type or say to log."),
   `Goes to ${AI_PROVIDER_NAME} through Mike’s server. Never your name, email, diary or Health data.`,
   AI_GOOGLE_USE,
 ];
@@ -58,6 +59,7 @@ export function AiConsentHost() {
 }
 
 export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => void }) {
+  const t = useT();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
@@ -87,6 +89,14 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
     };
   }, []);
 
+  const points = GATEWAY_CONSENT
+    ? [...AI_SENT_ITEMS, AI_GATEWAY_USE, AI_NOT_SENT].map((point) => t(point))
+    : [
+        t("Sends only the food you type or say to log."),
+        t("Goes to {provider} through Mike’s server. Never your name, email, diary or Health data.", { provider: AI_PROVIDER_NAME }),
+        t(AI_GOOGLE_USE),
+      ];
+
   return (
     <dialog
       ref={dialogNodeRef}
@@ -101,19 +111,20 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
       }}
     >
       <div className="mike-ai-consent-body">
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{GATEWAY_CONSENT ? "Use cloud AI for logging and Coach?" : "Use Google’s AI to log food?"}</h2>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{GATEWAY_CONSENT ? t("Use cloud AI for logging and Coach?") : t("Use Google’s AI to log food?")}</h2>
         <ul id={descId} className="mike-ai-consent-points">
-          {AI_SHEET_POINTS.map((point) => <li key={point}>{point}</li>)}
+          {points.map((point, index) => <li key={AI_SHEET_POINTS[index] ?? index}>{point}</li>)}
         </ul>
         <div className="mike-ai-consent-actions">
-          <Button data-testid="ai-consent-allow" onClick={() => onAnswer(true)}>Allow</Button>
+          <Button data-testid="ai-consent-allow" onClick={() => onAnswer(true)}>{t("Allow")}</Button>
           <Button variant="secondary" data-testid="ai-consent-decline" onClick={() => onAnswer(false)}>
-            Don’t allow
+            {t("Don’t allow")}
           </Button>
         </div>
         <p className="mike-ai-consent-note">
-          Change it later in More › Privacy ·{" "}
-          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">Privacy policy</a>
+          {t.rich("Change it later in More › Privacy · <a>Privacy policy</a>", {
+            a: (s) => <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">{s}</a>,
+          })}
         </p>
       </div>
     </dialog>

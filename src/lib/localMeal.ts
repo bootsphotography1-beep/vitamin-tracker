@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { loadCatalog, loadedCatalogFoods, preloadCatalogFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
@@ -100,10 +101,10 @@ async function offlineMeal(text: string, customFoods: CustomFood[]): Promise<Mea
     customFoods: customFoods.filter(food => !food.archived),
     offlineOnly: true,
   });
-  if (!plan.items.length) throw new Error(plan.intent === "unclear" ? plan.reply : "Name a food and its amount, like 2 eggs.");
-  if (plan.items.length >= 16) throw new Error("Review up to 15 foods at a time.");
+  if (!plan.items.length) throw new Error(plan.intent === "unclear" ? plan.reply : t("Name a food and its amount, like 2 eggs."));
+  if (plan.items.length >= 16) throw new Error(t("Review up to 15 foods at a time."));
   const items = plan.items.map(item => {
-    if (!item.food || !item.checked) throw new Error("No match for “" + item.spoken + "”. Try a simpler food name.");
+    if (!item.food || !item.checked) throw new Error(t("No match for “{spoken}”. Try a simpler food name.", { spoken: item.spoken }));
     return { food: item.food, grams: String(item.grams), selected: true };
   });
   return { items, meal: plan.mealSlot, typed: text };
@@ -178,20 +179,20 @@ async function deviceReview(result: NativeFoodVisionAnalyzedResult): Promise<Mea
     const grams = estimateFoodGrams(match.food, result.suggestedAnchorId, result.suggestedFineTunePercent);
     items.push({ food: match.food, grams: String(grams), selected: !items.length && match.confidence >= 0.4 });
   }
-  if (!items.length) throw new Error("No food recognized. Try a closer photo in good light or type your meal.");
+  if (!items.length) throw new Error(t("No food recognized. Try a closer photo in good light or type your meal."));
   const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
   return { items, meal: defaultLogMeal(), photo: true, preview };
 }
 
 async function capture(source: "camera" | "library", upload: boolean): Promise<NativeFoodVisionAnalyzedResult | null> {
   const plugin = nativeFoodVisionPlugin();
-  if (!plugin) throw new Error("Photo logging needs the Mike iPhone app. You can still type your meal.");
+  if (!plugin) throw new Error(t("Photo logging needs the Mike iPhone app. You can still type your meal."));
   // A larger copy leaves room to cut the plate frame and still send about 768 px.
   const result = await plugin.captureAndEstimate(upload ? { source, uploadMaxDimension: FRAME_SOURCE_EDGE } : { source }).catch(() => null);
-  if (!result || result.status === "error") throw new Error("Couldn’t read that photo. Try another image or type your meal.");
+  if (!result || result.status === "error") throw new Error(t("Couldn’t read that photo. Try another image or type your meal."));
   if (result.status === "cancelled") return null;
-  if (result.status === "permission_denied") throw new Error("Allow camera access in Settings or choose a photo from your library.");
-  if (result.status === "camera_unavailable") throw new Error("Camera unavailable. Choose a photo from your library.");
+  if (result.status === "permission_denied") throw new Error(t("Allow camera access in Settings or choose a photo from your library."));
+  if (result.status === "camera_unavailable") throw new Error(t("Camera unavailable. Choose a photo from your library."));
   return result;
 }
 
@@ -261,8 +262,8 @@ export async function checkPhoto(photo: PhotoCapture, caption: string, view: Fra
       throwIfAborted(signal);
       if (!fallback) throw err;
       const limit = err instanceof GatewayError && err.status === 429;
-      const notice = err instanceof FrameError ? "Couldn’t prepare that photo for the check. Here are quick matches instead."
-        : limit ? err.message + " Here are quick matches instead." : "Couldn’t reach the photo check. Here are quick matches instead.";
+      const notice = err instanceof FrameError ? t("Couldn’t prepare that photo for the check. Here are quick matches instead.")
+        : limit ? t("{message} Here are quick matches instead.", { message: err.message }) : t("Couldn’t reach the photo check. Here are quick matches instead.");
       return { ...fallback, notice };
     }
   }

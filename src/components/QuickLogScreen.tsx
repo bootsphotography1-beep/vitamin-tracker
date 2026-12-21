@@ -35,11 +35,13 @@ import { FavoriteTile } from "./v7/FavoriteTile";
 import { HeadPills } from "./v7/HeadPills";
 import { WhenControl } from "./v7/WhenControl";
 import { formatRowAmount, loggedAmountOf } from "../lib/loggedAmount";
+import { useT } from "../i18n";
 
 /** Log food (v7 frame 05). A meal and time row, Barcode · Search · Quick Add, the agent entry, then
  *  favorites, this meal's picks and the latest foods. A + adds a food to the batch; Log Foods saves the
  *  batch. Opening it never records anything. */
 export function QuickLogScreen({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" | "Custom") => void } = {}) {
+  const t = useT();
   const { state } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const quickLog = useResolvedQuickLog();
@@ -47,7 +49,7 @@ export function QuickLogScreen({ onSelectMode }: { onSelectMode?: (mode: "Search
 
   return (
     <div className="v7 v7-log" data-testid="v7-log-food">
-      <h1 className="sr-only">Log to {labelMeal(quickLog.meal)}</h1>
+      <h1 className="sr-only">{t("Log to {meal}", { meal: labelMeal(quickLog.meal) })}</h1>
       {reviewing ? (
         <LaterDayConfirmation getFood={getFood} />
       ) : (
@@ -89,6 +91,7 @@ function LogHead({ getFood }: { getFood: (id: string) => Food | undefined }) {
 /** Barcode · Search · Quick Add. Inside the desktop Add food dialog these route through its mode
  *  selector (the same path as the mode menu); standalone they switch the app-state screens. */
 function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" | "Custom") => void }) {
+  const t = useT();
   const { dispatch } = useAppState();
   const go = (mode: "Search" | "Barcode" | "Custom") => {
     haptic("light");
@@ -98,17 +101,17 @@ function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" 
     else dispatch({ type: "openSearch" });
   };
   return (
-    <div className="v7-tabs" role="tablist" aria-label="Add food by">
+    <div className="v7-tabs" role="tablist" aria-label={t("Add food by")}>
       <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-barcode" onClick={() => go("Barcode")}>
-        <span className="v7-tab-label"><Icon name="barcode" size={16} />Barcode</span>
+        <span className="v7-tab-label"><Icon name="barcode" size={16} />{t("Barcode")}</span>
         <span className="v7-tab-line" />
       </button>
       <button type="button" role="tab" aria-selected="true" className="v7-tab" data-testid="ql-tab-search" onClick={() => go("Search")}>
-        <span className="v7-tab-label"><Icon name="search" size={16} />Search</span>
+        <span className="v7-tab-label"><Icon name="search" size={16} />{t("Search")}</span>
         <span className="v7-tab-line" />
       </button>
       <button type="button" role="tab" aria-selected="false" className="v7-tab" data-testid="ql-tab-quick-add" onClick={() => go("Custom")}>
-        <span className="v7-tab-label"><Icon name="custom" size={16} />Quick Add</span>
+        <span className="v7-tab-label"><Icon name="custom" size={16} />{t("Quick Add")}</span>
         <span className="v7-tab-line" />
       </button>
     </div>
@@ -118,6 +121,7 @@ function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" 
 /** "Log with your agent": the way into Connect an agent. Shown where connected agents exist (signed in, Premium, server set up)
  *  until it is dismissed with the x; dismissing is remembered on this device and More › Connected agents still reaches the screen. */
 function AgentRow() {
+  const t = useT();
   const { dispatch } = useAppState();
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
@@ -147,9 +151,9 @@ function AgentRow() {
         }}
       >
         <Icon name="spark" size={16} />
-        <span>Log with your agent</span>
+        <span>{t("Log with your agent")}</span>
         <span className="v7-agent-state">
-          {connected ? <><i className="v7-agent-dot" /><span className="v7-agent-label">{connected} connected</span></> : <span className="v7-agent-label">Connect an agent</span>}
+          {connected ? <><i className="v7-agent-dot" /><span className="v7-agent-label">{t("{name} connected", { name: connected })}</span></> : <span className="v7-agent-label">{t("Connect an agent")}</span>}
           <Icon name="chevronRight" size={16} />
         </span>
       </button>
@@ -157,7 +161,7 @@ function AgentRow() {
         type="button"
         className="v7-agent-dismiss"
         data-testid="ql-agent-dismiss"
-        aria-label="Hide Log with your agent"
+        aria-label={t("Hide Log with your agent")}
         onClick={() => {
           haptic("light");
           setBuddyPrefs({ agentRowDismissed: true });
@@ -200,6 +204,7 @@ export function isGramLabel(label: string): boolean {
 }
 
 function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const covered = useCoveredPortions(getFood);
   const favourites = useFavouriteFoods();
@@ -272,7 +277,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         name={item.name}
         id={item.foodId}
         micros={item.food ? microShares(item.food, item.grams) : []}
-        serving={item.food ? formatRowAmount(item) : "no longer available"}
+        serving={item.food ? formatRowAmount(item) : t("no longer available")}
         amount={item.food ? { grams: item.grams, label: formatRowAmount(item), kcal: scaleFood(item.food, item.grams).energy } : undefined}
         added={added || includedElsewhere}
         disabled={!item.food}
@@ -286,8 +291,8 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
   return (
     <>
       {favs.length > 0 ? (
-        <section className="v7-log-section" aria-label="Favorites">
-          <h2 className="v7-section-head">Favorites</h2>
+        <section className="v7-log-section" aria-label={t("Favorites")}>
+          <h2 className="v7-section-head">{t("Favorites")}</h2>
           <div className="v7-favs" data-testid="ql-favourites">
             {favs.map(({ fav, food, add }) => (
               <FavoriteTile
@@ -302,18 +307,18 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         </section>
       ) : null}
       {picks.length > 0 ? (
-        <section className="v7-log-section" aria-label={`${labelMeal(quickLog.meal)} picks`}>
-          <h2 className="v7-section-head">{labelMeal(quickLog.meal)} picks</h2>
+        <section className="v7-log-section" aria-label={t("{meal} picks", { meal: labelMeal(quickLog.meal) })}>
+          <h2 className="v7-section-head">{t("{meal} picks", { meal: labelMeal(quickLog.meal) })}</h2>
           <div>{picks.map(renderRow)}</div>
         </section>
       ) : null}
       {latest.length > 0 ? (
-        <section className="v7-log-section" aria-label="Latest">
-          <h2 className="v7-section-head">Latest</h2>
+        <section className="v7-log-section" aria-label={t("Latest")}>
+          <h2 className="v7-section-head">{t("Latest")}</h2>
           <div>{latest.map(renderRow)}</div>
         </section>
       ) : null}
-      {empty ? <p className="v7-empty" aria-live="polite">Foods you log show up here.</p> : null}
+      {empty ? <p className="v7-empty" aria-live="polite">{t("Foods you log show up here.")}</p> : null}
     </>
   );
 }
@@ -329,6 +334,7 @@ function shortName(name: string): string {
  *  batch holds more than that one meal, it lists every food that will be
  *  logged, so the review and the commit agree. */
 function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | undefined }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const quickLog = useResolvedQuickLog();
   const resolved = useMemo(
@@ -350,13 +356,13 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
       <div className="screen-head">
         <h2 className="heading">
           {onlyMeal
-            ? `Log this ${labelMeal(onlyMeal.meal).toLowerCase()} again?`
-            : `Log ${resolved.items.length} selected food${resolved.items.length === 1 ? "" : "s"}?`}
+            ? t("Log this {meal} again?", { meal: labelMeal(onlyMeal.meal).toLowerCase() })
+            : t("Log {count, plural, one {# selected food} other {# selected foods}}?", { count: resolved.items.length })}
         </h2>
         <button
           type="button"
           className="mike-close-btn"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={() => dispatch({ type: "reviewQuickLogMeal", reviewing: false })}
         >
           <Icon name="close" size={20} />
@@ -364,7 +370,7 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
       </div>
       {onlyMeal ? (
         <p className="fm-body">
-          Repeating {labelMeal(onlyMeal.meal).toLowerCase()} from {formatShort(onlyMeal.date)}
+          {t("Repeating {meal} from {date}", { meal: labelMeal(onlyMeal.meal).toLowerCase(), date: formatShort(onlyMeal.date) })}
         </p>
       ) : null}
       <div>
@@ -378,7 +384,7 @@ function LaterDayConfirmation({ getFood }: { getFood: (id: string) => Food | und
         ))}
       </div>
       <p className="fm-body">
-        These foods will go into {destination} · {labelMeal(quickLog.meal)}
+        {t("These foods will go into {destination} · {meal}", { destination, meal: labelMeal(quickLog.meal) })}
       </p>
       <div className="fm-actions">
         <QuickLogActions confirmed />

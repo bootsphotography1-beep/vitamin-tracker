@@ -2,6 +2,7 @@ import { useId, type CSSProperties } from "react";
 import { normalizeMikePose, type MikePose } from "./motionModel";
 import { useMikeAppearanceOptional } from "../../state/MikeCustomizationContext";
 import { findMikeTheme, type MikeAppearance } from "../../lib/mikeCustomization";
+import { useT } from "../../i18n";
 
 export interface MikeMascotProps {
   /* Expressions */
@@ -56,6 +57,7 @@ export function MikeMascot({
   attentive,
   appearanceOverride,
 }: MikeMascotProps) {
+  const t = useT();
   const baseAppearance = useMikeAppearanceOptional();
   const appearance = { ...baseAppearance, ...appearanceOverride };
   const theme = findMikeTheme(appearance.themeId);
@@ -79,7 +81,7 @@ export function MikeMascot({
     className: rootClass,
     viewBox,
     role: resolvedVariant === "wordmark" ? undefined : "img",
-    "aria-label": resolvedVariant === "wordmark" ? undefined : "Mike nutrition mascot",
+    "aria-label": resolvedVariant === "wordmark" ? undefined : t("Mike nutrition mascot"),
     "aria-hidden": resolvedVariant === "wordmark" ? true : undefined,
     "data-mike-pose": pose,
     "data-mike-mood": mood,

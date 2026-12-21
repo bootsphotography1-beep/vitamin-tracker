@@ -21,6 +21,7 @@ import { CompactMacros } from "./CompactMacroLine";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
+import { msg, useT } from "../i18n";
 
 export interface VoiceFoodLogCardProps {
   voiceLog: PersistedVoiceLog;
@@ -34,6 +35,7 @@ function formatQty(value: number): string {
 }
 
 export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoodLogCardProps) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const quickLog = state.quickLog.open ? state.quickLog : null;
@@ -120,7 +122,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
         ...item,
         foodId: replacement.id,
         foodName: replacement.name,
-        sourceLabel: isCustom ? "Your custom food" : replacement.source === "usda" ? "USDA" : "Label",
+        sourceLabel: isCustom ? msg("Your custom food") : replacement.source === "usda" ? "USDA" : msg("Label"),
         unit: nextUnit,
         unitGrams: nextUnitGrams,
         grams: nextGrams,
@@ -194,14 +196,14 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
           <span className="mike-voice-logged-check" aria-hidden="true">
             <Icon name="check" size={16} />
           </span>
-          <span className="mike-voice-logged-text">Logged to {labelMeal(voiceLog.loggedMeal)}</span>
+          <span className="mike-voice-logged-text">{t("Logged to {meal}", { meal: labelMeal(voiceLog.loggedMeal) })}</span>
           <button
             type="button"
             className="mike-voice-quiet-btn"
             data-testid="voice-log-undo"
             onClick={handleUndo}
           >
-            Undo
+            {t("Undo")}
           </button>
         </div>
       </div>
@@ -211,7 +213,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
   const mealLabel = labelMeal(targetMeal);
 
   return (
-    <section className="mike-voice-card" aria-label="Foods ready to log" data-testid="voice-log-card">
+    <section className="mike-voice-card" aria-label={t("Foods ready to log")} data-testid="voice-log-card">
       <WhenControl testId="voice-log-when" value={{ meal: targetMeal, date: targetDate, time: targetTime }}
         onChange={(next) => onUpdate({
           ...voiceLog, mealSlot: next.meal ?? targetMeal, date: next.date ?? targetDate, time: next.time ?? targetTime,
@@ -219,13 +221,13 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
 
       {resolvedRows.some(({ item, food }) => !food || !item.checked) && (
         <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-unmatched-notice">
-          Some items still need a match or selection. They won’t be included when you log this meal.
+          {t("Some items still need a match or selection. They won’t be included when you log this meal.")}
         </p>
       )}
 
       {implausibleFollowUp && (
         <p role="status" className="mike-voice-unmatched-notice" data-testid="voice-log-implausible-notice">
-          {implausibleFollowUp} Not logged yet.
+          {implausibleFollowUp} {t("Not logged yet.")}
         </p>
       )}
 
@@ -242,7 +244,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                   className="mike-voice-checkbox"
                   checked={matched ? item.checked : false}
                   disabled={!matched}
-                  aria-label={matched ? `Include ${food.name}` : `${item.spoken} (unmatched)`}
+                  aria-label={matched ? t("Include {name}", { name: food.name }) : t("{spoken} (unmatched)", { spoken: item.spoken })}
                   onChange={() => toggleChecked(item.id)}
                 />
                 <div className="mike-voice-row-copy">
@@ -258,26 +260,26 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                   {matched ? (
                     <>
                       <span className="mike-voice-row-meta">
-                        {item.sourceLabel ?? (food.source === "usda" ? "USDA" : "Label")} · {formatLoggedAmount(loggedAmountFromQuantity(item.quantity, item.unit) ?? { amount: item.grams, unit: "g" })}
+                        {item.sourceLabel ? t(item.sourceLabel) : food.source === "usda" ? "USDA" : t("Label")} · {formatLoggedAmount(loggedAmountFromQuantity(item.quantity, item.unit) ?? { amount: item.grams, unit: "g" })}
                       </span>
                       <CompactMacros per100g={food.per100g} grams={item.grams} />
                     </>
                   ) : (
-                    <span className="mike-voice-row-meta">Couldn’t match a verified food automatically</span>
+                    <span className="mike-voice-row-meta">{t("Couldn’t match a verified food automatically")}</span>
                   )}
                 </div>
               </div>
 
               {matched ? (
                 <div className="mike-voice-row-controls">
-                  <div className="mike-voice-stepper" role="group" aria-label={`Portion for ${food.name}`}>
+                  <div className="mike-voice-stepper" role="group" aria-label={t("Portion for {name}", { name: food.name })}>
                     <input
                       type="number"
                       inputMode="decimal"
                       min={0}
                       step="any"
                       className="mike-voice-amount-input"
-                      aria-label={`Amount of ${food.name}`}
+                      aria-label={t("Amount of {name}", { name: food.name })}
                       data-testid={`voice-amount-${item.id}`}
                       key={item.id}
                       defaultValue={formatQty(item.quantity)}
@@ -293,7 +295,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                     data-testid={`voice-swap-btn-${item.id}`}
                     onClick={() => openSwapPicker(item)}
                   >
-                    {swapping ? "Close" : "Swap"}
+                    {swapping ? t("Close") : t("Swap")}
                   </button>
                 </div>
               ) : (
@@ -304,7 +306,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                     data-testid={`voice-search-btn-${item.id}`}
                     onClick={() => onSearchQuery(item.query || item.spoken, targetMeal)}
                   >
-                    Search
+                    {t("Search")}
                   </button>
                   <button
                     type="button"
@@ -312,7 +314,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                     data-testid={`voice-quick-btn-${item.id}`}
                     onClick={() => setQuickModal({ open: true, name: item.query || item.spoken })}
                   >
-                    Quick P/C/F
+                    {t("Quick P/C/F")}
                   </button>
                 </div>
               )}
@@ -322,8 +324,8 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                   <input
                     type="search"
                     className="field-input"
-                    aria-label="Search replacement food"
-                    placeholder="Search food to swap…"
+                    aria-label={t("Search replacement food")}
+                    placeholder={t("Search food to swap…")}
                     value={swapQuery}
                     onChange={(event) => setSwapQuery(event.target.value)}
                   />
@@ -345,7 +347,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                       </li>
                     ))}
                     {swapResults.length === 0 ? (
-                      <li className="mike-voice-row-meta">No local matches — try Search above.</li>
+                      <li className="mike-voice-row-meta">{t("No local matches — try Search above.")}</li>
                     ) : null}
                   </ul>
                 </div>
@@ -362,7 +364,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
         data-testid="voice-log-submit"
         onClick={handleLog}
       >
-        Log {checkedMatched.length} item{checkedMatched.length === 1 ? "" : "s"} to {mealLabel}
+        {t("Log {count, plural, one {# item} other {# items}} to {meal}", { count: checkedMatched.length, meal: mealLabel })}
       </button>
 
       <CustomMealSheet

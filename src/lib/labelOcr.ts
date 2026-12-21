@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { preferredLabelRegion, isLabelRegion } from "./labelRegion";
 import { webRoutingAvailable } from "./webRoutes";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
@@ -46,7 +47,7 @@ export function parseLabelOcrToCustomDraft(
     }
   }
   if (Array.isArray(payload.convertedFromDv) && payload.convertedFromDv.length > 0) {
-    warnings.push("Some % Daily Value rows were converted to amounts — check before saving.");
+    warnings.push(msg("Some % Daily Value rows were converted to amounts — check before saving."));
   }
 
   const rawUnit = typeof payload.servingUnit === "string" ? payload.servingUnit.trim().toLowerCase() : "";
@@ -70,7 +71,7 @@ export function parseLabelOcrToCustomDraft(
     servingGramsText = String(printedAmount);
     servingUnitId = unitId;
   } else {
-    warnings.unshift("Serving weight wasn’t printed. Check it before saving.");
+    warnings.unshift(msg("Serving weight wasn’t printed. Check it before saving."));
   }
 
   const values: Record<string, string> = {};

@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { useT } from "../i18n";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { familyColor, familyOf, familySoft } from "../lib/nutrientFamilies";
 import { LIT_PERCENT, type MealCoverage } from "./firstmeal/mealCoverage";
@@ -9,6 +10,7 @@ import "../styles/mike-chat.css";
 
 /** 28-segment micronutrient ring with "Lights X of your 28" summary. */
 export function Coverage({ coverage }: { coverage: MealCoverage }) {
+  const t = useT();
   const { percents, lit } = coverage;
   return (
     <span className="mc-coverage">
@@ -19,7 +21,7 @@ export function Coverage({ coverage }: { coverage: MealCoverage }) {
             opacity={value != null && value >= LIT_PERCENT ? 1 : 0.2} />
         ))}
       </svg>
-      {percents.some((value) => value != null) ? `Lights ${lit} of your 28` : "Nutrient coverage unavailable"}
+      {percents.some((value) => value != null) ? t("Lights {lit} of your 28", { lit }) : t("Nutrient coverage unavailable")}
     </span>
   );
 }
@@ -32,6 +34,7 @@ function rankedNutrients(coverage: MealCoverage) {
 }
 
 export function NutrientDetails({ coverage, summary }: { coverage: MealCoverage; summary?: ReactNode }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const nutrients = rankedNutrients(coverage);
   const label = summary ?? <Coverage coverage={coverage}/>;
@@ -41,9 +44,9 @@ export function NutrientDetails({ coverage, summary }: { coverage: MealCoverage;
       {label}<Icon name={open ? "chevronUp" : "chevronDown"} size={16}/>
     </button>
     <InlineReveal>{open && <div className="review-nutrients">
-      <small>{coverage.personal ? "Estimated share of your daily targets" : "Estimated share of daily values"}</small>
+      <small>{coverage.personal ? t("Estimated share of your daily targets") : t("Estimated share of daily values")}</small>
       <dl>{nutrients.map(({ id, label, percent }) => <div key={id}>
-        <dt>{label}</dt><dd>{percent < 1 ? "<1" : Math.round(percent)}%</dd>
+        <dt>{t(label)}</dt><dd>{percent < 1 ? "<1" : Math.round(percent)}%</dd>
       </div>)}</dl>
     </div>}</InlineReveal>
   </>;
@@ -51,13 +54,14 @@ export function NutrientDetails({ coverage, summary }: { coverage: MealCoverage;
 
 /** Top 3 lit nutrient callout pills overlaid on a meal hero. */
 export function MealHighlights({ coverage }: { coverage: MealCoverage }) {
+  const t = useT();
   const callouts = rankedNutrients(coverage).filter(item => item.percent >= LIT_PERCENT).slice(0, 3);
   return (
     <>
       {callouts.map(({ id, label, percent }, index) => (
         <span className={`mc-callout mc-callout-${index}`} key={id}
           style={{ "--mc-stat-color": familyColor(familyOf(id)) } as CSSProperties}>
-          {label} {Math.round(percent)}%
+          {t(label)} {Math.round(percent)}%
         </span>
       ))}
     </>
@@ -86,23 +90,24 @@ export function MealNutrition({
   expandable,
   children,
 }: MealNutritionProps) {
+  const t = useT();
   const stats = [
-    { label: "Calories", value: calories, unit: "kcal", family: "coral" },
-    { label: "Protein", value: protein, unit: "g", family: "sky" },
-    { label: "Carbs", value: carbs, unit: "g", family: "sun" },
-    { label: "Fiber", value: fiber, unit: "g", family: "leaf" },
+    { key: "calories", label: t("Calories"), value: calories, unit: "kcal", family: "coral" },
+    { key: "protein", label: t("Protein"), value: protein, unit: "g", family: "sky" },
+    { key: "carbs", label: t("Carbs"), value: carbs, unit: "g", family: "sun" },
+    { key: "fiber", label: t("Fiber"), value: fiber, unit: "g", family: "leaf" },
   ] as const;
   return (
     <>
       <dl className="mc-stats">
         {stats.map((stat) => (
-          <div key={stat.label} style={{ background: familySoft(stat.family), "--mc-stat-color": familyColor(stat.family) } as CSSProperties}>
+          <div key={stat.key} style={{ background: familySoft(stat.family), "--mc-stat-color": familyColor(stat.family) } as CSSProperties}>
             <dt>{stat.label}</dt>
             <dd>{stat.value == null ? "—" : `${stat.value} ${stat.unit}`}</dd>
           </div>
         ))}
       </dl>
-      {fat != null ? <p className="mc-detail-meta">{fat} g fat per serving</p> : null}
+      {fat != null ? <p className="mc-detail-meta">{t("{fat} g fat per serving", { fat })}</p> : null}
       {children}
       <div className="mc-detail-coverage">{expandable ? <NutrientDetails coverage={coverage}/> : <Coverage coverage={coverage}/>}</div>
     </>

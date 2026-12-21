@@ -11,6 +11,7 @@ import { mealIconSpec, mealTag, type MealId } from "../../lib/diaryMeals";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
 import "../../styles/meal-picker.css";
 import { useExitGhost } from "../motion/exitGhost";
+import { useT } from "../../i18n";
 
 /** Up to four visible meals whose names all fit keep the segmented control; anything else is the vertical radio list. */
 const SEGMENT_MAX_MEALS = 4;
@@ -39,6 +40,7 @@ export function WhenControl({
   /** Show the visible time as "9:41 am" (the Inspicado food detail) instead of "9:41 AM". */
   lowerMeridiem?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const mealPill = useRef<HTMLButtonElement>(null);
   const timePill = useRef<HTMLButtonElement>(null);
@@ -54,7 +56,7 @@ export function WhenControl({
   const mealLabel = diaryMeals.nameOf(value.meal);
   const currentVisible = options.some((option) => option.id === value.meal);
   // An entry sitting in a hidden or removed meal shows as one extra, tagged row at the end (only the list can hold it).
-  const extraTag = currentVisible ? null : mealTag(diaryMeals.statusOf(value.meal)) ?? "Removed";
+  const extraTag = currentVisible ? null : mealTag(diaryMeals.statusOf(value.meal)) ?? t("Removed");
   const useList = !currentVisible || options.length > SEGMENT_MAX_MEALS || options.some((option) => option.label.length > SEGMENT_MAX_LABEL);
 
   const show = (from: HTMLButtonElement | null) => {
@@ -105,8 +107,8 @@ export function WhenControl({
     <div className="v7 v7-when" ref={rowRef} data-testid={testId}>
       {variant === "summary" ? (
         <button ref={mealPill} type="button" aria-haspopup="dialog" aria-expanded={open}
-          aria-label={`Meal: ${mealLabel}. Change meal and time`} onClick={() => show(mealPill.current)}>
-          <span>{mealLabel === "Snacks" ? "Snack" : mealLabel}</span><Icon name="chevronDown" size={16} />
+          aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })} onClick={() => show(mealPill.current)}>
+          <span>{mealLabel === "Snacks" ? t("Snack") : mealLabel}</span><Icon name="chevronDown" size={16} />
         </button>
       ) : rows ? <div className="v7-when-lines">
       <button
@@ -116,10 +118,10 @@ export function WhenControl({
         data-testid="ql-context-pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Meal: ${mealLabel}. Change meal and time`}
+        aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })}
         onClick={() => show(mealPill.current)}
       >
-        <span>Meal</span>
+        <span>{t("Meal")}</span>
         <span className="v7-when-line-value"><span>{mealLabel}</span><Icon name="chevronRight" size={16} /></span>
       </button>
       <button
@@ -129,10 +131,10 @@ export function WhenControl({
         data-testid="ql-time"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Time: ${whenLabel(value.date, value.time)}. Change meal and time`}
+        aria-label={t("Time: {time}. Change meal and time", { time: whenLabel(value.date, value.time) })}
         onClick={() => show(timePill.current)}
       >
-        <span>Time</span>
+        <span>{t("Time")}</span>
         <span className="v7-when-line-value"><Num>{lowerMeridiem ? whenLabel(value.date, value.time).replace(/\s(AM|PM)$/, (m) => m.toLowerCase()) : whenLabel(value.date, value.time)}</Num><Icon name="chevronRight" size={16} /></span>
       </button>
       </div> : <>
@@ -143,7 +145,7 @@ export function WhenControl({
         data-testid="ql-context-pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Meal: ${mealLabel}. Change meal and time`}
+        aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })}
         onClick={() => show(mealPill.current)}
       >
         <Icon name={mealIconSpec(value.meal).icon} size={16} />
@@ -157,7 +159,7 @@ export function WhenControl({
         data-testid="ql-time"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Time: ${whenLabel(value.date, value.time)}. Change meal and time`}
+        aria-label={t("Time: {time}. Change meal and time", { time: whenLabel(value.date, value.time) })}
         onClick={() => show(timePill.current)}
       >
         <Icon name="timing" size={16} />
@@ -171,12 +173,12 @@ export function WhenControl({
               <div className="v7-scrim v7-when-scrim" data-open="true" onClick={close} aria-hidden="true" />
               <div ref={sheetRef} className="v7-when-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
                 <span className="v7-when-grab" aria-hidden="true" />
-                <h2 id={titleId} className="v7-when-title">Meal and time</h2>
+                <h2 id={titleId} className="v7-when-title">{t("Meal and time")}</h2>
 
-                <p className="v7-label">Meal</p>
+                <p className="v7-label">{t("Meal")}</p>
                 {useList ? (
                   <>
-                    <div className="v7-when-list" role="radiogroup" aria-label="Meal" data-testid={`${testId}-meal-list`} data-count={options.length + (extraTag ? 1 : 0)}>
+                    <div className="v7-when-list" role="radiogroup" aria-label={t("Meal")} data-testid={`${testId}-meal-list`} data-count={options.length + (extraTag ? 1 : 0)}>
                       {options.map((m, index) => {
                         const spec = mealIconSpec(m.id);
                         return (
@@ -217,12 +219,12 @@ export function WhenControl({
                     </div>
                     {extraTag ? (
                       <p className="v7-when-note" data-testid={`${testId}-removed-note`}>
-                        {mealLabel} is {extraTag.toLowerCase()}. Pick another meal to move this entry.
+                        {t("{meal} is {status}. Pick another meal to move this entry.", { meal: mealLabel, status: extraTag.toLowerCase() })}
                       </p>
                     ) : null}
                   </>
                 ) : (
-                  <div className="v7-when-seg" role="radiogroup" aria-label="Meal">
+                  <div className="v7-when-seg" role="radiogroup" aria-label={t("Meal")}>
                     {options.map((m, index) => (
                       <button
                         key={m.id}
@@ -243,23 +245,23 @@ export function WhenControl({
 
                 {dateLocked ? null : (
                   <>
-                    <p className="v7-label">Day</p>
-                    <div className="v7-when-day" role="group" aria-label="Day">
-                      <button type="button" className="v7-when-arrow" aria-label="Previous day" onClick={() => { haptic("selection"); onChange({ date: addDays(value.date, -1) }); }}>
+                    <p className="v7-label">{t("Day")}</p>
+                    <div className="v7-when-day" role="group" aria-label={t("Day")}>
+                      <button type="button" className="v7-when-arrow" aria-label={t("Previous day")} onClick={() => { haptic("selection"); onChange({ date: addDays(value.date, -1) }); }}>
                         <Icon name="chevronLeft" size={20} />
                       </button>
                       <p className="v7-when-day-label" aria-live="polite">{dayName(value.date)}</p>
-                      <button type="button" className="v7-when-arrow" aria-label="Next day" disabled={isFuture(addDays(value.date, 1))} onClick={() => { haptic("selection"); onChange({ date: addDays(value.date, 1) }); }}>
+                      <button type="button" className="v7-when-arrow" aria-label={t("Next day")} disabled={isFuture(addDays(value.date, 1))} onClick={() => { haptic("selection"); onChange({ date: addDays(value.date, 1) }); }}>
                         <Icon name="chevronRight" size={20} />
                       </button>
                     </div>
                   </>
                 )}
 
-                <p className="v7-label">Time</p>
+                <p className="v7-label">{t("Time")}</p>
                 <div className="v7-when-time">
                   <label className="v7-when-time-field">
-                    <span className="sr-only">Time of day</span>
+                    <span className="sr-only">{t("Time of day")}</span>
                     <input
                       type="time"
                       className="v7-when-time-input"
@@ -270,11 +272,11 @@ export function WhenControl({
                     <span className="v7-when-time-shown" aria-hidden="true"><Num>{clockLabel(timeValue)}</Num></span>
                   </label>
                   <button type="button" className="v7-when-now" data-testid={`${testId}-now`} onClick={() => { haptic("selection"); onChange({ time: "" }); }}>
-                    Now
+                    {t("Now")}
                   </button>
                 </div>
 
-                <button type="button" className="v7-primary v7-when-done" onClick={close}>Done</button>
+                <button type="button" className="v7-primary v7-when-done" onClick={close}>{t("Done")}</button>
               </div>
             </div>,
             host,

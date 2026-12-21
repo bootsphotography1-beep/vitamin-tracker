@@ -1,6 +1,7 @@
 import "../../styles/v7/v7.css";
 import "../../styles/nudges.css";
 import { MikePillMark } from "../v7/MikePillMark";
+import { useT } from "../../i18n";
 
 /** Small line icons drawn for the nudge screens (stroke follows currentColor). */
 export function BellIcon() {
@@ -73,9 +74,10 @@ export function PlusIcon() {
 
 /** An iOS-style notification, as the Lock Screen would show it. */
 export function NudgePreview({ title, body, time, testId }: { title: string; body: string; time: string; testId?: string }) {
+  const t = useT();
   return (
     <div className="nn-preview-frame" data-testid={testId}>
-      <div className="nn-notif" role="img" aria-label={`Notification preview. ${title}. ${body}`}>
+      <div className="nn-notif" role="img" aria-label={t("Notification preview. {title}. {body}", { title, body })}>
         <span className="nn-notif-icon" aria-hidden="true"><MikePillMark size={26} /></span>
         <span className="nn-notif-text" aria-hidden="true">
           <span className="nn-notif-top">

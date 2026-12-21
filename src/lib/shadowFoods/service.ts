@@ -8,6 +8,7 @@
 
 import { SyncError, isUuid, type RestRequest } from "../sync";
 import { addDays, getDayCutoffHour, localDateKey } from "../dates";
+import { t } from "../../i18n";
 import { type ShadowFoodStore } from "./store";
 import {
   SHADOW_FOOD_SOURCE,
@@ -125,7 +126,7 @@ export function createShadowFoodService(options: ShadowFoodServiceOptions): Shad
 
   async function change(id: string, status: Exclude<ShadowFoodStatus, "pending">): Promise<void> {
     if (disposed) return;
-    if (!isUuid(id)) throw new SyncError("client", "That suggestion has no valid id.");
+    if (!isUuid(id)) throw new SyncError("client", t("That suggestion has no valid id."));
     const gen = generation;
     mutationSeq += 1;
     touched.set(id, mutationSeq);

@@ -9,6 +9,7 @@ import { haptic } from "../../lib/haptics";
 import { useSwapDock } from "../../lib/dockVisibility";
 import { usePresence } from "../motion/usePresence";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 export function TodayEditBar({ open, concealed = false, onAdd, onDone }: {
   open: boolean;
@@ -17,6 +18,7 @@ export function TodayEditBar({ open, concealed = false, onAdd, onDone }: {
   onAdd: () => void;
   onDone: () => void;
 }) {
+  const t = useT();
   useSwapDock(open);
   const shown = open && !concealed;
   const bar = usePresence<HTMLDivElement>(shown);
@@ -38,11 +40,11 @@ export function TodayEditBar({ open, concealed = false, onAdd, onDone }: {
       className="tw-edit-bar v7"
       data-state={bar.phase}
       role="toolbar"
-      aria-label="Edit Today"
+      aria-label={t("Edit Today")}
       data-testid="today-edit-bar"
       {...(shown ? {} : { inert: "" })}
     >
-      <p className="tw-edit-hint" aria-hidden="true">Hold a widget to move it</p>
+      <p className="tw-edit-hint" aria-hidden="true">{t("Hold a widget to move it")}</p>
       <div className="tw-edit-pill">
         <button
           type="button"
@@ -54,10 +56,10 @@ export function TodayEditBar({ open, concealed = false, onAdd, onDone }: {
           }}
         >
           <Icon name="plus" size={16} />
-          Add widget
+          {t("Add widget")}
         </button>
         <button type="button" className="tw-edit-done" data-testid="today-edit-done" onClick={onDone}>
-          Done
+          {t("Done")}
         </button>
       </div>
     </div>,

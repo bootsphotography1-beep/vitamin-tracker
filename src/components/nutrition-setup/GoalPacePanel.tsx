@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t, useT } from "../../i18n";
 import { useDisclosureState } from "../../lib/disclosureState";
 import { groupThousands } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
@@ -45,9 +46,9 @@ function formatWeekly(paceKgPerWeek: number, units: UnitSystem, goal: "cut" | "g
 }
 
 function badgeLabel(band: GoalPaceBandType): string {
-  if (band === "gentle") return "Gentle pace";
-  if (band === "ambitious") return "Ambitious pace";
-  return "Recommended rate";
+  if (band === "gentle") return t("Gentle pace");
+  if (band === "ambitious") return t("Ambitious pace");
+  return t("Recommended rate");
 }
 
 export function GoalPacePanel({
@@ -61,6 +62,7 @@ export function GoalPacePanel({
   sex,
   fromDate,
 }: GoalPacePanelProps) {
+  const t = useT();
   const [showHow, setShowHow] = useDisclosureState<boolean>("goal-pace-how", false);
   const [showAdvanced, setShowAdvanced] = useDisclosureState<boolean>("goal-pace-advanced", false);
   const lastTickValueRef = useRef(paceKgPerWeek);
@@ -80,8 +82,8 @@ export function GoalPacePanel({
   const rawPaceKcal = Math.round((paceKgPerWeek * 7700) / 7);
   const paceDeltaText =
     goal === "cut"
-      ? `Daily pace adjustment: −${rawPaceKcal} kcal/day`
-      : `Daily pace adjustment: +${Math.min(600, Math.max(150, rawPaceKcal))} kcal/day`;
+      ? t("Daily pace adjustment: −{kcal} kcal/day", { kcal: rawPaceKcal })
+      : t("Daily pace adjustment: +{kcal} kcal/day", { kcal: Math.min(600, Math.max(150, rawPaceKcal)) });
 
   // Recommended zone
   const zoneMin = goal === "cut" ? 0.25 : 0.15;
@@ -94,7 +96,9 @@ export function GoalPacePanel({
   return (
     <section className="ns-pace-panel" data-testid="ns-goal-pace-panel">
       <h2 className="ns-pace-prompt">
-        How quickly do you want to {goal === "cut" ? "lose" : "gain"} {formattedMagnitude}?
+        {goal === "cut"
+          ? t("How quickly do you want to lose {magnitude}?", { magnitude: formattedMagnitude })
+          : t("How quickly do you want to gain {magnitude}?", { magnitude: formattedMagnitude })}
       </h2>
 
       <div className="ns-pace-orb">
@@ -103,7 +107,7 @@ export function GoalPacePanel({
             {calories != null ? groupThousands(calories) : "—"}
           </span>
           <span className="ns-pace-orb-label">
-            {calories != null ? (manualCalories ? "your daily calories" : "calories per day") : "Set details for calories"}
+            {calories != null ? (manualCalories ? t("your daily calories") : t("calories per day")) : t("Set details for calories")}
           </span>
         </div>
       </div>
@@ -122,29 +126,26 @@ export function GoalPacePanel({
         aria-controls="ns-goal-pace-how-body"
         onClick={() => setShowHow(!showHow)}
       >
-        ⓘ How this is calculated
+        {t("ⓘ How this is calculated")}
       </button>
       {showHow && manualCalories ? (
         <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
-          You chose your own daily calories, so Mike does not change them to match this pace.
-          The pace only sets the timeline.
+          {t("You chose your own daily calories, so Mike does not change them to match this pace. The pace only sets the timeline.")}
         </p>
       ) : showHow ? (
         <p id="ns-goal-pace-how-body" className="ns-pace-how-body">
-          Mike estimates your maintenance energy with Mifflin–St Jeor, then applies
-          ~7,700 kcal per kg of pace across the week. A cut never falls below{" "}
-          {groupThousands(calorieFloorFor(sex))} kcal (1,200 kcal female / 1,500 kcal male minimum; 1,350 kcal if sex is not given).
+          {t("Mike estimates your maintenance energy with Mifflin–St Jeor, then applies ~7,700 kcal per kg of pace across the week. A cut never falls below {floor} kcal (1,200 kcal female / 1,500 kcal male minimum; 1,350 kcal if sex is not given).", { floor: groupThousands(calorieFloorFor(sex)) })}
         </p>
       ) : null}
 
       <div className="ns-pace-summary">
         <div className="ns-pace-stat">
-          <p className="ns-pace-stat-label">Weekly change</p>
+          <p className="ns-pace-stat-label">{t("Weekly change")}</p>
           <p className="ns-pace-stat-value" data-testid="ns-goal-pace-weekly">{formatWeekly(paceKgPerWeek, units, goal)}</p>
         </div>
         <div className="ns-pace-divider" aria-hidden="true" />
         <div className="ns-pace-stat">
-          <p className="ns-pace-stat-label">Target date</p>
+          <p className="ns-pace-stat-label">{t("Target date")}</p>
           <p className="ns-pace-stat-value" data-testid="ns-goal-pace-date">{timeline.formattedDate}</p>
         </div>
       </div>
@@ -172,7 +173,7 @@ export function GoalPacePanel({
             max={GOAL_PACE_MAX_KG}
             step={GOAL_PACE_STEP_KG}
             value={paceKgPerWeek}
-            aria-label="Weekly weight change pace"
+            aria-label={t("Weekly weight change pace")}
             onChange={(e) => {
               const next = Number(e.target.value);
               const prev = lastTickValueRef.current;
@@ -189,8 +190,8 @@ export function GoalPacePanel({
           />
         </div>
         <div className="ns-pace-scale">
-          <span>Slower</span>
-          <span>Faster</span>
+          <span>{t("Slower")}</span>
+          <span>{t("Faster")}</span>
         </div>
       </div>
 
@@ -202,17 +203,17 @@ export function GoalPacePanel({
         aria-controls="ns-goal-pace-advanced-body"
         onClick={() => setShowAdvanced(!showAdvanced)}
       >
-        <span>Advanced settings</span>
+        <span>{t("Advanced settings")}</span>
         <span aria-hidden="true">{showAdvanced ? "−" : "+"}</span>
       </button>
       {showAdvanced ? (
         <div id="ns-goal-pace-advanced-body" className="ns-pace-advanced-body">
           <p>
             {goal === "cut"
-              ? "Protein 25% · Carbs 45% · Fat 30%"
-              : "Protein 25% · Carbs 50% · Fat 25%"}
+              ? t("Protein 25% · Carbs 45% · Fat 30%")
+              : t("Protein 25% · Carbs 50% · Fat 25%")}
           </p>
-          <p>1,200 kcal (female) / 1,500 kcal (male) minimum</p>
+          <p>{t("1,200 kcal (female) / 1,500 kcal (male) minimum")}</p>
         </div>
       ) : null}
     </section>

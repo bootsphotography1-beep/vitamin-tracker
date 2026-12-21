@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent, type TransitionEvent } from "react";
 import { Icon } from "./ui/Icon";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { useT } from "../i18n";
 
 export interface SwipeableFoodRowProps {
   entryId: string;
@@ -94,6 +95,7 @@ export function SwipeableFoodRow({
   ruleAbove = false,
   children,
 }: SwipeableFoodRowProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<HTMLDivElement>(null);
@@ -379,7 +381,7 @@ export function SwipeableFoodRow({
               ref={deleteRef}
               className="mike-food-swipe-delete"
               data-testid={`diary-delete-${entryId}`}
-              aria-label={`Delete ${entryName}`}
+              aria-label={t("Delete {name}", { name: entryName })}
               tabIndex={tabHidden || !isOpen ? -1 : 0}
               onClick={(event) => {
                 event.stopPropagation();
@@ -387,7 +389,7 @@ export function SwipeableFoodRow({
               }}
             >
               <Icon name="trash" size={20} />
-              <span>Delete</span>
+              <span>{t("Delete")}</span>
             </button>
           </div>
           <div

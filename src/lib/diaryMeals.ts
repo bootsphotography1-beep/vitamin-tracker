@@ -17,6 +17,7 @@
  *  and syncs as the account document `diary_meals` (merged per meal id: newer `updatedAt` wins, then order is normalised). */
 
 import { mealMoment, mikeNow } from "./mikeMealMoment";
+import { msg, t } from "../i18n";
 
 export const DEFAULT_MEAL_IDS = ["breakfast", "lunch", "dinner", "snacks"] as const;
 export type DefaultMealId = (typeof DEFAULT_MEAL_IDS)[number];
@@ -51,15 +52,18 @@ export const DEFAULT_MEAL_NAMES: Readonly<Record<DefaultMealId, string>> = {
   snacks: "Snacks",
 };
 
+/* Meal names (DEFAULT_MEAL_NAMES, mealName, nextMealName, mealTag, "Other meal") are STORED in
+ * user data and COMPARED in logic, so they deliberately stay English here; screens translate the
+ * default names at display. Only the helper/validation messages below are translated. */
 export const MEAL_NAME_ERRORS = {
-  empty: "Give this meal a name.",
-  tooLong: "Keep the name under 24 characters.",
-  duplicate: "You already have a meal with this name.",
-} as const;
+  get empty() { return t("Give this meal a name."); },
+  get tooLong() { return t("Keep the name under 24 characters."); },
+  get duplicate() { return t("You already have a meal with this name."); },
+};
 export type MealNameError = keyof typeof MEAL_NAME_ERRORS;
 
-export const MEAL_LIMIT_HELPER = "You can have up to 10 meals.";
-export const LAST_VISIBLE_HELPER = "At least one meal has to stay visible.";
+export const MEAL_LIMIT_HELPER = msg("You can have up to 10 meals.");
+export const LAST_VISIBLE_HELPER = msg("At least one meal has to stay visible.");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EPOCH = "1970-01-01T00:00:00.000Z";

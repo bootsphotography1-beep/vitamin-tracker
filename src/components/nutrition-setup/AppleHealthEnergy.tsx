@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useT } from "../../i18n";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
   APPLE_HEALTH_ENABLED_KEY,
@@ -37,6 +38,7 @@ const EMPTY_ENERGY: MikeHealthDailyEnergy = {
  * No sample is ever stored: every render asks the bridge again.
  */
 export function AppleHealthEnergy({ date }: AppleHealthEnergyProps) {
+  const t = useT();
   const [enabled, setEnabled] = useState(isAppleHealthEnabled);
   const [reading, setReading] = useState(false);
   const [result, setResult] = useState<Reading | null>(null);
@@ -84,19 +86,19 @@ export function AppleHealthEnergy({ date }: AppleHealthEnergyProps) {
   // The reading for THIS day only: a result from another day is never shown.
   const current = result && result.date === date ? result.energy : null;
   const bothPresent = current != null && current.activeKcal != null && current.restingKcal != null;
-  const labelPrefix = bothPresent
-    ? "Calories out"
+  const label = bothPresent
+    ? t("Calories out · {date}", { date: healthDateLabel(date) })
     : current?.restingKcal != null && current.activeKcal == null
-      ? "Resting energy"
-      : "Active energy";
+      ? t("Resting energy · {date}", { date: healthDateLabel(date) })
+      : t("Active energy · {date}", { date: healthDateLabel(date) });
 
   return (
     <div className="ns-energy" data-testid="apple-health-energy">
-      <p className="ns-energy-label">{labelPrefix} · {healthDateLabel(date)}</p>
+      <p className="ns-energy-label">{label}</p>
       {current == null || reading ? (
-        <p className="ns-energy-empty">Reading Apple Health…</p>
+        <p className="ns-energy-empty">{t("Reading Apple Health…")}</p>
       ) : current.totalKcal == null ? (
-        <p className="ns-energy-empty">No active or resting energy data for this day.</p>
+        <p className="ns-energy-empty">{t("No active or resting energy data for this day.")}</p>
       ) : (
         <>
           <p className="mike-energy-value ns-energy-value" data-testid="apple-health-amount">
@@ -104,12 +106,12 @@ export function AppleHealthEnergy({ date }: AppleHealthEnergyProps) {
           </p>
           {bothPresent ? (
             <p className="ns-energy-source" data-testid="apple-health-energy-breakdown">
-              Active {Math.round(current.activeKcal!)} kcal · Resting {Math.round(current.restingKcal!)} kcal
+              {t("Active {active} kcal · Resting {resting} kcal", { active: Math.round(current.activeKcal!), resting: Math.round(current.restingKcal!) })}
             </p>
           ) : null}
         </>
       )}
-      <p className="ns-energy-source">Source · Apple Health</p>
+      <p className="ns-energy-source">{t("Source · Apple Health")}</p>
     </div>
   );
 }

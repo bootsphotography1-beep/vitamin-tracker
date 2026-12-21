@@ -1,3 +1,4 @@
+import { msg } from "../i18n";
 import { parseAmount, servingGramsOf, type FormRow } from "./customFoodForm";
 import type { CustomFoodDraft } from "./labelOcr";
 import { availableCarbsG, kcalToKj, sodiumMgToSaltG, type LabelRegion } from "./labelRegion";
@@ -34,11 +35,11 @@ export function usesAvailableCarbs(region: LabelRegion) {
 
 export function labelRow(row: FormRow, entry: Entry): FormRow {
   const region = entry.labelRegion;
-  if (row.id === "energy" && entry.labelEnergy === "kJ") return { ...row, label: "Energy", unit: "kJ" };
-  if (row.id === "sodium" && region === "EU") return { ...row, label: "Salt", unit: "g" };
-  if (row.id === "carbohydrates" && usesAvailableCarbs(region)) return { ...row, label: "Available carbs" };
-  if (row.id === "fiber" && region !== "US") return { ...row, label: "Fibre" };
-  if (row.id === "sugar" && region !== "US") return { ...row, label: region === "CA" ? "Sugars / Sucres" : "Sugars" };
+  if (row.id === "energy" && entry.labelEnergy === "kJ") return { ...row, label: msg("Energy"), unit: "kJ" };
+  if (row.id === "sodium" && region === "EU") return { ...row, label: msg("Salt"), unit: "g" };
+  if (row.id === "carbohydrates" && usesAvailableCarbs(region)) return { ...row, label: msg("Available carbs") };
+  if (row.id === "fiber" && region !== "US") return { ...row, label: msg("Fibre") };
+  if (row.id === "sugar" && region !== "US") return { ...row, label: region === "CA" ? msg("Sugars / Sucres") : msg("Sugars") };
   return row;
 }
 

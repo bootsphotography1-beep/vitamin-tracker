@@ -9,6 +9,7 @@ import { FOODS } from "../data/foods";
 import { rememberBarcodeFood, getRememberedFood } from "./barcodeLookup";
 import { filterFoods } from "./search";
 import type { GatewayFood, PhotoAddition, PhotoItem, PhotoLogReply } from "./llmGateway";
+import { t } from "../i18n";
 
 const DATASETS: Record<string, FoodDataset> = {
   Foundation: "foundation",
@@ -147,7 +148,7 @@ function rowFor(food: Food, estimated: number, origin: ReviewRow["origin"], hist
   const grams = usual ?? Math.round(estimated);
   return {
     food, grams: String(grams), selected, estimated: Math.round(estimated), historyKey, origin,
-    ...(usual != null ? { hint: "Your usual portion" } : {}),
+    ...(usual != null ? { hint: t("Your usual portion") } : {}),
   };
 }
 
@@ -156,7 +157,7 @@ async function photoRow(item: PhotoItem): Promise<ReviewRow | null> {
   if (!food) return null;
   const row = photoItemRow(item, food);
   // Food beside the main plate starts unticked: one tap adds it if the person ate it too.
-  if (item.main === false) return { ...row, selected: false, hint: "Beside your plate. Tick it if you ate it." };
+  if (item.main === false) return { ...row, selected: false, hint: t("Beside your plate. Tick it if you ate it.") };
   return row;
 }
 
@@ -168,12 +169,12 @@ function photoItemRow(item: PhotoItem, food: Food): ReviewRow {
     const unitGrams = item.estimated_grams / count;
     const row: ReviewRow = { food, grams: String(Math.round(item.estimated_grams)), selected: true, estimated: Math.round(item.estimated_grams),
       origin: item.fromCaption ? "note" : "photo", unitGrams, countable: true };
-    if (item.confidence < 0.6) row.hint = "Not sure about this one. Check it.";
+    if (item.confidence < 0.6) row.hint = t("Not sure about this one. Check it.");
     return row;
   }
   const row = rowFor(food, item.estimated_grams, item.fromCaption ? "note" : "photo", food.id, true);
   if (item.estimated_grams > 0) row.unitGrams = item.estimated_grams;
-  if (!row.hint && item.confidence < 0.6) row.hint = "Not sure about this one. Check it.";
+  if (!row.hint && item.confidence < 0.6) row.hint = t("Not sure about this one. Check it.");
   return row;
 }
 
@@ -216,10 +217,12 @@ const FRACTIONS: Record<number, string> = { 0: "", 0.25: "¼", 0.5: "½", 0.75: 
 export function amountLabel(row: ReviewRow): string {
   const amount = rowAmount(row);
   if (amount == null) return "";
-  if (row.countable) return `${amount} ${amount === 1 ? "piece" : "pieces"}`;
+  if (row.countable) return t("{amount, plural, one {# piece} other {# pieces}}", { amount });
   const whole = Math.floor(amount);
   const text = (whole ? String(whole) : "") + FRACTIONS[amount - whole];
-  return `${text} ${amount > 1 ? "portions" : "portion"}`;
+  // Fractions (¼ ½ ¾) read singular up to 1, so exact-value cases cover them; ICU "one" alone
+  // would pluralise ½ in English.
+  return t("{amount, plural, =0.25 {{text} portion} =0.5 {{text} portion} =0.75 {{text} portion} =1 {{text} portion} other {{text} portions}}", { amount, text });
 }
 
 /** Review rows plus hidden-ingredient prompts for a gateway photo reply. */
@@ -236,7 +239,7 @@ export async function photoReview(reply: PhotoLogReply): Promise<{ rows: ReviewR
   const prompts: HiddenPrompt[] = [];
   for (const suggestion of reply.hidden) {
     const row = additionRow(suggestion, "hidden");
-    if (row) prompts.push({ key: suggestion.key, label: suggestion.label, portion: suggestion.portion, reason: suggestion.reason ?? "Anything added?", row });
+    if (row) prompts.push({ key: suggestion.key, label: suggestion.label, portion: suggestion.portion, reason: suggestion.reason ?? t("Anything added?"), row });
   }
   return { rows, prompts };
 }

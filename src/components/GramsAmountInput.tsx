@@ -1,4 +1,5 @@
 import { useId, useRef } from "react";
+import { useT } from "../i18n";
 import { haptic } from "../lib/haptics";
 import "../styles/food-logging-v3.css";
 
@@ -19,6 +20,7 @@ export interface GramsAmountInputProps {
  *  decimal pad, the text is selected on focus, and a commit (blur or Enter)
  *  buzzes light when the amount is valid and warning when it is not. */
 export function GramsAmountInput({ label, value, error, max, onChange }: GramsAmountInputProps) {
+  const t = useT();
   const errorId = useId();
   const changed = useRef(false);
   const number = Number(value);
@@ -33,7 +35,7 @@ export function GramsAmountInput({ label, value, error, max, onChange }: GramsAm
   return (
     <div className="grams-amount" data-testid="grams-amount">
       <label className="grams-amount-field">
-        <span className="grams-amount-caption" aria-hidden="true">Amount</span>
+        <span className="grams-amount-caption" aria-hidden="true">{t("Amount")}</span>
         <span className="grams-amount-row">
           <input
             type="text"

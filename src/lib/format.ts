@@ -1,18 +1,25 @@
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import { percentOfDailyValue, type NutrientTotal } from "./nutrition";
+import { formatNumber as formatLocaleNumber, isEnglish, t } from "../i18n";
+
+/** A rounded amount as text: English keeps the app's plain "1.5"; other
+ *  languages use their own decimal mark ("1,5"), still without grouping. */
+function amountText(value: number): string {
+  return isEnglish() ? String(value) : formatLocaleNumber(value, { useGrouping: false, maximumFractionDigits: 1 });
+}
 
 export function formatNumber(v: number, unit: Unit): string {
   switch (unit) {
     case "kcal":
-      return String(Math.round(v));
+      return amountText(Math.round(v));
     case "g":
-      return v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+      return v >= 10 ? amountText(Math.round(v)) : amountText(Math.round(v * 10) / 10);
     case "mg":
-      return v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+      return v >= 100 ? amountText(Math.round(v)) : amountText(Math.round(v * 10) / 10);
     case "mcg":
     case "mcg DFE":
     case "mcg RAE":
-      return String(Math.round(v * 10) / 10);
+      return amountText(Math.round(v * 10) / 10);
   }
 }
 
@@ -25,26 +32,27 @@ export function withUnit(total: NutrientTotal): string {
   return total.sum == null ? "—" : `${formatNumber(total.sum, total.unit)} ${total.unit}`;
 }
 
-/** Rounding-safe thousands separator like the design ("1,300 mg"). */
+/** Rounding-safe thousands separator like the design ("1,300 mg"); other
+ *  languages group their own way ("1.300", "1 300"). */
 export function groupThousands(n: number): string {
-  return n.toLocaleString("en-US");
+  return isEnglish() ? n.toLocaleString("en-US") : formatLocaleNumber(n);
 }
 
 /** "234 / 1,300 mg" style heading value. */
 export function headValue(total: NutrientTotal): string {
   const dv = NUTRIENT_MAP[total.id].dailyValue;
-  if (total.sum == null) return "Incomplete data";
+  if (total.sum == null) return t("Incomplete data");
   const base = dv == null
     ? `${formatNumber(total.sum, total.unit)} ${total.unit}`
     : `${formatNumber(total.sum, total.unit)} / ${groupThousands(dv)} ${total.unit}`;
-  if (!total.complete) return `${base} · Partial data`;
+  if (!total.complete) return t("{value} · Partial data", { value: base });
   return base;
 }
 
 /** Coverage label for a nutrient total: unknown vs partial vs complete. */
 export function coverageLabel(total: NutrientTotal): string | null {
-  if (total.sum == null) return "Incomplete data";
-  if (!total.complete) return "Partial data";
+  if (total.sum == null) return t("Incomplete data");
+  if (!total.complete) return t("Partial data");
   return null;
 }
 
@@ -54,7 +62,7 @@ export function pctLabel(total: NutrientTotal): string | null {
 }
 
 export function foodSourceLine(f: { source: string; fdcId?: number }): string {
-  return f.source === "usda" ? "USDA" : "Nutrition label";
+  return f.source === "usda" ? "USDA" : t("Nutrition label");
 }
 
 export function sourceUrl(f: { source: string; fdcId?: number }): string | null {
@@ -64,7 +72,7 @@ export function sourceUrl(f: { source: string; fdcId?: number }): string | null 
 }
 
 export function nutrientLabel(id: NutrientId): string {
-  return NUTRIENT_MAP[id].label;
+  return t(NUTRIENT_MAP[id].label);
 }
 
 /** Local clock time for a logged entry (`8:12 AM` / locale short time). */

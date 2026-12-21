@@ -9,6 +9,7 @@ import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
 import { filterFoods } from "./search";
 import { aiRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
+import { t } from "../i18n";
 
 export interface VisionItem {
   name: string;
@@ -43,7 +44,7 @@ export async function downscalePhoto(source: string | Blob): Promise<{ mimeType:
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Could not read that photo."));
+      img.onerror = () => reject(new Error(t("Could not read that photo.")));
       img.src = url;
     });
     const scale = Math.min(1, MAX_EDGE / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
@@ -51,7 +52,7 @@ export async function downscalePhoto(source: string | Blob): Promise<{ mimeType:
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not read that photo.");
+    if (!context) throw new Error(t("Could not read that photo."));
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
     return { mimeType: "image/jpeg", data: dataUrl.slice(dataUrl.indexOf(",") + 1) };

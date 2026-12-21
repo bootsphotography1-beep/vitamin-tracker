@@ -6,6 +6,8 @@
  *  The build adds "coach" to PremiumFeature in premiumGate.ts with no free daily allowance. That
  *  file is app code and is not touched by this scaffold. */
 
+import { msg } from "../../i18n";
+
 export type TrainCapability =
   | "train-tab"
   | "programs"
@@ -64,4 +66,4 @@ export const COACH_PREMIUM_FEATURE = "coach" as const;
 export const COACH_FREE_DAILY_LIMIT = 0;
 
 /** Web has no paywall surface. */
-export const COACH_WEB_PREMIUM_MESSAGE = "Coach is part of Premium in the iOS app.";
+export const COACH_WEB_PREMIUM_MESSAGE = msg("Coach is part of Premium in the iOS app.");

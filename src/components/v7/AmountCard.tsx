@@ -4,6 +4,7 @@ import { Icon } from "../ui/Icon";
 import { springCss, DROPDOWN_SPRING } from "../../lib/spring";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Num } from "./Num";
+import { useT } from "../../i18n";
 
 const dd = springCss(DROPDOWN_SPRING.response, DROPDOWN_SPRING.dampingFraction);
 const DD_STYLE = { "--v7-dd-dur": `${dd.durationMs}ms`, "--v7-dd-ease": dd.easing } as CSSProperties;
@@ -32,7 +33,7 @@ export function AmountCard({
   perLabel,
   summary,
   conversion = null,
-  amountLabel = "Amount",
+  amountLabel,
   error,
   unitTestId,
   defaultOpen = false,
@@ -63,6 +64,8 @@ export function AmountCard({
    *  side, no summary line under them. The dropdown and its options are the same. */
   layout?: "card" | "fields";
 }) {
+  const t = useT();
+  const effectiveAmountLabel = amountLabel ?? t("Amount");
   const [open, setOpen] = useState(defaultOpen);
   const reduced = useReducedMotion();
   const pillRef = useRef<HTMLButtonElement>(null);
@@ -108,12 +111,12 @@ export function AmountCard({
     <div ref={cardRef} className={fields ? "v7-amount ins-amount-fields" : rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
       <div className="v7-amount-row">
         {rowLabel && !fields ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
-        {fields ? <label className="ins-field-label" htmlFor={amountId}>Amount</label> : null}
+        {fields ? <label className="ins-field-label" htmlFor={amountId}>{t("Amount")}</label> : null}
         <input
           id={amountId}
           className="v7-amount-value"
           inputMode="decimal"
-          aria-label={amountLabel}
+          aria-label={effectiveAmountLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           data-testid="portion-amount-input"
@@ -123,7 +126,7 @@ export function AmountCard({
           readOnly={!onValueChange}
         />
         <div className="v7-dropdown-anchor">
-          {fields ? <span className="ins-field-label" id={unitLabelId} aria-hidden="true">Unit</span> : null}
+          {fields ? <span className="ins-field-label" id={unitLabelId} aria-hidden="true">{t("Unit")}</span> : null}
           <button
             ref={pillRef}
             type="button"
@@ -132,7 +135,7 @@ export function AmountCard({
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={menuId}
-            {...(fields ? { "aria-label": `Unit: ${current?.label ?? "g"}` } : {})}
+            {...(fields ? { "aria-label": t("Unit: {unit}", { unit: current?.label ?? "g" }) } : {})}
             onClick={() => setOpen((o) => !o)}
           >
             <span>{current?.label ?? "g"}</span>

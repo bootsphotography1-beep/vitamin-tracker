@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import "../../styles/targets-v3.css";
@@ -33,6 +34,7 @@ function scrollTo(el: HTMLElement, top: number, smooth: boolean): void {
  * assistive tech it is one spinbutton that answers the arrow keys.
  */
 export function AgeWheel({ value, min, max, onChange }: AgeWheelProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const count = max - min + 1;
   const clampIndex = useCallback((index: number) => Math.max(0, Math.min(count - 1, index)), [count]);
@@ -91,18 +93,18 @@ export function AgeWheel({ value, min, max, onChange }: AgeWheelProps) {
   return (
     <div className="tv3-wheel" style={{ height: WHEEL_ROW_PX * VISIBLE_ROWS }} data-testid="ns-age-wheel-frame">
       <div className="tv3-wheel-band" aria-hidden="true">
-        <span className="tv3-wheel-unit">years</span>
+        <span className="tv3-wheel-unit">{t("years")}</span>
       </div>
       <div
         ref={scroller}
         className="tv3-wheel-scroller"
         role="spinbutton"
         tabIndex={0}
-        aria-label="Age"
+        aria-label={t("Age")}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={current}
-        aria-valuetext={`${current} years`}
+        aria-valuetext={t("{count} years", { count: current })}
         data-testid="ns-age-wheel"
         data-value={current}
         onScroll={onScroll}

@@ -1,5 +1,6 @@
 import { loadSessions, type MikeChatSession } from "./mikeChatHistory";
 import type { NutritionProfile } from "./nutrientReference";
+import { t } from "../i18n";
 
 export const GETTING_STARTED_STORAGE_KEY = "mike:getting-started:v1";
 export const GETTING_STARTED_EVENT = "mike:getting-started-changed";
@@ -188,41 +189,41 @@ export function buildGettingStartedState(input: {
     {
       id: "targets",
       number: 1,
-      title: "Set your targets",
-      actionLabel: "Set up",
-      actionAriaLabel: "Set up targets",
+      title: t("Set your targets"),
+      actionLabel: t("Set up"),
+      actionAriaLabel: t("Set up targets"),
       done: hasNutritionProfileTargets(input.profile),
     },
     {
       id: "first-meal",
       number: 2,
-      title: "Log your first meal",
-      actionLabel: "Log",
-      actionAriaLabel: "Log your first meal",
+      title: t("Log your first meal"),
+      actionLabel: t("Log"),
+      actionAriaLabel: t("Log your first meal"),
       done: input.diaryCount > 0,
     },
     {
       id: "weigh-measure",
       number: 3,
-      title: "Learn to weigh & measure",
-      actionLabel: "Guide",
-      actionAriaLabel: "Guide: learn to weigh and measure",
+      title: t("Learn to weigh & measure"),
+      actionLabel: t("Guide"),
+      actionAriaLabel: t("Guide: learn to weigh and measure"),
       done: signals.measuringGuideOpened,
     },
     {
       id: "trends",
       number: 4,
-      title: "Check your macros & micros",
-      actionLabel: "Trends",
-      actionAriaLabel: "Trends: check your macros and micros",
+      title: t("Check your macros & micros"),
+      actionLabel: t("Trends"),
+      actionAriaLabel: t("Trends: check your macros and micros"),
       done: signals.trendsOpened,
     },
     {
       id: "ask-mike",
       number: 5,
-      title: "Ask Mike a question",
-      actionLabel: "Ask",
-      actionAriaLabel: "Ask Mike a question",
+      title: t("Ask Mike a question"),
+      actionLabel: t("Ask"),
+      actionAriaLabel: t("Ask Mike a question"),
       done: Boolean(hasChatHistory || signals.chatSent),
     },
   ];

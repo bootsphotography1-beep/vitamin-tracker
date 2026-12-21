@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { useT } from "../i18n";
 import {
   deleteManualWeightEntry,
   saveManualWeightEntry,
@@ -33,6 +34,7 @@ function formatWeighInDate(dateKey: string): string {
 }
 
 export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightLogSheetProps) {
+  const t = useT();
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-sheet" });
@@ -66,13 +68,13 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
     event.preventDefault();
     const num = Number(valueText.trim());
     if (!Number.isFinite(num) || num <= 0) {
-      setError("Enter a weight reading.");
+      setError(t("Enter a weight reading."));
       return;
     }
     // Bounds are checked in the unit typed (35 to 990 lb, or 15 to 450 kg), inclusive.
     const kg = units === "imperial" ? lbToKg(valueText) : num;
     if (!weighInReadingInRange(num, units) || kg == null || !Number.isFinite(kg)) {
-      setError(units === "imperial" ? "Enter a weight between 35 and 990 lb." : "Enter a weight between 15 and 450 kg.");
+      setError(units === "imperial" ? t("Enter a weight between 35 and 990 lb.") : t("Enter a weight between 15 and 450 kg."));
       return;
     }
     saveManualWeightEntry(date, kg);
@@ -98,14 +100,14 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
         data-testid="weight-log-sheet"
       >
         <div className="mike-sheet-head">
-          <h2 id={titleId} className="mike-sheet-title">Log weight</h2>
-          <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
+          <h2 id={titleId} className="mike-sheet-title">{t("Log weight")}</h2>
+          <button type="button" className="mike-close-btn" aria-label={t("Close")} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </div>
 
         <form onSubmit={submit} className="mike-weight-form">
-          <label htmlFor={inputId} className="sr-only">Weight ({unitLabel})</label>
+          <label htmlFor={inputId} className="sr-only">{t("Weight ({unit})", { unit: unitLabel })}</label>
           <div className="mike-weight-input-row">
             <input
               id={inputId}
@@ -124,12 +126,12 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
             <span className="mike-weight-unit-badge">{unitLabel}</span>
           </div>
           {error ? <p className="field-error" role="alert">{error}</p> : null}
-          <Button type="submit" data-testid="weight-log-save">Save</Button>
+          <Button type="submit" data-testid="weight-log-save">{t("Save")}</Button>
         </form>
 
         {series.length > 0 ? (
           <div className="mike-weight-history">
-            <h3 className="mike-weight-history-title">Recent weigh-ins</h3>
+            <h3 className="mike-weight-history-title">{t("Recent weigh-ins")}</h3>
             <ul className="mike-weight-history-list">
               {series.slice(0, 10).map((pt) => (
                 <li key={pt.id} className="mike-weight-history-row" data-testid={`weight-history-row-${pt.date}`}>
@@ -139,13 +141,13 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
                       {displayWeightNumber(pt.kg, units)} {unitLabel}
                     </strong>
                     <span className="mike-weight-source-tag">
-                      {pt.source === "health" ? "Health" : "You"}
+                      {pt.source === "health" ? t("Health") : t("You")}
                     </span>
                     {pt.source === "manual" ? (
                       <button
                         type="button"
                         className="mike-weight-del-btn"
-                        aria-label={`Delete weigh-in on ${formatWeighInDate(pt.date)}`}
+                        aria-label={t("Delete weigh-in on {date}", { date: formatWeighInDate(pt.date) })}
                         onClick={() => {
                           haptic("light");
                           deleteManualWeightEntry(pt.id);
@@ -161,7 +163,7 @@ export function WeightLogSheet({ open, date, series, onClose, onSaved }: WeightL
             </ul>
           </div>
         ) : (
-          <p className="mike-tile-caption">No weigh-ins logged yet.</p>
+          <p className="mike-tile-caption">{t("No weigh-ins logged yet.")}</p>
         )}
       </div>
     </div>

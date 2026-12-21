@@ -3,10 +3,11 @@ import { labelMeal, useAppState, useResolvedQuickLog } from "../state/AppStateCo
 import { useFirstMeal } from "../state/useFirstMeal";
 import { useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
-import { formatShort, relativeLabel } from "../lib/dates";
+import { formatShort, relativeDay, relativeLabel } from "../lib/dates";
 import { canUndoReceipt } from "../lib/firstMeal";
 import { removeFirstMealLabel, undoRemovalAnnouncement } from "./firstmeal/firstMealFormat";
 import { UndoSavedMeal } from "./UndoSavedMeal";
+import { displayMealName } from "./DiaryMealDrag";
 import { whenTimestamp } from "../lib/logWhen";
 import {
   CommitGate,
@@ -15,11 +16,11 @@ import {
   resolveSelection,
   selectionNeedsDayReview,
 } from "../lib/quickLog";
+import { useT } from "../i18n";
 
 /** "Today", "Yesterday", otherwise the short date ("Thu, Nov 19"). */
 function dayLabel(date: string): string {
-  const rel = relativeLabel(date);
-  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
+  return relativeDay(date) ? relativeLabel(date) : formatShort(date);
 }
 
 function newEntryId(index: number): string {
@@ -28,6 +29,7 @@ function newEntryId(index: number): string {
 
 /** The exact saved entries from the first-meal walkthrough. */
 export function SavedMealUndo() {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const firstMeal = useFirstMeal();
   const receipt = firstMeal.firstMeal?.receipt ?? null;
@@ -51,13 +53,13 @@ export function SavedMealUndo() {
             kind: "success",
             message: undoRemovalAnnouncement(receiptEntries),
             // A first-meal batch keeps its own scope and its own retry path.
-            removal: { actionLabel: "Restore meal" },
+            removal: { actionLabel: t("Restore meal") },
             restoreRemoved: { draftId: receipt.draftId, rows: removedRows },
           },
     });
   };
   const meal = receiptEntries[0].meal;
-  const scopedMeal = receiptEntries.every((entry) => entry.meal === meal) ? labelMeal(meal) : null;
+  const scopedMeal = receiptEntries.every((entry) => entry.meal === meal) ? displayMealName(labelMeal(meal)) : null;
   // The Diary receipt is a REMOVAL action, not the walkthrough result's Undo.
   // A mixed batch names its wider scope instead of implying one meal.
   const label = removeFirstMealLabel(scopedMeal);
@@ -80,6 +82,7 @@ export function SavedMealUndo() {
 /** The diary's dominant action, inline in the content after DateNav. The
  *  `quick-log-open` id stays canonical so every existing flow keeps working. */
 export function DiaryLogButton() {
+  const t = useT();
   const { dispatch } = useAppState();
   return (
     <button
@@ -88,7 +91,7 @@ export function DiaryLogButton() {
       data-testid="quick-log-open"
       onClick={() => dispatch({ type: "openSearch" })}
     >
-      Add food
+      {t("Add food")}
     </button>
   );
 }
@@ -96,6 +99,7 @@ export function DiaryLogButton() {
 /** The Quick Log commit bar: the selected food/portion/meal summary sits
  *  directly above the main action, and the action names the real target. */
 export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const quickLog = useResolvedQuickLog();
@@ -116,7 +120,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
   );
   const action = quickLogActionLabel(quickLog.selection, resolved, quickLog.meal);
   const count = resolved.items.length;
-  const commitLabel = action.error ? action.label : `Log ${count} food${count === 1 ? "" : "s"}`;
+  const commitLabel = action.error ? action.label : t("{count, plural, one {Log # food} other {Log # foods}}", { count });
   const repeatsEntry = !action.error && resolved.items.some((item) => state.diary.some((entry) =>
     entry.date === date && entry.meal === quickLog.meal &&
     entry.foodId === item.foodId && entry.grams === item.grams,
@@ -170,12 +174,12 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
 
   if (quickLog.selection.length === 0 && !confirmed) return null;
 
-  const destination = `${labelMeal(quickLog.meal)} · ${dayLabel(date)}`;
+  const destination = t("{meal} · {day}", { meal: displayMealName(labelMeal(quickLog.meal)), day: dayLabel(date) });
 
   return (
     <>
       {repeatsEntry ? (
-        <p className="sticky-action-summary">This meal already has the same food and portion.</p>
+        <p className="sticky-action-summary">{t("This meal already has the same food and portion.")}</p>
       ) : null}
       {action.error ? (
         <p className="sticky-action-error" role="alert">
@@ -194,7 +198,7 @@ export function QuickLogActions({ confirmed = false }: { confirmed?: boolean } =
         aria-busy={busy ? "true" : undefined}
         onClick={commit}
       >
-        {repeatsEntry ? "Add another" : commitLabel}
+        {repeatsEntry ? t("Add another") : commitLabel}
       </button>
     </>
   );

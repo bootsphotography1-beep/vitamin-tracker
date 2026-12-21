@@ -20,6 +20,7 @@ import { scaleFood } from "./nutrition";
 import { isSupplementFoodId } from "./supplements/foods";
 import type { DiaryEntry } from "./storage";
 import { isAppleHealthReadOn } from "./appleHealthReads";
+import { msg, t } from "../i18n";
 
 export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
 
@@ -343,11 +344,11 @@ export function appleHealthConnectErrorMessage(outcome: AppleHealthConnectOutcom
     case "connected":
       return null;
     case "unavailable":
-      return "Apple Health isn’t available on iPhone.";
+      return t("Apple Health isn’t available on iPhone.");
     case "request_failed":
-      return "Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.";
+      return t("Mike couldn’t request access. Review Health access for Mike in Apple Health, then try again.");
     case "not_saved":
-      return "Mike couldn’t update the Apple Health connection. Nothing was changed — try again.";
+      return t("Mike couldn’t update the Apple Health connection. Nothing was changed — try again.");
   }
 }
 
@@ -780,10 +781,12 @@ const MEAL_DEFAULT_TIMES: Record<string, { hour: number; minute: number }> = {
   dinner: { hour: 19, minute: 0 },
 };
 
-const MEAL_WRITE_ERROR_MESSAGE =
-  "Mike couldn’t save a meal to Apple Health. Check Health access for Mike in Settings.";
-const MEAL_DELETE_ERROR_MESSAGE =
-  "Mike couldn’t remove a deleted meal from Apple Health. Check Health access for Mike in Settings.";
+const MEAL_WRITE_ERROR_MESSAGE = msg(
+  "Mike couldn’t save a meal to Apple Health. Check Health access for Mike in Settings.",
+);
+const MEAL_DELETE_ERROR_MESSAGE = msg(
+  "Mike couldn’t remove a deleted meal from Apple Health. Check Health access for Mike in Settings.",
+);
 
 const memorySyncVersions = new Map<string, number>();
 let lastWriteError: string | null = null;
@@ -1012,7 +1015,7 @@ export async function writeAppleHealthMealEntry(
   try {
     const result = await plugin.saveFoodEntry(payload);
     if (result && result.saved === false) {
-      setLastWriteError(MEAL_WRITE_ERROR_MESSAGE);
+      setLastWriteError(t(MEAL_WRITE_ERROR_MESSAGE));
       return {
         saved: false,
         syncIdentifier: payload.syncIdentifier,
@@ -1027,7 +1030,7 @@ export async function writeAppleHealthMealEntry(
       syncVersion: result?.syncVersion ?? syncVersion,
     };
   } catch {
-    setLastWriteError(MEAL_WRITE_ERROR_MESSAGE);
+    setLastWriteError(t(MEAL_WRITE_ERROR_MESSAGE));
     return {
       saved: false,
       syncIdentifier: payload.syncIdentifier,
@@ -1051,7 +1054,7 @@ export async function deleteAppleHealthMealEntry(entryId: string): Promise<Apple
     setLastWriteError(null);
     return { deleted: Boolean(result?.deleted) };
   } catch {
-    setLastWriteError(MEAL_DELETE_ERROR_MESSAGE);
+    setLastWriteError(t(MEAL_DELETE_ERROR_MESSAGE));
     return { deleted: false, error: MEAL_DELETE_ERROR_MESSAGE };
   }
 }

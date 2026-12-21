@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { StreakFlame } from "./StreakFlame";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
+import { useT } from "../i18n";
 
 interface StreakCommitmentModalProps {
   open: boolean;
@@ -15,6 +16,7 @@ interface StreakCommitmentModalProps {
 }
 
 export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDisablePopups }: StreakCommitmentModalProps) {
+  const t = useT();
   const [showRules, setShowRules] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -85,8 +87,8 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
   };
 
   const message = days <= 1
-    ? "Log a meal each day so your streak stays lit!"
-    : `Keep logging each day to keep your ${days}-day streak going!`;
+    ? t("Log a meal each day so your streak stays lit!")
+    : t("Keep logging each day to keep your {days}-day streak going!", { days });
 
   return createPortal(
     <div className="mike-streak-commit-layer" ref={layerRef} data-streak-commitment-portal="">
@@ -101,13 +103,13 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
         ref={dialogRef}
         onKeyDown={onDialogKeyDown}
       >
-        <h2 id="streak-commitment-title" className="sr-only">Streak commitment</h2>
-        <p id="streak-commitment-desc" className="sr-only">Commit to logging a meal each day to keep your streak going.</p>
+        <h2 id="streak-commitment-title" className="sr-only">{t("Streak commitment")}</h2>
+        <p id="streak-commitment-desc" className="sr-only">{t("Commit to logging a meal each day to keep your streak going.")}</p>
         <button
           type="button"
           className="mike-streak-commit-close"
           data-testid="streak-commit-close"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onClose}
         >
           <Icon name="close" size={20} />
@@ -115,7 +117,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
         <div className="mike-streak-commit-hero">
           <StreakFlame />
           <div className="mike-streak-commit-count" data-testid="streak-commit-count">{days}</div>
-          <div className="mike-streak-commit-subtitle">day streak</div>
+          <div className="mike-streak-commit-subtitle">{t("day streak")}</div>
         </div>
 
         <div className="mike-streak-commit-week">
@@ -130,7 +132,9 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
                 <div
                   className={`mike-streak-commit-badge${day.logged ? " is-done" : ""}`}
                   role="img"
-                  aria-label={`${day.logged ? "Completed" : "Not logged"}${day.isToday ? ", today" : ""}`}
+                  aria-label={day.logged
+                    ? day.isToday ? t("Completed, today") : t("Completed")
+                    : day.isToday ? t("Not logged, today") : t("Not logged")}
                 >
                   {day.logged ? (
                     <Icon name="check" size={16} />
@@ -143,7 +147,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           <p className="mike-streak-commit-message">{message}</p>
           {typeof meals === "number" ? (
             <p className="mike-streak-commit-meals">
-              <strong>{meals}</strong> {meals === 1 ? "meal" : "meals"} logged in a row
+              <strong>{meals}</strong> {t("{count, plural, one {meal} other {meals}} logged in a row", { count: meals })}
             </p>
           ) : null}
         </div>
@@ -154,13 +158,13 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           aria-expanded={showRules}
           onClick={() => setShowRules((openRules) => !openRules)}
         >
-          {showRules ? "Hide how streaks work" : "How streaks work"}
+          {showRules ? t("Hide how streaks work") : t("How streaks work")}
         </button>
 
         {showRules ? (
           <div className="mike-streak-commit-rules">
-            <p><strong>Days in a row:</strong> Log any food on consecutive days. Your streak stays active until a full day passes without a log.</p>
-            <p><strong>Meals in a row:</strong> Log Breakfast, Lunch, and Dinner in order. Upcoming meals never break a streak.</p>
+            <p>{t.rich("<b>Days in a row:</b> Log any food on consecutive days. Your streak stays active until a full day passes without a log.", { b: (s) => <strong>{s}</strong> })}</p>
+            <p>{t.rich("<b>Meals in a row:</b> Log Breakfast, Lunch, and Dinner in order. Upcoming meals never break a streak.", { b: (s) => <strong>{s}</strong> })}</p>
           </div>
         ) : null}
 
@@ -170,7 +174,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
           data-testid="streak-commit-btn"
           onClick={onClose}
         >
-          Keep going
+          {t("Keep going")}
         </button>
         {onDisablePopups ? (
           <button
@@ -179,7 +183,7 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
             data-testid="streak-commit-optout"
             onClick={onDisablePopups}
           >
-            Don't show streak pop-ups
+            {t("Don't show streak pop-ups")}
           </button>
         ) : null}
       </div>

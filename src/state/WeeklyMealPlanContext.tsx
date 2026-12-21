@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import type { EvaluatedMealRecipe } from "../lib/mealRecipes";
@@ -73,7 +74,7 @@ export function WeeklyMealPlanProvider({ children }: { children: ReactNode }) {
   const generate = useCallback((weekStartKey: string, selectedDays?: readonly WeekdayIndex[], automatic = false) => {
     const current = filter(latest.current);
     const enabledDays = selectedDays ?? current.schedule.preferredDays;
-    if (enabledDays.length === 0) return "Choose at least one day to plan.";
+    if (enabledDays.length === 0) return t("Choose at least one day to plan.");
     const { days, filteredNotice } = generateWeeklyMealPlan({ weekStartKey, selectedDays: enabledDays, profile, diet, exclusions, targets });
     if (!days.length) return filteredNotice;
     const hasMeals = days.some((day) => day.meals.length > 0);

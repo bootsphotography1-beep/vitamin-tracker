@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { NUTRIENT_MAP, NUTRIENTS, DV_SOURCE, DRI_SOURCE, type NutrientId, type Unit } from "../data/nutrients";
 import {
   AGE_BANDS,
@@ -126,9 +127,6 @@ export interface NutrientReferenceInfo {
   driCaveat: string | null;
 }
 
-const NO_PROFILE_NOTE =
-  "Set your adult age band (and sex where the DRI differs) to show this RDA/AI reference.";
-
 function resolveDri(
   id: NutrientId,
   profile?: NutritionProfile,
@@ -162,7 +160,7 @@ export function getNutrientReference(id: NutrientId, profile?: NutritionProfile)
   const dri: DriReferenceValue | null = resolved && !resolved.missing
     ? { kind: resolved.cell.kind, value: resolved.value, unit: driUnit, sourceUrl: resolved.cell.sourceUrl }
     : null;
-  const note = formNote ?? (resolved?.missing ? NO_PROFILE_NOTE : DRI_ABSENT_NOTES[id] ?? null);
+  const note = formNote ?? (resolved?.missing ? t("Set your adult age band (and sex where the DRI differs) to show this RDA/AI reference.") : DRI_ABSENT_NOTES[id] ?? null);
 
   return {
     id,
@@ -216,9 +214,6 @@ export function percentOfDri(id: NutrientId, amount: number | null, profile?: Nu
 
 export const PROFILE_STORAGE_KEY = "bloom:nutrition-profile:v1";
 const PROFILE_VERSION = 1;
-
-const PROFILE_SAVE_ERROR = "Your nutrition profile couldn't be saved. Your saved profile hasn't changed.";
-const PROFILE_READ_ERROR = "Your saved nutrition profile couldn't be read, so it was ignored.";
 
 /** Safely narrow anything read from disk (or passed in) to a v1 profile.
  *  Unknown keys, wrong types and wrong versions are dropped, never throw. */
@@ -372,10 +367,10 @@ export function loadProfile(): ProfileLoadResult {
       parsed = null;
     }
     const profile = sanitizeProfile(parsed);
-    if (profile == null) return { profile: {}, error: PROFILE_READ_ERROR };
+    if (profile == null) return { profile: {}, error: t("Your saved nutrition profile couldn't be read, so it was ignored.") };
     return { profile, error: null };
   } catch {
-    return { profile: {}, error: PROFILE_READ_ERROR };
+    return { profile: {}, error: t("Your saved nutrition profile couldn't be read, so it was ignored.") };
   }
 }
 
@@ -385,7 +380,7 @@ export function loadProfile(): ProfileLoadResult {
  *  and a stale age band never reach storage, and the exact adult age
  *  derives the band that is written. */
 export function saveProfile(profile: NutritionProfile): string | null {
-  if (profile == null || typeof profile !== "object") return "That profile couldn't be saved.";
+  if (profile == null || typeof profile !== "object") return t("That profile couldn't be saved.");
   const clean = cleanProfile(profile);
   try {
     window.localStorage.setItem(
@@ -394,7 +389,7 @@ export function saveProfile(profile: NutritionProfile): string | null {
     );
     return null;
   } catch {
-    return PROFILE_SAVE_ERROR;
+    return t("Your nutrition profile couldn't be saved. Your saved profile hasn't changed.");
   }
 }
 
@@ -404,7 +399,7 @@ export function clearProfile(): string | null {
     window.localStorage.removeItem(PROFILE_STORAGE_KEY);
     return null;
   } catch {
-    return "Your nutrition profile couldn't be removed.";
+    return t("Your nutrition profile couldn't be removed.");
   }
 }
 

@@ -115,7 +115,7 @@ describe("scanner hands a miss back instead of showing the page", () => {
   it("Search foods shows the miss as a sticky notice toast: Barcode not recognized, Would you like to add food?, Add food", () => {
     const src = readFileSync("src/components/SearchScreen.tsx", "utf8");
     expect(src).toMatch(/onNotFound=\{!desktop && undoToast \?/);
-    expect(src).toMatch(/message: "Barcode not recognized",\s+detail: "Would you like to add food\?",\s+undoLabel: "Add food"/);
+    expect(src).toMatch(/message: t\("Barcode not recognized"\),\s+detail: t\("Would you like to add food\?"\),\s+undoLabel: t\("Add food"\)/);
     expect(src).not.toMatch(/message: "Barcode not found"/);
     expect(src).toMatch(/variant: "notice"[\s\S]{0,40}closable: true[\s\S]{0,40}sticky: true/);
     // Add food photographs the package where a label reader is set up; otherwise the typed form, barcode filled in.

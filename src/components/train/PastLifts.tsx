@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { monthNames, t, useT } from "../../i18n";
 import { addDays, formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { toKg, type LiftRecord } from "../../lib/train/progress";
@@ -16,17 +17,16 @@ import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
 import "./history.css";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const EASE = "cubic-bezier(.42,0,.58,1)";
 const PAGE_SIZE = 30;
 
 export function sessionName(session: WorkoutSession, customPlans: readonly CustomPlan[]): string {
   const extra = session as unknown as { name?: unknown; customPlanId?: unknown; planId?: unknown };
-  if (typeof extra.name === "string" && extra.name.trim()) return extra.name;
+  if (typeof extra.name === "string" && extra.name.trim()) return t(extra.name);
   const wantedPlan = typeof extra.customPlanId === "string" ? extra.customPlanId : typeof extra.planId === "string" ? extra.planId : null;
   if (wantedPlan) {
     const plan = customPlans.find(p => p.id === wantedPlan);
+    // User-created plan names stay untouched.
     if (plan?.name.trim()) return plan.name;
   }
   if (customPlans.some(p => p.id === session.dayId) ) {
@@ -36,9 +36,9 @@ export function sessionName(session: WorkoutSession, customPlans: readonly Custo
   if (session.programId && session.dayId) {
     const program = programPlans.find(p => p.id === session.programId);
     const day = program?.days.find(d => d.id === session.dayId);
-    if (day?.name) return day.name;
+    if (day?.name) return t(day.name);
   }
-  return "Workout";
+  return t("Workout");
 }
 
 function exerciseSets(exercise: SessionExercise) {
@@ -55,7 +55,10 @@ function isApprox(session: WorkoutSession, unit: WeightUnit): boolean {
 }
 
 function sessionVolumeText(session: WorkoutSession, unit: WeightUnit): string {
-  return (isApprox(session, unit) ? "≈" : "") + formatAmount(roundWhole(sessionVolume(session, unit))) + " " + unitLabel(unit);
+  const amount = formatAmount(roundWhole(sessionVolume(session, unit)));
+  return isApprox(session, unit)
+    ? t("≈{amount} {unit}", { amount, unit: unitLabel(unit) })
+    : t("{amount} {unit}", { amount, unit: unitLabel(unit) });
 }
 
 function loggedNote(session: WorkoutSession, unit: WeightUnit): string {
@@ -71,19 +74,22 @@ function bestLine(exercise: SessionExercise, unit: WeightUnit): string {
   for (const s of sets) {
     if (toKg(s.load!) > toKg(best.load!) || (toKg(s.load!) === toKg(best.load!) && s.reps > best.reps)) best = s;
   }
-  return "Best " + displayLoad(best.load!, unit).text + " × " + best.reps;
+  return t("Best {load} × {reps}", { load: displayLoad(best.load!, unit).text, reps: best.reps });
 }
 
 function weekLabel(start: string): string {
   const end = addDays(start, 6);
   const [, sm, sd] = start.split("-").map(Number);
   const [, em, ed] = end.split("-").map(Number);
-  return sm === em ? `${MONTHS[sm - 1]} ${sd} – ${ed}` : `${MONTHS[sm - 1]} ${sd} – ${MONTHS[em - 1]} ${ed}`;
+  const months = monthNames("short");
+  return sm === em
+    ? t("{month} {day} – {endDay}", { month: months[sm - 1], day: sd, endDay: ed })
+    : t("{month} {day} – {endMonth} {endDay}", { month: months[sm - 1], day: sd, endMonth: months[em - 1], endDay: ed });
 }
 
 function prTag(records: LiftRecord[]): string {
-  if (records.some(r => r.kind === "heaviest")) return "Heaviest weight PR";
-  if (records.some(r => r.kind === "volume")) return "Best set volume PR";
+  if (records.some(r => r.kind === "heaviest")) return t("Heaviest weight PR");
+  if (records.some(r => r.kind === "volume")) return t("Best set volume PR");
   return "";
 }
 
@@ -97,6 +103,7 @@ interface MenuActions {
 type CloseReason = "escape" | "backdrop" | "tab" | "action";
 
 function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: (reason: CloseReason) => void }) {
+  const t = useT();
   const reduced = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -202,31 +209,37 @@ function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: (reason: 
   }, [requestClose]);
 
   return <>
-    <button type="button" className="tr-hist-menu-backdrop" aria-label="Close menu" onClick={() => requestClose("backdrop")} tabIndex={-1} />
-    <div ref={menuRef} role="menu" aria-label="Workout options" className={"tr-hist-menu" + (closing ? " tr-hist-menu-out" : "")}>
+    <button type="button" className="tr-hist-menu-backdrop" aria-label={t("Close menu")} onClick={() => requestClose("backdrop")} tabIndex={-1} />
+    <div ref={menuRef} role="menu" aria-label={t("Workout options")} className={"tr-hist-menu" + (closing ? " tr-hist-menu-out" : "")}>
       <button ref={el => { itemRefs.current[0] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={run(actions.onCopy)}>
-        <Icon name="copy" size={20} /> Copy and start
+        <Icon name="copy" size={20} /> {t("Copy and start")}
       </button>
       <button ref={el => { itemRefs.current[1] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={run(actions.onSavePlan)}>
-        <Icon name="library" size={20} /> Save as custom plan
+        <Icon name="library" size={20} /> {t("Save as custom plan")}
       </button>
       <button ref={el => { itemRefs.current[2] = el; }} type="button" role="menuitem" className="tr-hist-menu-item" tabIndex={-1} onClick={runEdit}>
-        <Icon name="edit" size={20} /> Edit workout
+        <Icon name="edit" size={20} /> {t("Edit workout")}
       </button>
       <div className="tr-hist-menu-line" role="separator" />
       <button ref={el => { itemRefs.current[3] = el; }} type="button" role="menuitem" className="tr-hist-menu-item tr-hist-menu-danger" tabIndex={-1} onClick={run(actions.onDelete)}>
-        <Icon name="trash" size={20} /> Delete workout
+        <Icon name="trash" size={20} /> {t("Delete workout")}
       </button>
     </div>
   </>;
 }
 
 export function PastLiftsPage() {
+  const t = useT();
   const { data, setData, show, health } = useTraining();
   const { back, push, home } = useTrainNav();
   const { showUndoToast } = useUndoToast();
   const reduced = useReducedMotion();
   const unit = data.settings.unit;
+  /** Exercise display name: catalog names through t(), the person's own untouched. */
+  const exerciseName = (id: string) => {
+    const ex = byId.get(id);
+    return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
+  };
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -275,8 +288,8 @@ export function PastLiftsPage() {
     const latest = live[0]!;
     const month = Number(latest.date.slice(5, 7));
     const inMonth = live.filter(s => Number(s.date.slice(5, 7)) === month && s.date.slice(0, 4) === latest.date.slice(0, 4)).length;
-    return `${live.length} ${live.length === 1 ? "workout" : "workouts"} · ${inMonth} in ${MONTHS_LONG[month - 1]}`;
-  }, [live]);
+    return t("{count, plural, one {# workout} other {# workouts}} · {inMonth} in {month}", { count: live.length, inMonth, month: monthNames("long")[month - 1] });
+  }, [live, t]);
 
   const copyAndStart = (session: WorkoutSession, name: string) => {
     haptic("success");
@@ -291,7 +304,7 @@ export function PastLiftsPage() {
     const plan = planFromSession(session, name, unit);
     setData(old => ({ ...old, plans: [...old.plans, plan] }));
     showUndoToast({
-      variant: "train", message: "Saved to My plans", durationMs: 6000,
+      variant: "train", message: t("Saved to My plans"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== plan.id) }));
@@ -307,7 +320,7 @@ export function PastLiftsPage() {
         ? { ...s, deletedAt: now, updatedAt: now, editVersion: (s.editVersion ?? 0) + 1 } : s),
     }));
     showUndoToast({
-      variant: "train", message: "Workout deleted", durationMs: 6000,
+      variant: "train", message: t("Workout deleted"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         const at = new Date().toISOString();
@@ -353,16 +366,16 @@ export function PastLiftsPage() {
     return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> Train
+          <Icon name="chevronLeft" size={20} /> {t("Train")}
         </button>
-        <h1>Past lifts</h1>
+        <h1>{t("Past lifts")}</h1>
       </header>
       <div className="tr-scroll">
         <section className="tr-card tr-hist-empty">
           <span className="tr-hist-empty-tile" aria-hidden="true"><Icon name="history" size={24} /></span>
-          <h2>No past lifts yet</h2>
-          <p>Finish your first workout and it will show up here. You can repeat or delete any session anytime.</p>
-          <button type="button" className="tr-primary" onClick={() => home()}>Start workout</button>
+          <h2>{t("No past lifts yet")}</h2>
+          <p>{t("Finish your first workout and it will show up here. You can repeat or delete any session anytime.")}</p>
+          <button type="button" className="tr-primary" onClick={() => home()}>{t("Start workout")}</button>
         </section>
       </div>
     </div>;
@@ -373,9 +386,9 @@ export function PastLiftsPage() {
   return <div className="tr tr-page tr-history">
     <header className="tr-hist-head">
       <button type="button" className="tr-hist-back" onClick={() => back()}>
-        <Icon name="chevronLeft" size={20} /> Train
+        <Icon name="chevronLeft" size={20} /> {t("Train")}
       </button>
-      <h1>{health?.byId.size ? "All workouts" : "Past lifts"}</h1>
+      <h1>{health?.byId.size ? t("All workouts") : t("Past lifts")}</h1>
       <p className="tr-hist-sub">{subtitle}</p>
     </header>
     <div className="tr-scroll" onScroll={(event) => {
@@ -388,11 +401,15 @@ export function PastLiftsPage() {
         if (!shown.length) return null;
         const weekVolume = roundWhole(week.sessions.reduce((sum, s) => sum + sessionVolume(s, unit), 0));
         const weekApprox = week.sessions.some(s => isApprox(s, unit));
-        const activity = week.sessions.some(s => !s.exercises.length) ? "workout" : "lift";
+        const anyHealth = week.sessions.some(s => !s.exercises.length);
         return <section key={week.start} className="tr-hist-week">
           <div className="tr-hist-week-head">
             <span>{weekLabel(week.start)}</span>
-            <span>{week.sessions.length} {activity}{week.sessions.length === 1 ? "" : "s"}{weekVolume > 0 && <> · {weekApprox ? "≈" : ""}{formatAmount(weekVolume)} {unitLabel(unit)}</>}</span>
+            <span>{anyHealth
+              ? t("{count, plural, one {# workout} other {# workouts}}", { count: week.sessions.length })
+              : t("{count, plural, one {# lift} other {# lifts}}", { count: week.sessions.length })}{weekVolume > 0 && <> · {weekApprox
+              ? t("≈{amount} {unit}", { amount: formatAmount(weekVolume), unit: unitLabel(unit) })
+              : t("{amount} {unit}", { amount: formatAmount(weekVolume), unit: unitLabel(unit) })}</>}</span>
           </div>
           {shown.map(session => {
             const row = health?.byId.get(session.id);
@@ -412,12 +429,12 @@ export function PastLiftsPage() {
                     {row && <small>{row.source} · {healthMetrics(row)}</small>}
                     {/* Each fact stays on one line; the line wraps only between facts. */}
                     <p className="tr-hist-meta">
-                      <span>{formatShort(session.date)}</span> · {!row && <><span>{sessionDurationLabel(session)}</span> · </>}<span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
-                      {records.length ? <> · <span className="tr-hist-pr">{records.length} PR{records.length === 1 ? "" : "s"}</span></> : null}
+                      <span>{formatShort(session.date)}</span> · {!row && <><span>{sessionDurationLabel(session)}</span> · </>}<span>{t("{count, plural, one {# set} other {# sets}}", { count: setCount(session) })}</span> · <span>{sessionVolumeText(session, unit)}</span>
+                      {records.length ? <> · <span className="tr-hist-pr">{t("{count, plural, one {# PR} other {# PRs}}", { count: records.length })}</span></> : null}
                     </p>
                     {note ? <p className="tr-hist-note">{note}</p> : null}
                   </div>
-                  <button type="button" className="tr-hist-more" aria-label="Workout options" aria-haspopup="menu" aria-expanded={openMenuId === session.id}
+                  <button type="button" className="tr-hist-more" aria-label={t("Workout options")} aria-haspopup="menu" aria-expanded={openMenuId === session.id}
                     ref={el => { if (el) menuButtonRefs.current.set(session.id, el); else menuButtonRefs.current.delete(session.id); }}
                     onClick={() => openMenu(session.id)}>
                     <Icon name="more" size={20} />
@@ -445,20 +462,20 @@ export function PastLiftsPage() {
                     return <li key={exercise.exerciseId + i}>
                       <span className="tr-hist-ex-left">
                         <ExerciseThumb exerciseId={exercise.exerciseId} size={28} />
-                        <span>{exerciseSets(exercise).length} × {byId.get(exercise.exerciseId)?.name ?? "Exercise"}</span>
+                        <span>{t("{count} × {name}", { count: exerciseSets(exercise).length, name: exerciseName(exercise.exerciseId) })}</span>
                       </span>
                       {best ? <span className="tr-hist-best">{best}</span> : null}
                     </li>;
                   })}
                 </ul>
-                {extra.length ? <p className="tr-hist-more-line">+ {extra.length} more ({extra.map(e => byId.get(e.exerciseId)?.name ?? "Exercise").join(", ")})</p> : null}
+                {extra.length ? <p className="tr-hist-more-line">{t("+ {count} more ({names})", { count: extra.length, names: extra.map(e => exerciseName(e.exerciseId)).join(", ") })}</p> : null}
                 <div className="tr-hist-rule" />
                 <div className="tr-hist-card-actions">
                   <button type="button" className="tr-hist-copy" onClick={() => copyAndStart(session, name)}>
-                    <Icon name="copy" size={20} /> Copy and start
+                    <Icon name="copy" size={20} /> {t("Copy and start")}
                   </button>
                   <button type="button" className="tr-hist-details" onClick={() => push({ name: "session", id: session.id })}>
-                    Details <Icon name="chevronRight" size={20} />
+                    {t("Details")} <Icon name="chevronRight" size={20} />
                   </button>
                 </div>
               </article>
@@ -471,6 +488,7 @@ export function PastLiftsPage() {
 }
 
 export function SessionPage() {
+  const t = useT();
   const { data, setData, show } = useTraining();
   const nav = useTrainNav();
   const { route, back, push } = nav;
@@ -480,6 +498,11 @@ export function SessionPage() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const id = route.name === "session" ? route.id : "";
   const session = data.sessions.find(s => s.id === id);
+  /** Exercise display name: catalog names through t(), the person's own untouched. */
+  const exerciseName = (id: string) => {
+    const ex = byId.get(id);
+    return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
+  };
 
   const records = useMemo(() => {
     if (!session?.endedAt) return [];
@@ -493,10 +516,10 @@ export function SessionPage() {
     return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> Past lifts
+          <Icon name="chevronLeft" size={20} /> {t("Past lifts")}
         </button>
       </header>
-      <div className="tr-scroll"><p className="tr-hist-missing">This workout is no longer here.</p></div>
+      <div className="tr-scroll"><p className="tr-hist-missing">{t("This workout is no longer here.")}</p></div>
     </div>;
   }
 
@@ -516,7 +539,7 @@ export function SessionPage() {
     const plan = planFromSession(session, name, unit);
     setData(old => ({ ...old, plans: [...old.plans, plan] }));
     showUndoToast({
-      variant: "train", message: "Saved to My plans", durationMs: 6000,
+      variant: "train", message: t("Saved to My plans"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         setData(old => ({ ...old, plans: old.plans.filter(p => p.id !== plan.id) }));
@@ -534,7 +557,7 @@ export function SessionPage() {
     }));
     back();
     showUndoToast({
-      variant: "train", message: "Workout deleted", durationMs: 6000,
+      variant: "train", message: t("Workout deleted"), durationMs: 6000,
       onUndo: () => {
         haptic("light");
         const at = new Date().toISOString();
@@ -551,10 +574,10 @@ export function SessionPage() {
     <header className="tr-hist-head">
       <div className="tr-hist-headrow">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> Past lifts
+          <Icon name="chevronLeft" size={20} /> {t("Past lifts")}
         </button>
         <span className="tr-hist-menu-anchor">
-          <button type="button" className="tr-hist-more" aria-label="Workout options" aria-haspopup="menu" aria-expanded={menuOpen}
+          <button type="button" className="tr-hist-more" aria-label={t("Workout options")} aria-haspopup="menu" aria-expanded={menuOpen}
             ref={menuButtonRef}
             onClick={() => { if (!menuOpen) haptic("medium"); setMenuOpen(v => !v); }}>
             <Icon name="more" size={20} />
@@ -567,7 +590,7 @@ export function SessionPage() {
       </div>
       <h1>{name}</h1>
       <p className="tr-hist-sub">
-        {formatShort(session.date)} · {sessionDurationLabel(session)} · {setCount(session)} {setCount(session) === 1 ? "set" : "sets"} · {sessionVolumeText(session, unit)}
+        {formatShort(session.date)} · {sessionDurationLabel(session)} · {t("{count, plural, one {# set} other {# sets}}", { count: setCount(session) })} · {sessionVolumeText(session, unit)}
       </p>
       {note ? <p className="tr-hist-note">{note}</p> : null}
     </header>
@@ -580,13 +603,13 @@ export function SessionPage() {
           <div className="tr-hist-detail-head">
             <ExerciseThumb exerciseId={exercise.exerciseId} size={34} />
             <button type="button" className="tr-hist-exname" onClick={() => push({ name: "exercise", id: exercise.exerciseId })}>
-              {byId.get(exercise.exerciseId)?.name ?? "Exercise"}
+              {exerciseName(exercise.exerciseId)}
             </button>
             {tag ? <span className="tr-hist-prtag">{tag}</span> : null}
           </div>
-          <div className="tr-hist-table" role="table" aria-label={byId.get(exercise.exerciseId)?.name ?? "Exercise sets"}>
+          <div className="tr-hist-table" role="table" aria-label={byId.get(exercise.exerciseId) ? exerciseName(exercise.exerciseId) : t("Exercise sets")}>
             <div className="tr-hist-trow tr-hist-thead" role="row">
-              <span role="columnheader">Set</span><span role="columnheader">Weight</span><span role="columnheader">Reps</span><span role="columnheader">Volume</span>
+              <span role="columnheader">{t("Set")}</span><span role="columnheader">{t("Weight")}</span><span role="columnheader">{t("Reps")}</span><span role="columnheader">{t("Volume")}</span>
             </div>
             {exercise.sets.map((set, i) => {
               const isPr = prSetIds.has(set.id);
@@ -596,7 +619,11 @@ export function SessionPage() {
                 <span role="cell">{i + 1}</span>
                 <span role="cell">{set.load ? displayLoad(set.load, unit).text : "—"}</span>
                 <span role="cell">{set.reps > 0 ? set.reps : "—"}</span>
-                <span role="cell" className="tr-hist-vol">{isPr ? <Icon name="trophy" size={16} /> : null}{set.load ? (volApprox ? "≈" : "") + formatAmount(roundWhole(vol)) + " " + unitLabel(unit) : "—"}</span>
+                <span role="cell" className="tr-hist-vol">{isPr ? <Icon name="trophy" size={16} /> : null}{set.load
+                  ? volApprox
+                    ? t("≈{amount} {unit}", { amount: formatAmount(roundWhole(vol)), unit: unitLabel(unit) })
+                    : t("{amount} {unit}", { amount: formatAmount(roundWhole(vol)), unit: unitLabel(unit) })
+                  : "—"}</span>
               </div>;
             })}
           </div>
@@ -605,7 +632,7 @@ export function SessionPage() {
     </div>
     <footer className="tr-hist-sticky">
       <button type="button" className="tr-primary" onClick={copyAndStart}>
-        <Icon name="copy" size={20} /> Copy and start
+        <Icon name="copy" size={20} /> {t("Copy and start")}
       </button>
     </footer>
   </div>;

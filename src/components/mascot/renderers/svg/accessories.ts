@@ -1,3 +1,5 @@
+import { t } from "../../../../i18n";
+
 /** The 13 earned cosmetics and the sticker badge, drawn once on a 40 x 40 grid (shared by the app and the Figma page). */
 export type CosmeticSlot = "head" | "face" | "neck" | "hand";
 export type CosmeticId =
@@ -9,19 +11,19 @@ export type CosmeticId =
 export interface CosmeticDef { id: CosmeticId; slot: CosmeticSlot; name: string }
 
 export const COSMETICS: readonly CosmeticDef[] = [
-  { id: "headband", slot: "head", name: "Headband" },
-  { id: "sun-hat", slot: "head", name: "Sun hat" },
-  { id: "beanie", slot: "head", name: "Beanie" },
-  { id: "party-hat", slot: "head", name: "Party hat" },
-  { id: "laurel", slot: "head", name: "Laurel" },
-  { id: "round-glasses", slot: "face", name: "Round glasses" },
-  { id: "shades", slot: "face", name: "Shades" },
-  { id: "bandana", slot: "neck", name: "Bandana" },
-  { id: "scarf", slot: "neck", name: "Scarf" },
-  { id: "medal", slot: "neck", name: "Medal" },
-  { id: "pom-poms", slot: "hand", name: "Pom-poms" },
-  { id: "flag", slot: "hand", name: "Flag" },
-  { id: "watering-can", slot: "hand", name: "Watering can" },
+  { id: "headband", slot: "head", get name() { return t("Headband"); } },
+  { id: "sun-hat", slot: "head", get name() { return t("Sun hat"); } },
+  { id: "beanie", slot: "head", get name() { return t("Beanie"); } },
+  { id: "party-hat", slot: "head", get name() { return t("Party hat"); } },
+  { id: "laurel", slot: "head", get name() { return t("Laurel"); } },
+  { id: "round-glasses", slot: "face", get name() { return t("Round glasses"); } },
+  { id: "shades", slot: "face", get name() { return t("Shades"); } },
+  { id: "bandana", slot: "neck", get name() { return t("Bandana"); } },
+  { id: "scarf", slot: "neck", get name() { return t("Scarf"); } },
+  { id: "medal", slot: "neck", get name() { return t("Medal"); } },
+  { id: "pom-poms", slot: "hand", get name() { return t("Pom-poms"); } },
+  { id: "flag", slot: "hand", get name() { return t("Flag"); } },
+  { id: "watering-can", slot: "hand", get name() { return t("Watering can"); } },
 ];
 
 const RED = "#E5483B", BLUE = "#4DA3FF", GOLD = "#FFB020", GREEN = "#34D399", INK = "#1A1A1A", WHITE = "#FFFFFF", CREAM = "#F2D9A0", GREY = "#8A8A8A", PURPLE = "#A78BFA";

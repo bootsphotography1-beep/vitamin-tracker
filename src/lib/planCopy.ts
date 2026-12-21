@@ -1,5 +1,6 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { MealOpportunity, PlanCandidate, SuppressionReason, ToneStage } from "./mealPlan";
+import { getLocale, t } from "../i18n";
 
 /** The wording of the planner.
  *
@@ -9,7 +10,9 @@ import type { MealOpportunity, PlanCandidate, SuppressionReason, ToneStage } fro
  *  status report. */
 
 export function nutrientLabelLower(id: NutrientId): string {
-  const label = NUTRIENT_MAP[id].label;
+  const label = t(NUTRIENT_MAP[id].label);
+  // German nouns keep their capital mid-sentence.
+  if (getLocale() === "de") return label;
   return label.charAt(0).toLowerCase() + label.slice(1);
 }
 
@@ -34,7 +37,11 @@ function formatGrams(grams: number): string {
 export function contributionSentence(candidate: PlanCandidate): string {
   const nutrient = nutrientLabelLower(candidate.focusNutrient);
   const unit = NUTRIENT_MAP[candidate.focusNutrient].unit;
-  return `Adds about ${formatAmount(candidate.contribution)} ${unit} ${nutrient}.`;
+  return t("Adds about {amount} {unit} {nutrient}.", {
+    amount: formatAmount(candidate.contribution),
+    unit,
+    nutrient,
+  });
 }
 
 /** A known value, formatted for people: 311 mg, 69.7 mg, 179 mcg DFE.
@@ -48,13 +55,13 @@ export function formatAmount(value: number): string {
 
 /** "77% of the general FDA Daily Value." */
 export function referenceSentence(candidate: PlanCandidate): string {
-  return `${Math.round(candidate.contributionPct)}% of the general FDA Daily Value.`;
+  return t("{pct}% of the general FDA Daily Value.", { pct: Math.round(candidate.contributionPct) });
 }
 
 /** "Vitamin C  +69.7 mg" */
 export function contributionChip(candidate: PlanCandidate): string {
   const unit = NUTRIENT_MAP[candidate.focusNutrient].unit;
-  return `${NUTRIENT_MAP[candidate.focusNutrient].label}  +${formatAmount(candidate.contribution)} ${unit}`;
+  return `${t(NUTRIENT_MAP[candidate.focusNutrient].label)}  +${formatAmount(candidate.contribution)} ${unit}`;
 }
 
 /** The consumer-facing name of a catalogue food.
@@ -114,13 +121,13 @@ export function opportunityHeading(opportunity: MealOpportunity): string {
   const food = consumerFoodName(candidate.name);
   switch (opportunity.occurrence.stage) {
     case "first_meal":
-      return `Start with a ${nutrientLabelLower(opportunity.focus.nutrientId)} food idea`;
+      return t("Start with a {nutrient} food idea", { nutrient: nutrientLabelLower(opportunity.focus.nutrientId) });
     case "mid_day":
-      return `Add ${withArticle(food)} alongside ${meal}`;
+      return t("Add {food} alongside {meal}", { food: withArticle(food), meal });
     case "last_meal":
     case "final_meal":
     default:
-      return `At ${meal}, try ${food}`;
+      return t("At {meal}, try {food}", { meal, food });
   }
 }
 
@@ -132,13 +139,13 @@ export function ideaHeading(opportunity: MealOpportunity): string {
   const food = consumerFoodName(candidate.name);
   switch (opportunity.occurrence.stage) {
     case "first_meal":
-      return capitalise(`Try ${food} with ${meal}`);
+      return capitalise(t("Try {food} with {meal}", { food, meal }));
     case "mid_day":
-      return capitalise(`${withArticle(food)} alongside ${meal}`);
+      return capitalise(t("{food} alongside {meal}", { food: withArticle(food), meal }));
     case "last_meal":
     case "final_meal":
     default:
-      return capitalise(`${withArticle(food)} at ${meal}`);
+      return capitalise(t("{food} at {meal}", { food: withArticle(food), meal }));
   }
 }
 
@@ -151,14 +158,14 @@ export function capitalise(text: string): string {
 export function stageLabel(stage: ToneStage): string {
   switch (stage) {
     case "first_meal":
-      return "A SIMPLE START";
+      return t("A SIMPLE START");
     case "mid_day":
-      return "A SIMPLE ADDITION";
+      return t("A SIMPLE ADDITION");
     case "last_meal":
-      return "A CONCRETE IDEA";
+      return t("A CONCRETE IDEA");
     case "final_meal":
     default:
-      return "A CALM FINISH";
+      return t("A CALM FINISH");
   }
 }
 
@@ -168,13 +175,13 @@ export function supportSentence(opportunity: MealOpportunity): string {
   if (!candidate) return "";
   switch (opportunity.occurrence.stage) {
     case "first_meal":
-      return "A familiar food to build the meal around.";
+      return t("A familiar food to build the meal around.");
     case "mid_day":
-      return "A small addition to what you already eat.";
+      return t("A small addition to what you already eat.");
     case "last_meal":
     case "final_meal":
     default:
-      return "A simple idea for this meal.";
+      return t("A simple idea for this meal.");
   }
 }
 
@@ -183,41 +190,41 @@ export function supportSentence(opportunity: MealOpportunity): string {
 export function reasonLabel(reason: SuppressionReason): string {
   switch (reason) {
     case "consent_missing":
-      return "Reminder planning is off";
+      return t("Reminder planning is off");
     case "consent_revoked":
-      return "Reminder planning was turned off";
+      return t("Reminder planning was turned off");
     case "consent_stale":
-      return "Reminder planning needs your confirmation again";
+      return t("Reminder planning needs your confirmation again");
     case "paused":
-      return "Today's plan is paused";
+      return t("Today's plan is paused");
     case "meal_disabled":
-      return "This meal is switched off";
+      return t("This meal is switched off");
     case "meal_skipped":
-      return "You skipped this one";
+      return t("You skipped this one");
     case "meal_marked_done":
-      return "This meal is already done";
+      return t("This meal is already done");
     case "meal_already_logged":
-      return "This meal is already logged";
+      return t("This meal is already logged");
     case "past_due":
-      return "This time has passed";
+      return t("This time has passed");
     case "quiet_hours":
-      return "Quiet hours are on";
+      return t("Quiet hours are on");
     case "bedtime_passed":
-      return "This is past your bedtime";
+      return t("This is past your bedtime");
     case "no_candidate":
-      return "No food fits this suggestion";
+      return t("No food fits this suggestion");
     case "daily_cap_reached":
-      return "Today's gentle limit is reached";
+      return t("Today's gentle limit is reached");
     case "per_meal_cap_reached":
-      return "There is already one idea for this meal";
+      return t("There is already one idea for this meal");
     case "invalid_time":
-      return "This time does not exist on this date";
+      return t("This time does not exist on this date");
     case "snooze_expired":
-      return "The snooze has run out";
+      return t("The snooze has run out");
     case "snooze_invalid":
-      return "The snooze no longer applies";
+      return t("The snooze no longer applies");
     default:
-      return "Not available right now";
+      return t("Not available right now");
   }
 }
 
@@ -225,25 +232,25 @@ export function reasonLabel(reason: SuppressionReason): string {
 export function reasonDetail(reason: SuppressionReason): string {
   switch (reason) {
     case "meal_already_logged":
-      return "Its planned idea is skipped. You can still explore food ideas in Mike.";
+      return t("Its planned idea is skipped. You can still explore food ideas in Mike.");
     case "quiet_hours":
-      return "No new reminder now. Past reminders expire instead of arriving in a burst later.";
+      return t("No new reminder now. Past reminders expire instead of arriving in a burst later.");
     case "past_due":
-      return "It is dropped rather than sent late. Nothing is replayed later in the day.";
+      return t("It is dropped rather than sent late. Nothing is replayed later in the day.");
     case "bedtime_passed":
-      return "Ideas are not planned after your bedtime. Change your bedtime or the meal time to bring it back.";
+      return t("Ideas are not planned after your bedtime. Change your bedtime or the meal time to bring it back.");
     case "no_candidate":
-      return "Your saved exclusions and this small catalogue may leave no suitable choice. No supplement is substituted.";
+      return t("Your saved exclusions and this small catalogue may leave no suitable choice. No supplement is substituted.");
     case "daily_cap_reached":
-      return "At most three ideas a day, so the day stays gentle.";
+      return t("At most three ideas a day, so the day stays gentle.");
     case "per_meal_cap_reached":
-      return "At most one idea per meal.";
+      return t("At most one idea per meal.");
     case "meal_disabled":
-      return "Switch the meal back on in Your meal rhythm to see ideas for it.";
+      return t("Switch the meal back on in Your meal rhythm to see ideas for it.");
     case "meal_skipped":
-      return "You can still log the meal in your diary.";
+      return t("You can still log the meal in your diary.");
     case "invalid_time":
-      return "That local time does not exist on this date, so no idea is planned for it.";
+      return t("That local time does not exist on this date, so no idea is planned for it.");
     default:
       return "";
   }

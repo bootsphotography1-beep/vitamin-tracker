@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useT } from "../i18n";
 import {
   SLEEP_LANE_ORDER,
   SLEEP_LIST_ORDER,
@@ -104,6 +105,7 @@ function LandscapeGlyph() {
 /** The portrait hero: stages only, one button, no heart-rate line or scrub. The
  *  whole card opens the landscape "Full night" view. */
 function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen: () => void }) {
+  const t = useT();
   const [surfaceRef, width] = useElementWidth();
   const describedBy = useId();
 
@@ -130,14 +132,14 @@ function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen
       type="button"
       className="sa-card sa-stages"
       data-testid="sa-stages-button"
-      aria-label="Sleep stages. Open the full night view."
+      aria-label={t("Sleep stages. Open the full night view.")}
       aria-describedby={describedBy}
       onClick={onOpen}
     >
       <span className="sa-stages-top">
-        <b className="sa-stages-title">Stages</b>
+        <b className="sa-stages-title">{t("Stages")}</b>
         <span className="sa-expand">
-          Full night <LandscapeGlyph />
+          {t("Full night")} <LandscapeGlyph />
         </span>
       </span>
       <span className="sa-hyp" ref={surfaceRef}>
@@ -146,7 +148,7 @@ function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen
             <g key={stage}>
               <rect className="sa-lane" x={plotLeft} y={plotTop + i * laneH + 1} width={plotRight - plotLeft} height={laneH - 2} rx={4} />
               <text className="sa-lane-label" x={plotLeft - 8} y={laneCenter(stage) + 3.5} textAnchor="end">
-                {SLEEP_STAGE_NAMES[stage]}
+                {t(SLEEP_STAGE_NAMES[stage])}
               </text>
             </g>
           ))}
@@ -190,7 +192,7 @@ function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen
           <span key={key} className="sa-stage-legend-item" data-stage={key}>
             <span className="sa-stage-legend-name">
               <i className={`sa-stage-dot is-${key}`} />
-              {SLEEP_STAGE_NAMES[key]}
+              {t(SLEEP_STAGE_NAMES[key])}
             </span>
             <b>{formatDurationMs(analysis.stageMs[key])}</b>
           </span>
@@ -206,19 +208,20 @@ function StagesCard({ analysis, onOpen }: { analysis: ReadySleepAnalysis; onOpen
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 
 function SummaryRow({ a }: { a: ReadySleepAnalysis }) {
+  const t = useT();
   return (
     <div className="sa-summary" data-testid="sa-summary">
       <div className="sa-card sa-stat">
-        <span className="sa-stat-label">Asleep</span>
+        <span className="sa-stat-label">{t("Asleep")}</span>
         <strong className="sa-stat-value" data-testid="sa-asleep">{formatDurationMs(a.asleepMs)}</strong>
       </div>
       <div className="sa-card sa-stat">
-        <span className="sa-stat-label">In bed</span>
+        <span className="sa-stat-label">{t("In bed")}</span>
         <strong className="sa-stat-value" data-testid="sa-in-bed">{formatDurationMs(a.inBedMs)}</strong>
-        <span className="sa-stat-sub" data-testid="sa-efficiency">{formatPercent(a.efficiency)} efficient</span>
+        <span className="sa-stat-sub" data-testid="sa-efficiency">{t("{percent} efficient", { percent: formatPercent(a.efficiency) })}</span>
       </div>
       <div className="sa-card sa-stat is-wide">
-        <span className="sa-stat-label">Bed–Wake</span>
+        <span className="sa-stat-label">{t("Bed–Wake")}</span>
         <strong className="sa-stat-value is-time" data-testid="sa-bed-wake">
           {clockLabel(a.startMs)} – {clockLabel(a.endMs)}
         </strong>
@@ -228,19 +231,20 @@ function SummaryRow({ a }: { a: ReadySleepAnalysis }) {
 }
 
 function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
+  const t = useT();
   const hr = a.heartRate;
   if (!hr) return null;
   const avgs = SLEEP_LIST_ORDER.map((k) => hr.byStage[k].avg).filter((v): v is number => v !== null);
   const top = Math.max(1, ...avgs);
   return (
     <section className="sa-card sa-block" data-testid="sa-hr-card" aria-labelledby="sa-hr-title">
-      <h2 className="sa-block-title" id="sa-hr-title">Heart rate × stage</h2>
+      <h2 className="sa-block-title" id="sa-hr-title">{t("Heart rate × stage")}</h2>
       <ul className="sa-rows">
         {SLEEP_LIST_ORDER.map((k) => {
           const avg = hr.byStage[k].avg;
           return (
             <li key={k} className="sa-row" data-stage={k}>
-              <span className="sa-row-name">{SLEEP_STAGE_NAMES[k]}</span>
+              <span className="sa-row-name">{t(SLEEP_STAGE_NAMES[k])}</span>
               <span className="sa-track" aria-hidden="true">
                 {avg !== null ? <i className={`sa-fill is-${k}`} style={{ width: `${Math.max(2, (avg / top) * 100)}%` }} /> : null}
               </span>
@@ -252,22 +256,23 @@ function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
       <dl className="sa-facts">
         {hr.lowest ? (
           <div className="sa-fact" data-testid="sa-lowest">
-            <dt>Lowest</dt>
+            <dt>{t("Lowest")}</dt>
             <dd>
-              {formatBpm(hr.lowest.bpm)} at {clockLabel(hr.lowest.ms)}
-              {hr.lowest.stage && hr.lowest.stage !== "unspecified" ? ` (${SLEEP_STAGE_NAMES[hr.lowest.stage]})` : ""}
+              {hr.lowest.stage && hr.lowest.stage !== "unspecified"
+                ? t("{bpm} at {time} ({stage})", { bpm: formatBpm(hr.lowest.bpm), time: clockLabel(hr.lowest.ms), stage: t(SLEEP_STAGE_NAMES[hr.lowest.stage]) })
+                : t("{bpm} at {time}", { bpm: formatBpm(hr.lowest.bpm), time: clockLabel(hr.lowest.ms) })}
             </dd>
           </div>
         ) : null}
         {hr.asleepAvg !== null ? (
           <div className="sa-fact" data-testid="sa-asleep-avg">
-            <dt>Average while asleep</dt>
+            <dt>{t("Average while asleep")}</dt>
             <dd>{formatBpm(hr.asleepAvg)}</dd>
           </div>
         ) : null}
         {hr.restingBpm !== null ? (
           <div className="sa-fact" data-testid="sa-resting">
-            <dt>Resting heart rate (Apple Health)</dt>
+            <dt>{t("Resting heart rate (Apple Health)")}</dt>
             <dd>{formatBpm(hr.restingBpm)}</dd>
           </div>
         ) : null}
@@ -277,9 +282,10 @@ function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
 }
 
 function StageBreakdownCard({ a }: { a: ReadySleepAnalysis }) {
+  const t = useT();
   return (
     <section className="sa-card sa-block" data-testid="sa-breakdown" aria-labelledby="sa-breakdown-title">
-      <h2 className="sa-block-title" id="sa-breakdown-title">Stage breakdown</h2>
+      <h2 className="sa-block-title" id="sa-breakdown-title">{t("Stage breakdown")}</h2>
       <ul className="sa-rows is-breakdown">
         {SLEEP_LIST_ORDER.map((k) => {
           const share = stageShare(a, k);
@@ -287,12 +293,12 @@ function StageBreakdownCard({ a }: { a: ReadySleepAnalysis }) {
             <li key={k} className="sa-row" data-stage={k}>
               <span className="sa-row-name">
                 <i className={`sa-swatch is-${k}`} aria-hidden="true" />
-                {SLEEP_STAGE_NAMES[k]}
+                {t(SLEEP_STAGE_NAMES[k])}
               </span>
               <span className="sa-row-main">
                 <span className="sa-row-meta">
                   <strong>{formatDurationMs(a.stageMs[k])}</strong>
-                  <span>{formatPercent(share)}{k === "awake" ? " of time in bed" : " of sleep"}</span>
+                  <span>{k === "awake" ? t("{percent} of time in bed", { percent: formatPercent(share) }) : t("{percent} of sleep", { percent: formatPercent(share) })}</span>
                 </span>
                 <span className="sa-track is-thin" aria-hidden="true">
                   <i className={`sa-fill is-${k}`} style={{ width: `${Math.max(share > 0 ? 1.5 : 0, share * 100)}%` }} />
@@ -305,12 +311,12 @@ function StageBreakdownCard({ a }: { a: ReadySleepAnalysis }) {
           <li className="sa-row" data-stage="unspecified">
             <span className="sa-row-name">
               <i className="sa-swatch is-unspecified" aria-hidden="true" />
-              Unstaged
+              {t("Unstaged")}
             </span>
             <span className="sa-row-main">
               <span className="sa-row-meta">
                 <strong>{formatDurationMs(a.unspecifiedMs)}</strong>
-                <span>{formatPercent(a.unspecifiedMs / a.asleepMs)} of sleep</span>
+                <span>{t("{percent} of sleep", { percent: formatPercent(a.unspecifiedMs / a.asleepMs) })}</span>
               </span>
             </span>
           </li>
@@ -319,11 +325,11 @@ function StageBreakdownCard({ a }: { a: ReadySleepAnalysis }) {
       <div className="sa-counts">
         <div className="sa-count" data-testid="sa-rem-cycles">
           <strong>{a.remCycles}</strong>
-          <span>{a.remCycles === 1 ? "REM cycle" : "REM cycles"}</span>
+          <span>{t("{count, plural, one {REM cycle} other {REM cycles}}", { count: a.remCycles })}</span>
         </div>
         <div className="sa-count" data-testid="sa-awakenings">
           <strong>{a.awakenings}</strong>
-          <span>{a.awakenings === 1 ? "awakening" : "awakenings"}</span>
+          <span>{t("{count, plural, one {awakening} other {awakenings}}", { count: a.awakenings })}</span>
         </div>
       </div>
     </section>
@@ -331,19 +337,24 @@ function StageBreakdownCard({ a }: { a: ReadySleepAnalysis }) {
 }
 
 function WeekCard({ nights, selected, onPick }: { nights: WeekNight[]; selected: string; onPick: (date: string) => void }) {
+  const t = useT();
   const maxAsleep = Math.max(6 * 3_600_000, ...nights.map((n) => n.asleepMs));
   const bpms = nights.map((n) => n.avgBpm).filter((v): v is number => v !== null);
   const axis = bpms.length > 0 ? bpmAxis(Math.min(...bpms), Math.max(...bpms)) : null;
   return (
     <section className="sa-card sa-block" data-testid="sa-week" aria-labelledby="sa-week-title">
-      <h2 className="sa-block-title" id="sa-week-title">Last 7 nights</h2>
+      <h2 className="sa-block-title" id="sa-week-title">{t("Last 7 nights")}</h2>
       <div className="sa-week">
         {nights.map((n) => {
           const day = shortWeekday(n.date);
           const label =
             n.state === "ready"
-              ? `${day} ${n.date}, asleep ${formatDurationMs(n.asleepMs)}${n.avgBpm !== null ? `, average sleeping heart rate ${formatBpm(n.avgBpm)}` : ""}`
-              : `${day} ${n.date}, ${n.state === "loading" ? "loading" : "no sleep recorded"}`;
+              ? n.avgBpm !== null
+                ? t("{day} {date}, asleep {duration}, average sleeping heart rate {bpm}", { day, date: n.date, duration: formatDurationMs(n.asleepMs), bpm: formatBpm(n.avgBpm) })
+                : t("{day} {date}, asleep {duration}", { day, date: n.date, duration: formatDurationMs(n.asleepMs) })
+              : n.state === "loading"
+                ? t("{day} {date}, loading", { day, date: n.date })
+                : t("{day} {date}, no sleep recorded", { day, date: n.date });
           const dot = axis && n.avgBpm !== null ? 10 + ((n.avgBpm - axis.lo) / (axis.hi - axis.lo)) * 78 : null;
           return (
             <button
@@ -367,7 +378,7 @@ function WeekCard({ nights, selected, onPick }: { nights: WeekNight[]; selected:
         })}
       </div>
       <p className="sa-legend" aria-hidden="true">
-        <span className="sa-legend-bar" /> Time asleep <span className="sa-legend-dot" /> Average sleeping heart rate
+        <span className="sa-legend-bar" /> {t("Time asleep")} <span className="sa-legend-dot" /> {t("Average sleeping heart rate")}
       </p>
     </section>
   );
@@ -384,6 +395,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
 }
 
 export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHealth, loadNight, nights, today, reloadKey }: SleepAnalysisScreenProps) {
+  const t = useT();
   const titleId = useId();
   const latest = today ?? todayKey();
   const [fullNight, setFullNight] = useState(false);
@@ -439,41 +451,41 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
   return (
     <section className="sa-screen" data-testid="sleep-analysis-screen" aria-labelledby={titleId}>
       <header className="sa-header">
-        <button type="button" className="sa-back" onClick={onBack} aria-label="Back" data-testid="sa-back">
+        <button type="button" className="sa-back" onClick={onBack} aria-label={t("Back")} data-testid="sa-back">
           <Icon name="chevronLeft" size={24} />
         </button>
-        <h1 className="sa-title" id={titleId}>Sleep</h1>
+        <h1 className="sa-title" id={titleId}>{t("Sleep")}</h1>
       </header>
 
       <div className="sa-selector" data-testid="sa-selector">
-        <button type="button" className="sa-arrow" onClick={() => go(-1)} aria-label="Previous night" data-testid="sa-prev">
+        <button type="button" className="sa-arrow" onClick={() => go(-1)} aria-label={t("Previous night")} data-testid="sa-prev">
           <Chevron dir="left" />
         </button>
         <span className="sa-selector-label" aria-live="polite" data-testid="sa-night-label">{nightLabel(date, latest)}</span>
-        <button type="button" className="sa-arrow" onClick={() => go(1)} disabled={!canNext} aria-label="Next night" data-testid="sa-next">
+        <button type="button" className="sa-arrow" onClick={() => go(1)} disabled={!canNext} aria-label={t("Next night")} data-testid="sa-next">
           <Chevron dir="right" />
         </button>
       </div>
 
       {!analysis ? (
         <div className="sa-card sa-state" aria-busy="true" data-testid="sa-loading">
-          <p className="sa-state-text">Loading sleep…</p>
+          <p className="sa-state-text">{t("Loading sleep…")}</p>
         </div>
       ) : analysis.kind === "not_connected" ? (
         <div className="sa-card sa-state" data-testid="sa-not-connected">
-          <h2 className="sa-state-title">See how you sleep</h2>
-          <p className="sa-state-text">Your sleep stages and the heart rate that goes with them come from Apple Health.</p>
+          <h2 className="sa-state-title">{t("See how you sleep")}</h2>
+          <p className="sa-state-text">{t("Your sleep stages and the heart rate that goes with them come from Apple Health.")}</p>
           <button type="button" className="sa-cta" onClick={() => onConnectHealth?.()} data-testid="sa-connect">
-            Connect Apple Health
+            {t("Connect Apple Health")}
           </button>
         </div>
       ) : analysis.kind === "unavailable" ? (
         <div className="sa-card sa-state" data-testid="sa-unavailable">
-          <p className="sa-state-text">Sleep stages aren’t available from Apple Health right now.</p>
+          <p className="sa-state-text">{t("Sleep stages aren’t available from Apple Health right now.")}</p>
         </div>
       ) : analysis.kind === "no_sleep" ? (
         <div className="sa-card sa-state" data-testid="sa-no-sleep">
-          <p className="sa-state-text">No sleep recorded for this night.</p>
+          <p className="sa-state-text">{t("No sleep recorded for this night.")}</p>
         </div>
       ) : (
         <>
@@ -481,12 +493,12 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
           <StagesCard key={date} analysis={analysis} onOpen={() => setFullNight(true)} />
           {analysis.heartRateState === "none" ? (
             <p className="sa-note" data-testid="sa-no-hr-note">
-              Heart rate during sleep needs an Apple Watch worn to bed.
+              {t("Heart rate during sleep needs an Apple Watch worn to bed.")}
             </p>
           ) : null}
           {analysis.heartRateState === "denied" ? (
             <p className="sa-note" data-testid="sa-hr-denied-note">
-              Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.
+              {t("Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.")}
             </p>
           ) : null}
           <HeartByStageCard a={analysis} />

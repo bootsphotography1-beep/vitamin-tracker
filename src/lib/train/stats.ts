@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../../i18n";
 import { addDays } from "../dates";
 import { exercises } from "./catalog";
 import { newRecords, type LiftRecord } from "./progress";
@@ -33,7 +34,7 @@ export function sessionMinutes(session: WorkoutSession): number {
 }
 
 export function sessionDurationLabel(session: WorkoutSession): string {
-  return session.untimed ? "Quick log" : sessionMinutes(session) + " min";
+  return session.untimed ? t("Quick log") : t("{minutes} min", { minutes: sessionMinutes(session) });
 }
 
 /** Body regions on the weekly stats card. */
@@ -100,7 +101,7 @@ export function sessionPRs(session: WorkoutSession, history: readonly WorkoutSes
 }
 
 function prLabel(r: LiftRecord): string {
-  return r.kind === "heaviest" ? "Heaviest weight" : r.basis === "session" ? "Best session volume" : "Best set volume";
+  return r.kind === "heaviest" ? t("Heaviest weight") : r.basis === "session" ? t("Best session volume") : t("Best set volume");
 }
 
 /** Stats for the week starting on `start` (a Monday). PRs compare in kg against everything logged before. */
@@ -140,9 +141,13 @@ export function weekStats(all: readonly WorkoutSession[], start: string, unit: W
       const value = weight ? kgToDisplayHalf(r.value, unit) : kgToDisplayWhole(r.value, unit);
       const before = weight ? kgToDisplayHalf(r.previous, unit) : kgToDisplayWhole(r.previous, unit);
       const load = r.set.load;
-      const detail = weight ? r.set.reps + " reps"
-        : r.basis === "session" ? countedSets(s.exercises.find(e => e.exerciseId === r.exerciseId)?.sets ?? []).length + " sets"
-        : (load ? load.amount + " " + (load.unit === "kg" ? "kg" : "lbs") + " × " : "") + r.set.reps;
+      const detail = weight
+        ? t("{n} reps", { n: r.set.reps })
+        : r.basis === "session"
+          ? t("{n} sets", { n: countedSets(s.exercises.find(e => e.exerciseId === r.exerciseId)?.sets ?? []).length })
+          : load
+            ? t("{amount} {unit} × {reps}", { amount: load.amount, unit: load.unit === "kg" ? "kg" : "lbs", reps: r.set.reps })
+            : String(r.set.reps);
       const pr: WeekPR = { exerciseId: r.exerciseId, label: prLabel(r), kind: r.kind, basis: r.basis, value,
         gain: Math.max(0, roundHalfOrWhole(value - before, weight)), detail, sessionId: s.id, date: s.date };
       const kept = perExercise.get(r.exerciseId);
@@ -169,12 +174,12 @@ function roundHalfOrWhole(v: number, half: boolean) {
 /** "2h 58m", "45m". */
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60), m = minutes % 60;
-  return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m";
+  return h ? t("{h}h {m}m", { h, m: String(m).padStart(2, "0") }) : t("{m}m", { m });
 }
 
 /** Compact bar label: 4,900 → "4.9k", 850 → "850". */
 export function compact(value: number): string {
-  if (value >= 1000) return (Math.round(value / 100) / 10).toLocaleString("en-US") + "k";
+  if (value >= 1000) return formatNumber(Math.round(value / 100) / 10) + "k";
   return String(Math.round(value));
 }
 

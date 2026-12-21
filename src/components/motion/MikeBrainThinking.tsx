@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { LatticeLoader, latticeLabel } from "./LatticeLoader";
+import { useT } from "../../i18n";
 
 export function MikeBrainIcon({ size = 28 }: { size?: number }) {
   return (
@@ -29,14 +30,15 @@ export function MikeBrainThinking({
   thoughts: string[];
   onCancel: () => void;
 }) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
-  const latest = thoughts[thoughts.length - 1] ?? "Thinking…";
+  const latest = thoughts[thoughts.length - 1] ?? t("Thinking…");
 
   return (
     <div className="mike-brain-popup mike-ask-thinking" data-testid="mike-brain-thinking">
       <div className="mike-brain-popup-inner">
-        <span className="sr-only">Thinking</span>
+        <span className="sr-only">{t("Thinking")}</span>
         <div className="mike-brain-thought-row">
           <button
             type="button"
@@ -63,11 +65,11 @@ export function MikeBrainThinking({
             data-testid="ask-mike-cancel"
             onClick={onCancel}
           >
-            Stop
+            {t("Stop")}
           </button>
         </div>
         {expanded ? (
-          <ul className="mike-brain-thoughts-all" id={listId} aria-label="Mike’s progress" tabIndex={0}>
+          <ul className="mike-brain-thoughts-all" id={listId} aria-label={t("Mike’s progress")} tabIndex={0}>
             {thoughts.map((thought, i) => (
               <li key={i}>{thought}</li>
             ))}

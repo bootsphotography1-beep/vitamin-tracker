@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike nutzt die Herzfrequenzwerte deines Bluetooth-Gurts, um Sätze während der Erholung automatisch zu erfassen.";
+
+"NSCameraUsageDescription" = "Mike nutzt die Kamera, um Barcodes zu scannen und Mahlzeiten sowie Nährwerttabellen zu fotografieren. Fotos von Mahlzeiten werden auf deinem iPhone von Apple Vision ausgewertet und nicht hochgeladen. Wenn du Mikes Cloud-KI erlaubst, wird das Foto einer Nährwerttabelle über Mikes Server an Google Gemini gesendet, um die Werte auszulesen.";
+
+"NSPhotoLibraryUsageDescription" = "Mit Mike kannst du ein Foto einer Mahlzeit oder einer Nährwerttabelle aus deiner Mediathek auswählen. Fotos von Mahlzeiten werden auf deinem iPhone ausgewertet und nicht hochgeladen. Wenn du Mikes Cloud-KI erlaubst, wird das Foto einer Nährwerttabelle über Mikes Server an Google Gemini gesendet, um die Werte auszulesen.";
+
+"NSHealthShareUsageDescription" = "Mike liest aus Apple Health deinen aktiven Energieverbrauch, deinen Ruheenergieverbrauch, deine Trainings, dein Körpergewicht, deine Schlafanalyse, deine Herzfrequenz und deinen Blutzucker, um deinen täglichen Kalorienverbrauch, deinen Gewichtsverlauf, deine Schlafdauer und Herzfrequenz im Schlaf, deine Glukosewerte neben den erfassten Mahlzeiten sowie Aktivitätsübersichten anzuzeigen. Während eines Trainings kann Mike die Herzfrequenz nutzen, um Sätze während der Erholung automatisch zu erfassen. Deine Gesundheitsdaten bleiben auf deinem iPhone und werden niemals für Werbung verwendet.";
+
+"NSHealthUpdateUsageDescription" = "Mike speichert deine erfassten Mahlzeiten (Nahrungsenergie, Protein, Kohlenhydrate und Fett) optional in Apple Health, wenn du „Mahlzeiten in Apple Health sichern“ aktivierst.";
+
+"NSMicrophoneUsageDescription" = "Mike hört über das Mikrofon zu, wenn du auf „Sprechen“ tippst, damit du Mahlzeiten per Sprache erfassen kannst.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike wandelt deine gesprochenen Mahlzeiten mit der Spracherkennung von Apple in Text um, damit du die Portionen vor dem Erfassen prüfen kannst.";

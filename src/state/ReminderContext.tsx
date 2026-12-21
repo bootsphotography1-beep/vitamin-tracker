@@ -1,3 +1,4 @@
+import { formatNumber, t, useLocale } from "../i18n";
 import {
   createContext,
   useCallback,
@@ -324,7 +325,8 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     }),
     [diaryMeals.config, stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
-  const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput]);
+  const locale = useLocale();
+  const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput, locale]);
   // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is
   // empty, so any reminders left in the native queue are cleared, as they always were.
   const missedItems = useMemo(
@@ -445,7 +447,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   const setLeadMinutes = useCallback(
     (minutes: number) => {
       if (!isValidLeadMinutes(minutes)) {
-        return { ok: false, error: `Use a lead time between ${MIN_LEAD_MINUTES} and ${MAX_LEAD_MINUTES} minutes.` };
+        return { ok: false, error: t("Use a lead time between {min} and {max} minutes.", { min: MIN_LEAD_MINUTES, max: MAX_LEAD_MINUTES }) };
       }
       dispatch({ type: "setPreferences", preferences: { ...stored.preferences, leadMinutes: Math.round(minutes) } });
       return { ok: true };
@@ -458,21 +460,21 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       const key = opportunity.occurrence.occurrenceKey;
       const existing = stored.ledger[key];
       if (existing?.state === "snoozed") {
-        return { ok: false, message: "You have already snoozed this one." };
+        return { ok: false, message: t("You have already snoozed this one.") };
       }
       const planned = opportunity.occurrence.plannedEpochMs;
-      if (planned == null) return { ok: false, message: "This idea has no time to snooze." };
+      if (planned == null) return { ok: false, message: t("This idea has no time to snooze.") };
       const snoozeUntilMs = now.getTime() + SNOOZE_MINUTES * 60_000;
       const snoozeUntil = new Date(snoozeUntilMs).toISOString();
 
       if (snoozeUntilMs > planned) {
-        return { ok: false, message: "This idea is too close to the meal time to snooze." };
+        return { ok: false, message: t("This idea is too close to the meal time to snooze.") };
       }
       if (stored.schedule && isInsideQuietWindow(snoozeUntilMs, stored.schedule)) {
-        return { ok: false, message: "Snoozing would land inside your quiet hours, so it was not snoozed." };
+        return { ok: false, message: t("Snoozing would land inside your quiet hours, so it was not snoozed.") };
       }
       if (stored.schedule && isPastBedtime(snoozeUntilMs, opportunity.occurrence.localDate, stored.schedule)) {
-        return { ok: false, message: "Snoozing would run past your bedtime, so it was not snoozed." };
+        return { ok: false, message: t("Snoozing would run past your bedtime, so it was not snoozed.") };
       }
       dispatch({
         type: "setLedger",
@@ -489,7 +491,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      return { ok: true, message: `Snoozed for ${SNOOZE_MINUTES} minutes.` };
+      return { ok: true, message: t("{minutes, plural, one {Snoozed for # minute.} other {Snoozed for # minutes.}}", { minutes: SNOOZE_MINUTES }) };
     },
     [stored.ledger, stored.schedule, now],
   );
@@ -512,7 +514,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      return { ok: true, message: "Skipped. You can still log the meal in your diary." };
+      return { ok: true, message: t("Skipped. You can still log the meal in your diary.") };
     },
     [stored.ledger, now],
   );
@@ -523,7 +525,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       const current = stored.ledger[key]?.candidateIndex ?? opportunity.candidateIndex;
       const next = current + 1;
       if (next >= opportunity.candidates.length) {
-        return { ok: false, message: "No other idea fits this meal right now." };
+        return { ok: false, message: t("No other idea fits this meal right now.") };
       }
       dispatch({
         type: "setLedger",
@@ -540,7 +542,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      return { ok: true, message: "Here is another idea." };
+      return { ok: true, message: t("Here is another idea.") };
     },
     [stored.ledger, now],
   );
@@ -623,14 +625,19 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     // the lock-screen card, so a test notification reads the same as the
     // real thing. The private body stays generic.
     const progressFooter = widgetSnapshot.privacyMode === "progress"
-      ? `${widgetSnapshot.mealsLogged ?? "—"} of ${widgetSnapshot.mealsTotal ?? 3} meals logged today · ${
-          widgetSnapshot.energyLogged == null ? "—" : Math.round(widgetSnapshot.energyLogged).toLocaleString("en-US")
-        } / ${widgetSnapshot.energyTarget == null ? "—" : Math.round(widgetSnapshot.energyTarget).toLocaleString("en-US")} kcal`
+      ? t("{logged} of {total} meals logged today · {energy} / {target} kcal", {
+          logged: widgetSnapshot.mealsLogged ?? "—",
+          total: widgetSnapshot.mealsTotal ?? 3,
+          energy: widgetSnapshot.energyLogged == null ? "—" : formatNumber(Math.round(widgetSnapshot.energyLogged)),
+          target: widgetSnapshot.energyTarget == null ? "—" : formatNumber(Math.round(widgetSnapshot.energyTarget)),
+        })
       : widgetSnapshot.footer;
     return sendTestMealNotification({
       title: "Mike",
       subtitle: widgetSnapshot.headline,
-      body: widgetSnapshot.timeRange ? `${widgetSnapshot.timeRange} · ${progressFooter}` : progressFooter,
+      body: widgetSnapshot.timeRange
+        ? t("{timeRange} · {footer}", { timeRange: widgetSnapshot.timeRange, footer: progressFooter })
+        : progressFooter,
       privacyMode: widgetSnapshot.privacyMode,
       mealSlot: widgetSnapshot.mealSlot ?? undefined,
     });

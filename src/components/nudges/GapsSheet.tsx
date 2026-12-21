@@ -10,26 +10,28 @@ import { FoodRowIcon } from "../ui/FoodRowIcon";
 import { buildDailyGapsView, buildGapsView, easyIdeasFromHistory, type GapRow } from "./gapsModel";
 import { PlusIcon } from "./NudgeParts";
 import { useExitGhost } from "../motion/exitGhost";
+import { msg, t, useT } from "../../i18n";
 
 export const GAPS_COPY = {
-  title: "Gaps this week",
-  intro: "Average of the last 7 days, from what you logged.",
-  lowThisWeek: "Low this week",
-  alsoLow: "Also low this week",
-  ideas: "Easy ideas",
-  ideasSub: "From foods you’ve logged before.",
-  logFood: "Log food",
-  settings: "Nudge settings",
-  nothingLow: "Nothing measured is low. Nice.",
-  nothingLowSub: "Mike looks at the last 7 full days. Today can only help.",
-  notEnough: "Not enough logged days yet",
+  title: msg("Gaps this week"),
+  intro: msg("Average of the last 7 days, from what you logged."),
+  lowThisWeek: msg("Low this week"),
+  alsoLow: msg("Also low this week"),
+  ideas: msg("Easy ideas"),
+  ideasSub: msg("From foods you’ve logged before."),
+  logFood: msg("Log food"),
+  settings: msg("Nudge settings"),
+  nothingLow: msg("Nothing measured is low. Nice."),
+  nothingLowSub: msg("Mike looks at the last 7 full days. Today can only help."),
+  notEnough: msg("Not enough logged days yet"),
 } as const;
 
 export function nudgeSectionLabel(note: NudgeNote, timeZone: string): string {
-  return `In your ${formatTime12h(localTimeInZone(note.fireAt, timeZone))} nudge`;
+  return t("In your {time} nudge", { time: formatTime12h(localTimeInZone(note.fireAt, timeZone)) });
 }
 
 function GapRowButton({ row, onOpen }: { row: GapRow; onOpen: (id: NutrientId) => void }) {
+  const t = useT();
   const width = Math.max(2, Math.min(100, row.pct));
   return (
     <button
@@ -37,12 +39,12 @@ function GapRowButton({ row, onOpen }: { row: GapRow; onOpen: (id: NutrientId) =
       className="nn-gap-row"
       data-tone={row.tone}
       data-testid={`gap-row-${row.id}`}
-      aria-label={`${row.label}, ${row.pct}% of target, ${row.detail}`}
+      aria-label={t("{label}, {pct}% of target, {detail}", { label: t(row.label), pct: row.pct, detail: row.detail })}
       onClick={() => onOpen(row.id)}
     >
       <span className="nn-gap-head">
         <span className="nn-gap-text">
-          <span className="nn-gap-name">{row.label}</span>
+          <span className="nn-gap-name">{t(row.label)}</span>
           <span className="nn-gap-detail">{row.detail}</span>
         </span>
         <span className="nn-gap-pct">{row.pct}%</span>
@@ -70,13 +72,14 @@ export function GapsSheet({
   onClose: () => void;
   onOpenSettings: () => void;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isDaily = note?.kind === "daily";
   const view = useMemo(() => isDaily
     ? buildDailyGapsView(daily, picked, note)
-    : buildGapsView(evaluation, picked, note), [isDaily, daily, evaluation, picked, note]);
+    : buildGapsView(evaluation, picked, note), [isDaily, daily, evaluation, picked, note, t]);
   const getFood = useMemo(() => getFoodResolver(state.customFoods), [state.customFoods]);
   const ideas = useMemo(
     () => easyIdeasFromHistory({
@@ -120,8 +123,8 @@ export function GapsSheet({
     <div ref={exitRef} className="v7 nn nn-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="nn-sheet nn-gaps" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="gaps-sheet">
         <div className="nn-grab" aria-hidden="true" />
-        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{isDaily ? "Today’s targets" : GAPS_COPY.title}</h2>
-        <p className="nn-sub">{isDaily ? "Amounts left based on the meals logged today." : GAPS_COPY.intro}</p>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{isDaily ? t("Today’s targets") : t(GAPS_COPY.title)}</h2>
+        <p className="nn-sub">{isDaily ? t("Amounts left based on the meals logged today.") : t(GAPS_COPY.intro)}</p>
 
         {view.named.length > 0 && note ? (
           <>
@@ -135,7 +138,7 @@ export function GapsSheet({
         {view.others.length > 0 ? (
           <>
             <p className="nn-label" style={view.named.length ? { marginTop: 26 } : undefined}>
-              {isDaily ? "Still open today" : view.named.length ? GAPS_COPY.alsoLow : GAPS_COPY.lowThisWeek}
+              {isDaily ? t("Still open today") : view.named.length ? t(GAPS_COPY.alsoLow) : t(GAPS_COPY.lowThisWeek)}
             </p>
             <div className="nn-gap-card" data-testid="gaps-others">
               {view.others.map((row) => <GapRowButton key={row.id} row={row} onOpen={openNutrient} />)}
@@ -145,22 +148,22 @@ export function GapsSheet({
 
         {!enough ? (
           <div className="nn-gap-card nn-gap-empty" data-testid="gaps-not-enough">
-            <p className="nn-row-title">{GAPS_COPY.notEnough}</p>
+            <p className="nn-row-title">{t(GAPS_COPY.notEnough)}</p>
             <p className="nn-sub">
-              {`Log food in 2 or more meals on 4 of the last 7 days. You have ${evaluation.loggedDays} of 4 so far.`}
+              {t("Log food in 2 or more meals on 4 of the last 7 days. You have {count} of 4 so far.", { count: evaluation.loggedDays })}
             </p>
           </div>
         ) : nothing ? (
           <div className="nn-gap-card nn-gap-empty" data-testid="gaps-nothing-low">
-            <p className="nn-row-title">{isDaily ? "No gaps to show right now" : GAPS_COPY.nothingLow}</p>
-            <p className="nn-sub">{isDaily ? "Only nutrients with data for every logged food are included." : GAPS_COPY.nothingLowSub}</p>
+            <p className="nn-row-title">{isDaily ? t("No gaps to show right now") : t(GAPS_COPY.nothingLow)}</p>
+            <p className="nn-sub">{isDaily ? t("Only nutrients with data for every logged food are included.") : t(GAPS_COPY.nothingLowSub)}</p>
           </div>
         ) : null}
 
         {ideas.length > 0 ? (
-          <section className="nn-section" aria-label={GAPS_COPY.ideas}>
-            <p className="nn-label">{GAPS_COPY.ideas}</p>
-            <p className="nn-sub">{GAPS_COPY.ideasSub}</p>
+          <section className="nn-section" aria-label={t(GAPS_COPY.ideas)}>
+            <p className="nn-label">{t(GAPS_COPY.ideas)}</p>
+            <p className="nn-sub">{t(GAPS_COPY.ideasSub)}</p>
             <div className="nn-gap-card">
               {ideas.map((idea) => (
                 <div key={idea.foodId} className="nn-idea" data-testid="gaps-idea">
@@ -169,7 +172,7 @@ export function GapsSheet({
                     <span className="nn-idea-name">{idea.name}</span>
                     <span className="nn-idea-sub">{idea.goodFor}</span>
                   </span>
-                  <button type="button" className="nn-add" aria-label={`Log ${idea.name}`} onClick={() => addIdea(idea.foodId, idea.grams)}>
+                  <button type="button" className="nn-add" aria-label={t("Log {name}", { name: idea.name })} onClick={() => addIdea(idea.foodId, idea.grams)}>
                     <PlusIcon />
                   </button>
                 </div>
@@ -179,8 +182,8 @@ export function GapsSheet({
         ) : null}
 
         <div className="nn-gaps-actions">
-          <button type="button" className="nn-primary" data-testid="gaps-log-food" onClick={logFood}>{GAPS_COPY.logFood}</button>
-          <button type="button" className="nn-text-btn" data-testid="gaps-settings" onClick={onOpenSettings}>{GAPS_COPY.settings}</button>
+          <button type="button" className="nn-primary" data-testid="gaps-log-food" onClick={logFood}>{t(GAPS_COPY.logFood)}</button>
+          <button type="button" className="nn-text-btn" data-testid="gaps-settings" onClick={onOpenSettings}>{t(GAPS_COPY.settings)}</button>
         </div>
       </div>
     </div>

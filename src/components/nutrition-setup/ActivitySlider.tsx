@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { ACTIVITY_OPTIONS, type ActivityLevel } from "../../lib/nutritionTargets";
 import { ACTIVITY_SPEECH } from "./MikeActivitySpeech";
@@ -18,6 +19,7 @@ export interface ActivitySliderProps {
  * One slider for assistive tech, with the arrow keys; the labels also tap.
  */
 export function ActivitySlider({ value, onChange }: ActivitySliderProps) {
+  const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const selected = Math.max(0, ACTIVITY_OPTIONS.findIndex((option) => option.id === value));
@@ -50,7 +52,7 @@ export function ActivitySlider({ value, onChange }: ActivitySliderProps) {
     <div className="tv3-act" data-testid="ns-activity-slider">
       <div className="tv3-act-card" role="status" aria-live="polite" data-testid="ns-activity-speech" data-activity={ACTIVITY_OPTIONS[shown].id}>
         <div key={ACTIVITY_OPTIONS[shown].id} className="tv3-act-card-in">
-          <p className="tv3-act-name">{ACTIVITY_OPTIONS[shown].label}</p>
+          <p className="tv3-act-name">{t(ACTIVITY_OPTIONS[shown].label)}</p>
           <p className="tv3-act-text">{info.text}</p>
         </div>
       </div>
@@ -61,11 +63,11 @@ export function ActivitySlider({ value, onChange }: ActivitySliderProps) {
           className="tv3-act-hit"
           role="slider"
           tabIndex={0}
-          aria-label="Activity level"
+          aria-label={t("Activity level")}
           aria-valuemin={0}
           aria-valuemax={LAST}
           aria-valuenow={selected}
-          aria-valuetext={ACTIVITY_OPTIONS[selected].label}
+          aria-valuetext={t(ACTIVITY_OPTIONS[selected].label)}
           data-testid="ns-activity-track"
           data-dragging={dragPos != null ? "true" : undefined}
           onPointerDown={(event) => {
@@ -116,7 +118,7 @@ export function ActivitySlider({ value, onChange }: ActivitySliderProps) {
               style={{ ["--tv3-i" as string]: i }}
               onClick={() => choose(i)}
             >
-              {option.label}
+              {t(option.label)}
             </button>
           ))}
         </div>

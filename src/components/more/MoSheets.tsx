@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { MoCard, MoRow } from "./MoreUi";
 import "../../styles/more-you.css";
@@ -13,6 +14,7 @@ export function MoSheet({ title, onClose, children, testId }: {
   children: ReactNode;
   testId?: string;
 }) {
+  const t = useT();
   const titleId = useId();
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mo-sheet" });
@@ -38,7 +40,7 @@ export function MoSheet({ title, onClose, children, testId }: {
         <div className="mo-sheet-head">
           <h2 id={titleId} className="mo-sheet-title">{title}</h2>
           <button type="button" className="mo-sheet-cancel" data-testid="mo-sheet-cancel" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
         {children}
@@ -73,6 +75,7 @@ export function MoNumberSheet({
   inputLabel?: string;
   decimals?: boolean;
 }) {
+  const t = useT();
   const [typed, setTyped] = useState(initial);
   const [currentUnit, setCurrentUnit] = useState(unit);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +131,7 @@ export function MoNumberSheet({
               <span aria-hidden="true">{unitLabel}</span>
               <Icon name="chevronDown" size={16} />
               <select
-                aria-label="Unit"
+                aria-label={t("Unit")}
                 data-testid="mo-unit-select"
                 value={currentUnit}
                 onChange={(event) => {
@@ -149,7 +152,7 @@ export function MoNumberSheet({
         </div>
         {note ? <div className="mo-sheet-note">{note}</div> : null}
         {error ? <p className="mo-sheet-error" role="alert" data-testid="mo-sheet-error">{error}</p> : null}
-        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">Save</button>
+        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">{t("Save")}</button>
       </form>
     </MoSheet>
   );
@@ -162,6 +165,7 @@ export function MoHeightSheet({ initialCm, unit, onSave, onClose }: {
   onSave: (cm: number, unit: "ft" | "cm") => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const startFeet = initialCm != null ? Math.floor(initialCm / 2.54 / 12) : null;
   const startInches = initialCm != null ? Math.round(initialCm / 2.54 - (startFeet ?? 0) * 12) : null;
   const [currentUnit, setCurrentUnit] = useState<"ft" | "cm">(unit);
@@ -190,7 +194,7 @@ export function MoHeightSheet({ initialCm, unit, onSave, onClose }: {
     event.preventDefault();
     const value = toCm();
     if (value == null || value < 80 || value > 250) {
-      setError(currentUnit === "cm" ? "Enter a height between 80 and 250 cm." : "Enter a height between 2 ft 8 in and 8 ft 2 in.");
+      setError(currentUnit === "cm" ? t("Enter a height between 80 and 250 cm.") : t("Enter a height between 2 ft 8 in and 8 ft 2 in."));
       return;
     }
     onSave(Math.round(value * 10) / 10, currentUnit);
@@ -198,10 +202,10 @@ export function MoHeightSheet({ initialCm, unit, onSave, onClose }: {
 
   const unitPicker = (
     <span className="mo-unit">
-      <span aria-hidden="true">{currentUnit === "ft" ? "ft and in" : "cm"}</span>
+      <span aria-hidden="true">{currentUnit === "ft" ? t("ft and in") : "cm"}</span>
       <Icon name="chevronDown" size={16} />
       <select
-        aria-label="Unit"
+        aria-label={t("Unit")}
         data-testid="mo-unit-select"
         value={currentUnit}
         onChange={(event) => {
@@ -225,27 +229,27 @@ export function MoHeightSheet({ initialCm, unit, onSave, onClose }: {
           setError(null);
         }}
       >
-        <option value="ft">ft and in</option>
+        <option value="ft">{t("ft and in")}</option>
         <option value="cm">cm</option>
       </select>
     </span>
   );
 
   return (
-    <MoSheet title="Height" onClose={onClose} testId="mo-height-sheet">
+    <MoSheet title={t("Height")} onClose={onClose} testId="mo-height-sheet">
       <form onSubmit={submit} noValidate>
         {currentUnit === "cm" ? (
           <div className="mo-field">
-            <input ref={firstRef} aria-label="Height in centimetres" type="text" inputMode="decimal" value={cm} data-testid="mo-height-cm"
+            <input ref={firstRef} aria-label={t("Height in centimetres")} type="text" inputMode="decimal" value={cm} data-testid="mo-height-cm"
               onChange={(event) => { setCm(event.target.value.replace(/[^0-9.,]/g, "")); setError(null); }} />
             {unitPicker}
           </div>
         ) : (
           <div className="mo-field">
-            <input ref={firstRef} aria-label="Feet" type="text" inputMode="numeric" value={feet} data-testid="mo-height-ft" style={{ maxWidth: 64 }}
+            <input ref={firstRef} aria-label={t("Feet")} type="text" inputMode="numeric" value={feet} data-testid="mo-height-ft" style={{ maxWidth: 64 }}
               onChange={(event) => { setFeet(event.target.value.replace(/[^0-9]/g, "")); setError(null); }} />
             <span className="mo-unit-fixed" aria-hidden="true">ft</span>
-            <input aria-label="Inches" type="text" inputMode="decimal" value={inches} data-testid="mo-height-in" style={{ maxWidth: 72 }}
+            <input aria-label={t("Inches")} type="text" inputMode="decimal" value={inches} data-testid="mo-height-in" style={{ maxWidth: 72 }}
               onChange={(event) => { setInches(event.target.value.replace(/[^0-9.,]/g, "")); setError(null); }} />
             <span className="mo-unit-fixed" aria-hidden="true">in</span>
             <span style={{ flex: 1 }} />
@@ -253,7 +257,7 @@ export function MoHeightSheet({ initialCm, unit, onSave, onClose }: {
           </div>
         )}
         {error ? <p className="mo-sheet-error" role="alert" data-testid="mo-sheet-error">{error}</p> : null}
-        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">Save</button>
+        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">{t("Save")}</button>
       </form>
     </MoSheet>
   );
@@ -267,6 +271,7 @@ export function MoTextSheet({ title, initial, placeholder, onSave, onClose }: {
   onSave: (value: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -285,7 +290,7 @@ export function MoTextSheet({ title, initial, placeholder, onSave, onClose }: {
           <input ref={ref} className="mo-field-text" aria-label={title} type="text" autoComplete="given-name" autoCapitalize="words" enterKeyHint="done"
             placeholder={placeholder} value={value} data-testid="mo-field-input" onChange={(event) => setValue(event.target.value)} />
         </div>
-        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">Save</button>
+        <button type="submit" className="mo-cta" data-testid="mo-sheet-save">{t("Save")}</button>
       </form>
     </MoSheet>
   );
@@ -336,6 +341,7 @@ export function MoMultiChoiceSheet<T extends string>({ title, options, values, o
   note?: ReactNode;
   testId?: string;
 }) {
+  const t = useT();
   const [chosen, setChosen] = useState<T[]>([...values]);
   return (
     <MoSheet title={title} onClose={onClose} testId={testId}>
@@ -357,7 +363,7 @@ export function MoMultiChoiceSheet<T extends string>({ title, options, values, o
         </MoCard>
         {note ? <p className="mo-footnote">{note}</p> : null}
       </div>
-      <button type="button" className="mo-cta" data-testid="mo-sheet-save" onClick={() => onSave(chosen)}>Save</button>
+      <button type="button" className="mo-cta" data-testid="mo-sheet-save" onClick={() => onSave(chosen)}>{t("Save")}</button>
     </MoSheet>
   );
 }

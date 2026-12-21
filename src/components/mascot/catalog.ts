@@ -1,9 +1,14 @@
 import { COSMETICS, type CosmeticId, type CosmeticSlot } from "./renderers/svg/accessories";
+import { t } from "../../i18n";
 
 /** Micronutrient groups that can earn. Macros do not: rewards are for micronutrients only (Fin, 2026-12-10). */
 export type Group = "vitamins" | "minerals" | "electrolytes";
 export const GROUPS: readonly Group[] = ["vitamins", "minerals", "electrolytes"];
-export const GROUP_LABEL: Record<Group, string> = { vitamins: "Vitamins", minerals: "Minerals", electrolytes: "Electrolytes" };
+export const GROUP_LABEL: Record<Group, string> = {
+  get vitamins() { return t("Vitamins"); },
+  get minerals() { return t("Minerals"); },
+  get electrolytes() { return t("Electrolytes"); },
+};
 
 /** What a fixed ladder awards. No randomness, no currency. Everything is free; a plan never changes it. */
 export type Track = "logging" | "goal" | "first-full";
@@ -26,9 +31,9 @@ export const COSMETIC_LADDER: readonly CosmeticAward[] = [
 
 export type TrickId = "spin" | "juggle" | "backflip";
 export const TRICK_LADDER: readonly { at: number; id: TrickId; name: string }[] = [
-  { at: 3, id: "spin", name: "Spin" },
-  { at: 15, id: "juggle", name: "Juggle" },
-  { at: 40, id: "backflip", name: "Backflip" },
+  { at: 3, id: "spin", get name() { return t("Spin"); } },
+  { at: 15, id: "juggle", get name() { return t("Juggle"); } },
+  { at: 40, id: "backflip", get name() { return t("Backflip"); } },
 ];
 
 /** Sticker milestones: completions per group (1st, 7th, 30th, 100th) and full days (1, 5, 10, 25, 50, 100). 3 x 4 + 6 = 18. */
@@ -53,7 +58,7 @@ export function cosmeticSlot(id: string): CosmeticSlot | null {
   return COSMETICS.find((c) => c.id === id)?.slot ?? null;
 }
 export function ladderHint(award: CosmeticAward): string {
-  if (award.track === "logging") return `Earned by ${award.at} days logged`;
-  if (award.track === "goal") return award.at === 1 ? "Earned on your first goal day" : `Earned by ${award.at} goal days`;
-  return "Earned on your first full day";
+  if (award.track === "logging") return t("Earned by {at} days logged", { at: award.at });
+  if (award.track === "goal") return award.at === 1 ? t("Earned on your first goal day") : t("Earned by {at} goal days", { at: award.at });
+  return t("Earned on your first full day");
 }

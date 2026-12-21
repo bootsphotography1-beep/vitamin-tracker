@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { ExerciseSlot, WeightUnit, WorkoutSession } from "./types";
 import { byId, type Draft, type Lift } from "./workout";
 import { withHints } from "./suggestions";
@@ -58,16 +59,23 @@ export function planMinutes(plan: CustomPlan): number {
 
 /** "Incline dumbbell press, Machine chest press + 2 more · 45 min". */
 export function planSummary(plan: CustomPlan): string {
-  const list = plan.exercises.map(e => names.get(e.exerciseId) ?? "Exercise");
+  const list = plan.exercises.map(e => {
+    const name = names.get(e.exerciseId);
+    return name ? (e.exerciseId.startsWith("custom-") ? name : t(name)) : t("Exercise");
+  });
   const head = list.slice(0, 2).join(", ");
-  const more = list.length > 2 ? " + " + (list.length - 2) + " more" : "";
-  return (head || "No exercises yet") + more + " · " + planMinutes(plan) + " min";
+  const summary = head || t("No exercises yet");
+  const minutes = planMinutes(plan);
+  if (list.length > 2) {
+    return t("{summary} + {count} more · {minutes} min", { summary, count: list.length - 2, minutes });
+  }
+  return t("{summary} · {minutes} min", { summary, minutes });
 }
 
 /** Start a workout from a custom plan. Rows begin empty, with last time's values (or the plan's) as hints. */
 export function draftFromPlan(plan: CustomPlan, unit: WeightUnit, sessions: readonly WorkoutSession[], now = Date.now()): Draft {
   return {
-    id: uid(), name: plan.name || "Workout", start: now, unit, customPlanId: plan.id,
+    id: uid(), name: plan.name || t("Workout"), start: now, unit, customPlanId: plan.id,
     lifts: plan.exercises.filter(e => e.sets.length && names.has(e.exerciseId)).map(e => {
       const id = uid();
       const slot: ExerciseSlot = {

@@ -1,4 +1,5 @@
 import { addDays, isValidKey, localDateKey } from "./dates";
+import { formatDate, isEnglish, t } from "../i18n";
 
 import type { Food } from "../data/foodTypes";
 import type { DiaryEntry } from "./storage";
@@ -111,8 +112,11 @@ export function buildDashboardHabits(
 
   const allTime = loggedDates.size;
 
-  const sm = Number(startKey.split("-")[1]);
-  const rangeLabel = `${Number(startKey.split("-")[2])} ${MONTHS_SHORT[sm - 1]} – Now`;
+  const [sy, sm, sd] = startKey.split("-").map(Number);
+  const startLabel = isEnglish()
+    ? `${sd} ${MONTHS_SHORT[sm - 1]}`
+    : formatDate(new Date(sy, sm - 1, sd), { day: "numeric", month: "short" });
+  const rangeLabel = t("{start} – Now", { start: startLabel });
 
   return { days, thisWeek, allTime, rangeLabel };
 }

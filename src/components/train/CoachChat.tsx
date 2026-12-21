@@ -10,6 +10,7 @@ import { useFoodResolver } from "../../lib/foods";
 import { loadManualWeightLog } from "../../lib/bodyMetrics";
 import { buildCoachSnapshot } from "../../lib/coach/snapshot";
 import { useExitGhost } from "../motion/exitGhost";
+import { msg, useT } from "../../i18n";
 import "./coachChat.css";
 
 interface Turn {
@@ -21,15 +22,16 @@ interface Turn {
 }
 
 const STARTERS = [
-  "What should I train today?",
-  "How do I improve my squat form?",
-  "When should I add more weight?",
+  msg("What should I train today?"),
+  msg("How do I improve my squat form?"),
+  msg("When should I add more weight?"),
 ];
 
 let nextId = 0;
 const id = () => "turn-" + ++nextId;
 
 export function CoachChat() {
+  const t = useT();
   const { data, show, today, backLabel } = useTraining();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [value, setValue] = useState("");
@@ -70,7 +72,7 @@ export function CoachChat() {
 
   function patch(turnId: string, change: (turn: Turn) => Turn) {
     if (!mounted.current) return;
-    setTurns(list => list.map(t => (t.id === turnId ? change(t) : t)));
+    setTurns(list => list.map(turn => (turn.id === turnId ? change(turn) : turn)));
   }
 
   async function send(text = value) {
@@ -86,7 +88,7 @@ export function CoachChat() {
     setValue("");
     const guard = guardUserMessage(message);
     if (guard.kind !== "ok") {
-      patch(reply.id, t => ({ ...t, text: guard.reply, streaming: false }));
+      patch(reply.id, turn => ({ ...turn, text: guard.reply, streaming: false }));
       if (mounted.current) setBusy(false);
       return;
     }
@@ -101,14 +103,14 @@ export function CoachChat() {
     let answerText = "";
     /** Drop the failed user turn and coach reply so a retry does not duplicate them. */
     const dropFailedTurns = () =>
-      setTurns(list => list.filter(t => t.id !== reply.id && t.id !== userTurnId));
+      setTurns(list => list.filter(turn => turn.id !== reply.id && turn.id !== userTurnId));
     try {
       const snapshot = buildCoachSnapshot(today, data, state.diary, getFood, loadManualWeightLog());
       const stream = await coachStream(message, today, snapshot, controller.signal);
       if (!stream) {
         if (!mounted.current) return;
         dropFailedTurns();
-        setError("Coach needs you signed in with cloud AI on. You can turn it on in More › Privacy.");
+        setError(t("Coach needs you signed in with cloud AI on. You can turn it on in More › Privacy."));
         setValue(v => v || message);
         return;
       }
@@ -117,15 +119,15 @@ export function CoachChat() {
         if (event.type === "delta") {
           received = true;
           answerText += event.text;
-          patch(reply.id, t => ({ ...t, text: t.text + event.text }));
+          patch(reply.id, turn => ({ ...turn, text: turn.text + event.text }));
         } else if (event.type === "retract") {
           received = true;
           answerText = event.text;
           terminal = "retract";
-          patch(reply.id, t => ({ ...t, text: event.text }));
+          patch(reply.id, turn => ({ ...turn, text: event.text }));
           break;
         } else if (event.type === "tool") {
-          patch(reply.id, t => ({ ...t, checkedWorkouts: true }));
+          patch(reply.id, turn => ({ ...turn, checkedWorkouts: true }));
         } else if (event.type === "done") {
           terminal = "done";
           break;
@@ -146,65 +148,65 @@ export function CoachChat() {
         // Premature EOF: the stream ended without done/retract/error.
         // Partial text is interrupted advice, not a complete answer.
         dropFailedTurns();
-        setError(received ? "Coach’s reply was cut off. Try again." : "Coach didn’t answer. Try again.");
+        setError(received ? t("Coach’s reply was cut off. Try again.") : t("Coach didn’t answer. Try again."));
         setValue(v => v || message);
       } else if (terminal === "empty" && mounted.current) {
         // The stream said done/retract but carried no readable answer.
         // Treat it as a failure so the person can retry instead of staring
         // at a silent, empty reply.
         dropFailedTurns();
-        setError("Coach didn’t answer. Try again.");
+        setError(t("Coach didn’t answer. Try again."));
         setValue(v => v || message);
       } else if (terminal === "error" && mounted.current) {
         // The server sent an explicit error. Keep the user's message visible,
         // drop the incomplete coach reply, and preserve the server's message.
-        setTurns(list => list.filter(t => t.id !== reply.id));
+        setTurns(list => list.filter(turn => turn.id !== reply.id));
         setValue(v => v || message);
       }
       // A non-empty "done", a non-empty "retract" and "aborted" need no extra handling.
     } catch (err) {
       if (controller.signal.aborted || !mounted.current) return;
       dropFailedTurns();
-      setError(err instanceof GatewayError ? err.message : "Coach couldn’t answer. Try again.");
+      setError(err instanceof GatewayError ? err.message : t("Coach couldn’t answer. Try again."));
       setValue(v => v || message);
     } finally {
       if (!mounted.current) return;
-      patch(reply.id, t => ({ ...t, streaming: false }));
-      setTurns(list => list.filter(t => t.role === "me" || t.text || t.streaming));
+      patch(reply.id, turn => ({ ...turn, streaming: false }));
+      setTurns(list => list.filter(turn => turn.role === "me" || turn.text || turn.streaming));
       setBusy(false);
     }
   }
 
-  return <div ref={exit} className="tr tr-full tr-editor coach-chat" role="dialog" aria-modal="true" aria-label="Coach">
+  return <div ref={exit} className="tr tr-full tr-editor coach-chat" role="dialog" aria-modal="true" aria-label={t("Coach")}>
     <div className="tr-between">
-      <button className="tr-back" onClick={() => show(null)} aria-label={`Back to ${backLabel}`}>
-        <Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span>
+      <button className="tr-back" onClick={() => show(null)} aria-label={t("Back to {label}", { label: backLabel })}>
+        <Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>{t("Coach")}<small>{t("Mike, your lifting coach")}</small></span>
       </button>
     </div>
     <div className="coach-log" aria-live="polite" ref={log} onScroll={onLogScroll}>
       {!turns.length && <div className="coach-empty">
-        <p>Ask me about your lifts, technique or what to train next.</p>
+        <p>{t("Ask me about your lifts, technique or what to train next.")}</p>
         <div className="coach-starters">
-          {STARTERS.map(text => <button key={text} onClick={() => void send(text)} disabled={busy}>{text}</button>)}
+          {STARTERS.map(text => <button key={text} onClick={() => void send(text)} disabled={busy}>{t(text)}</button>)}
         </div>
       </div>}
       {turns.map(turn => <div key={turn.id} className={"coach-turn coach-" + turn.role}>
         {turn.checkedWorkouts && <div className="coach-tools">
-          <span><Icon name="check" size={16}/>Checked recent workouts</span>
+          <span><Icon name="check" size={16}/>{t("Checked recent workouts")}</span>
         </div>}
         {(turn.text || turn.streaming) && <div className="coach-bubble">
           {turn.text}
-          {turn.streaming && <span className="coach-typing" aria-label="Coach is typing"><i/><i/><i/></span>}
+          {turn.streaming && <span className="coach-typing" aria-label={t("Coach is typing")}><i/><i/><i/></span>}
         </div>}
         {turn.role === "coach" && turn.text.trim() === FOOD_HANDOFF && <button className="coach-handoff" onClick={() => show("mealEntry")}>
-          Open Quick log<Icon name="arrow" size={16}/>
+          {t("Open Quick log")}<Icon name="arrow" size={16}/>
         </button>}
       </div>)}
       {error && <p className="coach-error" role="alert">{error}</p>}
     </div>
-    <small className="coach-note">Coach gives lifting advice. Ask a clinician about injuries.</small>
+    <small className="coach-note">{t("Coach gives lifting advice. Ask a clinician about injuries.")}</small>
     <div className="tr-message">
-      <textarea ref={field} aria-label="Message Coach" placeholder="Ask Coach" value={value} maxLength={1000}
+      <textarea ref={field} aria-label={t("Message Coach")} placeholder={t("Ask Coach")} value={value} maxLength={1000}
         onChange={e => setValue(e.target.value)}
         onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -212,7 +214,7 @@ export function CoachChat() {
             void send();
           }
         }}/>
-      <button aria-label="Send" className="tr-send" disabled={!value.trim() || busy} onClick={() => void send()}><Icon name="arrowUp"/></button>
+      <button aria-label={t("Send")} className="tr-send" disabled={!value.trim() || busy} onClick={() => void send()}><Icon name="arrowUp"/></button>
     </div>
   </div>;
 }

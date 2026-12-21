@@ -285,7 +285,7 @@ describe("C · the account row only says what is true", () => {
 
   it("the signed-out Settings row says 'Sign in to back up your diary' (exact copy in the screen)", () => {
     const src = readFileSync(join(process.cwd(), "src/components/PreferencesScreen.tsx"), "utf8");
-    expect(src).toContain(': "Sign in to back up your diary"');
+    expect(src).toContain(': t("Sign in to back up your diary")');
     // Routine sync is silent on the row (owner, 2026-12-14): the detail is how you signed in (plus "Not backed up"
     // when nothing is), and only a failed sync adds a notice.
     expect(src).toContain("moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)");

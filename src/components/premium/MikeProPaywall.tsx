@@ -15,51 +15,55 @@ import bowl from "../../assets/food/salmon-bowl.webp";
 import glint from "../../assets/onboarding/glint-orange.svg";
 import leaf from "../../assets/onboarding/glint-green.svg";
 import "../../styles/mike-pro.css";
+import { msg, useT } from "../../i18n";
 
 type Placement = "offer" | "ai_food_scan" | "coach";
 type ProPeriod = "yearly" | "monthly";
 /** What RevenueCat and analytics hear as the paywall's `trigger` (never anything personal). */
 const triggers: Record<Placement, string> = { offer: "session", ai_food_scan: "ai_food_scan", coach: "coach" };
 const headlines: Record<Placement, string> = {
-  offer: "Eat well. Lift smarter.",
-  ai_food_scan: "Log a meal in one photo",
-  coach: "Know what to lift next",
+  offer: msg("Eat well. Lift smarter."),
+  ai_food_scan: msg("Log a meal in one photo"),
+  coach: msg("Know what to lift next"),
 };
 const benefits = {
-  quick: ["Quick Log", "Type or dictate a meal and check the portions before saving."],
-  ai_food_scan: ["Photo logging", "Snap your meal, check the portions, then save."],
-  coach: ["Personal coaching", "Plan your next workout around your last one."],
+  quick: [msg("Quick Log"), msg("Type or dictate a meal and check the portions before saving.")],
+  ai_food_scan: [msg("Photo logging"), msg("Snap your meal, check the portions, then save.")],
+  coach: [msg("Personal coaching"), msg("Plan your next workout around your last one.")],
 } as const;
 
 function ProArtwork({ placement }: { placement: Placement }) {
+  const t = useT();
   return <div className="pro-art" aria-hidden="true">
     <img className="pro-glint" src={glint} alt="" />
     <img className="pro-glint" src={leaf} alt="" />
     {mealPhotosEnabled() && placement !== "coach" && <div className="pro-photo">
       <img src={bowl} alt="" />
       <i /><i /><i /><i />
-      <span><Icon name="check" size={16} /> Salmon bowl</span>
+      <span><Icon name="check" size={16} /> {t("Salmon bowl")}</span>
     </div>}
     {placement !== "ai_food_scan" && <div className="pro-coach">
       <Coach size={placement === "coach" ? 104 : 76} />
       <div className="pro-workout">
-        <span><Icon name="train" size={20} /> Next workout</span>
-        <strong>Bench press</strong>
-        <small>3 sets × 8 reps</small>
+        <span><Icon name="train" size={20} /> {t("Next workout")}</span>
+        <strong>{t("Bench press")}</strong>
+        <small>{t("3 sets × 8 reps")}</small>
       </div>
     </div>}
   </div>;
 }
 
 function Benefit({ feature }: { feature: keyof typeof benefits }) {
+  const t = useT();
   const [name, detail] = benefits[feature];
   return <div className="pro-benefit">
     <span className="pro-icon"><Icon name={feature === "coach" ? "train" : feature === "quick" ? "mic" : "camera"} size={24} /></span>
-    <div><strong>{name}</strong><p>{detail}</p></div>
+    <div><strong>{t(name)}</strong><p>{t(detail)}</p></div>
   </div>;
 }
 
 export function MikeProPaywall({ placement, onClose }: { placement: Placement; onClose: () => void }) {
+  const t = useT();
   const logging = mealPhotosEnabled() ? "ai_food_scan" : "quick";
   const dialog = useRef<HTMLDialogElement>(null);
   const reduced = useReducedMotion();
@@ -117,20 +121,20 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
       if (action === "restore") {
         const result = await restorePurchases(`pro_${trigger}`);
         if (!result.active) {
-          setMessage(result.status === "restored" ? "No active subscription found."
-            : result.status === "unavailable" ? "Restore purchases in the Mike iOS app."
-            : "Couldn’t restore purchases. Try again.");
+          setMessage(result.status === "restored" ? t("No active subscription found.")
+            : result.status === "unavailable" ? t("Restore purchases in the Mike iOS app.")
+            : t("Couldn’t restore purchases. Try again."));
         }
       } else if (chosen) {
         trackEvent("premium_paywall_cta_tapped", { variant: "purchase", trigger });
         // RevenueCat never throws here: every outcome comes back as a status.
         const result = await purchasePackage(chosen, trigger);
-        if (result.status === "purchased" && !result.active) setMessage("Your subscription isn’t active yet. Try restoring purchases.");
-        else if (result.status === "pending") setMessage("Your purchase is waiting for approval.");
-        else if (result.status === "failed" || result.status === "unavailable") setMessage("Couldn’t complete the purchase. Please try again.");
+        if (result.status === "purchased" && !result.active) setMessage(t("Your subscription isn’t active yet. Try restoring purchases."));
+        else if (result.status === "pending") setMessage(t("Your purchase is waiting for approval."));
+        else if (result.status === "failed" || result.status === "unavailable") setMessage(t("Couldn’t complete the purchase. Please try again."));
       }
     } catch {
-      setMessage("Couldn’t complete the purchase. Please try again.");
+      setMessage(t("Couldn’t complete the purchase. Please try again."));
     } finally {
       setBusy(null);
     }
@@ -141,43 +145,45 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
       data-closing={closing || isPremium} onCancel={event => { event.preventDefault(); close(); }}>
       <div className="pro-inner">
         <header>
-          <button type="button" disabled={!!busy} onClick={close} aria-label="Close"><Icon name="close" size={20} /></button>
+          <button type="button" disabled={!!busy} onClick={close} aria-label={t("Close")}><Icon name="close" size={20} /></button>
           <span>Mike <b>Pro</b></span>
         </header>
         <ProArtwork placement={placement} />
-        <h1 id="pro-headline" tabIndex={-1}>{headlines[placement]}</h1>
+        <h1 id="pro-headline" tabIndex={-1}>{t(headlines[placement])}</h1>
         <div className="pro-benefits">
           <Benefit feature={placement === "coach" ? "coach" : logging} />
           <Benefit feature={placement === "coach" ? logging : "coach"} />
         </div>
         <div className="pro-checkout">
           {chosen ? <>
-            <div className="pro-plans" role="group" aria-label="Billing period">
+            <div className="pro-plans" role="group" aria-label={t("Billing period")}>
               {(["yearly", "monthly"] as const).map(key => {
                 const product = key === "yearly" ? year : month;
                 if (!product) return null;
                 return <button key={key} type="button" aria-pressed={period === key} disabled={!!busy}
                   onClick={() => { select(key); setMessage(""); }}>
                   <span className="pro-radio"><Icon name="check" size={16} /></span>
-                  {key === "yearly" ? "Yearly" : "Monthly"}
-                  {key === "yearly" && saving > 0 && <small>Save {saving}%</small>}
-                  <strong>{product.priceString}<span> / {key === "yearly" ? "year" : "month"}</span></strong>
+                  {key === "yearly" ? t("Yearly") : t("Monthly")}
+                  {key === "yearly" && saving > 0 && <small>{t("Save {percent}%", { percent: saving })}</small>}
+                  <strong>{product.priceString}<span> / {key === "yearly" ? t("year") : t("month")}</span></strong>
                 </button>;
               })}
             </div>
             <button type="button" className="pro-cta" disabled={!!busy} onClick={() => void transact("purchase")}>
-              {busy === "purchase" ? "Connecting to App Store…" : trial ? `Start ${trial}-day free trial` : "Get Mike Pro"}
+              {busy === "purchase" ? t("Connecting to App Store…") : trial ? t("Start {count}-day free trial", { count: trial }) : t("Get Mike Pro")}
             </button>
-            <p className="pro-terms" key={period}>{trial ? `Free for ${trial} days, then ` : ""}{chosen.priceString} billed {period}. Auto-renews until canceled.<br />Cancel anytime in the App Store.</p>
+            <p className="pro-terms" key={period}>{trial
+              ? t("Free for {count} days, then {price} billed {period}. Auto-renews until canceled.", { count: trial, price: chosen.priceString, period: period === "yearly" ? t("yearly") : t("monthly") })
+              : t("{price} billed {period}. Auto-renews until canceled.", { price: chosen.priceString, period: period === "yearly" ? t("yearly") : t("monthly") })}<br />{t("Cancel anytime in the App Store.")}</p>
           </> : <div className="pro-offline" role="status">
-            <p>{!available ? (hasNativeRevenueCat() ? "Upgrades are paused right now. Check back soon." : "Subscriptions are available in the Mike iOS app.") : products ? "Couldn’t load App Store pricing." : "Getting App Store prices…"}</p>
-            {available && products && <button type="button" className="pro-cta" onClick={() => reload(n => n + 1)}>Try again</button>}
+            <p>{!available ? (hasNativeRevenueCat() ? t("Upgrades are paused right now. Check back soon.") : t("Subscriptions are available in the Mike iOS app.")) : products ? t("Couldn’t load App Store pricing.") : t("Getting App Store prices…")}</p>
+            {available && products && <button type="button" className="pro-cta" onClick={() => reload(n => n + 1)}>{t("Try again")}</button>}
           </div>}
           {message && <p className="pro-message" role="status">{message}</p>}
           <footer>
-            <button type="button" disabled={!!busy} onClick={() => void transact("restore")}>{busy === "restore" ? "Restoring…" : "Restore purchases"}</button>
-            <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a>
-            <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Privacy</a>
+            <button type="button" disabled={!!busy} onClick={() => void transact("restore")}>{busy === "restore" ? t("Restoring…") : t("Restore purchases")}</button>
+            <a href={TERMS_URL} target="_blank" rel="noreferrer">{t("Terms")}</a>
+            <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">{t("Privacy")}</a>
           </footer>
         </div>
       </div>

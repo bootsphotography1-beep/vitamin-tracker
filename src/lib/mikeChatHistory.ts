@@ -1,3 +1,4 @@
+import { formatDate, t } from "../i18n";
 import { MEAL_RECIPES } from "../data/mealRecipes";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
@@ -463,7 +464,7 @@ export function rehydrateSuggestions(
         ingredients: [...s.ingredients],
         steps: [...s.steps],
         sourceUrl: s.sourceUrl ?? fallbackSavedMealDbUrl(s.id),
-        sourceName: s.sourceName ?? "Web recipe",
+        sourceName: s.sourceName ?? t("Web recipe"),
         prepMinutes: s.prepMinutes,
         estimatedCalories: s.estimatedCalories,
         proteinGrams: s.proteinGrams,
@@ -579,8 +580,8 @@ export function rehydrateSessionMessages(
     // The original reply can recommend a dish that the current filters hide.
     const text = message.role === "mike" && recipesRemoved
       ? suggestions.length
-        ? "The meals below still fit your current food preferences."
-        : "The meal ideas from this reply are hidden because they no longer fit your current food preferences."
+        ? t("The meals below still fit your current food preferences.")
+        : t("The meal ideas from this reply are hidden because they no longer fit your current food preferences.")
       : message.text;
     return { ...message, text, suggestions };
   });
@@ -591,9 +592,9 @@ export function formatChatTimestamp(updatedAt: number, now: number = Date.now())
   if (!Number.isFinite(updatedAt) || updatedAt <= 0) return "—";
   const delta = Math.max(0, now - updatedAt);
   const minutes = Math.floor(delta / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return t("{count}m ago", { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return new Date(updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (hours < 24) return t("{count}h ago", { count: hours });
+  return formatDate(new Date(updatedAt), { month: "short", day: "numeric" });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { formatNumber } from "../i18n";
 
 /** Bone Mono "Rolling price" odometer (the owner's Marked save from Noah's plan
  *  switch). Each digit is a column that translates vertically to its digit; the
@@ -36,7 +37,7 @@ export function useSettled(): boolean {
 
 /** "1,240" for 1240. Whole numbers only, thousands separators. */
 export function formatRolling(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
+  return formatNumber(Math.round(value));
 }
 
 export interface RollingNumberProps {

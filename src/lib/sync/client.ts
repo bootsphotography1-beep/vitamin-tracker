@@ -35,6 +35,7 @@ import {
   type SyncEntry,
   type SyncTable,
 } from "./types";
+import { t } from "../../i18n";
 
 export interface PullRequest {
   /** First page: inclusive lower bound on updated_at (cursor minus overlap). */
@@ -246,18 +247,18 @@ function errorFromResponse(status: number, body: unknown): SyncError {
   const code = typeof obj.code === "string" ? obj.code : null;
   // Server messages can echo row data; keep only the machine code and status.
   const detail = code ? ` (${code})` : "";
-  if (status === 401) return new SyncError("auth", `Your sign-in expired${detail}.`, status, code);
-  if (status === 403) return new SyncError("forbidden", `The account was refused this change${detail}.`, status, code);
-  if (status === 408) return new SyncError("timeout", "The sync service timed out.", status, code);
-  if (status === 429) return new SyncError("rate-limit", "The sync service asked us to slow down.", status, code);
-  if (status >= 500) return new SyncError("server", `The sync service had a problem (${status}).`, status, code);
+  if (status === 401) return new SyncError("auth", t("Your sign-in expired{detail}.", { detail }), status, code);
+  if (status === 403) return new SyncError("forbidden", t("The account was refused this change{detail}.", { detail }), status, code);
+  if (status === 408) return new SyncError("timeout", t("The sync service timed out."), status, code);
+  if (status === 429) return new SyncError("rate-limit", t("The sync service asked us to slow down."), status, code);
+  if (status >= 500) return new SyncError("server", t("The sync service had a problem ({status}).", { status }), status, code);
   // PostgREST answers an FK violation (23503) with 409 too, so the code decides first.
-  if (code === "23503") return new SyncError("dependency", `A related row is not on the server yet${detail}.`, status, code);
-  if (status === 409 || code === "23505") return new SyncError("conflict", `A matching row already exists${detail}.`, status, code);
+  if (code === "23503") return new SyncError("dependency", t("A related row is not on the server yet{detail}.", { detail }), status, code);
+  if (status === 409 || code === "23505") return new SyncError("conflict", t("A matching row already exists{detail}.", { detail }), status, code);
   if (status === 404 || code?.startsWith("PGRST2")) {
-    return new SyncError("client", `A sync table is missing on the server — its migration may not be applied${detail}.`, status, code);
+    return new SyncError("client", t("A sync table is missing on the server — its migration may not be applied{detail}.", { detail }), status, code);
   }
-  return new SyncError("client", `The server rejected this change${detail}.`, status, code);
+  return new SyncError("client", t("The server rejected this change{detail}.", { detail }), status, code);
 }
 
 /** Wait for `pending` (credentials, then the response headers), rejecting as soon as `signal`
@@ -322,9 +323,9 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
 
   async function credentials(forceRefresh = false) {
     const creds = await config.getCredentials(forceRefresh ? { forceRefresh: true } : undefined);
-    if (!creds) throw new SyncError("signed-out", "Not signed in.");
-    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "This account is only stored here.");
-    if (creds.userId !== owner) throw new SyncError("owner-mismatch", "The signed-in account changed.");
+    if (!creds) throw new SyncError("signed-out", t("Not signed in."));
+    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", t("This account is only stored here."));
+    if (creds.userId !== owner) throw new SyncError("owner-mismatch", t("The signed-in account changed."));
     return creds;
   }
 
@@ -363,7 +364,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
       // Not signed in / wrong account is an answer from the credentials provider: keep its kind.
       if (error instanceof SyncError && !controller.signal.aborted) throw error;
       const aborted = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
-      throw new SyncError(aborted ? "timeout" : "network", aborted ? "The sync service did not answer in time." : "Couldn’t reach the sync service.");
+      throw new SyncError(aborted ? "timeout" : "network", aborted ? t("The sync service did not answer in time.") : t("Couldn’t reach the sync service."));
     } finally {
       clearTimeout(timer);
     }
@@ -424,7 +425,7 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
       );
       if (inserted) return inserted;
       const existing = await getDay(date);
-      if (!existing) throw new SyncError("conflict", "The day row is not readable yet.");
+      if (!existing) throw new SyncError("conflict", t("The day row is not readable yet."));
       return existing;
     },
     getDay,

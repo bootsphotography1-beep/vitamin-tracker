@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { t, useT } from "../i18n";
 import { readAppleHealthSleepStages, type AppleHealthSleepStages } from "../lib/appleHealth";
 import {
   SLEEP_STAGE_LABELS,
@@ -28,11 +29,12 @@ function clockTime(ms: number): string {
 
 /** The graph's accessible description: every stage with its time. */
 export function sleepStagesLabel(summary: SleepStageSummary): string {
-  const parts = SLEEP_STAGE_ORDER.map((stage) => `${SLEEP_STAGE_LABELS[stage]} ${formatSleepDuration(summary.minutes[stage])}`);
-  return `Sleep stages, ${clockTime(summary.startMs)} to ${clockTime(summary.endMs)}: ${parts.join(", ")}`;
+  const parts = SLEEP_STAGE_ORDER.map((stage) => t("{stage} {duration}", { stage: t(SLEEP_STAGE_LABELS[stage]), duration: formatSleepDuration(summary.minutes[stage]) }));
+  return t("Sleep stages, {start} to {end}: {parts}", { start: clockTime(summary.startMs), end: clockTime(summary.endMs), parts: parts.join(", ") });
 }
 
 export function SleepStagesGraph({ summary }: { summary: SleepStageSummary }) {
+  const t = useT();
   const span = Math.max(1, summary.endMs - summary.startMs);
   return (
     <div className="mike-sleep-stages" data-testid="sleep-stages">
@@ -79,11 +81,11 @@ export function SleepStagesGraph({ summary }: { summary: SleepStageSummary }) {
         <span>{clockTime(summary.startMs)}</span>
         <span>{clockTime(summary.endMs)}</span>
       </div>
-      <ul className="mike-sleep-legend" aria-label="Sleep stage totals">
+      <ul className="mike-sleep-legend" aria-label={t("Sleep stage totals")}>
         {SLEEP_STAGE_ORDER.map((stage) => (
           <li key={stage} className="mike-sleep-legend-item" data-stage={stage}>
             <span className={`mike-sleep-swatch is-${stage}`} aria-hidden="true" />
-            <span className="mike-sleep-legend-name">{SLEEP_STAGE_LABELS[stage]}</span>
+            <span className="mike-sleep-legend-name">{t(SLEEP_STAGE_LABELS[stage])}</span>
             <strong className="mike-sleep-legend-time">{formatSleepDuration(summary.minutes[stage])}</strong>
           </li>
         ))}
@@ -122,6 +124,7 @@ type Load = { date: string; result: AppleHealthSleepStages } | null;
  *  `compact` (the Today bento) draws the thin stage bar and keeps the full
  *  graph with its stage totals off-screen for assistive tech. */
 export function TodaySleepStages({ date, connected, compact = false }: { date: string; connected: boolean; compact?: boolean }) {
+  const t = useT();
   const [load, setLoad] = useState<Load>(null);
 
   useEffect(() => {
@@ -143,11 +146,11 @@ export function TodaySleepStages({ date, connected, compact = false }: { date: s
 
   if (!connected || !result) return null;
   if (result.status === "unavailable") {
-    return <p className="mike-sleep-note" data-testid="sleep-stages-unavailable">Sleep stages aren’t available from Apple Health right now.</p>;
+    return <p className="mike-sleep-note" data-testid="sleep-stages-unavailable">{t("Sleep stages aren’t available from Apple Health right now.")}</p>;
   }
   if (!summary) return null;
   if (!summary.staged) {
-    return <p className="mike-sleep-note" data-testid="sleep-stages-unstaged">Your sleep source didn’t report stages for this night.</p>;
+    return <p className="mike-sleep-note" data-testid="sleep-stages-unstaged">{t("Your sleep source didn’t report stages for this night.")}</p>;
   }
   if (compact) {
     return (

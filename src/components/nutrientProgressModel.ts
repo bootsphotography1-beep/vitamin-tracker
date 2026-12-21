@@ -1,4 +1,5 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
+import { msg, t } from "../i18n";
 import type { NutrientTotal } from "../lib/nutrition";
 import {
   EM_DASH,
@@ -53,19 +54,21 @@ export interface NutrientProgressRow {
   status: ProgressStatus;
   /** The state in words — never colour alone. */
   statusText: string;
+  /** When the amount is unknown but a reference exists, the reference alone ("Target 900 mcg"). */
+  targetText?: string;
   /** True when the known sum covers only some of the logged foods. */
   partial: boolean;
   /** The honest reason, when there is one. */
   note: string | null;
 }
 
-export const STATUS_NO_DATA = "No food data";
-export const STATUS_NO_REFERENCE = "No published reference";
-export const STATUS_DIFFERENT_FORMS = "Different forms";
-export const STATUS_BELOW_BENCHMARK = "Below benchmark";
-export const STATUS_AT_BENCHMARK = "At benchmark";
-export const STATUS_ABOVE_BENCHMARK = "Above benchmark";
-export const PARTIAL_LABEL = "Partial food data";
+export const STATUS_NO_DATA = msg("No food data");
+export const STATUS_NO_REFERENCE = msg("No published reference");
+export const STATUS_DIFFERENT_FORMS = msg("Different forms");
+export const STATUS_BELOW_BENCHMARK = msg("Below benchmark");
+export const STATUS_AT_BENCHMARK = msg("At benchmark");
+export const STATUS_ABOVE_BENCHMARK = msg("Above benchmark");
+export const PARTIAL_LABEL = msg("Partial food data");
 
 /** The 29 micronutrients of the progress list, in the registry's order.
  *  Fiber is NOT one of them — it keeps its own row. */
@@ -92,13 +95,13 @@ export function buildProgressAmountText(
   }
   if (referenceUnit !== def.unit) {
     const amountText = amount == null ? EM_DASH : formatAmountWithUnit(amount, def.unit);
-    return `${amountText} · reference ${formatReference(referenceValue, referenceUnit)}`;
+    return t("{amount} · reference {reference}", { amount: amountText, reference: formatReference(referenceValue, referenceUnit) });
   }
   const fineUnit = def.unit !== "g" && def.unit !== "kcal";
   const amountText = amount == null
     ? EM_DASH
     : formatGroupedNumber(amount, fineUnit && amount > 0 && amount < 2 ? 2 : undefined);
-  return `${amountText} of ${formatReference(referenceValue, referenceUnit)}`;
+  return t("{amount} of {reference}", { amount: amountText, reference: formatReference(referenceValue, referenceUnit) });
 }
 
 /** One row of the micronutrient progress list. */
@@ -115,7 +118,7 @@ export function buildProgressRow(
 
   const base = {
     id,
-    label: def.label,
+    label: t(def.label),
     amountText,
     kind: reference.kind,
     partial,
@@ -124,7 +127,17 @@ export function buildProgressRow(
 
   // No amount: nothing is known about this nutrient on this day.
   if (amount == null) {
-    return { ...base, percent: null, percentText: EM_DASH, fill: 0, status: "no-data", statusText: STATUS_NO_DATA };
+    return {
+      ...base,
+      percent: null,
+      percentText: EM_DASH,
+      fill: 0,
+      status: "no-data",
+      statusText: t(STATUS_NO_DATA),
+      ...(reference.value != null
+        ? { targetText: t("Target {reference}", { reference: formatReference(reference.value, reference.unit) }) }
+        : {}),
+    };
   }
 
   // No reference: the amount is known, the bar has nothing to measure.
@@ -135,7 +148,7 @@ export function buildProgressRow(
       percentText: EM_DASH,
       fill: 0,
       status: "no-reference",
-      statusText: STATUS_NO_REFERENCE,
+      statusText: t(STATUS_NO_REFERENCE),
       note: reference.note,
     };
   }
@@ -152,7 +165,7 @@ export function buildProgressRow(
       percentText: EM_DASH,
       fill: 0,
       status: "different-forms",
-      statusText: STATUS_DIFFERENT_FORMS,
+      statusText: t(STATUS_DIFFERENT_FORMS),
     };
   }
 
@@ -170,7 +183,7 @@ export function buildProgressRow(
       percentText: EM_DASH,
       fill,
       status: ratio > 1 ? "sodium-above" : "sodium-below",
-      statusText: ratio > 1 ? STATUS_ABOVE_BENCHMARK : ratio === 1 ? STATUS_AT_BENCHMARK : STATUS_BELOW_BENCHMARK,
+      statusText: ratio > 1 ? t(STATUS_ABOVE_BENCHMARK) : ratio === 1 ? t(STATUS_AT_BENCHMARK) : t(STATUS_BELOW_BENCHMARK),
     };
   }
 
@@ -181,7 +194,7 @@ export function buildProgressRow(
     percentText: shown,
     fill,
     status: reached ? "reached" : "below",
-    statusText: `${reached ? "Reached" : "Below"} · ${shown}`,
+    statusText: t("{state} · {percent}", { state: reached ? t("Reached") : t("Below"), percent: shown }),
   };
 }
 

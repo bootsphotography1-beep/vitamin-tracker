@@ -14,6 +14,7 @@
 import type { AppleHealthGlucoseDay, AppleHealthGlucoseSample } from "./appleHealth";
 import type { DiaryEntry } from "./storage";
 import type { MealId } from "./diaryMeals";
+import { t } from "../i18n";
 
 export type GlucoseUnit = "mg/dL" | "mmol/L";
 
@@ -167,11 +168,12 @@ export function summarizeGlucose(samples: readonly AppleHealthGlucoseSample[]): 
 /** "Just now", "12 min ago", "3 h ago", "2 days ago". */
 export function formatAgo(thenMs: number, nowMs: number = Date.now()): string {
   const mins = Math.max(0, Math.round((nowMs - thenMs) / 60_000));
-  if (mins < 2) return "just now";
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 2) return t("just now");
+  if (mins < 60) return t("{mins} min ago", { mins });
   const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} days ago`;
+  if (hours < 48) return t("{hours} h ago", { hours });
+  const days = Math.round(hours / 24);
+  return t("{days, plural, one {# day} other {# days}} ago", { days });
 }
 
 /** Readings within one local day [start, end). */

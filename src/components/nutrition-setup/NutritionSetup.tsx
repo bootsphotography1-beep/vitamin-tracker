@@ -1,6 +1,7 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { OnboardingBackButton, OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { msg, t, useT } from "../../i18n";
 import { useDisclosureState } from "../../lib/disclosureState";
 import { todayKey } from "../../lib/dates";
 import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
@@ -16,7 +17,7 @@ import {
   GOAL_PACE_DEFAULT_GAIN_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
-  MANUAL_CALORIES_MESSAGE,
+  manualCaloriesMessage,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
   WEIGHT_GOALS,
@@ -98,9 +99,9 @@ export interface NutritionSetupProps {
 }
 
 const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
-  { id: "female", label: "Female" },
-  { id: "male", label: "Male" },
-  { id: "", label: "Other" },
+  { id: "female", label: msg("Female") },
+  { id: "male", label: msg("Male") },
+  { id: "", label: msg("Other") },
 ];
 
 /** First run: where each question starts, so every control has
@@ -138,18 +139,18 @@ function nativeIosHealthBridge(): boolean {
 }
 
 const DIET_OPTIONS: { id: DietPattern; label: string }[] = [
-  { id: "none", label: "No preference" },
-  { id: "vegetarian", label: "Vegetarian" },
-  { id: "vegan", label: "Vegan" },
+  { id: "none", label: msg("No preference") },
+  { id: "vegetarian", label: msg("Vegetarian") },
+  { id: "vegan", label: msg("Vegan") },
 ];
 
 const EXCLUSION_OPTIONS: { id: ExclusionTag; label: string }[] = [
-  { id: "dairy", label: "Dairy" },
-  { id: "eggs", label: "Eggs" },
-  { id: "fish", label: "Fish" },
-  { id: "peanuts", label: "Peanuts" },
-  { id: "treeNuts", label: "Tree nuts" },
-  { id: "gluten", label: "Gluten" },
+  { id: "dairy", label: msg("Dairy") },
+  { id: "eggs", label: msg("Eggs") },
+  { id: "fish", label: msg("Fish") },
+  { id: "peanuts", label: msg("Peanuts") },
+  { id: "treeNuts", label: msg("Tree nuts") },
+  { id: "gluten", label: msg("Gluten") },
 ];
 
 /** The setup runs in six steps (see `sequence` below). The Apple Health step
@@ -170,15 +171,17 @@ const WEIGHT_LB_BOUNDS = [round(WEIGHT_MIN_KG / KG_PER_LB, 0), round(WEIGHT_MAX_
 
 /** Apple Health is synced but has nothing to go on yet: Mike still does not
  *  ask, because Apple Health will set the level as soon as it can. */
-const HEALTH_WAITING_NOTE = `Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet. As soon as it is, your level updates on its own.`;
+const HEALTH_WAITING_NOTE = msg("Nothing’s recorded in the last {days} days yet. As soon as it is, your level updates on its own.");
 /** How long the Apple Health result stays on screen before the setup moves on. */
 const HEALTH_CONFIRM_MS = 1400;
-const HEALTH_UNAVAILABLE_NOTE = "Apple Health workouts aren’t available right now, so pick a level below.";
-const HEALTH_DENIED_NOTE =
-  "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.";
-const HEALTH_ACCESS_ERROR =
-  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
-const HEALTH_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
+const HEALTH_UNAVAILABLE_NOTE = msg("Apple Health workouts aren’t available right now, so pick a level below.");
+const HEALTH_DENIED_NOTE = msg(
+  "Mike doesn’t have access to your Apple Health workouts. You can turn it on in Settings › Health › Data Access & Devices › Mike.",
+);
+const HEALTH_ACCESS_ERROR = msg(
+  "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.",
+);
+const HEALTH_READ_ERROR = msg("Mike couldn’t read your Apple Health workouts. Try again.");
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -189,7 +192,8 @@ function parseOptionalNumber(raw: string): number | undefined {
 
 function activityLabel(level: ActivityLevel | null): string {
   if (!level) return "";
-  return ACTIVITY_OPTIONS.find((option) => option.id === level)?.label ?? "";
+  const label = ACTIVITY_OPTIONS.find((option) => option.id === level)?.label;
+  return label ? t(label) : "";
 }
 
 /**
@@ -214,6 +218,7 @@ function activityLabel(level: ActivityLevel | null): string {
  * published maintenance estimate exactly as it was.
  */
 export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skipExclusions = false, hideCalorieMode = false }: NutritionSetupProps) {
+  const t = useT();
   // Settings and My Goals use the full editor and keep their own step order.
   const firstRun = skipExclusions && hideCalorieMode;
   const { state, dispatch } = useAppState();
@@ -587,7 +592,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
   const persistGoal = (includeGoal = true) => {
     if (includeGoal && manualCaloriesInvalid) {
-      setCalorieError(MANUAL_CALORIES_MESSAGE);
+      setCalorieError(manualCaloriesMessage());
       document.getElementById("ns-goal-calorie-manual")?.focus();
       return;
     }
@@ -714,13 +719,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       if (ftTrim !== "" || inTrim !== "") {
         const inc = inTrim === "" ? 0 : Number(inTrim);
         if (!Number.isFinite(inc) || inc < 0 || inc >= 12) {
-          setFieldError("Enter inches between 0 and 11.9.");
+          setFieldError(t("Enter inches between 0 and 11.9."));
           return;
         }
         const cm = feetInchesToCm(heightFeet, heightInches);
         const check = validateNutritionProfile({ age: "", heightCm: cm == null ? "" : String(cm), weightKg: "" });
         if (!check.valid) {
-          setFieldError("Enter a height between 4 ft 0 in and 7 ft 10 in.");
+          setFieldError(t("Enter a height between 4 ft 0 in and 7 ft 10 in."));
           return;
         }
       }
@@ -748,7 +753,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         const kg = lbToKg(weightLbText);
         const check = validateNutritionProfile({ age: "", heightCm: "", weightKg: kg == null ? "" : String(kg) });
         if (!check.valid) {
-          setFieldError(`Enter a weight between ${WEIGHT_LB_BOUNDS[0]} and ${WEIGHT_LB_BOUNDS[1]} lb.`);
+          setFieldError(t("Enter a weight between {min} and {max} lb.", { min: WEIGHT_LB_BOUNDS[0], max: WEIGHT_LB_BOUNDS[1] }));
           return;
         }
       }
@@ -797,8 +802,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       setActivityManual(false);
       setActivityNote(
         result.persisted
-          ? `Apple Health sets your activity level: ${activityLabel(result.activity)}.`
-          : "Mike couldn’t save that, so nothing was changed.",
+          ? t("Apple Health sets your activity level: {level}.", { level: activityLabel(result.activity) })
+          : t("Mike couldn’t save that, so nothing was changed."),
       );
       // Apple Health answered the question, so there is nothing left to ask
       // here: show the result for a moment, then move on by itself.
@@ -820,10 +825,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       return;
     }
     setActivityManual(true);
-    if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
-    else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
-    else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
-    else setActivityError(HEALTH_READ_ERROR);
+    if (result.outcome === "unavailable") setActivityNote(t(HEALTH_UNAVAILABLE_NOTE));
+    else if (result.outcome === "denied") setActivityNote(t(HEALTH_DENIED_NOTE));
+    else if (result.outcome === "access_error") setActivityError(t(HEALTH_ACCESS_ERROR));
+    else setActivityError(t(HEALTH_READ_ERROR));
   };
 
   /** The person keeps their own choice: the override goes off and the manual
@@ -835,7 +840,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivityNote(null);
     setActivityError(null);
     if (!setAppleHealthActivityOverrideEnabled(false)) {
-      setActivityError("Mike couldn’t turn off the Apple Health activity. Nothing was changed.");
+      setActivityError(t("Mike couldn’t turn off the Apple Health activity. Nothing was changed."));
     }
   };
 
@@ -851,11 +856,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         // The sync helper records opt-in before asking. Don't leave a failed
         // attempt driving targets or refreshing in the background.
         if (!activityOverrideEnabled) setAppleHealthActivityOverrideEnabled(false);
-        setActivityError(connected ? "Mike couldn’t save the connection. Try again or set your activity manually."
-          : result.outcome === "denied" ? HEALTH_DENIED_NOTE
-          : result.outcome === "access_error" ? HEALTH_ACCESS_ERROR
-          : result.outcome === "unavailable" ? "Apple Health is unavailable. You can set your activity manually."
-          : HEALTH_READ_ERROR);
+        setActivityError(connected ? t("Mike couldn’t save the connection. Try again or set your activity manually.")
+          : result.outcome === "denied" ? t(HEALTH_DENIED_NOTE)
+          : result.outcome === "access_error" ? t(HEALTH_ACCESS_ERROR)
+          : result.outcome === "unavailable" ? t("Apple Health is unavailable. You can set your activity manually.")
+          : t(HEALTH_READ_ERROR));
         return;
       }
       cue("success");
@@ -863,12 +868,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       // Going Back from Goal can undo a link made on this screen. An
       // existing connection is never offered this question in the first place.
       if (activityOverrideEnabled && !setAppleHealthActivityOverrideEnabled(false)) {
-        setActivityError("Mike couldn’t change the connection. Please try again.");
+        setActivityError(t("Mike couldn’t change the connection. Please try again."));
         return;
       }
       if (skipsActivity && !setAppleHealthEnabled(false)) {
         if (activityOverrideEnabled) setAppleHealthActivityOverrideEnabled(true);
-        setActivityError("Mike couldn’t change the connection. Please try again.");
+        setActivityError(t("Mike couldn’t change the connection. Please try again."));
         return;
       }
     }
@@ -1020,13 +1025,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             disabled={activitySyncing}
             onClick={handleBack}
           >
-            Back
+            {t("Back")}
           </button>
         )}
         {firstRun ? (
           <TargetsProgress step={Math.max(1, stepNum)} total={totalSteps} />
         ) : (
-          <p className="ns-header-label">{stepNum === 0 ? "Setup" : `${stepNum} of ${totalSteps}`}</p>
+          <p className="ns-header-label">{stepNum === 0 ? t("Setup") : t("{step} of {total}", { step: stepNum, total: totalSteps })}</p>
         )}
       </div>
 
@@ -1036,7 +1041,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           fill={progressRatio}
           className="ns-progress"
           fillClassName="ns-progress-fill"
-          ariaLabel="Setup progress"
+          ariaLabel={t("Setup progress")}
           ariaNow={stepNum}
           ariaMax={totalSteps}
         />
@@ -1051,8 +1056,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       >
         {firstRun && step === "profile" ? (
           <form className="ns-form tv3-form" onSubmit={submitAbout} noValidate>
-            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-            <p className="fm-profile-intro">Your age and gender help Mike set your daily nutrient targets.</p>
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("Make it yours")}</h1>
+            <p className="fm-profile-intro">{t("Your age and gender help Mike set your daily nutrient targets.")}</p>
             <AgeWheel
               value={Number(age) || FIRST_RUN_AGE}
               min={AGE_MIN}
@@ -1067,7 +1072,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-actions tv3-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue" data-onb-cta>
-                Continue
+                {t("Continue")}
               </button>
             </div>
           </form>
@@ -1080,9 +1085,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             }}
             noValidate
           >
-            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Your height and weight</h1>
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("Your height and weight")}</h1>
 
-            <div className="ns-unit-segmented tv3-units" role="group" aria-label="Measurement system">
+            <div className="ns-unit-segmented tv3-units" role="group" aria-label={t("Measurement system")}>
               <button
                 type="button"
                 className={`ns-unit-tab${units === "imperial" ? " is-selected" : ""}`}
@@ -1090,7 +1095,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-unit-imperial"
                 onClick={() => chooseUnits("imperial")}
               >
-                Imperial
+                {t("Imperial")}
               </button>
               <button
                 type="button"
@@ -1099,12 +1104,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-unit-metric"
                 onClick={() => chooseUnits("metric")}
               >
-                Metric
+                {t("Metric")}
               </button>
             </div>
 
             <div className="tv3-body-card" data-testid="ns-height-card">
-              <p className="tv3-body-label">Height</p>
+              <p className="tv3-body-label">{t("Height")}</p>
               <p className="tv3-body-value" data-testid="ns-height-value">
                 {units === "imperial"
                   ? `${Math.floor(heightValue() / 12)}′ ${heightValue() % 12}″`
@@ -1112,7 +1117,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               </p>
               <BodyRuler
                 key={`height-${units}`}
-                label="Height"
+                label={t("Height")}
                 testId="ns-height-ruler"
                 min={units === "imperial" ? HEIGHT_IN_RANGE[0] : HEIGHT_CM_RANGE[0]}
                 max={units === "imperial" ? HEIGHT_IN_RANGE[1] : HEIGHT_CM_RANGE[1]}
@@ -1121,28 +1126,28 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 isMajor={units === "imperial" ? (v) => v % 12 === 0 : (v) => v % 10 === 0}
                 valueText={
                   units === "imperial"
-                    ? `${Math.floor(heightValue() / 12)} feet ${heightValue() % 12} inches`
-                    : `${heightValue()} centimetres`
+                    ? t("{feet} feet {inches} inches", { feet: Math.floor(heightValue() / 12), inches: heightValue() % 12 })
+                    : t("{cm} centimetres", { cm: heightValue() })
                 }
                 onChange={setHeightValue}
               />
             </div>
 
             <div className="tv3-body-card" data-testid="ns-weight-card">
-              <p className="tv3-body-label">Weight</p>
+              <p className="tv3-body-label">{t("Weight")}</p>
               <p className="tv3-body-value" data-testid="ns-weight-value">
                 {units === "imperial" ? `${weightValue()} lb` : `${weightValue()} kg`}
               </p>
               <BodyRuler
                 key={`weight-${units}`}
-                label="Weight"
+                label={t("Weight")}
                 testId="ns-weight-ruler"
                 min={units === "imperial" ? WEIGHT_LB_RANGE[0] : WEIGHT_KG_RANGE[0]}
                 max={units === "imperial" ? WEIGHT_LB_RANGE[1] : WEIGHT_KG_RANGE[1]}
                 step={units === "imperial" ? 1 : 0.5}
                 value={weightValue()}
                 isMajor={units === "imperial" ? (v) => v % 10 === 0 : (v) => v % 5 === 0}
-                valueText={units === "imperial" ? `${weightValue()} pounds` : `${weightValue()} kilograms`}
+                valueText={units === "imperial" ? t("{lb} pounds", { lb: weightValue() }) : t("{kg} kilograms", { kg: weightValue() })}
                 onChange={setWeightValue}
               />
             </div>
@@ -1155,7 +1160,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-actions tv3-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-height-continue" data-onb-cta>
-                Continue
+                {t("Continue")}
               </button>
             </div>
           </form>
@@ -1169,15 +1174,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           />
         ) : firstRun && step === "goal" ? (
           <div className="ns-form tv3-form">
-            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("What’s your goal?")}</h1>
 
             <GoalCardsV3 value={goal} onChange={chooseGoal} />
             {skipsActivity ? (
               <p className="tv3-health-source">
                 <Icon name="heart" size={20} filled />
                 {appleHealthActivity
-                  ? `Apple Health · ${activityLabel(appleHealthActivity)}`
-                  : "Apple Health linked. Your targets will update when activity data is available."}
+                  ? t("Apple Health · {level}", { level: activityLabel(appleHealthActivity) })
+                  : t("Apple Health linked. Your targets will update when activity data is available.")}
               </p>
             ) : null}
 
@@ -1195,13 +1200,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-onb-cta
                 onClick={() => persistGoal(true)}
               >
-                Continue
+                {t("Continue")}
               </button>
             </div>
           </div>
         ) : firstRun && step === "activity" ? (
           <div className="ns-form tv3-form">
-            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How active are you?</h1>
+            <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("How active are you?")}</h1>
 
             <ActivitySlider
               value={ACTIVITY_OPTIONS.find((option) => option.id === activity)?.id ?? FIRST_RUN_ACTIVITY}
@@ -1232,7 +1237,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   goTo("goal", "forward");
                 }}
               >
-                Continue
+                {t("Continue")}
               </button>
             </div>
           </div>
@@ -1240,8 +1245,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <form className="ns-form" onSubmit={submitAbout} noValidate>
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-                <p className="ns-body"><strong className="ns-body-strong">Your age and gender</strong> set your daily vitamin and mineral targets.</p>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("Make it yours")}</h1>
+                <p className="ns-body">{t.rich("<b>Your age and gender</b> set your daily vitamin and mineral targets.", { b: (s) => <strong className="ns-body-strong">{s}</strong> })}</p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
                 <OnboardingBuddyFace size={62} />
@@ -1250,7 +1255,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-field">
               <label className="ns-label" htmlFor="ns-age">
-                Age (years)
+                {t("Age (years)")}
               </label>
               <div className="ns-input-unit-wrap">
                 <input
@@ -1282,7 +1287,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-field">
               <span className="ns-label" id="ns-gender-label">
-                Gender (for nutrition references)
+                {t("Gender (for nutrition references)")}
               </span>
               <div className="ns-choice-stack" role="radiogroup" aria-labelledby="ns-gender-label">
                 {GENDER_OPTIONS.map((option) => {
@@ -1296,7 +1301,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                       className={`ns-choice-card${selected ? " is-selected" : ""}`}
                       onClick={() => setSex(option.id)}
                     >
-                      <span>{option.label}</span>
+                      <span>{t(option.label)}</span>
                       <span className="ns-choice-check" aria-hidden="true">
                         <Icon name="check" size={16} />
                       </span>
@@ -1308,7 +1313,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-about-continue">
-                Continue
+                {t("Continue")}
               </button>
               <button
                 type="button"
@@ -1325,7 +1330,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   goToActivityOrPast();
                 }}
               >
-                Skip profile details
+                {t("Skip profile details")}
               </button>
             </div>
           </form>
@@ -1333,11 +1338,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <form className="ns-form" onSubmit={submitHeight} noValidate>
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How tall are you?</h1>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("How tall are you?")}</h1>
               </div>
             </div>
 
-            <div className="ns-unit-segmented" role="group" aria-label="Measurement system">
+            <div className="ns-unit-segmented" role="group" aria-label={t("Measurement system")}>
               <button
                 type="button"
                 className={`ns-unit-tab${units === "imperial" ? " is-selected" : ""}`}
@@ -1345,7 +1350,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-unit-imperial"
                 onClick={() => chooseUnits("imperial")}
               >
-                Imperial
+                {t("Imperial")}
               </button>
               <button
                 type="button"
@@ -1354,7 +1359,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-unit-metric"
                 onClick={() => chooseUnits("metric")}
               >
-                Metric
+                {t("Metric")}
               </button>
             </div>
 
@@ -1362,7 +1367,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               <div className="ns-ftin-row">
                 <div className="ns-field">
                   <label className="ns-label" htmlFor="ns-height-ft">
-                    Feet
+                    {t("Feet")}
                   </label>
                   <div className="ns-input-unit-wrap">
                     <input
@@ -1387,7 +1392,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 </div>
                 <div className="ns-field">
                   <label className="ns-label" htmlFor="ns-height-in">
-                    Inches
+                    {t("Inches")}
                   </label>
                   <div className="ns-input-unit-wrap">
                     <input
@@ -1414,7 +1419,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             ) : (
               <div className="ns-field">
                 <label className="ns-label" htmlFor="ns-height-cm">
-                  Height (cm)
+                  {t("Height (cm)")}
                 </label>
                 <div className="ns-input-unit-wrap">
                   <input
@@ -1447,7 +1452,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-height-continue">
-                Continue
+                {t("Continue")}
               </button>
               <button
                 type="button"
@@ -1463,7 +1468,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   goTo("weight", "forward");
                 }}
               >
-                Skip
+                {t("Skip")}
               </button>
             </div>
           </form>
@@ -1471,18 +1476,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <form className="ns-form" onSubmit={submitWeight} noValidate>
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your weight?</h1>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("What’s your weight?")}</h1>
               </div>
             </div>
 
-            <div className="ns-unit-segmented" role="group" aria-label="Weight unit">
+            <div className="ns-unit-segmented" role="group" aria-label={t("Weight unit")}>
               <button
                 type="button"
                 className={`ns-unit-tab${units === "imperial" ? " is-selected" : ""}`}
                 aria-pressed={units === "imperial"}
                 onClick={() => chooseUnits("imperial")}
               >
-                Imperial
+                {t("Imperial")}
               </button>
               <button
                 type="button"
@@ -1490,13 +1495,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 aria-pressed={units === "metric"}
                 onClick={() => chooseUnits("metric")}
               >
-                Metric
+                {t("Metric")}
               </button>
             </div>
 
             <div className="ns-field">
               <label className="ns-label" htmlFor="ns-weight">
-                {units === "imperial" ? "Weight (lb)" : "Weight (kg)"}
+                {units === "imperial" ? t("Weight (lb)") : t("Weight (kg)")}
               </label>
               <div className="ns-input-unit-wrap">
                 <input
@@ -1531,15 +1536,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             {preview && !hideCalorieMode ? (
               <section
                 className="ns-suggestion"
-                aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                aria-label={manualOn ? t("Your daily calorie goal") : goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
                 data-testid="nutrition-profile-preview"
               >
                 <p className="ns-suggestion-label">
-                  {manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                  {manualOn ? t("Your daily calorie goal") : goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
                 </p>
-                <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
+                <p className="ns-energy-value">{t("{energy} kcal per day", { energy: groupThousands(preview.energy) })}</p>
                 <p className="ns-suggestion-macros">
-                  Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
+                  {t("Protein {protein} g · Carbs {carbs} g · Fat {fat} g", { protein: formatNumber(preview.protein, "g"), carbs: formatNumber(preview.carbohydrates, "g"), fat: formatNumber(preview.totalFat, "g") })}
                 </p>
               </section>
             ) : null}
@@ -1552,7 +1557,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="ns-actions">
               <button type="submit" className="mike-button mike-button-full" data-testid="ns-weight-continue">
-                Continue
+                {t("Continue")}
               </button>
               <button
                 type="button"
@@ -1560,7 +1565,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-weight-skip"
                 onClick={() => persistBody(false)}
               >
-                Skip
+                {t("Skip")}
               </button>
             </div>
 
@@ -1572,12 +1577,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 aria-controls="ns-onboarding-method"
                 onClick={() => setShowMethod(!showMethod)}
               >
-                How targets work
+                {t("How targets work")}
               </button>
               <p id="ns-onboarding-method" hidden={!showMethod}>
                 {manualOn
-                  ? "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal."
-                  : "Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat."}
+                  ? t("You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal.")
+                  : t("Mifflin–St Jeor × activity, for maintenance. Calories split 20% protein, 50% carbs, 30% fat.")}
               </p>
             </div>
           </form>
@@ -1585,13 +1590,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <div className="ns-form">
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("What’s your goal?")}</h1>
               </div>
             </div>
 
             <div className="ns-field">
               <span className="ns-label" id="ns-goal-label">
-                Weight goal
+                {t("Weight goal")}
               </span>
               <div className="ns-choice-stack" role="radiogroup" aria-labelledby="ns-goal-label">
                 {WEIGHT_GOALS.map((option) => {
@@ -1607,8 +1612,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                       onClick={() => chooseGoal(option.id)}
                     >
                       <span className="ns-choice-copy">
-                        <span className="ns-choice-title">{option.label}</span>
-                        <span className="ns-choice-hint">{option.hint}</span>
+                        <span className="ns-choice-title">{t(option.label)}</span>
+                        <span className="ns-choice-hint">{t(option.hint)}</span>
                       </span>
                       <span className="ns-choice-check" aria-hidden="true">
                         <Icon name="check" size={16} />
@@ -1622,7 +1627,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             {goal === "maintain" ? null : goal === "track-only" ? (
               <div className="ns-track-only-note" data-testid="ns-goal-track-only-note">
                 <p>
-                  Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
+                  {t("Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.")}
                 </p>
               </div>
             ) : (
@@ -1634,7 +1639,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   currentWeightKg={currentWeightKg}
                   onChange={setGoalMagnitudeKg}
                   calories={manualOn ? null : goalTargets?.energy ?? null}
-                  caloriesLabel={goal === "cut" ? "Cut target" : "Gain target"}
+                  caloriesLabel={goal === "cut" ? t("Cut target") : t("Gain target")}
                 />
                 <GoalPacePanel
                   goal={goal}
@@ -1677,7 +1682,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             {(goal === "cut" || goal === "gain") && !goalTargets && !manualOn ? (
               <p className="ns-note">
-                Add your age, height, weight and activity level and Mike can put a number on it.
+                {t("Add your age, height, weight and activity level and Mike can put a number on it.")}
               </p>
             ) : null}
 
@@ -1694,7 +1699,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-goal-continue"
                 onClick={() => persistGoal(true)}
               >
-                Continue
+                {t("Continue")}
               </button>
               <button
                 type="button"
@@ -1702,7 +1707,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 data-testid="ns-goal-skip"
                 onClick={() => persistGoal(false)}
               >
-                Skip
+                {t("Skip")}
               </button>
             </div>
           </div>
@@ -1710,9 +1715,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <div className="ns-form">
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How active are you?</h1>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("How active are you?")}</h1>
                 <p className="ns-body">
-                  Wear an Apple Watch or fitness tracker? Sync your workouts from Apple Health.
+                  {t("Wear an Apple Watch or fitness tracker? Sync your workouts from Apple Health.")}
                 </p>
               </div>
               <div className="fm-step-mascot" aria-hidden="true">
@@ -1727,12 +1732,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                     <Icon name="heart" size={20} />
                   </span>
                   <div className="ns-health-card-copy">
-                    <p className="ns-health-card-label">Apple Health sets your activity level</p>
+                    <p className="ns-health-card-label">{t("Apple Health sets your activity level")}</p>
                     <p className="ns-health-card-value" data-testid="ns-activity-health-level">
                       {activityLabel(appleHealthActivity)}
                     </p>
                     <p className="ns-health-card-note">
-                      From your workouts and everyday movement. It keeps itself up to date.
+                      {t("From your workouts and everyday movement. It keeps itself up to date.")}
                     </p>
                   </div>
                 </div>
@@ -1744,8 +1749,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                     <Icon name="heart" size={20} />
                   </span>
                   <div className="ns-health-card-copy">
-                    <p className="ns-health-card-label">Apple Health will set your activity level</p>
-                    <p className="ns-health-card-note">{HEALTH_WAITING_NOTE}</p>
+                    <p className="ns-health-card-label">{t("Apple Health will set your activity level")}</p>
+                    <p className="ns-health-card-note">{t(HEALTH_WAITING_NOTE, { days: APPLE_HEALTH_WORKOUT_DAYS })}</p>
                   </div>
                 </div>
                 <button
@@ -1754,13 +1759,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   data-testid="ns-activity-set-myself"
                   onClick={() => setActivityManual(true)}
                 >
-                  Set it myself for now
+                  {t("Set it myself for now")}
                 </button>
               </div>
             ) : (
               <>
               <div className="ns-field">
-                <div className="ns-choice-stack" role="radiogroup" aria-label="Activity source">
+                <div className="ns-choice-stack" role="radiogroup" aria-label={t("Activity source")}>
                   <button
                     type="button"
                     role="radio"
@@ -1770,7 +1775,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                     disabled={activitySyncing}
                     onClick={() => void syncWorkouts()}
                   >
-                    <span>Yes, sync Apple Health workouts</span>
+                    <span>{t("Yes, sync Apple Health workouts")}</span>
                     <span className="ns-choice-check" aria-hidden="true">
                       <Icon name="check" size={16} />
                     </span>
@@ -1784,7 +1789,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                     disabled={activitySyncing}
                     onClick={chooseManualActivity}
                   >
-                    <span>No, set activity manually</span>
+                    <span>{t("No, set activity manually")}</span>
                     <span className="ns-choice-check" aria-hidden="true">
                       <Icon name="check" size={16} />
                     </span>
@@ -1795,7 +1800,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               {activitySource === "sync" && !activityManual && activityNote ? (
                 <div className="ns-field">
                   <p className="ns-body" data-testid="ns-activity-sync-status">
-                    {activitySyncing ? "Reading your Apple Health workouts…" : activityNote}
+                    {activitySyncing ? t("Reading your Apple Health workouts…") : activityNote}
                   </p>
                 </div>
               ) : null}
@@ -1803,7 +1808,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               {activityManual ? (
                 <div className="ns-field">
                   <span className="ns-label" id="ns-activity-level-label">
-                    Your activity level
+                    {t("Your activity level")}
                   </span>
                   <div className="ns-choice-grid" role="radiogroup" aria-labelledby="ns-activity-level-label">
                     {ACTIVITY_OPTIONS.map((option) => {
@@ -1818,7 +1823,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                           data-testid={`ns-activity-option-${option.id}`}
                           onClick={() => pickManualActivity(option.id)}
                         >
-                          <span>{option.label}</span>
+                          <span>{t(option.label)}</span>
                           <span className="ns-choice-check" aria-hidden="true">
                             <Icon name="check" size={16} />
                           </span>
@@ -1847,15 +1852,15 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             {preview && !hideCalorieMode ? (
               <section
                 className="ns-suggestion"
-                aria-label={manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                aria-label={manualOn ? t("Your daily calorie goal") : goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
                 data-testid="nutrition-profile-preview"
               >
                 <p className="ns-suggestion-label">
-                  {manualOn ? "Your daily calorie goal" : goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+                  {manualOn ? t("Your daily calorie goal") : goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
                 </p>
-                <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
+                <p className="ns-energy-value">{t("{energy} kcal per day", { energy: groupThousands(preview.energy) })}</p>
                 <p className="ns-suggestion-macros">
-                  Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
+                  {t("Protein {protein} g · Carbs {carbs} g · Fat {fat} g", { protein: formatNumber(preview.protein, "g"), carbs: formatNumber(preview.carbohydrates, "g"), fat: formatNumber(preview.totalFat, "g") })}
                 </p>
               </section>
             ) : null}
@@ -1874,7 +1879,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 disabled={activitySyncing}
                 onClick={() => persistAndGoExclusions(true)}
               >
-                Continue
+                {t("Continue")}
               </button>
               <button
                 type="button"
@@ -1883,7 +1888,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 disabled={activitySyncing}
                 onClick={() => persistAndGoExclusions(false)}
               >
-                Skip
+                {t("Skip")}
               </button>
             </div>
           </div>
@@ -1891,35 +1896,35 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <>
             <div className="fm-step-intro">
               <div>
-                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Foods to leave out</h1>
+                <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>{t("Foods to leave out")}</h1>
               </div>
             </div>
 
             <section className="ns-pref-group fm-reveal" aria-labelledby="ns-diet-label">
               <label id="ns-diet-label" htmlFor="ns-diet-select" className="ns-group-title">
-                Eating pattern
+                {t("Eating pattern")}
               </label>
               <MikeSelect
                 id="ns-diet-select"
                 testId="ns-diet-select"
                 ariaLabelledBy="ns-diet-label"
                 value={state.preferences.diet}
-                options={DIET_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+                options={DIET_OPTIONS.map((o) => ({ value: o.id, label: t(o.label) }))}
                 onChange={(next) => chooseDiet(next as DietPattern)}
               />
             </section>
 
             <section className="ns-pref-group fm-reveal fm-reveal-next" aria-labelledby="ns-exclusions-label">
               <label id="ns-exclusions-label" htmlFor="ns-exclusions-select" className="ns-group-title">
-                Allergens &amp; exclusions
+                {t("Allergens & exclusions")}
               </label>
               <MikeMultiSelect
                 id="ns-exclusions-select"
                 testId="ns-exclusions-select"
                 ariaLabelledBy="ns-exclusions-label"
-                placeholder="None selected"
+                placeholder={t("None selected")}
                 values={state.preferences.exclusions}
-                options={EXCLUSION_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+                options={EXCLUSION_OPTIONS.map((o) => ({ value: o.id, label: t(o.label) }))}
                 onChange={(next) => setExclusions(next as ExclusionTag[])}
               />
             </section>
@@ -1933,7 +1938,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   disabled={advancing}
                   onClick={() => void advanceFromExclusions()}
                 >
-                  {advancing ? "Checking…" : "Continue"}
+                  {advancing ? t("Checking…") : t("Continue")}
                 </button>
               ) : (
                 <button
@@ -1943,7 +1948,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                   disabled={advancing}
                   onClick={() => void advanceFromExclusions(true)}
                 >
-                  No exclusions
+                  {t("No exclusions")}
                 </button>
               )}
             </div>

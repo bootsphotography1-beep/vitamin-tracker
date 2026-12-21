@@ -1,4 +1,5 @@
 import type { DeleteAccountOutcome } from "./supabaseAuth";
+import { msg, t } from "../i18n";
 
 /** Mike never asks "are you sure?": Delete account starts at once, the page dims and the shared Undo
  *  toast runs for 5 s with a shrinking bar. Undo inside that window means nothing was ever sent. When the
@@ -35,8 +36,8 @@ export type AccountDeletionResult =
   | { status: "apple-canceled"; message: string }
   | { status: "failed"; message: string };
 
-export const APPLE_CANCELED_MESSAGE = "Apple didn’t confirm, so your account wasn’t deleted.";
-export const DELETE_FAILED_FALLBACK = "Couldn’t delete your account. Nothing was removed. Try again.";
+export const APPLE_CANCELED_MESSAGE = msg("Apple didn’t confirm, so your account wasn’t deleted.");
+export const DELETE_FAILED_FALLBACK = msg("Couldn’t delete your account. Nothing was removed. Try again.");
 
 /** Runs the deletion after the Undo window. Never throws. */
 export async function runAccountDeletion(deps: AccountDeletionDeps): Promise<AccountDeletionResult> {
@@ -48,7 +49,7 @@ export async function runAccountDeletion(deps: AccountDeletionDeps): Promise<Acc
     } catch {
       reauth = { ok: false, canceled: false, unavailable: false, message: APPLE_CANCELED_MESSAGE };
     }
-    if (!reauth.ok) return { status: "apple-canceled", message: APPLE_CANCELED_MESSAGE };
+    if (!reauth.ok) return { status: "apple-canceled", message: t(APPLE_CANCELED_MESSAGE) };
     appleAuthorizationCode = reauth.authorizationCode;
   }
 
@@ -56,9 +57,9 @@ export async function runAccountDeletion(deps: AccountDeletionDeps): Promise<Acc
   try {
     outcome = await deps.deleteAccount({ eraseLocal: true, ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}) });
   } catch {
-    return { status: "failed", message: DELETE_FAILED_FALLBACK };
+    return { status: "failed", message: t(DELETE_FAILED_FALLBACK) };
   }
-  if (!outcome.ok) return { status: "failed", message: outcome.message || DELETE_FAILED_FALLBACK };
+  if (!outcome.ok) return { status: "failed", message: outcome.message || t(DELETE_FAILED_FALLBACK) };
 
   deps.eraseDevice();
   deps.forgetSyncState(deps.ownerId);
@@ -84,7 +85,7 @@ export function startAccountDeletionWindow(
 ): void {
   let settled = false;
   toast.showUndoToast({
-    message: "Account deleted",
+    message: t("Account deleted"),
     variant: "compact",
     countdown: true,
     durationMs: ACCOUNT_DELETE_UNDO_MS,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { trackEvent } from "../../lib/analytics";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -19,6 +20,7 @@ const COPIED_MS = 2000;
  *  into Claude or ChatGPT as a connector. Shown only when the MCP server is configured,
  *  so it never appears in a build without `VITE_AGENT_MCP_URL`. */
 export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectAgentProps) {
+  const t = useT();
   const link = `${baseUrl}/mcp`;
   const guide = `${baseUrl}/`;
   const reduced = useReducedMotion();
@@ -66,16 +68,16 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
         <OnboardingProgress chapter={4} fill={1} />
       </div>
       <h1 className="fm-title fm-connect-agent-title" tabIndex={-1}>
-        Log food from your own AI
+        {t("Log food from your own AI")}
       </h1>
       <p className="fm-body fm-connect-agent-body">
-        Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.
+        {t("Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.")}
       </p>
 
       <ol className="fm-connect-agent-steps" data-testid="fm-connect-agent-steps">
-        <li>Copy your Mike link</li>
-        <li>In Claude or ChatGPT, add it as a connector</li>
-        <li>Sign in to Mike when asked</li>
+        <li>{t("Copy your Mike link")}</li>
+        <li>{t("In Claude or ChatGPT, add it as a connector")}</li>
+        <li>{t("Sign in to Mike when asked")}</li>
       </ol>
 
       <div className="fm-connect-agent-link-row">
@@ -97,12 +99,12 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
           data-copied={copyState === "copied" ? "true" : undefined}
           onClick={() => void copyLink()}
         >
-          {copyState === "copied" ? "Copied" : "Copy link"}
+          {copyState === "copied" ? t("Copied") : t("Copy link")}
         </button>
       </div>
       {copyState === "failed" ? (
         <p className="fm-error fm-connect-agent-error" role="alert">
-          Couldn’t copy. Press and hold the link to copy it.
+          {t("Couldn’t copy. Press and hold the link to copy it.")}
         </p>
       ) : null}
 
@@ -114,7 +116,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
         data-testid="fm-connect-agent-guide"
         onClick={() => setOpenedSteps(true)}
       >
-        Full setup steps
+        {t("Full setup steps")}
       </a>
 
       <div className="fm-actions fm-connect-agent-actions">
@@ -126,7 +128,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
           data-sfx="advance"
           onClick={finish}
         >
-          Continue
+          {t("Continue")}
         </button>
       </div>
     </section>

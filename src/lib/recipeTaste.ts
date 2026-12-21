@@ -6,6 +6,8 @@
  *  re-ranks the results, hides recipes the person turned down, and keeps
  *  recently shown recipes out so suggestions change each time. */
 
+import { t } from "../i18n";
+
 const STORAGE_KEY = "mike:recipe-taste:v1";
 const MAX_WORDS = 40;
 const MAX_IDS = 200;
@@ -272,13 +274,13 @@ export function tasteChips(
 ): TasteChip[] {
   const chips: TasteChip[] = [];
   const liked = taste.likedTitles[0];
-  if (liked) chips.push({ kind: "liked", text: `Liked ${liked}` });
+  if (liked) chips.push({ kind: "liked", text: t("Liked {title}", { title: t(liked) }) });
   // Ties (every word of one title) go to the longer word: "mushroom" over "creamy".
   const dislike = [...taste.dislikeWords]
     .sort((a, b) => b.weight - a.weight || b.word.length - a.word.length)
     .find((entry) => entry.weight >= 0.9);
-  if (dislike) chips.push({ kind: "disliked", text: `No ${dislike.word}` });
+  if (dislike) chips.push({ kind: "disliked", text: t("No {word}", { word: dislike.word }) });
   const held = taste.recent.some((r) => now - r.at < RECENT_WINDOW_MS && !shownIds.includes(r.id));
-  if (held) chips.push({ kind: "held", text: "Not shown this week" });
+  if (held) chips.push({ kind: "held", text: t("Not shown this week") });
   return chips;
 }

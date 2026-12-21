@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
+import { msg, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import "../../styles/targets-v3.css";
 
 export type GenderValue = "" | "female" | "male";
 
 const OPTIONS: { id: GenderValue; label: string }[] = [
-  { id: "female", label: "Female" },
-  { id: "male", label: "Male" },
-  { id: "", label: "Other" },
+  { id: "female", label: msg("Female") },
+  { id: "male", label: msg("Male") },
+  { id: "", label: msg("Other") },
 ];
 
 export interface GenderSwitchProps {
@@ -22,6 +23,7 @@ export interface GenderSwitchProps {
  * It is a radiogroup for assistive tech, with the arrow keys moving it.
  */
 export function GenderSwitch({ value, onChange }: GenderSwitchProps) {
+  const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ startX: number; moved: boolean } | null>(null);
   // While dragging, the knob follows the finger (0 to 2, in positions).
@@ -82,7 +84,7 @@ export function GenderSwitch({ value, onChange }: GenderSwitchProps) {
       ref={track}
       className="tv3-switch"
       role="radiogroup"
-      aria-label="Gender"
+      aria-label={t("Gender")}
       data-testid="ns-gender-switch"
       data-dragging={dragPos != null ? "true" : undefined}
       onPointerDown={onPointerDown}
@@ -113,7 +115,7 @@ export function GenderSwitch({ value, onChange }: GenderSwitchProps) {
             data-testid={`ns-gender-${option.id || "none"}`}
             onClick={() => select(i)}
           >
-            {option.label}
+            {t(option.label)}
           </button>
         );
       })}

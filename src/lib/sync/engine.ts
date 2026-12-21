@@ -96,6 +96,7 @@ import {
   type SyncEntry,
   type SyncTable,
 } from "./types";
+import { t } from "../../i18n";
 
 /** One page of remote rows, already mapped to domain types. The app merges
  *  these into its own state (`mergeEntries`, `mergeCustomFoods`, `mergeDay`)
@@ -277,7 +278,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 8_000;
 export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
   if (!isUuid(config.ownerId)) {
     // On-device accounts (`acct-…`) have no remote identity: never sync them.
-    throw new SyncError("signed-out", "Only a signed-in cloud account can sync.");
+    throw new SyncError("signed-out", t("Only a signed-in cloud account can sync."));
   }
   const { ownerId, client, outbox, state, lock } = config;
   const now = config.now ?? (() => Date.now());
@@ -356,7 +357,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       creds = await Promise.race([
         (async () => config.getCredentials())(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new SyncError("timeout", "Checking your sign-in took too long.")), credentialsTimeoutMs);
+          timer = setTimeout(() => reject(new SyncError("timeout", t("Checking your sign-in took too long."))), credentialsTimeoutMs);
         }),
       ]);
     } catch (error) {
@@ -366,8 +367,8 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     } finally {
       clearTimeout(timer);
     }
-    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", "Sign in to sync.");
-    if (creds.userId !== ownerId) throw new SyncError("owner-mismatch", "The signed-in account changed.");
+    if (!isRemoteIdentity(creds)) throw new SyncError("signed-out", t("Sign in to sync."));
+    if (creds.userId !== ownerId) throw new SyncError("owner-mismatch", t("The signed-in account changed."));
   }
 
   /* ------------------------------------------------------------ push */
@@ -409,7 +410,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         row = await client.getCustomFood(clientId);
       }
     }
-    if (!row?.id) throw new SyncError("dependency", "A custom food used by this entry is not on the server yet.");
+    if (!row?.id) throw new SyncError("dependency", t("A custom food used by this entry is not on the server yet."));
     rememberCustom(row);
     return row.id;
   }
@@ -487,7 +488,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     const stamp = wireStamp(op);
     const dayId = await dayIdFor(entry.date);
     const foodRefId = entry.refType === "custom" && entry.customFoodClientId ? await resolveCustomId(entry.customFoodClientId) : null;
-    if (entry.refType === "custom" && !foodRefId) throw new SyncError("client", "A custom entry has no custom food id.");
+    if (entry.refType === "custom" && !foodRefId) throw new SyncError("client", t("A custom entry has no custom food id."));
     const row = entryToRow(entry, ownerId, dayId, foodRefId, stamp);
 
     const base = entry.baseVersion ?? entry.editVersion - 1;
@@ -503,9 +504,9 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
 
     // Neither wrote: the row exists and has moved. Decide which way.
     const remote = await client.getEntry(entry.clientEntryId);
-    if (!remote) throw new SyncError("conflict", "The entry is not readable yet.");
+    if (!remote) throw new SyncError("conflict", t("The entry is not readable yet."));
     if (remote.diary_day_id !== dayId) {
-      throw new SyncError("client", "This entry already exists on another day; the snapshot is immutable. Create a new entry instead.");
+      throw new SyncError("client", t("This entry already exists on another day; the snapshot is immutable. Create a new entry instead."));
     }
     const remoteEntry = entryFromRow(remote, entry.date, entry.customFoodClientId);
     // The server is BEHIND the version this change was made on (e.g. earlier intermediate versions never arrived):
@@ -546,7 +547,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
       return "done";
     }
     const remote = await client.getCustomFood(food.clientId);
-    if (!remote) throw new SyncError("conflict", "The custom food is not readable yet.");
+    if (!remote) throw new SyncError("conflict", t("The custom food is not readable yet."));
     rememberCustom(remote);
     const remoteFood = customFoodFromRow(remote);
     if (remoteFood.editVersion <= base && remoteFood.editVersion < food.editVersion) {
@@ -616,7 +617,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     try {
       await config.applyRemote(batch);
     } catch (error) {
-      throw new SyncError("apply", error instanceof Error ? `Couldn’t save synced entries here: ${error.message}` : "Couldn’t save synced entries here.");
+      throw new SyncError("apply", error instanceof Error ? t("Couldn’t save synced entries here: {message}", { message: error.message }) : t("Couldn’t save synced entries here."));
     }
   }
 
@@ -776,7 +777,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
           const customClient = row.food_ref_id ? state.read().customClientIds[row.food_ref_id] ?? null : null;
           if (!date || (row.food_ref_type === "custom" && !customClient)) {
             // Never skip a row we cannot place: hold the cursor and retry.
-            throw new SyncError("dependency", "A synced entry points at a day or custom food that is not readable yet.");
+            throw new SyncError("dependency", t("A synced entry points at a day or custom food that is not readable yet."));
           }
           batch.entries.push(entryFromRow(row, date, customClient));
         }
@@ -833,7 +834,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     if (outbox.countMigration(marker.clientMigrationId) > 0) return; // some local food is not on the server yet
     const counts = marker.importedCounts ?? {};
     const done = await client.completeMigration(marker.clientMigrationId, counts, toIso(now()));
-    if (!done) throw new SyncError("conflict", "The migration record is not readable yet.");
+    if (!done) throw new SyncError("conflict", t("The migration record is not readable yet."));
     writeGuestMarker(config.guestStore, { ...marker, status: "completed", completedAt: now() });
   }
 
@@ -850,7 +851,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
     const waiting = outbox.list().filter((op) => op.status === "pending" && op.lastErrorKind);
     if (!waiting.length) return null;
     const worst = waiting.reduce((a, b) => (b.attempts > a.attempts ? b : a));
-    return new SyncError(worst.lastErrorKind as SyncError["kind"], worst.lastError ?? "Sync is waiting to retry.");
+    return new SyncError(worst.lastErrorKind as SyncError["kind"], worst.lastError ?? t("Sync is waiting to retry."));
   }
 
   async function execute(reason: SyncReason, force: boolean, full: boolean, collect: boolean, pullFirst = false): Promise<SyncRunResult> {
@@ -913,7 +914,7 @@ export function createSyncEngine(config: SyncEngineConfig): SyncEngine {
         if (!moreToPull) await finalizeMigration();
         const box = outbox.status();
         if (box.blocked > 0) {
-          result.error = result.error ?? new SyncError("client", "Some entries couldn’t be synced.");
+          result.error = result.error ?? new SyncError("client", t("Some entries couldn’t be synced."));
           setPhase("error", result.error);
         } else if (box.pending > 0) {
           // Waiting out a backoff (or a dependency): honest about it, not "synced".

@@ -7,6 +7,7 @@ import { computeTotals } from "../../lib/nutrition";
 import { buildMicronutrientScore } from "../diaryNutrientPreviewModel";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import type { Food } from "../../data/foodTypes";
+import { useT } from "../../i18n";
 
 /** The v7 top rows: close and how many micronutrients the day has covered, then (when given) the When
  *  control: the meal and the time this log goes in. */
@@ -28,6 +29,7 @@ export function HeadPills({
   /** A centred title beside the close button ("Edit entry"). */
   title?: string;
 }) {
+  const t = useT();
   const { state } = useAppState();
   const { profile } = useNutritionProfile();
   // The same score as Today: one source for the micronutrient count on every screen.
@@ -41,14 +43,14 @@ export function HeadPills({
   return (
     <>
       <div className="v7-log-head">
-        <button type="button" className="v7-pill v7-pill-icon" aria-label="Close" onClick={onClose}>
+        <button type="button" className="v7-pill v7-pill-icon" aria-label={t("Close")} onClick={onClose}>
           <Icon name="close" size={20} />
         </button>
         {title ? <h2 className="v7-portion-title" data-testid="portion-title">{title}</h2> : null}
         {hideMicros ? null : (
-          <span className="v7-micros-line" data-testid="ql-micros" aria-label={`${reached} of ${of} micronutrients at their daily value`}>
+          <span className="v7-micros-line" data-testid="ql-micros" aria-label={t("{reached} of {of} micronutrients at their daily value", { reached, of })}>
             <i className="v7-micros-dot" aria-hidden="true" />
-            <span aria-hidden="true"><Num>{reached}</Num> of <Num>{of}</Num> micros</span>
+            <span aria-hidden="true">{t.rich("<reached>{reached}</reached> of <total>{of}</total> micros", { reached: (s) => <Num>{s}</Num>, total: (s) => <Num>{s}</Num> }, { reached, of })}</span>
           </span>
         )}
       </div>

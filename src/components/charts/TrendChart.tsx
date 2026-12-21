@@ -18,6 +18,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { msg, useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import "../../styles/charts.css";
 import {
@@ -95,14 +96,14 @@ export interface TrendChartProps {
 }
 
 const DEFAULT_LABELS = {
-  average: "Average",
-  difference: "Difference",
-  trend: "Trend",
-  daily: "Daily",
-  target: "Target",
-  band: "Range",
-  fit: "Best fit",
-  insights: "Insights & data",
+  average: msg("Average"),
+  difference: msg("Difference"),
+  trend: msg("Trend"),
+  daily: msg("Daily"),
+  target: msg("Target"),
+  band: msg("Range"),
+  fit: msg("Best fit"),
+  insights: msg("Insights & data"),
 } as const;
 
 const PLOT_HEIGHT = 240;
@@ -146,7 +147,9 @@ interface Active {
 }
 
 export function TrendChart(props: TrendChartProps) {
+  const t = useT();
   const { points, label, unit, target, band, compact = false, smoothing = "ema", showFit = true } = props;
+  const chartLabel = t(label);
   const labels = { ...DEFAULT_LABELS, ...props.labels };
   const uid = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -171,7 +174,7 @@ export function TrendChart(props: TrendChartProps) {
   }, []);
 
   const daily = useMemo(() => buildDaily(points, smoothing), [points, smoothing]);
-  const availability = useMemo(() => rangeAvailability(daily), [daily]);
+  const availability = useMemo(() => rangeAvailability(daily), [daily, t]);
   const range = resolveRange(daily, props.range ?? rangeState);
   const win = useMemo(() => windowDaily(daily, range), [daily, range]);
   const summary = useMemo(() => summarize(win), [win]);
@@ -201,7 +204,7 @@ export function TrendChart(props: TrendChartProps) {
     const fits = Math.max(3, Math.floor((layout.plot.right - layout.plot.left) / 62));
     const wanted = compact ? 4 : layout.width >= 520 ? 6 : 5;
     return evenDateTicks(win, Math.min(wanted, fits));
-  }, [layout, win, compact]);
+  }, [layout, win, compact, t]);
 
   // A new range or new data means any inspected day may no longer exist.
   useEffect(() => setActive(null), [win]);
@@ -224,10 +227,10 @@ export function TrendChart(props: TrendChartProps) {
   const readout = (d: DailyPoint) => {
     const rows: { name: string; text: string }[] = [];
     if (smoothing === "ema") {
-      rows.push({ name: labels.daily, text: fmt(d.raw) ?? "Not logged" });
-      rows.push({ name: labels.trend, text: fmt(d.trend) ?? "—" });
+      rows.push({ name: t(labels.daily), text: fmt(d.raw) ?? t("Not logged") });
+      rows.push({ name: t(labels.trend), text: fmt(d.trend) ?? "—" });
     } else {
-      rows.push({ name: labels.daily, text: fmt(d.raw) ?? "Not logged" });
+      rows.push({ name: t(labels.daily), text: fmt(d.raw) ?? t("Not logged") });
     }
     return rows;
   };
@@ -286,20 +289,20 @@ export function TrendChart(props: TrendChartProps) {
   const caption = summary.startDate && summary.endDate ? formatRangeCaption(summary.startDate, summary.endDate) : "";
   const hintId = `${uid}-hint`;
   const liveText =
-    active?.source === "keyboard" && activeDay ? `${formatFullDate(activeDay.date)}. ${readout(activeDay).map((r) => `${r.name} ${r.text}`).join(". ")}` : "";
+    active?.source === "keyboard" && activeDay ? `${formatFullDate(activeDay.date)}. ${readout(activeDay).map((r) => t("{name} {text}", { name: r.name, text: r.text })).join(". ")}` : "";
 
   return (
-    <section ref={rootRef} className={`mike-trend${compact ? " mike-trend--compact" : ""}${props.className ? ` ${props.className}` : ""}`} aria-label={`${label} trend`}>
+    <section ref={rootRef} className={`mike-trend${compact ? " mike-trend--compact" : ""}${props.className ? ` ${props.className}` : ""}`} aria-label={t("{label} trend", { label: chartLabel })}>
       <div className="mike-trend__stats">
         <dl className="mike-trend__stat">
-          <dt className="mike-trend__stat-label">{labels.average}</dt>
+          <dt className="mike-trend__stat-label">{t(labels.average)}</dt>
           <dd className="mike-trend__stat-value">
             <StatValue text={average === null ? null : formatNumber(average, decimals)} unit={unit} />
           </dd>
           {caption ? <dd className="mike-trend__caption">{caption}</dd> : null}
         </dl>
         <dl className="mike-trend__stat mike-trend__stat--end">
-          <dt className="mike-trend__stat-label">{labels.difference}</dt>
+          <dt className="mike-trend__stat-label">{t(labels.difference)}</dt>
           <dd className="mike-trend__stat-value">
             <StatValue text={difference === null ? null : formatSigned(difference, decimals)} unit={unit} />
           </dd>
@@ -307,7 +310,7 @@ export function TrendChart(props: TrendChartProps) {
       </div>
 
       {status === "empty" || !layout ? (
-        <p className="mike-trend__note mike-trend__note--empty">No entries yet. Log a few days and your {label.toLowerCase()} trend will show up here.</p>
+        <p className="mike-trend__note mike-trend__note--empty">{t("No entries yet. Log a few days and your {label} trend will show up here.", { label: chartLabel.toLowerCase() })}</p>
       ) : (
         <>
           <div
@@ -315,8 +318,8 @@ export function TrendChart(props: TrendChartProps) {
             style={{ height: layout.height }}
             role="group"
             tabIndex={0}
-            aria-label={`${label} chart`}
-            aria-roledescription="interactive chart"
+            aria-label={t("{label} chart", { label: chartLabel })}
+            aria-roledescription={t("interactive chart")}
             aria-describedby={hintId}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -329,22 +332,22 @@ export function TrendChart(props: TrendChartProps) {
           >
             <svg className="mike-trend__svg" width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" focusable="false">
               {layout.bandRect ? <rect className="mike-trend__band" x={layout.plot.left} width={layout.plot.right - layout.plot.left} y={layout.bandRect.y} height={layout.bandRect.height} /> : null}
-              {layout.yTicks.map((t) => (
-                <g key={t.value}>
-                  <line className="mike-trend__grid" x1={layout.plot.left} x2={layout.plot.right} y1={t.y} y2={t.y} />
-                  <text className="mike-trend__axis" x={layout.width - 2} y={t.y} dy="0.32em" textAnchor="end">
-                    {t.label}
+              {layout.yTicks.map((tick) => (
+                <g key={tick.value}>
+                  <line className="mike-trend__grid" x1={layout.plot.left} x2={layout.plot.right} y1={tick.y} y2={tick.y} />
+                  <text className="mike-trend__axis" x={layout.width - 2} y={tick.y} dy="0.32em" textAnchor="end">
+                    {tick.label}
                   </text>
                 </g>
               ))}
               {layout.targetY !== null ? (
                 <line className="mike-trend__target" x1={layout.plot.left} x2={layout.plot.right} y1={layout.targetY} y2={layout.targetY} />
               ) : null}
-              {dateTicks.map((t) => (
-                <g key={t.index}>
-                  <line className="mike-trend__tick" x1={layout.xOf(t.index)} x2={layout.xOf(t.index)} y1={layout.plot.bottom} y2={layout.plot.bottom + 4} />
-                  <text className="mike-trend__axis" x={layout.xOf(t.index)} y={layout.plot.bottom + 19} textAnchor={t.anchor}>
-                    {t.label}
+              {dateTicks.map((tick) => (
+                <g key={tick.index}>
+                  <line className="mike-trend__tick" x1={layout.xOf(tick.index)} x2={layout.xOf(tick.index)} y1={layout.plot.bottom} y2={layout.plot.bottom + 4} />
+                  <text className="mike-trend__axis" x={layout.xOf(tick.index)} y={layout.plot.bottom + 19} textAnchor={tick.anchor}>
+                    {tick.label}
                   </text>
                 </g>
               ))}
@@ -365,7 +368,7 @@ export function TrendChart(props: TrendChartProps) {
                 : null}
               {layout.targetY !== null ? (
                 <text className="mike-trend__target-label" x={layout.plot.right - 6} y={layout.targetY < layout.plot.top + 16 ? layout.targetY + 16 : layout.targetY - 6} textAnchor="end">
-                  {labels.target}
+                  {t(labels.target)}
                 </text>
               ) : null}
               {activeDay && activeIndex !== null ? (
@@ -393,7 +396,7 @@ export function TrendChart(props: TrendChartProps) {
             ) : null}
           </div>
           <p id={hintId} className="mike-trend__sr">
-            Use the left and right arrow keys to step through days, Shift with the arrows to jump a week, Home and End for the first and last day.
+            {t("Use the left and right arrow keys to step through days, Shift with the arrows to jump a week, Home and End for the first and last day.")}
           </p>
           <div className="mike-trend__sr" role="status" aria-live="polite" aria-atomic="true">
             {liveText}
@@ -401,13 +404,13 @@ export function TrendChart(props: TrendChartProps) {
         </>
       )}
 
-      {status === "single" ? <p className="mike-trend__note">One day logged so far. A trend needs a few more days.</p> : null}
+      {status === "single" ? <p className="mike-trend__note">{t("One day logged so far. A trend needs a few more days.")}</p> : null}
       {status === "short" ? (
-        <p className="mike-trend__note">Early read: only {history.loggedDays} days logged, so the line can still move a lot.</p>
+        <p className="mike-trend__note">{t("Early read: only {count} days logged, so the line can still move a lot.", { count: history.loggedDays })}</p>
       ) : null}
 
       {showRange ? (
-        <div className="mike-trend__range" role="group" aria-label={`${label} chart range`}>
+        <div className="mike-trend__range" role="group" aria-label={t("{label} chart range", { label: chartLabel })}>
           {availability.map((r) => (
             <button
               key={r.id}
@@ -416,7 +419,7 @@ export function TrendChart(props: TrendChartProps) {
               aria-pressed={r.id === range}
               aria-disabled={r.enabled ? undefined : true}
               aria-describedby={r.enabled ? undefined : `${uid}-why-${r.id}`}
-              title={r.enabled ? r.name : undefined}
+              title={r.enabled ? t(r.name) : undefined}
               data-tip={r.reason ?? undefined}
               onClick={() => {
                 if (r.enabled) chooseRange(r.id);
@@ -426,7 +429,7 @@ export function TrendChart(props: TrendChartProps) {
               {r.id}
               {r.enabled ? null : (
                 <span id={`${uid}-why-${r.id}`} className="mike-trend__sr">
-                  {r.name} unavailable. {r.reason}
+                  {t("{name} unavailable. {reason}", { name: t(r.name), reason: r.reason })}
                 </span>
               )}
             </button>
@@ -441,20 +444,20 @@ export function TrendChart(props: TrendChartProps) {
       ) : null}
 
       {showLegend ? (
-        <ul className="mike-trend__legend" aria-label="Chart key">
+        <ul className="mike-trend__legend" aria-label={t("Chart key")}>
           <li className="mike-trend__legend-item">
             <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
               <path className="mike-trend__line mike-trend__line--sample" d="M1 5H23" />
               <circle className="mike-trend__marker mike-trend__marker--sample" cx="12" cy="5" r="2.5" />
             </svg>
-            {smoothing === "ema" ? labels.trend : labels.daily}
+            {smoothing === "ema" ? t(labels.trend) : t(labels.daily)}
           </li>
           {smoothing === "ema" ? (
             <li className="mike-trend__legend-item">
               <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
                 <path className="mike-trend__raw mike-trend__raw--sample" d="M1 5H23" />
               </svg>
-              {labels.daily}
+              {t(labels.daily)}
             </li>
           ) : null}
           {layout && layout.fitPaths.length > 0 ? (
@@ -462,7 +465,7 @@ export function TrendChart(props: TrendChartProps) {
               <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
                 <path className="mike-trend__fit mike-trend__fit--sample" d="M1 5H23" />
               </svg>
-              {labels.fit}
+              {t(labels.fit)}
             </li>
           ) : null}
           {layout?.targetY != null ? (
@@ -470,7 +473,7 @@ export function TrendChart(props: TrendChartProps) {
               <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
                 <path className="mike-trend__target" d="M1 5H23" />
               </svg>
-              {labels.target}
+              {t(labels.target)}
             </li>
           ) : null}
           {layout?.bandRect ? (
@@ -478,7 +481,7 @@ export function TrendChart(props: TrendChartProps) {
               <svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true" focusable="false">
                 <rect className="mike-trend__band mike-trend__band--sample" x="1" y="1" width="22" height="8" rx="2" />
               </svg>
-              {labels.band}
+              {t(labels.band)}
             </li>
           ) : null}
         </ul>
@@ -499,20 +502,20 @@ export function TrendChart(props: TrendChartProps) {
 
       {status !== "empty" ? (
         <table className="mike-trend__sr">
-          <caption>{`${label}, ${caption}`}</caption>
+          <caption>{t("{label}, {caption}", { label: chartLabel, caption })}</caption>
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">{labels.daily}</th>
-              {smoothing === "ema" ? <th scope="col">{labels.trend}</th> : null}
+              <th scope="col">{t("Date")}</th>
+              <th scope="col">{t(labels.daily)}</th>
+              {smoothing === "ema" ? <th scope="col">{t(labels.trend)}</th> : null}
             </tr>
           </thead>
           <tbody>
             {win.map((d) => (
               <tr key={d.date}>
                 <th scope="row">{formatFullDate(d.date)}</th>
-                <td>{fmt(d.raw) ?? "Not logged"}</td>
-                {smoothing === "ema" ? <td>{fmt(d.trend) ?? "Not available"}</td> : null}
+                <td>{fmt(d.raw) ?? t("Not logged")}</td>
+                {smoothing === "ema" ? <td>{fmt(d.trend) ?? t("Not available")}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -523,11 +526,12 @@ export function TrendChart(props: TrendChartProps) {
 }
 
 function StatValue({ text, unit }: { readonly text: string | null; readonly unit: string }) {
+  const t = useT();
   if (text === null) {
     return (
       <>
         <span aria-hidden="true">—</span>
-        <span className="mike-trend__sr">Not enough data</span>
+        <span className="mike-trend__sr">{t("Not enough data")}</span>
       </>
     );
   }
@@ -554,9 +558,9 @@ export interface TrendInsightsProps {
 }
 
 const DIRECTION: Record<TrendDirection, { icon: "trendUp" | "trendDown" | "steady"; word: string }> = {
-  up: { icon: "trendUp", word: "Up" },
-  down: { icon: "trendDown", word: "Down" },
-  steady: { icon: "steady", word: "Steady" },
+  up: { icon: "trendUp", word: msg("Up") },
+  down: { icon: "trendDown", word: msg("Down") },
+  steady: { icon: "steady", word: msg("Steady") },
 };
 
 /** The "Insights & data" card: change over 3, 7, 14 and 30 days, each with a
@@ -564,6 +568,7 @@ const DIRECTION: Record<TrendDirection, { icon: "trendUp" | "trendDown" | "stead
  *  up is not good and down is not bad. Every row ends on the newest day that
  *  has a trend value, so a missed day today does not blank the card. */
 export function TrendInsights(props: TrendInsightsProps) {
+  const t = useT();
   const { points, label, unit, smoothing = "ema" } = props;
   const daily = useMemo(() => buildDaily(points, smoothing), [points, smoothing]);
   const decimals = useMemo(() => {
@@ -574,14 +579,15 @@ export function TrendInsights(props: TrendInsightsProps) {
   const model = useMemo(() => buildInsights(daily, decimals, props.steadyBelow), [daily, decimals, props.steadyBelow]);
   const Heading = `h${props.headingLevel ?? 3}` as "h2" | "h3" | "h4";
   const through = model.anchorDate ? formatRangeCaption(model.anchorDate, model.anchorDate) : null;
+  const heading = props.heading ?? DEFAULT_LABELS.insights;
 
   return (
     <div className={`mike-trend-insights${props.className ? ` ${props.className}` : ""}`}>
-      <Heading className="mike-trend-insights__title">{props.heading ?? DEFAULT_LABELS.insights}</Heading>
+      <Heading className="mike-trend-insights__title">{t(heading)}</Heading>
       <div className="mike-trend-insights__card">
         <div className="mike-trend-insights__head">
-          <span className="mike-trend-insights__subtitle">{label} changes</span>
-          {through ? <span className="mike-trend-insights__through">Through {through}</span> : null}
+          <span className="mike-trend-insights__subtitle">{t("{label} changes", { label: t(label) })}</span>
+          {through ? <span className="mike-trend-insights__through">{t("Through {date}", { date: through })}</span> : null}
         </div>
         <ul className="mike-trend-insights__rows">
           {model.rows.map((row) => (
@@ -594,16 +600,17 @@ export function TrendInsights(props: TrendInsightsProps) {
 }
 
 function InsightLine({ row, unit, decimals }: { readonly row: InsightRow; readonly unit: string; readonly decimals: number }) {
+  const t = useT();
   const dir = row.direction ? DIRECTION[row.direction] : null;
   return (
     <li className="mike-trend-insights__row">
-      <span className="mike-trend-insights__period">{row.days}-day</span>
+      <span className="mike-trend-insights__period">{t("{count}-day", { count: row.days })}</span>
       <Sparkline values={row.change === null ? [] : row.spark} />
       <span className="mike-trend-insights__change">
         {row.change === null ? (
           <>
             <span aria-hidden="true">—</span>
-            <span className="mike-trend__sr">No change available</span>
+            <span className="mike-trend__sr">{t("No change available")}</span>
           </>
         ) : (
           <>
@@ -618,10 +625,10 @@ function InsightLine({ row, unit, decimals }: { readonly row: InsightRow; readon
             <span className="mike-trend-insights__glyph" aria-hidden="true">
               <Icon name={dir.icon} size={16} />
             </span>
-            {dir.word}
+            {t(dir.word)}
           </>
         ) : (
-          "Not enough data"
+          t("Not enough data")
         )}
       </span>
     </li>

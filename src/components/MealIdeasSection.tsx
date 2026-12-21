@@ -81,6 +81,7 @@ import { MikeMascot } from "./motion/MikeMascot";
 import { MikeBrainThinking, MikeBrainIcon } from "./motion/MikeBrainThinking";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { recordChatSent } from "../lib/gettingStartedModel";
+import { formatNumber, msg, t, useT } from "../i18n";
 import { useExitGhost } from "./motion/exitGhost";
 
 interface PlanChatActions {
@@ -90,28 +91,29 @@ interface PlanChatActions {
 }
 
 const SHORT_NUTRIENT_NAME: Partial<Record<NutrientId, string>> = {
-  vitaminA: "Vit A",
-  vitaminC: "Vit C",
-  vitaminD: "Vit D",
-  vitaminE: "Vit E",
-  vitaminK: "Vit K",
-  vitaminB6: "Vit B6",
-  vitaminB12: "Vit B12",
-  folateDfe: "Folate",
-  riboflavin: "Vit B2",
+  vitaminA: msg("Vit A"),
+  vitaminC: msg("Vit C"),
+  vitaminD: msg("Vit D"),
+  vitaminE: msg("Vit E"),
+  vitaminK: msg("Vit K"),
+  vitaminB6: msg("Vit B6"),
+  vitaminB12: msg("Vit B12"),
+  folateDfe: msg("Folate"),
+  riboflavin: msg("Vit B2"),
 };
 
 function shortNutrientLabel(id: NutrientId): string {
-  return SHORT_NUTRIENT_NAME[id] ?? NUTRIENT_MAP[id].label;
+  const label = SHORT_NUTRIENT_NAME[id] ?? NUTRIENT_MAP[id].label;
+  return t(label);
 }
 
 const LOOKING_FOR_OPTIONS = [...FOOD_MODE_OPTIONS];
 
 const VOICE_FIRST_STARTER_PROMPTS = [
-  { label: "Log my breakfast", text: "Log my breakfast", icon: "sunrise" },
-  { label: "I had chicken, rice and broccoli", text: "I had chicken, rice and broccoli", icon: "leaf" },
-  { label: "What am I low on today?", text: "What am I low on today?", icon: "heart" },
-  { label: "How do I use a food scale?", text: FOOD_SCALE_PROMPT, icon: "scale" },
+  { label: msg("Log my breakfast"), text: "Log my breakfast", icon: "sunrise" },
+  { label: msg("I had chicken, rice and broccoli"), text: "I had chicken, rice and broccoli", icon: "leaf" },
+  { label: msg("What am I low on today?"), text: "What am I low on today?", icon: "heart" },
+  { label: msg("How do I use a food scale?"), text: FOOD_SCALE_PROMPT, icon: "scale" },
 ] as const;
 
 function starterPrompts() {
@@ -121,7 +123,6 @@ function starterPrompts() {
 const CHAT_ANCHOR_GAP = 12;
 /** Pop (~180 ms of it), then the card collapses over 320 ms: see bone-mono/mike.css. */
 const REACTION_COLLAPSE_MS = 500;
-const RECIPE_AMOUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 /** Neutral fallback for a food with no photo. Never a coloured dot. */
 function FoodGlyph({ className }: { className: string }) {
@@ -162,7 +163,7 @@ function primaryIngredientOf(ingredients: readonly string[]): string {
 
 function recipeAmount(amount: number | undefined, unit: Unit): string {
   if (amount == null) return "—";
-  return `${RECIPE_AMOUNT_FORMAT.format(unit === "kcal" ? Math.round(amount) : amount)} ${unit}`;
+  return `${formatNumber(unit === "kcal" ? Math.round(amount) : amount, { maximumFractionDigits: 2 })} ${unit}`;
 }
 
 /** A chat recipe card with nutrient values only when the source reports them. */
@@ -193,10 +194,12 @@ export function RecipeSuggestionCard({
   /** Reveal order for a card that arrives with a fresh reply; undefined = no entrance. */
   reveal?: number;
 }) {
+  const t = useT();
   const reducedMotion = useReducedMotion();
   const curated = suggestion.kind === "curated" ? suggestion.evaluated : undefined;
   const online = suggestion.kind === "online" ? suggestion : undefined;
   const recipe = suggestion.kind === "curated" ? suggestion.evaluated.recipe : suggestion;
+  const displayTitle = curated ? t(recipe.title) : recipe.title;
   const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("meal-suggestion-steps", false);
   const [verdict, setVerdict] = useState<TasteVerdict | null>(() => recipeVerdict(recipe.id));
   // "Not for me" plays pill pop -> card collapse -> note. A card that is already
@@ -237,32 +240,32 @@ export function RecipeSuggestionCard({
     ? suggestion.evaluated.recipe.ingredients.map((ingredient) => ingredient.display)
     : suggestion.ingredients;
   const mealLabel = curated
-    ? labelMeal(curated.recipe.meal)
+    ? t(labelMeal(curated.recipe.meal))
     : online
-      ? online.rating != null ? `${online.rating.toFixed(1)}★ · ${online.sourceName}` : online.sourceName
-      : "Mike's idea";
+      ? online.rating != null ? t("{rating}★ · {source}", { rating: online.rating.toFixed(1), source: online.sourceName }) : online.sourceName
+      : t("Mike's idea");
   const calories = curated?.kcal ?? online?.estimatedCalories;
   const protein = curated?.protein ?? online?.proteinGrams;
   const carbs = curated?.carbohydrates ?? online?.carbGrams;
   const fat = curated?.totalFat ?? online?.fatGrams;
   const fiber = curated?.fiber ?? online?.fiberGrams;
   const calculated = online?.nutritionBasis === "calculated";
-  const calorieLabel = `${calculated ? "≈ " : ""}${recipeAmount(calories, "kcal")}`;
+  const calorieLabel = calculated ? t("≈ {amount}", { amount: recipeAmount(calories, "kcal") }) : recipeAmount(calories, "kcal");
   const macros = [
-    { label: "Calories", value: calorieLabel },
-    { label: "Protein", value: recipeAmount(protein, "g") },
-    { label: "Carbs", value: recipeAmount(carbs, "g") },
-    { label: "Fat", value: recipeAmount(fat, "g") },
-    { label: "Fiber", value: recipeAmount(fiber, "g") },
+    { label: t("Calories"), value: calorieLabel },
+    { label: t("Protein"), value: recipeAmount(protein, "g") },
+    { label: t("Carbs"), value: recipeAmount(carbs, "g") },
+    { label: t("Fat"), value: recipeAmount(fat, "g") },
+    { label: t("Fiber"), value: recipeAmount(fiber, "g") },
   ];
   const micros = curated?.highlights ?? online?.micronutrients ?? [];
   const sourceNote = online ? [
     online.sourceName,
     online.rating != null && online.ratingCount != null
-      ? `${online.rating.toFixed(1)}★ (${online.ratingCount.toLocaleString("en-US")})`
+      ? t("{rating}★ ({count})", { rating: online.rating.toFixed(1), count: formatNumber(online.ratingCount) })
       : undefined,
-    online.nutritionBasis === "published" ? "Per serving, from the recipe" : undefined,
-    calculated ? "Per serving, calculated from USDA" : undefined,
+    online.nutritionBasis === "published" ? t("Per serving, from the recipe") : undefined,
+    calculated ? t("Per serving, calculated from USDA") : undefined,
   ].filter(Boolean).join(" · ") : undefined;
   const cardKind = curated ? "curated" : online ? "online" : "ai";
   const recipePhoto = curated?.recipe.image || online?.image || firstFoodPhoto([recipe.title, ...ingredients]);
@@ -271,8 +274,8 @@ export function RecipeSuggestionCard({
     return (
       <article className="mike-suggestion-card is-dismissed" data-testid={`${cardKind}-recipe-${recipe.id}`}>
         <p className="mike-taste-dismissed">
-          Got it, fewer like this.
-          <button type="button" className="text-link" onClick={() => giveFeedback("like")}>Undo</button>
+          {t("Got it, fewer like this.")}
+          <button type="button" className="text-link" onClick={() => giveFeedback("like")}>{t("Undo")}</button>
         </p>
       </article>
     );
@@ -284,9 +287,12 @@ export function RecipeSuggestionCard({
     .sort((a, b) => (b.pctOfReference ?? 0) - (a.pctOfReference ?? 0))[0];
   const highlightName = topHighlight ? shortNutrientLabel(topHighlight.id) : null;
   const kicker = featured
-    ? likedBefore ? `Mike’s pick · ${mealLabel}` : "Mike’s pick · New for you"
+    ? likedBefore ? t("Mike’s pick · {meal}", { meal: mealLabel }) : t("Mike’s pick · New for you")
     : highlightName && topHighlight?.pctOfReference != null
-      ? `High in ${/^[A-Z][a-z]+$/.test(highlightName) ? highlightName.toLowerCase() : highlightName} · ${topHighlight.pctOfReference}%`
+      ? t("High in {nutrient} · {pct}%", {
+          nutrient: /^[A-Z][a-z]+$/.test(highlightName) ? highlightName.toLowerCase() : highlightName,
+          pct: topHighlight.pctOfReference,
+        })
       : mealLabel;
   const showBadge = featured && highlightName && topHighlight?.pctOfReference != null;
   const popClass = (which: TasteVerdict) => (popped === which ? " bm-pop" : "");
@@ -307,20 +313,20 @@ export function RecipeSuggestionCard({
             <span className="sr-only">{mealLabel}. </span>
             {featured ? <span className="mike-pick">{kicker}</span> : kicker}
           </span>
-          <span className="mike-recipe-name">{recipe.title}</span>
+          <span className="mike-recipe-name">{displayTitle}</span>
           <span className="mike-suggestion-meta mike-recipe-macros">
-            {calories != null ? <span>{calorieLabel}{curated ? "" : " per serving"}</span> : null}
-            {protein != null ? <span>{recipeAmount(protein, "g")} protein</span> : null}
-            {recipe.prepMinutes == null ? null : <span>{recipe.prepMinutes} min</span>}
-            {calculated ? <span>calculated</span> : null}
+            {calories != null ? <span>{curated ? calorieLabel : t("{calories} per serving", { calories: calorieLabel })}</span> : null}
+            {protein != null ? <span>{t("{amount} protein", { amount: recipeAmount(protein, "g") })}</span> : null}
+            {recipe.prepMinutes == null ? null : <span>{t("{minutes} min", { minutes: recipe.prepMinutes })}</span>}
+            {calculated ? <span>{t("calculated")}</span> : null}
           </span>
           {showBadge ? (
-            <span className="mike-nutrient-badge" data-testid="recipe-nutrient-badge">{highlightName} {topHighlight!.pctOfReference}%</span>
+            <span className="mike-nutrient-badge" data-testid="recipe-nutrient-badge">{t("{name} {pct}%", { name: highlightName, pct: topHighlight!.pctOfReference })}</span>
           ) : null}
         </span>
         <span className="mike-suggestion-chevron"><Icon name="arrow" size={16} /></span>
       </button>
-      <div className="mike-taste-bar" role="group" aria-label={`Your take on ${recipe.title}`}>
+      <div className="mike-taste-bar" role="group" aria-label={t("Your take on {title}", { title: displayTitle })}>
         <button
           type="button"
           className={`mike-taste-btn${verdict === "like" ? " is-on" : ""}${popClass("like")}`}
@@ -330,7 +336,7 @@ export function RecipeSuggestionCard({
           onAnimationEnd={(event) => { if (event.target === event.currentTarget) setPopped(null); }}
         >
           <Icon name="heart" size={16} filled={verdict === "like"} />
-          {verdict === "like" ? "Liked" : "Like"}
+          {verdict === "like" ? t("Liked") : t("Like")}
         </button>
         <button
           type="button"
@@ -340,17 +346,17 @@ export function RecipeSuggestionCard({
           onAnimationEnd={(event) => { if (event.target === event.currentTarget && !collapsing) setPopped(null); }}
         >
           <Icon name="close" size={16} />
-          Not for me
+          {t("Not for me")}
         </button>
         <button
           type="button"
           className="mike-recipe-toggle"
           aria-expanded={expanded}
-          aria-label={`${expanded ? "Hide" : "Show"} recipe for ${recipe.title}`}
+          aria-label={expanded ? t("Hide recipe for {title}", { title: displayTitle }) : t("Show recipe for {title}", { title: displayTitle })}
           data-testid={`recipe-toggle-${recipe.id}`}
           onClick={onToggle}
         >
-          Recipe <Icon name="arrow" size={16} />
+          {t("Recipe")} <Icon name="arrow" size={16} />
         </button>
       </div>
       {curated && planAction ? (
@@ -369,7 +375,7 @@ export function RecipeSuggestionCard({
             data-testid={`suggestion-log-${recipe.id}`}
             onClick={() => onLog(curated)}
           >
-            {justLogged ? "Logged · Log again" : "Log meal"}
+            {justLogged ? t("Logged · Log again") : t("Log meal")}
           </Button>
         </div>
       ) : null}
@@ -387,20 +393,20 @@ export function RecipeSuggestionCard({
           <div className="mike-recipe-block" data-testid="recipe-micros-section">
             {micros.length ? (
               <>
-                <h5 className="mike-recipe-subheading">Micronutrients</h5>
+                <h5 className="mike-recipe-subheading">{t("Micronutrients")}</h5>
                 <ul className="mike-recipe-micros">
                   {micros.map(({ id, amount, pctOfReference }) => {
                     const reference = curated ? resolveReference(id, profile).kind ?? "DV" : "DV";
                     return (
                       <li key={id} className="mike-recipe-micro-tag">
                         {shortNutrientLabel(id)} {recipeAmount(amount, NUTRIENT_MAP[id].unit)}
-                        {pctOfReference == null ? "" : ` · ${pctOfReference}% ${reference}`}
+                        {pctOfReference == null ? "" : t(" · {pct}% {ref}", { pct: pctOfReference, ref: reference })}
                       </li>
                     );
                   })}
                 </ul>
               </>
-            ) : <p className="mike-recipe-footnote">Micronutrients not reported by this source.</p>}
+            ) : <p className="mike-recipe-footnote">{t("Micronutrients not reported by this source.")}</p>}
           </div>
           <div className="mike-recipe-actions" data-testid="recipe-link-actions">
             {curated ? !planAction && (
@@ -409,7 +415,7 @@ export function RecipeSuggestionCard({
                 data-testid={`suggestion-log-${recipe.id}`}
                 onClick={() => onLog(curated)}
               >
-                {justLogged ? `Logged to ${mealLabel} · Log again` : `Log meal to ${mealLabel}`}
+                {justLogged ? t("Logged to {meal} · Log again", { meal: mealLabel }) : t("Log meal to {meal}", { meal: mealLabel })}
               </Button>
             ) : (
               <>
@@ -421,7 +427,7 @@ export function RecipeSuggestionCard({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open recipe <Icon name="external" size={16} />
+                    {t("Open recipe")} <Icon name="external" size={16} />
                   </a>
                 ) : null}
                 <button
@@ -430,7 +436,7 @@ export function RecipeSuggestionCard({
                   data-testid={`suggestion-find-${recipe.id}`}
                   onClick={() => onFindInDiary(primaryIngredientOf(ingredients))}
                 >
-                  Find foods to log
+                  {t("Find foods to log")}
                 </button>
               </>
             )}
@@ -438,17 +444,17 @@ export function RecipeSuggestionCard({
               <details className="mike-recipe-steps-disclosure" open={stepsOpen} onToggle={(event) => {
                 if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
               }}>
-                <summary>View recipe steps</summary>
+                <summary>{t("View recipe steps")}</summary>
                 <div className="mike-recipe-block">
-                  <h5 className="mike-recipe-subheading">Ingredients</h5>
+                  <h5 className="mike-recipe-subheading">{t("Ingredients")}</h5>
                   <ul className="mike-recipe-ingredients">
                     {ingredients.map((ingredient, index) => <li key={`${index}-${ingredient}`}>{ingredient}</li>)}
                   </ul>
                 </div>
                 <div className="mike-recipe-block">
-                  <h5 className="mike-recipe-subheading">How to make it</h5>
+                  <h5 className="mike-recipe-subheading">{t("How to make it")}</h5>
                   <ol className="mike-recipe-steps">
-                    {recipe.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+                    {recipe.steps.map((step, index) => <li key={`${index}-${step}`}>{curated ? t(step) : step}</li>)}
                   </ol>
                 </div>
               </details>
@@ -503,25 +509,26 @@ function ChatStream({
   onCancel,
   plan,
 }: ChatStreamProps) {
+  const t = useT();
   const [expandedId, setExpandedId] = useDisclosureState<string | null>("meal-suggestion-card", null);
   return (
     <div
       ref={streamRef}
       className="mike-ask-thread"
       role="log"
-      aria-label="Conversation with Mike"
+      aria-label={t("Conversation with Mike")}
     >
       {messages.length === 0 && !busy ? (
         <div className="mike-chat-intro">
           {mikeRecipesEnabled() ? (
             <>
-              <h2>What sounds good?</h2>
-              <p>Find a meal that fits your day.</p>
+              <h2>{t("What sounds good?")}</h2>
+              <p>{t("Find a meal that fits your day.")}</p>
             </>
           ) : (
             <>
-              <h2>What's on your mind?</h2>
-              <p>Ask about your day, a nutrient, or how you feel.</p>
+              <h2>{t("What's on your mind?")}</h2>
+              <p>{t("Ask about your day, a nutrient, or how you feel.")}</p>
             </>
           )}
         </div>
@@ -541,9 +548,9 @@ function ChatStream({
                   <MikeBrainIcon size={16} />
                   {message.thinkingMs != null
                     ? message.thinkingMs < 100
-                      ? "Thought for <0.1s"
-                      : `Thought for ${(message.thinkingMs / 1000).toFixed(1)}s`
-                    : "Mike’s thoughts"}
+                      ? t("Thought for <0.1s")
+                      : t("Thought for {seconds}s", { seconds: (message.thinkingMs / 1000).toFixed(1) })
+                    : t("Mike’s thoughts")}
                 </summary>
                 <ul className="mike-thought-list">
                   {message.thoughts.map((thought, index) => (
@@ -553,7 +560,7 @@ function ChatStream({
               </details>
             ) : null}
             <div className="mike-ask-bubble">
-              <span className="sr-only">{message.role === "mike" ? "Mike: " : "You: "}</span>
+              <span className="sr-only">{message.role === "mike" ? t("Mike:") : t("You:")} </span>
               {message.text}
             </div>
             {message.role === "mike" && message.voiceLog ? (
@@ -564,7 +571,7 @@ function ChatStream({
               />
             ) : null}
             {cards.length > 0 ? (
-              <div className="mike-ask-suggestions" role="group" aria-label="Matching meal ideas">
+              <div className="mike-ask-suggestions" role="group" aria-label={t("Matching meal ideas")}>
                 {cards.map((suggestion, index) => {
                   const suggestionId =
                     suggestion.kind === "curated" ? suggestion.evaluated.recipe.id : suggestion.id;
@@ -581,7 +588,9 @@ function ChatStream({
                       onLog={(item) => onLog(item, expandKey)}
                       onFindInDiary={onFindInDiary}
                       planAction={plan ? {
-                        label: plan.day.replaceTitle ? `Swap into ${plan.day.dayLabel}` : `Add to ${plan.day.dayLabel} plan`,
+                        label: plan.day.replaceTitle
+                          ? t("Swap into {day}", { day: t(plan.day.dayLabel) })
+                          : t("Add to {day} plan", { day: t(plan.day.dayLabel) }),
                         onAdd: (item) => plan.onAdd(item, cravingNote),
                       } : undefined}
                     />
@@ -639,6 +648,7 @@ function ChatComposer({
   onMicCancel,
   children,
 }: ChatComposerProps) {
+  const t = useT();
   const formClass = listening ? `${className} is-listening` : className;
   const actionButtons = (
     <>
@@ -646,7 +656,7 @@ function ChatComposer({
         type="button"
         className={`mike-mic-btn${listening ? " is-listening" : ""}`}
         data-testid="mike-voice-mic"
-        aria-label={listening ? "Listening" : "Speak to Mike"}
+        aria-label={listening ? t("Listening") : t("Speak to Mike")}
         aria-pressed={listening}
         disabled={busy && !listening}
         onClick={() => {
@@ -665,7 +675,7 @@ function ChatComposer({
             data-testid="mike-voice-cancel"
             onClick={() => onMicCancel?.()}
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -673,11 +683,11 @@ function ChatComposer({
             data-testid="mike-voice-stop"
             onClick={() => onMicStop?.()}
           >
-            Stop
+            {t("Stop")}
           </button>
         </div>
       ) : (
-        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label="Send">
+        <button type="submit" className="mike-ask-submit" disabled={busy || !input.trim()} aria-label={t("Send")}>
           <Icon name="arrowUp" size={16} />
         </button>
       )}
@@ -690,9 +700,9 @@ function ChatComposer({
       if (!listening) onSubmit();
     }}>
       <textarea
-        aria-label="Talk to Mike"
+        aria-label={t("Talk to Mike")}
         className={`mike-ask-input${listening ? " is-listening" : ""}`}
-        placeholder={placeholder ?? "Tell Mike what you ate, or ask a question…"}
+        placeholder={placeholder ?? t("Tell Mike what you ate, or ask a question…")}
         value={input}
         rows={2}
         enterKeyHint="send"
@@ -731,6 +741,7 @@ interface HistoryDrawerProps {
 }
 
 function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClose }: HistoryDrawerProps) {
+  const t = useT();
   const visible = sessions.filter((session) => session.messages.length > 0);
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
@@ -744,22 +755,22 @@ function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClos
         id={id}
         className="mike-chat-history-drawer"
         data-testid="mike-chat-history-drawer"
-        aria-label="Saved chats"
+        aria-label={t("Saved chats")}
       >
         <div className="mike-chat-drawer-head">
-          <h2 className="mike-chat-drawer-title">Saved chats</h2>
+          <h2 className="mike-chat-drawer-title">{t("Saved chats")}</h2>
           <button
             type="button"
             className="mike-chat-drawer-new"
             data-testid="mike-chat-drawer-new"
             onClick={onNew}
           >
-            New chat
+            {t("New chat")}
           </button>
           <button
             type="button"
             className="mike-chat-drawer-close"
-            aria-label="Close chat history"
+            aria-label={t("Close chat history")}
             data-testid="mike-chat-drawer-close"
             onClick={onClose}
           >
@@ -767,7 +778,7 @@ function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClos
           </button>
         </div>
         {visible.length === 0 ? (
-          <p className="mike-chat-drawer-empty">No saved chats yet.</p>
+          <p className="mike-chat-drawer-empty">{t("No saved chats yet.")}</p>
         ) : (
           <ul className="mike-chat-drawer-list">
             {visible.map((session) => (
@@ -784,14 +795,16 @@ function HistoryDrawer({ id, sessions, activeId, onOpen, onDelete, onNew, onClos
                 >
                   <span className="mike-chat-drawer-item-title">{session.title}</span>
                   <span className="mike-chat-drawer-item-meta">
-                    {session.messages.length} message{session.messages.length === 1 ? "" : "s"} ·{" "}
-                    {formatChatTimestamp(session.updatedAt)}
+                    {t("{count, plural, one {# message} other {# messages}} · {time}", {
+                      count: session.messages.length,
+                      time: formatChatTimestamp(session.updatedAt),
+                    })}
                   </span>
                 </button>
                 <button
                   type="button"
                   className="mike-chat-drawer-delete"
-                  aria-label={`Delete chat ${session.title}`}
+                  aria-label={t("Delete chat {title}", { title: session.title })}
                   data-testid={`mike-chat-delete-${session.id}`}
                   onClick={() => onDelete(session.id)}
                 >
@@ -821,6 +834,7 @@ function AskMikeRecipesPanel({
   onLogRecipe: (item: EvaluatedMealRecipe) => string[];
   plan?: PlanChatActions;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const reducedMotion = useReducedMotion();
   const chatOpen = state.mikeChatOpen;
@@ -1186,7 +1200,7 @@ function AskMikeRecipesPanel({
             appendMessage({
               id: nextId("e"),
               role: "mike",
-              text: "I couldn't finish that reply. Try again.",
+              text: t("I couldn't finish that reply. Try again."),
             });
           })
           .finally(() => {
@@ -1207,7 +1221,7 @@ function AskMikeRecipesPanel({
       if (!plan && (explicitLogVerb || (!wantsRecipes && isLikelyFoodLogUtterance(prompt)))) {
         const startedAt = performance.now();
         setLoadingRecipes(false);
-        setThoughts(["Matching foods to your diary database…"]);
+        setThoughts([t("Matching foods to your diary database…")]);
         void (async () => {
           try {
             const voicePlan = await parseAndResolveVoiceLog(prompt, {
@@ -1223,7 +1237,7 @@ function AskMikeRecipesPanel({
                 role: "mike",
                 text: voicePlan.reply,
                 lookingFor: activeLookingFor,
-                thoughts: ["Checked the amount before logging."],
+                thoughts: [t("Checked the amount before logging.")],
                 thinkingMs: performance.now() - startedAt,
               });
               if (abortRef.current === controller) {
@@ -1260,7 +1274,7 @@ function AskMikeRecipesPanel({
               text: voicePlan.reply,
               lookingFor: activeLookingFor,
               ...(voiceLog ? { voiceLog } : {}),
-              thoughts: ["Matched spoken foods against verified USDA and your saved foods."],
+              thoughts: [t("Matched spoken foods against verified USDA and your saved foods.")],
               thinkingMs: performance.now() - startedAt,
             });
             if (voicePlan.question) {
@@ -1293,6 +1307,7 @@ function AskMikeRecipesPanel({
       profile,
       state.customFoods,
       resetIdleChat,
+      t,
     ],
   );
 
@@ -1525,10 +1540,10 @@ function AskMikeRecipesPanel({
       const message =
         error instanceof SpeechCaptureError || error instanceof Error
           ? error.message
-          : "Voice dictation isn’t available right now — type what you ate instead.";
+          : t("Voice dictation isn’t available right now — type what you ate instead.");
       setSpeechError(message);
     }
-  }, [busy, chatOpen, listening, openFullScreen]);
+  }, [busy, chatOpen, listening, openFullScreen, t]);
 
   const stopVoiceCapture = useCallback(async () => {
     haptic("light");
@@ -1612,7 +1627,7 @@ function AskMikeRecipesPanel({
   );
 
   const resumeSession = activeSession && activeSession.messages.length > 0 ? activeSession : null;
-  const chatTitle = resumeSession?.title ?? "Talk to Mike";
+  const chatTitle = resumeSession?.title ?? t("Talk to Mike");
   const emptyChat = !busy && liveMessages.length === 0;
 
   const chatStream = (
@@ -1639,14 +1654,14 @@ function AskMikeRecipesPanel({
 
   return (
     <>
-      <section className="card mike-ask-card" data-testid="ask-mike-recipes" aria-label="Talk to Mike">
+      <section className="card mike-ask-card" data-testid="ask-mike-recipes" aria-label={t("Talk to Mike")}>
         {showOverlay ? (
           /* The full-screen overlay owns the conversation while it is open. */
           <div className="mike-ask-collapsed" aria-hidden="true">
             <span className="mike-ask-mascot">
               <MikeMascot size={38} variant="stage" pose="smile" />
             </span>
-            <span className="mike-ask-title">Talk to Mike</span>
+            <span className="mike-ask-title">{t("Talk to Mike")}</span>
           </div>
         ) : (
           <>
@@ -1654,7 +1669,7 @@ function AskMikeRecipesPanel({
               <span className="mike-ask-mascot" aria-hidden="true">
                 <MikeMascot size={38} variant="stage" pose="smile" />
               </span>
-              <h3 className="mike-ask-title">Talk to Mike</h3>
+              <h3 className="mike-ask-title">{t("Talk to Mike")}</h3>
               <button
                 type="button"
                 ref={restingHistoryRef}
@@ -1662,17 +1677,17 @@ function AskMikeRecipesPanel({
                 data-testid="mike-chat-history-toggle"
                 onClick={() => openFullScreen("history")}
               >
-                Chats{savedCount > 0 ? ` (${savedCount})` : ""}
+                {savedCount > 0 ? t("Chats ({count})", { count: savedCount }) : t("Chats")}
               </button>
             </div>
 
             {mikeRecipesEnabled() ? (
             <div className="mike-ask-looking-for">
-              <label htmlFor={restingLookingForId}>What are you looking for?</label>
+              <label htmlFor={restingLookingForId}>{t("What are you looking for?")}</label>
               <MikeSelect
                 id={restingLookingForId}
                 testId="eat-better-looking-for"
-                ariaLabel="What are you looking for?"
+                ariaLabel={t("What are you looking for?")}
                 value={lookingFor}
                 onChange={handleLookingForChange}
                 options={LOOKING_FOR_OPTIONS}
@@ -1690,13 +1705,12 @@ function AskMikeRecipesPanel({
               >
                 <span className="mike-chat-resume-title">{resumeSession.title}</span>
                 <span className="mike-chat-resume-meta">
-                  {resumeSession.messages.length} message
-                  {resumeSession.messages.length === 1 ? "" : "s"}
+                  {t("{count, plural, one {# message} other {# messages}}", { count: resumeSession.messages.length })}
                 </span>
-                <span className="mike-chat-resume-cta">Continue chat</span>
+                <span className="mike-chat-resume-cta">{t("Continue chat")}</span>
               </button>
             ) : (
-              <div className="mike-ask-thread" role="log" aria-label="Conversation with Mike">
+              <div className="mike-ask-thread" role="log" aria-label={t("Conversation with Mike")}>
                 <div className="mike-ask-msg mike-ask-msg--mike">
                 </div>
               </div>
@@ -1728,7 +1742,7 @@ function AskMikeRecipesPanel({
               className={`mike-chat-fullscreen${overlayPhase ? ` is-${overlayPhase}` : ""}`}
               data-testid="mike-chat-fullscreen"
               aria-modal="true"
-              aria-label="Mike chat"
+              aria-label={t("Mike chat")}
               {...(!chatOpen ? { inert: "" } : {})}
               aria-hidden={!chatOpen || undefined}
               onKeyDown={handleOverlayKeyDown}
@@ -1745,13 +1759,13 @@ function AskMikeRecipesPanel({
                       onClick={() => setDrawerOpen(true)}
                     >
                       <Icon name="history" size={16} />
-                      Chats{savedCount > 0 ? ` (${savedCount})` : ""}
+                      {savedCount > 0 ? t("Chats ({count})", { count: savedCount }) : t("Chats")}
                     </button> : null}
                     <button
                       type="button"
                       className="mike-chat-fs-btn mike-chat-fs-new"
                       data-testid="mike-chat-new"
-                      aria-label="New chat"
+                      aria-label={t("New chat")}
                       onClick={startNewChat}
                     >
                       <Icon name="plus" size={20} />
@@ -1766,7 +1780,7 @@ function AskMikeRecipesPanel({
                   <button
                     type="button"
                     className="mike-chat-fs-close"
-                    aria-label="Close Mike chat"
+                    aria-label={t("Close Mike chat")}
                     data-testid="mike-chat-close"
                     onClick={closeChat}
                   >
@@ -1777,10 +1791,21 @@ function AskMikeRecipesPanel({
                 {plan ? (
                   <div className="mike-chat-plan-banner" data-testid="mike-chat-plan-banner">
                     <span>
-                      Adapting {plan.day.dayLabel} · {plan.day.plannedKcal.toLocaleString()} / {plan.day.targetKcal.toLocaleString()} kcal
-                      {" "}({Math.abs(plan.day.remainingKcal).toLocaleString()} kcal {plan.day.remainingKcal < 0 ? "over" : "left"})
+                      {plan.day.remainingKcal < 0
+                        ? t("Adapting {day} · {planned} / {target} kcal ({diff} kcal over)", {
+                            day: t(plan.day.dayLabel),
+                            planned: plan.day.plannedKcal.toLocaleString(),
+                            target: plan.day.targetKcal.toLocaleString(),
+                            diff: Math.abs(plan.day.remainingKcal).toLocaleString(),
+                          })
+                        : t("Adapting {day} · {planned} / {target} kcal ({diff} kcal left)", {
+                            day: t(plan.day.dayLabel),
+                            planned: plan.day.plannedKcal.toLocaleString(),
+                            target: plan.day.targetKcal.toLocaleString(),
+                            diff: Math.abs(plan.day.remainingKcal).toLocaleString(),
+                          })}
                     </span>
-                    <button type="button" onClick={closeChat}>Done</button>
+                    <button type="button" onClick={closeChat}>{t("Done")}</button>
                   </div>
                 ) : null}
 
@@ -1801,7 +1826,7 @@ function AskMikeRecipesPanel({
                     placeholder={
                       mikeRecipesEnabled() && lookingFor !== "anything"
                         ? foodModePromptHint(lookingFor)
-                        : "Tell Mike what you ate, or ask a question…"
+                        : t("Tell Mike what you ate, or ask a question…")
                     }
                     inputRef={fullscreenInputRef}
                     onChange={handleInputChange}
@@ -1813,7 +1838,7 @@ function AskMikeRecipesPanel({
                     {mikeRecipesEnabled() ? <MikeSelect
                       id={fullscreenLookingForId}
                       testId="eat-better-looking-for"
-                      ariaLabel="What are you looking for?"
+                      ariaLabel={t("What are you looking for?")}
                       value={lookingFor}
                       onChange={handleLookingForChange}
                       options={LOOKING_FOR_OPTIONS}
@@ -1823,7 +1848,7 @@ function AskMikeRecipesPanel({
                 </div>
 
                 {emptyChat ? (
-                  <ul className="mike-chat-prompts" aria-label="Starter prompts">
+                  <ul className="mike-chat-prompts" aria-label={t("Starter prompts")}>
                     {starterPrompts().map(({ label, text, icon }) => (
                       <li key={text}>
                         <button type="button" onClick={() => {
@@ -1831,7 +1856,7 @@ function AskMikeRecipesPanel({
                           focusComposer();
                         }}>
                           <Icon name={icon} size={16} />
-                          {label}
+                          {t(label)}
                         </button>
                       </li>
                     ))}
@@ -1885,6 +1910,7 @@ export function MealIdeasSection({
 }
 
 export function useLogRecipe() {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const { diet, exclusions } = state.preferences;
   return useCallback((item: EvaluatedMealRecipe, dateKey = state.selectedDate, options?: { inMikeChat: boolean }) => {
@@ -1912,12 +1938,14 @@ export function useLogRecipe() {
     dispatch({
       type: "saveEntries",
       entries,
-      chatConfirmation: options?.inMikeChat ? `Logged ${item.recipe.title} to ${labelMeal(item.recipe.meal)}` : undefined,
+      chatConfirmation: options?.inMikeChat
+        ? t("Logged {title} to {meal}", { title: t(item.recipe.title), meal: t(labelMeal(item.recipe.meal)) })
+        : undefined,
     });
     trackEvent("recipe_meal_logged", {
       meal_slot: item.recipe.meal,
       ingredient_count: entries.length,
     });
     return entries.map(({ id }) => id);
-  }, [diet, dispatch, exclusions, state.selectedDate]);
+  }, [diet, dispatch, exclusions, state.selectedDate, t]);
 }

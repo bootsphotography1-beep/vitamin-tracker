@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CustomFood } from "../storage";
 import { FOOD_VERIFY_CHANGED_EVENT, FOOD_VERIFY_STORAGE_KEY, readFoodVerifyEnabled } from "./config";
 import { getVerificationStatus, MAX_PENDING_AGE_MS, type VerificationStatusRecord } from "./outbox";
+import { msg, t } from "../../i18n";
 
 /** The three states a person can see. Everything else shows no chip. */
 export type VerificationChipState = "checking" | "verified" | "only_for_you";
@@ -40,18 +41,20 @@ export function chipStateFor(
 }
 
 export const CHIP_LABEL: Record<VerificationChipState, string> = {
-  checking: "Checking",
-  verified: "Verified",
-  only_for_you: "Only for you",
+  get checking() { return t("Checking"); },
+  get verified() { return t("Verified"); },
+  get only_for_you() { return t("Only for you"); },
 };
 
 /** One-line explanations shown under the chip on the food detail. */
 export const CHIP_ONE_LINE: Record<VerificationChipState, string> = {
-  checking: "Mike is comparing this food with public food databases. You can still log and edit it.",
-  verified:
-    "Found in a public food database and added to Mike’s food database. You can still log and edit it.",
-  only_for_you:
-    "We couldn’t match this food to a public database, so it isn’t shared and stays only for you. You can still log and edit it.",
+  get checking() { return t("Mike is comparing this food with public food databases. You can still log and edit it."); },
+  get verified() {
+    return t("Found in a public food database and added to Mike’s food database. You can still log and edit it.");
+  },
+  get only_for_you() {
+    return t("We couldn’t match this food to a public database, so it isn’t shared and stays only for you. You can still log and edit it.");
+  },
 };
 
 export interface ExplainerCopy {
@@ -62,42 +65,46 @@ export interface ExplainerCopy {
 /** Bottom-sheet copy. "Checking" has no sheet: it is a passing state. */
 export const EXPLAINERS: Record<Exclude<VerificationChipState, "checking">, ExplainerCopy> = {
   verified: {
-    headline: "What does Verified mean?",
-    bullets: [
-      "We found this food in a public food database.",
-      "Mike’s shared copy uses the product’s official numbers, not the ones you typed.",
-      "Your own food stays as you saved it.",
-    ],
+    get headline() { return t("What does Verified mean?"); },
+    get bullets() {
+      return [
+        t("We found this food in a public food database."),
+        t("Mike’s shared copy uses the product’s official numbers, not the ones you typed."),
+        t("Your own food stays as you saved it."),
+      ];
+    },
   },
   only_for_you: {
-    headline: "Why is this only for you?",
-    bullets: [
-      "We couldn’t match this food to a public database, so it isn’t shared.",
-      "Mike checks again later, and whenever you edit it.",
-      "It works as normal. It stays only for you, and you can log it and edit it any time.",
-    ],
+    get headline() { return t("Why is this only for you?"); },
+    get bullets() {
+      return [
+        t("We couldn’t match this food to a public database, so it isn’t shared."),
+        t("Mike checks again later, and whenever you edit it."),
+        t("It works as normal. It stays only for you, and you can log it and edit it any time."),
+      ];
+    },
   },
 };
 
 /** Create custom food screen (typed foods only, never the barcode flow). */
-export const CREATE_NOTE = "This food goes through verification before it’s added to our public database.";
-export const OPT_OUT_LABEL = "Don’t add to public database";
+export const CREATE_NOTE = msg("This food goes through verification before it’s added to our public database.");
+export const OPT_OUT_LABEL = msg("Don’t add to public database");
 
 /** Privacy page excerpt: heading and the five short lines. */
-export const PRIVACY_HEADING = "Checking custom foods";
+export const PRIVACY_HEADING = msg("Checking custom foods");
 export function privacyLines(providers: { usda: boolean; off: boolean }): readonly string[] {
   const compared =
     providers.off && providers.usda
-      ? "Mike compares the food with USDA FoodData Central and Open Food Facts."
+      ? t("Mike compares the food with USDA FoodData Central and Open Food Facts.")
       : providers.off
-        ? "Mike compares the food with Open Food Facts."
-        : "Mike compares the food with USDA FoodData Central.";
+        ? t("Mike compares the food with Open Food Facts.")
+        : t("Mike compares the food with USDA FoodData Central.");
   return [
-    "Custom foods go through verification before they’re added to our public database.",
+    t("Custom foods go through verification before they’re added to our public database."),
     compared,
-    "If it matches, Mike adds a copy built from the public source’s own data.",
-    `You can choose “${OPT_OUT_LABEL}” when you create a custom food.`,
-    "Barcode foods that aren’t already in our database are added after verification.",
+    t("If it matches, Mike adds a copy built from the public source’s own data."),
+    t("You can choose “{optOutLabel}” when you create a custom food.", { optOutLabel: t(OPT_OUT_LABEL) }),
+    t("Barcode foods that aren’t already in our database are added after verification."),
   ];
 }
 

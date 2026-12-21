@@ -1,5 +1,6 @@
 import type { NutrientId } from "../data/nutrients";
 import { buildCompactMacros } from "./macroTotalsModel";
+import { useT } from "../i18n";
 
 /** "19g" renders as "19" and "g" in two spans, so a stylesheet can set the unit apart ("19 g")
  *  while the text and the accessible name stay "19g". */
@@ -22,11 +23,12 @@ export function CompactMacros({
   per100g: Partial<Record<NutrientId, number | null>> | null | undefined;
   grams: number;
 }) {
+  const t = useT();
   const segments = buildCompactMacros(per100g, grams);
   return (
     <span
       className="mike-food-macros-line"
-      aria-label={segments.map((s) => `${s.label} ${s.valueText}`).join(", ")}
+      aria-label={segments.map((s) => t("{label} {value}", { label: t(s.label), value: s.valueText })).join(", ")}
     >
       {segments.map((seg) => (
         <span key={seg.id} className="mike-compact-macro">
