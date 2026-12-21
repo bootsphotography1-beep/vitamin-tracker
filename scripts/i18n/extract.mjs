@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /* Collects every translatable English message in the phone app into
  * src/i18n/source.json, the list translators work from.
  *
