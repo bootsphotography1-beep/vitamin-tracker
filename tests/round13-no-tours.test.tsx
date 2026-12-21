@@ -135,7 +135,7 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(mounted.host.textContent).not.toContain("Intro tour");
   });
 
-  it("AC5: paywall auto-shows after onboarding finishes and on first launch after update (no tour gating)", async () => {
+  it("AC5: guests see no automatic offer after onboarding or on first launch after an update", async () => {
     // (a) Transition: showsOnboardingFlow true -> false with onboardingFinished true.
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -171,7 +171,7 @@ describe("Round 13 · tours removed (regression)", () => {
     expect(document.body.querySelector('[aria-label="Free Founding Member Premium"]')).toBeNull();
     render(false);
     await act(async () => { await Promise.resolve(); });
-    expect(document.body.querySelector('[aria-label="Free Founding Member Premium"]')).not.toBeNull();
+    expect(document.body.querySelector('[aria-label="Free Founding Member Premium"], dialog.mike-pro')).toBeNull();
 
     act(() => root.unmount());
     host.remove();
@@ -188,6 +188,6 @@ describe("Round 13 · tours removed (regression)", () => {
       ),
     );
     await act(async () => { await Promise.resolve(); });
-    expect(document.body.querySelector('[aria-label="Free Founding Member Premium"]')).not.toBeNull();
+    expect(document.body.querySelector('[aria-label="Free Founding Member Premium"], dialog.mike-pro')).toBeNull();
   });
 });

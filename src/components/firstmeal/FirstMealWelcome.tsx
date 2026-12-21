@@ -54,19 +54,10 @@ export interface FirstMealWelcomeProps {
   /** The reveal's timeline, shared across fast-shell → full-app hydration so
    *  the sweep neither restarts nor plays twice. */
   handoff?: WelcomeHandoffState;
-  /** True when the user arrived via V7Intro (its last step hands off to this
-   *  screen), so shared CTA chrome stays visible without re-running the
-   *  actions blur-in. */
-  fromIntro?: boolean;
 }
 
-/** First-launch welcome: the Today score ring, drawn flat, lights up the 28
- *  vitamins and minerals one at a time (see WelcomeNutrientRing), then the
- *  headline blurs in. The buttons are real and live from the first frame.
- *  Tapping the ring replays the reveal. */
+/** First launch uses the Mike hero. A walkthrough replay keeps the interactive nutrient ring. */
 export function FirstMealWelcome(props: FirstMealWelcomeProps) {
-  // The true first launch gets the "What's in your meal?" screen (Fin's Dec 14 Figma). A replay opened from You keeps the
-  // nutrient-ring walkthrough, with its close, Log a meal and Personalize actions.
   return props.fromYou ? <RingWelcome {...props} /> : <InspicadoWelcome {...props} />;
 }
 
@@ -80,7 +71,6 @@ function RingWelcome({
   settled,
   fromYou,
   handoff,
-  fromIntro,
 }: FirstMealWelcomeProps) {
   const reduced = useReducedMotion();
   const buddy = buddyById(useBuddyPrefs().buddy);
@@ -113,7 +103,6 @@ function RingWelcome({
       data-arrival={reveal.arriving ? "playing" : "done"}
       data-held={reveal.held ? "true" : undefined}
       data-from-splash={handoff?.fromSplash ? "true" : undefined}
-      data-from-intro={fromIntro ? "true" : undefined}
       style={{ ...WELCOME_ENTRANCE_STYLE, "--wnr-arrival-elapsed": `${Math.round(reveal.arrivalElapsed)}ms` } as CSSProperties}
     >
       {!fromYou ? (

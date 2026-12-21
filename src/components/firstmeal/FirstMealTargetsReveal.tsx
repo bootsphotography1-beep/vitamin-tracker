@@ -6,7 +6,6 @@ import { customMacroSplit } from "../../lib/nutritionTargets";
 import type { FirstMealResult } from "../../lib/firstMeal";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
-import { OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import {
   MACRO_KEYS,
@@ -61,7 +60,6 @@ export function FirstMealTargetsReveal({ result, onContinue, continueLabel }: Fi
   return (
     <div className="tv3-targets-root" data-tv3-fam={family} data-phase={phase}>
       <div className="fm-top onb-progress-header" data-onb-header>
-        <OnboardingBuddyChip />
         <OnboardingProgress chapter={3} fill={1} />
       </div>
       <div className="tv3-targets-step" key={phase}>
@@ -162,7 +160,7 @@ function TargetsRevealBody({
     <div className="fm-inner fm-targets tv3-reveal" data-testid="fm-targets-reveal">
       {targets ? (
         <>
-          <h1 className="ms-sr-only" tabIndex={-1}>
+          <h1 className="fm-targets-title" tabIndex={-1}>
             Your daily targets
           </h1>
           <div className="fm-targets-hero tv3-reveal-hero">

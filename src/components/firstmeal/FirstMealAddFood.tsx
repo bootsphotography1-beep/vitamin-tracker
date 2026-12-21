@@ -1,3 +1,9 @@
+import { InlineReveal } from "../motion/InlineReveal";
+import { FoodTile } from "../v7/FoodTile";
+import { quickLogEnabled } from "../../lib/mikeFeatures";
+import { FirstMealQuickLog } from "./FirstMealQuickLog";
+import { OnboardingBackButton } from "../onboarding/OnboardingIdentity";
+import { WHEEL_FOODS } from "./foodWheelData";
 import { Icon } from "../ui/Icon";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
@@ -54,6 +60,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [mode, setMode] = useState<Mode>(initialRow ? "portion" : "list");
   const [direction, setDirection] = useState<"forward" | "back">();
   const [query, setQuery] = useState("");
+  const [quick, setQuick] = useState(false);
   const [selected, setSelected] = useState<Food | null>(() => initialRow ? foodForDraftRow(initialRow, getFood(initialRow.food.foodId)) : null);
   const [editingRowId, setEditingRowId] = useState<string | null>(initialRow?.rowId ?? null);
   const [signinOpen, setSigninOpen] = useState(false);
@@ -233,23 +240,17 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     <>
     <div ref={panel} className={`fm-inner fm-food-view${empty ? " food-v3-empty" : ""}`} data-meal={meal} style={mealColors} data-testid="fm-add-food" data-enter={!!direction} data-direction={direction}>
       <div className="fm-top" data-onb-header>
-        {/*
-         * This is the first step INSIDE a draft: there is no earlier in-draft
-         * page to go back to. The header exit defers the draft and returns to
-         * wherever the tour was opened from. Its visible text IS its whole
-         * accessible name (no aria-label), it is not styled as a Back action,
-         * and it is the only exit here — Discard is a separate, explicit
-         * destructive choice below.
-         */}
-        <button
-          type="button"
-          className="fm-back fm-defer-exit"
-          data-testid="fm-close"
-          onClick={onExit}
-        >
-          {deferLabel(!!draft)}
-        </button>
-        {progress ? <MealStepProgress step={progress.step} total={progress.total} label="Add your foods" /> : null}
+        {onSave ? (
+          <OnboardingBackButton onClick={() => transitionOnboarding("back", () => {
+            const outcome = api.begin();
+            if (!outcome.ok) setError(outcome.error);
+          })} />
+        ) : (
+          <button type="button" className="fm-back fm-defer-exit" data-testid="fm-close" onClick={onExit}>
+            {deferLabel(!!draft)}
+          </button>
+        )}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label={empty ? "Add your foods" : "Review"} /> : null}
       </div>
       <header className="fm-food-head">
         {mealChip}
@@ -300,11 +301,38 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 <Icon name="barcode" size={20} />
               </span>
               <span>
-                <span className="food-v3-method-title">Scan a barcode</span>
+                <span className="food-v3-method-title">Scan barcode</span>
                 <span className="food-v3-method-sub">Anything in a package</span>
               </span>
             </button>
+            {quickLogEnabled() && <button type="button" className="food-v3-method fm-quick-trigger"
+              data-testid="fm-quick-log" aria-expanded={quick} onClick={() => setQuick(open => !open)}>
+              <span className="food-v3-method-icon"><Icon name="quickLog" size={20} /></span>
+              <span>
+                <span className="food-v3-method-title">Try Quick Log?</span>
+                <span className="food-v3-method-sub">Type or say what you ate</span>
+              </span>
+              <Icon name="chevronDown" size={16} />
+            </button>}
           </div>
+          <InlineReveal>
+            {quick && <FirstMealQuickLog api={api} onAdded={() => setQuick(false)} />}
+          </InlineReveal>
+          {onSave && <InlineReveal>
+            {!quick && <section className="fm-starters" aria-label="Common foods">
+              <h2>Start with one food</h2>
+              <div>{WHEEL_FOODS.slice(0, 4).map(({ foodId, name }) => {
+                const food = getFood(foodId);
+                if (!food) return null;
+                return <button type="button" key={foodId} onClick={() => openMode("portion", () => {
+                  setSelected(food);
+                  setEditingRowId(null);
+                })}>
+                  <FoodTile name={name} size={58} radius={17} />{name}
+                </button>;
+              })}</div>
+            </section>}
+          </InlineReveal>}
         </>
       ) : null}
 
@@ -313,6 +341,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           {rows.map((row) => (
             <div key={row.rowId}>
               <div className="fm-row" data-testid="fm-draft-row">
+                <FoodTile name={row.food.name} size={40} radius={12} />
                 <span className="fm-row-text">
                   <span className="fm-row-title">{row.food.name}</span>
                   <span className="fm-row-sub">

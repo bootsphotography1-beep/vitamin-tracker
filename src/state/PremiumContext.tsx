@@ -20,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { hasPro, PRO_ENTITLEMENT, PRO_PRODUCTS, purchasesPlugin, withPurchases, type ProProduct } from "../lib/mikePro";
 import { hasPendingFoundingClaim } from "../lib/premiumClaim";
 import {
   gatePremiumFeature,
@@ -47,6 +48,7 @@ export interface PremiumContextValue {
   isFoundingMember: boolean;
   hasActiveSubscription: boolean;
   subscriptionReady?: boolean;
+  purchasePro?: (product: ProProduct) => Promise<boolean>;
   entitlements: readonly string[];
   restorePurchases: () => Promise<SuperwallRestoreResult>;
   checkFeatureAccess: (feature: PremiumFeature) => Promise<FeatureGateResult>;
@@ -67,7 +69,11 @@ export function PremiumProvider({
   nowOverride?: number | Date;
 }) {
   const auth = useAuthOptional();
-  const [subscriptionReady, setReady] = useState(false);
+  const [legacyReady, setReady] = useState(false);
+  const userId = auth?.user?.id ?? null;
+  const [pro, setPro] = useState<{ owner: string | null; active: boolean }>();
+  const usesRevenueCat = Boolean(purchasesPlugin());
+  const subscriptionReady = legacyReady && (!usesRevenueCat || pro?.owner === userId);
   const [subscriptionStatus, setSubscriptionStatus] =
     useState<SuperwallSubscriptionStatus>(INACTIVE_SUBSCRIPTION);
 
@@ -77,8 +83,34 @@ export function PremiumProvider({
   // A claim saved offline (pending retry) counts as founding membership too.
   const isFoundingMember =
     signedIn && (Boolean(auth?.user?.foundingPremiumClaimedAt) || hasPendingFoundingClaim());
-  const hasActiveSubscription = subscriptionStatus.active;
+  const revenueCatActive = pro?.owner === userId && pro.active;
+  const hasActiveSubscription = revenueCatActive || (subscriptionStatus.active &&
+    subscriptionStatus.entitlements.some(key => key === "pro" || key === "premium" || key === PRO_ENTITLEMENT));
   const isPremium = hasActiveSubscription || isFoundingMember;
+
+  // Refresh after returning from App Store settings. An unknown entitlement
+  // suppresses automatic offers until the account can be verified.
+  useEffect(() => {
+    if (!usesRevenueCat) return;
+    let live = true;
+    const refresh = () => {
+      if (document.hidden) return;
+      void withPurchases(userId, plugin => plugin.getCustomerInfo())
+        .then(info => { if (live) setPro({ owner: userId, active: hasPro(info) }); })
+        .catch(() => { /* No automatic upsell when the SDK is unavailable. */ });
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => { live = false; document.removeEventListener("visibilitychange", refresh); };
+  }, [userId, usesRevenueCat]);
+
+  const purchasePro = useCallback(async (product: ProProduct) => {
+    if (!Object.values<string>(PRO_PRODUCTS).includes(product.identifier)) return false;
+    const result = await withPurchases(userId, plugin => plugin.purchaseStoreProduct({ product }));
+    const active = hasPro(result);
+    setPro({ owner: userId, active });
+    return active;
+  }, [userId]);
 
   // Hydrate Superwall's subscription state once, follow its live changes, and
   // forward Superwall's own events to PostHog through the sanitising bridge.
@@ -114,17 +146,26 @@ export function PremiumProvider({
   }, [attributeKey, isFoundingMember, signedIn, dietValue, onboardingValue]);
 
   const restorePurchases = useCallback(async (): Promise<SuperwallRestoreResult> => {
+    if (usesRevenueCat) {
+      try {
+        const active = hasPro(await withPurchases(userId, plugin => plugin.restorePurchases()));
+        setPro({ owner: userId, active });
+        return { status: "restored", active, entitlements: active ? [PRO_ENTITLEMENT] : [] };
+      } catch {
+        return { status: "failed", active: false, entitlements: [] };
+      }
+    }
     const result = await restoreSuperwallPurchases();
     if (result.status === "restored") {
       setSubscriptionStatus({ active: result.active, entitlements: result.entitlements });
     }
     return result;
-  }, []);
+  }, [usesRevenueCat, userId]);
 
   const checkFeatureAccess = useCallback(
     (feature: PremiumFeature): Promise<FeatureGateResult> =>
-      gatePremiumFeature(feature, { isPremium: feature === "coach" ? hasActiveSubscription : isPremium, now: nowOverride }),
-    [isPremium, hasActiveSubscription, nowOverride],
+      gatePremiumFeature(feature, { isPremium, now: nowOverride }),
+    [isPremium, nowOverride],
   );
 
   const recordFeatureUse = useCallback(
@@ -138,7 +179,8 @@ export function PremiumProvider({
       isFoundingMember,
       hasActiveSubscription,
       subscriptionReady,
-      entitlements: subscriptionStatus.entitlements,
+      entitlements: revenueCatActive ? [PRO_ENTITLEMENT] : subscriptionStatus.entitlements,
+      purchasePro,
       restorePurchases,
       checkFeatureAccess,
       recordFeatureUse,
@@ -149,6 +191,8 @@ export function PremiumProvider({
       hasActiveSubscription,
       subscriptionReady,
       subscriptionStatus.entitlements,
+      revenueCatActive,
+      purchasePro,
       restorePurchases,
       checkFeatureAccess,
       recordFeatureUse,

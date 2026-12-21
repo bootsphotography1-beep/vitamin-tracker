@@ -71,8 +71,6 @@ import {
 } from "./lib/keyboardViewport";
 import { Icon } from "./components/ui/Icon";
 import { FirstMealFlow } from "./components/firstmeal/FirstMealFlow";
-import { V7Intro } from "./components/v7/V7Intro";
-import { useBuddyPrefs } from "./state/buddyStore";
 import type { WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { useFirstMeal } from "./state/useFirstMeal";
 import { PremiumPaywallProvider } from "./components/premium/PremiumPaywallController";
@@ -305,16 +303,9 @@ function FirstMealHost({
     rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
   const pendingSavedResult = api.step === "result" &&
     api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
-  const buddyPrefs = useBuddyPrefs();
-  /* v7 onboarding steps 1–2 (buddy, GLP-1) come first on a true first run only. */
   const showsFlow = (kind === "first-run" && firstLaunch.current) ||
     kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
-  /* v7 steps 1–2 (buddy, GLP-1): first on a true first run, and once for everyone who already has an account on this device
-   * (they never saw them in onboarding), so every user gets the buddy on Today. Not while another onboarding flow is open. */
-  const showsIntro = !desktop && !buddyPrefs.introDone && (showsFlow ? kind === "first-run" && firstLaunch.current : true);
-  const cameFromIntro = useRef(false);
-  if (showsIntro) cameFromIntro.current = true;
-  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: showsIntro, desktop });
+  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: false, desktop });
   const wasShowingFlow = useRef(showsFlow);
 
   useEffect(() => {
@@ -350,15 +341,9 @@ function FirstMealHost({
       showsOnboardingFlow={showsFlow}
     >
       {desktop ? (showsFlow ? null : <DesktopApp />) : <TrainingProvider suspended={showsFlow}><MobileApp suspended={showsFlow} /></TrainingProvider>}
-      {showsIntro ? <V7Intro /> : null}
-      {showsFlow && !showsIntro ? (
-        <FirstMealFlow
-          initialWelcomeAction={initialWelcomeAction}
-          welcomeHandoff={cameFromIntro.current ? undefined : welcomeHandoff}
-          cameFromIntro={cameFromIntro.current}
-        />
-      ) : null}
-      {showsFlow || showsIntro ? null : <NudgeHost />}
+      {showsFlow ? (
+        <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
+      ) : <NudgeHost />}
       {showsFlow || state.mikeChatOpen ? null : <Toast />}
     </PremiumPaywallProvider>
   );

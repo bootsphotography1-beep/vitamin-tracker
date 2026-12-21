@@ -71,11 +71,11 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
-  it("puts the chevron Back and the buddy chip in the setup, targets and account headers", () => {
+  it("keeps Back and frees the onboarding headers for the larger progress bar", () => {
     expect(read("src/components/nutrition-setup/NutritionSetup.tsx")).toContain("OnboardingBackButton");
     expect(read("src/components/SigninScreen.tsx")).toContain("OnboardingBackButton");
     for (const f of ["src/components/nutrition-setup/NutritionSetup.tsx", "src/components/SigninScreen.tsx", "src/components/firstmeal/FirstMealTargetsReveal.tsx", "src/components/firstmeal/FirstMealConnectAgent.tsx"]) {
-      expect(read(f), f).toContain("OnboardingBuddyChip");
+      expect(read(f), f).not.toContain("OnboardingBuddyChip");
     }
   });
 
@@ -93,9 +93,11 @@ describe("onboarding progress: one bar", () => {
     }
   });
 
-  it("shows the chosen buddy, not the black Mike figure, in every onboarding screen", () => {
+  it("uses the full Sprig celebration and the selected buddy on setup screens", () => {
+    const result = read("src/components/firstmeal/FirstMealResult.tsx");
+    expect(result).toContain('BuddyArt buddy="sprig"');
+    expect(result).toContain("fm-sprig-celebration");
     const files = [
-      "src/components/firstmeal/FirstMealResult.tsx",
       "src/components/firstmeal/FirstMealChooseMeal.tsx",
       "src/components/nutrition-setup/NutritionSetup.tsx",
       "src/components/nutrition-setup/AppleHealthPanel.tsx",

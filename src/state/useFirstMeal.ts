@@ -101,10 +101,13 @@ export interface FirstMealApi {
   resumeDraft(): WriteOutcome;
   /** EXPLICIT draft discard. */
   discard(): WriteOutcome;
+  clearFoods(): WriteOutcome;
   resolveStale(choice: StaleChoice): WriteOutcome;
 
   /* draft editing */
   addRow(row: { amount: number; basis: ServingBasis; food: DraftRowSnapshot }): WriteOutcome;
+  /** Commit the complete Quick Log draft in a single storage write. */
+  addFoods(rows: { grams: number; food: DraftRowSnapshot }[]): WriteOutcome;
   updateRow(rowId: string, patch: { amount?: number; basis?: ServingBasis; food?: DraftRowSnapshot }): WriteOutcome;
   removeRow(rowId: string): WriteOutcome;
   /** Change the destination meal for the whole batch. */
@@ -240,6 +243,10 @@ export function useFirstMeal(): FirstMealApi {
     }),
     skipAccount: () => apply((fm) => markSkippedAccount(fm ?? beginWalkthrough(null, Date.now()))),
     resumeDraft: () => apply((fm) => (fm ? resumeOnboarding(fm) : null)),
+    clearFoods: () => apply(fm => {
+      if (!fm?.draft) return fm;
+      return startDraft(fm, { meal: fm.draft.meal, today: todayKey(), draftId: newDraftId(), now: Date.now() });
+    }),
     discard: () => apply((fm) => (fm ? discardDraft(fm) : null)),
     // Reopen an ACTIVE draft directly; only a draftless tour starts fresh.
     resolveStale: (choice) => apply((fm) => (fm ? resolveStaleDate(fm, choice, todayKey(), Date.now()) : null)),
@@ -250,6 +257,13 @@ export function useFirstMeal(): FirstMealApi {
           ? addDraftRow(fm, { rowId: newRowId(), amount: row.amount, basis: row.basis, food: row.food, now: Date.now() })
           : null,
       ),
+    addFoods: rows => apply(fm => {
+      if (!fm?.draft) return fm;
+      const now = Date.now();
+      return rows.reduce((draft, { grams, food }) => addDraftRow(draft, {
+        rowId: newRowId(), amount: grams, basis: { kind: "grams" }, food, now,
+      }), fm);
+    }),
     updateRow: (rowId, patch) =>
       apply((fm) => (fm ? updateDraftRow(fm, rowId, patch, Date.now()) : null)),
     removeRow: (rowId) => apply((fm) => (fm ? removeDraftRow(fm, rowId, Date.now()) : null)),

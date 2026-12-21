@@ -1,5 +1,5 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
-import { OnboardingBackButton, OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
+import { OnboardingBackButton, OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDisclosureState } from "../../lib/disclosureState";
 import { todayKey } from "../../lib/dates";
@@ -42,11 +42,11 @@ import {
 import { useAppState } from "../../state/AppStateContext";
 import { cue } from "../../lib/sfx";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
-import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
 import { MikeMultiSelect } from "../ui/MikeMultiSelect";
-import { AppleHealthPanel, hasAnsweredAppleHealthOffer } from "./AppleHealthPanel";
+import { AppleHealthPanel, hasAnsweredAppleHealthOffer, recordAppleHealthOfferAnswer } from "./AppleHealthPanel";
+import { FirstRunHealth } from "./FirstRunHealth";
 import { MikeActivitySpeech } from "./MikeActivitySpeech";
 import { WeightGoalWheel } from "./WeightGoalWheel";
 import { GoalPacePanel } from "./GoalPacePanel";
@@ -89,7 +89,7 @@ export interface NutritionSetupProps {
   /** Open straight on a step (the wearable step can be opened on its own). */
   initialStep?: NutritionSetupStep;
   /** First run: leave out "Foods to leave out" (asked later in Preferences),
-   *  so the setup ends on the goal or activity step. */
+   *  so the setup ends on the goal step. */
   skipExclusions?: boolean;
   /** First run: leave the Automatic/Manual calorie choice out of the goal
    *  step (it stays Automatic; My Goals can change it), and the running
@@ -103,7 +103,7 @@ const GENDER_OPTIONS: { id: "" | "female" | "male"; label: string }[] = [
   { id: "", label: "Other" },
 ];
 
-/** First run: where each of the four questions starts, so every control has
+/** First run: where each question starts, so every control has
  *  a value to turn from. 30 years, 5′ 6″, 140 lb, moderately active. */
 const FIRST_RUN_AGE = 30;
 const FIRST_RUN_HEIGHT_IN = 66;
@@ -115,9 +115,6 @@ const HEIGHT_IN_RANGE = [48, 94] as const; // 4′ 0″ – 7′ 10″
 const HEIGHT_CM_RANGE = [120, 240] as const;
 const WEIGHT_LB_RANGE = [70, 500] as const;
 const WEIGHT_KG_RANGE = [30, 230] as const;
-/** After Apple Health sets the level on the first-run activity step, how long
- *  the result shows before the setup moves on by itself. */
-const FIRST_RUN_HEALTH_ADVANCE_MS = 650;
 
 /** The native iOS shell with the health bridge registered, known without
  *  waiting for the bridge's async availability answer. This mirrors the
@@ -182,8 +179,6 @@ const HEALTH_DENIED_NOTE =
 const HEALTH_ACCESS_ERROR =
   "Mike couldn’t ask Apple Health for access. Check Health access for Mike in Settings, then try again.";
 const HEALTH_READ_ERROR = "Mike couldn’t read your Apple Health workouts. Try again.";
-/** First run: access granted, nothing recorded yet. Not an error: Apple Health is connected, the slider decides for now. */
-const HEALTH_CONNECTED_NO_DATA_NOTE = `Apple Health is connected. Nothing’s recorded in the last ${APPLE_HEALTH_WORKOUT_DAYS} days yet, so pick your level for now.`;
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -219,9 +214,7 @@ function activityLabel(level: ActivityLevel | null): string {
  * published maintenance estimate exactly as it was.
  */
 export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skipExclusions = false, hideCalorieMode = false }: NutritionSetupProps) {
-  /** The first run (onboarding v3) shows four questions, each with one
-   *  control: the two first-run signals together mean "first run"; Settings
-   *  and My Goals set neither and keep their own steps. */
+  // Settings and My Goals use the full editor and keep their own step order.
   const firstRun = skipExclusions && hideCalorieMode;
   const { state, dispatch } = useAppState();
   const {
@@ -307,10 +300,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   );
   /** Apple Health is synced but has no reading yet: no question is asked. */
   const [activityAwaitingHealth, setActivityAwaitingHealth] = useState(false);
-  /** Apple Health already sets the activity level, so this setup never asks
-   *  for it: the activity step is left out and the count is one shorter.
-   *  Decided once, when the setup opens, so the count never jumps. */
-  const [skipsActivity] = useState(() => activityOverrideEnabled && appleHealthActivity != null);
+  // A linked first run waits for Health even if there is no activity to read
+  // yet. Background refreshes must never change the route under the user.
+  const [skipsActivity, setSkipsActivity] = useState(() =>
+    activityOverrideEnabled && (appleHealthActivity != null || (firstRun && isAppleHealthEnabled())),
+  );
   const healthAdvance = useRef<number | null>(null);
   /** False until the person has moved between setup steps. The first step
    *  arrives with the whole setup (the walkthrough's own transition carries
@@ -325,9 +319,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
    *  registered and the question is still open): the async availability answer
    *  can then only confirm the count (no change) or drop it to one step fewer,
    *  which moves the progress bar slightly FORWARD — never backward. */
-  const [offersHealth, setOffersHealth] = useState(
-    () => !firstRun && nativeIosHealthBridge() && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer(),
+  const [canOfferHealth] = useState(() =>
+    !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer() && !(firstRun && skipsActivity),
   );
+  const [offersHealth, setOffersHealth] = useState(() => canOfferHealth && nativeIosHealthBridge());
 
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -338,17 +333,17 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const finish = () => onFinish(profileSaved);
 
-  // The steps this setup actually walks, in order. The Apple Health offer sits
-  // after the body basics and before the goal, so what Apple Health can say
-  // about energy is known before the targets are shown.
+  // Count the longer path until the person links Health. Both first-run
+  // branches converge at Goal. Back walks this same list in reverse.
+  const activitySteps = skipsActivity ? [] : (["activity"] as const);
   const sequence: NutritionSetupStep[] = [
     "profile",
     "height",
-    // First run asks height and weight on one screen, so there is no weight step.
     ...(firstRun ? [] : (["weight"] as const)),
     ...(offersHealth ? (["health"] as const) : []),
+    ...(firstRun ? activitySteps : []),
     "goal",
-    ...(skipsActivity ? [] : (["activity"] as const)),
+    ...(firstRun ? [] : activitySteps),
     ...(skipExclusions ? [] : (["exclusions"] as const)),
   ];
   const totalSteps = sequence.length;
@@ -381,16 +376,20 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
   }, []);
 
+  // Once the choice is on screen, keep it in this run's history even after
+  // persisting the answer. A late bridge response cannot remove a live step.
+  const checkHealth = canOfferHealth && (!firstRun || step === "profile" || step === "height");
   useEffect(() => {
+    if (!checkHealth) return;
     let cancelled = false;
     void isAppleHealthAvailable().then((available) => {
       if (cancelled) return;
-      setOffersHealth(!firstRun && available && !isAppleHealthEnabled() && !hasAnsweredAppleHealthOffer());
+      setOffersHealth(available);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [checkHealth]);
 
   useLayoutEffect(() => {
     const button = backButton.current;
@@ -422,6 +421,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     transitionOnboarding(dir, () => {
       setFieldError(null);
       setStorageError(null);
+      if (firstRun && step === "health") {
+        setActivityError(null);
+        setActivitySyncing(false);
+        if (dir === "forward") setSkipsActivity(next === "goal");
+      }
       setDirection(dir);
       hasMovedSteps.current = true;
       setStep(next);
@@ -550,7 +554,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setGoalDelta(goalDeltaKg(goal, magnitudeKg));
   };
 
-  const persistAndGoGoal = (includeWeight = true) => {
+  const persistBody = (includeWeight = true) => {
     const nextDraft = buildDraftProfile(includeWeight);
     const hasAnyValue =
       nextDraft.age != null ||
@@ -576,12 +580,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       did_save_profile: hasAnyValue,
     });
     setActivityBackStep("goal");
-    goTo(offersHealth ? "health" : "goal", "forward");
+    goTo(sequence[sequenceIndex + 1], "forward");
   };
 
   const manualCaloriesInvalid = goal !== "track-only" && calorieMode === "manual" && parseManualCalories(manualCalories) == null;
 
-  const persistAndGoActivity = (includeGoal = true) => {
+  const persistGoal = (includeGoal = true) => {
     if (includeGoal && manualCaloriesInvalid) {
       setCalorieError(MANUAL_CALORIES_MESSAGE);
       document.getElementById("ns-goal-calorie-manual")?.focus();
@@ -589,6 +593,12 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     }
     setGoalSkipped(!includeGoal);
     const nextDraft = buildDraftProfile(true, includeGoal);
+    if (firstRun) {
+      nextDraft.activitySource = skipsActivity ? "sync" : "manual";
+      // A Health-derived level belongs to the local override, not the
+      // manual field that is backed up with the nutrition profile.
+      if (!skipsActivity) nextDraft.activity = manualActivity();
+    }
     const hasAnyValue =
       nextDraft.age != null ||
       nextDraft.sex != null ||
@@ -611,7 +621,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       skipped: !includeGoal,
       did_save_profile: hasAnyValue,
     });
-    goToActivityOrPast();
+    if (firstRun) {
+      transitionOnboarding("forward", () => onFinish(hasAnyValue || profileSaved));
+    } else {
+      goToActivityOrPast();
+    }
   };
 
   /** Forward to the activity step — or straight past it when Apple Health
@@ -746,7 +760,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         return;
       }
     }
-    persistAndGoGoal(true);
+    persistBody(true);
   };
 
   /** First run: the height and the weight are asked on one screen. The rulers
@@ -758,7 +772,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       unit_system: units,
       has_height: resolvedHeightCm() != null,
     });
-    persistAndGoGoal(true);
+    persistBody(true);
   };
 
   /** Read the Apple Health workouts and let them set the activity level.
@@ -775,9 +789,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     setActivitySyncing(true);
     const result = await syncAppleHealthWorkoutActivity();
     setActivitySyncing(false);
-    // The Health sheet just answered covers energy, sleep, weight and glucose too, so the app counts Health
-    // as connected, as every Connect Apple Health button does. Before this (feedback 150) the first run asked
-    // here and only the activity level used it: Today, Charts and More kept saying "Connect Apple Health".
+    // The same system sheet also covers energy, sleep, weight and glucose.
     if ((result.outcome === "synced" || result.outcome === "no_data") && !isAppleHealthEnabled()) {
       setAppleHealthEnabled(true);
     }
@@ -791,21 +803,16 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       // Apple Health answered the question, so there is nothing left to ask
       // here: show the result for a moment, then move on by itself.
       if (result.persisted) {
-        // First run: the derived level is also the manual fallback, so the
-        // saved profile is complete whatever Apple Health says later.
-        if (firstRun) setActivity(result.activity);
         cue("success");
         if (healthAdvance.current != null) window.clearTimeout(healthAdvance.current);
         healthAdvance.current = window.setTimeout(() => {
           healthAdvance.current = null;
           advanceFromActivity.current(true);
-        }, firstRun ? FIRST_RUN_HEALTH_ADVANCE_MS : HEALTH_CONFIRM_MS);
-      } else if (firstRun) {
-        setActivityManual(true);
+        }, HEALTH_CONFIRM_MS);
       }
       return;
     }
-    if (result.outcome === "no_data" && !firstRun) {
+    if (result.outcome === "no_data") {
       // Synced, with nothing to read yet. Apple Health still decides: no
       // picker, just a note that the level fills in on its own.
       setActivityManual(false);
@@ -813,9 +820,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       return;
     }
     setActivityManual(true);
-    // An empty window is not a failed read (feedback 150: it showed "couldn’t read… Try again" and read as "Health doesn’t link").
-    if (result.outcome === "no_data") setActivityNote(HEALTH_CONNECTED_NO_DATA_NOTE);
-    else if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
+    if (result.outcome === "unavailable") setActivityNote(HEALTH_UNAVAILABLE_NOTE);
     else if (result.outcome === "denied") setActivityNote(HEALTH_DENIED_NOTE);
     else if (result.outcome === "access_error") setActivityError(HEALTH_ACCESS_ERROR);
     else setActivityError(HEALTH_READ_ERROR);
@@ -834,24 +839,43 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     }
   };
 
-  /** First run, native iOS only: the activity step asks Apple Health for the
-   *  workouts the moment it arrives. Granted with a level: it reads, saves and
-   *  moves on by itself. Anything else (denied, nothing recorded, an error, the
-   *  web): the slider. Asked once per setup. */
-  const askedHealth = useRef(false);
-  const [healthReading, setHealthReading] = useState(false);
-  useLayoutEffect(() => {
-    if (!firstRun || step !== "activity" || askedHealth.current || skipsActivity) return;
-    askedHealth.current = true;
-    if (!nativeIosHealthBridge()) {
-      setActivityManual(true);
-      return;
+  const answerHealth = async (link: boolean) => {
+    if (activitySyncing) return;
+    setActivityError(null);
+    if (link && !skipsActivity) {
+      setActivitySyncing(true);
+      const result = await syncAppleHealthWorkoutActivity();
+      const connected = result.outcome === "synced" || result.outcome === "no_data";
+      if (!connected || !result.persisted || !setAppleHealthEnabled(true)) {
+        setActivitySyncing(false);
+        // The sync helper records opt-in before asking. Don't leave a failed
+        // attempt driving targets or refreshing in the background.
+        if (!activityOverrideEnabled) setAppleHealthActivityOverrideEnabled(false);
+        setActivityError(connected ? "Mike couldn’t save the connection. Try again or set your activity manually."
+          : result.outcome === "denied" ? HEALTH_DENIED_NOTE
+          : result.outcome === "access_error" ? HEALTH_ACCESS_ERROR
+          : result.outcome === "unavailable" ? "Apple Health is unavailable. You can set your activity manually."
+          : HEALTH_READ_ERROR);
+        return;
+      }
+      cue("success");
+    } else if (!link) {
+      // Going Back from Goal can undo a link made on this screen. An
+      // existing connection is never offered this question in the first place.
+      if (activityOverrideEnabled && !setAppleHealthActivityOverrideEnabled(false)) {
+        setActivityError("Mike couldn’t change the connection. Please try again.");
+        return;
+      }
+      if (skipsActivity && !setAppleHealthEnabled(false)) {
+        if (activityOverrideEnabled) setAppleHealthActivityOverrideEnabled(true);
+        setActivityError("Mike couldn’t change the connection. Please try again.");
+        return;
+      }
     }
-    setHealthReading(true);
-    void syncWorkouts().finally(() => setHealthReading(false));
-    // Once, when the activity step first arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+    recordAppleHealthOfferAnswer(link ? "connected" : "declined");
+    trackEvent("onboarding_step_completed", { step: "health" });
+    goTo(link ? "goal" : "activity", "forward");
+  };
 
   const pickManualActivity = (option: ActivityLevel) => {
     const next = activity === option ? "" : option;
@@ -934,10 +958,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       else finish();
       return;
     }
-    if (step === "height") goTo("profile", "back");
+    if (firstRun && sequenceIndex > 0) goTo(sequence[sequenceIndex - 1], "back");
+    else if (step === "height") goTo("profile", "back");
     else if (step === "weight") goTo("height", "back");
     else if (step === "health") goTo("weight", "back");
-    else if (step === "goal") goTo(firstRun ? "height" : offersHealth ? "health" : "weight", "back");
+    else if (step === "goal") goTo(offersHealth ? "health" : "weight", "back");
     else if (step === "activity") goTo(activityBackStep, "back");
     else if (step === "exclusions") goTo(skipsActivity ? activityBackStep : "activity", "back");
     else if (step === "reminders") goTo("exclusions", "back");
@@ -981,14 +1006,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
       data-testid="nutrition-setup"
       data-step={step}
       data-tv3={firstRun ? "true" : undefined}
-      data-tv3-fam={firstRun && stepNum > 0 ? TARGETS_STEP_FAMILIES[Math.min(stepNum, TARGETS_STEP_FAMILIES.length) - 1] : undefined}
+      data-tv3-fam={firstRun ? TARGETS_STEP_FAMILIES[step] : undefined}
     >
       <div className="ns-top" data-onb-header>
         {firstRun ? (
-          <>
-            <OnboardingBackButton innerRef={backButton} testId="ns-back" disabled={activitySyncing} onClick={handleBack} />
-            <OnboardingBuddyChip />
-          </>
+          <OnboardingBackButton innerRef={backButton} testId="ns-back" disabled={activitySyncing} onClick={handleBack} />
         ) : (
           <button
             ref={backButton}
@@ -1030,7 +1052,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
         {firstRun && step === "profile" ? (
           <form className="ns-form tv3-form" onSubmit={submitAbout} noValidate>
             <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>Make it yours</h1>
-
+            <p className="fm-profile-intro">Your age and gender help Mike set your daily nutrient targets.</p>
             <AgeWheel
               value={Number(age) || FIRST_RUN_AGE}
               min={AGE_MIN}
@@ -1137,11 +1159,27 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               </button>
             </div>
           </form>
+        ) : firstRun && step === "health" ? (
+          <FirstRunHealth
+            headingRef={stepHeading}
+            linked={skipsActivity}
+            busy={activitySyncing}
+            error={activityError}
+            onAnswer={answerHealth}
+          />
         ) : firstRun && step === "goal" ? (
           <div className="ns-form tv3-form">
             <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>What’s your goal?</h1>
 
             <GoalCardsV3 value={goal} onChange={chooseGoal} />
+            {skipsActivity ? (
+              <p className="tv3-health-source">
+                <Icon name="heart" size={20} filled />
+                {appleHealthActivity
+                  ? `Apple Health · ${activityLabel(appleHealthActivity)}`
+                  : "Apple Health linked. Your targets will update when activity data is available."}
+              </p>
+            ) : null}
 
             {storageError ? (
               <p className="fm-error ns-error-block" role="alert">
@@ -1155,7 +1193,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 className="mike-button mike-button-full"
                 data-testid="ns-goal-continue"
                 data-onb-cta
-                onClick={() => persistAndGoActivity(true)}
+                onClick={() => persistGoal(true)}
               >
                 Continue
               </button>
@@ -1165,41 +1203,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
           <div className="ns-form tv3-form">
             <h1 ref={stepHeading} className="ns-title" tabIndex={-1}>How active are you?</h1>
 
-            {activitySyncing || healthReading ? (
-              <p className="tv3-reading" role="status" data-testid="ns-activity-reading">
-                <span className="tv3-reading-dot" aria-hidden="true" />
-                Reading your workouts…
-              </p>
-            ) : healthSetsActivity && appleHealthActivity ? (
-              <p className="tv3-reading" role="status" data-testid="ns-activity-health" data-state="set">
-                <span className="tv3-reading-level" data-testid="ns-activity-health-level">
-                  {activityLabel(appleHealthActivity)}
-                </span>
-              </p>
-            ) : (
-              <ActivitySlider
-                value={ACTIVITY_OPTIONS.find((option) => option.id === activity)?.id ?? FIRST_RUN_ACTIVITY}
-                onChange={(level) => {
-                  setActivitySource("manual");
-                  setActivity(level);
-                  trackEvent("onboarding_activity_inspected", {
-                    selected: true,
-                    surface: "onboarding",
-                  });
-                }}
-              />
-            )}
+            <ActivitySlider
+              value={ACTIVITY_OPTIONS.find((option) => option.id === activity)?.id ?? FIRST_RUN_ACTIVITY}
+              onChange={(level) => {
+                setActivitySource("manual");
+                setActivity(level);
+                trackEvent("onboarding_activity_inspected", {
+                  selected: true,
+                  surface: "onboarding",
+                });
+              }}
+            />
 
-            {activityManual && activityNote && !activitySyncing && !healthReading ? (
-              <p className="ns-note" role="status" data-testid="ns-activity-health-note">
-                {activityNote}
-              </p>
-            ) : null}
-            {activityError ? (
-              <p className="ns-error" role="alert">
-                {activityError}
-              </p>
-            ) : null}
             {storageError ? (
               <p className="fm-error ns-error-block" role="alert">
                 {storageError}
@@ -1212,8 +1227,10 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 className="mike-button mike-button-full"
                 data-testid="ns-activity-continue"
                 data-onb-cta
-                disabled={activitySyncing || healthReading}
-                onClick={() => persistAndGoExclusions(true)}
+                onClick={() => {
+                  trackEvent("onboarding_step_completed", { step: "activity", skipped: false });
+                  goTo("goal", "forward");
+                }}
               >
                 Continue
               </button>
@@ -1541,7 +1558,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-weight-skip"
-                onClick={() => persistAndGoGoal(false)}
+                onClick={() => persistBody(false)}
               >
                 Skip
               </button>
@@ -1675,7 +1692,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 type="button"
                 className="mike-button mike-button-full"
                 data-testid="ns-goal-continue"
-                onClick={() => persistAndGoActivity(true)}
+                onClick={() => persistGoal(true)}
               >
                 Continue
               </button>
@@ -1683,7 +1700,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 type="button"
                 className="mike-button mike-button-full mike-button-quiet"
                 data-testid="ns-goal-skip"
-                onClick={() => persistAndGoActivity(false)}
+                onClick={() => persistGoal(false)}
               >
                 Skip
               </button>

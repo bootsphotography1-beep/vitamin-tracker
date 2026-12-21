@@ -1,0 +1,163 @@
+.fm-overlay .fm-quick-trigger .food-v3-method-icon {
+  width: 40px;
+  height: 40px;
+  background: var(--fam-leaf-soft);
+  color: var(--fam-leaf);
+}
+.fm-quick-trigger > svg { margin-left: auto; transition: transform .24s ease; }
+.fm-quick-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.fm-quick-editor { display: grid; gap: 12px; padding: 3px; }
+.fm-quick-editor > div { position: relative; }
+.fm-quick-editor textarea {
+  width: 100%;
+  display: block;
+  resize: vertical;
+  padding: 16px 60px 16px 16px;
+  box-sizing: border-box;
+  color: var(--mike-ink);
+  background: var(--mike-surface);
+  border-radius: 20px;
+  border: 1px solid transparent;
+  font: 400 16px/24px var(--font-ui);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+.fm-overlay .fm-quick-editor textarea:focus { background: var(--mike-canvas); border-color: var(--mike-ink); outline: none; box-shadow: inset 0 0 0 1px var(--mike-ink); }
+.fm-quick-editor .note-dictation {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  color: var(--mike-ink);
+  background: var(--mike-surface);
+}
+.fm-quick-editor .note-dictation[aria-pressed=true] { background: var(--fam-leaf-soft); }
+.fm-starters { padding: 12px 0 4px; }
+:root:root .fm-starters h2 {
+  margin: 0 0 14px;
+  font: 650 20px/1.25 var(--font-display);
+  letter-spacing: -.025em;
+}
+.fm-starters > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fm-starters button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  color: var(--mike-ink-2);
+  border-radius: 14px;
+  font: 500 clamp(11px, 3vw, 13px)/1.25 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.fm-overlay .fm-starters .v7-tile { background: var(--mike-surface); }
+.fm-overlay .fm-starters .v7-tile img { width: 78%; height: 78%; }
+.fm-overlay :is(.fm-quick-editor, .fm-starters) button {
+  transition: transform .18s ease-out, background-color .2s ease-out, opacity .2s ease-out;
+}
+.fm-overlay :is(.fm-quick-editor, .fm-starters) button:active { transform: scale(.96); opacity: .8; }
+.fm-overlay .fm-food-list .v7-tile { flex: none; margin-right: 4px; }
+.fm-overlay .fm-row-text { min-width: 0; }
+.fm-overlay .fm-row-title { overflow-wrap: anywhere; }
+.fm-overlay .fm-sprig-celebration .v7-art { background: none; overflow: visible; display: block; }
+.fm-sprig-celebration { display: block; transform-origin: center bottom; }
+.fm-shell-result .fm-result-line { max-width: 340px; text-wrap: balance; line-height: 1.45; }
+.fm-shell-result .fm-result-source { font-size: 12px; margin: 12px 0; color: var(--mike-ink-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .fm-overlay[data-motion=animated] .fm-sprig-celebration {
+    animation: sprig-celebrate 2.4s .32s infinite;
+  }
+}
+@keyframes sprig-celebrate {
+  0%, 48%, 100% { transform: none; }
+  6%, 28% { transform: scale(1.045,.92); animation-timing-function: cubic-bezier(.17,.73,.33,1); }
+  16% { transform: translateY(-20px) rotate(-5deg); animation-timing-function: ease-in; }
+  26%, 43% { transform: none; }
+  36% { transform: translateY(-12px) rotate(4deg); animation-timing-function: ease-in; }
+  45% { transform: scale(1.03,.96); }
+}
+.fm-overlay .fm-profile-intro { margin: -8px 0 4px; font: 400 16px/1.45 var(--font-ui); color: var(--mike-ink-2); }
+.fm-overlay .tv3-wheel-band { background: var(--fam-leaf-soft); }
+.fm-overlay .tv3-switch-knob { background: var(--mike-cta); box-shadow: none; }
+.fm-overlay .tv3-switch-option[aria-checked=true] { color: var(--mike-on-cta); }
+.fm-overlay .tv3-form, .fm-overlay .tv3-reveal {
+  min-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 120px);
+  display: flex;
+  flex-direction: column;
+}
+.fm-overlay .tv3-form > *, .fm-overlay .tv3-reveal > * { flex-shrink: 0; }
+.fm-overlay .tv3-form .tv3-actions, .fm-overlay .tv3-reveal .fm-targets-actions { margin-top: auto; padding-top: 16px; }
+.fm-overlay .tv3-health-art {
+  align-self: center;
+  width: min(94%, 36dvh, 310px);
+  height: auto;
+  margin-block: auto;
+}
+.tv3-health-privacy, .tv3-health-source {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--mike-ink-2);
+  margin: 0 auto 14px;
+  max-width: 310px;
+  font: 400 14px/1.5 var(--font-ui);
+  text-wrap: pretty;
+}
+.tv3-health-privacy svg, .tv3-health-source svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.tv3-health-source svg { color: #ed385d; margin-top: 0; }
+.tv3-health .tv3-health-manual {
+  min-height: 48px;
+  font: 600 15px/1.4 var(--font-ui);
+  color: var(--mike-ink-2);
+}
+@media (max-height: 700px) {
+  .fm-overlay .tv3-health { gap: 14px; }
+  .fm-overlay .tv3-health-art { width: min(28dvh, 175px); }
+  .fm-overlay .tv3-health .tv3-actions { padding-top: 0; }
+  .tv3-health-privacy { margin-bottom: 4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fm-overlay[data-motion=animated] :is(.tv3-health-manual, .onb-back-icon) {
+    transition: transform .18s ease-out, opacity .18s ease-out;
+  }
+  .fm-overlay[data-motion=animated] :is(.tv3-health-manual, .onb-back-icon):active {
+    transform: scale(.96);
+    opacity: .76;
+  }
+}
+.fm-overlay .tv3-reveal .fm-targets-title { margin: 8px 0 0; text-align: left; align-self: flex-start; }
+:root:root .fm-overlay .tv3-goal-card {
+  color: var(--mike-ink);
+  background: var(--mike-surface);
+  box-shadow: none;
+  opacity: 1;
+  transition: transform .24s ease-out, box-shadow .2s ease-out, background-color .2s ease-out;
+}
+:root:root .fm-overlay .tv3-goal-card[data-selected=true] {
+  box-shadow: inset 0 0 0 2px var(--mike-ink);
+  background: var(--fam-leaf-soft);
+  transform: none;
+}
+:root:root .fm-overlay .tv3-goal-card:active { transform: scale(.97); }
+.fm-overlay .tv3-goal-trend path { stroke: var(--goal-from); }
+.fm-overlay .tv3-goal-trend circle { fill: var(--goal-from); }
+.fm-overlay .tv3-goal-label { text-shadow: none; }
+.fm-overlay .tv3-goal-hint { color: var(--mike-ink-2); }
+@media (max-width: 365px) {
+  .fm-starters > div { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-overlay :is(.fm-quick-editor, .fm-starters) button:active,
+  :root:root .fm-overlay .tv3-goal-card:active { transform: none; }
+  .fm-quick-trigger > svg { transition: none; }
+}

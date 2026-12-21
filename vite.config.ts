@@ -38,6 +38,8 @@ export default defineConfig({
   build: {
     target: "es2022",
   },
+  // The separate Superwall project has its own dependencies and path aliases.
+  optimizeDeps: { entries: ["index.html"] },
   server: {
     port: 5173,
     strictPort: true,

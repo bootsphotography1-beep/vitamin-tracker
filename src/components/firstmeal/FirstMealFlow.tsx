@@ -33,6 +33,7 @@ import { useOnboardingSound } from "./useOnboardingSound";
 import { familyColor, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomizationStore";
 import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
+import "../../styles/first-run.css";
 import { mealSlotForNow } from "./quickPicks";
 import { FirstMealTargetsReveal } from "./FirstMealTargetsReveal";
 import { FirstMealKeepCard } from "./FirstMealKeepCard";
@@ -82,7 +83,6 @@ const STEP_DESCRIPTION: Record<string, string> = {
 export interface FirstMealFlowProps {
   initialWelcomeAction?: "get-started" | "sign-in" | null;
   welcomeHandoff?: WelcomeHandoffState;
-  cameFromIntro?: boolean;
 }
 
 /** Every screen the walkthrough can be on.
@@ -150,7 +150,7 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
   }
 }
 
-export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIntro }: FirstMealFlowProps = {}) {
+export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
@@ -377,6 +377,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
   };
 
   const discardExit = () => {
+    if (!fromApp) {
+      const outcome = api.clearFoods();
+      setExitError(outcome.error);
+      setScreen("none");
+      return;
+    }
     const outcome = api.discard();
     if (!outcome.ok) {
       setExitError(outcome.error);
@@ -385,9 +391,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
     setExitError(null);
     trackEvent("onboarding_discarded", { step, from_you: fromYou });
     setScreen("none");
-    if (!fromYou) {
-      deferExit();
-    }
+    if (!fromYou) deferExit();
   };
 
   const openToday = (date: string) => {
@@ -841,13 +845,12 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
             settled={welcomeSettled}
             fromYou={fromApp}
             handoff={welcomeHandoff}
-            fromIntro={cameFromIntro}
           />
         ) : api.step === "choose-meal" ? (
           <FirstMealChooseMeal
             onBack={() => transitionOnboarding("back", () => {
-              // The first run's setup ends on activity (no exclusions step).
-              setNutritionStep(fromApp ? "exclusions" : "activity");
+              // Both first-run activity paths finish on the goal.
+              setNutritionStep(fromApp ? "exclusions" : "goal");
               setScreen("nutrition");
             })}
             onChoose={(meal) => {
@@ -910,7 +913,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff, cameFromIn
               transitionOnboarding("forward", () => { api.setStep("review"); });
             }}
             initialEditRowId={editRowId}
-            progress={fromApp ? undefined : { step: 1, total: 2 }}
+            progress={fromApp ? undefined : { step: api.draft?.rows.length ? 2 : 1, total: 2 }}
             onSave={fromApp ? undefined : saveFromFoodStep}
           />
         )}

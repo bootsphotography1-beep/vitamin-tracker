@@ -9,7 +9,7 @@ import { coachEnabled } from "../../lib/mikeFeatures";
 import { SlideStackView } from "../motion/SlideStackView";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
-import { Coach, Progress } from "./shared";
+import { Coach } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
 import { HubDock } from "./HubDock";
@@ -104,7 +104,7 @@ export function weekRange(start: string) {
 }
 
 function Hub() {
-  const { data, setData, premium, today, show, present } = useTraining();
+  const { data, setData, premium, today, show } = useTraining();
   const { push } = useTrainNav();
   const coachOn = coachEnabled();
   const plan = plans.find(p => p.id === data.planId) ?? plans[3];
@@ -149,7 +149,7 @@ function Hub() {
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
       <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
-      <button className="tr-avatar" aria-label="Coach" onClick={() => show(coachOn ? (premium ? "chat" : "intro") : "chat")}><Coach size={46}/></button>
+      <button className="tr-avatar" aria-label="Coach" onClick={() => show("chat")}><Coach size={46}/></button>
     </header>
     <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
       <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>
@@ -194,10 +194,10 @@ function Hub() {
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
       <Coach size={40}/>
       <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
-    </button> : (premium ? null : <button className="tr-card tr-reward" onClick={() => present("progress")}>
-      <span className="tr-line"><span className="tr-tile tr-green"><Icon name="gift"/></span><span>Free week of Premium<small>Last 14 days · {shortDate(addDays(today, -13))} – {shortDate(today)}</small></span><Icon name="chevronRight"/></span>
-      <Progress/>
-    </button>)}
+    </button> : premium ? null : <button className="tr-line tr-card" onClick={() => show("chat")}>
+      <Coach size={40}/>
+      <span>Meet Coach<small>Plan your next lift with Mike Pro</small></span><Icon name="chevronRight"/>
+    </button>}
     {data.draft && <HubDock draft={data.draft}/>}
     {!live.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
     <div className="tr-links"><button onClick={() => push({ name: "settings" })}>Train settings</button></div>

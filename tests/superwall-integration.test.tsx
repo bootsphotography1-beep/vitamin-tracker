@@ -289,9 +289,9 @@ afterEach(() => {
 // =================================================================
 
 describe("Allowance engine — per-local-day counting", () => {
-  it("exposes the free daily limits (5 ask_mike, 3 ai_food_scan)", () => {
+  it("exposes the free daily limits (5 ask_mike, 0 ai_food_scan)", () => {
     expect(FREE_ASK_MIKE_DAILY_LIMIT).toBe(5);
-    expect(FREE_AI_FOOD_SCAN_DAILY_LIMIT).toBe(3);
+    expect(FREE_AI_FOOD_SCAN_DAILY_LIMIT).toBe(0);
   });
 
   it("increments ask_mike and ai_food_scan independently on the same local day", () => {
@@ -327,7 +327,7 @@ describe("Allowance engine — per-local-day counting", () => {
 // =================================================================
 
 describe("Feature gate — deadline, premium, paywall outcomes, web fallback", () => {
-  it("never gates before the deadline, even past allowance, on native iOS and web", async () => {
+  it("only Ask Mike gets the pre-deadline bypass", async () => {
     const registerSpy = vi.fn(async (): SuperwallRegisterResult => ({ result: "unlocked" }));
     seedUses("ask_mike", 5, BEFORE_DEADLINE);
     seedUses("ai_food_scan", 3, BEFORE_DEADLINE);
@@ -347,7 +347,7 @@ describe("Feature gate — deadline, premium, paywall outcomes, web fallback", (
       isNative: false,
       register: registerSpy,
     });
-    expect(webScan).toEqual({ allowed: true, reason: "before_deadline" });
+    expect(webScan.allowed).toBe(false);
     expect(registerSpy).not.toHaveBeenCalled();
   });
 
@@ -375,27 +375,13 @@ describe("Feature gate — deadline, premium, paywall outcomes, web fallback", (
     expect(sixth).toEqual({ allowed: false, reason: "paywall_declined" });
   });
 
-  it("post-deadline: first 3 ai_food_scan requests stay within allowance, the 4th registers \"ai_food_scan\"", async () => {
-    const registerSpy = vi.fn(async (): SuperwallRegisterResult => ({ result: "skipped" }));
-    for (let i = 0; i < 3; i++) {
-      const gate = await gatePremiumFeature("ai_food_scan", {
-        isPremium: false,
-        now: AFTER_DEADLINE,
-        isNative: true,
-        register: registerSpy,
-      });
-      expect(gate).toEqual({ allowed: true, reason: "within_allowance" });
-      recordSuccessfulFeatureUse("ai_food_scan", { now: AFTER_DEADLINE });
+  it.each(["ai_food_scan", "coach"] as const)("%s requires Pro from the first use, independent of Superwall", async feature => {
+    const register = vi.fn(async (): Promise<SuperwallRegisterResult> => ({ result: "unlocked" }));
+    for (const now of [BEFORE_DEADLINE, AFTER_DEADLINE]) {
+      expect((await gatePremiumFeature(feature, { isPremium: false, now, isNative: true, register })).allowed).toBe(false);
+      expect((await gatePremiumFeature(feature, { isPremium: true, now, isNative: true, register })).allowed).toBe(true);
     }
-    const fourth = await gatePremiumFeature("ai_food_scan", {
-      isPremium: false,
-      now: AFTER_DEADLINE,
-      isNative: true,
-      register: registerSpy,
-    });
-    expect(registerSpy).toHaveBeenCalledTimes(1);
-    expect(registerSpy).toHaveBeenCalledWith("ai_food_scan", { feature: "ai_food_scan", daily_limit: 3 });
-    expect(fourth).toEqual({ allowed: false, reason: "skipped" });
+    expect(register).not.toHaveBeenCalled();
   });
 
   it("premium users never hit the paywall, even after the deadline and past allowance", async () => {
@@ -452,7 +438,7 @@ describe("Feature gate — deadline, premium, paywall outcomes, web fallback", (
     expect(scan).toEqual({
       allowed: false,
       reason: "web_limit",
-      webMessage: "Unlimited AI food scanning is part of Premium in the iOS app.",
+      webMessage: "Photo logging is part of Mike Pro.",
     });
     expect(registerSpy).not.toHaveBeenCalled();
   });

@@ -1,10 +1,9 @@
 import { useState, type CSSProperties } from "react";
-import { NUTRIENT_MAP } from "../../data/nutrients";
 import { familyColor, familyOf, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import { loadProfile } from "../../lib/nutrientReference";
 import { rewardMatches, useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
-import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
+import { BuddyArt } from "../v7/BuddyAvatar";
 import { RING_NUTRIENT_ORDER } from "../micronutrientRingGeometry";
 import { UndoSavedMeal } from "../UndoSavedMeal";
 import { fromThisMealLabel, mealTitle, undoRemovalAnnouncement } from "./firstMealFormat";
@@ -44,8 +43,8 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
 
   const title = result.meal === "snacks" ? "Snack" : mealTitle(result.meal);
   const coverage = mealCoverage(result.totals, profile);
-  const topLit = coverage.percents
-    .flatMap((percent, index) => percent != null && percent >= LIT_PERCENT
+  const topReported = coverage.percents
+    .flatMap((percent, index) => percent != null && percent > 0
       ? [{ id: RING_NUTRIENT_ORDER[index], percent }]
       : [])
     .sort((a, b) => b.percent - a.percent)
@@ -84,7 +83,7 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       <p className="ms-sr-only">{`${fromThisMealLabel(result.meal)}: ${energy == null ? "energy unknown" : `${Math.round(energy)} kcal`}.`}</p>
       <MealNutrientRing
         percents={coverage.percents}
-        size={272}
+        size={234}
         animate={celebrates}
         celebrate={celebrates}
         label={`Lit ${coverage.lit} of 28 vitamins and minerals`}
@@ -92,7 +91,9 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
         testId="fm-meal-ring"
         shared
       >
-        <OnboardingBuddyFace size={72} />
+        <span className="fm-sprig-celebration" aria-hidden="true">
+          <BuddyArt buddy="sprig" size={100} />
+        </span>
         <span className="fm-result-kcal" aria-hidden="true">
           {energyShown == null ? "—" : Math.round(energyShown)}
           <span> kcal</span>
@@ -101,24 +102,35 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
 
       <h1 className="fm-result-title">{title} logged.</h1>
       <p className="fm-result-line" data-testid="fm-meal-lit">
-        It lit {coverage.lit} of your 28 vitamins and minerals.
+        {coverage.top
+          ? `You hit ${LIT_PERCENT}% or more of your daily target for ${coverage.lit} of 28 vitamins and minerals.`
+          : "No comparable micronutrient values were reported for this meal."}
       </p>
-      {topLit.length > 0 ? (
+      {topReported.length > 0 ? (
         <ul className="fm-result-chips" aria-label="Top nutrients">
-          {topLit.map(({ id, percent }) => {
+          {topReported.map(({ id, percent }) => {
             const family = familyOf(id);
+            const { label, sum, unit, coverage: data } = result.totals[id];
+            const partial = data === "partial";
+            if (sum == null) return null;
             return (
               <li key={id} style={{
                 "--fm-chip-color": familyColor(family),
                 "--fm-chip-tint": familySoft(family),
               } as CSSProperties}>
-                {NUTRIENT_MAP[id].label} {Math.round(percent)}%
+                <span>{label}</span>
+                <strong>{partial && "≥"}{sum.toLocaleString(undefined, { maximumFractionDigits: 2 })} {unit}</strong>
+                <span className="fm-result-share">{partial ? `≥${percent}` : percent < 1 ? "<1" : Math.round(percent)}%</span>
               </li>
             );
           })}
         </ul>
       ) : null}
 
+      {topReported.length > 0 && <p className="fm-result-source">
+        {coverage.personal ? "Based on your daily targets" : "Based on FDA Daily Values"}
+        {topReported.some(({id}) => result.totals[id].coverage === "partial") ? " · ≥ means some foods lack data" : ""}
+      </p>}
       {error ? <p className="fm-error" role="alert">{error}</p> : null}
 
       <div className="fm-actions fm-result-account-actions">

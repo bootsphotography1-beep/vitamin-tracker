@@ -18,6 +18,7 @@ import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { AppDepthLayer } from "./AppDepthLayer";
 import { LogMenu, type LogMenuAction } from "./LogMenu";
+import { useTrainingOptional } from "./train/TrainingContext";
 import { quickLogEnabled } from "../lib/mikeFeatures";
 import {
   STREAKS_VISIBLE_KEY,
@@ -594,6 +595,7 @@ export function BottomNav({ onNavigate, onAdd }: {
     if (reason === "dismiss") addRef.current?.focus({ preventScroll: true });
   }, []);
   const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
+  const showTraining = useTrainingOptional()?.show;
   const logActions = useMemo<LogMenuAction[]>(() => {
     const actions: LogMenuAction[] = [
       {
@@ -620,10 +622,10 @@ export function BottomNav({ onNavigate, onAdd }: {
       },
     ];
     if (quickLogEnabled()) {
-      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => dispatch({ type: "openQuickLog" }) });
+      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => showTraining ? showTraining("quick") : dispatch({ type: "openQuickLog" }) });
     }
     return actions;
-  }, [dispatch, onAdd]);
+  }, [dispatch, onAdd, showTraining]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {

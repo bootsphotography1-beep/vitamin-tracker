@@ -5,20 +5,23 @@ test.use({ hasTouch: true });
 async function seed(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
-  await page.goto("/");
-  await page.evaluate(() => {
-    localStorage.clear();
+  await page.addInitScript(() => {
+    if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
     localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({
+      accessToken: "local-test", refreshToken: "local-refresh", expiresAt: Date.now() + 3600000,
+      user: { id: "test-user", email: "tester@example.invalid", foundingPremiumClaimedAt: claimed },
+    }));
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
   });
-  await page.reload();
-  await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
+  await page.goto("/");
+  await expect(page.getByTestId("ms-add-button")).toBeVisible({ timeout: 15000 });
 }
 
 async function checkLayout(page: Page, label: string) {
@@ -41,7 +44,8 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     const field = page.locator(".local-log textarea");
     await page.evaluate(() => {
       const phases: string[] = [];
@@ -87,7 +91,8 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await page.locator(".tab-done").click();
     await expect(page.locator(".local-log")).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal:"lunch", foodId:"usda-173944" }]);
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     await page.evaluate(() => {
       const results = [{ status: "permission_denied" }, { status: "cancelled" },
         { status: "analyzed", labels: [] },

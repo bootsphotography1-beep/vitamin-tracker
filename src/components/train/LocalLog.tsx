@@ -1,3 +1,4 @@
+import { MikeProPaywall } from "../premium/MikeProPaywall";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOODS } from "../../data/foods";
@@ -23,7 +24,8 @@ type Review = { meal: MealReview } | { draft: Draft };
 
 export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
-  const { data, saveSession, show } = useTraining();
+  const { data, saveSession, show, premium } = useTraining();
+  const [showPhotoOffer, setShowPhotoOffer] = useState(false);
   const [text, type] = useState("");
   const [review, setReview] = useState<Review>();
   const [error, report] = useState("");
@@ -112,6 +114,10 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function prepare(source?: "camera" | "library") {
     if (busy) return;
+    if (source && !premium) {
+      setShowPhotoOffer(true);
+      return;
+    }
     report("");
     field.current?.blur();
     setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
@@ -169,6 +175,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function check() {
     if (!photo || busy) return;
+    if (!premium) { setShowPhotoOffer(true); return; }
     report("");
     try {
       await analyze(photo, caption, frame);
@@ -188,6 +195,9 @@ export function LocalLog({ workout }: { workout: boolean }) {
     show("summary");
   }
 
+  const photoOffer = showPhotoOffer && !premium
+    ? <MikeProPaywall placement="ai_food_scan" onClose={() => setShowPhotoOffer(false)} />
+    : null;
   if (photo?.framed && photoSrc && busy && !meal?.photo) {
     return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label="Checking photo">
       <button className="mc-icon-btn" aria-label="Cancel" onClick={() => show(null)}><Icon name="close"/></button>
@@ -196,6 +206,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   }
 
   if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label="Review meal">
+    {photoOffer}
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
         onBack={() => { setReview(undefined); setPhoto(undefined); report(""); }}
         onRetake={() => void prepare("camera")} onRecheck={photo && gatewayAvailable() ? () => void check() : undefined}
@@ -204,6 +215,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   const title = notepad ? "Quick log" : review ? "Review workout" : photo ? "Add a note" : "Type a workout";
   return <div ref={exit} className={"tr tr-full local-log" + (notepad ? " meal-note" : "")} role="dialog" aria-modal="true" aria-label={title}>
+    {photoOffer}
     <header className="tr-between">
       <button className="tr-back" onClick={() => {
         if (notepad) show(null);

@@ -18,7 +18,7 @@ import {
 } from "../src/lib/analytics";
 
 /* Integrated breakfast onboarding:
- * - Welcome keeps "Log my first meal" and "I already have an account" with no "Try it" shortcut.
+ * - Welcome keeps "Next" and "Already have an account? Sign in" with no "Try it" shortcut.
  * - FirstMealChooseMeal pre-selects Breakfast (still changeable) and invites logging breakfast as part of setup.
  * - Full walkthrough (Get started -> Name -> NutritionSetup -> ChooseMeal -> AddFood -> Review -> Result -> Sign up)
  *   lands on the sign-up screen with the meal summary and "Keep your <meal>" framing, while Sign in stays available. */
@@ -102,18 +102,16 @@ async function wait(ms: number): Promise<void> {
   });
 }
 
-/** Targets come after the meal: four questions (about; height and weight on
- *  one screen; goal; activity, ending with the slider), then "Building your
- *  day" and the reveal. There is no exclusions step and no skip. */
+/** Without HealthKit, manual activity follows measurements and Goal ends setup. */
 async function answerTargets(host: HTMLElement, options: { gender?: "female" | "male" } = {}): Promise<void> {
   expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   if (options.gender) click(host, `ns-gender-${options.gender}`);
   click(host, "ns-about-continue");
   expect(host.querySelector('[data-testid="nutrition-setup"]')?.getAttribute("data-step")).toBe("height");
   click(host, "ns-height-continue");
-  click(host, "ns-goal-continue");
   click(host, "ns-activity-option-moderate");
   click(host, "ns-activity-continue");
+  click(host, "ns-goal-continue");
   await settle();
   expect(host.querySelector('[data-testid="ns-exclusions-none"]')).toBeNull();
 }
@@ -183,11 +181,11 @@ describe("Welcome screen removes the separate try-it path", () => {
       }),
     );
 
-    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Log my first meal");
-    expect(host.querySelector("h1")?.textContent).toBe("What\u2019s in your meal?");
+    expect(host.querySelector('[data-testid="fm-get-started"]')?.textContent?.trim()).toBe("Next");
+    expect(host.querySelector("h1")?.textContent).toBe("Welcome to Mike");
     expect(host.querySelector(".lf-subline")).toBeNull();
     expect(host.querySelector('[data-testid="fm-welcome-signin"]')?.textContent?.trim()).toBe(
-      "I already have an account",
+      "Already have an account? Sign in",
     );
     expect(host.querySelector('[data-testid="fm-welcome-try"]')).toBeNull();
     expect(host.textContent).not.toMatch(/try it/i);
@@ -319,14 +317,14 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     }
   });
 
-  it("shows search and barcode actions in order (no camera) and lets search add a food", async () => {
+  it("shows search, barcode and Quick Log in order (no camera) and lets search add a food", async () => {
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
 
     const actions = Array.from(host.querySelectorAll(".fm-search-pill, .food-v3-method"));
     expect(actions.map((action) => action.getAttribute("data-testid"))).toEqual([
-      "fm-add-another-food", "fm-scan-barcode",
+      "fm-add-another-food", "fm-scan-barcode", "fm-quick-log",
     ]);
     expect(host.querySelector('[data-testid="fm-quick-picks"]')).toBeNull();
     expect(host.querySelector('[data-testid="fm-save-meal"]')).toBeNull();

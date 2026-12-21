@@ -260,12 +260,12 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
     expect(FREE_DAILY_LIMITS.coach).toBe(0);
   });
 
-  it("gives coach no founding-offer bypass: before the deadline a free user still hits the paywall", async () => {
+  it("requires Pro for Coach before the deadline and leaves presentation to Mike's custom paywall", async () => {
     const register = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     await expect(
       gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, register }),
-    ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
-    expect(register).toHaveBeenCalledWith("coach", { feature: "coach", daily_limit: 0 });
+    ).resolves.toMatchObject({ allowed: false, webMessage: "Coach is part of Mike Pro." });
+    expect(register).not.toHaveBeenCalled();
   });
 
   it("keeps the before-deadline bypass for the existing features", async () => {
@@ -282,11 +282,11 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
     ).resolves.toEqual({
       allowed: false,
       reason: "web_limit",
-      webMessage: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
+      webMessage: "Coach is part of Mike Pro.",
     });
   });
 
-  it("lets Premium through for coach (subscription, trial, and reward week all arrive as isPremium)", async () => {
+  it("allows Coach for an entitled account", async () => {
     const register = vi.fn();
     await expect(
       gatePremiumFeature("coach", { isPremium: true, now: beforeDeadline, isNative: true, register }),

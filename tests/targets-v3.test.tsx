@@ -22,7 +22,7 @@ import {
 } from "../src/components/nutrition-setup/macroSplitEdit";
 import { cleanProfile, loadProfile, saveProfile } from "../src/lib/nutrientReference";
 import { customMacroSplit, estimateNutritionTargets } from "../src/lib/nutritionTargets";
-import { isAppleHealthEnabled, writeStoredAppleHealthWorkoutSummary } from "../src/lib/appleHealth";
+import { isAppleHealthActivityOverrideEnabled, isAppleHealthEnabled, writeStoredAppleHealthWorkoutSummary } from "../src/lib/appleHealth";
 import * as haptics from "../src/lib/haptics";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -319,14 +319,14 @@ describe("TargetsProgress", () => {
   });
 });
 
-describe("NutritionSetup, first run (four questions)", () => {
+describe("NutritionSetup, first run", () => {
   const firstRunProps = { skipExclusions: true, hideCalorieMode: true };
 
   function setup(onFinish = vi.fn(), extra: Record<string, unknown> = {}) {
     return { onFinish, ...mount(withProviders(createElement(NutritionSetup, { onFinish, ...firstRunProps, ...extra }))) };
   }
 
-  it("walks exactly four steps: a title, one control and a button on each", () => {
+  it("walks four steps with manual activity when HealthKit is unavailable", () => {
     const { host, onFinish } = setup();
     const flow = byTestId(host, "nutrition-setup")!;
 
@@ -357,25 +357,26 @@ describe("NutritionSetup, first run (four questions)", () => {
     click(host, "ns-unit-imperial");
     click(host, "ns-height-continue");
 
-    // 3 · What's your goal? (berry): four cards, no calorie-mode UI.
-    expect(flow.dataset.step).toBe("goal");
-    expect(flow.dataset.tv3Fam).toBe("berry");
-    expect(host.querySelector("h1")?.textContent).toBe("What’s your goal?");
-    expect(host.querySelectorAll(".tv3-goal-card")).toHaveLength(4);
-    expect(byTestId(host, "ns-goal-maintain")?.getAttribute("aria-checked")).toBe("true");
-    expect(host.textContent).not.toMatch(/Automatic|Manual|Calorie goal/);
-    click(host, "ns-goal-continue");
-
-    // 4 · How active are you? (coral): on the web, straight to the slider.
+    // 3 · How active are you? (coral): on the web, straight to the slider.
     expect(flow.dataset.step).toBe("activity");
     expect(flow.dataset.tv3Fam).toBe("coral");
     expect(byTestId(host, "ns-activity-slider")).not.toBeNull();
     expect(byTestId(host, "ns-activity-sync")).toBeNull();
     expect(byTestId(host, "ns-activity-manual")).toBeNull();
     expect(host.querySelector("input[type='checkbox'], [role='switch']")).toBeNull();
-    expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 4");
+    expect(byTestId(host, "ns-progress")?.textContent).toBe("3 of 4");
     click(host, "ns-activity-option-light");
     click(host, "ns-activity-continue");
+
+    // 4 · What's your goal? (berry): four cards, no calorie-mode UI.
+    expect(flow.dataset.step).toBe("goal");
+    expect(flow.dataset.tv3Fam).toBe("berry");
+    expect(host.querySelector("h1")?.textContent).toBe("What’s your goal?");
+    expect(host.querySelectorAll(".tv3-goal-card")).toHaveLength(4);
+    expect(byTestId(host, "ns-goal-maintain")?.getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).not.toMatch(/Automatic|Manual|Calorie goal/);
+    expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 4");
+    click(host, "ns-goal-continue");
 
     // The first run saves what was answered and ends: no exclusions, no Apple Health step.
     expect(onFinish).toHaveBeenCalledWith(true);
@@ -387,11 +388,14 @@ describe("NutritionSetup, first run (four questions)", () => {
     expect(saved.activity).toBe("light");
   });
 
-  it("Back goes height -> profile and goal -> height (there is no separate weight step)", () => {
+  it("Back walks the manual branch in reverse", () => {
     const { host } = setup();
     click(host, "ns-about-continue");
     click(host, "ns-height-continue");
+    click(host, "ns-activity-continue");
     expect(byTestId(host, "nutrition-setup")?.dataset.step).toBe("goal");
+    click(host, "ns-back");
+    expect(byTestId(host, "nutrition-setup")?.dataset.step).toBe("activity");
     click(host, "ns-back");
     expect(byTestId(host, "nutrition-setup")?.dataset.step).toBe("height");
     click(host, "ns-back");
@@ -406,7 +410,7 @@ describe("NutritionSetup, first run (four questions)", () => {
     expect(byTestId(host, "nutrition-setup")?.dataset.tv3).toBeUndefined();
   });
 
-  describe("Apple Health on the activity step (native iOS)", () => {
+  describe("Apple Health after measurements (native iOS)", () => {
     const trained = {
       status: "ready", days: 14, workoutCount: 8, totalMinutes: 320,
       workoutsPerWeek: 4, avgDailyActiveKcal: 400, lastWorkoutIso: "2026-11-25T14:00:00Z",
@@ -426,72 +430,114 @@ describe("NutritionSetup, first run (four questions)", () => {
       return { requestAccess, workoutSummary };
     }
 
-    it("asks for the workouts on arrival, reads, saves and moves on by itself", async () => {
-      vi.useFakeTimers();
-      saveProfile({ age: 33, sex: "male", weightKg: 75, heightCm: 178 });
-      const { requestAccess } = installHealth(trained);
-      const { host, onFinish } = setup(vi.fn(), { initialStep: "activity" });
+    function openHealth() {
+      const result = setup();
+      const { host } = result;
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("1 of 5");
+      click(host, "ns-about-continue");
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("2 of 5");
+      click(host, "ns-height-continue");
+      expect(byTestId(host, "apple-health-panel")?.dataset.state).toBe("offer");
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("3 of 5");
+      return result;
+    }
 
-      // On arrival, no tap: the permission is requested and "Reading your workouts…" shows.
-      expect(byTestId(host, "ns-activity-reading")?.textContent).toContain("Reading your workouts…");
-      expect(byTestId(host, "ns-activity-slider")).toBeNull();
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
+    async function link(host: HTMLElement) {
+      await act(async () => { byTestId(host, "apple-health-connect")!.click(); });
+    }
+
+    it("asks once on tap and jumps directly to the final goal without replacing manual activity", async () => {
+      saveProfile({ activity: "light" });
+      const { requestAccess, workoutSummary } = installHealth(trained);
+      const { host, onFinish } = openHealth();
+      expect(requestAccess).not.toHaveBeenCalled();
+      expect(workoutSummary).not.toHaveBeenCalled();
+      await link(host);
       expect(requestAccess).toHaveBeenCalledOnce();
-      expect(byTestId(host, "ns-activity-health-level")?.textContent).toBe("Moderately active");
+      expect(workoutSummary).toHaveBeenCalledOnce();
+      expect(isAppleHealthEnabled()).toBe(true);
+      expect(isAppleHealthActivityOverrideEnabled()).toBe(true);
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 4");
+      expect(host.textContent).toContain("Moderately active");
       expect(byTestId(host, "ns-activity-slider")).toBeNull();
-      expect(byTestId(host, "ns-activity-sync")).toBeNull();
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(800);
-      });
+      click(host, "ns-back");
+      expect(byTestId(host, "apple-health-panel")?.dataset.state).toBe("connected");
+      await link(host);
+      expect(requestAccess).toHaveBeenCalledOnce();
+      click(host, "ns-goal-continue");
       expect(onFinish).toHaveBeenCalledWith(true);
-      expect(loadProfile().profile.activitySource).toBe("sync");
-      expect(loadProfile().profile.activity).toBe("moderate");
+      expect(loadProfile().profile).toMatchObject({ activity: "light", activitySource: "sync" });
     });
 
-    it("counts Apple Health as connected once the activity step's sheet is answered (feedback 150)", async () => {
-      installHealth(trained);
+    it("declining shows the manual slider next and never requests permission", () => {
+      const { requestAccess, workoutSummary } = installHealth(trained);
+      const { host, onFinish } = openHealth();
+      click(host, "ns-back");
+      expect(byTestId(host, "ns-height-card")).not.toBeNull();
+      click(host, "ns-height-continue");
+      click(host, "apple-health-not-now");
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 5");
+      click(host, "ns-activity-option-light");
+      click(host, "ns-activity-continue");
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("5 of 5");
+      click(host, "ns-back");
+      expect(byTestId(host, "ns-activity-speech")?.textContent).toContain("Lightly active");
+      click(host, "ns-activity-continue");
+      click(host, "ns-goal-continue");
+      expect(onFinish).toHaveBeenCalledWith(true);
+      expect(loadProfile().profile).toMatchObject({ activity: "light", activitySource: "manual" });
+      expect(requestAccess).not.toHaveBeenCalled();
+      expect(workoutSummary).not.toHaveBeenCalled();
       expect(isAppleHealthEnabled()).toBe(false);
-      setup(vi.fn(), { initialStep: "activity" });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(isAppleHealthEnabled()).toBe(true);
     });
 
-    it("also connects when access is granted but nothing is recorded yet", async () => {
-      installHealth(empty);
-      setup(vi.fn(), { initialStep: "activity" });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+    it("keeps the shortcut for empty Health data, including when setup reopens", async () => {
+      const { requestAccess } = installHealth(empty);
+      const { host } = openHealth();
+      await link(host);
       expect(isAppleHealthEnabled()).toBe(true);
+      expect(byTestId(host, "ns-activity-slider")).toBeNull();
+      expect(host.textContent).toContain("when activity data is available");
+      click(host, "ns-goal-continue");
+      expect(loadProfile().profile.activitySource).toBe("sync");
+      expect(loadProfile().profile.activity).toBeUndefined();
+      mounted!.unmount();
+      const again = setup().host;
+      click(again, "ns-about-continue");
+      click(again, "ns-height-continue");
+      expect(byTestId(again, "nutrition-setup")?.dataset.step).toBe("goal");
+      expect(byTestId(again, "ns-progress")?.textContent).toBe("3 of 3");
+      expect(requestAccess).toHaveBeenCalledOnce();
     });
 
-    it("does not connect when the Health request fails", async () => {
+    it("can switch branches on Back without leaving a stale override", async () => {
+      installHealth(trained);
+      const { host } = openHealth();
+      click(host, "apple-health-not-now");
+      click(host, "ns-back");
+      await link(host);
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 4");
+      click(host, "ns-back");
+      click(host, "apple-health-not-now");
+      expect(isAppleHealthEnabled()).toBe(false);
+      expect(isAppleHealthActivityOverrideEnabled()).toBe(false);
+      expect(byTestId(host, "ns-progress")?.textContent).toBe("4 of 5");
+      click(host, "ns-activity-continue");
+      click(host, "ns-goal-continue");
+      expect(loadProfile().profile.activitySource).toBe("manual");
+    });
+
+    it("leaves a failed link on the choice with retry and manual options", async () => {
       const { requestAccess } = installHealth(trained);
       requestAccess.mockRejectedValueOnce(new Error("AUTHORIZATION_FAILED"));
-      setup(vi.fn(), { initialStep: "activity" });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      const { host } = openHealth();
+      await link(host);
       expect(isAppleHealthEnabled()).toBe(false);
-    });
-
-    it("falls back to the slider when nothing is recorded", async () => {
-      installHealth(empty);
-      const { host } = setup(vi.fn(), { initialStep: "activity" });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(byTestId(host, "ns-activity-slider")).not.toBeNull();
-      expect(byTestId(host, "ns-activity-health")).toBeNull();
-      expect(byTestId(host, "ns-activity-sync")).toBeNull();
-      // Nothing recorded is not a failed read (feedback 150): a calm note that Health is connected, no error.
-      expect(host.querySelector(".ns-error")).toBeNull();
-      expect(host.querySelector(".ns-note")?.textContent).toContain("Apple Health is connected.");
+      expect(isAppleHealthActivityOverrideEnabled()).toBe(false);
+      expect(byTestId(host, "apple-health-panel")?.dataset.state).toBe("error");
+      expect(byTestId(host, "apple-health-not-now")).not.toBeNull();
+      await link(host);
+      expect(byTestId(host, "nutrition-setup")?.dataset.step).toBe("goal");
     });
   });
 

@@ -208,8 +208,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
   });
 
   it("removes guest bypass from first-run Welcome", () => {
-    // Dec 14: the true first launch is "What's in your meal?" (Figma Onboarding 289:5515). The nutrient ring now belongs to the
-    // replay opened from You, which the next block of tests covers.
     mounted = mount(
       createElement(FirstMealWelcome, {
         onExit: () => {},
@@ -223,9 +221,9 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       }),
     );
     const text = mounted.host.textContent ?? "";
-    expect(mounted.host.querySelector("h1")?.textContent).toBe("What\u2019s in your meal?");
-    expect(text).toContain("Log my first meal");
-    expect(text).toContain("I already have an account");
+    expect(mounted.host.querySelector("h1")?.textContent).toBe("Welcome to Mike");
+    expect(text).toContain("Next");
+    expect(text).toContain("Already have an account? Sign in");
     expect(text).not.toMatch(/continue as guest/i);
     expect(text).not.toMatch(/go to diary/i);
     expect(mounted.host.querySelector('[data-testid="wnr-ring"]')).toBeNull();

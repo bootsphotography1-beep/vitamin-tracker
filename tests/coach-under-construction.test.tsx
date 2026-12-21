@@ -6,8 +6,7 @@ import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { TrainScreen } from "../src/components/train/TrainScreen";
-import { QuickEntry } from "../src/components/train/QuickEntry";
-import { todayKey } from "../src/lib/dates";
+import { BottomNav } from "../src/components/AppShell";
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
@@ -152,17 +151,15 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("opens on-device Quick Log without enabling Coach, cloud calls or offers", () => {
-    setCoachEnabled(false);
+  it("omits the Quick Log bubble when the feature is disabled", () => {
     setQuickLogEnabled(false);
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
+    const view = renderApp(createElement(BottomNav));
     try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      expect(document.querySelector(".local-log")?.textContent).toContain("Take photo");
-      expect(document.querySelector(".local-log textarea")).toBeTruthy();
-      expect(document.querySelector(".tr-offer")).toBeNull();
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally { view.unmount(); }
+      act(() => view.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
+      expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
+    } finally {
+      view.unmount();
+    }
   });
 
   it("restores Coach and Quick Log flows when the flags are flipped back on", () => {
@@ -175,21 +172,22 @@ describe("Coach and Quick Log under-construction gating", () => {
       act(() => {
         coachAvatar!.click();
       });
-      expect(document.body.querySelector(".tr-intro")).toBeTruthy();
+      expect(document.body.querySelector('dialog[data-placement="coach"]')).toBeTruthy();
       expect(document.body.querySelector(".tr-construction")).toBeNull();
     } finally {
       trainView.unmount();
     }
 
-    const quickView = renderApp(createElement(QuickEntry, { date: todayKey() }));
+    const quickView = renderApp(createElement(BottomNav));
     try {
-      const entry = quickView.host.querySelector<HTMLButtonElement>("button.tr-quick");
-      expect(entry!.textContent).toContain("Unlock with Premium");
-      act(() => {
-        entry!.click();
-      });
-      expect(document.body.querySelector(".tr-offer")).toBeTruthy();
-      expect(document.body.querySelector(".tr-construction")).toBeNull();
+      act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
+      const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');
+      expect(entry?.textContent).toContain("Quick Log");
+      act(() => entry!.click());
+      expect(document.body.querySelector(".local-log")).toBeTruthy();
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
+      act(() => document.querySelector<HTMLButtonElement>('button[aria-label="Take photo"]')!.click());
+      expect(document.querySelector('dialog[data-placement="ai_food_scan"]')).toBeTruthy();
     } finally {
       quickView.unmount();
     }
