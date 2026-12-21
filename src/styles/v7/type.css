@@ -48,7 +48,6 @@
 :root[data-skin="bone-mono"] .mike-today .mike-today-head.v7-today-head .mike-today-title {
   font: var(--type-heading); letter-spacing: var(--type-heading-ls); font-style: normal;
 }
-:root:root .v7-choice-title { font: var(--type-heading); letter-spacing: var(--type-heading-ls); }
 :root:root .v7-mike-mark-name { font: var(--type-chip); letter-spacing: var(--type-chip-ls); }
 :root:root :is(.tv3-act-name, .tv3-reading-level, .pw-f-h, .mc-empty-title) { font-family: var(--font-display); font-weight: 600; letter-spacing: var(--type-heading-ls); font-style: normal; }
 :root:root .wnr-name { font-family: var(--font-display); font-weight: 500; }
