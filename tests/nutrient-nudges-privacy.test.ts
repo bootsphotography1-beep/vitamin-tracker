@@ -19,6 +19,7 @@ function nudgeFiles(): string[] {
   const files = [
     "src/lib/lowNutrients.ts",
     "src/lib/nutrientNudges.ts",
+    "src/lib/webNutrientNotifications.ts",
     "src/state/NutrientNudgeContext.tsx",
   ];
   const ui = join(ROOT, "src/components/nudges");
@@ -59,7 +60,7 @@ describe("nutrient nudges never reach analytics", () => {
       const path = join(ROOT, file);
       if (!existsSync(path)) continue;
       const source = readFileSync(path, "utf8");
-      expect(source, file).not.toMatch(/from\s+["'][^"']*(lowNutrients|nutrientNudges|NutrientNudgeContext|components\/nudges)[^"']*["']/);
+      expect(source, file).not.toMatch(/from\s+["'][^"']*(lowNutrients|nutrientNudges|webNutrientNotifications|NutrientNudgeContext|components\/nudges)[^"']*["']/);
     }
   });
 });

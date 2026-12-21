@@ -126,7 +126,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
         queued = queuedRef.current;
       }
       if (!active) return;
-      transitionOnboarding("forward", mount, "journey", { sync: true });
+      transitionOnboarding("forward", mount, "journey", { sync: true, lift: queued === "get-started" });
     })();
     return () => {
       active = false;

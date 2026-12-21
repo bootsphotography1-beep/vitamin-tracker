@@ -10,6 +10,7 @@ import {
   type NudgeFrequency,
 } from "../../lib/nutrientNudges";
 import { useAppState } from "../../state/AppStateContext";
+import { isNativeNotificationsAvailable } from "../../lib/nativeNotifications";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
@@ -64,6 +65,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const [quietOpen, setQuietOpen] = useState(false);
   const sendId = useId();
   const denied = access === "denied";
+  const native = isNativeNotificationsAvailable();
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -74,9 +76,9 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
       nudges.turnOff();
       return;
     }
-    if (denied) return;
-    // Already allowed (or not on iOS): switch on. Otherwise the explainer asks first.
-    if (access === "on" || access === "unsupported") updateSettings({ enabled: true });
+    if (denied || access === "unsupported") return;
+    if (!native) void nudges.turnOn();
+    else if (access === "on") updateSettings({ enabled: true });
     else nudges.openExplainer();
   };
 
@@ -107,10 +109,10 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
             <span className="nn-denied-icon" aria-hidden="true"><BellOffIcon /></span>
             <div className="nn-denied-text">
               <p className="nn-denied-title">{SETTINGS_COPY.deniedTitle}</p>
-              <p className="nn-denied-body">{SETTINGS_COPY.deniedBody}</p>
-              <button type="button" className="nn-primary nn-primary--compact" data-testid="nudge-open-settings" onClick={() => void nudges.openSystemSettings()}>
+              <p className="nn-denied-body">{native ? SETTINGS_COPY.deniedBody : "Allow notifications for Mike in your browser’s site settings."}</p>
+              {native && <button type="button" className="nn-primary nn-primary--compact" data-testid="nudge-open-settings" onClick={() => void nudges.openSystemSettings()}>
                 {SETTINGS_COPY.openSettings}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -122,13 +124,14 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
           className="nn-row"
           role="switch"
           aria-checked={effectiveEnabled}
-          aria-disabled={denied || undefined}
+          aria-disabled={denied || access === "unsupported" || undefined}
           data-testid="nudge-master"
           onClick={toggleMaster}
         >
           <span className="nn-row-text">
             <span className="nn-row-title">{SETTINGS_COPY.master}</span>
-            <span className="nn-row-sub">{SETTINGS_COPY.masterSub}</span>
+            <span className="nn-row-sub">{native ? SETTINGS_COPY.masterSub : access === "unsupported"
+              ? "Notifications aren’t available in this browser." : "While Mike is open in your browser."}</span>
           </span>
           <span className="nn-switch" data-on={effectiveEnabled ? "true" : undefined} aria-hidden="true" />
         </button>

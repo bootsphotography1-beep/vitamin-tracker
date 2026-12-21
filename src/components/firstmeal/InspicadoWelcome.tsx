@@ -28,7 +28,7 @@ export function InspicadoWelcome({ onGetStarted, onSignIn, settled, handoff }: F
             <img className="v7-art-dark" src={mike.dark} alt="" />
           </div>
           {foods.map((food, i) => (
-            <span className="ob-insp-food" key={food}>
+            <span className="ob-insp-food" key={food} data-food-icon={food}>
               <img src={FOOD_ART[food]} alt="" style={{ animationDelay: `-${i * 0.83}s` }} />
             </span>
           ))}

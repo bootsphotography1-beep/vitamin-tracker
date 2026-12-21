@@ -1,48 +1,11 @@
-/* Onboarding motion: a true overlapping crossfade between steps, layered hero
- * and headline entrances, a quiet repeating micro-motion on the existing
- * product and mascot heroes, and a clearer press on the Continue buttons.
+/* First-run motion keeps one live step. With data-onb-live, the browser
+ * takes the outgoing picture and onboardingArrival.ts positions incoming
+ * controls, foods and rings from their previous bounds. CSS supplies the
+ * exit, staggered labels and feedback on press. Without Web Animations,
+ * the two pictures crossfade using the pinned boxes below.
  *
- * Scope: the first-run walkthrough only (.fm-overlay.fm-journey: the
- * welcome, the name step, the nutrition setup, the first-meal steps). The
- * journey moment keeps its own choreography, and the welcome's ring reveal
- * lives in welcome-nutrient-ring.css.
- *
- * Rules of the road
- *  - transform, opacity and filter only. No layout, no box-model animation of
- *    our own, and none of the browser's either: the View Transition group is
- *    held at the new step's box and the old picture is pinned at its own size
- *    and place, so neither picture is ever resized or shifted by the group.
- *  - There is exactly one live step tree. transitionOnboarding.ts commits the
- *    next step at once and asks the browser for a View Transition: it keeps a
- *    still picture of the step that was on screen (`::view-transition-old`)
- *    and shows the live new step (`::view-transition-new`) over it, so the old
- *    picture blurs, fades and shrinks away WHILE the new step sharpens in.
- *    Nothing is cloned or mounted twice and nothing waits. A tap during the
- *    motion is not lost: Chromium sends it to the document while the picture
- *    layer plays, so transitionOnboarding.ts ends the motion on that press
- *    and hands the tap to the control under it.
- *  - The block at the top is the plain short fade. It is what Reduce Motion
- *    (the system setting AND the app's data-motion="still" flag), a browser
- *    without View Transitions, a refused capture, a lazy screen that arrived
- *    late and a step change that interrupts a playing one all get. Every
- *    blur, loop and spring lives in the gated blocks below it, so there is no
- *    path where a still setting still animates.
- *  - The loops use the individual `translate`/`scale`/`rotate` properties so
- *    they compose with the heroes' existing `transform` (entrances) instead of
- *    fighting it.
- *  - The welcome is not given a hero or headline rise here: its ring and
- *    headline have their own reveal, and a Back to the welcome shows it
- *    finished, so nothing on it moves after the step overlap.
- *
- * Values (all in one place):
- *   old step out    260ms  cubic-bezier(.4, 0, 1, 1)    opacity 1 -> 0, blur 0 -> 8px, scale 1 -> .97, x 0 -> -0.7 * 14px
- *   new step in     420ms  cubic-bezier(.22, 1, .36, 1) opacity 0 -> 1, blur 8px -> 0, scale 1.025 -> 1, x 14px -> 0   (starts with the old step's exit: they overlap; in WebKit the blur runs on the live step, see below)
- *   hero layer      520ms  same ease, 40ms delay        opacity 0 -> 1, y 12px -> 0, scale .95 -> 1
- *   headline layer  480ms  same ease, 110ms delay       opacity 0 -> 1, y 8px -> 0, scale .985 -> 1
- *   back            the x offsets flip sign
- *   plain fade      140ms  ease-out                     opacity .35 -> 1
- *   hero loop       4.4s (mascot)                        <= 3px of travel, <= 2.5% scale
- *   press           in 70ms, spring release 260ms       scale .955
+ * Reduce Motion, unavailable capture, slow imports and interrupted steps
+ * use the short fade. Keep motion gated below so those paths stay still.
  */
 
 /* ---------- plain short fade: the baseline, and everything Reduce Motion gets ---------- */
@@ -101,6 +64,8 @@
     /* The step host (or the setup's step content) is the one element the
        browser lifts into its own layer for the crossfade. */
     html[data-onb-vt="journey"] .fm-overlay.fm-journey .fm-step-host,
+    html[data-onb-vt="food"] .fm-journey .fm-food-view,
+    html[data-onb-today] .mike-today,
     html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content,
     html[data-onb-vt="targets"] .tv3-targets-step,
     html[data-onb-vt="intro"] :is(.v7-intro-step, .fm-overlay.fm-journey .fm-step-host) {
@@ -125,21 +90,39 @@
       --onb-time: .85;
     }
 
-    html[data-onb-vt] :is(.v7-intro, .fm-journey) [data-onb-header] { view-transition-name: onb-header; }
-    html[data-onb-vt] :is(.v7-intro, .fm-journey) [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
+    /* Setup and targets keep the same header mounted, outside the changing
+       content. Leave it live so linked and manual progress never crossfade. */
+    html[data-onb-vt]:not([data-onb-vt="setup"], [data-onb-vt="targets"]) :is(.v7-intro, .fm-journey) [data-onb-header] { view-transition-name: onb-header; }
+    html[data-onb-vt]:not([data-onb-lift]) :is(.v7-intro, .fm-journey) [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
     html[data-onb-vt="intro"] .v7-intro [data-onb-buddy] { view-transition-name: onb-buddy; }
     html[data-onb-vt] .fm-journey [data-onb-ring],
-    html[data-onb-today] .mike-today [data-testid="score-stage"] { view-transition-name: onb-ring; }
+    html[data-onb-today] .mike-today .mike-score-stage { view-transition-name: onb-ring; }
 
-    html[data-onb-vt]::view-transition-group(onb-header),
+    html[data-onb-vt]::view-transition-group(onb-header) {
+      z-index: 2;
+      animation-duration: calc(360ms * var(--onb-time));
+      animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
     html[data-onb-vt]::view-transition-group(onb-cta) {
       z-index: 2;
       animation: none;
     }
 
     /* The live header owns the fill animation. The old header never doubles it. */
-    html[data-onb-vt]::view-transition-old(onb-header) { display: none; }
+    html[data-onb-vt]::view-transition-old(onb-header):not(:only-child) { display: none; }
     html[data-onb-vt]::view-transition-new(onb-header) { animation: none; }
+    html[data-onb-vt]::view-transition-new(onb-header):only-child {
+      animation: onb-layer-in 320ms 80ms cubic-bezier(.22,1,.36,1) backwards;
+    }
+    html[data-onb-vt]::view-transition-old(onb-header):only-child {
+      animation: onb-host-out-flat 180ms ease-out both;
+    }
+    html[data-onb-move-cta]::view-transition-group(onb-cta) {
+      --onb-from: var(--onb-cta-from);
+      --onb-to: var(--onb-cta-to);
+      transform-origin: top left;
+      animation: onb-shared-move calc(390ms * var(--onb-time)) cubic-bezier(.22,1,.36,1) both;
+    }
     html[data-onb-vt]::view-transition-old(onb-cta),
     html[data-onb-vt]::view-transition-new(onb-cta) {
       animation-duration: calc(140ms * var(--onb-time));
@@ -187,10 +170,15 @@
       animation: onb-host-in-flat calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    html[data-onb-today] .mike-today .mike-today-title {
-      --onb-layer-y: 8px;
-      --onb-layer-scale: 1;
-      animation: onb-layer-in 420ms cubic-bezier(.22, 1, .36, 1) backwards;
+    html[data-onb-vt="food"] .fm-food-view .food-v3-meal-chip { view-transition-name: onb-meal; }
+    html[data-onb-vt="food"] .fm-food-view :is(.fm-search-pill, .search-field) { view-transition-name: onb-search; }
+    html[data-onb-vt="food"] [data-onb-item] { view-transition-name: onb-item; }
+    html[data-onb-vt="food"]::view-transition-group(onb-search),
+    html[data-onb-vt="food"]::view-transition-group(onb-meal),
+    html[data-onb-vt="food"]::view-transition-group(onb-item) {
+      z-index: 1;
+      animation-duration: calc(390ms * var(--onb-time));
+      animation-timing-function: cubic-bezier(.22,1,.36,1);
     }
 
     /* While the browser animates the step, the plain fade steps aside (the
@@ -269,6 +257,43 @@
       animation-name: onb-host-in-flat;
     }
 
+    /* Extract just the outgoing art from the step picture. Each incoming
+       element is animated directly, including on WebKit where taking two
+       nested snapshots can leave a stationary duplicate under the flight. */
+    html[data-onb-lift] .ob-insp { background: transparent; }
+    html[data-onb-lift] .fm-starters .v7-tile,
+    html[data-onb-lift] .mike-inline-reveal:has(.fm-starters) > div { overflow: visible; }
+    html[data-onb-lift] .fm-starters img { position: relative; z-index: 3; }
+    html[data-onb-lift] :is(.ob-insp-board, .fm-starters) [data-food-icon="avocado"] img { view-transition-name: onb-avocado; }
+    html[data-onb-lift] :is(.ob-insp-board, .fm-starters) [data-food-icon="banana"] img { view-transition-name: onb-banana; }
+    html[data-onb-lift] :is(.ob-insp-board, .fm-starters) [data-food-icon="egg"] img { view-transition-name: onb-egg; }
+    html[data-onb-lift] :is(.ob-insp-board, .fm-starters) [data-food-icon="berries-red"] img { view-transition-name: onb-berries; }
+
+    html[data-onb-live] :is(.fm-journey, .phone-shell) * { view-transition-name: none !important; }
+    html[data-onb-live]::view-transition-group(*) { visibility: hidden; animation: none; }
+    html[data-onb-live]::view-transition-group(onb-step),
+    html[data-onb-live]:not([data-onb-move-cta])::view-transition-group(onb-cta),
+    html[data-onb-live]:not([data-onb-move-ring])::view-transition-group(onb-ring) { visibility: visible; }
+    html[data-onb-live]::view-transition-old(onb-cta),
+    html[data-onb-live]::view-transition-old(onb-ring) { animation: onb-leave 560ms ease-out both; }
+    html[data-onb-live]::view-transition-old(onb-step) {
+      animation: onb-leave calc(560ms * var(--onb-time)) ease-out both;
+    }
+    html[data-onb-live][data-onb-lift]::view-transition-old(onb-step) {
+      animation: onb-lift calc(760ms * var(--onb-time)) ease-in-out both;
+    }
+    html[data-onb-live][data-onb-dir="back"] { --onb-lift-y: 21dvh; }
+    .fm-journey .fm-food-list.fm-reveal { animation: none; }
+    html[data-onb-live] [data-onb-item] { position: relative; z-index: 3; }
+    html[data-onb-live] .fm-journey [data-onb-ring] { z-index: 2; }
+
+    /* The inline disclosure normally starts at zero height. Resolve its final
+       bounds before taking the tile snapshots, then reveal just the labels. */
+    html[data-onb-lift] .mike-inline-reveal:has(.fm-starters) { transition: none; }
+    html[data-onb-lift][data-onb-dir="forward"] .fm-starter-label {
+      animation: onb-layer-in 210ms calc(450ms + var(--tile) * 30ms) cubic-bezier(.2,.8,.2,1) backwards;
+    }
+
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-first="true"][data-direction] {
       animation: none;
     }
@@ -327,6 +352,13 @@
     filter: blur(0);
     transform: translate3d(0, 0, 0) scale(1);
   }
+}
+
+@keyframes onb-lift {
+  32%, 100% { opacity: 0; transform: translateY(var(--onb-lift-y, -26dvh)); }
+}
+@keyframes onb-leave {
+  29%, 100% { opacity: 0; transform: translateX(calc(var(--onb-x) * -2)); }
 }
 
 /* WebKit's picture: the same keyframes without the filter (see the WebKit

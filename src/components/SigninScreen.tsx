@@ -430,7 +430,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             className="signin-account"
             data-testid="signin-account-card"
             hidden={onboarding && !emailExpanded}
-            {...(fromWelcome && !emailExpanded ? { inert: "", "aria-hidden": true } : {})}
+            {...(onboarding && !emailExpanded ? { inert: "", "aria-hidden": true } : {})}
           >
             <div className="signin-email-fields">
               <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">

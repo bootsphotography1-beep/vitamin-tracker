@@ -309,11 +309,9 @@
   box-shadow: none;
 }
 
-.signin.fm-shell-account .signin-account[hidden] {
-  display: none;
-}
-
 .signin.fm-shell-account .signin-account {
+  display: grid;
+  grid-template-rows: 1fr;
   gap: 8px;
   padding: 0;
   background: transparent;
@@ -405,7 +403,7 @@
 
 .signin-email-fields { display: contents; }
 
-.signin[data-from-welcome] .signin-email-fields {
+.signin.fm-shell-account .signin-email-fields {
   display: grid;
   gap: 14px;
   min-height: 0;
@@ -415,13 +413,9 @@
 
 .signin[data-from-welcome] .signin-email-fields form { gap: 14px; }
 
-.signin[data-from-welcome] .signin-account:has(.signin-email-fields) {
-  grid-template-rows: 1fr;
-}
-
 /* Keep a zero-height row for the closing transition. The fields are inert
    as soon as the disclosure is closed. */
-.signin[data-from-welcome] .signin-account[hidden] {
+.signin.fm-shell-account .signin-account[hidden] {
   display: grid;
   grid-template-rows: 0fr;
   visibility: hidden;
@@ -429,7 +423,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fm-overlay[data-motion="animated"] .signin[data-from-welcome] .signin-account {
+  .fm-overlay[data-motion="animated"] .signin.fm-shell-account .signin-account {
     transition: grid-template-rows 260ms cubic-bezier(.22, 1, .36, 1), opacity 200ms ease-out, visibility 260ms;
   }
 
@@ -443,10 +437,10 @@
   }
 
   .fm-overlay[data-motion="animated"] .fm-shell-account .fm-keep-card {
-    animation: fm-keep-arrive 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fm-keep-arrive 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 }
 
 @keyframes fm-keep-arrive {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; }
 }

@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { usePremiumOptional } from "../../state/PremiumContext";
+import { useNutrientNudgesOptional } from "../../state/NutrientNudgeContext";
+import { FirstRunNotifications } from "../nudges/FirstRunNotifications";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { useMikeCustomizationOptional } from "../../state/MikeCustomizationContext";
 import { formatShort, todayKey } from "../../lib/dates";
@@ -98,6 +100,7 @@ type FirstMealScreen =
   | "account"
   | "connect-agent"
   | "targets"
+  | "notifications"
   | "journey";
 
 /** A screen name a person would understand, for the dialog's label. */
@@ -106,6 +109,7 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
   "connect-agent": "Connect your AI",
   journey: "Your journey starts now",
   targets: "Your day, set",
+  notifications: "Nutrient notifications",
 };
 
 /** Where each Phase 2 screen sits in the walkthrough, so Back really goes
@@ -113,6 +117,7 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
 const SCREEN_RANK: Record<string, number> = {
   name: 0.1,
   targets: 4.6,
+  notifications: 4.8,
   "connect-agent": 5.5,
   journey: 6,
 };
@@ -155,6 +160,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const { state, dispatch } = useAppState();
   const auth = useAuth();
   const premium = usePremiumOptional();
+  const nudges = useNutrientNudgesOptional();
+  const [alertOrigin, setAlertOrigin] = useState<"targets" | "none">("none");
+  const [alertsAnswered, setAlertsAnswered] = useState(false);
+  const [returnToTargets, setReturnToTargets] = useState(false);
   const customization = useMikeCustomizationOptional();
   /** The app's Reduce Motion answer (the same hook the splash, the welcome and
    *  the shell read). The overlay mirrors it as `data-motion` so the step
@@ -231,14 +240,14 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     return () => {
       mountedFlows -= 1;
       window.setTimeout(() => {
-        if (mountedFlows === 0 && !document.documentElement.hasAttribute("data-onb-today")) cancelOnboardingTransition();
+        if (mountedFlows === 0 && !document.documentElement.hasAttribute("data-onb-leaving")) cancelOnboardingTransition();
       }, 0);
     };
   }, []);
 
   // A "Get started" tapped on the fast launch shell lands on the food step:
-  // the first run logs a meal before it asks anything else.
-  useEffect(() => {
+  // commit the tiles before the transition measures their landing positions.
+  useLayoutEffect(() => {
     if (initialWelcomeAction === "get-started" && !hadSavedProfile && !fromYou) {
       api.startMealNow(mealSlotForNow());
     }
@@ -597,6 +606,19 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     setScreen("account");
   };
 
+  const leaveTargets = (origin: "targets" | "none") => {
+    const offer = !fromApp && saved && !alertsAnswered && nudges && !nudges.effectiveEnabled &&
+      (nudges.access === "not-determined" || nudges.access === "on");
+    transitionOnboarding("forward", () => {
+      if (offer) {
+        setAlertOrigin(origin);
+        setScreen("notifications");
+      } else {
+        finishAfterTargets(origin === "targets" || hasTargetsProfile);
+      }
+    }, "journey", { toToday: !offer && auth.status === "authenticated" });
+  };
+
   /** First run: save straight from the food step (no separate review page).
    *  The review page is still used when it has something to say: a possible
    *  duplicate, or a draft that belongs to an earlier day. */
@@ -677,9 +699,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         key={stepKey}
       >
         {screen === "change-meal" ? (
-          <FirstMealChangeMeal api={api} onBack={() => setScreen("none")} />
+          <FirstMealChangeMeal api={api} onBack={() => transitionOnboarding("back", () => setScreen("none"))} />
         ) : screen === "stale" ? (
-          <FirstMealStale api={api} onBack={() => setScreen("none")} />
+          <FirstMealStale api={api} onBack={() => transitionOnboarding("back", () => setScreen("none"))} />
         ) : screen === "name" ? (
           <FirstMealNameStep
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}
@@ -778,11 +800,23 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ) : screen === "targets" ? (
           <FirstMealTargetsReveal
             result={api.result()}
+            alreadyBuilt={returnToTargets}
             continueLabel="Continue"
             onContinue={() => {
               trackEvent("onboarding_step_completed", { step: "targets_reveal", skipped: false });
-              transitionOnboarding("forward", () => finishAfterTargets(true), "journey", { toToday: true });
+              leaveTargets("targets");
             }}
+          />
+        ) : screen === "notifications" && saved ? (
+          <FirstRunNotifications result={saved}
+            onBack={() => transitionOnboarding("back", () => {
+              setReturnToTargets(alertOrigin === "targets");
+              setScreen(alertOrigin);
+            })}
+            onDone={() => transitionOnboarding("forward", () => {
+              setAlertsAnswered(true);
+              finishAfterTargets(alertOrigin === "targets" || hasTargetsProfile);
+            }, "journey", { toToday: auth.status === "authenticated" })}
           />
         ) : screen === "connect-agent" ? (
           <FirstMealConnectAgent
@@ -823,7 +857,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 // open the food step on the meal that fits the time of day.
                 const outcome = api.startMealNow(mealSlotForNow());
                 if (!outcome.ok) setExitError(outcome.error ?? null);
-              });
+              }, "journey", { lift: !fromApp });
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });
@@ -870,14 +904,14 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               onSetTargets={() => {
                 trackEvent("onboarding_step_completed", { step: "result", skipped: false });
                 transitionOnboarding("forward", () => {
+                  setReturnToTargets(false);
                   setNutritionStep("profile");
                   setScreen("nutrition");
                 });
               }}
               onSkipTargets={() => {
                 trackEvent("onboarding_step_completed", { step: "result", skipped: true });
-                if (auth.status === "authenticated") transitionOnboarding("forward", () => finishAfterTargets(hasTargetsProfile), "journey", { toToday: true });
-                else openAccount("signup");
+                leaveTargets("none");
               }}
             />
           )
@@ -885,8 +919,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealReview
             api={api}
             onExit={mealExit}
-            onChangeMeal={() => setScreen("change-meal")}
-            onStale={() => setScreen("stale")}
+            onChangeMeal={() => transitionOnboarding("forward", () => setScreen("change-meal"))}
+            onStale={() => transitionOnboarding("forward", () => setScreen("stale"))}
             onEdit={(rowId) => {
               setEditRowId(rowId);
               transitionOnboarding("back", () => { api.setStep("add-food"); });
@@ -901,7 +935,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealAddFood
             api={api}
             onExit={mealExit}
-            onChangeMeal={() => setScreen("change-meal")}
+            onChangeMeal={() => transitionOnboarding("forward", () => setScreen("change-meal"))}
             onDiscard={discardExit}
             onReview={() => {
               trackEvent("onboarding_step_completed", {

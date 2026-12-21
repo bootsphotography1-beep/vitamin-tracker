@@ -30,6 +30,7 @@ import { useNutritionProfile } from "../components/reference/useNutritionProfile
 import { useAppState } from "./AppStateContext";
 import { useGlp1Profile } from "./buddyStore";
 import { useRemindersOptional } from "./ReminderContext";
+import { askBrowserPermission, browserPermission, scheduleBrowserNudge } from "../lib/webNutrientNotifications";
 
 /**
  * Nutrient nudges at runtime.
@@ -78,6 +79,7 @@ export interface NutrientNudgeContextValue {
   offerExplainer(): void;
   openExplainer(): void;
   closeExplainer(): void;
+  recordOnboardingOffer(): void;
   /** Opening Gaps, Charts or a nutrient detail skips today's nudge. */
   noteInsightView(): void;
 }
@@ -197,8 +199,16 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     [timeZone, quietHours.quietFrom, quietHours.quietUntil, appState.preferences, glp1On, glp1MealCheckInsOn, pendingCheckIns, lastLoggedDate],
   );
 
-  const access = native ? accessOf(reminders?.nativeNotificationAccess) : "unsupported";
-  const effectiveEnabled = store.settings.enabled && access !== "denied";
+  const [permission, setPermission] = useState(() => native ? null : browserPermission());
+  useEffect(() => {
+    if (native) return;
+    const refresh = () => setPermission(browserPermission());
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [native]);
+  const access: NudgeAccess = native ? accessOf(reminders?.nativeNotificationAccess)
+    : permission === "granted" ? "on" : permission === "default" ? "not-determined" : permission ?? "unsupported";
+  const effectiveEnabled = store.settings.enabled && access === "on";
 
   // Minute granularity is enough: the slot only moves when the send time passes.
   const minute = Math.floor(now / TICK_MS);
@@ -261,8 +271,10 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   const enable = reminders?.enableNativeNotifications;
   const turnOn = useCallback(async (): Promise<NudgeAccess> => {
     if (!native) {
-      updateSettings({ enabled: true });
-      return "unsupported";
+      const result = await askBrowserPermission();
+      setPermission(result);
+      if (result === "granted") updateSettings({ enabled: true });
+      return result === "granted" ? "on" : result === "default" ? "not-determined" : result ?? "unsupported";
     }
     let current = access;
     // Ask iOS only after "Turn on nudges", and never again once it has answered.
@@ -298,6 +310,10 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   }, [noteInsightView]);
   const closeGaps = useCallback(() => setGaps((prev) => ({ ...prev, open: false })), []);
 
+  useEffect(() => {
+    if (!native && access === "on" && plan.request) return scheduleBrowserNudge(plan.request, openGaps);
+  }, [native, access, plan.request, openGaps]);
+
   const loggedDays = evaluation.loggedDays;
   // Today and Charts ask on open; the answer waits until iOS has reported its access state.
   const [offerPending, setOfferPending] = useState(false);
@@ -315,6 +331,11 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   }, [offerPending, accessKnown, native, access, loggedDays]);
   const openExplainer = useCallback(() => setExplainerOpen(true), []);
   const closeExplainer = useCallback(() => setExplainerOpen(false), []);
+  const recordOnboardingOffer = useCallback(() => {
+    // Respect Not now just like the later Today explainer.
+    const t = Date.now();
+    setStore(prev => ({ ...prev, history: { ...prev.history, explainerShownAt: [...prev.history.explainerShownAt, t] } }));
+  }, []);
 
   const setQuietHours = useCallback(
     (quiet: { quietFrom: string; quietUntil: string }) => reminders?.setQuietHours(quiet),
@@ -342,11 +363,12 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     offerExplainer,
     openExplainer,
     closeExplainer,
+    recordOnboardingOffer,
     noteInsightView,
   }), [
     store.settings, updateSettings, effectiveEnabled, access, glp1On, store.history.backedOffAt, quietHours, setQuietHours,
     turnOn, turnOff, openSystemSettings, evaluation, plan, gaps, openGaps, closeGaps, explainerOpen,
-    offerExplainer, openExplainer, closeExplainer, noteInsightView,
+    offerExplainer, openExplainer, closeExplainer, recordOnboardingOffer, noteInsightView,
   ]);
 
   return <NutrientNudgeContext.Provider value={value}>{children}</NutrientNudgeContext.Provider>;

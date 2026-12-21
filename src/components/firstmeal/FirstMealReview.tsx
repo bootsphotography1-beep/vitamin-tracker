@@ -1,4 +1,7 @@
 import { MealStepProgress } from "./MealStepProgress";
+import { MealNutrientRing } from "./MealNutrientRing";
+import { mealCoverage } from "./mealCoverage";
+import { transitionOnboarding } from "./transitionOnboarding";
 import { useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
@@ -82,8 +85,9 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
     ).values(),
   );
 
-  const save = () => {
+  const commit = () => {
     if (busy || committedRef.current) return;
+    if (needsConfirmation) setAcknowledged(true);
     setBusy(true);
     const outcome = api.commit({ fromApp });
     setBusy(false);
@@ -105,10 +109,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
     setError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
   };
 
-  const saveAnyway = () => {
-    setAcknowledged(true);
-    save();
-  };
+  const save = () => fromApp ? commit() : transitionOnboarding("forward", commit);
 
   return (
     <div className="fm-inner" data-testid="fm-review">
@@ -123,6 +124,10 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
           <span className="food-v3-meal-dot" aria-hidden="true" />
           <span className="food-v3-meal-chip-text">{mealChipLabel(meal, formatShort(draft.date))}</span>
         </span>
+        {!fromApp && rows.length > 0 && (
+          <MealNutrientRing shared percents={mealCoverage(totals.totals).percents} size={44}
+            animate={false} label="Nutrients in this draft" />
+        )}
         <h1 className="fm-food-title" tabIndex={-1}>{`Review your ${mealNoun(meal)}`}</h1>
         <p className="fm-food-sub">
           {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
@@ -215,7 +220,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
               data-testid="fm-save-anyway"
               disabled={busy}
               aria-busy={busy ? "true" : undefined}
-              onClick={saveAnyway}
+              onClick={save}
             >
               {busy ? "Saving…" : "Save anyway"}
             </button>

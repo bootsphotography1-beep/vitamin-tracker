@@ -4,6 +4,24 @@ test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, reducedMotion:
 test.describe.configure({ timeout: 75_000 });
 
 const root = (page: Page) => page.locator("html");
+const settled = (page: Page) => expect(root(page)).not.toHaveAttribute("data-onb-vt");
+
+async function mockWebNotifications(page: Page, decision: NotificationPermission) {
+  await page.addInitScript(answer => {
+    class BrowserAlert {
+      static permission = "default";
+      static async requestPermission() {
+        sessionStorage.setItem("alerts-asked", String(Number(sessionStorage.getItem("alerts-asked")) + 1));
+        return BrowserAlert.permission = answer;
+      }
+    }
+    Object.defineProperty(window, "Notification", { value: BrowserAlert, configurable: true });
+  }, decision);
+}
+
+const enabled = (page: Page) => page.evaluate(() =>
+  JSON.parse(localStorage.getItem("mike:nutrient-nudges:v1") ?? "{}").settings?.enabled);
+
 for (const link of [true, false]) {
   test(`Apple Health after measurements — ${link ? "link skips activity" : "Not now asks immediately"}`, async ({ page }) => {
     await page.setViewportSize(link ? { width: 430, height: 932 } : { width: 320, height: 568 });
@@ -126,6 +144,7 @@ test("the Welcome sign-in shortcut centers the choices and keeps setup progress 
 });
 
 test("the first meal and targets reuse the ring and advance through the remaining chapters", async ({ page }) => {
+  await mockWebNotifications(page, "granted");
   // The ring hand-off flag lives only for the length of the transition, so a fast machine can finish it before an
   // assertion samples the attribute. Count every time it is set instead.
   await page.addInitScript(() => {
@@ -136,6 +155,8 @@ test("the first meal and targets reuse the ring and advance through the remainin
   });
   const ringMoves = () => page.evaluate(() => (window as unknown as { __ringMoves: number }).__ringMoves);
   await page.goto("/");
+  // Measure transitions after boot. A separate test taps the fast shell.
+  await page.locator(".fm-journey[data-screen]").waitFor();
   await page.getByTestId("fm-get-started").click();
   await expect(page.getByTestId("fm-add-food").getByRole("progressbar")).toHaveAttribute("data-chapter", "2");
   await page.getByTestId("fm-add-another-food").click();
@@ -156,7 +177,124 @@ test("the first meal and targets reuse the ring and advance through the remainin
   await expect.poll(ringMoves).toBeGreaterThanOrEqual(2);
   await expect(page.locator(".tv3-targets-root [data-chapter='3']")).toBeVisible();
   await page.getByTestId("fm-targets-continue").click();
+  const alerts = page.getByTestId("fm-notifications");
+  await expect(alerts).toContainText("If a nutrient runs low");
+  await settled(page);
+  await alerts.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
+  await expect(page.getByTestId("fm-targets-building")).toHaveCount(0);
+  await settled(page);
+  await page.getByTestId("fm-targets-continue").click();
+  await page.getByTestId("fm-notifications-skip").click();
+  expect(await enabled(page)).toBe(false);
+  expect(await page.evaluate(() => sessionStorage.getItem("alerts-asked"))).toBeNull();
   await expect(page.locator(".signin-onboarding [data-chapter='4']")).toBeVisible();
+  await settled(page);
+  const beforeToday = await ringMoves();
   await page.getByTestId("signin-skip-account").click();
   await expect(page.getByTestId("fm-overlay")).toHaveCount(0);
+  await expect(page.getByTestId("score-stage")).toBeVisible();
+  await expect.poll(ringMoves).toBeGreaterThan(beforeToday);
+  await settled(page);
+  await expect(root(page)).not.toHaveAttribute("data-onb-leaving");
 });
+
+async function recordArrivals(page: Page) {
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (typeof options === "object" && options?.id?.startsWith("onb-")) {
+        sessionStorage.setItem(options.id, JSON.stringify(frames));
+      }
+      return animate.call(this, frames, options);
+    };
+  });
+  return () => page.evaluate(() => ["avocado", "banana", "egg", "berries-red"].map(name =>
+    JSON.parse(sessionStorage.getItem("onb-" + name) ?? "[]")[0]?.transform));
+}
+
+test("Next tapped before the app loads still lands all four foods", async ({ page }) => {
+  let release!: () => void;
+  const loading = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/src/AppBootstrap.tsx*", async route => {
+    await loading;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByTestId("fm-get-started").click();
+  await expect(page.locator(".fm-journey[data-screen]")).toHaveCount(0);
+  const flights = await recordArrivals(page);
+  release();
+  await page.getByTestId("fm-add-food").waitFor();
+  await settled(page);
+  for (const pose of await flights()) expect(pose).toContain("translate3d(");
+  await expect(page.locator(".fm-starters img")).toHaveCount(4);
+});
+
+test("the four foods settle, reverse and carry the selected food into its saved row", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".fm-journey[data-screen]").waitFor();
+  const flights = await recordArrivals(page);
+  const go = async () => {
+    await page.getByTestId("fm-get-started").click();
+    await expect(page.locator(".fm-starters img")).toHaveCount(4);
+    await settled(page);
+  };
+  await go();
+  for (const pose of await flights()) expect(pose).toMatch(/translate3d\([^,]+,-[\d.]+px/);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByTestId("fm-welcome")).toBeVisible();
+  await settled(page);
+  for (const pose of await flights()) expect(pose).toMatch(/translate3d\([^,]+,[\d.]+px/);
+  await go();
+  await page.locator(".fm-starters button").filter({ hasText: "Banana" }).click();
+  await expect(page.getByTestId("fm-portion")).toBeVisible();
+  await settled(page);
+  expect(await page.evaluate(() => sessionStorage.getItem("onb-item"))).toContain("scale(");
+  await page.getByTestId("portion-commit-lane").getByRole("button").click();
+  await expect(page.getByTestId("fm-draft-row")).toContainText("Banana");
+  await settled(page);
+  await page.getByTestId("fm-save-meal").click();
+  await expect(page.getByTestId("fm-result")).toBeVisible();
+  await settled(page);
+  expect(await page.evaluate(() => sessionStorage.getItem("onb-ring"))).toContain("scale(0.");
+  await expect(page.locator("[data-onb-item]")).toHaveCount(0);
+});
+
+for (const mode of ["ios", "granted", "denied", "unsupported"] as const) {
+  test(`nutrient alerts after skipping targets — ${mode}`, async ({ page }) => {
+    if (mode === "ios") {
+      await page.addInitScript(() => {
+        Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeNotifications: {
+          getNotificationAccessStatus: async () => ({ supported: true, status: "not_determined" }),
+          requestNotificationAccess: async () => {
+            sessionStorage.setItem("alerts-asked", String(Number(sessionStorage.getItem("alerts-asked")) + 1));
+            return { supported: true, status: "authorized" };
+          },
+          clearNutrientNudges: async () => {},
+          syncNutrientNudges: async () => ({ scheduled: 1, skipped: false }),
+        } } } });
+      });
+    } else if (mode === "unsupported") {
+      await page.addInitScript(() => Object.defineProperty(window, "Notification", { value: undefined }));
+    } else {
+      await mockWebNotifications(page, mode);
+    }
+    await page.goto("/");
+    const id = (name: string) => page.getByTestId(name);
+    await id("fm-get-started").click();
+    await page.locator(".fm-starters button").first().click();
+    await id("portion-commit-lane").getByRole("button").click();
+    await id("fm-save-meal").click();
+    await id("fm-skip-account").click();
+    const requests = () => page.evaluate(() => Number(sessionStorage.getItem("alerts-asked")));
+    if (mode !== "unsupported") {
+      await expect(id("fm-notifications")).toBeVisible();
+      expect(await requests()).toBe(0);
+      await id("fm-notifications-enable").click();
+    }
+    await expect(id("signin-skip-account")).toBeVisible();
+    expect(await requests()).toBe(mode === "unsupported" ? 0 : 1);
+    expect(await enabled(page)).toBe(mode === "ios" || mode === "granted");
+  });
+}

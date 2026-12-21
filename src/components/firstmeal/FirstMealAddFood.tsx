@@ -83,7 +83,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
     panel.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [screen]);
 
-  const openMode = (next: Mode, prepare?: () => void) => {
+  const openMode = (next: Mode, prepare?: () => void, foodId = selected?.id, rowId = editingRowId) => {
     const direction = next === "list" ? "back" : "forward";
     transitionOnboarding(direction, () => {
       if (next !== "search") setStartScan(false);
@@ -91,7 +91,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       prepare?.();
       setDirection(direction);
       setMode(next);
-    }, "food");
+    }, "food", { foodId, rowId: rowId ?? undefined });
   };
 
   /* Removing a food row acts at once, with no question. A failed write keeps the row and says so. */
@@ -171,7 +171,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             onSelect: (food) => openMode("portion", () => {
               setSelected(food);
               setEditingRowId(null);
-            }),
+            }, food.id),
             onQuickAdd: (food, grams) => {
               const outcome = api.addRow({
                 amount: grams,
@@ -188,7 +188,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 openMode("list", () => {
                   setSelected(null);
                   setEditingRowId(null);
-                });
+                }, food.id);
               }
             },
             onCreateCustom: (customDraft) => {
@@ -244,7 +244,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           <OnboardingBackButton onClick={() => transitionOnboarding("back", () => {
             const outcome = api.begin();
             if (!outcome.ok) setError(outcome.error);
-          })} />
+          }, "journey", { lift: true })} />
         ) : (
           <button type="button" className="fm-back fm-defer-exit" data-testid="fm-close" onClick={onExit}>
             {deferLabel(!!draft)}
@@ -321,14 +321,14 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           {onSave && <InlineReveal>
             {!quick && <section className="fm-starters" aria-label="Common foods">
               <h2>Start with one food</h2>
-              <div>{WHEEL_FOODS.slice(0, 4).map(({ foodId, name }) => {
+              <div>{WHEEL_FOODS.slice(0, 4).map(({ foodId, name }, index) => {
                 const food = getFood(foodId);
                 if (!food) return null;
-                return <button type="button" key={foodId} onClick={() => openMode("portion", () => {
+                return <button type="button" key={foodId} style={{ "--tile": index } as CSSProperties} onClick={() => openMode("portion", () => {
                   setSelected(food);
                   setEditingRowId(null);
-                })}>
-                  <FoodTile name={name} size={58} radius={17} />{name}
+                }, foodId)}>
+                  <FoodTile name={name} id={foodId} size={58} radius={17} /><span className="fm-starter-label">{name}</span>
                 </button>;
               })}</div>
             </section>}
@@ -340,8 +340,8 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
         <div className="fm-food-list fm-reveal">
           {rows.map((row) => (
             <div key={row.rowId}>
-              <div className="fm-row" data-testid="fm-draft-row">
-                <FoodTile name={row.food.name} size={40} radius={12} />
+              <div className="fm-row" data-testid="fm-draft-row" data-row-id={row.rowId}>
+                <FoodTile name={row.food.name} id={row.food.foodId} size={40} radius={12} />
                 <span className="fm-row-text">
                   <span className="fm-row-title">{row.food.name}</span>
                   <span className="fm-row-sub">
@@ -355,7 +355,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                   onClick={() => openMode("portion", () => {
                     setSelected(foodForDraftRow(row, getFood(row.food.foodId)));
                     setEditingRowId(row.rowId);
-                  })}
+                  }, row.food.foodId, row.rowId)}
                 >
                   Edit
                 </button>

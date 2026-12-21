@@ -3,6 +3,7 @@ import { readMeal, validGrams } from "../../lib/localMeal";
 import { useAppState } from "../../state/AppStateContext";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { NoteDictation } from "../train/NoteDictation";
+import { transitionOnboarding } from "./transitionOnboarding";
 
 /** Use the same parser as Today, but stage the matches for review in the
  * first meal. Only the ordinary Save meal action can write diary entries. */
@@ -25,22 +26,33 @@ export function FirstMealQuickLog({ api, onAdded }: { api: FirstMealApi; onAdded
     setError("");
     try {
       const meal = await readMeal(note.trim(), state.customFoods);
-      if (!live.current || !input.current?.isConnected || input.current.closest("[inert]")) return;
+      if (!live.current) return;
+      if (!input.current?.isConnected || input.current.closest("[inert]")) {
+        setBusy(false);
+        return;
+      }
       const items = meal.items.filter(item => item.selected);
       if (!items.length || items.some(item => !validGrams(item.grams))) {
         setError("Include the amount for each food, then try again.");
+        setBusy(false);
         return;
       }
-      const result = api.addFoods(items.map(({ food, grams }) => ({
-        grams: Number(grams),
-        food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
-      })));
-      if (result.ok) onAdded();
-      else setError(result.error ?? "Couldn’t add these foods. Please try again.");
+      transitionOnboarding("forward", () => {
+        // Keep Review disabled until the snapshot has actually committed.
+        if (!live.current) return;
+        setBusy(false);
+        if (!input.current?.isConnected || input.current.closest("[inert]")) return;
+        const result = api.addFoods(items.map(({ food, grams }) => ({
+          grams: Number(grams),
+          food: { foodId: food.id, name: food.name, qualifier: food.qualifier, per100g: { ...food.per100g } },
+        })));
+        if (result.ok) onAdded();
+        else setError(result.error ?? "Couldn’t add these foods. Please try again.");
+      }, "food");
     } catch (err) {
+      if (!live.current) return;
       setError(err instanceof Error ? err.message : "Try a food and amount, like one banana.");
-    } finally {
-      if (live.current) setBusy(false);
+      setBusy(false);
     }
   }
 
