@@ -39,9 +39,9 @@ export default defineConfig({
     target: "es2022",
   },
   optimizeDeps: {
-    // Pre-bundle only from the Mike app entry. The paywall QA harness under
-    // qa/ runs on its own Vite root with aliases (@/, superwall/hooks) that
-    // this config does not define, so the default all-HTML scan fails on it.
+    // Pre-bundle only from the Mike app entry. Other HTML under the repo (qa/,
+    // landing/, evidence/) is not part of the app, and the default all-HTML
+    // scan would crawl it.
     entries: ["index.html"],
     // Bare specifiers reached only through dynamic import() inside lazy chunks
     // (deferredScreen → BarcodeScan → barcodeCapture, analytics, 3D rings). The
@@ -66,6 +66,7 @@ export default defineConfig({
       VITE_RECIPE_AI_ALLOW_GUEST: "",
       VITE_POSTHOG_KEY: "",
       VITE_POSTHOG_HOST: "",
+      VITE_REVENUECAT_IOS_API_KEY: "",
     },
   },
 });

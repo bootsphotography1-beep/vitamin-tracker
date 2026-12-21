@@ -1,18 +1,18 @@
 // @vitest-environment node
 /**
  * Negative coverage: OAuth tokens, app-local nutrition links and arbitrary
- * sensitive query/hash must NEVER reach Superwall through deep link forwarding.
+ * sensitive query/hash must NEVER reach a third-party SDK through deep link
+ * forwarding.
  *
- * SceneDelegate.swift previously passed every incoming URL — cold and warm
- * URLContexts and NSUserActivity webpageURLs — straight to
+ * SceneDelegate.swift once passed every incoming URL (cold and warm
+ * URLContexts and NSUserActivity webpageURLs) straight to
  * `Superwall.handleDeepLink`. That leaked `mike://auth-callback?code=…`
  * (OAuth authorization codes and tokens in query/hash), `mike://log?meal=…`,
- * `mike://gaps?note=…` and any arbitrary URL into a third-party SDK.
- *
- * The fix adds a `shouldForwardToSuperwall` guard that only accepts
- * Superwall's own hosted app-link URLs
- * (`https://<subdomain>.superwall.app/app-link/...`). These tests enforce
- * that regression stays fixed by statically verifying the Swift source.
+ * `mike://gaps?note=…` and any arbitrary URL into a third-party SDK. The
+ * Build 162 audit first narrowed it with a `shouldForwardToSuperwall` guard;
+ * Build 162 then removed Superwall entirely (RevenueCat replaces it and takes
+ * no deep links). These tests statically verify the Swift source so that no
+ * incoming URL is handed to any SDK again.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,120 +33,52 @@ const NOTE_SENTINEL = "n0123456789abcdef";
 const HEALTH_SENTINEL = "glp1-diet-vegan";
 const ARBITRARY_HOST = "evil.example.com";
 
-describe("SceneDelegate.swift — Superwall deep link guard", () => {
+describe("SceneDelegate.swift — no deep link reaches a third-party SDK", () => {
   // =================================================================
-  // 1. The guard function exists and is restrictive
-  // =================================================================
-
-  it("defines a shouldForwardToSuperwall guard", () => {
-    expect(scene).toContain("private func shouldForwardToSuperwall(_ url: URL) -> Bool");
-  });
-
-  it("guard only accepts https scheme", () => {
-    const guardMatch = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?components\.scheme == "https"/,
-    );
-    expect(guardMatch, "guard must require https scheme").not.toBeNull();
-  });
-
-  it("guard only accepts superwall.app hosts (apex or subdomain)", () => {
-    const guardMatch = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?host == "superwall\.app" \|\| host\.hasSuffix\("\.superwall\.app"\)/,
-    );
-    expect(guardMatch, "guard must restrict host to superwall.app").not.toBeNull();
-  });
-
-  it("guard only accepts /app-link/ path prefix", () => {
-    const guardMatch = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?components\.path\.hasPrefix\("\/app-link\/"\)/,
-    );
-    expect(guardMatch, "guard must require /app-link/ path").not.toBeNull();
-  });
-
-  it("guard rejects URLs with user, password or port components", () => {
-    const guardMatch = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?components\.user == nil[\s\S]*?components\.password == nil[\s\S]*?components\.port == nil/,
-    );
-    expect(guardMatch, "guard must reject user/password/port").not.toBeNull();
-  });
-
-  // =================================================================
-  // 2. All four Superwall.handleDeepLink call sites are guarded
+  // 1. Superwall is gone and nothing replaced its deep link forwarding
   // =================================================================
 
-  it("cold-start urlContexts forward is guarded", () => {
-    // In willConnectTo: for context in connectionOptions.urlContexts { ... }
-    const coldUrlMatch = scene.match(
-      /for context in connectionOptions\.urlContexts \{[\s\S]*?if shouldForwardToSuperwall\(context\.url\) \{[\s\S]*?Superwall\.handleDeepLink\(context\.url\)/,
-    );
-    expect(coldUrlMatch, "cold urlContexts must be guarded").not.toBeNull();
+  it("does not import SuperwallKit or call Superwall at all", () => {
+    expect(scene).not.toMatch(/import\s+SuperwallKit/);
+    expect(scene).not.toMatch(/Superwall\./);
+    expect(scene).not.toContain("shouldForwardToSuperwall");
   });
 
-  it("cold-start userActivities forward is guarded", () => {
-    const coldActivityMatch = scene.match(
-      /for userActivity in connectionOptions\.userActivities[\s\S]*?if let webpageURL = userActivity\.webpageURL, shouldForwardToSuperwall\(webpageURL\) \{[\s\S]*?Superwall\.handleDeepLink\(webpageURL\)/,
-    );
-    expect(coldActivityMatch, "cold userActivities must be guarded").not.toBeNull();
+  it("no incoming URL is handed to any SDK deep link handler", () => {
+    // RevenueCat takes no deep links; no SDK gets the URL contexts or web activities.
+    expect(scene).not.toMatch(/\bhandleDeepLink\(/);
+    expect(scene).not.toMatch(/Purchases\.shared/);
   });
 
-  it("warm-start openURLContexts forward is guarded", () => {
-    const warmUrlMatch = scene.match(
-      /func scene\(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>\) \{[\s\S]*?if shouldForwardToSuperwall\(context\.url\) \{[\s\S]*?Superwall\.handleDeepLink\(context\.url\)/,
-    );
-    expect(warmUrlMatch, "warm openURLContexts must be guarded").not.toBeNull();
+  it("cold-start urlContexts go only to the app's own handler", () => {
+    const cold = scene.match(/for context in connectionOptions\.urlContexts \{([\s\S]*?)\n        \}/);
+    expect(cold, "cold urlContexts loop").not.toBeNull();
+    expect(cold![1].trim()).toBe("handleURL(context.url)");
   });
 
-  it("warm-start continue userActivity forward is guarded", () => {
-    const warmActivityMatch = scene.match(
-      /func scene\(_ scene: UIScene, continue userActivity: NSUserActivity\) \{[\s\S]*?shouldForwardToSuperwall\(webpageURL\)[\s\S]*?Superwall\.handleDeepLink\(webpageURL\)/,
-    );
-    expect(warmActivityMatch, "warm continue userActivity must be guarded").not.toBeNull();
+  it("warm-start openURLContexts go only to the app's own handler and the Capacitor proxy", () => {
+    const warm = scene.match(/func scene\(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>\) \{([\s\S]*?)\n    \}/);
+    expect(warm, "warm openURLContexts").not.toBeNull();
+    expect(warm![1]).toContain("handleURL(context.url)");
+    expect(warm![1]).toContain("SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)");
+    expect(warm![1]).not.toMatch(/Superwall|Purchases|RevenueCat|PostHog/);
   });
 
-  it("no unguarded Superwall.handleDeepLink call remains", () => {
-    // Every Superwall.handleDeepLink must appear inside an `if shouldForwardToSuperwall` block.
-    // Count total calls and guarded calls — they must match.
-    const totalCalls = (scene.match(/Superwall\.handleDeepLink\(/g) ?? []).length;
-    const guardedCalls = (scene.match(/if shouldForwardToSuperwall[^{]*\{[^}]*Superwall\.handleDeepLink\(/g) ?? []).length;
-    // The multi-line guard in `continue userActivity` uses a comma condition,
-    // so also count that pattern.
-    const commaGuardedCalls = (scene.match(/shouldForwardToSuperwall\(webpageURL\) \{[\s\S]*?Superwall\.handleDeepLink\(/g) ?? []).length;
-    expect(totalCalls).toBeGreaterThan(0);
-    expect(guardedCalls + commaGuardedCalls).toBe(totalCalls);
+  it("warm-start continue userActivity goes only to the Capacitor proxy", () => {
+    const body = scene.match(/func scene\(_ scene: UIScene, continue userActivity: NSUserActivity\) \{([\s\S]*?)\n    \}/);
+    expect(body, "continue userActivity").not.toBeNull();
+    expect(body![1].trim()).toBe("SceneDelegateProxy.shared.scene(scene, continue: userActivity)");
   });
 
   // =================================================================
-  // 3. The guard rejects mike:// scheme entirely (auth callback, app routes)
+  // 3. mike:// links (auth callback, app routes) stay inside the app
   // =================================================================
 
-  it("guard rejects mike:// scheme — shouldForwardToSuperwall requires https", () => {
-    // The guard's first condition is `components.scheme == "https"`,
-    // which means any `mike://` URL (scheme "mike") fails the guard.
-    const guardBody = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?\n    \}/,
-    );
-    expect(guardBody).not.toBeNull();
-    expect(guardBody![0]).toContain('components.scheme == "https"');
-    // There is no branch that accepts "mike" scheme.
-    expect(guardBody![0]).not.toContain('"mike"');
-  });
-
-  it("guard does not special-case auth-callback host", () => {
-    const guardBody = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?\n    \}/,
-    );
-    expect(guardBody).not.toBeNull();
-    expect(guardBody![0]).not.toContain("auth-callback");
-  });
-
-  it("guard does not special-case app route hosts (today, log, gaps)", () => {
-    const guardBody = scene.match(
-      /private func shouldForwardToSuperwall[\s\S]*?\n    \}/,
-    );
-    expect(guardBody).not.toBeNull();
-    expect(guardBody![0]).not.toContain('"today"');
-    expect(guardBody![0]).not.toContain('"log"');
-    expect(guardBody![0]).not.toContain('"gaps"');
+  it("mike:// URLs are only parsed by handleURL", () => {
+    expect(scene).toContain('components.scheme == "mike"');
+    const handleURLBody = scene.match(/private func handleURL\(_ url: URL\) \{[\s\S]*?\n    \}/);
+    expect(handleURLBody).not.toBeNull();
+    expect(handleURLBody![0]).not.toMatch(/Superwall|Purchases|RevenueCat|PostHog|trackEvent/);
   });
 
   // =================================================================
@@ -161,12 +93,12 @@ describe("SceneDelegate.swift — Superwall deep link guard", () => {
     expect(scene).toContain('case "gaps":');
   });
 
-  it("handleURL does not call Superwall", () => {
+  it("handleURL does not call any third-party SDK", () => {
     const handleURLBody = scene.match(
       /private func handleURL\(_ url: URL\) \{[\s\S]*?\n    \}/,
     );
     expect(handleURLBody).not.toBeNull();
-    expect(handleURLBody![0]).not.toContain("Superwall");
+    expect(handleURLBody![0]).not.toMatch(/Superwall|Purchases|RevenueCat/);
   });
 
   // =================================================================
@@ -197,21 +129,14 @@ describe("SceneDelegate.swift — Superwall deep link guard", () => {
   });
 
   // =================================================================
-  // 6. Sensitive sentinels never appear near Superwall calls
+  // 6. Sensitive sentinels never appear in SceneDelegate
   // =================================================================
 
-  it("no OAuth code sentinel near any Superwall call", () => {
-    const superwallLines = scene
-      .split("\n")
-      .map((line, index) => ({ line, index }))
-      .filter(({ line }) => line.includes("Superwall.handleDeepLink"));
-    for (const { index } of superwallLines) {
-      const context = scene.split("\n").slice(Math.max(0, index - 5), index + 1).join("\n");
-      expect(context).not.toContain(OAUTH_CODE_SENTINEL);
-      expect(context).not.toContain(OAUTH_TOKEN_SENTINEL);
-      expect(context).not.toContain("code=");
-      expect(context).not.toContain("access_token");
+  it("no OAuth code, token, meal, note or health sentinel is hard-coded", () => {
+    for (const sentinel of [OAUTH_CODE_SENTINEL, OAUTH_TOKEN_SENTINEL, NOTE_SENTINEL, HEALTH_SENTINEL, ARBITRARY_HOST]) {
+      expect(scene).not.toContain(sentinel);
     }
+    expect(scene).not.toContain(`meal=${MEAL_SENTINEL}`);
   });
 
   // =================================================================
@@ -235,7 +160,8 @@ describe("SceneDelegate.swift — Superwall deep link guard", () => {
   });
 
   it("preserves Capacitor bridge plugin registrations", () => {
-    expect(scene).toContain("bridge?.registerPluginInstance(MikeSuperwallPlugin())");
+    expect(scene).toContain("bridge?.registerPluginInstance(MikeRevenueCatPlugin())");
+    expect(scene).not.toContain("MikeSuperwallPlugin");
     expect(scene).toContain("bridge?.registerPluginInstance(MikeAuthPlugin())");
   });
 

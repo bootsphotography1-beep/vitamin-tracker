@@ -10,6 +10,15 @@
  *  - No session replay, no autocapture, no raw emails / food names / medical
  *    values — only strictly allowlisted funnel, screen, session and interaction
  *    properties (screen names, time on screen, coarse local hour/weekday).
+ *  - App Store privacy: no IDFA, no cross-app tracking, no device fingerprinting.
+ *    Exceptions are captured (`capture_exceptions`) only after `before_send`
+ *    scrubs them on the device (privacyScrub.ts): no emails, tokens, food,
+ *    nutrition or health values, no URL query strings or fragments.
+ *    The `crash_reporting_enabled` flag turns every `$exception` off.
+ *  - Remote feature flags (`paywall_enabled`, `revenuecat_enabled`,
+ *    `crash_reporting_enabled`) are fed into featureFlags.ts when they load.
+ *  - Person properties are an allowlist too: `is_premium`,
+ *    `entitlement_source`, `auth_provider`, `app_version`, `platform`.
  *  - Every event, super-property and identify trait passes through an explicit
  *    per-event key allowlist before listeners or PostHog see it.
  *  - Complete no-op (zero network traffic) when `VITE_POSTHOG_KEY` is unset or
@@ -20,6 +29,8 @@
  */
 
 import type { CaptureResult } from "posthog-js";
+import { applyRemoteFeatureFlags, isCrashReportingEnabled } from "./featureFlags";
+import { fingerprintError, scrubDeep, scrubErrorName, scrubText, scrubUrl } from "./privacyScrub";
 
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
@@ -45,15 +56,16 @@ export type OnboardingStepName =
   | "account"
   | "connect_agent";
 
-export const SUPERWALL_EVENT_PARAM_ALLOWLIST: readonly string[] = [
-  "placement", "paywall_name", "paywall_id", "product_id", "experiment_id",
-  "variant_id", "close_reason", "is_free_trial", "restore_status",
-];
-
 // One allowlist for every event: established product metadata only. Health,
 // nutrient, diary, food and goal values (including numeric weight goals) stay local.
 export const SUPER_PROPERTY_ALLOWLIST = ["paywall_variant"] as const;
-export const IDENTIFY_TRAIT_ALLOWLIST = ["auth_provider"] as const;
+export const IDENTIFY_TRAIT_ALLOWLIST = ["auth_provider", "is_premium", "entitlement_source", "app_version", "platform"] as const;
+export type IdentifyTraitName = (typeof IDENTIFY_TRAIT_ALLOWLIST)[number];
+export type EntitlementSource = "grandfathered" | "revenuecat" | "manual" | "none";
+const ENTITLEMENT_SOURCES: readonly string[] = ["grandfathered", "revenuecat", "manual", "none"];
+
+/** Properties on every purchase event: the package, never a price tied to the person. */
+const PURCHASE_PROPERTIES = ["package_type", "product_id", "offering_id", "trigger"] as const;
 
 export const EVENT_PROPERTY_ALLOWLIST = {
   onboarding_started: ["launch_type", "from_you", "initial_action"],
@@ -121,14 +133,15 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   mascot_item_equipped: ["slot", "item_id"],
   mascot_cap_tab_opened: [],
   mascot_reward_earned: ["reward_kind", "reward_id"],
-  superwall_paywall_open: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_paywall_close: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_transaction_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_transaction_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_transaction_abandon: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_subscription_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_free_trial_start: SUPERWALL_EVENT_PARAM_ALLOWLIST,
-  superwall_restore_complete: SUPERWALL_EVENT_PARAM_ALLOWLIST,
+  // RevenueCat purchases through Mike's own paywall screens (revenueCat.ts). Coarse error
+  // categories only (never StoreKit message text); no receipts, no transaction ids.
+  purchase_started: PURCHASE_PROPERTIES,
+  purchase_completed: [...PURCHASE_PROPERTIES, "period_type"],
+  purchase_failed: [...PURCHASE_PROPERTIES, "error_code", "cancelled", "pending"],
+  purchase_restored: ["trigger", "status", "restored_active", "error_code"],
+  customer_center_opened: ["surface", "presented", "fallback"],
+  // Coarse launch timing: rounded to 100 ms and bucketed. No device model, no memory figures.
+  app_startup_timed: ["ready_ms", "ready_bucket", "launch_kind"],
   $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "previous_screen"],
   tab_viewed: ["tab", "previous_tab", "layout"],
   screen_exited: ["screen", "layout", "seconds", "next_screen"],
@@ -260,6 +273,15 @@ interface PostHogClientLike {
   register?: (properties: Record<string, unknown>) => void;
   reset: () => void;
   get_distinct_id?: () => string;
+  captureException?: (error: unknown, properties?: Record<string, unknown>) => unknown;
+  onFeatureFlags?: (
+    callback: (flags: string[], variants: Record<string, unknown>, context?: { errorsLoading?: boolean }) => void,
+  ) => unknown;
+}
+
+/** The analytics platform name used in properties (Capacitor's, or web). */
+export function detectAnalyticsPlatform(): "ios" | "android" | "web" {
+  return detectPlatform();
 }
 
 // PostHog adds these after our wrapper's allowlist has run. Some are complete
@@ -377,6 +399,7 @@ interface PersistedIdentifiedState {
 
 type PendingOp =
   | { kind: "capture"; event: AnalyticsEventName; properties: Record<string, unknown> }
+  | { kind: "exception"; error: Error; properties: Record<string, unknown> }
   | { kind: "identify"; userId: string; traits?: Record<string, unknown> }
   | { kind: "register"; properties: Record<string, unknown> }
   | { kind: "reset" };
@@ -615,6 +638,8 @@ function flushQueue() {
     try {
       if (op.kind === "capture") {
         client.capture(op.event, op.properties);
+      } else if (op.kind === "exception") {
+        client.captureException?.(op.error, op.properties);
       } else if (op.kind === "identify") {
         client.identify(op.userId, op.traits);
       } else if (op.kind === "register") {
@@ -743,7 +768,6 @@ function loadPostHog(cfg: PostHogConfig): void {
         save_referrer: false,
         save_campaign_params: false,
         disable_capture_url_hashes: true,
-        before_send: sanitizePostHogCaptureForSend,
         disable_session_recording: true,
         // Keep Mike's privacy promise even if the PostHog project enables these
         // remotely: no web-vitals/network timing, dead clicks, heatmaps or surveys.
@@ -753,9 +777,19 @@ function loadPostHog(cfg: PostHogConfig): void {
         disable_surveys: true,
         person_profiles: "identified_only",
         respect_dnt: true,
+        // Error tracking: unhandled errors and rejections only (never console output). Every
+        // `$exception`, Mike's own or the SDK's, is scrubbed, deduped and rate-limited in before_send.
+        capture_exceptions: {
+          capture_unhandled_errors: true,
+          capture_unhandled_rejections: true,
+          capture_console_errors: false,
+        },
+        // One gate: Mike's scrubber (URLs, exceptions, crash flag), then the final metadata allowlist.
+        before_send: beforeSendToPostHog,
       });
       client = ph;
       initialized = true;
+      subscribeRemoteFlags(ph);
       flushQueue();
     })
     .catch(() => {
@@ -764,6 +798,209 @@ function loadPostHog(cfg: PostHogConfig): void {
     .finally(() => {
       loading = null;
     });
+}
+
+function subscribeRemoteFlags(ph: PostHogClientLike): void {
+  if (typeof ph.onFeatureFlags !== "function") return;
+  try {
+    ph.onFeatureFlags((_flags, variants, context) => {
+      applyRemoteFeatureFlags(variants, { errorsLoading: context?.errorsLoading === true });
+    });
+  } catch {
+    // Flags keep their cached or default values.
+  }
+}
+
+/* ------------------------------------------------------------------ exceptions */
+
+/** Same error (fingerprint) reaches PostHog at most once a minute… */
+export const EXCEPTION_DEDUPE_MS = 60_000;
+/** …at most 5 exceptions a minute overall… */
+export const MAX_EXCEPTIONS_PER_MINUTE = 5;
+/** …and at most 25 per app session, so an error loop can never flood PostHog. */
+export const MAX_EXCEPTIONS_PER_SESSION = 25;
+
+const recentExceptionFingerprints = new Map<string, number>();
+let exceptionTimes: number[] = [];
+let exceptionsThisSession = 0;
+
+/** Context crashReporting.ts adds to SDK-captured exceptions (app version, screen…). */
+export interface ExceptionContext {
+  app_version?: string;
+  build_number?: string;
+  platform?: string;
+  screen?: string | null;
+  session_id?: string;
+}
+let exceptionContextProvider: (() => ExceptionContext) | null = null;
+
+/** crashReporting.ts registers how to describe the running app on an `$exception`. */
+export function setExceptionContextProvider(provider: (() => ExceptionContext) | null): void {
+  exceptionContextProvider = provider;
+}
+
+/** Shared PostHog exception gate: dedupe by fingerprint, then per-minute and per-session caps. */
+export function admitPostHogException(fingerprint: string, now: number = Date.now()): boolean {
+  const last = recentExceptionFingerprints.get(fingerprint);
+  if (last !== undefined && now - last < EXCEPTION_DEDUPE_MS) return false;
+  if (exceptionsThisSession >= MAX_EXCEPTIONS_PER_SESSION) return false;
+  exceptionTimes = exceptionTimes.filter((t) => now - t < 60_000);
+  if (exceptionTimes.length >= MAX_EXCEPTIONS_PER_MINUTE) return false;
+  exceptionTimes.push(now);
+  exceptionsThisSession += 1;
+  recentExceptionFingerprints.set(fingerprint, now);
+  if (recentExceptionFingerprints.size > 200) {
+    const oldest = recentExceptionFingerprints.keys().next().value;
+    if (oldest !== undefined) recentExceptionFingerprints.delete(oldest);
+  }
+  return true;
+}
+
+const URL_PROPERTY_KEYS = ["$current_url", "$referrer", "$initial_referrer", "$initial_current_url", "$referring_domain"];
+
+function scrubUrlProperties(target: Record<string, unknown> | undefined): void {
+  if (!target || typeof target !== "object") return;
+  for (const key of URL_PROPERTY_KEYS) {
+    const value = target[key];
+    if (typeof value === "string") target[key] = scrubUrl(value);
+  }
+}
+
+interface PostHogEventLike {
+  event?: string;
+  properties?: Record<string, unknown>;
+  $set?: Record<string, unknown>;
+  $set_once?: Record<string, unknown>;
+}
+
+/**
+ * PostHog `before_send`: the last stop before anything leaves the device.
+ *  - Every event: URL properties lose their query string and fragment (Supabase can put tokens there).
+ *  - `$exception`: dropped while `crash_reporting_enabled` is off; the exception list, message
+ *    and stack are scrubbed (privacyScrub.ts) and source context is removed; exceptions the SDK
+ *    autocaptured share Mike's dedupe and rate limits and get the same app metadata.
+ * Returns null to drop the event. Never throws (a failure drops the exception, keeps other events).
+ */
+export function scrubPostHogEvent<T extends PostHogEventLike | null>(event: T): T | null {
+  if (!event || typeof event !== "object") return event;
+  const isException = event.event === "$exception";
+  try {
+    scrubUrlProperties(event.properties);
+    scrubUrlProperties(event.$set);
+    scrubUrlProperties(event.$set_once);
+    if (!isException) return event;
+    if (!isCrashReportingEnabled()) return null;
+    const props = event.properties ?? {};
+    for (const key of Object.keys(props)) {
+      if (key === "$exception_list") {
+        props[key] = scrubDeep(props[key]);
+      } else if (key.startsWith("$exception_") && key !== "$exception_fingerprint" && key !== "$exception_level") {
+        props[key] = typeof props[key] === "string" ? scrubText(props[key]) : scrubDeep(props[key]);
+      }
+    }
+    if (props.mike_reporter !== true) {
+      // Captured by the SDK itself (an unhandled error Mike's own handler did not see first).
+      const list = Array.isArray(props.$exception_list) ? (props.$exception_list as Array<Record<string, unknown>>) : [];
+      const first = list[0] ?? {};
+      const name = scrubErrorName(first.type ?? props.$exception_type);
+      const message = scrubText(first.value ?? props.$exception_message);
+      const fingerprint = fingerprintError(name, message);
+      if (!admitPostHogException(fingerprint)) return null;
+      const context = exceptionContextProvider?.() ?? {};
+      Object.assign(props, {
+        app_name: "mike",
+        app_version: context.app_version,
+        build_number: context.build_number,
+        platform: context.platform ?? detectPlatform(),
+        screen: context.screen ?? undefined,
+        severity: "error",
+        fingerprint,
+        $exception_fingerprint: fingerprint,
+        source: "posthog_autocapture",
+      });
+    }
+    event.properties = props;
+    return event;
+  } catch {
+    return isException ? null : event;
+  }
+}
+
+/**
+ * PostHog `before_send`, as installed: `scrubPostHogEvent` first (URL query and hash, scrubbed
+ * and rate-limited `$exception`, dropped while crash reporting is off), then
+ * `sanitizePostHogCaptureForSend` (SDK URL, referrer, campaign and person metadata). Returns null
+ * to drop the event.
+ */
+export function beforeSendToPostHog(capture: CaptureResult | null): CaptureResult | null {
+  const scrubbed = scrubPostHogEvent(capture);
+  return scrubbed ? sanitizePostHogCaptureForSend(scrubbed) : null;
+}
+
+/**
+ * Send one already-sanitized crash to PostHog error tracking (`$exception`), queued until the
+ * SDK loads. `properties.fingerprint` drives dedupe and grouping. Returns false when nothing
+ * will be sent (unconfigured, opted out, flag off, duplicate or rate-limited).
+ */
+export function captureAnalyticsException(error: Error, properties: Record<string, unknown> & { fingerprint: string }): boolean {
+  const cfg = readPostHogConfig();
+  if (!canSendAnalytics(cfg) || !isCrashReportingEnabled()) return false;
+  if (!admitPostHogException(properties.fingerprint)) return false;
+  const payload: Record<string, unknown> = {
+    app_name: "mike",
+    ...properties,
+    mike_reporter: true,
+    $exception_fingerprint: properties.fingerprint,
+  };
+  if (client && initialized) {
+    try {
+      client.captureException?.(error, payload);
+    } catch {
+      // Never break app flow.
+    }
+    return true;
+  }
+  enqueue({ kind: "exception", error, properties: payload });
+  initAnalytics();
+  return true;
+}
+
+/* ------------------------------------------------------------------ person properties */
+
+let personTraits: Record<string, unknown> = {};
+
+const SAFE_VERSION_RE = /^[\w.+-]{1,24}$/;
+
+/** Allowlisted person properties with value checks: nothing free-form reaches a profile. */
+function sanitizeTraits(traits: Record<string, unknown> | undefined): Record<string, unknown> {
+  const picked = pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST);
+  if ("is_premium" in picked && typeof picked.is_premium !== "boolean") delete picked.is_premium;
+  if ("entitlement_source" in picked && !ENTITLEMENT_SOURCES.includes(String(picked.entitlement_source))) {
+    delete picked.entitlement_source;
+  }
+  if ("auth_provider" in picked && (typeof picked.auth_provider !== "string" || !/^[a-z_]{1,32}$/.test(picked.auth_provider))) {
+    delete picked.auth_provider;
+  }
+  if ("app_version" in picked && (typeof picked.app_version !== "string" || !SAFE_VERSION_RE.test(picked.app_version))) {
+    delete picked.app_version;
+  }
+  if ("platform" in picked && !["ios", "android", "web"].includes(String(picked.platform))) delete picked.platform;
+  return picked;
+}
+
+/**
+ * Update the signed-in person's allowlisted properties (`is_premium`, `entitlement_source`…),
+ * e.g. when RevenueCat or Supabase entitlements resolve. Sent with the next identify (deduped);
+ * anonymous visitors never get a person profile.
+ */
+export function updateAnalyticsPersonProperties(traits: Partial<Record<IdentifyTraitName, unknown>>): void {
+  const safe = sanitizeTraits(traits as Record<string, unknown>);
+  if (Object.keys(safe).length === 0) return;
+  personTraits = { ...personTraits, ...safe };
+  const cfg = readPostHogConfig();
+  if (!canSendAnalytics(cfg)) return;
+  hydrateIdentityOnce(cfg.apiKey);
+  if (currentIdentifiedUserId) identifyUser(currentIdentifiedUserId);
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -899,8 +1136,9 @@ export function identifyUser(userId: string, traits?: Record<string, unknown>): 
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
   hydrateIdentityOnce(cfg.apiKey);
-  const safeTraits = traits ? pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST) : undefined;
-  const payloadTraits = safeTraits && Object.keys(safeTraits).length > 0 ? safeTraits : undefined;
+  if (traits) personTraits = { ...personTraits, ...sanitizeTraits(traits) };
+  const safeTraits = sanitizeTraits(personTraits);
+  const payloadTraits = Object.keys(safeTraits).length > 0 ? safeTraits : undefined;
   const traitsKey = stableTraitsKey(payloadTraits);
 
   // If another tab cleared the persisted identified marker via sign-out,
@@ -962,6 +1200,7 @@ export function resetAnalytics(): void {
   if (!canSendAnalytics(cfg)) return;
   hydrateIdentityOnce(cfg.apiKey);
   clearIdentifiedState();
+  personTraits = {};
 
   if (client && initialized) {
     try {
@@ -1003,6 +1242,11 @@ export function resetAnalyticsRuntimeForTests(): void {
   bootSnapshot = null;
   queue.length = 0;
   listeners.clear();
+  personTraits = {};
+  recentExceptionFingerprints.clear();
+  exceptionTimes = [];
+  exceptionsThisSession = 0;
+  exceptionContextProvider = null;
 }
 
 /** Reset module internals and persisted analytics identity between unit tests. */

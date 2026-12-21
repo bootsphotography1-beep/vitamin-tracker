@@ -4,17 +4,27 @@ import { usePremium } from "../../state/PremiumContext";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { TERMS_URL } from "../../lib/legalLinks";
 import { PRIVACY_POLICY_URL } from "../../lib/aiConsent";
+import { STORE_PAUSED_MESSAGES, WEB_PREMIUM_MESSAGES } from "../../lib/premiumGate";
+import { findPackage, getRevenueCatOffering, hasNativeRevenueCat, type RevenueCatOffering } from "../../lib/revenueCat";
+import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useExitGhost } from "../motion/exitGhost";
 import { Burst, Coach } from "./shared";
 import { Icon } from "../ui/Icon";
 
+// Coach is Mike Premium (`mike_pro`): the RevenueCat `default` offering's yearly ($rc_annual) and
+// monthly ($rc_monthly) packages, with prices and the intro trial from the App Store.
+const PURCHASE_FAILED = "The purchase didn’t go through, and you haven’t been charged. Try again.";
+
 export function Offer({ source = "coach" }: { source?: "coach" | "quick" }) {
-  const {show,reward,present}=useTraining();
-  const {restorePurchases}=usePremium();
+  const {show,today,trialAvailable,reward,present}=useTraining();
+  const {restorePurchases,purchasePackage,canPurchase}=usePremium();
+  const [yearly,choose]=useState(true);
   const [message,notify]=useState("");
+  const [busy,setBusy]=useState(false);
   const [restoring,setRestoring]=useState(false);
+  const [offering,setOffering]=useState<RevenueCatOffering|null>(null);
   const isQuick=source==="quick";
   const active=useRef(true);
   const exit=useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
@@ -22,12 +32,38 @@ export function Offer({ source = "coach" }: { source?: "coach" | "quick" }) {
     active.current=true;
     return ()=>{active.current=false;};
   },[]);
+  useEffect(()=>{
+    if(!hasNativeRevenueCat()) return;
+    let alive=true;
+    void getRevenueCatOffering().then(next=>{if(alive) setOffering(next);});
+    return ()=>{alive=false;};
+  },[]);
+  const yearlyPkg=offering?findPackage(offering,"annual"):null;
+  const monthlyPkg=offering?findPackage(offering,"monthly"):null;
+  const pkg=yearly?yearlyPkg:monthlyPkg;
+  const storePrice=(y:boolean)=>(y?yearlyPkg:monthlyPkg)?.priceString;
+  const price=storePrice(yearly)?`${storePrice(yearly)} a ${yearly?"year":"month"}`:yearly?"$30 a year":"$5 a month";
+  async function buy() {
+    if(busy) return;
+    if(!hasNativeRevenueCat()) { notify(WEB_PREMIUM_MESSAGES.coach); return; }
+    if(!canPurchase) { notify(STORE_PAUSED_MESSAGES.coach); return; }
+    if(!pkg) { notify("Plans couldn’t load. Check your connection and try again."); return; }
+    setBusy(true); notify("");
+    try {
+      const result=await purchasePackage(pkg,source);
+      // The Offer may have unmounted while the purchase was in flight.
+      if(!active.current) return;
+      if(result.status==="purchased") { haptic("success"); show(null); }
+      else if(result.status==="pending") notify(`Your purchase is waiting for approval. ${isQuick?"Quick log":"Coach"} unlocks as soon as it’s approved.`);
+      else if(result.status!=="cancelled") notify(PURCHASE_FAILED);
+    } finally { if(active.current) setBusy(false); }
+  }
   async function restore() {
     if(restoring) return;
     setRestoring(true);
     notify("");
     try {
-      const result=await restorePurchases();
+      const result=await restorePurchases(source);
       // The Offer may have unmounted while the restore was in flight; a stale
       // completion must not navigate or post a message onto the next screen.
       if(!active.current) return;
@@ -39,6 +75,7 @@ export function Offer({ source = "coach" }: { source?: "coach" | "quick" }) {
       if(active.current) setRestoring(false);
     }
   }
+  const date=new Date(addDays(today,7)+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
   return <div ref={exit} className="tr tr-full tr-offer" role="dialog" aria-modal="true" aria-label={isQuick?"Quick log":"Coach"}>
     <header className="tr-between"><button onClick={()=>show(null)} aria-label="Close"><Icon name="close" size={24}/></button>
       <strong>{isQuick?"Quick log":"Coach"}</strong><button onClick={restore} disabled={restoring}>{restoring?"Restoring…":"Restore"}</button>
@@ -46,27 +83,37 @@ export function Offer({ source = "coach" }: { source?: "coach" | "quick" }) {
     <div className="tr-scroll">
       {isQuick ? <>
         <div className="tr-between"><h1>Quick log</h1><Coach size={82}/></div>
-        <p>Quick log is part of Premium. Purchases aren’t available yet.</p>
+        <p>Type or say what you ate and it goes straight to your diary.</p>
         <div className="tr-card tr-example"><Coach size={38}/><div><b>Quick log</b><p>Type or say what you ate and it goes straight to your diary.</p></div></div>
         <p>Add food on Today stays free, along with workout logging, programs, demos and records.</p>
       </> : <>
         <div className="tr-between"><h1>Lift with Coach</h1><Coach size={82}/></div>
-        <p>Coach is part of Premium. Purchases aren’t available yet.</p>
+        <p>Ask Mike about lifting. Use Quick log on Today for meals.</p>
         <div className="tr-card tr-example"><Coach size={38}/><div><b>Coach</b><p>Try a heavier set of 6 to 8 reps. Leave 1 or 2 reps in the tank.</p></div></div>
         <p>Workout logging, programs, demos and records stay free.</p>
       </>}
+      <div className="tr-plans">
+        {[true,false].map(y=><button key={String(y)} aria-pressed={y===yearly} onClick={()=>choose(y)}>
+          <i><Icon name="check" size={16}/></i>
+          <span>{y?"Yearly":"Monthly"}{y && <small>Save 50%</small>}</span>
+          <span>{storePrice(y)?`${storePrice(y)} / ${y?"year":"month"}`:y?"$30 / year":"$5 / month"}{y && !storePrice(true) && <small>About $2.50 / month</small>}</span>
+        </button>)}
+      </div>
+      <small className="tr-center" role="status">{message || (trialAvailable ? <>Free for 7 days, then {price} from {date}.<br/>Cancel before then and you won’t be charged.<br/>Renews {yearly?"yearly":"monthly"}. Cancel anytime in the App Store.</> : <> {price}, renews until canceled. Cancel anytime in the App Store.</>)}</small>
       <div className="tr-center">
         <button className="tr-accent" onClick={()=>{show(null);present("progress");}}><Icon name="gift" size={16}/> Or earn a free week</button>
         <small>{reward.workouts} of 8 workouts · {reward.foodDays} of 10 food days</small>
       </div>
-      {message && <small className="tr-center" role="status">{message}</small>}
     </div>
+    <button className="tr-primary" disabled={busy} onClick={()=>void buy()}>
+      {busy?"One moment…":trialAvailable?"Start 7-day free trial":`Subscribe for ${price}`}
+    </button>
     <footer className="tr-links"><a href={TERMS_URL}>Terms</a> · <a href={PRIVACY_POLICY_URL}>Privacy</a></footer>
   </div>;
 }
 
 export function Introduction() {
-  const {show,page,present,reward}=useTraining();
+  const {show,page,present,reward,trialAvailable}=useTraining();
   const unlocked=page==="reward";
   const exit=useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
   useEffect(()=>{if(unlocked) haptic("success");},[unlocked]);
@@ -82,11 +129,10 @@ export function Introduction() {
           ["Plans every session from your last one","Pushes the weight up when you’re ready","Answers questions about lifts and swaps","Includes Quick log on Today"]).map(item=><div key={item}><Icon name="check"/>{item}</div>)}
       </div>
       {unlocked ? <small>Unlocked in Mike. No charge, no renewal. You can earn another week.</small> :
-        <><strong>Coach is part of Premium.</strong>
-        <small>Purchases aren’t available yet. You can earn a free week instead.</small></>}
+        <><strong>{trialAvailable?"7 days free, then ":""}$5 a month or $30 a year.</strong>
+        <small>{trialAvailable?"Cancel in your App Store settings before the trial ends and you won’t be charged.":"Cancel anytime in the App Store."}</small></>}
     </div>
-    {unlocked ? <button className="tr-primary" onClick={()=>show("chat")}>Meet Coach</button> :
-      <button className="tr-primary" onClick={()=>show(null)}>Back to Train</button>}
+    <button className="tr-primary" onClick={()=>show(unlocked?"chat":"offer")}>{unlocked?"Meet Coach":trialAvailable?"Try Coach free":"See plans"}</button>
     {!unlocked && <div className="tr-center"><button className="tr-accent" onClick={()=>{show(null);present("progress");}}><Icon name="gift" size={16}/> Or earn a free week</button>
       <small>{reward.workouts} of 8 workouts · {reward.foodDays} of 10 food days</small></div>}
   </div>;

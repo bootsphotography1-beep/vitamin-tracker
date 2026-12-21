@@ -164,7 +164,8 @@ describe("PostHog URL and referrer privacy", () => {
       save_campaign_params: false,
       disable_capture_url_hashes: true,
     });
-    expect(config.before_send).toBe(analytics.sanitizePostHogCaptureForSend);
+    // One installed hook: the Build 162 scrubber, then this metadata gate (see beforeSendToPostHog).
+    expect(config.before_send).toBe(analytics.beforeSendToPostHog);
 
     const sent = config.before_send!(makeDefaultMetadataCapture(window.location.href, document.referrer));
     expectNoSensitiveUrlData(sent);

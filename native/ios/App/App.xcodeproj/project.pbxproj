@@ -9,7 +9,8 @@
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
-		575700030000000000000003 /* SuperwallKit in Frameworks */ = {isa = PBXBuildFile; productRef = 575700020000000000000002 /* SuperwallKit */; };
+		5C0000030000000000000003 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000020000000000000002 /* RevenueCat */; };
+		5C0000050000000000000005 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5C0000040000000000000004 /* RevenueCatUI */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -28,7 +29,8 @@
 		D5E9F3A2B4C618203948576A /* MikeSpeechPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */; };
 		E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */; };
 		F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */; };
-		575700050000000000000005 /* MikeSuperwallPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 575700040000000000000004 /* MikeSuperwallPlugin.swift */; };
+		5C0000070000000000000007 /* MikeRevenueCatPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000060000000000000006 /* MikeRevenueCatPlugin.swift */; };
+		5C0000090000000000000009 /* MikeDiagnosticsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000080000000000000008 /* MikeDiagnosticsPlugin.swift */; };
 		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
 		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
@@ -106,7 +108,8 @@
 		D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeSpeechPlugin.swift; sourceTree = "<group>"; };
 		E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeSharePlugin.swift; sourceTree = "<group>"; };
 		F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeOrientationPlugin.swift; sourceTree = "<group>"; };
-		575700040000000000000004 /* MikeSuperwallPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeSuperwallPlugin.swift; sourceTree = "<group>"; };
+		5C0000060000000000000006 /* MikeRevenueCatPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeRevenueCatPlugin.swift; sourceTree = "<group>"; };
+		5C0000080000000000000008 /* MikeDiagnosticsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeDiagnosticsPlugin.swift; sourceTree = "<group>"; };
 		AA0000030000000000000003 /* MikeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgets.swift; sourceTree = "<group>"; };
 		AA0000040000000000000004 /* MikeWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgetsBundle.swift; sourceTree = "<group>"; };
 		AA0000050000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -132,7 +135,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
-				575700030000000000000003 /* SuperwallKit in Frameworks */,
+				5C0000030000000000000003 /* RevenueCat in Frameworks */,
+				5C0000050000000000000005 /* RevenueCatUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -189,7 +193,8 @@
 				D5E9F3A2B4C618203948576B /* MikeSpeechPlugin.swift */,
 				E6F0A4B3C5D729314059687B /* MikeSharePlugin.swift */,
 				F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */,
-				575700040000000000000004 /* MikeSuperwallPlugin.swift */,
+				5C0000060000000000000006 /* MikeRevenueCatPlugin.swift */,
+				5C0000080000000000000008 /* MikeDiagnosticsPlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -251,7 +256,8 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
-				575700020000000000000002 /* SuperwallKit */,
+				5C0000020000000000000002 /* RevenueCat */,
+				5C0000040000000000000004 /* RevenueCatUI */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -339,7 +345,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
-				575700010000000000000001 /* XCRemoteSwiftPackageReference "Superwall-iOS" */,
+				5C0000010000000000000001 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -403,7 +409,8 @@
 				D5E9F3A2B4C618203948576A /* MikeSpeechPlugin.swift in Sources */,
 				E6F0A4B3C5D729314059687A /* MikeSharePlugin.swift in Sources */,
 				F7A1B2C3D4E5F60718293A4B /* MikeOrientationPlugin.swift in Sources */,
-				575700050000000000000005 /* MikeSuperwallPlugin.swift in Sources */,
+				5C0000070000000000000007 /* MikeRevenueCatPlugin.swift in Sources */,
+				5C0000090000000000000009 /* MikeDiagnosticsPlugin.swift in Sources */,
 				AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -760,12 +767,12 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		575700010000000000000001 /* XCRemoteSwiftPackageReference "Superwall-iOS" */ = {
+		5C0000010000000000000001 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/superwall/Superwall-iOS";
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 4.19.2;
+				minimumVersion = 5.114.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -776,10 +783,15 @@
 			package = D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */;
 			productName = "CapApp-SPM";
 		};
-		575700020000000000000002 /* SuperwallKit */ = {
+		5C0000020000000000000002 /* RevenueCat */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 575700010000000000000001 /* XCRemoteSwiftPackageReference "Superwall-iOS" */;
-			productName = SuperwallKit;
+			package = 5C0000010000000000000001 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
+		};
+		5C0000040000000000000004 /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5C0000010000000000000001 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCatUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

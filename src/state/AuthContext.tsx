@@ -57,7 +57,8 @@ import {
 } from "../lib/nativeAuth";
 
 import { identifyUser, resetAnalytics, trackEvent } from "../lib/analytics";
-import { identifySuperwallUser, resetSuperwall } from "../lib/superwall";
+import { clearCachedEntitlements } from "../lib/entitlements";
+import { logInRevenueCat, logOutRevenueCat } from "../lib/revenueCat";
 
 export interface OAuthOutcome extends AuthOutcome {
   canceled: boolean;
@@ -199,9 +200,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const oauthAttempts = useRef<Record<"apple" | "google", number>>({ apple: 0, google: 0 });
   /** Set just before the session is cleared by a sign-out that erases the device; read once by SyncProvider. */
   const eraseLocalRef = useRef<LocalTeardown>(null);
-  /** Last user id identified to Superwall; cleared on sign-out so a future
-   *  sign-in re-identifies after `resetSuperwall()` reset the profile. */
-  const lastSuperwallUserId = useRef<string | null>(null);
+  /** Last user id logged in to RevenueCat; cleared on sign-out so a future
+   *  sign-in logs in again after `logOutRevenueCat()` went back to anonymous. */
+  const lastRevenueCatUserId = useRef<string | null>(null);
   /** Last user id identified to PostHog; prevents duplicate identify calls on
    *  hourly token refreshes and React StrictMode double-mounts. */
   const lastAnalyticsUserId = useRef<string | null>(null);
@@ -215,12 +216,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         auth_provider: nextSession.accessToken.startsWith("local-") ? "local_device" : "supabase",
       });
     }
-    // Superwall identity sync: `identifySuperwallUser` enforces the UUID-only
-    // rule (emails / local `acct-…` ids never reach Superwall), dedupes across
+    // RevenueCat identity in lockstep with Supabase Auth: `logInRevenueCat` enforces the
+    // UUID-only rule (emails / local `acct-…` ids never reach RevenueCat), dedupes across
     // launches/StrictMode/token refreshes, and no-ops on web.
-    if (lastSuperwallUserId.current !== userId) {
-      lastSuperwallUserId.current = userId;
-      void identifySuperwallUser(userId);
+    if (lastRevenueCatUserId.current !== userId) {
+      lastRevenueCatUserId.current = userId;
+      void logInRevenueCat(userId);
     }
   }, []);
 
@@ -392,11 +393,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       onSignedOut(message) {
         // Only an explicit user sign-out or account deletion calls `resetAnalytics()`
-        // and `resetSuperwall()`. Session expiry (non-empty message) keeps the same
-        // person's identity intact in both PostHog and Superwall, and cross-tab
+        // and `logOutRevenueCat()`. Session expiry (non-empty message) keeps the same
+        // person's identity intact in both PostHog and RevenueCat, and cross-tab
         // sign-out (empty message) already ran the reset in the tab that signed out.
         lastAnalyticsUserId.current = null;
-        lastSuperwallUserId.current = null;
+        lastRevenueCatUserId.current = null;
         setSession(null);
         setError(message || null);
       },
@@ -485,7 +486,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     bumpAuthGeneration();
     setBusy(true);
     setError(null);
-    const hadSession = lastAnalyticsUserId.current !== null || lastSuperwallUserId.current !== null || readStoredSession() !== null || readRefreshableSession() !== null;
+    const hadSession = lastAnalyticsUserId.current !== null || lastRevenueCatUserId.current !== null || readStoredSession() !== null || readRefreshableSession() !== null;
     try {
       const outcome = await authSignOut();
       clearStoredSession();
@@ -494,10 +495,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       eraseLocalRef.current = options.eraseLocal === true ? "erase" : null;
       setSession(null);
       lastAnalyticsUserId.current = null;
-      lastSuperwallUserId.current = null;
+      lastRevenueCatUserId.current = null;
+      clearCachedEntitlements();
       if (hadSession) {
         resetAnalytics();
-        void resetSuperwall();
+        void logOutRevenueCat();
       }
       if (!outcome.ok) setError(outcome.message);
       return outcome;
@@ -525,8 +527,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(null);
         lastAnalyticsUserId.current = null;
         resetAnalytics();
-        lastSuperwallUserId.current = null;
-        void resetSuperwall();
+        lastRevenueCatUserId.current = null;
+        clearCachedEntitlements();
+        void logOutRevenueCat();
       }
       return outcome;
     } finally {

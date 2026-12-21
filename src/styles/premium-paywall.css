@@ -600,3 +600,140 @@
   letter-spacing: var(--type-title-ls, -0.02em);
   min-height: 0;
 }
+
+/* ---- Build 162 · RevenueCat upgrade sheet (PremiumUpgradeSheet.tsx): plans, links ---- */
+
+.pw-plans {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.pw-plan {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--pw-edge);
+  background: var(--pw-surface);
+  color: var(--pw-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pw-plan[aria-checked="true"] {
+  border-color: var(--pw-accent);
+  box-shadow: 0 0 0 3px var(--pw-icon-bg);
+}
+
+.pw-plan:focus-visible,
+.pw-link-btn:focus-visible {
+  outline: 2px solid var(--pw-accent);
+  outline-offset: 2px;
+}
+
+.pw-plan-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pw-plan-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pw-icon-bg);
+  color: var(--pw-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pw-plan-price {
+  display: grid;
+  justify-items: end;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-plan-price small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pw-ink-2);
+}
+
+.pw-plan-note {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--pw-ink-2);
+}
+
+.pw-plan-skeleton {
+  cursor: default;
+  background: var(--pw-chip-bg);
+  animation: pw-plan-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pw-plan-pulse {
+  50% { opacity: 0.55; }
+}
+
+.pw-plans-empty {
+  margin-top: 20px;
+  font-size: 14px;
+  color: var(--pw-ink-2);
+}
+
+.pw-plans-empty p {
+  margin: 0 0 8px;
+}
+
+.pw-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--pw-ink-2);
+}
+
+.pw-links a,
+.pw-link-btn {
+  color: var(--pw-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pw-link-btn {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pw-link-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-plan {
+    transition: none;
+  }
+
+  .pw-plan-skeleton {
+    animation: none;
+  }
+}

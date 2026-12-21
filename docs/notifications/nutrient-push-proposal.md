@@ -106,7 +106,7 @@ All copy is sentence case, with no dosing, no brand names and no "deficient". Th
 
 - Everything stays on the iPhone: the diary, targets, which nutrients are low, the nudge copy, the send history and the settings (local storage next to `bloom:reminders:v1`).
 - Local notifications are scheduled and delivered by iOS on the device. Apple's push service is not involved.
-- **Nothing goes to analytics.** No PostHog, Superwall, Gemini or any other service receives nutrient names or ids, percentages, counts, notification copy, open or tap events, or GLP-1 status. v1 adds no analytics events for nudges at all. Back-off uses on-device counters only.
+- **Nothing goes to analytics.** No PostHog, RevenueCat, Gemini or any other service receives nutrient names or ids, percentages, counts, notification copy, open or tap events, or GLP-1 status. v1 adds no analytics events for nudges at all. Back-off uses on-device counters only.
 - The landing sheet must not emit a nutrient id in `$pageview` or `screen_exited`. See open questions about the existing nutrient detail page doing this.
 
 ## Open questions for Fin

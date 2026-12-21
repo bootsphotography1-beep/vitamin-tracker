@@ -26,7 +26,7 @@ The explainer shows on Today or Charts once there are 4 logged days in the last 
 
 ### Privacy
 
-- No nudge module imports analytics, Superwall, the AI services or sync. `tests/nutrient-nudges-privacy.test.ts` enforces this.
+- No nudge module imports analytics, RevenueCat, the AI services or sync. `tests/nutrient-nudges-privacy.test.ts` enforces this.
 - Only `id`, `fireAt`, `title` and `body` cross the bridge.
 - The Gaps sheet is not a route. Its rows open the nutrient detail with `privateSource`, so no nutrient id reaches the URL or `$pageview`.
 

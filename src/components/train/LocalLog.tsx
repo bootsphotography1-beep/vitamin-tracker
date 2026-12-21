@@ -10,6 +10,7 @@ import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkou
 import { finishDraft, type Draft } from "../../lib/train/workout";
 import { DEFAULT_VIEW, type FrameView } from "../../lib/plateFrame";
 import { useAppState } from "../../state/AppStateContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { useExitGhost } from "../motion/exitGhost";
 import { Icon } from "../ui/Icon";
 import { WorkoutPreview } from "./WorkoutPreview";
@@ -24,6 +25,7 @@ type Review = { meal: MealReview } | { draft: Draft };
 export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
   const { data, saveSession, show } = useTraining();
+  const premium = usePremiumOptional();
   const [text, type] = useState("");
   const [review, setReview] = useState<Review>();
   const [error, report] = useState("");
@@ -148,6 +150,15 @@ export function LocalLog({ workout }: { workout: boolean }) {
     const { id, controller } = beginOp();
     const signal = controller.signal;
     report("");
+    // Photo logging is Premium (mike_pro or grandfathered); typing and voice stay free.
+    if (!workout && source && premium) {
+      const gate = await premium.checkFeatureAccess("ai_food_scan");
+      if (!gate.allowed) {
+        if (gate.webMessage) report(gate.webMessage);
+        return;
+      }
+      premium.recordFeatureUse("ai_food_scan");
+    }
     field.current?.blur();
     setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
     try {

@@ -66,38 +66,74 @@ describe("just before the deadline: founding-member offer unchanged", () => {
     expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justBefore })).toBe(true);
   });
 
-  it("keeps premium features free, with no hard paywall", async () => {
-    const register = vi.fn();
+  it("keeps premium features free, with no hard paywall, even with the paywall_enabled flag on", async () => {
+    const presentPaywall = vi.fn();
     expect(isHardPaywallActive(justBefore)).toBe(false);
     expect(isFeatureGatingActive(justBefore)).toBe(false);
+    expect(isFeatureGatingActive(justBefore, true)).toBe(false);
     await expect(
-      gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, storage: exhaustedAllowance(justBefore), isNative: true, register }),
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, storage: exhaustedAllowance(justBefore), isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
-    expect(register).not.toHaveBeenCalled();
+    await expect(
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justBefore, isNative: true, paywallEnabled: true, presentPaywall }),
+    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
+    expect(presentPaywall).not.toHaveBeenCalled();
   });
 });
 
 describe("just after the deadline: hard paywall active", () => {
-  it("turns the hard paywall on and retires the founding-member offer screen", () => {
+  it("lets the paywall_enabled flag turn the hard paywall on, and retires the founding-member offer screen", () => {
     expect(isOfferOpen(justAfter)).toBe(false);
     expect(isHardPaywallActive(justAfter)).toBe(true);
-    expect(isFeatureGatingActive(justAfter)).toBe(true);
+    // The flag (off by default, and off live) is Fin's switch; the date is only the earliest start.
+    expect(isFeatureGatingActive(justAfter)).toBe(false);
+    expect(isFeatureGatingActive(justAfter, false)).toBe(false);
+    expect(isFeatureGatingActive(justAfter, true)).toBe(true);
     expect(shouldAutoShowPaywall({ ...freshUser, now: justAfter })).toBe(false);
     expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justAfter })).toBe(false);
   });
 
-  it("sends a non-premium user past the free allowance to the paywall placement", async () => {
-    const register = vi.fn().mockResolvedValue({ result: "paywall_declined" });
+  it("sends a non-premium user past the free allowance to Mike's upgrade paywall when the flag is on", async () => {
+    const presentPaywall = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     await expect(
-      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, register }),
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
-    expect(register).toHaveBeenCalledWith("ask_mike", expect.objectContaining({ feature: "ask_mike" }));
+    expect(presentPaywall).toHaveBeenCalledWith("ask_mike", { dailyLimit: 5 });
   });
 
-  it("lets Premium through", async () => {
-    await expect(gatePremiumFeature("ask_mike", { isPremium: true, now: justAfter, isNative: true })).resolves.toEqual({
-      allowed: true,
-      reason: "premium",
-    });
+  it("keeps Ask Mike free while the paywall_enabled flag is off", async () => {
+    const presentPaywall = vi.fn();
+    await expect(
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, paywallEnabled: false, presentPaywall }),
+    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
+    expect(presentPaywall).not.toHaveBeenCalled();
+  });
+
+  it("paywalls photo logging (no free allowance) once the offer is over, flag on or off", async () => {
+    for (const paywallEnabled of [false, true]) {
+      const presentPaywall = vi.fn().mockResolvedValue({ result: "unlocked" });
+      await expect(
+        gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true, paywallEnabled, presentPaywall }),
+      ).resolves.toEqual({ allowed: true, reason: "unlocked" });
+      expect(presentPaywall).toHaveBeenCalledWith("ai_food_scan", { dailyLimit: 0 });
+    }
+    await expect(
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: false }),
+    ).resolves.toEqual({ allowed: false, reason: "web_limit", webMessage: "Photo logging is part of Premium in the iOS app." });
+  });
+
+  it("lets Premium (mike_pro or grandfathered) through", async () => {
+    for (const feature of ["ask_mike", "ai_food_scan", "coach"] as const) {
+      await expect(gatePremiumFeature(feature, { isPremium: true, now: justAfter, isNative: true, paywallEnabled: true })).resolves.toEqual({
+        allowed: true,
+        reason: "premium",
+      });
+    }
+  });
+
+  it("shows the paused message instead of a paywall when the store can't open", async () => {
+    await expect(
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true }),
+    ).resolves.toEqual(expect.objectContaining({ allowed: false, reason: "skipped" }));
   });
 });

@@ -6,7 +6,7 @@
  *  "No" means.
  *
  *  Nothing in this file, and nothing that reads it, goes to analytics,
- *  Superwall, the AI services or the account. tests/glp1-privacy.test.tsx
+ *  RevenueCat, crash reports, the AI services or the account. tests/glp1-privacy.test.tsx
  *  enforces that. */
 
 export type Glp1Frequency = "weekly" | "daily" | "unsure";

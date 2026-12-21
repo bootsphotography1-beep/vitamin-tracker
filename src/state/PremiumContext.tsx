@@ -1,14 +1,18 @@
 /**
- * Mike — React premium state context.
+ * Mike — React premium state context (Build 162).
  *
- * Mirrors Superwall's subscription status (native iOS) and the founding-member
- * claim into one `isPremium` flag, syncs a strict allowlist of audience
- * attributes to Superwall, and exposes the feature-gating engine
- * (`checkFeatureAccess` / `recordFeatureUse`) to feature call sites.
+ * One `isPremium` from every source (entitlements.ts):
+ *  - RevenueCat `mike_pro` (App Store purchase, native iOS),
+ *  - Supabase `user_entitlements` (grandfathered | revenuecat | manual), cached for offline,
+ *  - the founding-member claim, including one saved offline and waiting to sync.
  *
- * Never sends email, name or health data (diet is accepted as a prop for
- * caller compatibility but is never forwarded to Superwall). Safe to mount
- * outside an `AuthProvider` (`useAuthOptional`) and without an `AppStateProvider`.
+ * It also hosts Mike's own upgrade paywall (PremiumUpgradeSheet, RevenueCat `default` offering),
+ * the feature-gating engine (`checkFeatureAccess` / `recordFeatureUse`), restore and the
+ * Customer Center, and keeps the allowlisted PostHog person properties (`is_premium`,
+ * `entitlement_source`, `app_version`, `platform`) current.
+ *
+ * Never sends email or name; safe to mount outside an `AuthProvider` (`useAuthOptional`) and
+ * without an `AppStateProvider`.
  */
 
 import {
@@ -21,109 +25,368 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { PremiumUpgradeSheet } from "../components/premium/PremiumUpgradeSheet";
+import {
+  detectAnalyticsPlatform,
+  trackEvent,
+  updateAnalyticsPersonProperties,
+  type EntitlementSource,
+} from "../lib/analytics";
+import {
+  fetchServerEntitlements,
+  readCachedEntitlements,
+  resolvePremium,
+  type EntitlementRow,
+} from "../lib/entitlements";
+import { useFeatureFlag } from "../lib/featureFlags";
 import { hasPendingFoundingClaim } from "../lib/premiumClaim";
 import {
   gatePremiumFeature,
   recordSuccessfulFeatureUse,
   type FeatureGateResult,
+  type PaywallPresentationResult,
   type PremiumFeature,
 } from "../lib/premiumGate";
+import type { PaywallDismissMethod } from "../lib/premiumOffer";
 import {
-  getSuperwallSubscriptionStatus,
-  restoreSuperwallPurchases,
-  setSuperwallUserAttributes,
-  subscribeSuperwallAnalyticsEvents,
-  subscribeSuperwallSubscriptionStatus,
-  type SuperwallRestoreResult,
-  type SuperwallSubscriptionStatus,
-} from "../lib/superwall";
+  getRevenueCatCustomer,
+  getRevenueCatOffering,
+  hasNativeRevenueCat,
+  logInRevenueCat,
+  presentCustomerCenter,
+  purchaseRevenueCatPackage,
+  restoreRevenueCatPurchases,
+  subscribeRevenueCatCustomer,
+  type CustomerCenterOutcome,
+  type PurchaseOutcome,
+  type RestoreOutcome,
+  type RevenueCatCustomer,
+  type RevenueCatPackage,
+} from "../lib/revenueCat";
+import { onAppOpen } from "../lib/screenTracking";
+import { isUuid } from "../lib/sync/types";
 import { useAuthOptional } from "./AuthContext";
 
-const INACTIVE_SUBSCRIPTION: SuperwallSubscriptionStatus = { active: false, entitlements: [] };
+/** Why the upgrade paywall opened (sent as `trigger`; never anything personal). */
+export type UpgradeTrigger = PremiumFeature | "session" | "account" | "settings" | "coach" | "banner";
 
 export interface PremiumContextValue {
-  /** An active Superwall subscription or a locked-in founding-member claim. */
+  /** Premium from any source: RevenueCat, a Supabase entitlement or the founding claim. */
   isPremium: boolean;
   isFoundingMember: boolean;
+  /** A paid (or manually granted) subscription (Coach's reward week skips subscribers). */
   hasActiveSubscription: boolean;
+  /** RevenueCat and the Supabase entitlement check have both answered. */
   subscriptionReady?: boolean;
+  premiumResolved: boolean;
+  entitlementSource: EntitlementSource;
   entitlements: readonly string[];
-  restorePurchases: () => Promise<SuperwallRestoreResult>;
+  /** The PostHog `paywall_enabled` flag (the hard paywall switch). */
+  paywallEnabled: boolean;
+  /** Premium can be bought here (iOS app with RevenueCat on). */
+  canPurchase: boolean;
+  /** The upgrade paywall is on screen. */
+  upgradeOpen: boolean;
+  restorePurchases: (trigger?: string) => Promise<RestoreOutcome>;
+  purchasePackage: (pkg: RevenueCatPackage, trigger: string) => Promise<PurchaseOutcome>;
+  presentUpgrade: (trigger: UpgradeTrigger) => Promise<PaywallPresentationResult>;
+  openCustomerCenter: (surface: string) => Promise<CustomerCenterOutcome>;
+  refreshEntitlements: () => Promise<void>;
   checkFeatureAccess: (feature: PremiumFeature) => Promise<FeatureGateResult>;
   recordFeatureUse: (feature: PremiumFeature) => number;
 }
 
 const PremiumContext = createContext<PremiumContextValue | null>(null);
 
+const APP_VERSION = typeof __MIKE_VERSION__ === "string" ? __MIKE_VERSION__ : "";
+
+type ServerState = "none" | "loading" | "fresh" | "stale";
+
+interface UpgradeState {
+  open: boolean;
+  trigger: UpgradeTrigger;
+  loading: boolean;
+  busy: boolean;
+  packages: RevenueCatPackage[];
+  offeringId: string | null;
+  status: string | null;
+}
+
+const CLOSED_UPGRADE: UpgradeState = {
+  open: false,
+  trigger: "settings",
+  loading: false,
+  busy: false,
+  packages: [],
+  offeringId: null,
+  status: null,
+};
+
+const PURCHASE_MESSAGES: Record<string, string> = {
+  pending: "Your purchase is waiting for approval. Premium unlocks as soon as it's approved.",
+  network: "The App Store couldn't be reached. Check your connection and try again.",
+  not_allowed: "In-app purchases are turned off in Screen Time. Allow them in Settings, then try again.",
+  product_unavailable: "That plan isn't available right now. Try another plan or try again later.",
+  already_purchased: "You already own this. Tap Restore purchases to unlock it.",
+  receipt_in_use: "This purchase belongs to another Mike account. Sign in to that account to use it.",
+};
+const DEFAULT_PURCHASE_MESSAGE = "The purchase didn't go through, and you weren't charged. Try again.";
+
 export function PremiumProvider({
   children,
-  onboardingFinished,
   nowOverride,
 }: {
   children: ReactNode;
-  /** Accepted for caller compatibility but NEVER forwarded to Superwall (health data). */
+  /** Accepted for App.tsx compatibility; no longer sent anywhere. */
   diet?: string;
   onboardingFinished?: boolean;
   nowOverride?: number | Date;
 }) {
   const auth = useAuthOptional();
-  const [subscriptionReady, setReady] = useState(false);
-  const [subscriptionStatus, setSubscriptionStatus] =
-    useState<SuperwallSubscriptionStatus>(INACTIVE_SUBSCRIPTION);
-
   const signedIn = auth?.status === "authenticated";
-  const onboardingValue = Boolean(onboardingFinished);
-  // A claim saved offline (pending retry) counts as founding membership too.
-  const isFoundingMember =
-    signedIn && (Boolean(auth?.user?.foundingPremiumClaimedAt) || hasPendingFoundingClaim());
-  const hasActiveSubscription = subscriptionStatus.active;
-  const isPremium = hasActiveSubscription || isFoundingMember;
+  const userId = signedIn ? auth?.user?.id ?? null : null;
+  const hostedUserId = userId && isUuid(userId) ? userId : null;
+  const native = hasNativeRevenueCat();
+  const revenueCatEnabled = useFeatureFlag("revenuecat_enabled");
+  const paywallEnabled = useFeatureFlag("paywall_enabled");
+  const canPurchase = native && revenueCatEnabled;
 
-  // Hydrate Superwall's subscription state once, follow its live changes, and
-  // forward Superwall's own events to PostHog through the sanitising bridge.
+  const [customer, setCustomer] = useState<RevenueCatCustomer | null>(null);
+  const [rcReady, setRcReady] = useState(!native);
+  const [serverRows, setServerRows] = useState<EntitlementRow[]>(() =>
+    hostedUserId ? readCachedEntitlements(hostedUserId) : [],
+  );
+  const [serverState, setServerState] = useState<ServerState>(hostedUserId ? "loading" : "none");
+  const [upgrade, setUpgrade] = useState<UpgradeState>(CLOSED_UPGRADE);
+  const upgradeResolver = useRef<((result: PaywallPresentationResult) => void) | null>(null);
+  const upgradePromise = useRef<Promise<PaywallPresentationResult> | null>(null);
+
+  const applyCustomer = useCallback((next: RevenueCatCustomer | null) => {
+    if (!next) return;
+    setCustomer(next);
+    if (next.configured) setRcReady(true);
+  }, []);
+
+  // RevenueCat: point it at this account (UUID only), then follow live updates.
   useEffect(() => {
+    if (!native) return undefined;
     let active = true;
-    void getSuperwallSubscriptionStatus().then((status) => {
-      if (active) { setSubscriptionStatus(status); setReady(true); }
-    });
-    const unsubscribeStatus = subscribeSuperwallSubscriptionStatus((status) => {
-      setSubscriptionStatus(status);
-    });
-    const unsubscribeEvents = subscribeSuperwallAnalyticsEvents();
+    // Another account's purchases must not carry over: wait for this account's answer.
+    setCustomer(null);
+    setRcReady(false);
+    void (async () => {
+      const loggedIn = hostedUserId ? await logInRevenueCat(hostedUserId) : null;
+      const next = loggedIn ?? (await getRevenueCatCustomer());
+      if (active) applyCustomer(next);
+    })();
     return () => {
       active = false;
-      unsubscribeStatus();
-      unsubscribeEvents();
     };
-  }, []);
+  }, [native, hostedUserId, applyCustomer]);
 
-  // Audience attributes: strict allowlist (no email / name / health data —
-  // diet is explicitly never forwarded). Deduped by serialized key so
-  // repeated renders never re-send identical values.
-  const attributeKey = JSON.stringify([isFoundingMember, signedIn, onboardingValue]);
-  const lastAttributeKey = useRef<string | null>(null);
   useEffect(() => {
-    if (lastAttributeKey.current === attributeKey) return;
-    lastAttributeKey.current = attributeKey;
-    void setSuperwallUserAttributes({
-      foundingMember: isFoundingMember,
-      signedIn,
-      onboardingFinished: onboardingValue,
-    });
-  }, [attributeKey, isFoundingMember, signedIn, onboardingValue]);
+    if (!native) return undefined;
+    return subscribeRevenueCatCustomer(applyCustomer);
+  }, [native, applyCustomer]);
 
-  const restorePurchases = useCallback(async (): Promise<SuperwallRestoreResult> => {
-    const result = await restoreSuperwallPurchases();
-    if (result.status === "restored") {
-      setSubscriptionStatus({ active: result.active, entitlements: result.entitlements });
+  // Supabase entitlements: the cache first (offline), then the server.
+  const refreshEntitlements = useCallback(async () => {
+    if (!hostedUserId) return;
+    const result = await fetchServerEntitlements(hostedUserId);
+    setServerRows(result.rows);
+    setServerState(result.ok ? "fresh" : "stale");
+  }, [hostedUserId]);
+
+  useEffect(() => {
+    if (!hostedUserId) {
+      setServerRows([]);
+      setServerState("none");
+      return undefined;
     }
-    return result;
+    setServerRows(readCachedEntitlements(hostedUserId));
+    setServerState("loading");
+    let active = true;
+    void fetchServerEntitlements(hostedUserId).then((result) => {
+      if (!active) return;
+      setServerRows(result.rows);
+      setServerState(result.ok ? "fresh" : "stale");
+    });
+    // A grant made while the app was away (webhook, manual) shows up on return.
+    const off = onAppOpen(({ cold }) => {
+      if (!cold) void refreshEntitlements();
+    });
+    return () => {
+      active = false;
+      off();
+    };
+  }, [hostedUserId, refreshEntitlements]);
+
+  const foundingClaimedAt = signedIn ? auth?.user?.foundingPremiumClaimedAt ?? null : null;
+  const pendingFoundingClaim = signedIn && hasPendingFoundingClaim();
+  const nowMs = nowOverride === undefined ? undefined : nowOverride instanceof Date ? nowOverride.getTime() : nowOverride;
+  const resolution = resolvePremium({
+    revenueCatActive: customer?.active === true,
+    serverRows,
+    foundingClaimedAt,
+    pendingFoundingClaim,
+    now: nowMs,
+  });
+  const { isPremium, isFoundingMember, hasSubscription, source } = resolution;
+  const premiumResolved = rcReady && (serverState === "fresh" || serverState === "none");
+
+  // Allowlisted person properties, once every source has answered.
+  const personKey = premiumResolved ? JSON.stringify([isPremium, source, userId]) : null;
+  const lastPersonKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!personKey || !userId || lastPersonKey.current === personKey) return;
+    lastPersonKey.current = personKey;
+    updateAnalyticsPersonProperties({
+      is_premium: isPremium,
+      entitlement_source: source,
+      platform: detectAnalyticsPlatform(),
+      ...(APP_VERSION ? { app_version: APP_VERSION } : {}),
+    });
+  }, [personKey, userId, isPremium, source]);
+
+  /* -------------------------------------------------------------- upgrade paywall */
+
+  const settleUpgrade = useCallback((result: PaywallPresentationResult) => {
+    const resolve = upgradeResolver.current;
+    upgradeResolver.current = null;
+    upgradePromise.current = null;
+    setUpgrade(CLOSED_UPGRADE);
+    resolve?.(result);
   }, []);
+
+  const loadOffering = useCallback(async () => {
+    setUpgrade((current) => ({ ...current, loading: true, status: null }));
+    const offering = await getRevenueCatOffering();
+    setUpgrade((current) =>
+      current.open ? { ...current, loading: false, packages: offering.packages, offeringId: offering.offeringId } : current,
+    );
+  }, []);
+
+  const presentUpgrade = useCallback(
+    (trigger: UpgradeTrigger): Promise<PaywallPresentationResult> => {
+      if (isPremium) return Promise.resolve({ result: "unlocked" });
+      if (!canPurchase) return Promise.resolve({ result: "skipped", reason: native ? "disabled" : "web_unavailable" });
+      if (upgradePromise.current) return upgradePromise.current;
+      const promise = new Promise<PaywallPresentationResult>((resolve) => {
+        upgradeResolver.current = resolve;
+      });
+      upgradePromise.current = promise;
+      setUpgrade({ ...CLOSED_UPGRADE, open: true, trigger, loading: true });
+      trackEvent("premium_paywall_viewed", { variant: "purchase", trigger });
+      void loadOffering();
+      return promise;
+    },
+    [isPremium, canPurchase, native, loadOffering],
+  );
+
+  const purchasePackage = useCallback(
+    async (pkg: RevenueCatPackage, trigger: string): Promise<PurchaseOutcome> => {
+      const outcome = await purchaseRevenueCatPackage(pkg, { trigger });
+      if (outcome.customer) applyCustomer(outcome.customer);
+      if (outcome.status === "purchased") void refreshEntitlements();
+      return outcome;
+    },
+    [applyCustomer, refreshEntitlements],
+  );
+
+  const handleUpgradePurchase = useCallback(
+    async (pkg: RevenueCatPackage) => {
+      const trigger = upgrade.trigger;
+      trackEvent("premium_paywall_cta_tapped", { variant: "purchase", trigger });
+      setUpgrade((current) => ({ ...current, busy: true, status: null }));
+      const outcome = await purchasePackage(pkg, trigger);
+      if (outcome.status === "purchased" && outcome.active) {
+        settleUpgrade({ result: "unlocked" });
+        return;
+      }
+      const status =
+        outcome.status === "cancelled"
+          ? null
+          : outcome.status === "purchased"
+            ? "Thanks! Premium is unlocking. It can take a moment."
+            : PURCHASE_MESSAGES[outcome.errorCode ?? ""] ?? DEFAULT_PURCHASE_MESSAGE;
+      setUpgrade((current) => ({ ...current, busy: false, status }));
+    },
+    [upgrade.trigger, purchasePackage, settleUpgrade],
+  );
+
+  const restorePurchases = useCallback(
+    async (trigger = "settings"): Promise<RestoreOutcome> => {
+      const outcome = await restoreRevenueCatPurchases(trigger);
+      if (outcome.customer) applyCustomer(outcome.customer);
+      void refreshEntitlements();
+      return outcome;
+    },
+    [applyCustomer, refreshEntitlements],
+  );
+
+  const handleUpgradeRestore = useCallback(async () => {
+    setUpgrade((current) => ({ ...current, busy: true, status: null }));
+    const outcome = await restorePurchases(`upgrade_${upgrade.trigger}`);
+    if (outcome.active) {
+      settleUpgrade({ result: "unlocked" });
+      return;
+    }
+    setUpgrade((current) => ({
+      ...current,
+      busy: false,
+      status:
+        outcome.status === "restored"
+          ? "No Premium purchase was found for this Apple Account."
+          : "Restore didn't finish. Check your connection and try again.",
+    }));
+  }, [restorePurchases, upgrade.trigger, settleUpgrade]);
+
+  const handleUpgradeDismiss = useCallback(
+    (method: PaywallDismissMethod) => {
+      if (upgrade.busy) return;
+      trackEvent("premium_paywall_dismissed", { variant: "purchase", method });
+      settleUpgrade({ result: "paywall_declined" });
+    },
+    [upgrade.busy, settleUpgrade],
+  );
+
+  // Premium arrived some other way while the sheet was open (renewal, restore elsewhere).
+  useEffect(() => {
+    if (upgrade.open && isPremium && !upgrade.busy) settleUpgrade({ result: "unlocked" });
+  }, [upgrade.open, upgrade.busy, isPremium, settleUpgrade]);
+
+  // Never leave a gate waiting if the provider unmounts.
+  useEffect(
+    () => () => {
+      upgradeResolver.current?.({ result: "paywall_declined" });
+      upgradeResolver.current = null;
+      upgradePromise.current = null;
+    },
+    [],
+  );
+
+  const openCustomerCenter = useCallback(
+    async (surface: string): Promise<CustomerCenterOutcome> => {
+      const outcome = await presentCustomerCenter(surface);
+      if (outcome.presented) void getRevenueCatCustomer().then(applyCustomer);
+      return outcome;
+    },
+    [applyCustomer],
+  );
+
+  /* -------------------------------------------------------------- feature gating */
 
   const checkFeatureAccess = useCallback(
     (feature: PremiumFeature): Promise<FeatureGateResult> =>
-      gatePremiumFeature(feature, { isPremium: feature === "coach" ? hasActiveSubscription : isPremium, now: nowOverride }),
-    [isPremium, hasActiveSubscription, nowOverride],
+      gatePremiumFeature(feature, {
+        // Grandfathered founding members and active `mike_pro` both unlock every feature, Coach included.
+        isPremium,
+        now: nowOverride,
+        isNative: native,
+        paywallEnabled,
+        presentPaywall: (gatedFeature) => presentUpgrade(gatedFeature),
+      }),
+    [isPremium, nowOverride, native, paywallEnabled, presentUpgrade],
   );
 
   const recordFeatureUse = useCallback(
@@ -131,30 +394,69 @@ export function PremiumProvider({
     [nowOverride],
   );
 
+  const entitlements = useMemo<readonly string[]>(() => {
+    const set = new Set(customer?.entitlements ?? []);
+    if (isPremium) set.add("mike_pro");
+    return [...set];
+  }, [customer?.entitlements, isPremium]);
+
   const value = useMemo<PremiumContextValue>(
     () => ({
       isPremium,
       isFoundingMember,
-      hasActiveSubscription,
-      subscriptionReady,
-      entitlements: subscriptionStatus.entitlements,
+      hasActiveSubscription: hasSubscription,
+      subscriptionReady: premiumResolved,
+      premiumResolved,
+      entitlementSource: source,
+      entitlements,
+      paywallEnabled,
+      canPurchase,
+      upgradeOpen: upgrade.open,
       restorePurchases,
+      purchasePackage,
+      presentUpgrade,
+      openCustomerCenter,
+      refreshEntitlements,
       checkFeatureAccess,
       recordFeatureUse,
     }),
     [
       isPremium,
       isFoundingMember,
-      hasActiveSubscription,
-      subscriptionReady,
-      subscriptionStatus.entitlements,
+      hasSubscription,
+      premiumResolved,
+      source,
+      entitlements,
+      paywallEnabled,
+      canPurchase,
+      upgrade.open,
       restorePurchases,
+      purchasePackage,
+      presentUpgrade,
+      openCustomerCenter,
+      refreshEntitlements,
       checkFeatureAccess,
       recordFeatureUse,
     ],
   );
 
-  return <PremiumContext.Provider value={value}>{children}</PremiumContext.Provider>;
+  return (
+    <PremiumContext.Provider value={value}>
+      {children}
+      <PremiumUpgradeSheet
+        open={upgrade.open}
+        trigger={upgrade.trigger}
+        packages={upgrade.packages}
+        loading={upgrade.loading}
+        busy={upgrade.busy}
+        statusMessage={upgrade.status}
+        onPurchase={(pkg) => void handleUpgradePurchase(pkg)}
+        onRestore={() => void handleUpgradeRestore()}
+        onRetry={() => void loadOffering()}
+        onDismiss={handleUpgradeDismiss}
+      />
+    </PremiumContext.Provider>
+  );
 }
 
 /** Like usePremium, but null outside a PremiumProvider (tests may mount screens without one). */

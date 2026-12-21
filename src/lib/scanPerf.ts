@@ -4,7 +4,7 @@
 // time, so every call returns on its first line. Marks are named stages and a
 // millisecond clock only — never a barcode, a food, a nutrient or any health
 // value — and they are kept in memory (and in the browser's Performance
-// timeline). Nothing here touches the network, PostHog, Superwall or any other
+// timeline). Nothing here touches the network, PostHog, RevenueCat or any other
 // analytics path.
 //
 // Read them in a dev build with `window.__mikeScanMarks` or

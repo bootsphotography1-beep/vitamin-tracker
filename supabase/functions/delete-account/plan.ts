@@ -61,6 +61,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   // 002 · diary
   // 202612190001 · Coach chat memory (rolling summary, last turns, compact profile)
   { table: "coach_memory", column: "user_id", action: "delete", why: "Coach chat memory: summary, recent turns and profile" },
+  // 20261220220944 · server-side Premium entitlements (written by the service role only)
+  { table: "user_entitlements", column: "user_id", action: "delete", why: "the user's Premium entitlement rows (grandfathered, RevenueCat or manual grants)" },
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },
   { table: "recommendation_responses", column: "owner_id", action: "delete", why: "coaching responses tied to the user's days" },
   { table: "diary_entries", column: "owner_id", action: "delete", why: "logged foods (health data)" },
@@ -79,6 +81,14 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
     action: "detach",
     why:
       "a packaged product's public nutrition-label facts, not the user's data; the policy is already `on delete set null`, so the link to the user is removed and the label data is kept for the shared catalogue",
+  },
+  // 20261220220944 · sanitized crash diagnostics
+  {
+    table: "crash_reports",
+    column: "user_id",
+    action: "detach",
+    why:
+      "app stability diagnostics scrubbed on the device (no emails, tokens, food, health or GLP-1 values). The FK is `on delete set null`, so the link to the user is removed and the anonymous crash row stays for triage",
   },
   // 002 · audit
   {
