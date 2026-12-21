@@ -75,7 +75,12 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     return true;
   }
   const draft = suspended ? undefined : data.draft;
-  const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData);
+  // suspendedDraft tells the heart-rate hook a hidden draft is still stored:
+  // disarming the native detector then would erase sets logged while locked.
+  const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData, {
+    suspendedDraft: suspended && !!data.draft,
+    restSound: data.settings.restTimerSound,
+  });
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
   return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>

@@ -13,6 +13,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // The public SDK key comes from Info.plist (CI-injected, never committed); without one the app
         // keeps working and Premium comes from Supabase only (see MikeRevenueCatPlugin.swift).
         MikeRevenueCat.configureIfNeeded()
+        // Relaunched by iOS for Bluetooth: resume an armed workout's strap connection.
+        HeartStrapEngine.shared.resumeAtLaunch()
         return true
     }
 

@@ -2,7 +2,7 @@
    language and reads straight from Info.plist). Keep in step with Info.plist:
    a key changed there in English keeps showing this older text until updated. */
 
-"NSBluetoothAlwaysUsageDescription" = "Mike 会使用你的蓝牙心率带读数，在组间恢复时自动记录训练组。";
+"NSBluetoothAlwaysUsageDescription" = "Mike 会使用你的可穿戴设备的实时心率来帮助检测训练中的组，iPhone 锁定时也会使用。";
 
 "NSCameraUsageDescription" = "Mike 使用相机扫描条形码，并拍摄餐食和营养成分表。餐食照片由 Apple Vision 在你的 iPhone 上识别，不会上传。如果你允许使用 Mike 的云端 AI，营养成分表照片会经由 Mike 的服务器发送至 Google Gemini 以读取数值。";
 

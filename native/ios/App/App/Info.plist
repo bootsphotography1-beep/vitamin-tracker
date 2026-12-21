@@ -42,7 +42,11 @@
 	<key>RevenueCatAPIKey</key>
 	<string>$(REVENUECAT_IOS_API_KEY)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Mike uses live heart rate from your wearable to help detect sets during a workout.</string>
+	<string>Mike uses live heart rate from your wearable to help detect sets during a workout, also while your iPhone is locked.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Mike uses the camera to scan barcodes and to photograph meals and nutrition labels. Meal photos are read on your iPhone by Apple Vision and are not uploaded. If you allow Mike’s cloud AI, a nutrition label photo is sent through Mike’s server to Google Gemini to read the numbers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -6,6 +6,7 @@ import { exercises, programs } from "./catalog";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
 import { startRest } from "./rest";
+import type { DetectedSet } from "./heartRateStream";
 import { acceptHint, hintFromSets, lastSets, withHints } from "./suggestions";
 import type { CustomPlan } from "./plans";
 
@@ -63,6 +64,9 @@ export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
   activeLiftId?: string;
+  /** Ids of detected sets already merged into this draft. Never applied twice,
+   *  even after Undo; acknowledged to the native detector via the snapshot. */
+  mergedSets?: string[];
   /** The custom plan this workout started from. */
   customPlanId?: string;
   /** The past session this workout was copied from ("Copy and start"). */
@@ -155,7 +159,8 @@ function sanitizeDraft(value: unknown, now: number): Draft | undefined {
     programId: typeof d.programId === "string" ? d.programId : undefined,
     dayId: typeof d.dayId === "string" ? d.dayId : undefined,
     customPlanId: typeof d.customPlanId === "string" ? d.customPlanId : undefined,
-    sourceSessionId: typeof d.sourceSessionId === "string" ? d.sourceSessionId : undefined };
+    sourceSessionId: typeof d.sourceSessionId === "string" ? d.sourceSessionId : undefined,
+    mergedSets: Array.isArray(d.mergedSets) ? d.mergedSets.filter((id): id is string => typeof id === "string") : undefined };
 }
 
 export function readTraining(): Training {
@@ -222,6 +227,24 @@ export function heartRateTarget(d: Draft) {
   return lift && row ? { lift, row } : undefined;
 }
 
+/** Every pending working row in the order repeated heartRateTarget + logging
+ * would take them: the active lift's pending rows first, then the remaining
+ * lifts in order. An auto-logged set keeps the active lift, so only the done
+ * flags advance. This is the target list the native detector arms with. */
+export function heartRateTargets(d: Draft): { rowId: string; rest: number }[] {
+  const pending = (r: Row) => r.kind === "working" && !r.done;
+  const done = new Set<string>();
+  const targets: { rowId: string; rest: number }[] = [];
+  for (;;) {
+    const lift = d.lifts.find(l => l.id === d.activeLiftId && l.rows.some(r => pending(r) && !done.has(r.id)))
+      ?? d.lifts.find(l => l.rows.some(r => pending(r) && !done.has(r.id)));
+    const row = lift?.rows.find(r => pending(r) && !done.has(r.id));
+    if (!lift || !row) return targets;
+    targets.push({ rowId: row.id, rest: row.rest });
+    done.add(row.id);
+  }
+}
+
 export function withRowHint(d: Draft, sessions: Training["sessions"], lift: Lift, row: Row): Row {
   if (row.hint) return row;
   const sets = lastSets(lift.slot.exerciseId, sessions, d.sourceSessionId);
@@ -229,24 +252,72 @@ export function withRowHint(d: Draft, sessions: Training["sessions"], lift: Lift
   return sets ? { ...row, hint: hintFromSets(sets, Math.max(0, index), d.unit, row.kind) } : row;
 }
 
-export function completeSet(d: Draft, lift: Lift, row: Row, at: number): Draft {
-  const timer = startRest(row.id, row.rest, at) ?? (d.timer?.id === row.id ? undefined : d.timer);
+export function completeSet(d: Draft, lift: Lift, row: Row, at: number, now = at): Draft {
+  const started = startRest(row.id, row.rest, at);
+  // A rest that already ended by `now` starts no timer.
+  const rest = started && started.endAt > now ? started : undefined;
+  const timer = rest ?? (d.timer?.id === row.id ? undefined : d.timer);
   const done = new Date(at).toISOString();
   return { ...d, timer, activeLiftId: row.autoLogged ? d.activeLiftId : lift.id,
     lifts: d.lifts.map(l => l.id === lift.id
       ? { ...l, rows: l.rows.map(r => r.id === row.id ? { ...row, done } : r) } : l) };
 }
 
-/** Recheck the exact target against the latest state, including batched bridge events. */
-export function logDetectedSet(data: Training, draftId: string, rowId: string, at: number): Training {
+/** Recheck the exact target against the latest state, including batched bridge events.
+ * The set and its rest are backdated to `at` (never before the draft start); the
+ * running-rest guard compares the timer with `now`, the moment JS learned of the set. */
+export function logDetectedSet(data: Training, draftId: string, rowId: string, at: number, now = at): Training {
   const d = data.draft;
-  if (!data.settings.heartRate || !d || d.id !== draftId || (d.timer?.endAt ?? 0) > at) return data;
+  if (!data.settings.heartRate || !d || d.id !== draftId || (d.timer?.endAt ?? 0) > now) return data;
   const target = heartRateTarget(d);
   if (!target || target.row.id !== rowId) return data;
   const { lift, row } = target;
   // A pulse cannot tell us the weight or reps. Use only entered values and visible hints.
   const accepted = acceptHint(withRowHint(d, data.sessions, lift, row));
-  return { ...data, draft: completeSet(d, lift, { ...accepted, autoLogged: true }, at) };
+  return { ...data, draft: completeSet(d, lift, { ...accepted, autoLogged: true }, Math.max(at, d.start), now) };
+}
+
+/**
+ * Applies the sets a native detector logged (oldest first) to their own rows.
+ * Pure and idempotent: every id lands in draft.mergedSets when first seen —
+ * applied or not — so a repeated read, a remount or an Undo never applies one
+ * twice. `endedRest` drops the running timer only when it is the rest the new
+ * effort ended. Each applied set replaces the rest, backdated to its own `at`;
+ * one that already ended by `now` starts no timer. Returns the same object
+ * when nothing changed.
+ */
+export function mergeDetectedSets(data: Training, sets: readonly DetectedSet[], endedRest: number, now: number): Training {
+  const d = data.draft;
+  if (!d) return data;
+  let draft = d;
+  let changed = false;
+  const merged = new Set(draft.mergedSets ?? []);
+  const added: string[] = [];
+  for (const set of sets) {
+    if (set.draftId !== draft.id || merged.has(set.id)) continue;
+    merged.add(set.id);
+    added.push(set.id);
+    changed = true;
+    const lift = draft.lifts.find(l => l.rows.some(r => r.id === set.rowId));
+    const row = lift?.rows.find(r => r.id === set.rowId);
+    // A row checked by hand or removed since: acknowledge the id, change nothing else.
+    if (!lift || !row || row.done) continue;
+    const accepted = acceptHint(withRowHint(draft, data.sessions, lift, row));
+    const at = Math.max(set.at, draft.start);
+    const started = startRest(row.id, row.rest, at);
+    const timer = started && started.endAt > now ? started : undefined;
+    draft = { ...draft, timer,
+      lifts: draft.lifts.map(l => l.id === lift.id
+        ? { ...l, rows: l.rows.map(r => r.id === row.id ? { ...accepted, autoLogged: true, done: new Date(at).toISOString() } : r) }
+        : l) };
+  }
+  // Last, because the ended rest can be one that a set in this list started.
+  if (endedRest > 0 && draft.timer?.endAt === endedRest) {
+    draft = { ...draft, timer: undefined };
+    changed = true;
+  }
+  if (!changed) return data;
+  return { ...data, draft: { ...draft, mergedSets: [...(d.mergedSets ?? []), ...added] } };
 }
 
 export function undoDetectedSet(data: Training, draftId: string, before: Row, logged: Row): Training {

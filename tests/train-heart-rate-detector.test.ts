@@ -23,7 +23,7 @@ function completedAt(
   const done: number[] = [];
   for (const sample of samples) {
     const rest = typeof restUntil === "function" ? restUntil(sample.t) : restUntil;
-    if (detector.push(sample, rest)) done.push(sample.t);
+    if (detector.push(sample, rest)?.kind === "set") done.push(sample.t);
   }
   return done;
 }
@@ -81,7 +81,7 @@ describe("false positives during a workout", () => {
   const normal = [70, 70, 95, 105, 125, 125, 125, 125, 125, 110, 95, 80, 78, 74, 73, 74, 74, 73];
   function count(samples: (number | null)[], restUntil?: number) {
     const detector = createHeartRateDetector();
-    return samples.filter((bpm, i) => bpm !== null && detector.push({ t: i * 2000, bpm }, restUntil)).length;
+    return samples.filter((bpm, i) => bpm !== null && detector.push({ t: i * 2000, bpm }, restUntil)?.kind === "set").length;
   }
 
   it("requires the configured peak even if the drop is large enough", () => {
@@ -287,9 +287,21 @@ describe("live pre-set baseline", () => {
   });
 
   it("cannot rearm on a sustained plateau after an incomplete recovery", () => {
-    const high = [...oneSet().slice(0, 12), ...Array(24).fill(110), ...Array(20).fill(135),
+    const high = (next: number) => [...oneSet().slice(0, 12), ...Array(24).fill(110), ...Array(20).fill(next),
       110, 85, ...Array(10).fill(70)];
-    expect(completedAt(series(high))).toHaveLength(1);
+    expect(completedAt(series(high(130)))).toHaveLength(1);
+    // A full peakBpm climb from the plateau is a new effort, not a plateau.
+    expect(completedAt(series(high(140)))).toHaveLength(2);
+  });
+});
+
+describe("recovery time", () => {
+  it("backdates the set to the last reading near the peak", () => {
+    const samples = series(oneSet());
+    const detector = createHeartRateDetector();
+    const event = samples.map(s => detector.push(s)).find(Boolean);
+    // Plateau is samples 7 to 11 of a 2 s cadence.
+    expect(event).toEqual({ kind: "set", at: T0 + 22_000 });
   });
 });
 
@@ -323,14 +335,13 @@ describe("cooldown and rest", () => {
     ...fast(T0 + 44_000),
   ];
 
-  it("extends the cooldown while a rest timer runs", () => {
+  it("lets a clear new effort end the rest early", () => {
     const options = { ...FAST, cooldownMs: 10_000 };
     const restAfterFirst = (t: number) => (t > T0 + 8_000 ? T0 + 40_000 : undefined);
-    const withRest = completedAt(restSession(), options, restAfterFirst);
-    const withoutRest = completedAt(restSession(), options);
-    expect(withRest).toHaveLength(2);
-    expect(withRest[0]).toBe(T0 + 7_000);
-    expect(withoutRest).toHaveLength(3);
+    expect(completedAt(restSession(), options, restAfterFirst)).toEqual(completedAt(restSession(), options));
+    const detector = createHeartRateDetector(options);
+    const events = restSession().flatMap(sample => detector.push(sample, restAfterFirst(sample.t)) ?? []);
+    expect(events.map(e => e.kind)).toEqual(["set", "effort", "set", "set"]);
   });
 
   it("falls back to the base cooldown when the rest is skipped", () => {
@@ -339,7 +350,14 @@ describe("cooldown and rest", () => {
     expect(done).toHaveLength(3);
   });
 
-  it("leaves only the base cooldown once the rest has finished", () => {
+  it("ignores movement during a rest that is not a clear effort", () => {
+    const stroll = [...Array(8).fill(70), 80, 88, ...Array(12).fill(90), 80, ...Array(10).fill(70)];
+    const samples = [...fast(T0), ...series(stroll, 1_000, T0 + 9_000)];
+    const rest = (t: number) => (t > T0 + 8_000 ? T0 + 90_000 : undefined);
+    expect(completedAt(samples, { ...FAST, cooldownMs: 5_000 }, rest)).toHaveLength(1);
+  });
+
+  it("detects the next set after the rest has finished", () => {
     const samples = [
       ...fast(T0),
       ...series(Array(21).fill(70), 1_000, T0 + 9_000),
@@ -349,9 +367,9 @@ describe("cooldown and rest", () => {
     ];
     const rest = (t: number) => (t > T0 + 8_000 && t <= T0 + 60_000 ? T0 + 60_000 : undefined);
     const done = completedAt(samples, { ...FAST, cooldownMs: 10_000 }, rest);
-    expect(done).toHaveLength(2);
+    expect(done).toHaveLength(3);
     expect(done[0]).toBe(T0 + 7_000);
-    expect(done[1]).toBeGreaterThanOrEqual(T0 + 62_000);
+    expect(done[2]).toBeGreaterThanOrEqual(T0 + 62_000);
   });
 
   it("cancels an in-progress excursion when a rest starts", () => {

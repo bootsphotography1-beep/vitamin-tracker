@@ -16,12 +16,36 @@ export function statusLinked(status: Status, id: string | undefined): boolean {
   return status.state === "connected" && (!status.id || status.id === id);
 }
 
+/** The workout snapshot the native strap detector arms itself with. All times
+ * are epoch milliseconds; rest is in seconds. */
+export interface NativeWorkout {
+  draftId: string;
+  strapId: string;
+  start: number;
+  /** Pending working rows in the order they will be logged. */
+  targets: { rowId: string; rest: number }[];
+  /** draft.timer.endAt, or 0. */
+  restEnd: number;
+  restSound: boolean;
+  /** Ids of detected sets JS has already merged into this draft (the acknowledgement). */
+  merged: string[];
+}
+
+/** One set the native detector logged, oldest first, unacknowledged only. */
+export interface DetectedSet {
+  id: string;
+  draftId: string;
+  rowId: string;
+  at: number;
+}
+
 type Handle = { remove(): Promise<void> | void };
 interface Events {
   heartRate: Reading;
   heartRateError: { message: string };
   device: Strap;
   status: Status;
+  setsChanged: Record<string, never>;
 }
 interface Stream {
   addListener<K extends keyof Events>(event: K, receive: (value: Events[K]) => void): Handle | Promise<Handle>;
@@ -34,12 +58,20 @@ interface HealthPlugin extends Stream {
   startWatchHeartRate?(): Promise<void>;
   stopHeartRate(): Promise<void>;
 }
-interface StrapPlugin extends Stream {
+export interface StrapPlugin extends Stream {
   getStatus(): Promise<Status>;
   scan(): Promise<void>;
   stopScan(): Promise<void>;
   connect(options: { id: string }): Promise<void>;
   disconnect(): Promise<void>;
+  /** Arms the native detector with the workout snapshot; null disarms and clears
+   * everything persisted. Absent on older builds, which keep the JS detector. */
+  setWorkout?(options: { workout: NativeWorkout | null }): Promise<void>;
+  /** The sets the native detector logged, oldest first, plus the rest a new
+   * effort ended early (0 when none). */
+  detectedSets?(): Promise<{ sets: DetectedSet[]; endedRest: number }>;
+  /** Disables the idle timer while a workout with detection is active. */
+  setKeepAwake?(options: { on: boolean }): Promise<void>;
 }
 
 export function heartRatePlugins() {
@@ -78,13 +110,21 @@ export function listen<K extends keyof Events>(
 
 // Settings can be open over a minimized workout. Share the connection until
 // the last consumer leaves so navigating back doesn't cut off the workout.
-let connection: { id: string; users: number; started: Promise<void> } | undefined;
+// One lease object per id survives reconnects so releases still count; a dead
+// lease is never reused — the next acquire connects again. The native side
+// reconnects drops by itself, so JS never retries on its own.
+type Lease = { id: string; users: number; started: Promise<void>; dead: boolean };
+let connection: Lease | undefined;
 export function acquireStrap(plugin: StrapPlugin, id: string, failed: () => void) {
-  if (connection?.id !== id) connection = { id, users: 0, started: plugin.connect({ id }) };
+  if (connection?.id !== id) connection = { id, users: 0, started: plugin.connect({ id }), dead: false };
   const current = connection;
+  if (current.dead) {
+    current.dead = false;
+    current.started = plugin.connect({ id });
+  }
   current.users++;
   let active = true;
-  void current.started.catch(() => { if (active) failed(); });
+  void current.started.catch(() => { current.dead = true; if (active) failed(); });
   return () => {
     active = false;
     if (--current.users === 0 && connection === current) {
@@ -92,4 +132,17 @@ export function acquireStrap(plugin: StrapPlugin, id: string, failed: () => void
       void plugin.disconnect().catch(() => {});
     }
   };
+}
+
+/** A status that reports the shared connection gone (error, disconnected,
+ * unavailable, denied) marks its lease dead, so the next acquire reconnects.
+ * A status naming another device leaves the lease alone. Called from useStrap's
+ * status listener. */
+export function strapConnectionLost(status: Status): void {
+  const current = connection;
+  if (!current || (status.id && status.id !== current.id)) return;
+  if (status.state === "error" || status.state === "disconnected" ||
+      status.state === "unavailable" || status.state === "denied") {
+    current.dead = true;
+  }
 }

@@ -2,7 +2,7 @@
    language and reads straight from Info.plist). Keep in step with Info.plist:
    a key changed there in English keeps showing this older text until updated. */
 
-"NSBluetoothAlwaysUsageDescription" = "Mike आपके Bluetooth स्ट्रैप की हार्ट रेट रीडिंग से रिकवरी के दौरान सेट अपने-आप लॉग करता है।";
+"NSBluetoothAlwaysUsageDescription" = "Mike वर्कआउट के दौरान सेट पहचानने के लिए आपके वियरेबल की लाइव हार्ट रेट का इस्तेमाल करता है, iPhone लॉक होने पर भी।";
 
 "NSCameraUsageDescription" = "Mike कैमरे से बारकोड स्कैन करता है और खाने व न्यूट्रिशन लेबल की फ़ोटो लेता है। खाने की फ़ोटो आपके iPhone पर Apple Vision से पढ़ी जाती हैं और अपलोड नहीं होतीं। अगर आप Mike के क्लाउड AI की अनुमति देते हैं, तो न्यूट्रिशन लेबल की फ़ोटो संख्याएँ पढ़ने के लिए Mike के सर्वर के ज़रिए Google Gemini को भेजी जाती है।";
 

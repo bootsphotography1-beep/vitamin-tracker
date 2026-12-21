@@ -2,7 +2,7 @@
    language and reads straight from Info.plist). Keep in step with Info.plist:
    a key changed there in English keeps showing this older text until updated. */
 
-"NSBluetoothAlwaysUsageDescription" = "Mike usa las lecturas de frecuencia cardíaca de tu banda Bluetooth para registrar series automáticamente durante la recuperación.";
+"NSBluetoothAlwaysUsageDescription" = "Mike usa la frecuencia cardíaca en vivo de tu dispositivo para ayudar a detectar series durante un entrenamiento, también con el iPhone bloqueado.";
 
 "NSCameraUsageDescription" = "Mike usa la cámara para escanear códigos de barras y fotografiar comidas y etiquetas nutricionales. Las fotos de comidas se analizan en tu iPhone con Apple Vision y no se suben. Si permites la IA en la nube de Mike, la foto de una etiqueta nutricional se envía a través del servidor de Mike a Google Gemini para leer los valores.";
 

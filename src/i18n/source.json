@@ -1270,7 +1270,7 @@
     "Allow heart rate access for automatic set logging.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:81"
+        "components/train/useHeartRate.ts:82"
       ]
     },
     "Allow notifications for Mike in your browser’s site settings.": {
@@ -1590,7 +1590,7 @@
     "Apple Health unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:181"
+        "components/train/useHeartRate.ts:327"
       ]
     },
     "Apple Health will set your activity level": {
@@ -1638,13 +1638,13 @@
     "Apple Watch is unavailable.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:89"
+        "components/train/useHeartRate.ts:90"
       ]
     },
     "Apple Watch unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:181"
+        "components/train/useHeartRate.ts:327"
       ]
     },
     "Apple didn’t confirm, so your account wasn’t deleted.": {
@@ -2604,7 +2604,7 @@
     "Bodybuilding": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:44"
+        "lib/train/workout.ts:45"
       ]
     },
     "Bodyweight": {
@@ -3221,7 +3221,7 @@
     "Chair and floor 20": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:32"
+        "lib/train/workout.ts:33"
       ]
     },
     "Change it later in Profile › Privacy · <a>Privacy policy</a>": {
@@ -3321,7 +3321,7 @@
     "Check Mike on Apple Watch": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:198"
+        "components/train/useHeartRate.ts:344"
       ]
     },
     "Check device storage and try again.": {
@@ -3406,7 +3406,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:431",
-        "components/train/useHeartRate.ts:78"
+        "components/train/useHeartRate.ts:79"
       ]
     },
     "Checking Bluetooth…": {
@@ -4378,7 +4378,7 @@
     "Connect a wearable in Train": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:181"
+        "components/train/useHeartRate.ts:327"
       ]
     },
     "Connect an agent": {
@@ -4782,7 +4782,7 @@
     "Core circuit": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:38"
+        "lib/train/workout.ts:39"
       ]
     },
     "Core training": {
@@ -5074,7 +5074,7 @@
     "Couldn’t request access. Check Apple Health settings.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:106"
+        "components/train/useHeartRate.ts:107"
       ]
     },
     "Couldn’t restore purchases. Try again.": {
@@ -5789,7 +5789,7 @@
     "Deadlift and press": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:42"
+        "lib/train/workout.ts:43"
       ]
     },
     "Deadlift the trap bar cleanly to standing, pull your shoulders back, and brace your midsection.": {
@@ -6044,7 +6044,7 @@
     "Device storage is full. Your latest changes haven’t been saved.": {
       "part": "core",
       "refs": [
-        "components/train/TrainingContext.tsx:84"
+        "components/train/TrainingContext.tsx:89"
       ]
     },
     "Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on.": {
@@ -8441,7 +8441,7 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:1869",
-        "lib/train/workout.ts:34"
+        "lib/train/workout.ts:35"
       ]
     },
     "Full body A": {
@@ -9008,7 +9008,7 @@
     "Heart rate live": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:213"
+        "components/train/useHeartRate.ts:359"
       ]
     },
     "Heart rate monitor": {
@@ -9026,7 +9026,7 @@
     "Heart rate unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:198"
+        "components/train/useHeartRate.ts:344"
       ]
     },
     "Heart rate × stage": {
@@ -10013,7 +10013,7 @@
     "Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:88"
+        "components/train/useHeartRate.ts:89"
       ]
     },
     "Instruction text fallback": {
@@ -10026,7 +10026,7 @@
     "Intervals": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:35"
+        "lib/train/workout.ts:36"
       ]
     },
     "Inverted row": {
@@ -10351,7 +10351,7 @@
     "Kettlebell rounds": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:37"
+        "lib/train/workout.ts:38"
       ]
     },
     "Kettlebell swing": {
@@ -10685,7 +10685,7 @@
     "Legs": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:47"
+        "lib/train/workout.ts:48"
       ]
     },
     "Legs & glutes": {
@@ -10999,7 +10999,7 @@
     "Live Apple Health readings are unavailable.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:75"
+        "components/train/useHeartRate.ts:76"
       ]
     },
     "Liver, eggs, dairy, carrots, sweet potatoes, and dark leafy greens.": {
@@ -11011,7 +11011,7 @@
     "Living room 15": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:30"
+        "lib/train/workout.ts:31"
       ]
     },
     "Load with the smoky black beans, chopped broccoli, and cool diced avocado.": {
@@ -15917,7 +15917,7 @@
     "Powerlifting": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:40"
+        "lib/train/workout.ts:41"
       ]
     },
     "Preacher curl": {
@@ -16431,7 +16431,7 @@
     "Pull": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:46"
+        "lib/train/workout.ts:47"
       ]
     },
     "Pull the band cleanly across your chest by driving your hands wide apart.": {
@@ -16613,7 +16613,7 @@
     "Push": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:45"
+        "lib/train/workout.ts:46"
       ]
     },
     "Push forcefully off the bent leg to glide back to the starting stance.": {
@@ -16820,7 +16820,7 @@
     "Quick at home": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:29"
+        "lib/train/workout.ts:30"
       ]
     },
     "Quick guides, short videos, and answers.": {
@@ -16857,7 +16857,7 @@
     "Quick rounds": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:36"
+        "lib/train/workout.ts:37"
       ]
     },
     "Quick rules when a scale isn’t handy.": {
@@ -17447,7 +17447,7 @@
     "Requesting access…": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:98"
+        "components/train/useHeartRate.ts:99"
       ]
     },
     "Required": {
@@ -18964,7 +18964,7 @@
     "Set {number} auto-logged": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:160"
+        "components/train/useHeartRate.ts:178"
       ]
     },
     "Sets and reps stay in Mike. Your Apple Health workout won’t change.": {
@@ -20085,7 +20085,7 @@
     "Squat and bench": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:41"
+        "lib/train/workout.ts:42"
       ]
     },
     "Squeeze your chest briefly, then open your arms back under control until your elbows align with your torso.": {
@@ -21609,7 +21609,7 @@
     "Ten-minute reset": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:31"
+        "lib/train/workout.ts:32"
       ]
     },
     "Tennis": {
@@ -23953,7 +23953,7 @@
     "Waiting for Apple Watch": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:192"
+        "components/train/useHeartRate.ts:338"
       ]
     },
     "Waiting for Apple…": {
@@ -23965,8 +23965,8 @@
     "Waiting for heart rate": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:192",
-        "components/train/useHeartRate.ts:25"
+        "components/train/useHeartRate.ts:25",
+        "components/train/useHeartRate.ts:338"
       ]
     },
     "Walk": {
@@ -27566,6 +27566,12 @@
         "lib/quickLog.ts:309"
       ]
     },
+    "{count} sets auto-logged": {
+      "part": "core",
+      "refs": [
+        "components/train/useHeartRate.ts:179"
+      ]
+    },
     "{count} this week": {
       "part": "core",
       "refs": [
@@ -28473,7 +28479,7 @@
     "{list} · {minutes} min": {
       "part": "core",
       "refs": [
-        "lib/train/workout.ts:20"
+        "lib/train/workout.ts:21"
       ]
     },
     "{list}, and {count} more": {
