@@ -153,8 +153,9 @@ html.kb-open .mike-motion-sheet {
   background: var(--meal-fill);
 }
 .meals-name {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 96px;
+  min-width: 72px;
+  letter-spacing: -0.01em;
   font-size: 17px;
   line-height: 22px;
   font-weight: 500;
@@ -193,17 +194,22 @@ html.kb-open .mike-motion-sheet {
 }
 .meals-pill {
   position: relative;
-  flex: none;
-  min-width: 80px;
-  height: 36px;
-  padding: 0 14px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 96px;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 6px;
   border: 0;
   border-radius: 999px;
   background: var(--mike-sunken);
   color: var(--mike-ink);
   font: inherit;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
   cursor: pointer;
 }
 .meals-pill::after {

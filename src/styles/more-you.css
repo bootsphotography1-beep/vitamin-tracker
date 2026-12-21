@@ -22,7 +22,7 @@
   --mo-toggle-knob-on: #ffffff;
   --mo-toggle-off: #e2e2e2;
   --mo-toggle-knob-off: #ffffff;
-  --mo-danger: #ff3b30;
+  --mo-danger: #d70015;
   --mo-avatar: #aff36a;
   --mo-avatar-ink: #101515;
   --mo-premium: #e09400;
@@ -261,8 +261,8 @@ button.mo-row:disabled {
   color: var(--mo-icon);
 }
 .mo-row-copy {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min-content;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -272,7 +272,8 @@ button.mo-row:disabled {
   line-height: 18px;
   font-weight: 600;
   color: var(--mo-ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 .mo-row-detail {
   font-size: 13px;
@@ -281,15 +282,16 @@ button.mo-row:disabled {
   overflow-wrap: anywhere;
 }
 .mo-row-value {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 55%;
   font-size: 15px;
   line-height: 18px;
   color: var(--mo-ink-2);
   text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  white-space: normal;
+  text-wrap: balance;
 }
 .mo-row-arrow {
   flex: none;
@@ -318,8 +320,10 @@ button.mo-row:disabled {
   color: var(--mo-danger);
 }
 .mo-row-control {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 
@@ -482,7 +486,7 @@ button.mo-row:disabled {
   background: var(--mo-scrim);
   display: flex;
   align-items: flex-end;
-  animation: mo-fade-in 200ms ease-out;
+  animation: mo-fade-in 280ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
 }
 .mo-sheet {
   width: 100%;
@@ -496,7 +500,7 @@ button.mo-row:disabled {
   color: var(--mo-ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   font-variant-numeric: proportional-nums;
-  animation: mo-sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mo-sheet-in 360ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
 }
 .mo-sheet-grabber {
   width: 36px;
@@ -682,7 +686,7 @@ button.mo-row:disabled {
   opacity: 0;
   pointer-events: none;
   transform: translateY(4px);
-  transition: opacity 180ms var(--mike-ease-standard, ease-out), transform 180ms var(--mike-ease-standard, ease-out);
+  transition: opacity 240ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)), transform 240ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
   -webkit-tap-highlight-color: transparent;
 }
 .mike-header-back[data-shown="true"] {

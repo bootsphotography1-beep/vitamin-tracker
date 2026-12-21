@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, t, useT } from "../../i18n";
+import { formatDate, lowerInSentence, t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { FOCUS_AXES, formatFocusSets, muscleFocus, type FocusPeriod } from "../../lib/train/muscleFocus";
 import type { WorkoutSession } from "../../lib/train/types";
@@ -153,7 +153,7 @@ export function MuscleFocusCard({ sessions, today }: { sessions: readonly Workou
               );
             })}
           </g>
-          <circle className="tr-focus-hub" cx={C} cy={C} r={3} aria-hidden="true" />
+          {empty ? null : <circle className="tr-focus-hub" cx={C} cy={C} r={3} aria-hidden="true" />}
         </svg>
         {empty ? (
           <p className="tr-focus-empty" data-testid="trends-muscle-focus-empty">
@@ -167,8 +167,8 @@ export function MuscleFocusCard({ sessions, today }: { sessions: readonly Workou
         ) : top ? (
           <p data-testid="trends-muscle-focus-summary">
             {least
-              ? t.rich("Most work went to <b>{top}</b> ({sets}), least to <b>{least}</b>.", { b: (s) => <b>{s}</b> }, { top: top.label.toLowerCase(), sets: formatFocusSets(top.sets), least: least.label.toLowerCase() })
-              : t.rich("Most work went to <b>{top}</b> ({sets}).", { b: (s) => <b>{s}</b> }, { top: top.label.toLowerCase(), sets: formatFocusSets(top.sets) })}{" "}
+              ? t.rich("Most work went to <b>{top}</b> ({sets}), least to <b>{least}</b>.", { b: (s) => <b>{s}</b> }, { top: lowerInSentence(top.label), sets: formatFocusSets(top.sets), least: lowerInSentence(least.label) })
+              : t.rich("Most work went to <b>{top}</b> ({sets}).", { b: (s) => <b>{s}</b> }, { top: lowerInSentence(top.label), sets: formatFocusSets(top.sets) })}{" "}
             {t("{count, plural, one {# workout} other {# workouts}}", { count: focus.workouts })}.
           </p>
         ) : (

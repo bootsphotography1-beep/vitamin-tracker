@@ -12,7 +12,7 @@
 
 /* Header: dismiss, meal, day. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-search-head {
-  position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; margin: 0 -1px 0 -9px;
+  position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; margin: 0 0 0 -9px;
 }
 .ins-search-head .ins-icon-btn {
   justify-self: start; width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--ins-ink); border-radius: 22px;
@@ -93,16 +93,21 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-sea
   margin-top: 2px; color: var(--ins-ink-2); font: 400 13px/17px var(--v7-sans, -apple-system, system-ui, sans-serif);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px;
 }
-.ins-result .ins-result-macros { margin-top: 4px; display: flex; align-items: center; gap: 0; min-height: 20px; white-space: nowrap; }
-.ins-result .ins-macro { flex: none; display: inline-flex; align-items: center; gap: 0; font: 13px/18px var(--v7-sans, -apple-system, system-ui, sans-serif); }
-.ins-result .ins-macro.is-protein { width: 109px; }
-.ins-result .ins-macro.is-carbohydrates { width: 100px; }
+/* Macros: protein and carbs keep their English columns through a flex-basis (101 + the 8 pt gap = the old 109 pt
+ * pitch, 92 + 8 = 100) that yields under pressure instead of a hard width, so long words (German carbs) can never
+ * paint over the next macro. The dot and the value never shrink; only the word ellipsizes. */
+.ins-result .ins-result-macros { margin-top: 4px; display: flex; align-items: center; column-gap: 8px; min-height: 20px; min-width: 0; white-space: nowrap; }
+.ins-result .ins-macro { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 0; font: 13px/18px var(--v7-sans, -apple-system, system-ui, sans-serif); }
+.ins-result .ins-macro.is-protein { flex-basis: 101px; }
+.ins-result .ins-macro.is-carbohydrates { flex-basis: 92px; }
+/* Other languages have words of other lengths: size to the content first, then share the squeeze. */
+html:not([lang="en"]) .ins-result .ins-macro:is(.is-protein, .is-carbohydrates) { flex-basis: auto; }
 .ins-result .ins-macro-dot { margin-right: 4px; width: 7px; height: 7px; border-radius: 3.5px; flex: none; }
 .ins-result .is-protein .ins-macro-dot { background: var(--ins-protein); }
 .ins-result .is-carbohydrates .ins-macro-dot { background: var(--ins-carbs); }
 .ins-result .is-total-fat .ins-macro-dot { background: var(--ins-fat); }
-.ins-result .ins-macro-val { color: var(--ins-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ins-result .ins-macro-word { color: var(--ins-ink-2); font-weight: 400; white-space: pre; }
+.ins-result .ins-macro-val { flex: none; color: var(--ins-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ins-result .ins-macro-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ins-ink-2); font-weight: 400; white-space: pre; }
 /* "Your usual" (MTG-98): the row keeps the height of every other row. The chip sits at the start of the
  * second line and is exactly one line tall (13/17), the variant and source ellipsize after it, and the
  * "Picked N times for …" reason is read by VoiceOver only (visually hidden), so ranking a food first never

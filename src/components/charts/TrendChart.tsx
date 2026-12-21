@@ -18,7 +18,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { msg, useT } from "../../i18n";
+import { lowerInSentence, msg, useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import "../../styles/charts.css";
 import {
@@ -310,7 +310,7 @@ export function TrendChart(props: TrendChartProps) {
       </div>
 
       {status === "empty" || !layout ? (
-        <p className="mike-trend__note mike-trend__note--empty">{t("No entries yet. Log a few days and your {label} trend will show up here.", { label: chartLabel.toLowerCase() })}</p>
+        <p className="mike-trend__note mike-trend__note--empty">{t("No entries yet. Log a few days and your {label} trend will show up here.", { label: lowerInSentence(chartLabel) })}</p>
       ) : (
         <>
           <div
@@ -426,7 +426,7 @@ export function TrendChart(props: TrendChartProps) {
                 else setNotice(r.reason);
               }}
             >
-              {r.id}
+              {r.id === "All" ? t("All") : r.id}
               {r.enabled ? null : (
                 <span id={`${uid}-why-${r.id}`} className="mike-trend__sr">
                   {t("{name} unavailable. {reason}", { name: t(r.name), reason: r.reason })}

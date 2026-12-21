@@ -57,10 +57,17 @@ export function monthNames(width: "short" | "long" = "short"): string[] {
 
 /** A word that sits mid-sentence ("Clear {meal}"): lowercased the way the
  *  English copy always was, except in German, where nouns keep their capital.
- *  Scripts without case (ja, ko, zh, hi) come back unchanged. */
+ *  Scripts without case (ja, ko, zh, hi) come back unchanged. Vitamin letters
+ *  and codes ("D", "B12", "D3") and all-caps abbreviations ("EPA", "DHA") keep
+ *  the capitals they were written with; a lone capital that starts the text
+ *  ("A …") is a normal word and still lowercases. */
 export function lowerInSentence(text: string): string {
   const code = getLocale();
-  if (code === "en") return text.toLowerCase();
   if (code === "de") return text;
-  return text.toLocaleLowerCase(intlLocale());
+  const lower = (word: string) => (code === "en" ? word.toLowerCase() : word.toLocaleLowerCase(intlLocale()));
+  return text.replace(/[\p{L}\p{N}]+/gu, (word, offset: number) => {
+    const keepsCaps = /^[A-Z]\d*$/.test(word) || /^[A-Z]{2,}$/.test(word);
+    const loneCapitalAtStart = offset === 0 && /^[A-Z]$/.test(word);
+    return keepsCaps && !loneCapitalAtStart ? word : lower(word);
+  });
 }

@@ -32,6 +32,7 @@ import {
 } from "../lib/diaryMeals";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
+import { displayMealName } from "../lib/mealDisplay";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { Icon } from "./ui/Icon";
 import { MotionSheet } from "./motion/MotionSheet";
@@ -188,7 +189,7 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
         {draftId ? (
           <li className="meals-row" data-new="true" data-testid="meals-draft-row">
             <MealTile id={draftId} />
-            <span className="meals-name">{nextMealName(config)}</span>
+            <span className="meals-name">{displayMealName(nextMealName(config))}</span>
           </li>
         ) : null}
       </ul>
@@ -210,13 +211,13 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
               return (
                 <li className="meals-row meals-row--archived" key={meal.id}>
                   <MealTile id={meal.id} />
-                  <span className="meals-name">{name}</span>
+                  <span className="meals-name">{displayMealName(name)}</span>
                   {tag ? <span className="meals-tag">{tag}</span> : null}
                   <button
                     type="button"
                     className="meals-pill meals-pill--restore"
                     disabled={atLimit}
-                    aria-label={t("Restore, {name}", { name })}
+                    aria-label={t("Restore, {name}", { name: displayMealName(name) })}
                     onClick={() => restore(meal.id)}
                   >
                     {t("Restore")}
@@ -310,7 +311,7 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
       <div
         className="meals-grip"
         role="group"
-        aria-label={t("{name}, reorder", { name })}
+        aria-label={t("{name}, reorder", { name: displayMealName(name) })}
         onPointerDown={start}
         onPointerMove={dragMove}
         onPointerUp={(event) => end(event, true)}
@@ -327,8 +328,8 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
         </button>
       </div>
       <MealTile id={id} />
-      <span className="meals-name">{name}</span>
-      <button type="button" className="meals-pencil" aria-label={t("Rename {name}", { name })} onClick={onRename}>
+      <span className="meals-name">{displayMealName(name)}</span>
+      <button type="button" className="meals-pencil" aria-label={t("Rename {name}", { name: displayMealName(name) })} onClick={onRename}>
         <Icon name="edit" size={16} />
       </button>
       <button
@@ -336,7 +337,7 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
         className="meals-pill"
         disabled={hideDisabled}
         aria-describedby={describedBy}
-        aria-label={isDefault ? t("Hide meal, {name}", { name }) : t("Remove meal, {name}", { name })}
+        aria-label={isDefault ? t("Hide meal, {name}", { name: displayMealName(name) }) : t("Remove meal, {name}", { name: displayMealName(name) })}
         onClick={onArchive}
       >
         {isDefault ? t("Hide meal") : t("Remove meal")}

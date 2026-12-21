@@ -86,6 +86,20 @@
     --mike-accent-text: #ADA79F;
     --mike-accent-soft: var(--hd-raised);
 
+    /* More and You: profile, account, export, language and Apple Health. */
+    --mo-bg: var(--hd-canvas);
+    --mo-ink: #F5F2ED;
+    --mo-ink-2: #ADA79F;
+    --mo-card: var(--hd-card);
+    --mo-icon: #ADA79F;
+    --mo-toggle-off: #36332E;
+    --mo-field-edge: #8C867E;
+    --mo-picker: var(--hd-raised);
+    --mo-sheet: var(--hd-raised);
+    --mo-grabber: #57524B;
+    --mo-cta: var(--hd-pill-on);
+    --mo-on-cta: var(--hd-pill-on-ink);
+
     --v7-glass-fill: var(--hd-card);
     --v7-glass-edge: var(--hd-edge);
     --v7-glass-shadow: var(--hd-card-shadow);
@@ -120,6 +134,9 @@
     --mlm-hd-capsule: var(--hd-capsule);
   }
 
+  /* Fields and choice rows recess into raised More and You sheets. */
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mo-sheet { --mo-card: var(--hd-well); }
+
   /* Today's softer text (run 15) keeps its role, warmed. */
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"])[data-surface="today-v7"] { --mike-ink: #ECE8E2; --mike-ink-2: #ADA79F; --mike-ink-3: #A39D95; }
 
@@ -139,6 +156,12 @@
     --v7-radio: #45413B;
     --v7-scrim: rgba(0, 0, 0, 0.55);
     --v7-shadow-pop: var(--hd-raised-shadow);
+  }
+
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-motion-sheet-root.v7,
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-motion-sheet-root .v7 {
+    --v7-pill: var(--hd-well);
+    --v7-rule: #3A3732;
   }
 
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr {
@@ -211,7 +234,7 @@
   }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-thumb { background: var(--hd-raised); }
   /* Sheets (Add exercise and every motion sheet) are raised; their rows sit one step down. */
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-motion-sheet-root { --mike-motion-sheet-fill: var(--hd-raised); }
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-motion-sheet-root { --mike-motion-sheet-fill: var(--hd-raised); --mike-motion-sheet-grabber: #57524B; }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.tr-sheet.mike-motion-sheet-root { --tr-sheet: var(--hd-raised); --mike-motion-sheet-fill: var(--hd-raised); --tr-card: var(--hd-card); }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-sheet .tr-picker-row:not([data-selected="true"]) { background: var(--hd-card); box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge); }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-sheet .tr-picker-search:not(:focus-within),
@@ -448,6 +471,20 @@
   --mike-accent-text: #ADA79F;
   --mike-accent-soft: var(--hd-raised);
 
+  /* More and You: profile, account, export, language and Apple Health. */
+  --mo-bg: var(--hd-canvas);
+  --mo-ink: #F5F2ED;
+  --mo-ink-2: #ADA79F;
+  --mo-card: var(--hd-card);
+  --mo-icon: #ADA79F;
+  --mo-toggle-off: #36332E;
+  --mo-field-edge: #8C867E;
+  --mo-picker: var(--hd-raised);
+  --mo-sheet: var(--hd-raised);
+  --mo-grabber: #57524B;
+  --mo-cta: var(--hd-pill-on);
+  --mo-on-cta: var(--hd-pill-on-ink);
+
   --v7-glass-fill: var(--hd-card);
   --v7-glass-edge: var(--hd-edge);
   --v7-glass-shadow: var(--hd-card-shadow);
@@ -482,6 +519,9 @@
   --mlm-hd-capsule: var(--hd-capsule);
 }
 
+/* Fields and choice rows recess into raised More and You sheets. */
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mo-sheet { --mo-card: var(--hd-well); }
+
 /* Today's softer text (run 15) keeps its role, warmed. */
 :root:root:root[data-skin="bone-mono"][data-theme="dark"][data-surface="today-v7"] { --mike-ink: #ECE8E2; --mike-ink-2: #ADA79F; --mike-ink-3: #A39D95; }
 
@@ -501,6 +541,12 @@
   --v7-radio: #45413B;
   --v7-scrim: rgba(0, 0, 0, 0.55);
   --v7-shadow-pop: var(--hd-raised-shadow);
+}
+
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-motion-sheet-root.v7,
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-motion-sheet-root .v7 {
+  --v7-pill: var(--hd-well);
+  --v7-rule: #3A3732;
 }
 
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr {
@@ -573,7 +619,7 @@
 }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-thumb { background: var(--hd-raised); }
 /* Sheets (Add exercise and every motion sheet) are raised; their rows sit one step down. */
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-motion-sheet-root { --mike-motion-sheet-fill: var(--hd-raised); }
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-motion-sheet-root { --mike-motion-sheet-fill: var(--hd-raised); --mike-motion-sheet-grabber: #57524B; }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.tr-sheet.mike-motion-sheet-root { --tr-sheet: var(--hd-raised); --mike-motion-sheet-fill: var(--hd-raised); --tr-card: var(--hd-card); }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-sheet .tr-picker-row:not([data-selected="true"]) { background: var(--hd-card); box-shadow: inset 0 1px 0 var(--hd-rim), inset 0 0 0 1px var(--hd-edge); }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-sheet .tr-picker-search:not(:focus-within),

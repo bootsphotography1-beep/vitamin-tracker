@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useT } from "../i18n";
+import { lowerInSentence, useT } from "../i18n";
+import { displayMealName } from "../lib/mealDisplay";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food, Serving } from "../data/foodTypes";
@@ -306,7 +307,7 @@ export function CustomMealSheet({
         type: "saveCustomRecipe",
         recipe: {
           id: `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          name: mealName.trim() || t("Custom {meal}", { meal: labelMeal(when.meal).toLowerCase() }),
+          name: mealName.trim() || t("Custom {meal}", { meal: lowerInSentence(displayMealName(labelMeal(when.meal))) }),
           servings,
           ingredients: validIngredients,
           createdAt: now,
@@ -340,7 +341,7 @@ export function CustomMealSheet({
       return;
     }
     haptic("light");
-    const label = quickName.trim() || t("Custom {meal}", { meal: labelMeal(when.meal).toLowerCase() });
+    const label = quickName.trim() || t("Custom {meal}", { meal: lowerInSentence(displayMealName(labelMeal(when.meal))) });
     const perServing: CustomFood["perServing"] = {
       energy: parsedCal,
       protein: parsedP,
@@ -398,7 +399,7 @@ export function CustomMealSheet({
     onClose();
   };
 
-  const mealLabel = labelMeal(step === "choose" ? meal : when.meal);
+  const mealLabel = displayMealName(labelMeal(step === "choose" ? meal : when.meal));
 
   return (
     <div
@@ -662,7 +663,7 @@ export function CustomMealSheet({
             <div className="mike-add-sheet-scroll mike-custom-scroll">
               <InputField
                 label={t("Meal name (optional)")}
-                placeholder={t("Custom {meal}", { meal: mealLabel.toLowerCase() })}
+                placeholder={t("Custom {meal}", { meal: lowerInSentence(mealLabel) })}
                 data-testid="quick-macro-name"
                 value={quickName}
                 onChange={(e) => setQuickName(e.target.value)}

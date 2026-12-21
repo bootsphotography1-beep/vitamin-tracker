@@ -262,7 +262,7 @@ describe("Today's Supplements group", () => {
     expect(group).not.toBeNull();
     const row = byTestId("supplement-row-s1");
     expect(row?.textContent).toContain("5,000 IU");
-    expect(row?.textContent).toContain("125 mcg vitamin d");
+    expect(row?.textContent).toContain("125 mcg vitamin D");
     click(row);
     expect(byTestId("supp-save")?.textContent).toBe("Save changes");
   });

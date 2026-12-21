@@ -12,6 +12,7 @@ import { useDiaryMeals } from "../../state/useDiaryMeals";
 import "../../styles/meal-picker.css";
 import { useExitGhost } from "../motion/exitGhost";
 import { useT } from "../../i18n";
+import { displayMealName } from "../../lib/mealDisplay";
 
 /** Up to four visible meals whose names all fit keep the segmented control; anything else is the vertical radio list. */
 const SEGMENT_MAX_MEALS = 4;
@@ -52,8 +53,8 @@ export function WhenControl({
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".v7-when-sheet" });
   const titleId = useId();
   const diaryMeals = useDiaryMeals();
-  const options = diaryMeals.visible.map((meal) => ({ id: meal.id, label: diaryMeals.nameOf(meal.id) }));
-  const mealLabel = diaryMeals.nameOf(value.meal);
+  const options = diaryMeals.visible.map((meal) => ({ id: meal.id, label: displayMealName(diaryMeals.nameOf(meal.id)) }));
+  const mealLabel = displayMealName(diaryMeals.nameOf(value.meal));
   const currentVisible = options.some((option) => option.id === value.meal);
   // An entry sitting in a hidden or removed meal shows as one extra, tagged row at the end (only the list can hold it).
   const extraTag = currentVisible ? null : mealTag(diaryMeals.statusOf(value.meal)) ?? t("Removed");
@@ -108,7 +109,7 @@ export function WhenControl({
       {variant === "summary" ? (
         <button ref={mealPill} type="button" aria-haspopup="dialog" aria-expanded={open}
           aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })} onClick={() => show(mealPill.current)}>
-          <span>{mealLabel === "Snacks" ? t("Snack") : mealLabel}</span><Icon name="chevronDown" size={16} />
+          <span>{diaryMeals.nameOf(value.meal) === "Snacks" ? t("Snack") : mealLabel}</span><Icon name="chevronDown" size={16} />
         </button>
       ) : rows ? <div className="v7-when-lines">
       <button

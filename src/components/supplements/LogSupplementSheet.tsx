@@ -441,6 +441,7 @@ export function LogSupplementSheet({
   }
 
   const title = editing ? t("Edit supplement") : t("Log supplement");
+  const showBack = pane === "dose" && !editing;
   const units = draft ? unitsFor(draft.def) : [];
   const strengthUnits = draft ? strengthUnitsFor(draft.def) : [];
   const showStrength = !!draft && needsStrength(draft.def, draft.unit);
@@ -511,11 +512,20 @@ export function LogSupplementSheet({
       data-testid="log-supplement-sheet"
     >
       <div className="supp-head">
-        {pane === "dose" && !editing ? (
-          <button type="button" className="supp-head-back" onClick={backToSearch} aria-label={t("Back to search")}>
+        {/* Always mounted so the title never jumps sideways when the pane changes; the slot's
+            width animates instead. Hidden from tab order and VoiceOver while closed. */}
+        <span className="supp-head-back-slot" data-shown={showBack}>
+          <button
+            type="button"
+            className="supp-head-back"
+            onClick={backToSearch}
+            aria-label={t("Back to search")}
+            aria-hidden={showBack ? undefined : true}
+            tabIndex={showBack ? 0 : -1}
+          >
             <Icon name="chevronLeft" size={20} />
           </button>
-        ) : null}
+        </span>
         <h2 id={titleId} className="supp-title">{title}</h2>
         <button type="button" className="supp-head-close" aria-label={t("Close")} onClick={onClose}>
           <Icon name="close" size={16} />

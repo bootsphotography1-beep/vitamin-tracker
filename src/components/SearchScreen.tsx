@@ -14,6 +14,7 @@ import { EXCLUSION_LABELS, matchingExclusionLabels } from "../lib/allergens";
 import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
+import { displayMealName } from "../lib/mealDisplay";
 import { SearchFilterMenu } from "./SearchFilterMenu";
 import { databaseName } from "./FoodSourceLine";
 import { blankQueryPool, filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
@@ -632,13 +633,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           </button>
           <SearchMealMenu
             meal={destinationMeal}
-            meals={diaryMeals.visible.map((m) => ({ id: m.id, name: diaryMeals.nameOf(m.id) }))}
-            nameOf={diaryMeals.nameOf}
+            meals={diaryMeals.visible.map((m) => ({ id: m.id, name: displayMealName(diaryMeals.nameOf(m.id)) }))}
+            nameOf={(id) => displayMealName(diaryMeals.nameOf(id))}
             onChange={(meal) => dispatch({ type: "setSearchMeal", meal })}
           />
           <span className="ins-search-day">{dayName(targetDate)}</span>
           <p className="sr-only" data-testid="search-destination">
-            {t("Log to {meal} · {date}", { meal: diaryMeals.nameOf(destinationMeal), date: formatShort(targetDate) })}
+            {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
           </p>
         </div>
       ) : null}
@@ -659,7 +660,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             {/* Name the same effective meal and day the portion editor will
                 receive — from the global Add food route, a meal button, Quick
                 Log preview, or a resumed past-day draft. */}
-            {t("Log to {meal} · {date}", { meal: diaryMeals.nameOf(destinationMeal), date: formatShort(targetDate) })}
+            {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
           </p>
         </div>
       )}

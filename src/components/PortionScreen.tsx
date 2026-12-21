@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { t, useT } from "../i18n";
+import { t, useT, lowerInSentence } from "../i18n";
+import { displayMealName } from "../lib/mealDisplay";
 import { mealIconSpec, mealTag, resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useDisclosureState } from "../lib/disclosureState";
@@ -585,9 +586,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     : existing
       ? (v7Phone ? t("Save") : t("Save changes"))
       : v7Phone
-        ? t("Log to {meal}", { meal: diaryMeals.nameOf(meal).toLowerCase() })
+        ? t("Log to {meal}", { meal: lowerInSentence(displayMealName(diaryMeals.nameOf(meal))) })
         : t("Add to {meal} · {kcal} kcal", {
-            meal: draft && meal === "snacks" ? t("snack") : labelMeal(meal).toLowerCase(),
+            meal: draft && meal === "snacks" ? t("snack") : lowerInSentence(displayMealName(labelMeal(meal))),
             kcal: energyText,
           });
 
@@ -660,7 +661,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     const spec = mealIconSpec(m.id);
     return {
       value: m.id,
-      label: diaryMeals.nameOf(m.id),
+      label: displayMealName(diaryMeals.nameOf(m.id)),
       icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
     };
   });
@@ -669,7 +670,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     const tag = mealTag(diaryMeals.statusOf(meal));
     mealSelectOptions.push({
       value: meal,
-      label: tag ? `${diaryMeals.nameOf(meal)} (${tag})` : diaryMeals.nameOf(meal),
+      label: tag ? `${displayMealName(diaryMeals.nameOf(meal))} (${tag})` : displayMealName(diaryMeals.nameOf(meal)),
       icon: <span className="meal-icon" data-slot={spec.slot} aria-hidden="true"><Icon name={spec.icon} size={20} /></span>,
     });
   }
@@ -699,7 +700,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               {phoneTitle.variant ? <p className="ins-detail-variant">{phoneTitle.variant}</p> : null}
               {existing ? (
                 <p className="ins-detail-logged" data-testid="portion-logged-line">
-                  {t("Logged to {meal} · {when}", { meal: diaryMeals.nameOf(meal), when: whenLabel(date, timeInput) })}
+                  {t("Logged to {meal} · {when}", { meal: displayMealName(diaryMeals.nameOf(meal)), when: whenLabel(date, timeInput) })}
                 </p>
               ) : <FoodSourceLine food={food} plain />}
             </div>

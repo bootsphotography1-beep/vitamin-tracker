@@ -396,7 +396,7 @@ export function DashboardInsights({ model, history, targetKcal, weightText, macr
                 aria-disabled={range.enabled ? undefined : true}
                 onClick={() => chooseRange(range.id, range.enabled, range.reason)}
               >
-                {range.id}
+                {range.id === "All" ? t("All") : range.id}
                 {range.enabled ? <span className="sr-only">{t(range.name)}</span> : (
                   <span className="sr-only">{t("{name} unavailable. {reason}", { name: t(range.name), reason: range.reason })}</span>
                 )}

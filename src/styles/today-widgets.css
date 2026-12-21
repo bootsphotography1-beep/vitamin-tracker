@@ -948,12 +948,12 @@ body:has(.tw-edit-bar[data-state="open"]) .phone-shell .scroll-viewport {
 }
 
 .tw-add-preview-frame {
-  width: 100%;
-  transition: width 360ms var(--tw-ease-out);
+  width: min(100%, 100vw);
+  transition: width 360ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
 }
 
 .tw-add-preview[data-size="small"] .tw-add-preview-frame {
-  width: 46%;
+  width: min(100%, 171px);
   aspect-ratio: 1;
 }
 

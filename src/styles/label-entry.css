@@ -18,8 +18,8 @@
 .label-entry p + p { margin-top: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   /* MikeSelect portals its panel, so scope the curve to these three menus by ID. */
-  .mike-pop[id^="food-label-"] { transition-timing-function: cubic-bezier(.42, 0, .22, 1); }
-  .label-entry p { animation: label-entry-change 220ms cubic-bezier(.42, 0, .22, 1) both; }
+  .mike-pop[id^="food-label-"] { transition-timing-function: var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)); }
+  .label-entry p { animation: label-entry-change 220ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)) both; }
 }
 @keyframes label-entry-change {
   from { opacity: 0; transform: translateY(3px); }

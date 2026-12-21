@@ -101,7 +101,8 @@
 .ins-energy-seg.is-protein, .ins-macro-col.is-protein i { background: var(--ins-protein); }
 .ins-energy-seg.is-carbohydrates, .ins-macro-col.is-carbohydrates i { background: var(--ins-carbs); }
 .ins-energy-seg.is-total-fat, .ins-macro-col.is-total-fat i { background: var(--ins-fat); }
-.ins-detail-energy .ins-macro-cols { display: grid; grid-template-columns: repeat(3, 112px); column-gap: 9px; margin-top: 14px; }
+.ins-detail-energy .ins-macro-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr) minmax(0, 1fr); column-gap: 12px; margin-top: 14px; }
+.ins-detail-energy .ins-macro-col { min-width: 0; }
 .ins-macro-col .ins-macro-col-val {
   margin: 0; color: var(--ins-ink); font: 590 23px/28px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
@@ -156,6 +157,7 @@
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant:disabled { opacity: 0.4; }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer { padding-inline: 24px; background: var(--ins-bg); }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer::before { background: linear-gradient(to top, var(--ins-bg), transparent); }
+.mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer::after { background: var(--ins-bg); }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .mike-add-sheet-footer .portion-commit-lane.portion-commit-lane { max-width: none !important; width: 100%; margin: 0; padding-inline: 0; }
 .mike-add-sheet.v7[data-sheet-route="portion"]:has(.ins-detail-top) .portion-commit-lane .btn.btn-dominant { width: 100%; max-width: none; }
 

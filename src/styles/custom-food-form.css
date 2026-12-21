@@ -31,9 +31,12 @@
   font-weight: 600;
   line-height: 1.2;
   color: var(--mike-ink);
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .cf-tile-name[data-empty="true"] { color: var(--mike-ink-3); }
 .cf-tile-sub { margin: 2px 0 0; font-size: 14px; color: var(--mike-ink-2); }
@@ -82,16 +85,28 @@
 
 .cf-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(64px, 40%) 44px;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 28%) 44px;
   align-items: center;
   column-gap: 8px;
   min-height: 40px;
   font-size: 16px;
   color: var(--mike-ink);
 }
+/* Name and Brand hold long typed text or a placeholder, so their value column stays wide. */
+.cf-row:has(.cf-value-text) { grid-template-columns: minmax(0, 1fr) minmax(64px, 55%) 44px; }
 .cf-row[data-indent="true"] { padding-left: 20px; font-size: 15px; }
-.cf-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.cf-label label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding-block: 6px; }
+.cf-label label {
+  white-space: normal;
+  line-height: 1.25;
+  /* Break only at spaces, hyphens or hyphenation points. This overrides the
+     overflow-wrap: break-word that src/styles/i18n.css sets on body for
+     non-English languages, which was breaking words mid-letter. */
+  overflow-wrap: normal;
+  word-break: normal;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
 .cf-hint { font-size: 13px; color: var(--mike-ink-3); }
 
 .cf-value {
@@ -119,7 +134,7 @@
 
 /* Serving size: the unit is a real dropdown (g, oz, lb, ml, fl oz, tsp, tbsp, cup). Its column is wide enough to hold the
    trigger, so it never spills past the card edge or crowds the amount field's focus outline. */
-.cf-row[data-serving="true"] { grid-template-columns: minmax(0, 1fr) minmax(72px, 36%) 92px; column-gap: 10px; }
+.cf-row[data-serving="true"] { grid-template-columns: minmax(0, 1fr) minmax(56px, 22%) 92px; column-gap: 10px; }
 .cf-row[data-serving="true"] .cf-unit-select { margin-left: 0; width: 100%; min-width: 0; }
 .cf-unit-select .mike-dropdown { width: 100%; min-width: 0; }
 .cf-unit-select .mike-dropdown-trigger {

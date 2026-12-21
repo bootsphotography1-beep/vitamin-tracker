@@ -16,7 +16,7 @@
 .tr {
   --tr-bg:light-dark(#fff,#000); --tr-card:light-dark(#f6f6f6,#141414);
   --tr-field:light-dark(#fff,#262628); --tr-ink:light-dark(#101113,#fafafa);
-  --tr-muted:light-dark(#626870,#acb0b6); --tr-faint:light-dark(#9298a2,#747b84);
+  --tr-muted:light-dark(#626870,#acb0b6); --tr-faint:light-dark(#6b717a,#747b84);
   --tr-line:light-dark(#e1e3e6,#2a2b2e); --tr-green:light-dark(#0d7645,#39cb86);
   --tr-tint:light-dark(#e2f4e9,#133326); --tr-red:light-dark(#ca2727,#ff786f);
   --tr-error:light-dark(#ffe9e8,#3e1b1b); --tr-body:light-dark(#d6dade,#545b61);

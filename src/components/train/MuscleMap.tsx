@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, formatList, useT } from "../../i18n";
+import { formatDate, formatList, lowerInSentence, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import {
   LEVEL_LABELS,
@@ -100,7 +100,7 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
   }, [shown, ready]);
   const workout = scope === "workout" ? workouts.find((w) => w.id === workoutId) ?? null : null;
   // Sentence case: only the first name keeps its capital.
-  const top = data.ranking.slice(0, 2).map((m, i) => (i ? muscleName(m).toLowerCase() : muscleName(m)));
+  const top = data.ranking.slice(0, 2).map((m, i) => (i ? lowerInSentence(muscleName(m)) : muscleName(m)));
   const empty = data.ranking.length === 0;
 
   return (
