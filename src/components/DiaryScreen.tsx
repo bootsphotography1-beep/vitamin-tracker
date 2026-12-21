@@ -3,7 +3,6 @@ import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
-import { QuickEntry } from "./train/QuickEntry";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { isDefaultMealId, mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState, type PendingLogMotion } from "../state/AppStateContext";
@@ -618,8 +617,6 @@ export function DiaryScreen() {
                 showCalories
                 showBanner={false}
               />
-              {/* Quick Log stays behind its own switch (mikeFeatures.ts); it is not a widget. */}
-              <QuickEntry date={date} />
             </>
           );
           case "meals": return (

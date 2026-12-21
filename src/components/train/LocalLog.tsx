@@ -1,3 +1,4 @@
+import { MikeProPaywall } from "../premium/MikeProPaywall";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOODS } from "../../data/foods";
@@ -10,7 +11,6 @@ import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkou
 import { finishDraft, type Draft } from "../../lib/train/workout";
 import { DEFAULT_VIEW, type FrameView } from "../../lib/plateFrame";
 import { useAppState } from "../../state/AppStateContext";
-import { usePremiumOptional } from "../../state/PremiumContext";
 import { useExitGhost } from "../motion/exitGhost";
 import { Icon } from "../ui/Icon";
 import { WorkoutPreview } from "./WorkoutPreview";
@@ -24,8 +24,8 @@ type Review = { meal: MealReview } | { draft: Draft };
 
 export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
-  const { data, saveSession, show } = useTraining();
-  const premium = usePremiumOptional();
+  const { data, saveSession, show, premium } = useTraining();
+  const [showPhotoOffer, setShowPhotoOffer] = useState(false);
   const [text, type] = useState("");
   const [review, setReview] = useState<Review>();
   const [error, report] = useState("");
@@ -147,18 +147,14 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function prepare(source?: "camera" | "library") {
     if (busy) return;
+    // Photo logging is mike_pro only (Fin, 2026-12-20); typing, search and barcode stay free.
+    if (source && !premium) {
+      setShowPhotoOffer(true);
+      return;
+    }
     const { id, controller } = beginOp();
     const signal = controller.signal;
     report("");
-    // Photo logging is Premium (mike_pro or grandfathered); typing and voice stay free.
-    if (!workout && source && premium) {
-      const gate = await premium.checkFeatureAccess("ai_food_scan");
-      if (!gate.allowed) {
-        if (gate.webMessage) report(gate.webMessage);
-        return;
-      }
-      premium.recordFeatureUse("ai_food_scan");
-    }
     field.current?.blur();
     setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
     try {
@@ -224,6 +220,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function check() {
     if (!photo || busy) return;
+    if (!premium) { setShowPhotoOffer(true); return; }
     const { id, controller } = beginOp();
     const signal = controller.signal;
     report("");
@@ -247,6 +244,9 @@ export function LocalLog({ workout }: { workout: boolean }) {
     show("summary");
   }
 
+  const photoOffer = showPhotoOffer && !premium
+    ? <MikeProPaywall placement="ai_food_scan" onClose={() => setShowPhotoOffer(false)} />
+    : null;
   if (photo?.framed && photoSrc && busy && !meal?.photo) {
     return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label="Checking photo">
       <button className="mc-icon-btn" aria-label="Cancel" onClick={() => { abortOp(); show(null); }}><Icon name="close"/></button>
@@ -255,6 +255,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   }
 
   if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label="Review meal">
+    {photoOffer}
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
         onBack={() => { abortOp(); setReview(undefined); setPhoto(undefined); report(""); }}
         onRetake={() => void prepare("camera")} onRecheck={photo && gatewayAvailable() ? () => void check() : undefined}
@@ -263,6 +264,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   const title = notepad ? "Quick log" : review ? "Review workout" : photo ? "Add a note" : "Type a workout";
   return <div ref={exit} className={"tr tr-full local-log" + (notepad ? " meal-note" : "")} role="dialog" aria-modal="true" aria-label={title}>
+    {photoOffer}
     <header className="tr-between">
       <button className="tr-back" onClick={() => {
         if (notepad) { abortOp(); show(null); }

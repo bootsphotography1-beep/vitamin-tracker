@@ -176,6 +176,15 @@ label.grams-amount-field .grams-amount-row input.grams-amount-input[aria-invalid
 }
 
 .food-v3-portion-draft .food-detail-title { text-align: center; }
+.food-v3-portion-draft .food-detail-title:has(.v7-tile) {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  justify-content: center;
+  gap: 3px 12px;
+  text-align: left;
+}
+.food-v3-portion-draft .food-detail-title .v7-tile { grid-row: 1 / 3; }
 
 .food-v3-portion-draft .food-detail-photo:not(:has(img)) { display: none; }
 

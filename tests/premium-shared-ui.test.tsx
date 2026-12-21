@@ -417,7 +417,7 @@ describe("AccountScreen Founding Member / Claim row", () => {
     expect(openPaywall).toHaveBeenCalledWith("account");
   });
 
-  it("hides the row when unclaimed and offer is closed", () => {
+  it("shows Mike Pro once the founding offer closes", () => {
     renderNode(
       <PremiumPaywallContext.Provider
         value={makePaywallContext({
@@ -429,6 +429,6 @@ describe("AccountScreen Founding Member / Claim row", () => {
       </PremiumPaywallContext.Provider>,
     );
 
-    expect(container.querySelector('[data-testid="account-premium-row"]')).toBeNull();
+    expect(container.querySelector('[data-testid="account-premium-row"]')?.textContent).toContain("Mike Pro");
   });
 });

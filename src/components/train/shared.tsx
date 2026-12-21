@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MotionSheet } from "../motion/MotionSheet";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import { useTraining } from "./TrainingContext";
 import light from "./coach-light.svg";
 import dark from "./coach-dark.svg";
 
@@ -11,17 +10,6 @@ export function Coach({size=36}: {size?:number}) {
     <img className="v7-art-dark" width={size} height={size} src={dark} alt=""/>
   </span>;
 }
-export function Progress() {
-  const {reward} = useTraining();
-  return <>{(["Workouts","Days with food logged"]).map((text,i) => {
-    const value = i ? reward.foodDays : reward.workouts, max = i ? 10 : 8;
-    return <span key={text} className="tr-meter">
-      <span className="tr-between">{text}<strong>{value} of {max}</strong></span>
-      <span className="tr-track"><span style={{transform:"scaleX("+Math.min(1,value/max)+")"}}/></span>
-    </span>;
-  })}</>;
-}
-
 export function Sheet({open,close,label,children}: {open:boolean;close:()=>void;label:string;children:ReactNode}) {
   const last = useRef(children);
   if (open) last.current = children;

@@ -1,3 +1,4 @@
+import { PremiumProvider } from "../src/state/PremiumContext";
 // @vitest-environment happy-dom
 import { StrictMode, act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -14,6 +15,9 @@ import {
   writePaywallRecord,
 } from "../src/lib/premiumOffer";
 import { OFFLINE_CLAIM_SAVED_MESSAGE } from "../src/lib/premiumClaim";
+import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
+import { resetRevenueCatForTests } from "../src/lib/revenueCat";
+import { AUTH_SESSIONS_KEY, noteSignedOut, readAuthSessionRecord } from "../src/lib/sessionPaywall";
 import { AuthProvider, useAuth } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { usePremiumPaywallOptional } from "../src/state/PremiumPaywallContext";
@@ -38,6 +42,8 @@ vi.mock("../src/lib/supabaseAuth", async (importOriginal) => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const OFFER_OPEN_NOW = Date.parse("2026-12-07T12:00:00-06:00");
+/** Well after the founding offer closed: the session paywall sells Mike Pro. */
+const OFFER_CLOSED_NOW = Date.parse("2026-12-22T12:00:00Z");
 const EARLIER_DAY_ISO = "2026-12-06T15:00:00.000Z";
 const SAME_DAY_ISO = "2026-12-07T09:00:00.000Z";
 
@@ -67,6 +73,10 @@ function seedStoredSession(overrides?: {
   localStorage.setItem("mike:auth-session:v1", JSON.stringify(session));
 }
 
+function openFromAccount() {
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="open-offer"]')!.click());
+}
+
 function Harness({
   showAccount = false,
 }: {
@@ -78,6 +88,7 @@ function Harness({
 
   return (
     <div>
+      <button data-testid="open-offer" onClick={() => paywall?.openPaywall("account")}>View offer</button>
       <div data-testid="auth-status">{auth.status}</div>
       <div data-testid="paywall-claimed">{String(Boolean(paywall?.isClaimed))}</div>
       <div data-testid="paywall-offer-open">{String(Boolean(paywall?.isOfferOpen))}</div>
@@ -225,8 +236,10 @@ describe("PremiumPaywallController end-to-end flow", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("1. auto-shows on launch for onboarded user, fires premium_paywall_viewed once in StrictMode, and registers super property", async () => {
+  it("1. opens from Account for an onboarded user, fires premium_paywall_viewed once in StrictMode, and registers super property", async () => {
     mountFlow({ onboardingFinished: true, strictMode: true });
+    expect(queryDialog("Free Founding Member Premium")).toBeNull();
+    openFromAccount();
     await flushMicrotasks();
 
     const dialog = queryDialog("Free Founding Member Premium");
@@ -234,7 +247,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
 
     const viewed = events.filter((e) => e.event === "premium_paywall_viewed");
     expect(viewed).toHaveLength(1);
-    expect(viewed[0].properties.trigger).toBe("launch");
+    expect(viewed[0].properties.trigger).toBe("account");
     expect(["subscribe", "claim"]).toContain(viewed[0].properties.variant);
 
     const superProps = getSuperPropertiesForTests();
@@ -245,7 +258,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     expect(stored?.variant).toBe(viewed[0].properties.variant);
   });
 
-  it("2. auto-shows right after onboarding finishes with trigger: 'onboarding'", async () => {
+  it("2. never interrupts onboarding completion", async () => {
     function OnboardingTransitionWrapper() {
       const [showsFlow, setShowsFlow] = useState(true);
       const [finished, setFinished] = useState(false);
@@ -283,20 +296,36 @@ describe("PremiumPaywallController end-to-end flow", () => {
     act(() => finishBtn.click());
     await flushMicrotasks();
 
-    expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
-
-    const viewed = events.filter((e) => e.event === "premium_paywall_viewed");
-    expect(viewed).toHaveLength(1);
-    expect(viewed[0].properties.trigger).toBe("onboarding");
+    expect(queryDialog("Free Founding Member Premium")).toBeNull();
+    expect(events.filter(e => e.event === "premium_paywall_viewed")).toHaveLength(0);
   });
 
-  it("3. defers while a blocking overlay (barcode dialog / Mike chat) is open, then shows once it closes", async () => {
+  it("3. defers the fifth session offer until the barcode overlay closes", async () => {
+    // iOS app with RevenueCat on and a free customer: Mike Pro can be bought here.
+    const customer = { configured: true, active: false, entitlements: [], managementAvailable: false };
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      getPlatform: () => "ios",
+      isNativePlatform: () => true,
+      Plugins: {
+        MikeRevenueCat: {
+          configure: vi.fn(async () => ({ configured: true })),
+          logIn: vi.fn(async () => customer),
+          logOut: vi.fn(async () => customer),
+          getCustomerInfo: vi.fn(async () => customer),
+          getOfferings: vi.fn(async () => ({ offeringId: "default", packages: [] })),
+          addListener: vi.fn(() => ({ remove: () => {} })),
+        },
+      },
+    };
+    resetRevenueCatForTests();
+    setFeatureFlagOverridesForTests({ paywall_enabled: true, revenuecat_enabled: true });
+
     function BlockingOverlayWrapper() {
       const [dialogOpen, setDialogOpen] = useState(true);
       return (
         <AuthProvider>
           <AppStateProvider>
-            <PremiumPaywallProvider onboardingFinished nowOverride={OFFER_OPEN_NOW}>
+            <PremiumProvider nowOverride={OFFER_CLOSED_NOW}><PremiumPaywallProvider onboardingFinished nowOverride={OFFER_CLOSED_NOW}>
               {dialogOpen ? (
                 <dialog className="barcode-dialog" open>
                   Barcode Scanner
@@ -310,32 +339,49 @@ describe("PremiumPaywallController end-to-end flow", () => {
                 Close barcode
               </button>
               <Harness />
-            </PremiumPaywallProvider>
+            </PremiumPaywallProvider></PremiumProvider>
           </AppStateProvider>
         </AuthProvider>
       );
     }
 
-    mount(<BlockingOverlayWrapper />);
-    await flushMicrotasks();
-    expect(queryDialog("Free Founding Member Premium")).toBeNull();
+    try {
+      seedStoredSession();
+      // Four earlier signed-in sessions on this device; this launch is the fifth.
+      noteSignedOut();
+      localStorage.setItem(AUTH_SESSIONS_KEY, JSON.stringify({ "user-1": { count: 4, lastAt: 1, promptedAt: null } }));
+      mount(<BlockingOverlayWrapper />);
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(readAuthSessionRecord("user-1").count).toBe(5);
+      expect(document.querySelector(".mike-pro")).toBeNull();
 
-    const closeBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="close-barcode"]')!;
-    act(() => closeBtn.click());
-    // Bounded wait for the paywall to actually render. happy-dom delivers
-    // MutationObserver callbacks via a debounced setTimeout (macrotask), so the
-    // overlay removal, the setDomBlocked(false) update, and the auto-show effect
-    // each need their own event-loop turn plus an act() flush. Poll the real DOM
-    // condition against a deadline instead of racing a fixed number of
-    // setTimeout(0) turns, which the observer's macrotask can consistently lose.
-    const paywallDeadline = Date.now() + 5000;
-    while (queryDialog("Free Founding Member Premium") === null && Date.now() < paywallDeadline) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
+      const closeBtn = document.body.querySelector<HTMLButtonElement>('[data-testid="close-barcode"]')!;
+      act(() => closeBtn.click());
+      // Bounded wait for the paywall to actually render. happy-dom delivers
+      // MutationObserver callbacks via a debounced setTimeout (macrotask), so the
+      // overlay removal, the setDomBlocked(false) update, and the auto-show effect
+      // each need their own event-loop turn plus an act() flush. Poll the real DOM
+      // condition against a deadline instead of racing a fixed number of
+      // setTimeout(0) turns, which the observer's macrotask can consistently lose.
+      const paywallDeadline = Date.now() + 5000;
+      while (!document.querySelector(".mike-pro") && Date.now() < paywallDeadline) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+
+      expect(document.querySelector('dialog[data-placement="offer"]')).not.toBeNull();
+      expect(readAuthSessionRecord("user-1").promptedAt).not.toBeNull();
+      const viewed = events.filter(e => e.event === "premium_paywall_viewed");
+      expect(viewed).toHaveLength(1);
+      expect(viewed[0].properties).toMatchObject({ variant: "purchase", trigger: "session" });
+    } finally {
+      delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+      resetRevenueCatForTests();
+      resetFeatureFlagsForTests();
+      localStorage.removeItem(AUTH_SESSIONS_KEY);
     }
-
-    expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
   });
 
   it("4. dismisses via close and Escape, fires premium_paywall_dismissed with method, persists dismissedAt, and does not auto-show again", async () => {
@@ -347,6 +393,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
 
     const first = mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
 
@@ -379,6 +426,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
 
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     const dialog = queryDialog("Free Founding Member Premium")!;
     expect(dialog).not.toBeNull();
@@ -394,7 +442,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     expect(dismissed[0].properties).toMatchObject({ variant: "claim", method: "escape" });
   });
 
-  it("5. a skipped offer comes back on a later day by itself (reshow), once per day", async () => {
+  it("5. a dismissed founding offer does not auto-show the next day", async () => {
     writePaywallRecord({
       variant: "claim",
       firstShownAt: SAME_DAY_ISO,
@@ -416,13 +464,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
     mountFlow({ onboardingFinished: true });
     await flushMicrotasks();
 
-    const dialog = queryDialog("Free Founding Member Premium")!;
-    expect(dialog).not.toBeNull();
-    expect(dialog.getAttribute("data-variant")).toBe("claim");
-    const viewed = events.filter((e) => e.event === "premium_paywall_viewed");
-    expect(viewed).toHaveLength(1);
-    expect(viewed[0].properties).toMatchObject({ variant: "claim", trigger: "reshow" });
-    expect(readPaywallRecord()?.lastShownAt).toBeTruthy();
+    expect(queryDialog("Free Founding Member Premium")).toBeNull();
+    expect(events.filter(e => e.event === "premium_paywall_viewed")).toHaveLength(0);
   });
 
   it("5b. the Today banner reopens the offer after an earlier-day skip when today's reshow already ran", async () => {
@@ -459,6 +502,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     seedStoredSession({ paywallVariant: "subscribe", firstName: "Alex" });
 
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
 
@@ -471,7 +515,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
 
     const cta = events.filter((e) => e.event === "premium_paywall_cta_tapped");
     expect(cta).toHaveLength(1);
-    expect(cta[0].properties).toMatchObject({ variant: "subscribe", trigger: "launch" });
+    expect(cta[0].properties).toMatchObject({ variant: "subscribe", trigger: "account" });
 
     const claimed = events.filter((e) => e.event === "premium_claimed");
     expect(claimed).toHaveLength(1);
@@ -487,6 +531,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
 
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     expect(queryDialog("Free Founding Member Premium")).not.toBeNull();
 
@@ -540,6 +585,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
 
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
 
     act(() => queryButtonByText(/Claim my free Premium/i)!.click());
@@ -577,6 +623,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
   it("10. ?paywall=subscribe and ?paywall=claim dev overrides force the respective variant", async () => {
     window.history.replaceState({}, "", "/?paywall=claim");
     const first = mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     expect(queryDialog("Free Founding Member Premium")!.getAttribute("data-variant")).toBe("claim");
     first.unmount();
@@ -585,6 +632,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     resetAnalyticsForTests();
     window.history.replaceState({}, "", "/?paywall=subscribe");
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
     expect(queryDialog("Free Founding Member Premium")!.getAttribute("data-variant")).toBe("subscribe");
   });
@@ -596,6 +644,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     );
 
     mountFlow({ onboardingFinished: true });
+    openFromAccount();
     await flushMicrotasks();
 
     const variant = queryDialog("Free Founding Member Premium")!.getAttribute("data-variant");

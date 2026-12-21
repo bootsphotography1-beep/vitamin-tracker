@@ -722,6 +722,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
 
       {/* 2 · Name and brand. */}
       <div className="food-detail-title">
+        {draft && <FoodTile name={food.name} id={food.id} size={44} radius={13} />}
         <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
         <p className="food-detail-brand">{food.brand ? food.brand : sourceLineFor(food)}</p>
         {food.custom ? <CustomFoodVerificationBlock foodId={food.id} /> : null}

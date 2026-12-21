@@ -31,6 +31,7 @@ export function NudgeHost() {
       {nudges.gaps.open ? (
         <GapsSheet
           evaluation={nudges.evaluation}
+          daily={nudges.daily}
           picked={nudges.settings.nutrients}
           note={nudges.gaps.note}
           onClose={nudges.closeGaps}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { rewardProgress, type RewardProgressInput } from "../src/lib/coach/reward";
-import { FREE_DAILY_LIMITS, PREMIUM_ONLY_FEATURES, gatePremiumFeature } from "../src/lib/premiumGate";
+import { FREE_DAILY_LIMITS, PREMIUM_ONLY_FEATURES, WEB_PREMIUM_MESSAGES, gatePremiumFeature } from "../src/lib/premiumGate";
 
 const DAY_MS = 86_400_000;
 
@@ -283,7 +283,7 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
     ).resolves.toEqual({
       allowed: false,
       reason: "web_limit",
-      webMessage: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
+      webMessage: WEB_PREMIUM_MESSAGES.coach,
     });
   });
 

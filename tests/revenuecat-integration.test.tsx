@@ -184,6 +184,8 @@ function click(el: Element | null): void {
 
 const text = (host: ParentNode, id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 const upgradeSheet = () => document.querySelector(".pw-upgrade");
+/** The redesigned Mike Pro paywall (MikeProPaywall) that the session offer opens. */
+const sessionPaywall = () => document.querySelector('dialog.mike-pro[data-placement="offer"]');
 
 function PremiumProbe() {
   const premium = usePremium();
@@ -617,7 +619,7 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
     resetRevenueCatForTests();
     mountApp();
     await flush(150);
-    const opened = upgradeSheet() !== null;
+    const opened = sessionPaywall() !== null || upgradeSheet() !== null;
     unmountAll();
     return opened;
   }
@@ -633,14 +635,16 @@ describe("Session paywall — never at sign-in, once on the 5th signed-in sessio
     }
     expect(plugin.getOfferings).not.toHaveBeenCalled();
 
-    // 5th session: the upgrade paywall opens with the offer (trial + store prices).
+    // 5th session: the Mike Pro paywall opens with the offer (trial + store prices).
     resetSessionPaywallForTests();
     mountApp();
     await flush(150);
-    const sheet = upgradeSheet();
+    const sheet = sessionPaywall();
     expect(sheet, "session #5 must open the paywall").not.toBeNull();
+    expect(upgradeSheet()).toBeNull();
     expect(sheet!.textContent).toContain("$39.99");
-    expect(document.querySelector('[data-testid="upgrade-purchase"]')?.textContent).toBe("Start 7-day free trial");
+    expect(sheet!.querySelector(".pro-cta")?.textContent).toBe("Start 7-day free trial");
+    expect(sheet!.querySelector(".pro-terms")?.textContent).toContain("Free for 7 days, then $39.99 billed yearly.");
     expect(readAuthSessionRecord(USER_UUID).count).toBe(SESSION_PAYWALL_THRESHOLD);
     expect(readAuthSessionRecord(USER_UUID).promptedAt).not.toBeNull();
     const viewed = events.filter((e) => e.event === "premium_paywall_viewed");

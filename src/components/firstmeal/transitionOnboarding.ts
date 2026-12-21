@@ -1,6 +1,7 @@
 import { startTransition } from "react";
 import { flushSync } from "react-dom";
 import { DROPDOWN_SPRING, springCss } from "../../lib/spring";
+import { anchors, animateArrival } from "./onboardingArrival";
 
 type Scope = "journey" | "setup" | "food" | "intro" | "targets";
 
@@ -11,6 +12,7 @@ type Scope = "journey" | "setup" | "food" | "intro" | "targets";
  *  owns how (named `onb-step`). */
 const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   journey: ".fm-step-host",
+  food: ".fm-journey .fm-food-view",
   setup: ".ns-step-content",
   intro: ".v7-intro-step",
   targets: ".tv3-targets-step",
@@ -67,7 +69,7 @@ function startMotionAfterFirstPaint(): void {
       const effect = animation.effect as unknown as { pseudoElement?: string | null; target?: Element | null } | null;
       const pseudo = effect?.pseudoElement ?? "";
       if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-");
-      return effect?.target?.matches?.("[data-onb-in], .onb-fill") === true ||
+      return animation.id?.startsWith("onb-") || effect?.target?.matches?.("[data-onb-in], .onb-fill") === true ||
         (animation as CSSAnimation).animationName?.startsWith("onb-");
     });
     for (const animation of animations) {
@@ -157,10 +159,14 @@ function runUpdate(scope: Scope, update: () => void, settleSync: boolean, sync =
 /** Resolves once the old host has been replaced by the committed update, or
  *  after the lazy wait, whichever comes first. It resolves true when the wait
  *  ran out with the old host still in place. */
-function untilHostReplaced(host: HTMLElement): { promise: Promise<boolean>; stop: () => void } {
+function untilHostReplaced(host: HTMLElement, toToday: boolean): { promise: Promise<boolean>; stop: () => void } {
   let stop = () => {};
   const promise = new Promise<boolean>((resolve) => {
-    if (!host.isConnected) {
+    // When the walkthrough closes, its ancestor is removed. The destination
+    // ring can mount a render later as the diary's widgets initialise.
+    const ready = () => !host.isConnected && (!toToday || !!document.querySelector(OVERLAY) ||
+      !!document.querySelector(".mike-today .mike-score-stage"));
+    if (ready()) {
       resolve(false);
       return;
     }
@@ -174,12 +180,12 @@ function untilHostReplaced(host: HTMLElement): { promise: Promise<boolean>; stop
     };
     stop = () => finish(false);
     try {
-      const parent = host.parentElement;
+      const parent = toToday ? document.body : host.parentElement;
       if (parent && typeof MutationObserver === "function") {
         observer = new MutationObserver(() => {
-          if (!host.isConnected) finish(false);
+          if (ready()) finish(false);
         });
-        observer.observe(parent, { childList: true });
+        observer.observe(parent, { childList: true, subtree: toToday });
       }
     } catch {
       observer = null;
@@ -212,12 +218,7 @@ function endMotion(): void {
   clearFlags();
 }
 
-/** Marks the freshly committed step host so the stylesheet can run the new
- *  step's blur on the live element. A filter on `::view-transition-new` makes
- *  WKWebView draw that picture displaced by the filter's ink outset (3 pt down
- *  and right when the blur settles, then a snap back as the transition lifts);
- *  a filter on the element is captured in place. The old host carries no mark,
- *  so the picture of the old step is never touched. */
+/** Find the newly committed host, including the handoff from the intro. */
 function incomingHost(scope: Scope): HTMLElement | null {
   return document.querySelector<HTMLElement>(HOST_SELECTOR[scope]!) ??
     (scope === "intro" ? document.querySelector<HTMLElement>(HOST_SELECTOR.journey!) : null);
@@ -226,11 +227,11 @@ function incomingHost(scope: Scope): HTMLElement | null {
 /** Where the old picture sits and how big it is, relative to the new step's
  *  box (see pinOldPicture). The stylesheet reads these; nothing else does. */
 const PICTURE_VARS = ["--onb-old-left", "--onb-old-top", "--onb-old-w", "--onb-old-h"];
-const SHARED = ["buddy", "ring"] as const;
+const SHARED = ["buddy", "ring", "cta"] as const;
 const OVERLAY = ".v7-intro, .fm-overlay.fm-journey";
 
 function sharedRect(name: typeof SHARED[number], overlay: Element | null): DOMRect | undefined {
-  const elements = overlay?.querySelectorAll(name === "buddy" ? "[data-onb-buddy]" : "[data-onb-ring], [data-testid='score-stage']");
+  const elements = overlay?.querySelectorAll(name === "ring" ? "[data-onb-ring], .mike-score-stage" : `[data-onb-${name}]`);
   for (const element of elements ?? []) {
     const rect = element.getBoundingClientRect();
     if (rect.width && rect.height) return rect;
@@ -253,6 +254,10 @@ function clearFlags(): void {
   root.removeAttribute("data-onb-vt");
   root.removeAttribute("data-onb-dir");
   root.removeAttribute("data-onb-today");
+  root.removeAttribute("data-onb-leaving");
+  root.removeAttribute("data-onb-live");
+  root.removeAttribute("data-onb-lift");
+  document.querySelectorAll("[data-onb-item]").forEach(item => item.removeAttribute("data-onb-item"));
   root.style.removeProperty("--onb-buddy-spring");
   for (const name of PICTURE_VARS) root.style.removeProperty(name);
   for (const name of SHARED) {
@@ -260,6 +265,16 @@ function clearFlags(): void {
     root.style.removeProperty(`--onb-${name}-from`);
     root.style.removeProperty(`--onb-${name}-to`);
   }
+}
+
+/** Only one tile can own the shared picture, including when the same food
+ * appears twice. Editing keeps the row identity, adding targets the last row. */
+function markFood(host: HTMLElement | null, foodId?: string, rowId?: string): void {
+  if (!host || !foodId) return;
+  const matches = Array.from(host.querySelectorAll<HTMLElement>(".v7-tile[data-food-id]"))
+    .filter(tile => tile.dataset.foodId === foodId && tile.getClientRects().length);
+  const item = rowId && matches.find(tile => tile.closest<HTMLElement>("[data-row-id]")?.dataset.rowId === rowId);
+  (item || matches.at(-1))?.setAttribute("data-onb-item", "");
 }
 
 /** The step's box can differ between two steps (the welcome is full-bleed, the
@@ -342,8 +357,8 @@ export function cancelOnboardingTransition(): void {
  *  With motion allowed and a browser that can snapshot the page (the View
  *  Transition API: Chromium, WKWebView on current iOS), the browser takes a
  *  still picture of the step on screen, `update` commits the next step into
- *  the one live tree, and the two are animated together: the old picture
- *  blurs, fades and shrinks away while the new step sharpens in over it (see
+ *  the one live tree. The old picture exits as the incoming controls move
+ *  from their previous positions (see onboardingArrival.ts and
  *  onboarding-motion.css). The update runs exactly once and is never held:
  *  nothing here waits on a write, a timer or the animation, and a tap during
  *  the motion ends it and goes through (see onPointerDown).
@@ -361,7 +376,7 @@ export function transitionOnboarding(
   direction: "forward" | "back",
   update: () => void,
   scope: Scope = "journey",
-  options: { sync?: boolean; toToday?: boolean } = {},
+  options: { sync?: boolean; toToday?: boolean; lift?: boolean; foodId?: string; rowId?: string } = {},
 ): void {
   const sync = options.sync === true;
   const selector = HOST_SELECTOR[scope];
@@ -374,7 +389,8 @@ export function transitionOnboarding(
     return;
   }
 
-  const quick = scope === "intro" || scope === "targets";
+  // Search, portion and list can reuse the same React host element.
+  const quick = scope === "intro" || scope === "targets" || scope === "food";
   const fade = () => {
     if (!quick) return;
     const next = incomingHost(scope);
@@ -405,11 +421,11 @@ export function transitionOnboarding(
   let called = false;
   let safety = 0;
   let waiting = null as { stop: () => void } | null;
-  const commitOnce = (): boolean => {
+  const commitOnce = (synchronous = sync): boolean => {
     if (called) return false;
     called = true;
     window.clearTimeout(safety);
-    runUpdate(scope, update, scope !== "journey", sync);
+    runUpdate(scope, update, scope !== "journey", synchronous);
     return true;
   };
 
@@ -417,22 +433,39 @@ export function transitionOnboarding(
   const overlay = host.closest(OVERLAY);
   const oldFills = Array.from(overlay?.querySelectorAll<HTMLElement>(".onb-fill") ?? []);
   setFlags(scope, direction);
+  if (options.lift) document.documentElement.setAttribute("data-onb-lift", "");
+  if (options.toToday) document.documentElement.setAttribute("data-onb-leaving", "");
+  markFood(host, options.foodId, options.rowId);
   let transition: ViewTransitionLike;
+  let stopArrival: (() => void) | undefined;
   try {
     transition = start(() => {
       // The step the browser just pictured, measured before it is replaced.
       const before = host.isConnected ? host.getBoundingClientRect() : null;
-      const oldShared = SHARED.map((name) => sharedRect(name, overlay));
-      if (!commitOnce()) return undefined;
+      const live = scope !== "intro" && typeof host.animate === "function";
+      const from = live ? anchors(host, !!options.lift) : null;
+      const oldShared = from ? [] : SHARED.map((name) => sharedRect(name, overlay));
+      // Today ships with the shell. Commit it inside the browser's update
+      // so a busy React scheduler cannot miss the ring's measurement window.
+      if (!commitOnce(sync || options.toToday)) return undefined;
       const prepare = () => {
         const next = incomingHost(scope);
-        if (next && scope !== "intro" && scope !== "targets") next.setAttribute("data-onb-in", "true");
-        pinOldPicture(before, next);
+        markFood(next, options.foodId, options.rowId);
+        if (!from && next && scope === "journey") {
+          next.setAttribute("data-onb-in", "true");
+        }
         const destination = next?.closest(OVERLAY) ?? document.querySelector(OVERLAY);
         const toToday = !destination && options.toToday;
         if (toToday) document.documentElement.setAttribute("data-onb-today", "");
-        const sharedDestination = destination ?? (toToday ? document.querySelector(".mike-today") : null);
-        SHARED.forEach((name, index) => moveShared(name, oldShared[index], sharedRect(name, sharedDestination)));
+        const today = toToday ? document.querySelector<HTMLElement>(".phone-shell") : null;
+        const incoming = next ?? today;
+        if (incoming && from) {
+          document.documentElement.setAttribute("data-onb-live", "");
+          stopArrival = animateArrival(from, incoming, direction === "back", !!options.lift);
+        } else {
+          pinOldPicture(before, next);
+          SHARED.forEach((name, index) => moveShared(name, oldShared[index], sharedRect(name, destination)));
+        }
         // Persistent headers transition in CSS. A new header starts at the
         // previous screen's chapter fill so it can travel on the same clock.
         if (oldFills.length === 4) {
@@ -446,11 +479,11 @@ export function transitionOnboarding(
           });
         }
       };
-      if (quick || sync || !host.isConnected) {
+      if (quick || sync || (!host.isConnected && !options.toToday)) {
         prepare();
         return undefined;
       }
-      const replaced = untilHostReplaced(host);
+      const replaced = untilHostReplaced(host, !!options.toToday);
       waiting = replaced;
       return replaced.promise.then((gaveUp) => {
         if (!gaveUp && active?.transition === transition) prepare();
@@ -473,6 +506,7 @@ export function transitionOnboarding(
     cleanup: () => {
       window.clearTimeout(safety);
       waiting?.stop();
+      stopArrival?.();
     },
   };
   active = mine;

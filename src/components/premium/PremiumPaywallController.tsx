@@ -15,8 +15,6 @@ import {
   markPaywallShown,
   readPaywallRecord,
   registerPaywallVariantSuperProperty,
-  isPaywallReshow,
-  shouldAutoShowPaywall,
   shouldShowTodayPremiumBanner,
   syncPaywallRecordWithAccount,
   trackPremiumBannerTapped,
@@ -39,6 +37,7 @@ import {
   PremiumPaywallContext,
   type PremiumPaywallContextValue,
 } from "../../state/PremiumPaywallContext";
+import { MikeProPaywall } from "./MikeProPaywall";
 import { useAuthOptional } from "../../state/AuthContext";
 import { usePremiumOptional } from "../../state/PremiumContext";
 import { useAppState } from "../../state/AppStateContext";
@@ -54,6 +53,10 @@ const ROOT_TABS = new Set(["diary", "nutrients", "recommendations", "preferences
 
 const BLOCKING_DOM_SELECTOR = [
   "dialog[open]",
+  ".tr-full",
+  ".mlm",
+  '[data-testid="cold-start-splash"]',
+  '[aria-modal="true"]',
   ".barcode-dialog[open]",
   ".mike-sheet-backdrop",
   ".pushed-page",
@@ -85,8 +88,8 @@ export interface PremiumPaywallProviderProps {
  * paywall lifecycle: A/B assignment, auto-show gating, Today reminder banner,
  * Account entry point, guest sign-in modal, claim persistence, and analytics.
  *
- * Once the founding offer has closed, the same entry points open Mike's RevenueCat
- * upgrade paywall (PremiumContext.presentUpgrade). Signing in never opens it: it opens
+ * Once the founding offer has closed, the same entry points open the Mike Pro paywall
+ * (MikeProPaywall, RevenueCat `default` offering). Signing in never opens it: it opens
  * on its own only on a non-Premium account's 5th signed-in session (sessionPaywall.ts).
  */
 export function PremiumPaywallProvider({
@@ -98,6 +101,8 @@ export function PremiumPaywallProvider({
 }: PremiumPaywallProviderProps) {
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
+  const [proOpen, setProOpen] = useState(false);
+  const closePro = useCallback(() => setProOpen(false), []);
   const { state } = useAppState();
   const { profile } = useNutritionProfile();
 
@@ -177,15 +182,15 @@ export function PremiumPaywallProvider({
   const effectiveClaimedAt = accountClaimedAt ?? record?.claimedAt ?? record?.pendingClaimAt ?? null;
   const isClaimed = Boolean(effectiveClaimedAt);
 
-  // Track onboarding flow completion transition to distinguish "onboarding" vs "launch".
-  const wasShowingOnboardingRef = useRef<boolean>(showsOnboardingFlow);
-  const onboardingJustFinishedRef = useRef<boolean>(false);
+  // Fin, Build 162: no paywall right after signing in. A non-Premium account sees the Mike Pro
+  // paywall once, on its 5th signed-in session, when nothing else is on screen (sessionPaywall.ts).
+  const sessionUserId = auth?.status === "authenticated" ? auth.user?.id ?? null : null;
+  const sessions = useAuthenticatedSessions(sessionUserId);
+  const markSessionShown = sessions.markShown;
+  // Another account (or signing out) never inherits an open paywall.
   useEffect(() => {
-    if (wasShowingOnboardingRef.current && !showsOnboardingFlow && resolvedOnboardingFinished) {
-      onboardingJustFinishedRef.current = true;
-    }
-    wasShowingOnboardingRef.current = showsOnboardingFlow;
-  }, [showsOnboardingFlow, resolvedOnboardingFinished]);
+    setProOpen(false);
+  }, [sessionUserId]);
 
   const stateBlocked =
     showsOnboardingFlow ||
@@ -198,16 +203,15 @@ export function PremiumPaywallProvider({
     !ROOT_TABS.has(state.view) ||
     hasBlockingOverlay;
 
-  const autoShowPending =
-    mode === "closed" &&
-    !isClaimed &&
-    shouldAutoShowPaywall({
-      now: nowOverride,
-      onboardingFinished: resolvedOnboardingFinished,
-      record,
-      accountClaimedAt,
-      hasBlockingOverlay: false,
-    });
+  const autoShowPending = shouldShowSessionPaywall({
+    record: sessions.record,
+    isPremium: Boolean(premium?.isPremium) || isClaimed,
+    isFoundingMember: Boolean(premium?.isFoundingMember) || isClaimed,
+    premiumResolved: Boolean(premium?.premiumResolved),
+    offerOpen,
+    canPurchase: Boolean(premium?.canPurchase),
+    blocked: mode !== "closed" || proOpen || Boolean(premium?.upgradeOpen),
+  });
 
   // Watch DOM overlays only while an auto-show is pending so the paywall opens promptly on close.
   useEffect(() => {
@@ -226,49 +230,18 @@ export function PremiumPaywallProvider({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["open", "class", "data-testid"],
+      attributeFilter: ["open", "class", "data-testid", "aria-modal"],
     });
     return () => observer.disconnect();
   }, [autoShowPending]);
 
   const isBlocked = stateBlocked || domBlocked;
 
-  // Auto-show on launch or right after onboarding finishes (AC9).
   useEffect(() => {
-    if (mode !== "closed") return;
-    const blockedNow = isBlocked || hasOpenDomOverlay();
-    const canAutoShow = shouldAutoShowPaywall({
-      now: nowOverride,
-      onboardingFinished: resolvedOnboardingFinished,
-      record,
-      accountClaimedAt,
-      hasBlockingOverlay: blockedNow,
-    });
-    if (!canAutoShow) return;
-
-    const variant = resolvedVariant ?? getOrAssignPaywallVariant({ accountVariant });
-    const trigger: PaywallTrigger = onboardingJustFinishedRef.current
-      ? "onboarding"
-      : isPaywallReshow(record)
-        ? "reshow"
-        : "launch";
-    onboardingJustFinishedRef.current = false;
-
-    const updated = markPaywallShown(variant, toDate(nowOverride));
-    setRecord(updated);
-    setActiveTrigger(trigger);
-    setStatusMessage(null);
-    setMode("paywall");
-  }, [
-    mode,
-    nowOverride,
-    resolvedOnboardingFinished,
-    record,
-    accountClaimedAt,
-    isBlocked,
-    resolvedVariant,
-    accountVariant,
-  ]);
+    if (!autoShowPending || isBlocked || hasOpenDomOverlay()) return;
+    markSessionShown();
+    setProOpen(true);
+  }, [autoShowPending, isBlocked, markSessionShown]);
 
   // Fire premium_paywall_viewed strictly once per paywall open session (StrictMode-safe).
   const viewedSessionRef = useRef(false);
@@ -297,7 +270,7 @@ export function PremiumPaywallProvider({
     return () => window.clearInterval(id);
   }, [nowOverride]);
 
-  const showTodayBanner = shouldShowTodayPremiumBanner({
+  const showTodayBanner = !premium?.isPremium && shouldShowTodayPremiumBanner({
     now: nowOverride,
     onboardingFinished: resolvedOnboardingFinished,
     record,
@@ -320,9 +293,10 @@ export function PremiumPaywallProvider({
         setMode("claimed");
         return;
       }
+      if (premium?.isPremium) return;
       if (!isOfferOpen(nowOverride)) {
-        // The founding offer is over: the entry points sell Premium instead.
-        if (premium && !premium.isPremium) void premium.presentUpgrade(trigger);
+        // The founding offer is over: the entry points sell Mike Pro instead.
+        setProOpen(true);
         return;
       }
 
@@ -332,28 +306,8 @@ export function PremiumPaywallProvider({
       setStatusMessage(null);
       setMode("paywall");
     },
-    [resolvedVariant, accountVariant, isClaimed, record?.pendingClaimAt, accountClaimedAt, nowOverride, premium],
+    [resolvedVariant, accountVariant, isClaimed, premium?.isPremium, record?.pendingClaimAt, accountClaimedAt, nowOverride],
   );
-
-  // Fin, Build 162: no paywall right after signing in. A non-Premium account sees the upgrade
-  // paywall with the offer once, on its 5th signed-in session, when nothing else is on screen.
-  const sessionUserId = auth?.status === "authenticated" ? auth.user?.id ?? null : null;
-  const sessions = useAuthenticatedSessions(sessionUserId);
-  const sessionPaywallDue = shouldShowSessionPaywall({
-    record: sessions.record,
-    isPremium: Boolean(premium?.isPremium) || isClaimed,
-    isFoundingMember: Boolean(premium?.isFoundingMember) || isClaimed,
-    premiumResolved: Boolean(premium?.premiumResolved),
-    offerOpen,
-    canPurchase: Boolean(premium?.canPurchase),
-    blocked: isBlocked || mode !== "closed" || Boolean(premium?.upgradeOpen),
-  });
-  const markSessionShown = sessions.markShown;
-  useEffect(() => {
-    if (!sessionPaywallDue || !premium || hasOpenDomOverlay()) return;
-    markSessionShown();
-    void premium.presentUpgrade("session");
-  }, [sessionPaywallDue, premium, markSessionShown]);
 
   const handleDismiss = useCallback(
     (method: PaywallDismissMethod) => {
@@ -435,6 +389,9 @@ export function PremiumPaywallProvider({
   return (
     <PremiumPaywallContext.Provider value={contextValue}>
       {children}
+      {proOpen && premium && !premium.isPremium && !isClaimed && (
+        <MikeProPaywall placement="offer" onClose={closePro} />
+      )}
 
       <FoundingPaywall
         open={mode === "paywall"}

@@ -5,28 +5,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const native = vi.hoisted(() => ({
   status: "not_determined" as "not_determined" | "authorized" | "denied",
   requests: 0,
-  synced: [] as unknown[],
+  available: true,
+  grant: true,
+  clears: 0,
+  failClear: false,
+  failSync: false,
+  synced: [] as { id: string; fireAt: string; title: string; body: string }[][],
   openedSettings: 0,
 }));
 
 vi.mock("../src/lib/nativeNotifications", () => ({
-  isNativeNotificationsAvailable: () => true,
+  isNativeNotificationsAvailable: () => native.available,
   getNotificationAccessStatus: async () => ({ supported: true, status: native.status, widgetKitAvailable: false }),
   requestNotificationAccess: async () => {
     native.requests++;
-    native.status = "authorized";
-    return { supported: true, status: "authorized", widgetKitAvailable: false };
+    native.status = native.grant ? "authorized" : "denied";
+    return { supported: true, status: native.status, widgetKitAvailable: false };
   },
   syncMealCheckInReminders: async () => ({ scheduled: 0, skipped: false }),
   clearMealReminders: async () => undefined,
   sendTestMealNotification: async () => true,
   syncWidgetSnapshot: async () => undefined,
   syncTodayWidgetSnapshot: async () => undefined,
-  syncNutrientNudges: async (items: unknown[]) => {
+  syncNutrientNudges: async (items: typeof native.synced[number]) => {
     native.synced.push(items);
+    if (native.failSync) return { scheduled: 0, skipped: true };
     return { scheduled: items.length, skipped: false };
   },
-  clearNutrientNudges: async () => undefined,
+  clearNutrientNudges: async () => { native.clears++; return !native.failClear; },
   openNotificationSettings: async () => {
     native.openedSettings++;
     return true;
@@ -34,10 +40,12 @@ vi.mock("../src/lib/nativeNotifications", () => ({
 }));
 
 const { AuthProvider } = await import("../src/state/AuthContext");
-const { AppStateProvider } = await import("../src/state/AppStateContext");
+const { AppStateProvider, useAppState } = await import("../src/state/AppStateContext");
 const { ReminderProvider } = await import("../src/state/ReminderContext");
 const { NutrientNudgeProvider, useNutrientNudges } = await import("../src/state/NutrientNudgeContext");
 const { NotificationSettings, SETTINGS_COPY } = await import("../src/components/nudges/NotificationSettings");
+const { FirstRunNotifications } = await import("../src/components/nudges/FirstRunNotifications");
+const { useNutritionProfile } = await import("../src/components/reference/useNutritionProfile");
 const { NudgeHost } = await import("../src/components/nudges/NudgeHost");
 const { GAPS_COPY, nudgeSectionLabel } = await import("../src/components/nudges/GapsSheet");
 const { EXPLAINER_COPY } = await import("../src/components/nudges/NudgeExplainerSheet");
@@ -100,6 +108,11 @@ function seedDiary(days = 5) {
 beforeEach(() => {
   native.status = "not_determined";
   native.requests = 0;
+  native.available = true;
+  native.grant = true;
+  native.clears = 0;
+  native.failClear = false;
+  native.failSync = false;
   native.synced = [];
   native.openedSettings = 0;
   window.localStorage.clear();
@@ -108,6 +121,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => mounted?.root.unmount());
   mounted = undefined;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   setGlp1Profile({ onGlp1: null, frequency: null });
   window.localStorage.clear();
   document.body.innerHTML = "";
@@ -119,21 +134,21 @@ function Probe({ onReady }: { onReady: (api: ReturnType<typeof useNutrientNudges
 }
 
 describe("Notifications settings (07)", () => {
-  it("shows every section with the Figma copy and all 15 nutrients picked in one group", async () => {
+  it("shows every section with the Figma copy and all 17 nutrients picked in one group", async () => {
     const host = mount(withProviders(createElement(NotificationSettings, { onBack: () => undefined })));
     await settle();
     const text = host.textContent ?? "";
     for (const line of [
       SETTINGS_COPY.title, SETTINGS_COPY.intro, SETTINGS_COPY.master, SETTINGS_COPY.masterSub, SETTINGS_COPY.howOften,
-      "A few times a week", "Up to 3 nudges, never two days in a row", "Daily", "Weekly summary", "One note on Sunday evening",
+      "A few times a week", "Up to 3 nudges, never two days in a row", "Daily", "Weekly check-in", "Sunday’s targets at your chosen time",
       SETTINGS_COPY.sendAround, "5:30 PM", SETTINGS_COPY.quietHours, "9:30 PM – 7:00 AM", SETTINGS_COPY.quietFoot,
       SETTINGS_COPY.nutrients, SETTINGS_COPY.showNames, SETTINGS_COPY.preview, SETTINGS_COPY.privacy,
     ]) expect(text).toContain(line);
     const chips = host.querySelectorAll('[data-testid^="nudge-chip-"]');
-    expect(chips).toHaveLength(15);
-    expect(host.querySelectorAll('[data-testid^="nudge-chip-"][aria-pressed="true"]')).toHaveLength(15);
+    expect(chips).toHaveLength(17);
+    expect(host.querySelectorAll('[data-testid^="nudge-chip-"][aria-pressed="true"]')).toHaveLength(17);
     const group = host.querySelector('[role="group"][aria-label="Nutrients"]')!;
-    expect(group.querySelectorAll('[data-testid^="nudge-chip-"]')).toHaveLength(15);
+    expect(group.querySelectorAll('[data-testid^="nudge-chip-"]')).toHaveLength(17);
     expect(text).not.toMatch(/optional/i);
     // Without age and sex, the iron, calcium and potassium note shows.
     expect(text).toContain(SETTINGS_COPY.ageSexFoot);
@@ -237,7 +252,8 @@ describe("Pre-permission explainer (04)", () => {
     for (const line of [EXPLAINER_COPY.title, ...EXPLAINER_COPY.points, EXPLAINER_COPY.turnOn, EXPLAINER_COPY.notNow, EXPLAINER_COPY.footnote]) {
       expect(sheet.textContent).toContain(line);
     }
-    expect(sheet.textContent).toContain("A little more fiber this week?");
+    expect(sheet.textContent).toContain("When a target is still open");
+    expect(sheet.textContent).not.toContain("fiber this week");
     click(host.querySelector('[data-testid="nudge-not-now"]'));
     expect(host.querySelector('[data-testid="nudge-explainer"]')).toBeNull();
     expect(native.requests).toBe(0);
@@ -323,5 +339,230 @@ describe("copy rules", () => {
       expect(line).not.toMatch(/\b[A-Z]{3,}\b/);
       expect(line).not.toMatch(/\b\d+\s?(mg|mcg|iu)\b/i);
     }
+  });
+});
+
+describe("daily nudge integration", () => {
+  const banana = {
+    id: "banana", foodId: "usda-173944", name: "Banana", meal: "lunch" as const,
+    grams: 100, date: "2026-12-09", addedAt: 1,
+  };
+  let nudges: ReturnType<typeof useNutrientNudges>;
+  let nutrition: ReturnType<typeof useNutritionProfile>;
+  let dispatch: ReturnType<typeof useAppState>["dispatch"];
+
+  function Live() {
+    nudges = useNutrientNudges();
+    nutrition = useNutritionProfile();
+    dispatch = useAppState().dispatch;
+    return null;
+  }
+
+  function start(enabled = true, extra?: ReactNode) {
+    window.localStorage.setItem(NUDGE_STORAGE_KEY, JSON.stringify({
+      version: 2, settings: { enabled, nutrients: ["fiber"], frequency: "daily" },
+    }));
+    return mount(withProviders(<><Live /><NudgeHost />{extra}</>));
+  }
+
+  function save(grams = 100, id = banana.id) {
+    act(() => dispatch({ type: "saveEntry", entry: { ...banana, id, grams } }));
+  }
+
+  const last = () => native.synced.at(-1)![0];
+  const stored = () => JSON.parse(window.localStorage.getItem(NUDGE_STORAGE_KEY)!);
+  beforeEach(() => {
+    native.status = "authorized";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 9, 10, 0));
+  });
+
+  it("updates one iOS slot on log, portion edit, second meal, deletion, profile and time changes", async () => {
+    start();
+    await settle();
+    expect(native.synced).toHaveLength(0);
+    save();
+    const first = last();
+    expect(first.body).toContain("25.4 g of fiber");
+    expect(new Date(first.fireAt).getHours()).toBe(17);
+    expect(native.synced).toHaveLength(1);
+    save(200);
+    expect(last()).toMatchObject({ id: first.id, body: expect.stringContaining("22.8 g of fiber") });
+    expect(stored().history.planned.pcts.fiber).toBe(18.6);
+    save(100, "snack");
+    expect(last().body).toContain("20.2 g of fiber");
+    act(() => dispatch({ type: "removeEntry", entryId: "snack" }));
+    expect(last().body).toContain("22.8 g of fiber");
+    act(() => { expect(nutrition.update({ sex: "female", age: 28 })).toBeNull(); });
+    expect(last().body).toContain("19.8 g of fiber");
+    act(() => nudges.updateSettings({ sendTime: "18:15" }));
+    expect(new Date(last().fireAt).getHours()).toBe(18);
+    expect(new Date(last().fireAt).getMinutes()).toBe(15);
+    save(200);
+    expect(native.synced).toHaveLength(6);
+    expect(native.synced.every(items => items.length === 1 && items[0].id === first.id)).toBe(true);
+
+    const clears = native.clears;
+    save(1000);
+    expect(native.clears).toBe(clears + 1);
+    expect(stored().history.planned).toBeNull();
+    save();
+    expect(native.synced).toHaveLength(7);
+    act(() => dispatch({ type: "removeEntry", entryId: banana.id }));
+    expect(native.clears).toBe(clears + 2);
+    expect(nudges.plan.request).toBeNull();
+  });
+
+  it("updates the saved names even in private mode and opens live daily gaps on tap", async () => {
+    const host = start();
+    await settle();
+    save();
+    act(() => nudges.updateSettings({ showNutrientNames: false }));
+    expect(last().body).not.toMatch(/fiber|25.4/);
+    const count = native.synced.length;
+    act(() => nudges.updateSettings({ nutrients: ["protein"] }));
+    expect(native.synced).toHaveLength(count);
+    expect(stored().history.planned.nutrients).toEqual(["protein"]);
+    act(() => { nutrition.update({ calorieMode: "manual", manualCalories: 2400 }); });
+    act(() => nudges.updateSettings({ showNutrientNames: true }));
+    expect(last().body).toContain("118.9 g of protein");
+    vi.setSystemTime(new Date(2026, 11, 9, 17, 31));
+    act(() => nudges.openGaps(last().id));
+    expect(host.querySelector('[data-testid="gaps-named"]')?.textContent).toContain("118.9 g left");
+    expect(host.querySelector('[data-testid="gaps-not-enough"]')).toBeNull();
+    save(200);
+    expect(host.querySelector('[data-testid="gaps-named"]')?.textContent).toContain("117.8 g left");
+    expect(stored().history.sent).toHaveLength(1);
+    expect(nudges.plan.request).toBeNull();
+    expect(stored().history.planned).toBeNull();
+  });
+
+  it("uses the active carbohydrate target for the alert and food suggestions on tap", async () => {
+    const host = start();
+    await settle();
+    act(() => {
+      nutrition.update({ calorieMode: "manual", manualCalories: 1600 });
+      nudges.updateSettings({ nutrients: ["carbohydrates"] });
+    });
+    save();
+    expect(last().body).toContain("177.2 g of carbs");
+    vi.setSystemTime(new Date(2026, 11, 9, 17, 31));
+    act(() => nudges.openGaps(last().id));
+    // 22.84 g provides over 10% at a goal of 200 g, but under 10% at 300 g.
+    expect(host.querySelector('[data-testid="gaps-idea"]')?.textContent).toContain("Banana");
+    act(() => { nutrition.update({ calorieMode: "manual", manualCalories: 2400 }); });
+    expect(host.querySelector('[data-testid="gaps-idea"]')).toBeNull();
+    expect(host.querySelector('[data-testid="gaps-named"]')?.textContent).toContain("277.2 g left");
+  });
+
+  it("clears on opt-out and revoked permission, without asking again or leaving a stale note", async () => {
+    start();
+    await settle();
+    save();
+    const clears = native.clears;
+    act(() => nudges.turnOff());
+    expect(native.clears).toBe(clears + 1);
+    save(200);
+    expect(native.synced).toHaveLength(1);
+    await act(async () => { await nudges.turnOn(); });
+    expect(native.synced).toHaveLength(2);
+    native.status = "denied";
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(native.clears).toBe(clears + 2);
+    expect(stored().history.planned).toBeNull();
+    expect(nudges.effectiveEnabled).toBe(false);
+    expect(native.requests).toBe(0);
+  });
+
+  it("retries failed native writes and clears without resending successful payloads", async () => {
+    start();
+    await settle();
+    native.failSync = true;
+    save();
+    await settle();
+    native.failSync = false;
+    const refresh = async () => {
+      await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    };
+    await refresh();
+    await refresh();
+    expect(native.synced).toHaveLength(2);
+    const clears = native.clears;
+    native.failClear = true;
+    act(() => nudges.turnOff());
+    await settle();
+    native.failClear = false;
+    await refresh();
+    await refresh();
+    expect(native.clears).toBe(clears + 2);
+  });
+
+  it.each(["enable", "skip", "deny"])("first-run slide gates the real meal alert on %s", async choice => {
+    native.status = "not_determined";
+    native.grant = choice !== "deny";
+    const done = vi.fn();
+    const host = start(false, <FirstRunNotifications result={{ totals: {} } as never} onBack={vi.fn()} onDone={done} />);
+    await settle();
+    save();
+    expect(host.textContent).toContain("25.4 g of fiber");
+    expect(native.requests).toBe(0);
+    expect(native.synced).toHaveLength(0);
+    click(host.querySelector(`[data-testid="fm-notifications-${choice === "skip" ? "skip" : "enable"}"]`));
+    await settle();
+    expect(native.requests).toBe(choice === "skip" ? 0 : 1);
+    expect(native.synced).toHaveLength(choice === "enable" ? 1 : 0);
+    expect(stored().settings.enabled).toBe(choice === "enable");
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("skips expired days and removes a legacy early slot until a new time is chosen", async () => {
+    const host = start(true, <NotificationSettings onBack={vi.fn()} />);
+    await settle();
+    save();
+    act(() => nudges.updateSettings({ sendTime: "08:00" }));
+    expect(nudges.plan.request).toBeNull();
+    expect(host.textContent).toContain("Nudges are paused");
+    act(() => nudges.updateSettings({ sendTime: "16:30" }));
+    expect(native.synced).toHaveLength(2);
+    vi.setSystemTime(new Date(2026, 11, 10, 9, 0));
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(nudges.daily.todayDate).toBe("2026-12-10");
+    expect(nudges.plan.request).toBeNull();
+    expect(stored().history.planned).toBeNull();
+    expect(native.synced).toHaveLength(2);
+  });
+
+  it.each(["deliver", "revoke", "delete", "met", "privacy"] as const)("web timer after an edit and %s", async action => {
+    native.available = false;
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 9, 17, 29, 30));
+    const seen: string[] = [];
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("Notification", class {
+      static permission = "granted";
+      static requestPermission = vi.fn();
+      constructor(_title: string, options: NotificationOptions) { seen.push(options.body!); }
+    });
+    start();
+    save();
+    save(200);
+    act(() => nudges.turnOff());
+    await act(async () => { await nudges.turnOn(); });
+    save(300);
+    expect(nudges.plan.request?.body).toContain("20.2 g of fiber");
+    expect(Date.parse(nudges.plan.request!.fireAt) - Date.now()).toBe(30_000);
+    if (action === "delete") act(() => dispatch({ type: "removeEntry", entryId: banana.id }));
+    if (action === "met") save(1100);
+    if (action === "revoke" || action === "privacy") {
+      // A tab can wake at send time before a storage event arrives.
+      const latest = stored();
+      if (action === "revoke") latest.settings.enabled = false;
+      else latest.settings.showNutrientNames = false;
+      window.localStorage.setItem(NUDGE_STORAGE_KEY, JSON.stringify(latest));
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+    expect(seen).toEqual(action === "deliver" ? ["Based on your log, you have 20.2 g of fiber left today."] : []);
+    expect(native.synced).toHaveLength(0);
   });
 });

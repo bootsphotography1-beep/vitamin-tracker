@@ -6,7 +6,6 @@ import { customMacroSplit } from "../../lib/nutritionTargets";
 import type { FirstMealResult } from "../../lib/firstMeal";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
-import { OnboardingBuddyChip } from "../onboarding/OnboardingIdentity";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import {
   MACRO_KEYS,
@@ -33,6 +32,7 @@ export interface FirstMealTargetsRevealProps {
   onContinue: () => void;
   /** Label of the one button: "Keep it all" before an account, else "Open Today". */
   continueLabel: string;
+  alreadyBuilt?: boolean;
 }
 
 const COUNT_MS = 1100;
@@ -53,22 +53,21 @@ type EditUnit = "pct" | "g";
  * under the thumb and land on a success buzz; the recommended macro split sits
  * under them in both percent and grams, and either can be edited.
  */
-export function FirstMealTargetsReveal({ result, onContinue, continueLabel }: FirstMealTargetsRevealProps) {
-  const [phase, setPhase] = useState<"building" | "reveal">("building");
+export function FirstMealTargetsReveal({ result, onContinue, continueLabel, alreadyBuilt }: FirstMealTargetsRevealProps) {
+  const [phase, setPhase] = useState<"building" | "reveal">(alreadyBuilt ? "reveal" : "building");
   const meal = result ? mealNoun(result.meal) : "meal";
   const family: NutrientFamily = result ? MEAL_FAMILY[result.meal] : "sun";
 
   return (
     <div className="tv3-targets-root" data-tv3-fam={family} data-phase={phase}>
       <div className="fm-top onb-progress-header" data-onb-header>
-        <OnboardingBuddyChip />
         <OnboardingProgress chapter={3} fill={1} />
       </div>
       <div className="tv3-targets-step" key={phase}>
       {phase === "building" ? (
         <BuildingYourDay meal={meal} onDone={() => transitionOnboarding("forward", () => setPhase("reveal"), "targets")} />
       ) : (
-        <TargetsRevealBody result={result} meal={meal} onContinue={onContinue} continueLabel={continueLabel} />
+        <TargetsRevealBody result={result} meal={meal} onContinue={onContinue} continueLabel={continueLabel} alreadyBuilt={alreadyBuilt} />
       )}
       </div>
     </div>
@@ -76,6 +75,7 @@ export function FirstMealTargetsReveal({ result, onContinue, continueLabel }: Fi
 }
 
 function TargetsRevealBody({
+  alreadyBuilt,
   result,
   meal,
   onContinue,
@@ -83,7 +83,8 @@ function TargetsRevealBody({
 }: FirstMealTargetsRevealProps & { meal: string }) {
   const { profile, targets, update } = useNutritionProfile();
   const reduced = useReducedMotion();
-  const energy = useCountUp(targets ? targets.energy : null, COUNT_MS, COUNT_DELAY_MS);
+  const count = useCountUp(!alreadyBuilt && targets ? targets.energy : null, COUNT_MS, COUNT_DELAY_MS);
+  const energy = alreadyBuilt ? targets?.energy : count;
   const coverage = result ? mealCoverage(result.totals, profile) : null;
 
   // The split in whole percents: the person's own when they set one, else the goal's.
@@ -98,6 +99,7 @@ function TargetsRevealBody({
   // Ticks while the number climbs (every 110 ms, easing out like the count),
   // then a success as it lands.
   useEffect(() => {
+    if (alreadyBuilt) return;
     if (reduced || !targets) {
       cue("success");
       return;
@@ -162,7 +164,7 @@ function TargetsRevealBody({
     <div className="fm-inner fm-targets tv3-reveal" data-testid="fm-targets-reveal">
       {targets ? (
         <>
-          <h1 className="ms-sr-only" tabIndex={-1}>
+          <h1 className="fm-targets-title" tabIndex={-1}>
             Your daily targets
           </h1>
           <div className="fm-targets-hero tv3-reveal-hero">

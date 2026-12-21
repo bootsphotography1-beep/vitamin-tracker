@@ -13,9 +13,9 @@
  * Coach have no free allowance, so a non-Premium person gets the upgrade
  * paywall. Grandfathered founding members and anyone with an active
  * `mike_pro` keep full access (`isPremium`). Coach has no founding-offer
- * bypass (SPEC §2a); photo logging is paywalled from the end of the founding
- * offer, whether or not the `paywall_enabled` hard-paywall flag is on.
- * Quick Log is not gated here at all: it stays free for everyone.
+ * bypass (SPEC §2a) and photo logging is Premium-only whether or not the
+ * `paywall_enabled` hard-paywall flag is on. Quick Log is not gated here; its
+ * entry points check `isPremium` directly (AppShell, TrainOverlays).
  */
 
 import { getDayCutoffHour, localDateKey } from "./dates";
@@ -193,8 +193,8 @@ export interface FeatureGateOptions {
 export function isGatedNow(feature: PremiumFeature, opts: { now?: number | Date; paywallEnabled?: boolean } = {}): boolean {
   // Coach never inherits the founding-offer bypass (SPEC §2a).
   if (feature === "coach") return true;
-  // Photo logging: Premium-only from the end of the founding offer, flag or not.
-  if (feature === "ai_food_scan") return isHardPaywallActive(opts.now);
+  // Photo logging is Premium-only (mike_pro or grandfathered), flag or not (Fin, 2026-12-20).
+  if (feature === "ai_food_scan") return true;
   return isFeatureGatingActive(opts.now, opts.paywallEnabled ?? isPaywallEnabled());
 }
 

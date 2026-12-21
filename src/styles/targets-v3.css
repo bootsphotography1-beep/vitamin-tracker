@@ -1,7 +1,7 @@
 /* Onboarding v3: the targets steps (first run).
  *
- * Make it yours (sky) -> Your height and weight (leaf) -> What's your goal?
- * (berry) -> How active are you? (coral) -> Building your day -> the reveal.
+ * About → Measurements → Apple Health (when available) → manual activity
+ * (when needed) → Goal → Building your day → the reveal.
  * A title, one control and a button per step. Titles are Satoshi (the
  * `.ns-title` rule in editorial-type.css); everything else is the system sans.
  * Colours come from the nutrient families (nutrient-families.css) and Mike's
@@ -35,12 +35,11 @@
 
 .ns-flow[data-tv3] { gap: 18px; }
 
-.ns-flow[data-tv3] .ns-top { align-items: flex-start; }
+.ns-flow[data-tv3] .ns-top { align-items: center; }
 
 .tv3-progress {
   /* The shared 4-part onboarding bar (onboarding-progress.css) lays itself out; this only places it in the header. */
   margin-left: auto;
-  padding-top: 20px;
 }
 
 .tv3-progress-bars { display: flex; gap: 6px; }

@@ -64,7 +64,11 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
   // Supabase (fake origin): sync answers empty, auth answers the signed-in user.
   await page.route("https://sync-test.invalid/**", route => route.fulfill({
     status: 200, contentType: "application/json",
-    body: /\/auth\/v1\/user/.test(route.request().url()) ? JSON.stringify({ id: "e2e-user", email: "person@example.invalid" }) : "[]",
+    // Paid paths are a founding member (mike_pro access); `premium = false` is a free account.
+    body: /\/auth\/v1\/user/.test(route.request().url()) ? JSON.stringify({
+      id: "e2e-user", email: "person@example.invalid",
+      user_metadata: premium ? { founding_premium_claimed_at: "2026-12-01T10:00:00.000Z" } : {},
+    }) : "[]",
   }));
   await page.route(GATEWAY + "/**", async (route: Route) => {
     const request = route.request();
@@ -78,39 +82,24 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
     if (request.url().endsWith("/coach")) { seen.coach.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: COACH_REPLY }); }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
   });
-  await page.goto(path);
-  await page.evaluate(token => {
-    localStorage.clear();
+  await page.addInitScript(({ token, premium }) => {
+    if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
     localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
-    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
+    localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: premium ? claimed : null }));
     localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
-    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid" } }));
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid", ...(premium ? { foundingPremiumClaimedAt: claimed } : {}) } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
-  }, TOKEN);
+  }, { token: TOKEN, premium });
   // Navigation waits get an explicit timeout: some tests set a tight default
   // (8 s) before seeding, but a cold Vite dev server can take longer to
   // transform the module graph on the first load. No assertion is relaxed.
-  await page.reload({ timeout: 30000 });
-  await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
-  if (premium) {
-    // Build 162 gates Quick log and Coach behind Premium: a free user who taps
-    // .tr-quick gets the Coach offer, not the logger. Paid paths seed an active
-    // earned week through the existing mike:coach:v1 state (the pattern
-    // mike-next-log.spec.ts uses) so .tr-quick opens Quick log.
-    await page.evaluate(() => {
-      const key = "mike:coach:v1";
-      const training = JSON.parse(localStorage.getItem(key)!);
-      training.earnedOn = new Date().toLocaleDateString("sv-SE");
-      localStorage.setItem(key, JSON.stringify(training));
-    });
-    await page.reload({ timeout: 30000 });
-    await expect(page.locator(".tr-quick")).toBeVisible({ timeout: 15000 });
-  }
+  await page.goto(path, { timeout: 30000 });
+  await expect(page.getByTestId("ms-add-button")).toBeVisible({ timeout: 15000 });
   return seen;
 }
 
@@ -221,7 +210,8 @@ async function stubPhotoPlugin(page: Page) {
 test("a dictated line joins the tab, follows the clock and preserves a chosen meal", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 20, 12, 30));
   const seen = await seed(page, 320, 568);
-  await page.locator(".tr-quick").click();
+  await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-quick-log").click();
   const field = page.getByRole("textbox", { name: "What you ate" });
   await field.fill("1 banana");
   const slot = page.getByTestId("local-log-when").locator("button");
@@ -258,27 +248,6 @@ test("a dictated line joins the tab, follows the clock and preserves a chosen me
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal: "dinner" }, { meal: "dinner" }]);
 });
 
-test("a free user sees the Quick log offer, not the logger", async ({ page }) => {
-  const seen = await seed(page, 390, 844, "/", PHOTO_REPLY, false);
-  const quick = page.locator(".tr-quick");
-  await expect(quick).toContainText("Unlock with Premium");
-  await quick.click();
-  // Build 162 gates Quick log behind Premium: the offer opens, no logger.
-  const offer = page.locator(".tr-offer");
-  await expect(offer).toBeVisible();
-  await expect(offer).toContainText("Premium");
-  await expect(offer).toContainText("Or earn a free week");
-  await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
-  expect(seen.photo).toHaveLength(0);
-  expect(seen.type).toHaveLength(0);
-  expect(seen.coach).toHaveLength(0);
-  // The gate is unchanged: closing the offer returns to Today, still locked.
-  await offer.getByRole("button", { name: "Close" }).click();
-  await expect(offer).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
-  await expect(page.locator(".tr-quick")).toContainText("Unlock with Premium");
-});
-
 for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {
   const mode = dark ? "dark" : "light";
 
@@ -294,7 +263,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     await page.evaluate(async () => {
       const img = new Image();
       img.src = "/recipe-images/cinnamon-berry-seed-oats.jpg";
@@ -384,7 +354,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     expect(saved.diary[0].mealTitle).toBe("Cinnamon berry & toasted seed warm oats");
     expect(saved.customRecipes[0].name).toBe(saved.diary[0].mealTitle);
     await expect(button("Undo")).toHaveCount(0);
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     const field = page.getByRole("textbox", { name: "What you ate" });
     await expect(page.locator(".review-typed")).toHaveCount(0);
     await checkLayout(page, `${width}-${mode}-blank`);
@@ -423,7 +394,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
 
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     await expect(page.getByRole("textbox", { name: "What you ate" })).toBeVisible();
     await stubPhotoPlugin(page);
     await button("Library").click();
@@ -508,7 +480,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     // No Undo toast after logging.
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     await page.getByRole("textbox", { name: "What you ate" }).fill("1 zzqxwv");
     await button("Review meal").click();
     await page.locator(".tab-count").click();
@@ -520,7 +493,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
     // A repeated line comes from the recent cache: no second request.
-    await page.locator(".tr-quick").click();
+    await page.getByTestId("ms-add-button").click();
+    await page.getByTestId("log-menu-quick-log").click();
     await page.getByRole("textbox", { name: "What you ate" }).fill("1 zzqxwv");
     await expect(page.locator(".tab-count")).toHaveText("1 food");
     expect(seen.type).toHaveLength(1);
@@ -533,7 +507,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
-    const seen = await seed(page, width, height, "/?coachPreview=1");
+    const seen = await seed(page, width, height);
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
@@ -573,7 +547,8 @@ test("a camera shot with no matches still opens an editable meal without cloud a
   const seen = await seed(page, 320, 568);
   await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
     dialog.getByRole("button", { name: "Close" }).click());
-  await page.locator(".tr-quick").click();
+  await page.getByTestId("ms-add-button").click();
+  await page.getByTestId("log-menu-quick-log").click();
   await page.evaluate(() => {
     localStorage.setItem("mike:cloud-ai-consent:v2", "declined");
     const canvas = document.createElement("canvas");
@@ -606,7 +581,8 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
       await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
         await dialog.getByRole("button", { name: "Close" }).click();
       });
-      await page.locator(".tr-quick").click();
+      await page.getByTestId("ms-add-button").click();
+      await page.getByTestId("log-menu-quick-log").click();
       await stubPlatePhoto(page);
       await page.getByRole("button", { name: "Library", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Add a note" })).toBeVisible();
@@ -693,7 +669,8 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
         });
         await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
           dialog.getByRole("button", { name: "Close" }).click());
-        await page.locator(".tr-quick").click();
+        await page.getByTestId("ms-add-button").click();
+        await page.getByTestId("log-menu-quick-log").click();
         const camera = source === "camera";
         const original = await page.evaluate(async framed => {
           const img = new Image();

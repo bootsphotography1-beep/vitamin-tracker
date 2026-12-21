@@ -51,7 +51,7 @@ export function hasAnsweredAppleHealthOffer(): boolean {
   }
 }
 
-function recordAppleHealthOfferAnswer(answer: "connected" | "declined"): void {
+export function recordAppleHealthOfferAnswer(answer: "connected" | "declined"): void {
   try {
     window.localStorage.setItem(APPLE_HEALTH_ONBOARDING_OFFER_KEY, answer);
   } catch {

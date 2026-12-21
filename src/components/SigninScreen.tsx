@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 import { InputField } from "./ui/InputField";
 import { Icon } from "./ui/Icon";
 import { OnboardingProgress } from "./onboarding/OnboardingProgress";
-import { OnboardingBackButton, OnboardingBuddyChip } from "./onboarding/OnboardingIdentity";
+import { OnboardingBackButton } from "./onboarding/OnboardingIdentity";
 import { trackEvent } from "../lib/analytics";
 import { haptic } from "../lib/haptics";
 import { PRIVACY_POLICY_URL } from "../lib/aiConsent";
@@ -74,6 +74,9 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   } = props;
   const { dispatch } = useAppState();
   const auth = useAuth();
+  // The parent mirrors tab changes back to initialMode. Keep the original entry
+  // point so switching tabs never restores the setup header on the Welcome shortcut.
+  const [fromWelcome] = useState(() => onboarding && initialMode === "signin" && !summary && !summaryNote);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [emailExpanded, setEmailExpanded] = useDisclosureState<boolean>("signin-email-expanded", false);
   const [email, setEmail] = useState("");
@@ -285,12 +288,14 @@ export function SigninScreen(props: SigninScreenProps = {}) {
   ) : null;
 
   return (
-    <div className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}>
+    <div
+      className={onboarding ? "signin fm-inner signin-onboarding fm-shell-account" : "signin"}
+      data-from-welcome={fromWelcome || undefined}
+    >
       {onboarding ? (
         <div className="fm-top" data-onb-header>
           <OnboardingBackButton onClick={back} />
-          <OnboardingBuddyChip />
-          <OnboardingProgress chapter={4} fill={1 / 2} />
+          {!fromWelcome ? <OnboardingProgress chapter={4} fill={1 / 2} /> : null}
         </div>
       ) : null}
       {verifyEmail ? (
@@ -372,6 +377,10 @@ export function SigninScreen(props: SigninScreenProps = {}) {
           </div>
           {(mode === "signin" || onboarding) && subtitle ? (
             <p className="screen-sub">{subtitle}</p>
+          ) : fromWelcome ? (
+            <p className="screen-sub">
+              {mode === "signin" ? "Pick up where you left off." : "Choose how to sign in to Mike."}
+            </p>
           ) : null}
           {summary ? summary : summaryNote ? (
             <p className="signin-receipt">
@@ -396,6 +405,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
                 }}
               >
                 Use email instead
+                {fromWelcome ? <Icon name="chevronDown" size={16} /> : null}
               </button>
               {!emailExpanded && shownError ? <p className="field-error" role="alert">{shownError}</p> : null}
               {applePrompt}
@@ -415,61 +425,64 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             className="signin-account"
             data-testid="signin-account-card"
             hidden={onboarding && !emailExpanded}
+            {...(onboarding && !emailExpanded ? { inert: "", "aria-hidden": true } : {})}
           >
-            <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
-              {(["signup", "signin"] as const).map((option) => (
-                <button
-                  key={option}
-                  ref={(element) => { modes.current[option] = element; }}
-                  id={`${id}-${option}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === option}
-                  aria-controls={`${id}-panel`}
-                  tabIndex={mode === option ? 0 : -1}
-                  className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
-                  data-sfx={onboarding ? "none" : undefined}
-                  onClick={() => chooseMode(option)}
-                  onKeyDown={(event) => {
-                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                    event.preventDefault();
-                    const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
-                    chooseMode(next);
-                    modes.current[next]?.focus();
-                  }}
-                >
-                  {option === "signup" ? "Sign up" : "Sign in"}
-                </button>
-              ))}
-            </div>
+            <div className="signin-email-fields">
+              <div className="mike-segmented" role="tablist" aria-label="Choose sign-up or sign-in">
+                {(["signup", "signin"] as const).map((option) => (
+                  <button
+                    key={option}
+                    ref={(element) => { modes.current[option] = element; }}
+                    id={`${id}-${option}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === option}
+                    aria-controls={`${id}-panel`}
+                    tabIndex={mode === option ? 0 : -1}
+                    className={`mike-segmented-btn${mode === option ? " is-selected" : ""}`}
+                    data-sfx={onboarding ? "none" : undefined}
+                    onClick={() => chooseMode(option)}
+                    onKeyDown={(event) => {
+                      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                      event.preventDefault();
+                      const next = event.key === "Home" ? "signup" : event.key === "End" ? "signin" : option === "signup" ? "signin" : "signup";
+                      chooseMode(next);
+                      modes.current[next]?.focus();
+                    }}
+                  >
+                    {option === "signup" ? "Sign up" : "Sign in"}
+                  </button>
+                ))}
+              </div>
 
-            <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
-              <InputField
-                label="Email address"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                disabled={auth.busy}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-              <InputField
-                label="Password"
-                type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
-                value={password}
-                disabled={auth.busy}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              {shownError ? (
-                <p className="field-error" role="alert">{shownError}</p>
-              ) : null}
-              {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
-              <Button type="submit" disabled={auth.busy}>
-                {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
-              </Button>
-            </form>
+              <form id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${mode}`} onSubmit={submit} noValidate>
+                <InputField
+                  label="Email address"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  disabled={auth.busy}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+                <InputField
+                  label="Password"
+                  type="password"
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
+                  value={password}
+                  disabled={auth.busy}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                {shownError ? (
+                  <p className="field-error" role="alert">{shownError}</p>
+                ) : null}
+                {verifyFeedback ? <p className="card-body" role="status">{verifyFeedback}</p> : null}
+                <Button type="submit" disabled={auth.busy}>
+                  {auth.busy ? "Working…" : mode === "signup" ? "Create account" : "Sign in"}
+                </Button>
+              </form>
+            </div>
           </section>
 
 
@@ -486,7 +499,7 @@ export function SigninScreen(props: SigninScreenProps = {}) {
             <div className="signin-skip-wrap">
               <button
                 type="button"
-                className="mike-button mike-button-full mike-button-quiet signin-skip-btn"
+                className={fromWelcome ? "text-link signin-skip-btn" : "mike-button mike-button-full mike-button-quiet signin-skip-btn"}
                 data-testid="signin-skip-account"
                 data-sfx={onboarding ? "none" : undefined}
                 onClick={() => {

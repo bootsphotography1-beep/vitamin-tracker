@@ -1,4 +1,4 @@
-/* The one onboarding progress bar: 4 segments of 28 x 4 with 6 pt gaps (Figma "Type + onboarding", Onb/ProgressSegment). */
+/* Four chapters. Fill the header beside Back, or the full row on results. */
 .onb-progress { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 .onb-seg { position: relative; display: block; width: 28px; height: 4px; border-radius: 2px; background: var(--v7-rule, rgba(128, 128, 128, 0.25)); overflow: hidden; }
 .onb-fill { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--v7-ink, currentColor); transform-origin: left center; }
@@ -8,7 +8,19 @@
   .onb-seg > .onb-fill { transition: none; }
 }
 
-.fm-top.onb-progress-header { width: 100%; justify-content: flex-end; min-height: 44px; }
+.fm-top.onb-progress-header { width: 100%; max-width: 350px; margin-inline: auto; min-height: 44px; }
+:is(.fm-top, .ns-top)[data-onb-header] > .onb-progress {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+  padding-top: 0;
+  gap: 7px;
+}
+:is(.fm-top, .ns-top)[data-onb-header] > .onb-progress .onb-seg {
+  flex: 1 1 0;
+  height: 7px;
+  border-radius: 999px;
+}
 .lf-onb-header {
   position: absolute;
   z-index: 1;
@@ -17,13 +29,10 @@
 }
 .lf-onb-header .onb-progress { margin-left: auto; }
 
-/* Chevron Back and buddy chip in the fixed header (Figma "Type + onboarding", slides 05 to 12). */
+/* Keep Back at a fixed touch size while the bar adapts to the device. */
 .fm-back.onb-back-icon {
-  position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
-  border: 0; border-radius: 18px; background: var(--mike-sunken, #f0f0f0); color: var(--mike-ink, currentColor); cursor: pointer;
+  position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--mike-sunken, #f0f0f0); color: var(--mike-ink, currentColor); cursor: pointer;
 }
-.fm-back.onb-back-icon::before { content: ""; position: absolute; inset: -4px; }
-.onb-identity { display: inline-flex; font-family: inherit; }
-/* In the flex headers (ns-top, fm-top) the chip sits next to the chevron and pushes the progress bar to the end. */
-:is(.ns-top, .fm-top) > .onb-identity { margin-right: auto; }
+.fm-back.onb-back-icon::before { content: none; }
 .onb-buddy-face { display: inline-flex; flex: none; line-height: 0; }

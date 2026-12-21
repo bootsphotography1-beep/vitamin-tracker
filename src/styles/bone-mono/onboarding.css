@@ -432,7 +432,9 @@
     translate: none;
   }
 
-  :root[data-skin="bone-mono"] .fm-overlay [data-enter="true"] :is(
+  /* The step and its shared controls already move together in the journey.
+     An ancestor reveal would shift the measured landing position. */
+  :root[data-skin="bone-mono"] .fm-overlay:not(.fm-journey) [data-enter="true"] :is(
     .fm-step-intro, .fm-food-head, .fm-inner > .fm-title, .fm2-editorial,
     .fm-inner > .fm-reveal, .ns-form > .fm-reveal, .ns-form > .ns-field, .fm-result-ring,
     .fm-actions, .ns-actions, .fm2-actions

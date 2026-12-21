@@ -15,11 +15,8 @@ function isLiveSession(s: WorkoutSession | undefined): s is WorkoutSession {
 }
 
 export function Completion() {
-  const {data,subscribed,reward,show,page}=useTraining();
+  const {data,premium,show,page}=useTraining();
   const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
-  // Label the workout by the plan it was logged on: a week earned by this very
-  // workout is revealed on the reward screen next, not here.
-  const premium=subscribed || (reward.active && !data.rewardPending);
   const coaching=coachEnabled() && premium && data.settings.enabled;
 
   // The most recent live session: skip deleted or still-open ones so an emptied

@@ -43,5 +43,7 @@ export const MEAL_FAMILY: Record<MealSlot, NutrientFamily> = {
   dinner: "berry",
 };
 
-/** The four targets questions fill the progress bars in this order. */
-export const TARGETS_STEP_FAMILIES: readonly NutrientFamily[] = ["sky", "leaf", "berry", "coral"];
+/** Keep each question's colour when the Health choice changes its position. */
+export const TARGETS_STEP_FAMILIES: Readonly<Partial<Record<string, NutrientFamily>>> = {
+  profile: "sky", height: "leaf", health: "coral", activity: "coral", goal: "berry",
+};

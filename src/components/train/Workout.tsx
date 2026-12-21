@@ -185,7 +185,7 @@ function useMinimize(open: boolean, close: () => void) {
 type FinishOutcome = { session: WorkoutSession } | { row: Row } | { add: true } | null;
 
 export function Workout({ draft: d }: { draft: Draft }) {
-  const { data, setData, premium, coaching, page, show, sheet, heartRateMessage } = useTraining();
+  const { data, setData, premium, coaching, page, show, heartRateMessage } = useTraining();
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
@@ -540,7 +540,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     return lifts;
   })();
   return <>
-    {!page && !sheet && bubble.mounted && <div ref={bubble.panelRef} data-state={bubble.phase} className="tr tr-bubble">
+    {!page && bubble.mounted && <div ref={bubble.panelRef} data-state={bubble.phase} className="tr tr-bubble">
       <button type="button" className="tr-bubble-main" onClick={() => { haptic("light"); show("logger"); }}>
         <span className="tr-tile"><Icon name="train"/></span>
         <span>Workout in progress · {tier}<small>{d.name} · {elapsed}</small></span>

@@ -3,12 +3,11 @@ import type { NutrientId } from "../../data/nutrients";
 import { addDays } from "../../lib/dates";
 import {
   LOW_NUTRIENT_LOOKBACK_DAYS,
-  resolveLowNutrientTarget,
+  type DailyNutrients,
   type LowNutrientItem,
-  type LowNutrientTargetsInput,
   type SevenDayLowNutrientsResult,
 } from "../../lib/lowNutrients";
-import { joinNutrientNames, NUDGE_LABELS, type NudgeNote } from "../../lib/nutrientNudges";
+import { remainingAmount, joinNutrientNames, NUDGE_LABELS, type NudgeNote } from "../../lib/nutrientNudges";
 import { scaleFood } from "../../lib/nutrition";
 import type { DiaryEntry } from "../../lib/storage";
 import { toneOf } from "../../lib/v7Micros";
@@ -25,9 +24,9 @@ export function gapTone(id: NutrientId): GapTone {
 export interface GapRow {
   id: NutrientId;
   label: string;
-  /** Rounded 7-day average, % of target. */
+  targetAmount: number;
+  /** Rounded percentage of the daily target or seven-day average. */
   pct: number;
-  /** "Low on 6 of 7 days" / "Low on 5 of 6 logged days". */
   detail: string;
   tone: GapTone;
 }
@@ -50,10 +49,28 @@ function rowOf(item: LowNutrientItem): GapRow {
   return {
     id: item.nutrientId,
     label: NUDGE_LABELS[item.nutrientId] ?? item.label,
+    targetAmount: item.targetAmount,
     pct: item.roundedPct,
     detail: gapDetail(item),
     tone: gapTone(item.nutrientId),
   };
+}
+
+/** Re-evaluate a tapped alert against the current log, even if the person
+ * has changed a portion or met the target since the notification arrived. */
+export function buildDailyGapsView(daily: DailyNutrients, picked: readonly NutrientId[], note: NudgeNote): GapsView {
+  const view: GapsView = { named: [], others: [] };
+  for (const item of daily.deficits) {
+    const id = item.nutrientId;
+    if (!picked.includes(id)) continue;
+    const group = note.date === daily.todayDate && note.nutrients.includes(id) ? view.named : view.others;
+    group.push({
+      id, label: NUDGE_LABELS[id] ?? id, tone: gapTone(id),
+      targetAmount: item.targetAmount,
+      pct: Math.min(99, Math.round(item.pct)), detail: `${remainingAmount(item)} left`,
+    });
+  }
+  return view;
 }
 
 export function buildGapsView(
@@ -93,16 +110,11 @@ export function easyIdeasFromHistory(params: {
   diary: readonly DiaryEntry[];
   todayDate: string;
   getFood: (id: string) => Food | undefined;
-  nutrientIds: readonly NutrientId[];
-  targets: LowNutrientTargetsInput;
+  rows: readonly Pick<GapRow, "id" | "targetAmount">[];
 }): EasyIdea[] {
-  const { diary, todayDate, getFood, nutrientIds, targets } = params;
-  if (nutrientIds.length === 0) return [];
+  const { diary, todayDate, getFood, rows } = params;
+  if (rows.length === 0) return [];
   const since = addDays(todayDate, -EASY_IDEA_LOOKBACK_DAYS);
-  const resolved = nutrientIds
-    .map((id) => ({ id, target: resolveLowNutrientTarget(id, targets) }))
-    .filter((t): t is { id: NutrientId; target: { value: number; label: string } } => t.target != null);
-  if (resolved.length === 0) return [];
 
   // The most recent portion of each food stands for "what you usually log".
   const latest = new Map<string, DiaryEntry>();
@@ -121,10 +133,10 @@ export function easyIdeasFromHistory(params: {
     const scaled = scaleFood(food, entry.grams);
     const good: NutrientId[] = [];
     let score = 0;
-    for (const { id, target } of resolved) {
+    for (const { id, targetAmount } of rows) {
       const amount = scaled[id];
       if (amount == null) continue;
-      const pct = (amount / target.value) * 100;
+      const pct = (amount / targetAmount) * 100;
       if (pct >= GOOD_SOURCE_PCT) {
         good.push(id);
         score += Math.min(pct, 100);
