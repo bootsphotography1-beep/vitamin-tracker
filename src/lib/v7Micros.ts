@@ -1,6 +1,7 @@
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
+import { msg, t } from "../i18n";
 
 /** The v7 nutrient colour families: vitamins gold, minerals blue, electrolytes green. */
 export type MicroTone = "vitamin" | "mineral" | "electrolyte";
@@ -20,15 +21,16 @@ export function toneOf(id: NutrientId): MicroTone {
 }
 
 const SHORT: Partial<Record<NutrientId, string>> = {
-  vitaminA: "Vit A", vitaminC: "Vit C", vitaminD: "Vit D", vitaminE: "Vit E", vitaminK: "Vit K",
-  thiamin: "B1", riboflavin: "B2", niacin: "B3", vitaminB6: "B6", folateDfe: "Folate", vitaminB12: "B12",
+  vitaminA: msg("Vit A"), vitaminC: msg("Vit C"), vitaminD: msg("Vit D"), vitaminE: msg("Vit E"), vitaminK: msg("Vit K"),
+  thiamin: "B1", riboflavin: "B2", niacin: "B3", vitaminB6: "B6", folateDfe: msg("Folate"), vitaminB12: "B12",
   pantothenicAcid: "B5", biotin: "B7", calcium: "Ca", phosphorus: "P", magnesium: "Mg", iron: "Fe",
   zinc: "Zn", potassium: "K", sodium: "Na", copper: "Cu", manganese: "Mn", selenium: "Se", iodine: "I",
-  chloride: "Cl", molybdenum: "Mo", chromium: "Cr", choline: "Choline", fluoride: "F",
+  chloride: "Cl", molybdenum: "Mo", chromium: "Cr", choline: msg("Choline"), fluoride: "F",
 };
 
 export function shortNutrient(id: NutrientId): string {
-  return SHORT[id] ?? NUTRIENT_MAP[id].label;
+  const short = SHORT[id] ?? NUTRIENT_MAP[id].label;
+  return t(short);
 }
 
 export interface MicroShare {
@@ -53,7 +55,7 @@ export function microShares(food: Food, grams: number): MicroShare[] {
     out.push({
       id: n.id,
       short: shortNutrient(n.id),
-      label: n.label,
+      label: t(n.label),
       pct: Math.round((amount / n.dailyValue) * 100),
       amount,
       unit: n.unit === "mcg DFE" || n.unit === "mcg RAE" ? "mcg" : n.unit,

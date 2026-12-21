@@ -21,11 +21,13 @@ import { PlateFramer } from "./PlateFramer";
 import { useTraining } from "./TrainingContext";
 import { MealReviewScreen } from "./MealReviewScreen";
 import { NoteDictation } from "./NoteDictation";
+import { useT } from "../../i18n";
 import "./localLog.css";
 
 type Review = { meal: MealReview } | { draft: Draft };
 
 export function LocalLog({ workout }: { workout: boolean }) {
+  const t = useT();
   const { state } = useAppState();
   const { data, saveSession, show, premium, backLabel } = useTraining();
   const [showPhotoOffer, setShowPhotoOffer] = useState(false);
@@ -166,7 +168,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     const signal = controller.signal;
     report("");
     field.current?.blur();
-    setBusy(source === "camera" ? "Opening camera…" : source ? "Opening library…" : "Checking entry…");
+    setBusy(source === "camera" ? t("Opening camera…") : source ? t("Opening library…") : t("Checking entry…"));
     try {
       if (workout) {
         let result = parseTypedWorkout(text, data.settings.unit);
@@ -202,7 +204,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
             setAnalysis(value => value + 1);
             setReview({ meal: {
               photo: true, preview: captured.upload ?? captured.preview, items: [], meal: defaultLogMeal(),
-              notice: err instanceof Error ? err.message : "Couldn’t identify the food. Add it below or retake the photo.",
+              notice: err instanceof Error ? err.message : t("Couldn’t identify the food. Add it below or retake the photo."),
             } });
           }
         }
@@ -214,14 +216,14 @@ export function LocalLog({ workout }: { workout: boolean }) {
     } catch (err) {
       if (!isCurrent(id)) return;
       if (isAbortError(err)) return;
-      report(err instanceof Error ? err.message : "Couldn’t check this entry. Please try again.");
+      report(err instanceof Error ? err.message : t("Couldn’t check this entry. Please try again."));
     } finally {
       if (isCurrent(id)) setBusy("");
     }
   }
 
   async function analyze(capture: PhotoCapture, note: string, crop: FrameView, id: number, signal: AbortSignal) {
-    setBusy("Checking photo…");
+    setBusy(t("Checking photo…"));
     const meal = await checkPhoto(capture, note, crop, signal);
     if (!isCurrent(id)) return;
     setAnalysis(value => value + 1);
@@ -239,7 +241,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     } catch (err) {
       if (!isCurrent(id)) return;
       if (isAbortError(err)) return;
-      report(err instanceof Error ? err.message : "Couldn’t check this photo. Please try again.");
+      report(err instanceof Error ? err.message : t("Couldn’t check this photo. Please try again."));
     } finally {
       if (isCurrent(id)) setBusy("");
     }
@@ -248,8 +250,8 @@ export function LocalLog({ workout }: { workout: boolean }) {
   function saveWorkout() {
     if (!review || !("draft" in review)) return;
     const session = finishDraft(review.draft);
-    if (!session) { report("Check your weights and reps."); return; }
-    if (!saveSession(session)) { report("Check device storage and try again."); return; }
+    if (!session) { report(t("Check your weights and reps.")); return; }
+    if (!saveSession(session)) { report(t("Check device storage and try again.")); return; }
     haptic("success");
     show("summary");
   }
@@ -258,13 +260,13 @@ export function LocalLog({ workout }: { workout: boolean }) {
     ? <MikeProPaywall placement="ai_food_scan" onClose={() => setShowPhotoOffer(false)} />
     : null;
   if (photo?.framed && photoSrc && busy && !meal?.photo) {
-    return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label="Checking photo">
-      <button className="mc-icon-btn" aria-label="Cancel" onClick={() => { abortOp(); show(null); }}><Icon name="close"/></button>
+    return <div ref={exit} className="tr tr-full local-log photo-scan" role="dialog" aria-modal="true" aria-label={t("Checking photo")}>
+      <button className="mc-icon-btn" aria-label={t("Cancel")} onClick={() => { abortOp(); show(null); }}><Icon name="close"/></button>
       <PlateFramer src={photoSrc} framed view={frame} onView={setFrame} status={busy}/>
     </div>;
   }
 
-  if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label="Review meal">
+  if (meal?.photo) return <div ref={exit} className="tr tr-full local-log photo-result" role="dialog" aria-modal="true" aria-label={t("Review meal")}>
     {photoOffer}
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
         onBack={() => { abortOp(); setReview(undefined); setPhoto(undefined); report(""); }}
@@ -272,7 +274,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         caption={caption} onCaption={setCaption} onLogged={() => { abortOp(); show(null); }}/>
   </div>;
 
-  const title = notepad ? "Quick log" : review ? "Review workout" : photo ? "Add a note" : "Type a workout";
+  const title = notepad ? t("Quick log") : review ? t("Review workout") : photo ? t("Add a note") : t("Type a workout");
   return <div ref={exit} className={"tr tr-full local-log" + (notepad ? " meal-note" : "")} role="dialog" aria-modal="true" aria-label={title}>
     {photoOffer}
     <header className="tr-between">
@@ -281,34 +283,34 @@ export function LocalLog({ workout }: { workout: boolean }) {
         else if (review) { abortOp(); setReview(undefined); report(""); }
         else if (photo) { if (!busy) { abortOp(); setPhoto(undefined); report(""); } }
         else { abortOp(); show(null); }
-      }}><Icon name="chevronLeft"/>{notepad ? backLabel : review || photo ? "Back" : "Train"}</button>
+      }}><Icon name="chevronLeft"/>{notepad ? backLabel : review || photo ? t("Back") : t("Train")}</button>
       {notepad ? <div className="note-tools">
         {mealPhotosEnabled() && <>
-          <button disabled={!!busy || listening} aria-label="Take photo" onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">Take photo</span></button>
-          <button disabled={!!busy || listening} aria-label="Library" onClick={() => void prepare("library")}><Icon name="library"/></button>
+          <button disabled={!!busy || listening} aria-label={t("Take photo")} onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">{t("Take photo")}</span></button>
+          <button disabled={!!busy || listening} aria-label={t("Library")} onClick={() => void prepare("library")}><Icon name="library"/></button>
         </>}
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
-      </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>Cancel</button>}
+      </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>{t("Cancel")}</button>}
     </header>
     <div className={photo ? "tr-scroll photo-note" : "tr-scroll"} key={title}>
       <h1 className={notepad ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{title}</h1>
       {photo && !review ? <>
         {photoSrc && <PlateFramer key={photoSrc} src={photoSrc} framed={photo.framed}
           view={frame} onView={setFrame} status={busy}/>}
-        <p>Mike looks up {photo.framed ? "each food" : "foods in the square"} in USDA data. You confirm portions next.</p>
+        <p>{photo.framed ? t("Mike looks up each food in USDA data. You confirm portions next.") : t("Mike looks up foods in the square in USDA data. You confirm portions next.")}</p>
         <label className="local-note">
-          <span>Note <small>Optional</small></span>
+          <span>{t("Note")} <small>{t("Optional")}</small></span>
           <input value={caption} maxLength={140} disabled={!!busy} autoComplete="off"
-            placeholder="Cooked in 1 tbsp olive oil" onChange={e => setCaption(e.target.value)}
+            placeholder={t("Cooked in 1 tbsp olive oil")} onChange={e => setCaption(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") void check(); }}/>
         </label>
         {!photoSrc && busy && <p className="local-feedback" role="status">{busy}</p>}
       </> : !review || notepad ? <>
-        {workout && <p>One exercise per line. Include the weight for loaded lifts.</p>}
-        {listening && <p role="status">Listening…</p>}
-        <textarea ref={field} aria-label={workout ? "Workout details" : "What you ate"} value={text} maxLength={500}
+        {workout && <p>{t("One exercise per line. Include the weight for loaded lifts.")}</p>}
+        {listening && <p role="status">{t("Listening…")}</p>}
+        <textarea ref={field} aria-label={workout ? t("Workout details") : t("What you ate")} value={text} maxLength={500}
           readOnly={listening} disabled={!!busy} autoComplete="off" spellCheck={false}
-          placeholder={workout ? "Bench press 60kg 3x8\nPush-ups 2x10" : "Type or say what you ate…"}
+          placeholder={workout ? "Bench press 60kg 3x8\nPush-ups 2x10" : t("Type or say what you ate…")}
           onChange={e => editNote(e.target.value)}/>
         <InlineReveal>
           {hasSuggestions && <div ref={setOptions} className="local-options">
@@ -328,7 +330,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
       busy={listening || !!busy} onLogged={() => { abortOp(); show(null); }}/>}
     {!meal && (!notepad || unmatched) && <button className="tr-primary" disabled={!!busy || listening || (!photo && !text.trim())}
       onClick={() => review ? saveWorkout() : photo ? void check() : void prepare()}>
-      {review ? "Log workout" : photo ? "Check photo" : workout ? "Review workout" : "Review meal"}
+      {review ? t("Log workout") : photo ? t("Check photo") : workout ? t("Review workout") : t("Review meal")}
     </button>}
   </div>;
 }

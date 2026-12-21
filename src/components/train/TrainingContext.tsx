@@ -1,4 +1,5 @@
 import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useT } from "../../i18n";
 import { usePremium } from "../../state/PremiumContext";
 import { COACH_STORAGE_KEY } from "../../lib/coach/types";
 import { todayKey } from "../../lib/dates";
@@ -27,6 +28,7 @@ export function useTraining() {
 }
 
 export function TrainingProvider({ children, suspended }: { children: ReactNode; suspended: boolean }) {
+  const t = useT();
   // Coach is `mike_pro` only: RevenueCat, a Supabase entitlement or a founding claim (PremiumContext).
   const { isPremium: premium } = usePremium();
   const [data, setData] = useState(readTraining);
@@ -68,6 +70,6 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   return <Context.Provider value={{ data, setData, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
-    {failed && <div role="alert" className="tr-storage">Device storage is full. Your latest changes haven’t been saved.</div>}
+    {failed && <div role="alert" className="tr-storage">{t("Device storage is full. Your latest changes haven’t been saved.")}</div>}
   </Context.Provider>;
 }

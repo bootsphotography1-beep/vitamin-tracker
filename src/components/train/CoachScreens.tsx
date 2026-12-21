@@ -5,8 +5,10 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import { useExitGhost, useMergedRefs } from "../motion/exitGhost";
 import { Coach } from "./shared";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 export function PremiumDraft() {
+  const t = useT();
   const {data,setData,show,backLabel}=useTraining();
   const value=data.chat??"";
   const type=(text:string)=>setData(old=>({...old,chat:text.slice(0,1000)}));
@@ -43,7 +45,7 @@ export function PremiumDraft() {
       mic.current=undefined;
       listen(false);
       try { await current.stop(); }
-      catch { if(active.current && session.current===mySession) report("Dictation stopped. Your draft is saved."); }
+      catch { if(active.current && session.current===mySession) report(t("Dictation stopped. Your draft is saved.")); }
       return;
     }
     const mySession=++session.current;
@@ -58,7 +60,7 @@ export function PremiumDraft() {
         type((base?base+" ":"")+text);
       },onError:()=>{
         if(!active.current || session.current!==mySession) return;
-        report("Dictation stopped. You can still type.");
+        report(t("Dictation stopped. You can still type."));
         listen(false);
         mic.current=undefined;
         pending.current=false;
@@ -68,22 +70,22 @@ export function PremiumDraft() {
       else await capture.cancel().catch(()=>{});
     } catch {
       pending.current=false;
-      if(active.current && session.current===mySession) { report("Dictation is unavailable right now. You can still type."); listen(false); }
+      if(active.current && session.current===mySession) { report(t("Dictation is unavailable right now. You can still type.")); listen(false); }
     }
   }
-  const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/></button>;
-  return <div ref={exit} className="tr tr-full tr-editor" role="dialog" aria-modal="true" aria-label="Coach draft">
+  const action=<button onClick={dictate} aria-label={listening?t("Stop dictation"):t("Dictate")} aria-pressed={listening}><Icon name="mic"/></button>;
+  return <div ref={exit} className="tr tr-full tr-editor" role="dialog" aria-modal="true" aria-label={t("Coach draft")}>
     <div className="tr-between">
-      <button className="tr-back" onClick={()=>show(null)} aria-label={`Back to ${backLabel}`}><Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span></button>
+      <button className="tr-back" onClick={()=>show(null)} aria-label={t("Back to {label}", { label: backLabel })}><Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>{t("Coach")}<small>{t("Mike, your lifting coach")}</small></span></button>
     </div>
-    <div role="status" className="tr-draft-status">{error || "Coach chat isn’t available yet. Your draft is saved and nothing has been sent."}</div>
+    <div role="status" className="tr-draft-status">{error || t("Coach chat isn’t available yet. Your draft is saved and nothing has been sent.")}</div>
     <div className="tr-message">
-      <textarea aria-label="Message Coach" value={value} onChange={e=>{
+      <textarea aria-label={t("Message Coach")} value={value} onChange={e=>{
         const next=e.target.value;
         // Re-baseline when the person edits mid-dictation so partials append to their text.
         if(mic.current || pending.current) baseline.current=next;
         type(next);
-      }} placeholder="Message Coach"/>
+      }} placeholder={t("Message Coach")}/>
       {action}
     </div>
   </div>;
@@ -95,6 +97,7 @@ export function PremiumDraft() {
  * (`paywall_enabled` off), so there is nothing to buy. Never a paywall.
  */
 export function UnderConstruction({ source, reason = "construction" }: { source: "coach" | "quick"; reason?: "construction" | "unavailable" }) {
+  const t = useT();
   const { show, backLabel } = useTraining();
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -124,7 +127,6 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
 
   const isQuick = source === "quick";
   const unavailable = reason === "unavailable";
-  const name = isQuick ? "Quick Log" : "Coach";
   // Guard against stale callbacks: a finish handler from an animation that
   // outlived this screen must not dismiss whatever page is shown next.
   const close = () => {
@@ -134,8 +136,8 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (reduced || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
-    const t = event.touches[0];
-    if (t.clientX > 36) return;
+    const touch = event.touches[0];
+    if (touch.clientX > 36) return;
     settle.current?.cancel();
     const el = rootRef.current;
     if (el) {
@@ -143,11 +145,11 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
       el.style.removeProperty("opacity");
     }
     drag.current = {
-      id: t.identifier,
+      id: touch.identifier,
       width: el?.clientWidth || window.innerWidth || 390,
-      startX: t.clientX,
-      startY: t.clientY,
-      lastX: t.clientX,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      lastX: touch.clientX,
       lastTime: performance.now(),
       vx: 0,
       dx: 0,
@@ -158,10 +160,10 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || event.touches.length !== 1) return;
-    const t = event.touches[0];
-    if (t.identifier !== d.id) return;
-    const dx = t.clientX - d.startX;
-    const dy = t.clientY - d.startY;
+    const touch = event.touches[0];
+    if (touch.identifier !== d.id) return;
+    const dx = touch.clientX - d.startX;
+    const dy = touch.clientY - d.startY;
     if (!d.active) {
       if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
         drag.current = null;
@@ -175,8 +177,8 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
     }
     event.stopPropagation();
     const now = performance.now();
-    d.vx = (t.clientX - d.lastX) / Math.max(1, now - d.lastTime);
-    d.lastX = t.clientX;
+    d.vx = (touch.clientX - d.lastX) / Math.max(1, now - d.lastTime);
+    d.lastX = touch.clientX;
     d.lastTime = now;
     d.dx = Math.max(0, dx);
     const el = rootRef.current;
@@ -241,34 +243,36 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
       className={`tr tr-full tr-construction${unavailable ? " tr-unavailable" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label={unavailable ? `${name} not available` : `${name} under construction`}
+      aria-label={unavailable
+        ? isQuick ? t("Quick Log not available") : t("Coach not available")
+        : isQuick ? t("Quick Log under construction") : t("Coach under construction")}
       data-testid={unavailable ? `${source}-unavailable` : undefined}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={(event) => finishSwipe(event)}
       onTouchCancel={(event) => finishSwipe(event, true)}
     >
-      <button className="tr-back" onClick={close} aria-label={`Back to ${backLabel}`}>
+      <button className="tr-back" onClick={close} aria-label={t("Back to {label}", { label: backLabel })}>
         <Icon name="chevronLeft" />
         {backLabel}
       </button>
       <div className="tr-scroll tr-center tr-construction-body">
         <div className="tr-construction-hero">
           <Coach size={156} />
-          <h1>{unavailable ? "Not available yet" : "Under construction"}</h1>
+          <h1>{unavailable ? t("Not available yet") : t("Under construction")}</h1>
           <p>
             {unavailable
               ? isQuick
-                ? "Quick Log is included for founding members. You can log meals anytime with Add food on Today."
-                : "Coach is included for founding members. Free workouts, programs, demos, and personal records are ready in Train."
+                ? t("Quick Log is included for founding members. You can log meals anytime with Add food on Today.")
+                : t("Coach is included for founding members. Free workouts, programs, demos, and personal records are ready in Train.")
               : isQuick
-                ? "Quick Log is still being built. You can log meals anytime with Add food on Today."
-                : "Coach is still being built. Free workouts, programs, demos, and personal records are ready in Train."}
+                ? t("Quick Log is still being built. You can log meals anytime with Add food on Today.")
+                : t("Coach is still being built. Free workouts, programs, demos, and personal records are ready in Train.")}
           </p>
         </div>
       </div>
       <button className="tr-primary" onClick={close}>
-        Back to {backLabel}
+        {t("Back to {label}", { label: backLabel })}
       </button>
     </div>
   );

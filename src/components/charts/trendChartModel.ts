@@ -10,6 +10,7 @@
  *  - Ranges longer than the logged history are reported as unavailable. */
 
 import { formatShort, isValidKey } from "../../lib/dates";
+import { formatDate, formatNumber as formatLocaleNumber, intlLocale, isEnglish, msg, t } from "../../i18n";
 import { fitCurves, fitPathData, type FitPoint } from "./fitCurve";
 
 export interface TrendPoint {
@@ -32,12 +33,12 @@ export interface TrendRangeDef {
 }
 
 export const TREND_RANGES: readonly TrendRangeDef[] = [
-  { id: "1W", days: 7, name: "1 week" },
-  { id: "1M", days: 30, name: "1 month" },
-  { id: "3M", days: 90, name: "3 months" },
-  { id: "6M", days: 180, name: "6 months" },
-  { id: "1Y", days: 365, name: "1 year" },
-  { id: "All", days: null, name: "All time" },
+  { id: "1W", days: 7, name: msg("1 week") },
+  { id: "1M", days: 30, name: msg("1 month") },
+  { id: "3M", days: 90, name: msg("3 months") },
+  { id: "6M", days: 180, name: msg("6 months") },
+  { id: "1Y", days: 365, name: msg("1 year") },
+  { id: "All", days: null, name: msg("All time") },
 ];
 
 /** 7-day EMA: alpha = 2 / (N + 1). */
@@ -79,13 +80,22 @@ function parts(key: string): { y: number; m: number; d: number } {
 /** "Aug 15", or "Aug 2025" once the view spans more than ~200 days. */
 export function formatTickDate(key: string, spanDays: number): string {
   const { y, m, d } = parts(key);
-  return spanDays > 200 ? `${MONTHS[m]} ${y}` : `${MONTHS[m]} ${d}`;
+  const at = new Date(y, m, d);
+  return spanDays > 200
+    ? formatDate(at, { month: "short", year: "numeric" })
+    : formatDate(at, { month: "short", day: "numeric" });
 }
 
 /** "Aug 11 – Sep 9, 2025", "Dec 28, 2025 – Jan 3, 2026", or "Sep 9, 2025". */
 export function formatRangeCaption(startKey: string, endKey: string): string {
   const a = parts(startKey);
   const b = parts(endKey);
+  if (!isEnglish()) {
+    const format = new Intl.DateTimeFormat(intlLocale(), { year: "numeric", month: "short", day: "numeric" });
+    const start = new Date(a.y, a.m, a.d);
+    const end = new Date(b.y, b.m, b.d);
+    return startKey === endKey || typeof format.formatRange !== "function" ? format.format(end) : format.formatRange(start, end);
+  }
   if (startKey === endKey) return `${MONTHS[b.m]} ${b.d}, ${b.y}`;
   if (a.y === b.y) return `${MONTHS[a.m]} ${a.d} – ${MONTHS[b.m]} ${b.d}, ${b.y}`;
   return `${MONTHS[a.m]} ${a.d}, ${a.y} – ${MONTHS[b.m]} ${b.d}, ${b.y}`;
@@ -101,10 +111,9 @@ export function formatFullDate(key: string): string {
 /** Plain tabular-friendly number: thousands separators, fixed decimals, true minus. */
 export function formatNumber(value: number, decimals: number): string {
   const rounded = Number(value.toFixed(decimals));
-  const text = (Object.is(rounded, -0) ? 0 : rounded).toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  const options = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  const safe = Object.is(rounded, -0) ? 0 : rounded;
+  const text = isEnglish() ? safe.toLocaleString("en-US", options) : formatLocaleNumber(safe, options);
   return text.replace("-", "−");
 }
 
@@ -214,7 +223,7 @@ export interface RangeAvailability {
 }
 
 export function logOnlyReason(loggedDays: number): string {
-  return `Only ${loggedDays} ${loggedDays === 1 ? "day" : "days"} logged`;
+  return t("Only {count, plural, one {# day} other {# days}} logged", { count: loggedDays });
 }
 
 export function rangeAvailability(daily: readonly DailyPoint[]): RangeAvailability[] {

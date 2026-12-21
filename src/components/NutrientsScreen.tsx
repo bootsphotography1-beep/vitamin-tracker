@@ -38,6 +38,7 @@ import { ConnectHealthCard, SleepCard, WeightCard, useMergedWeightSeries } from 
 import { MacrosDetailPage, MicrosDetailPage, WeightDetailPage } from "./ChartsDetailPages";
 import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } from "./GlucoseCharts";
 import { isModuleVisible, useTodayWidgetLayout } from "../lib/todayWidgets";
+import { useT } from "../i18n";
 
 /** The detail page a Charts card opens. */
 type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
@@ -51,6 +52,7 @@ type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
  *  page over the screen (PushedPage), and the vitamin list keeps its nutrient
  *  drill-down and the ReferenceSettings slide. */
 export function NutrientsScreen() {
+  const t = useT();
   const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
@@ -71,11 +73,11 @@ export function NutrientsScreen() {
   const entries = useMemo(() => state.diary.filter((e) => e.date === date), [state.diary, date]);
   const totals = useMemo(() => computeTotals(entries, getFood), [entries, getFood]);
   const hasEntries = entries.length > 0;
-  const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date]);
+  const insights = useMemo(() => buildDashboardInsights(state.diary, getFood, date), [state.diary, getFood, date, t]);
   const history = useMemo(() => buildDiaryHistory(state.diary, getFood, date), [state.diary, getFood, date]);
   const diaryTargets = selectDiaryTargets(profile, targets);
   const units = loadUnitSystem();
-  const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : "Add weight";
+  const weightText = profile.weightKg != null ? formatWeight(profile.weightKg, units) : t("Add weight");
 
   useEffect(() => {
     if (preview) return;
@@ -95,7 +97,7 @@ export function NutrientsScreen() {
   }, [preview]);
 
   const shares = useMemo(() => macroEnergyShares(totals.totals), [totals]);
-  const split = useMemo(() => buildMacroSplit(totals.totals, shares, targets), [totals, shares, targets]);
+  const split = useMemo(() => buildMacroSplit(totals.totals, shares, targets), [totals, shares, targets, t]);
   const microScore = useMemo(
     () => buildMicronutrientScore(totals.totals, profile, hasEntries),
     [totals, profile, hasEntries],
@@ -227,7 +229,7 @@ export function NutrientsScreen() {
   return (
     <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
-        Trends
+        {t("Trends")}
       </h1>
       <DateNav />
 

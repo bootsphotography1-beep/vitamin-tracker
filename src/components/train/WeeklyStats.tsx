@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { useT, weekdayNames } from "../../i18n";
 import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { layoutWeeklyChart } from "../../lib/train/chartLayout";
-import { compact, countedSets, formatDuration, liveSessions, weekStart, weekStats, type WeekPR } from "../../lib/train/stats";
+import { compact, countedSets, formatDuration, liveSessions, weekStart, weekStats, type Region, type WeekPR } from "../../lib/train/stats";
 import type { WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { formatAmount, loggedInNote, unitLabel } from "../../lib/train/units";
 import { byId } from "../../lib/train/workout";
@@ -18,7 +19,11 @@ import "./stats.css";
 export { layoutWeeklyChart } from "../../lib/train/chartLayout";
 export type { ChartBox, WeeklyChartLayout } from "../../lib/train/chartLayout";
 
-const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+/** Monday-first single-letter weekday initials: Intl narrow names rotated from Sunday-first. */
+function dayLetters(): string[] {
+  const names = weekdayNames("narrow");
+  return [...names.slice(1), names[0]];
+}
 
 /** Headline volume counts to its new value (~280ms, tabular digits) on a week switch. */
 function useAnimatedVolume(value: number, reduced: boolean): number {
@@ -72,6 +77,16 @@ function prLoadUnit(pr: WeekPR, sessions: readonly WorkoutSession[]): WeightUnit
 }
 
 export function WeeklyStatsPage() {
+  const t = useT();
+  /** Region display names; the Region values themselves stay English logic keys. */
+  const regionName = (region: Region): string => {
+    switch (region) {
+      case "Legs & glutes": return t("Legs & glutes");
+      case "Chest": return t("Chest");
+      case "Back": return t.ctx("muscle", "Back");
+      case "Arms, shoulders & core": return t("Arms, shoulders & core");
+    }
+  };
   const { data, today } = useTraining();
   const { route, back, push, home } = useTrainNav();
   const reduced = useReducedMotion();
@@ -90,12 +105,12 @@ export function WeeklyStatsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeWeek]);
 
-  const stats = useMemo(() => weekStats(data.sessions, week, unit), [data.sessions, week, unit]);
+  const stats = useMemo(() => weekStats(data.sessions, week, unit), [data.sessions, week, unit, t]);
   const displayVolume = useAnimatedVolume(stats.volume, reduced);
 
   const empty = stats.workouts === 0;
   const isCurrentWeek = week >= currentWeek;
-  const relative = week === currentWeek ? "This week" : week === addDays(currentWeek, -7) ? "Last week" : "";
+  const relative = week === currentWeek ? t("This week") : week === addDays(currentWeek, -7) ? t("Last week") : "";
 
   const switchWeek = (next: string) => {
     if (next === week || next > currentWeek) return;
@@ -135,26 +150,29 @@ export function WeeklyStatsPage() {
   }, [inWeek]);
   const volumeApprox = [...weekUnits].some(u => u !== unit);
 
-  const deltaText = (stats.delta > 0 ? "+" + formatAmount(stats.delta)
-    : stats.delta < 0 ? "−" + formatAmount(-stats.delta) : "0") + " " + unitLabel(unit) + " vs prior";
+  const deltaText = t("{delta} {unit} vs prior", {
+    delta: stats.delta > 0 ? "+" + formatAmount(stats.delta)
+      : stats.delta < 0 ? "−" + formatAmount(-stats.delta) : "0",
+    unit: unitLabel(unit),
+  });
 
   const prevWeek = addDays(week, -7);
 
   return <div className="tr tr-page tr-stats">
     <header className="tr-stats-head">
       <button type="button" className="tr-stats-back" onClick={() => back()}>
-        <Icon name="chevronLeft" size={20} /> Train
+        <Icon name="chevronLeft" size={20} /> {t("Train")}
       </button>
-      <h1>Weekly stats</h1>
+      <h1>{t("Weekly stats")}</h1>
       <div className="tr-stats-switcher">
-        <button type="button" className="tr-stats-step" aria-label="Previous week" onClick={goPrev}>
+        <button type="button" className="tr-stats-step" aria-label={t("Previous week")} onClick={goPrev}>
           <Icon name="chevronLeft" size={20} />
         </button>
         <p className="tr-stats-range-text" aria-live="polite">
           <span className="tr-stats-range">{weekRange(week)}</span>
           {relative ? <span className="tr-stats-rel"> · {relative}</span> : null}
         </p>
-        <button type="button" className="tr-stats-step" aria-label="Next week" disabled={isCurrentWeek} onClick={goNext}>
+        <button type="button" className="tr-stats-step" aria-label={t("Next week")} disabled={isCurrentWeek} onClick={goNext}>
           <Icon name="chevronRight" size={20} />
         </button>
       </div>
@@ -162,14 +180,16 @@ export function WeeklyStatsPage() {
     <div className="tr-scroll">
       <section className="tr-card tr-stats-card tr-stats-volume" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="tr-stats-volume-head">
-          <span className="tr-stats-card-title">Weekly volume</span>
+          <span className="tr-stats-card-title">{t("Weekly volume")}</span>
           {!empty ? <span className={"tr-stats-delta" + (stats.delta > 0 ? " tr-stats-delta-pos" : "")}>{deltaText}</span> : null}
         </div>
         <p className="tr-stats-big">
-          {volumeApprox && !empty ? "≈" : ""}{formatAmount(displayVolume)} {unitLabel(unit)}
+          {volumeApprox && !empty
+            ? t("≈{amount} {unit}", { amount: formatAmount(displayVolume), unit: unitLabel(unit) })
+            : t("{amount} {unit}", { amount: formatAmount(displayVolume), unit: unitLabel(unit) })}
         </p>
         <p className="tr-stats-meta">
-          {stats.workouts} {stats.workouts === 1 ? "lift" : "lifts"} · {stats.sets} {stats.sets === 1 ? "set" : "sets"} · {formatDuration(stats.minutes)}
+          {t("{count, plural, one {# lift} other {# lifts}}", { count: stats.workouts })} · {t("{count, plural, one {# set} other {# sets}}", { count: stats.sets })} · {formatDuration(stats.minutes)}
         </p>
 
         <div className="tr-stats-chart" key={week} style={{ height: layout.height }}>
@@ -179,7 +199,7 @@ export function WeeklyStatsPage() {
               top: layout.averageLabel.y,
               width: (layout.averageLabel.width * 100) + "%",
             }}>
-              {formatAmount(stats.average)} {unitLabel(unit)} avg
+              {t("{amount} {unit} avg", { amount: formatAmount(stats.average), unit: unitLabel(unit) })}
             </span>
           ) : null}
           {layout.valueLabel && maxDay > 0 ? (
@@ -210,7 +230,7 @@ export function WeeklyStatsPage() {
           ))}
         </div>
         <div className="tr-stats-days">
-          {DAY_LETTERS.map((letter, i) => {
+          {dayLetters().map((letter, i) => {
             const day = addDays(week, i);
             const isToday = isCurrentWeek && day === today;
             return <span key={i} className="tr-stats-day-cell">
@@ -218,18 +238,18 @@ export function WeeklyStatsPage() {
             </span>;
           })}
         </div>
-        {empty ? <p className="tr-stats-empty-line">No lifts logged this week yet.</p> : null}
+        {empty ? <p className="tr-stats-empty-line">{t("No lifts logged this week yet.")}</p> : null}
       </section>
 
       <section className="tr-card tr-stats-card tr-stats-muscles-card">
-        <h2 className="tr-stats-card-title-strong">Muscles worked</h2>
+        <h2 className="tr-stats-card-title-strong">{t("Muscles worked")}</h2>
         {empty ? (
           <div className="tr-stats-muscles-empty">
             <div className="tr-stats-figure tr-stats-figure-empty">
               <Muscles worked={stats.muscles} />
             </div>
             <p className="tr-stats-muscles-empty-text">
-              Finish a workout to see your weekly volume, worked muscles and PRs here.
+              {t("Finish a workout to see your weekly volume, worked muscles and PRs here.")}
             </p>
           </div>
         ) : (
@@ -237,8 +257,8 @@ export function WeeklyStatsPage() {
             <ul className="tr-stats-regions">
               {stats.regions.map(r => (
                 <li key={r.region} className="tr-stats-region" data-zero={!r.sets || undefined}>
-                  <span className="tr-stats-region-name">{r.region}</span>
-                  <span className="tr-stats-region-count">{r.sets} {r.sets === 1 ? "set" : "sets"}</span>
+                  <span className="tr-stats-region-name">{regionName(r.region)}</span>
+                  <span className="tr-stats-region-count">{t("{count, plural, one {# set} other {# sets}}", { count: r.sets })}</span>
                 </li>
               ))}
             </ul>
@@ -252,13 +272,17 @@ export function WeeklyStatsPage() {
       {!empty && stats.prs.length ? (
         <section className="tr-card tr-stats-card tr-stats-prs-card">
           <div className="tr-stats-volume-head">
-            <h2 className="tr-stats-card-title-strong">Personal records</h2>
-            <span className="tr-stats-prs-count">{stats.prs.length} this week</span>
+            <h2 className="tr-stats-card-title-strong">{t("Personal records")}</h2>
+            <span className="tr-stats-prs-count">{t("{count} this week", { count: stats.prs.length })}</span>
           </div>
           {stats.prs.map((pr, i) => {
             const loggedUnit = prLoadUnit(pr, data.sessions);
             const note = loggedUnit ? loggedInNote([loggedUnit], unit) : "";
             const approx = loggedUnit !== null && loggedUnit !== unit;
+            const exercise = byId.get(pr.exerciseId);
+            const exerciseName = exercise
+              ? pr.exerciseId.startsWith("custom-") ? exercise.name : t(exercise.name)
+              : t("Exercise");
             return <button
               type="button"
               key={pr.exerciseId + ":" + pr.kind + ":" + pr.basis + ":" + pr.sessionId + ":" + i}
@@ -267,13 +291,15 @@ export function WeeklyStatsPage() {
             >
               <span className="tr-tile tr-green tr-stats-pr-tile" aria-hidden="true"><Icon name="trophy" size={20} /></span>
               <span className="tr-stats-pr-main">
-                <span className="tr-stats-pr-name">{byId.get(pr.exerciseId)?.name ?? "Exercise"}</span>
+                <span className="tr-stats-pr-name">{exerciseName}</span>
                 <span className="tr-stats-pr-detail">{pr.label} · {pr.detail}</span>
                 {note ? <span className="tr-stats-pr-note">{note}</span> : null}
               </span>
               <span className="tr-stats-pr-value">
-                <span className="tr-stats-pr-amount">{approx ? "≈" : ""}{formatAmount(pr.value)} {unitLabel(unit)}</span>
-                {pr.gain > 0 ? <span className="tr-stats-pr-gain">+{formatAmount(pr.gain)} {unitLabel(unit)}</span> : null}
+                <span className="tr-stats-pr-amount">{approx
+                  ? t("≈{amount} {unit}", { amount: formatAmount(pr.value), unit: unitLabel(unit) })
+                  : t("{amount} {unit}", { amount: formatAmount(pr.value), unit: unitLabel(unit) })}</span>
+                {pr.gain > 0 ? <span className="tr-stats-pr-gain">{t("+{amount} {unit}", { amount: formatAmount(pr.gain), unit: unitLabel(unit) })}</span> : null}
               </span>
             </button>;
           })}
@@ -282,14 +308,14 @@ export function WeeklyStatsPage() {
 
       {empty ? <>
         <button type="button" className="tr-primary tr-stats-start" onClick={() => home()}>
-          <Icon name="train" size={20} /> Start workout
+          <Icon name="train" size={20} /> {t("Start workout")}
         </button>
         <button
           type="button"
           className="tr-stats-last-week"
           onClick={() => switchWeek(prevWeek)}
         >
-          View last week ({weekRange(prevWeek)})
+          {t("View last week ({range})", { range: weekRange(prevWeek) })}
         </button>
       </> : null}
     </div>

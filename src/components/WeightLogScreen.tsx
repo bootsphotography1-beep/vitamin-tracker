@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useT } from "../i18n";
 import {
   deleteManualWeightEntry,
   localCalendarKey,
@@ -54,6 +55,7 @@ function nowTimeInput(now: Date): string {
  *  unit only controls what is shown and typed. Date and time are saved with the
  *  entry. Health weigh-ins are listed but read-only. */
 export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenProps) {
+  const t = useT();
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
   const titleId = useId();
@@ -141,14 +143,14 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
     event.preventDefault();
     const num = Number(valueText.trim());
     if (!Number.isFinite(num) || num <= 0) {
-      setError("Enter a weight reading.");
+      setError(t("Enter a weight reading."));
       return;
     }
     // The bounds are checked in the unit the user typed, so they match the copy exactly:
     // 35 to 990 lb inclusive, or 15 to 450 kg inclusive. The value is stored in kg.
     const kg = units === "imperial" ? lbToKg(valueText) : num;
     if (!weighInReadingInRange(num, units) || kg == null || !Number.isFinite(kg)) {
-      setError(units === "imperial" ? "Enter a weight between 35 and 990 lb." : "Enter a weight between 15 and 450 kg.");
+      setError(units === "imperial" ? t("Enter a weight between 35 and 990 lb.") : t("Enter a weight between 15 and 450 kg."));
       return;
     }
     const now = new Date();
@@ -159,7 +161,7 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
     }
     const at = weighInInstant(dateKey, timeText);
     if (!at || !saveManualWeightEntry(dateKey, kg, now, at)) {
-      setError("Couldn't save this weight. Try again.");
+      setError(t("Couldn't save this weight. Try again."));
       return;
     }
     haptic("success");
@@ -170,16 +172,16 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
   return (
     <div className="weight-log-screen" data-testid="weight-log-screen" role="region" aria-labelledby={titleId}>
       <header className="weight-log-head">
-        <button type="button" className="weight-log-back" aria-label="Back" data-testid="weight-log-back" onClick={onClose}>
+        <button type="button" className="weight-log-back" aria-label={t("Back")} data-testid="weight-log-back" onClick={onClose}>
           <Icon name="chevronLeft" size={24} />
         </button>
-        <h1 id={titleId} className="weight-log-title">Log weight</h1>
+        <h1 id={titleId} className="weight-log-title">{t("Log weight")}</h1>
       </header>
 
       {/* "weight-log-sheet" is the long-standing hook for the entry form. */}
       <form className="weight-log-form" onSubmit={submit} data-testid="weight-log-sheet" noValidate>
         <div className="weight-log-body">
-          <label htmlFor={inputId} className="sr-only">Weight ({unitLabel})</label>
+          <label htmlFor={inputId} className="sr-only">{t("Weight ({unit})", { unit: unitLabel })}</label>
           <div className="weight-log-field">
             <input
               id={inputId}
@@ -216,7 +218,7 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
                 aria-controls={datePanelId}
                 onClick={() => togglePicker("date")}
               >
-                <span className="weight-log-row-label">Date</span>
+                <span className="weight-log-row-label">{t("Date")}</span>
                 <span className="weight-log-row-value" data-testid="weight-log-date-value">
                   {formatDateValue(dateKey)}
                 </span>
@@ -230,7 +232,7 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
                       setDateKey(next);
                       // Landing on today with a later time (picked on a past day): pull it back to now.
                       const nowAt = new Date();
-                      if (next === localCalendarKey(nowAt)) setTimeText((t) => clampTime(t, nowTimeInput(nowAt)));
+                      if (next === localCalendarKey(nowAt)) setTimeText((prev) => clampTime(prev, nowTimeInput(nowAt)));
                       setError(null);
                     }}
                   />
@@ -248,7 +250,7 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
                 aria-controls={timePanelId}
                 onClick={() => togglePicker("time")}
               >
-                <span className="weight-log-row-label">Time</span>
+                <span className="weight-log-row-label">{t("Time")}</span>
                 <span className="weight-log-row-value" data-testid="weight-log-time-value">
                   {formatTimeValue(timeText, defaultTime)}
                 </span>
@@ -274,7 +276,7 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
 
           {series.length > 0 ? (
             <section className="weight-log-history" aria-labelledby={`${titleId}-recent`}>
-              <h2 id={`${titleId}-recent`} className="weight-log-history-title">Recent weigh-ins</h2>
+              <h2 id={`${titleId}-recent`} className="weight-log-history-title">{t("Recent weigh-ins")}</h2>
               <ul className="weight-log-history-list">
                 {series.slice(0, 10).map((pt) => {
                   const clock = weighInTimeInput(pt);
@@ -288,12 +290,12 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
                         <strong className="weight-log-history-val">
                           {displayWeightNumber(pt.kg, units)} {unitLabel}
                         </strong>
-                        <span className="weight-log-source-tag">{pt.source === "health" ? "Health" : "You"}</span>
+                        <span className="weight-log-source-tag">{pt.source === "health" ? t("Health") : t("You")}</span>
                         {pt.source === "manual" ? (
                           <button
                             type="button"
                             className="weight-log-del"
-                            aria-label={`Delete weigh-in on ${formatWeighInDate(pt.date)}`}
+                            aria-label={t("Delete weigh-in on {date}", { date: formatWeighInDate(pt.date) })}
                             onClick={() => {
                               haptic("light");
                               deleteManualWeightEntry(pt.id);
@@ -310,12 +312,12 @@ export function WeightLogScreen({ series, onClose, onSaved }: WeightLogScreenPro
               </ul>
             </section>
           ) : (
-            <p className="weight-log-empty">No weigh-ins logged yet.</p>
+            <p className="weight-log-empty">{t("No weigh-ins logged yet.")}</p>
           )}
         </div>
 
         <div className="weight-log-footer">
-          <Button type="submit" full hapticKind={false} className="weight-log-save" data-testid="weight-log-save">Save weight</Button>
+          <Button type="submit" full hapticKind={false} className="weight-log-save" data-testid="weight-log-save">{t("Save weight")}</Button>
         </div>
       </form>
     </div>

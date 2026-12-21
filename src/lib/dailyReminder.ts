@@ -6,6 +6,7 @@ import type { NotificationPrivacyMode } from "./mealCheckInNotifications";
 import { mealMoment } from "./mikeMealMoment";
 import type { ReminderSchedule } from "./reminderSchedule";
 import type { DiaryEntry } from "./storage";
+import { t } from "../i18n";
 
 export const DAILY_REMINDER_KEY = "mike:daily-reminder:v1";
 export const OPEN_HOURS_KEY = "mike:open-hours:v1";
@@ -228,16 +229,20 @@ function pad2(n: number): string {
 }
 
 function greetingForHour(hour: number): string {
-  if (hour < 12) return "Morning!";
-  if (hour < 17) return "Afternoon!";
-  return "Evening!";
+  if (hour < 12) return t("Morning!");
+  if (hour < 17) return t("Afternoon!");
+  return t("Evening!");
 }
 
 /** The meal a reminder at this time is about: "breakfast", "lunch",
  *  "dinner" or "a snack" (never a label like "late evening"). */
 function reminderMealWord(hour: number, minute: number): string {
   const slot = mealMoment(new Date(2026, 0, 1, hour, minute, 0, 0)).slot;
-  return slot === "snacks" ? "a snack" : slot;
+  if (slot === "snacks") return t("a snack");
+  if (slot === "breakfast") return t("breakfast");
+  if (slot === "lunch") return t("lunch");
+  if (slot === "dinner") return t("dinner");
+  return slot;
 }
 
 /**
@@ -249,9 +254,9 @@ function reminderMealWord(hour: number, minute: number): string {
 export function dailyReminderLine(hour: number, minute: number, day: number | null): string {
   const greeting = greetingForHour(hour);
   const meal = reminderMealWord(hour, minute);
-  if (day === 0) return "A new day: log one meal to start a streak.";
-  if (day == null) return `${greeting} Log ${meal} in one tap.`;
-  return `${greeting} Day ${day} starts with ${meal}. One tap keeps your streak.`;
+  if (day === 0) return t("A new day: log one meal to start a streak.");
+  if (day == null) return t("{greeting} Log {meal} in one tap.", { greeting, meal });
+  return t("{greeting} Day {day} starts with {meal}. One tap keeps your streak.", { greeting, day, meal });
 }
 
 function resolveReminderInstant(

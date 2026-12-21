@@ -3,6 +3,7 @@ import "../../styles/food-row-icon.css";
 import { foodPhotoFor } from "../../lib/foodPhotos";
 import { haptic } from "../../lib/haptics";
 import { toggleFavourite, useFavouriteFoods } from "../../lib/foodFavourites";
+import { useT } from "../../i18n";
 
 /** Mike's own food icons: one outline glyph per food group, drawn for this app
  *  on the same 24-unit stroke grid as FieldIcon. The group is read from the
@@ -127,6 +128,7 @@ export interface FavouriteStarProps {
  *  row it sits beside. The name stays constant and `aria-pressed` carries the
  *  state. */
 export function FavouriteStar({ foodId, name, qualifier, onWillStar, className }: FavouriteStarProps) {
+  const t = useT();
   const favourites = useFavouriteFoods();
   const on = favourites.some((fav) => fav.foodId === foodId);
   return (
@@ -135,7 +137,7 @@ export function FavouriteStar({ foodId, name, qualifier, onWillStar, className }
       className={`food-star${on ? " is-on" : ""}${className ? ` ${className}` : ""}`}
       data-testid="food-star"
       aria-pressed={on ? "true" : "false"}
-      aria-label={`Favourite ${name}`}
+      aria-label={t("Favourite {name}", { name })}
       onClick={(event) => {
         event.stopPropagation();
         haptic("light");

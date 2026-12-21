@@ -2,6 +2,7 @@ import type { ExclusionTag } from "../data/foodTypes";
 import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { isValidKey } from "./dates";
+import { t } from "../i18n";
 import { migrateRowUnits } from "./loggedAmount";
 
 export interface DiaryEntry {
@@ -196,7 +197,7 @@ export function loadState(): LoadResult {
 /** loadState plus the stamp of the very string it parsed, so a tab starts out
  *  knowing exactly which revision its memory came from. */
 export function loadStateWithStamp(): LoadResult & { stamp: string } {
-  const unreadable = "Saved data was unreadable. Your entries here are kept for this session.";
+  const unreadable = t("Saved data was unreadable. Your entries here are kept for this session.");
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { state: defaultState(), error: null, stamp: "" };
@@ -433,6 +434,6 @@ export function commitState(state: PersistedState): { error: string | null; stam
     window.localStorage.setItem(STORAGE_KEY, raw);
     return { error: null, stamp: stampOf(raw) };
   } catch {
-    return { error: "Your entry couldn't be saved. Your draft is still here.", stamp: null };
+    return { error: t("Your entry couldn't be saved. Your draft is still here."), stamp: null };
   }
 }

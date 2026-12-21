@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { t, useT } from "../i18n";
 import { mealIconSpec, mealTag, resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useDisclosureState } from "../lib/disclosureState";
@@ -86,9 +87,9 @@ const MAX_PLAUSIBLE_GRAMS = 10_000;
 const MAX_TYPED_GRAMS = 3000;
 
 function portionError(grams: number, mode: "grams" | "servings"): string | null {
-  if (!Number.isFinite(grams) || grams <= 0) return "Enter an amount greater than 0.";
-  if (mode === "grams" && grams > MAX_TYPED_GRAMS) return "Enter up to 3,000 g.";
-  if (grams > MAX_PLAUSIBLE_GRAMS) return "Portions over 10 kg aren't plausible. Enter a smaller amount.";
+  if (!Number.isFinite(grams) || grams <= 0) return t("Enter an amount greater than 0.");
+  if (mode === "grams" && grams > MAX_TYPED_GRAMS) return t("Enter up to 3,000 g.");
+  if (grams > MAX_PLAUSIBLE_GRAMS) return t("Portions over 10 kg aren't plausible. Enter a smaller amount.");
   return null;
 }
 
@@ -132,6 +133,7 @@ function PortionEnergyRing({
   carbs: number | null;
   fat: number | null;
 }) {
+  const t = useT();
   const pKcal = protein != null && protein > 0 ? protein * 4 : 0;
   const cKcal = carbs != null && carbs > 0 ? carbs * 4 : 0;
   const fKcal = fat != null && fat > 0 ? fat * 9 : 0;
@@ -147,7 +149,7 @@ function PortionEnergyRing({
   return (
     <div className="food-hero-donut" data-testid="portion-energy-summary">
       <div className="portion-ring-wrap">
-        <svg viewBox="0 0 104 104" className="portion-ring-svg" role="img" aria-label={`Energy ${energy == null ? "unknown" : `${Math.round(energy)} kcal`}`}>
+        <svg viewBox="0 0 104 104" className="portion-ring-svg" role="img" aria-label={energy == null ? t("Energy unknown") : t("Energy {kcal} kcal", { kcal: Math.round(energy) })}>
           <g transform="rotate(-90 52 52)">
             <circle cx="52" cy="52" r={r} className="portion-ring-track" strokeWidth="10" fill="none" />
             {pLen > 0 ? (
@@ -209,13 +211,14 @@ function MacroColumns({
   carbs: number | null;
   fat: number | null;
 }) {
+  const t = useT();
   const rows = [
-    { slug: "protein", label: "Protein", value: protein, pct: split.protein.pct },
-    { slug: "carbohydrates", label: "Carbs", value: carbs, pct: split.carbs.pct },
-    { slug: "total-fat", label: "Fat", value: fat, pct: split.fat.pct },
+    { slug: "protein", label: t("Protein"), value: protein, pct: split.protein.pct },
+    { slug: "carbohydrates", label: t("Carbs"), value: carbs, pct: split.carbs.pct },
+    { slug: "total-fat", label: t("Fat"), value: fat, pct: split.fat.pct },
   ] as const;
   return (
-    <ul className="food-macros" aria-label="Macronutrients for this portion">
+    <ul className="food-macros" aria-label={t("Macronutrients for this portion")}>
       {rows.map((row) => {
         const known = row.value != null && split.total > 0;
         return (
@@ -225,7 +228,7 @@ function MacroColumns({
             <span className="food-macro-bar" aria-hidden="true">
               <span style={{ width: `${known ? row.pct : 0}%` }} />
             </span>
-            <span className="food-macro-pct">{known ? `${row.pct}% of kcal` : "—"}</span>
+            <span className="food-macro-pct">{known ? t("{pct}% of kcal", { pct: row.pct }) : "—"}</span>
           </li>
         );
       })}
@@ -237,6 +240,7 @@ function MacroColumns({
  *  split and macros, then micronutrients below the fold. A solid summary pins
  *  once the calorie block scrolls away, and the sticky CTA logs the portion. */
 export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraftProps; desktop?: boolean } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const diaryMeals = useDiaryMeals();
   const { profile, targets: profileTargets } = useNutritionProfile();
@@ -360,17 +364,17 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     return (
       <>
         <div className="screen-head">
-          <p className="heading">Not found</p>
+          <p className="heading">{t("Not found")}</p>
           <button
             type="button"
             className="mike-close-btn"
-            aria-label="Close"
+            aria-label={t("Close")}
             onClick={closePortion}
           >
             <Icon name="close" size={20} />
           </button>
         </div>
-        <p className="screen-sub">This food is no longer available.</p>
+        <p className="screen-sub">{t("This food is no longer available.")}</p>
       </>
     );
   }
@@ -527,7 +531,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const activeMeasureUnit = mode === "grams"
     ? GRAMS_UNIT_VALUE
     : (activeUniversal?.id ?? selectedServing?.label ?? GRAMS_UNIT_VALUE);
-  const amountFieldLabel = activeUniversal ? `Amount (${activeUniversal.shortLabel})` : "Number of servings";
+  const amountFieldLabel = activeUniversal ? t("Amount ({unit})", { unit: activeUniversal.shortLabel }) : t("Number of servings");
   const portionBasisSummary = error
     ? "—"
     : mode === "servings" && activeUniversal
@@ -552,14 +556,14 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           { id, label: nutrient.label, unit: nutrient.unit, sum: value, complete: true },
           profile,
         );
-    const targetText = targetRow && targetRow.percent != null ? `${targetRow.percentText} of daily target` : null;
+    const targetText = targetRow && targetRow.percent != null ? t("{percent} of daily target", { percent: targetRow.percentText }) : null;
     return (
       <div key={id} className="portion-row">
-        <p className="portion-label">{nutrient.label}</p>
+        <p className="portion-label">{t(nutrient.label)}</p>
         {value == null ? (
           <p className="portion-value is-unreported">
             <span aria-hidden="true">—</span>
-            {reported ? null : <span className="portion-unreported"> not reported</span>}
+            {reported ? null : <span className="portion-unreported"> {t("not reported")}</span>}
           </p>
         ) : (
           <div className="portion-value-stack">
@@ -576,12 +580,15 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   /** Phone Add food and Edit entry use the v7 layout; onboarding drafts and desktop keep theirs. */
   const v7Phone = !draft && !desktop;
   const logLabel = draft?.portion
-    ? "Update portion"
+    ? t("Update portion")
     : existing
-      ? (v7Phone ? "Save" : "Save changes")
+      ? (v7Phone ? t("Save") : t("Save changes"))
       : v7Phone
-        ? `Log to ${diaryMeals.nameOf(meal).toLowerCase()}`
-        : `Add to ${draft && meal === "snacks" ? "snack" : labelMeal(meal).toLowerCase()} · ${energyText} kcal`;
+        ? t("Log to {meal}", { meal: diaryMeals.nameOf(meal).toLowerCase() })
+        : t("Add to {meal} · {kcal} kcal", {
+            meal: draft && meal === "snacks" ? t("snack") : labelMeal(meal).toLowerCase(),
+            kcal: energyText,
+          });
 
   const correctionBarcode = !draft && !existing && !food.custom ? food.gtinUpc : undefined;
   const phoneTitle = resultTitleParts(food);
@@ -591,9 +598,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       ? formatLoggedAmount({ amount: Math.round(grams * 10) / 10, unit: "g" })
       : formatLoggedAmount({ amount: Number(amount), unit: unitForPickerValue(unitValue) });
   const macroEnergy = [
-    { id: "protein", slug: "protein", label: "Protein", grams: error ? null : scaled.protein ?? null, perGram: 4 },
-    { id: "carbohydrates", slug: "carbohydrates", label: "Carbs", grams: error ? null : scaled.carbohydrates ?? null, perGram: 4 },
-    { id: "totalFat", slug: "total-fat", label: "Fat", grams: error ? null : scaled.totalFat ?? null, perGram: 9 },
+    { id: "protein", slug: "protein", label: t("Protein"), grams: error ? null : scaled.protein ?? null, perGram: 4 },
+    { id: "carbohydrates", slug: "carbohydrates", label: t("Carbs"), grams: error ? null : scaled.carbohydrates ?? null, perGram: 4 },
+    { id: "totalFat", slug: "total-fat", label: t("Fat"), grams: error ? null : scaled.totalFat ?? null, perGram: 9 },
   ].map((m) => ({ ...m, kcal: m.grams != null && m.grams > 0 ? m.grams * m.perGram : 0 }));
   const phoneMicros = v7Phone && !error ? microShares(food, grams) : [];
 
@@ -614,10 +621,10 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const calibratedUniversalUnits = universalUnitsForFood(servings);
   const foodSpecificServings = servings.filter((s) => !findUniversalUnit(s.label));
   const unitOptions: MikeSelectOption[] = [
-    { value: GRAMS_UNIT_VALUE, label: "g (grams)" },
+    { value: GRAMS_UNIT_VALUE, label: t("g (grams)") },
     ...calibratedUniversalUnits.map((u) => ({
       value: u.id,
-      label: u.label,
+      label: t(u.label),
       detail: u.detail,
     })),
     ...foodSpecificServings.map(({ label, grams: servingGrams }) => ({
@@ -635,14 +642,14 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     const short = (id: string, fallback: string) => CUSTOM_FOOD_UNITS.find((u) => u.id === id)?.shortLabel ?? fallback;
     const serving = unitOptions.filter((o) => o.value !== GRAMS_UNIT_VALUE && !o.value.startsWith("__unit:")).map((o) => toOpt(o));
     const weight = [
-      { id: GRAMS_UNIT_VALUE, label: "g", grams: "1 g", name: "grams" },
+      { id: GRAMS_UNIT_VALUE, label: "g", grams: "1 g", name: t("grams") },
       ...(["oz", "lb"] as const).flatMap((id) => { const o = byId(id); return o ? [toOpt(o, short(id, id))] : []; }),
     ];
     const volume = (["ml", "fl_oz", "tsp", "tbsp", "cup"] as const).flatMap((id) => { const o = byId(id); return o ? [toOpt(o, short(id, id))] : []; });
     return [
-      ...(serving.length ? [{ label: "Serving", options: serving }] : []),
-      { label: "Weight", options: weight },
-      ...(volume.length ? [{ label: "Volume", options: volume }] : []),
+      ...(serving.length ? [{ label: t("Serving"), options: serving }] : []),
+      { label: t("Weight"), options: weight },
+      ...(volume.length ? [{ label: t("Volume"), options: volume }] : []),
     ];
   })();
 
@@ -674,12 +681,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             <button
               type="button"
               className="ins-icon-btn"
-              aria-label={backToSearch ? "Back to search" : "Close"}
+              aria-label={backToSearch ? t("Back to search") : t("Close")}
               onClick={backToSearch ? () => dispatch({ type: "backToSearch" }) : requestClose}
             >
               <Icon name="chevronLeft" size={24} />
             </button>
-            <p className="ins-detail-title" data-testid="portion-title">{existing ? "Edit entry" : "Food details"}</p>
+            <p className="ins-detail-title" data-testid="portion-title">{existing ? t("Edit entry") : t("Food details")}</p>
             <FavouriteStar foodId={food.id} name={food.name} qualifier={food.qualifier} className="ins-detail-star" />
           </div>
           <div className="ins-detail-id">
@@ -691,7 +698,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               {phoneTitle.variant ? <p className="ins-detail-variant">{phoneTitle.variant}</p> : null}
               {existing ? (
                 <p className="ins-detail-logged" data-testid="portion-logged-line">
-                  Logged to {diaryMeals.nameOf(meal)} · {whenLabel(date, timeInput)}
+                  {t("Logged to {meal} · {when}", { meal: diaryMeals.nameOf(meal), when: whenLabel(date, timeInput) })}
                 </p>
               ) : <FoodSourceLine food={food} plain />}
             </div>
@@ -702,7 +709,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {/* 1 · Photo, or the neutral glyph when no photo is on record. */}
       <div className="food-detail-photo">
         {photo ? (
-          <img src={photo} alt={`Photo of ${food.name}`} />
+          <img src={photo} alt={t("Photo of {name}", { name: food.name })} />
         ) : (
           <span className="food-detail-glyph" aria-hidden="true">
             <Icon name="leaf" size={24} />
@@ -712,7 +719,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <button
             type="button"
             className="mike-close-btn food-detail-close"
-            aria-label="Close"
+            aria-label={t("Close")}
             onClick={requestClose}
           >
             <Icon name="close" size={20} />
@@ -740,7 +747,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             dispatch({ type: "openCustom", draft: draftFromFood(food, correctionBarcode) });
           }}
         >
-          Correct package values
+          {t("Correct package values")}
         </button>
       ) : null}
 
@@ -749,11 +756,11 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         {(() => {
           const labels = matchingExclusionLabels(food, state.preferences.exclusions);
           if (labels.length === 0) return null;
-          return <p className="portion-allergen-pill">Contains {labels.join(", ")}</p>;
+          return <p className="portion-allergen-pill">{t("Contains {items}", { items: labels.join(", ") })}</p>;
         })()}
         {!draft && !v7Phone ? (
           <div className="portion-edit-actions">
-            {existing ? <p className="mike-note">Editing {formatShort(date)}</p> : null}
+            {existing ? <p className="mike-note">{t("Editing {date}", { date: formatShort(date) })}</p> : null}
             {existing ? (
               <>
                 <button
@@ -763,9 +770,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                   onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
                 >
                   <Icon name="trash" size={16} />
-                  <span>Delete entry</span>
+                  <span>{t("Delete entry")}</span>
                 </button>
-                <p className="mike-note" data-testid="portion-delete-note">Deletes right away. Undo shows on Today for a few seconds.</p>
+                <p className="mike-note" data-testid="portion-delete-note">{t("Deletes right away. Undo shows on Today for a few seconds.")}</p>
               </>
             ) : null}
           </div>
@@ -784,14 +791,14 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               unitId={unitValue}
               groups={v7Groups}
               onUnitChange={onUnitChange}
-              perLabel={`For ${forLabel}`}
-              amountLabel={mode === "grams" ? "Amount (g)" : amountFieldLabel}
+              perLabel={t("For {amount}", { amount: forLabel })}
+              amountLabel={mode === "grams" ? t("Amount (g)") : amountFieldLabel}
               error={error}
               unitTestId="portion-unit-select"
             />
-            <section className="ins-detail-energy" aria-label="Calories and macros" data-testid="portion-summary-card">
+            <section className="ins-detail-energy" aria-label={t("Calories and macros")} data-testid="portion-summary-card">
               <div className="ins-detail-for">
-                <p className="ins-detail-basis" data-testid="portion-summary-caption">For {forLabel}</p>
+                <p className="ins-detail-basis" data-testid="portion-summary-caption">{t("For {amount}", { amount: forLabel })}</p>
                 <p className="ins-detail-kcal" data-testid="portion-summary-kcal">{energyText} kcal</p>
               </div>
               <div className="ins-energy-bar" aria-hidden="true">
@@ -830,9 +837,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                   data-testid="portion-remove-entry"
                   onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
                 >
-                  Delete entry
+                  {t("Delete entry")}
                 </button>
-                <p className="v7-delete-note" data-testid="portion-delete-note">Deletes right away. Undo shows on Today for a few seconds.</p>
+                <p className="v7-delete-note" data-testid="portion-delete-note">{t("Deletes right away. Undo shows on Today for a few seconds.")}</p>
               </div>
             ) : null}
           </div>
@@ -840,7 +847,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         <>
         <div className="portion-form-row">
           {mode === "grams" ? (
-            <GramsAmountInput label="Amount (g)" value={amount} error={error} onChange={onAmount} max={MAX_TYPED_GRAMS} />
+            <GramsAmountInput label={t("Amount (g)")} value={amount} error={error} onChange={onAmount} max={MAX_TYPED_GRAMS} />
           ) : (
             <InputField
               label={amountFieldLabel}
@@ -857,7 +864,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <div className="field">
             <div className="mike-field-label-row">
               <label className="field-label" htmlFor="portion-serving" id="portion-serving-label">
-                Serving Size
+                {t("Serving Size")}
               </label>
               <button
                 type="button"
@@ -865,20 +872,20 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 data-testid="portion-how-to-measure"
                 onClick={() => setMeasureGuideOpen(true)}
               >
-                How to measure this
+                {t("How to measure this")}
               </button>
             </div>
             <MikeSelect
               id="portion-serving"
               testId="portion-unit-select"
-              ariaLabel={`Serving Size: ${mode === "grams" ? "g" : (selectedServing?.label ?? "g")}`}
+              ariaLabel={t("Serving Size: {unit}", { unit: mode === "grams" ? "g" : (selectedServing?.label ?? "g") })}
               value={unitValue}
               options={unitOptions}
               onChange={onUnitChange}
             />
             {mode === "servings" && selectedServing?.estimatedDensity ? (
               <p className="micro-note" data-testid="portion-volume-estimate-note">
-                Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.
+                {t("Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.")}
               </p>
             ) : null}
           </div>
@@ -891,12 +898,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           <div className="portion-form-row">
             <div className="field">
               <label className="field-label" htmlFor="portion-meal" id="portion-meal-label">
-                Meal
+                {t("Meal")}
               </label>
               <MikeSelect
                 id="portion-meal"
                 testId="portion-meal-select"
-                ariaLabel="Meal"
+                ariaLabel={t("Meal")}
                 value={meal}
                 options={mealSelectOptions}
                 onChange={(nextValue) => {
@@ -910,7 +917,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
             <div className="portion-form-row">
               <div className="mike-time-field">
                 <label className="field-label" htmlFor="portion-time-logged">
-                  Time logged
+                  {t("Time logged")}
                 </label>
                 <input
                   id="portion-time-logged"
@@ -930,9 +937,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         // Edit entry (Figma I) ends at Delete entry: no micros list and no nutrition table below it.
         existing ? null : (
           <div className="v7 ins-detail-sections">
-            <section className="ins-disclosure" aria-label="Vitamins and minerals">
+            <section className="ins-disclosure" aria-label={t("Vitamins and minerals")}>
               <button type="button" className="ins-disclosure-head" aria-expanded={microsOpen} data-testid="portion-micros-toggle" onClick={() => setMicrosOpen(!microsOpen)}>
-                <span>Vitamins and minerals</span>
+                <span>{t("Vitamins and minerals")}</span>
                 <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={20} />
               </button>
               {microsOpen ? (
@@ -941,17 +948,17 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                     {phoneMicros.slice(0, 3).map((row) => (
                       <li key={row.id} className="ins-micro-row">
                         <i className="ins-micro-dot" data-tone={row.tone} aria-hidden="true" />
-                        <span className="ins-micro-name">{row.label}</span>
+                        <span className="ins-micro-name">{t(row.label)}</span>
                         <span className="ins-micro-amt">{formatMicroAmount(row.amount)} {row.unit}</span>
                       </li>
                     ))}
                   </ul>
-                ) : <p className="ins-micro-empty">No vitamins or minerals reported for this amount.</p>
+                ) : <p className="ins-micro-empty">{t("No vitamins or minerals reported for this amount.")}</p>
               ) : null}
             </section>
-            <section className="ins-disclosure" aria-label="Full nutrition">
+            <section className="ins-disclosure" aria-label={t("Full nutrition")}>
               <button type="button" className="ins-disclosure-head is-full" aria-expanded={fullOpen} data-testid="portion-full-nutrition-toggle" onClick={() => setFullOpen(!fullOpen)}>
-                <span>Full nutrition</span>
+                <span>{t("Full nutrition")}</span>
                 <Icon name={fullOpen ? "chevronUp" : "chevronDown"} size={20} />
               </button>
               {fullOpen ? (
@@ -966,8 +973,8 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       ) : (
       <>
       {/* 4 · Calories, the calorie split and macros: the hero of the screen. */}
-      <section className="portion-nutrition food-hero" aria-label="Calories and macronutrients" ref={heroRef}>
-        <p className="portion-basis-caption">Per {portionBasisSummary}</p>
+      <section className="portion-nutrition food-hero" aria-label={t("Calories and macronutrients")} ref={heroRef}>
+        <p className="portion-basis-caption">{t("Per {amount}", { amount: portionBasisSummary })}</p>
         <PortionEnergyRing
           energy={scaled.energy ?? null}
           split={split}
@@ -987,19 +994,19 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {isNewPortion ? (
         <div className="portion-save-block">
           <Button variant="secondary" disabled={!!error} data-testid="portion-save-portion" onClick={savePortion}>
-            {portionSaved ? "Saved portion" : "Save portion"}
+            {portionSaved ? t("Saved portion") : t("Save portion")}
           </Button>
           <p className="portion-reuse-note" data-testid="portion-reuse-note">
-            Reuse this amount from Quick Log › Saved.
+            {t("Reuse this amount from Quick Log › Saved.")}
           </p>
         </div>
       ) : null}
 
       {/* Running Daily Total with this food (always shows full day total logged!) */}
       {!draft && projectedDailyPreview ? (
-        <section className="portion-daily-total" aria-label="Daily total with this food" data-testid="portion-daily-total">
+        <section className="portion-daily-total" aria-label={t("Daily total with this food")} data-testid="portion-daily-total">
           <div className="portion-daily-total-head">
-            <h2>Daily total with this food</h2>
+            <h2>{t("Daily total with this food")}</h2>
             {!error && scaled.energy != null ? (
               <span className="portion-daily-delta">
                 {existing ? formatShort(date) : `+${Math.round(scaled.energy)} kcal`}
@@ -1031,17 +1038,17 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       ) : null}
 
       {/* 5 · Micronutrients, below the fold. The header peeks in first. */}
-      <section className="portion-nutrition food-micros" aria-label="Vitamins and minerals for this portion">
+      <section className="portion-nutrition food-micros" aria-label={t("Vitamins and minerals for this portion")}>
         <button
           type="button"
           className="food-micros-head"
           aria-expanded={microsOpen}
           onClick={() => setMicrosOpen(!microsOpen)}
         >
-          <span className="food-micros-title">Micronutrients</span>
-          <span className="food-micros-meta">{listedNutrientCount} of {micronutrientRegistry.length} found</span>
+          <span className="food-micros-title">{t("Micronutrients")}</span>
+          <span className="food-micros-meta">{t("{listed} of {total} found", { listed: listedNutrientCount, total: micronutrientRegistry.length })}</span>
           <span className="food-micros-more">
-            {microsOpen ? "Less" : "More"} <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={16} />
+            {microsOpen ? t("Less") : t("More")} <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={16} />
           </span>
         </button>
         {microsOpen ? (
@@ -1058,12 +1065,12 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                   onClick={() => setShowAllMicros(!showAllMicros)}
                 >
                   {showAllMicros
-                    ? "Show fewer micronutrients"
-                    : `Show all reported micronutrients (${extraReported.length} more)`}
+                    ? t("Show fewer micronutrients")
+                    : t("Show all reported micronutrients ({count} more)", { count: extraReported.length })}
                 </button>
               </>
             ) : null}
-            <p className="card-body muted-note">Amounts are rounded for display. Values that are not reported stay unknown.</p>
+            <p className="card-body muted-note">{t("Amounts are rounded for display. Values that are not reported stay unknown.")}</p>
           </div>
         ) : null}
       </section>
@@ -1076,7 +1083,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       {/* The pinned summary: solid, not glass. Name, kcal and the macro split. */}
       <span ref={summaryAnchor} hidden aria-hidden="true" />
       {heroPassed && !draft && typeof document !== "undefined" ? createPortal(
-        <div className="food-pinned" role="region" aria-label="Summary" data-testid="food-pinned-summary">
+        <div className="food-pinned" role="region" aria-label={t("Summary")} data-testid="food-pinned-summary">
           <span className="food-pinned-name">{food.name}</span>
           <span className="food-pinned-kcal">{energyText} kcal</span>
           <span className="food-pinned-macros" aria-hidden="true">

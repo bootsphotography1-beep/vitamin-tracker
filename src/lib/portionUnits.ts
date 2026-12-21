@@ -1,4 +1,5 @@
 import type { Serving } from "../data/foodTypes";
+import { msg } from "../i18n";
 
 /** Sentinel value for the base gram unit in PortionScreen's unit picker. */
 export const GRAMS_UNIT_VALUE = "__grams__";
@@ -34,7 +35,7 @@ export interface UniversalUnit {
 export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   {
     id: "__unit:oz__",
-    label: "oz (ounces)",
+    label: msg("oz (ounces)"),
     shortLabel: "oz",
     grams: 28.3495,
     kind: "mass",
@@ -42,7 +43,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:lb__",
-    label: "lb (pounds)",
+    label: msg("lb (pounds)"),
     shortLabel: "lb",
     grams: 453.592,
     kind: "mass",
@@ -50,7 +51,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:ml__",
-    label: "ml (milliliters)",
+    label: msg("ml (milliliters)"),
     shortLabel: "ml",
     grams: 1,
     ml: 1,
@@ -60,7 +61,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:fl_oz__",
-    label: "fl oz (fluid ounces)",
+    label: msg("fl oz (fluid ounces)"),
     shortLabel: "fl oz",
     grams: 29.5735,
     ml: 29.5735,
@@ -70,7 +71,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:tsp__",
-    label: "tsp (teaspoon)",
+    label: msg("tsp (teaspoon)"),
     shortLabel: "tsp",
     grams: 4.9289,
     ml: 4.9289,
@@ -80,7 +81,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:tbsp__",
-    label: "tbsp (tablespoon)",
+    label: msg("tbsp (tablespoon)"),
     shortLabel: "tbsp",
     grams: 14.7868,
     ml: 14.7868,
@@ -90,7 +91,7 @@ export const UNIVERSAL_UNITS: readonly UniversalUnit[] = [
   },
   {
     id: "__unit:cup__",
-    label: "cup (US cup)",
+    label: msg("cup (US cup)"),
     shortLabel: "cup",
     grams: 236.588,
     ml: 236.588,

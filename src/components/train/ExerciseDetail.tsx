@@ -1,9 +1,11 @@
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { msg, t, useT } from "../../i18n";
 import { formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { EXERCISE_MEDIA, type ExerciseMediaEntry } from "../../lib/train/exerciseMedia";
+import { muscleName } from "../../lib/train/muscleMap";
 import { countedSets, liveSessions } from "../../lib/train/stats";
-import type { LoggedSet, MuscleGroup, WeightUnit } from "../../lib/train/types";
+import type { Equipment, LoggedSet, MuscleGroup, WeightUnit } from "../../lib/train/types";
 import { displayLoad, formatAmount, loggedInNote } from "../../lib/train/units";
 import { byId } from "../../lib/train/workout";
 import { Icon } from "../ui/Icon";
@@ -14,14 +16,43 @@ import { useTraining } from "./TrainingContext";
 import "./media.css";
 import "./detail.css";
 
+/** Equipment display names, keyed as in TrainSettings' EQUIPMENT_LABELS. */
+const EQUIPMENT_LABELS: Record<Equipment, string> = {
+  barbell: msg("Barbell"),
+  dumbbell: msg("Dumbbell"),
+  kettlebell: msg("Kettlebell"),
+  cable: msg("Cable"),
+  machine: msg("Machine"),
+  "smith-machine": msg("Smith machine"),
+  "ez-bar": msg("Ez bar"),
+  "trap-bar": msg("Trap bar"),
+  bench: msg("Bench"),
+  "pull-up-bar": msg("Pull up bar"),
+  band: msg("Band"),
+  bodyweight: msg("Bodyweight"),
+};
+
+/** Muscle ids with a canonical label in muscleMap; anything else (corrupt stored
+ *  custom exercises) falls back to the prettified id, as before. */
+const KNOWN_MUSCLES = new Set<string>(["chest", "upper-back", "lats", "shoulders", "rear-delts", "biceps", "triceps", "forearms", "core", "quads", "hamstrings", "glutes", "calves", "adductors"]);
+
 function pretty(value: string): string {
   const words = value.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function subtitle(primary: MuscleGroup[], equipment: string[]): string {
-  const firstEquipment = equipment[0] ? [pretty(equipment[0])] : [];
-  return [...primary.map(m => pretty(m)), ...firstEquipment].join(" · ");
+function muscleLabel(m: MuscleGroup): string {
+  return KNOWN_MUSCLES.has(m) ? muscleName(m) : pretty(m);
+}
+
+function equipmentLabel(e: Equipment): string {
+  const label = EQUIPMENT_LABELS[e];
+  return label === undefined ? pretty(e) : t(label);
+}
+
+function subtitle(primary: MuscleGroup[], equipment: Equipment[]): string {
+  const firstEquipment = equipment[0] ? [equipmentLabel(equipment[0])] : [];
+  return [...primary.map(muscleLabel), ...firstEquipment].join(" · ");
 }
 
 function setsForDisplay(sets: readonly LoggedSet[]): LoggedSet[] {
@@ -38,9 +69,9 @@ function previousLine(sets: LoggedSet[], unit: WeightUnit): string {
     if (shown.approx) anyApprox = true;
     const loadText = unitShown ? formatAmount(shown.amount) : shown.text.replace("≈", "");
     unitShown = true;
-    return loadText + " × " + s.reps;
+    return t("{load} × {reps}", { load: loadText, reps: s.reps });
   });
-  return (anyApprox ? "≈ " : "") + parts.join(", ");
+  return anyApprox ? t("≈ {list}", { list: parts.join(", ") }) : parts.join(", ");
 }
 
 function PauseIcon() {
@@ -51,6 +82,7 @@ function PauseIcon() {
 }
 
 function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string }) {
+  const t = useT();
   const reduced = useReducedMotion();
   const { frames, durationMs } = media;
   const [playing, setPlaying] = useState(!reduced);
@@ -155,11 +187,11 @@ function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string
   const timeText = (Math.floor(progress * durationMs / 100) / 10).toFixed(1) + " / " + (durationMs / 1000).toFixed(2) + " s";
 
   return <div className="tr-ex-demo-card tr-card">
-    <div className="tr-ex-media" aria-label={name + " demo"} role="img">
+    <div className="tr-ex-media" aria-label={t("{name} demo", { name })} role="img">
       <div key={runId} className="tr-ex-strip" style={stripStyle} />
     </div>
     <div className="tr-ex-controls">
-      <div className="tr-ex-scrub" role="slider" tabIndex={0} aria-label="Demo position"
+      <div className="tr-ex-scrub" role="slider" tabIndex={0} aria-label={t("Demo position")}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={timeText}
         onPointerDown={onScrubStart} onPointerMove={onScrubMove} onPointerUp={onScrubEnd} onPointerCancel={onScrubEnd}
         onKeyDown={onScrubKey}>
@@ -169,7 +201,7 @@ function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string
         </span>
       </div>
       <span className="tr-ex-time">{timeText}</span>
-      <button type="button" className="tr-ex-play" aria-label={playing ? "Pause demo" : "Play demo"} onClick={toggle}>
+      <button type="button" className="tr-ex-play" aria-label={playing ? t("Pause demo") : t("Play demo")} onClick={toggle}>
         {playing ? <PauseIcon /> : <Icon name="play" size={16} />}
       </button>
     </div>
@@ -177,12 +209,14 @@ function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string
 }
 
 export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; embedded?: boolean }) {
+  const t = useT();
   const { data } = useTraining();
   const nav = useContext(TrainNavContext);
   const exercise = byId.get(exerciseId);
   const media = EXERCISE_MEDIA[exerciseId];
   const unit = data.settings.unit;
-  const name = exercise?.name ?? "Exercise";
+  const custom = exerciseId.startsWith("custom-");
+  const name = exercise ? (custom ? exercise.name : t(exercise.name)) : t("Exercise");
   const steps = media?.steps?.length ? media.steps : exercise?.cues ?? [];
 
   const previous = useMemo(() => {
@@ -199,7 +233,7 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
       rows.push({ date: session.date, note, count: sets.length, text: previousLine(sets, unit) });
     }
     return rows;
-  }, [data.sessions, exerciseId, unit]);
+  }, [data.sessions, exerciseId, unit, t]);
 
   return <div className="tr-ex-body">
     <h1>{name}</h1>
@@ -209,43 +243,44 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
       <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true"><span>{name.slice(0, 1)}</span></div>
     </div>}
 
-    {steps.length ? <section className="tr-ex-card tr-card" aria-label="How to do it">
-      <h2>How to do it</h2>
+    {steps.length ? <section className="tr-ex-card tr-card" aria-label={t("How to do it")}>
+      <h2>{t("How to do it")}</h2>
       <ol className="tr-ex-steps">
         {steps.map((step, i) => <li key={i} className="tr-ex-step" style={{ animationDelay: `${i * 30}ms` }}>
           <span className="tr-ex-num" aria-hidden="true">{i + 1}</span>
-          <span className="tr-ex-step-text">{step}</span>
+          <span className="tr-ex-step-text">{custom ? step : t(step)}</span>
         </li>)}
       </ol>
     </section> : null}
 
-    <section className="tr-ex-card tr-card" aria-label="Previous sessions">
-      <h2>Previous sessions</h2>
+    <section className="tr-ex-card tr-card" aria-label={t("Previous sessions")}>
+      <h2>{t("Previous sessions")}</h2>
       {previous.length ? <div className="tr-ex-previous">
         {previous.map((row, i) => <div className="tr-ex-session" key={row.date + "-" + i}>
           <span className="tr-ex-session-left">
             <span className="tr-ex-session-date">{formatShort(row.date)}</span>
-            <span className="tr-ex-session-meta">{row.count} {row.count === 1 ? "set" : "sets"}{row.note ? " · " + row.note : ""}</span>
+            <span className="tr-ex-session-meta">{t("{count, plural, one {# set} other {# sets}}", { count: row.count })}{row.note ? " · " + row.note : ""}</span>
           </span>
           <span className="tr-ex-session-sets">{row.text}</span>
         </div>)}
-      </div> : <p className="tr-ex-empty">No previous sessions yet · Log a set and your dates, weights and reps will appear here.</p>}
+      </div> : <p className="tr-ex-empty">{t("No previous sessions yet · Log a set and your dates, weights and reps will appear here.")}</p>}
     </section>
 
     {embedded
-      ? <span className="tr-ex-footer">Open Exercises Dataset (CC BY 4.0) · see Acknowledgements</span>
+      ? <span className="tr-ex-footer">{t("Open Exercises Dataset (CC BY 4.0) · see Acknowledgements")}</span>
       : <button type="button" className="tr-ex-footer" onClick={() => nav?.push({ name: "acknowledgements" })}>
-          Open Exercises Dataset (CC BY 4.0) · see Acknowledgements
+          {t("Open Exercises Dataset (CC BY 4.0) · see Acknowledgements")}
         </button>}
   </div>;
 }
 
 export function ExerciseDetailPage() {
+  const t = useT();
   const nav = useTrainNav();
   const id = nav.route.name === "exercise" ? nav.route.id : "";
   return <div className="tr tr-page tr-detail-page">
     <button type="button" className="tr-detail-back" onClick={() => nav.back()}>
-      <Icon name="chevronLeft" size={20} /> Back
+      <Icon name="chevronLeft" size={20} /> {t("Back")}
     </button>
     <div className="tr-scroll">
       <ExerciseDetail exerciseId={id} />

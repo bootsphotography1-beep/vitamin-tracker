@@ -8,6 +8,7 @@ import {
 } from "./foundingRingModel";
 import { PaywallSheet } from "./PaywallSheet";
 import "../../styles/premium-paywall-shared.css";
+import { formatDate, t, useT } from "../../i18n";
 
 export interface PaywallClaimedScreenProps {
   open: boolean;
@@ -22,15 +23,15 @@ export interface PaywallClaimedScreenProps {
 }
 
 function formatClaimedDate(claimedAt: string | null): string {
-  if (!claimedAt) return "Claimed today";
+  if (!claimedAt) return t("Claimed today");
   const parsed = new Date(claimedAt);
-  if (Number.isNaN(parsed.getTime())) return "Claimed today";
-  const formatted = new Intl.DateTimeFormat("en-US", {
+  if (Number.isNaN(parsed.getTime())) return t("Claimed today");
+  const formatted = formatDate(parsed, {
     month: "short",
     day: "numeric",
     year: "numeric",
-  }).format(parsed);
-  return `Claimed ${formatted}`;
+  });
+  return t("Claimed {date}", { date: formatted });
 }
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -53,6 +54,7 @@ export function PaywallClaimedScreen({
   freeze,
   onDone,
 }: PaywallClaimedScreenProps) {
+  const t = useT();
   const effectiveFreeze = freeze ?? readFoundingRingFreezeParam();
   const [landed, setLanded] = useState(() => isLandedFreeze(effectiveFreeze));
   const [bursting, setBursting] = useState(() => isBurstingFreeze(effectiveFreeze));
@@ -120,7 +122,7 @@ export function PaywallClaimedScreen({
       <PaywallSheet
         open={open}
         variant="claimed"
-        ariaLabel="You're a founding member"
+        ariaLabel={t("You're a founding member")}
         showCloseButton={false}
         className={sheetClasses}
         backdrop={
@@ -138,28 +140,28 @@ export function PaywallClaimedScreen({
         }
         footer={
           <button type="button" className="pw-cta" onClick={handleStart}>
-            Start using Mike
+            {t("Start using Mike")}
           </button>
         }
       >
         <div className="pw-claimed-wrap">
-          <h2 className="pw-claimed-h">You&apos;re a founding member</h2>
+          <h2 className="pw-claimed-h">{t("You're a founding member")}</h2>
           <p className="pw-claimed-sub">
-            Premium is yours, free, for as long as Mike exists. Thank you for being here early.
+            {t("Premium is yours, free, for as long as Mike exists. Thank you for being here early.")}
           </p>
 
           <div className="pw-mini-pass">
             <div className="pw-mini-pass-row">
               <span className="pw-mini-pass-brand">Mike</span>
-              <span className="pw-mini-pass-tag">Founding member</span>
+              <span className="pw-mini-pass-tag">{t("Founding member")}</span>
             </div>
             <div className="pw-mini-pass-row">
               <span className="pw-mini-pass-date">{claimedLabel}</span>
-              <span className="pw-mini-pass-free">Free forever</span>
+              <span className="pw-mini-pass-free">{t("Free forever")}</span>
             </div>
           </div>
 
-          {statusMessage ? <p className="pw-claimed-status">{statusMessage}</p> : null}
+          {statusMessage ? <p className="pw-claimed-status">{t(statusMessage)}</p> : null}
         </div>
       </PaywallSheet>
     </div>

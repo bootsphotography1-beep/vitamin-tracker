@@ -1,3 +1,4 @@
+import { formatDate, formatList, formatNumber, isEnglish, msg, t } from "../../i18n";
 import { ACTIVITY_OPTIONS, WEIGHT_GOALS, type NutritionTargets } from "../../lib/nutritionTargets";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
@@ -6,22 +7,20 @@ import { round } from "../../lib/nutrition";
 
 /** Whole numbers with thousands separators ("2,000"). */
 export function formatCount(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
+  return formatNumber(Math.round(value));
 }
 
 /** More's identity card subtitle: plan first, founding status after a dot. */
 export function planLabel({ premium, founding }: { premium: boolean; founding: boolean }): string {
-  if (founding) return "Mike Premium · founding member";
+  if (founding) return t("Mike Premium · founding member");
   if (premium) return "Mike Premium";
-  return "Free plan";
+  return t("Free plan");
 }
 
 /** Short plan name for You ("Member since Nov 2026 · Mike Premium"). */
 export function shortPlanLabel({ premium, founding }: { premium: boolean; founding: boolean }): string {
-  return premium || founding ? "Mike Premium" : "Free plan";
+  return premium || founding ? "Mike Premium" : t("Free plan");
 }
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Member since Nov 2026" from the earliest real day key (YYYY-MM-DD), or null when unknown. */
 export function memberSinceLabel(firstDayKey: string | null | undefined): string | null {
@@ -30,7 +29,8 @@ export function memberSinceLabel(firstDayKey: string | null | undefined): string
   if (!match) return null;
   const month = Number(match[2]);
   if (month < 1 || month > 12) return null;
-  return `Member since ${MONTHS[month - 1]} ${match[1]}`;
+  const date = formatDate(new Date(Number(match[1]), month - 1, 15), { month: "short", year: "numeric" });
+  return t("Member since {date}", { date });
 }
 
 /** The earliest day the person logged real food (sample entries start "demo-"). */
@@ -85,19 +85,30 @@ export function appleHealthDetail({ available, connected, readsSummary, writesMe
   readsSummary: string | null;
   writesMeals: boolean;
 }): string {
-  if (!available) return "Available in the iPhone app";
-  if (!connected) return writesMeals ? "Saving meals · not reading" : "Not connected";
-  if (readsSummary) return `Connected · ${readsSummary}`;
-  return writesMeals ? "Connected · saving meals" : "Connected";
+  if (!available) return t("Available in the iPhone app");
+  if (!connected) return writesMeals ? t("Saving meals · not reading") : t("Not connected");
+  if (readsSummary) return t("Connected · {summary}", { summary: readsSummary });
+  return writesMeals ? t("Connected · saving meals") : t("Connected");
 }
 
-const HOURS: Record<number, string> = { 0: "Midnight", 1: "1 AM", 2: "2 AM", 3: "3 AM", 4: "4 AM", 5: "5 AM" };
+const HOURS: Record<number, string> = {
+  0: msg("Midnight"),
+  1: msg("1 AM"),
+  2: msg("2 AM"),
+  3: msg("3 AM"),
+  4: msg("4 AM"),
+  5: msg("5 AM"),
+};
 
 export function dayCutoffLabel(hour: number): string {
-  return HOURS[hour] ?? `${hour} AM`;
+  const label = HOURS[hour];
+  return label ? t(label) : t("{hour} AM", { hour });
 }
 
 export function clockLabel(hour: number, minute: number): string {
+  if (!isEnglish()) {
+    return formatDate(new Date(2023, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit" });
+  }
   const period = hour >= 12 ? "PM" : "AM";
   const h12 = hour % 12 || 12;
   return `${h12}:${String(minute).padStart(2, "0")} ${period}`;
@@ -105,63 +116,70 @@ export function clockLabel(hour: number, minute: number): string {
 
 /** Streak reminder detail: "Every day at 8:00 PM" when on, a short invitation when off. */
 export function reminderDetail(enabled: boolean, hour: number, minute: number): string {
-  return enabled ? `Every day at ${clockLabel(hour, minute)}` : "One gentle nudge a day";
+  return enabled ? t("Every day at {time}", { time: clockLabel(hour, minute) }) : t("One gentle nudge a day");
 }
 
 export function sexLabel(sex: NutritionProfile["sex"]): string | null {
-  if (sex === "male") return "Male";
-  if (sex === "female") return "Female";
+  if (sex === "male") return t("Male");
+  if (sex === "female") return t("Female");
   return null;
 }
 
 export function goalLabel(goal: NutritionProfile["goal"]): string {
   switch (goal ?? "maintain") {
     case "cut":
-      return "Lose weight";
+      return t("Lose weight");
     case "gain":
-      return "Gain weight";
+      return t("Gain weight");
     case "track-only":
-      return "Track only";
+      return t("Track only");
     default:
-      return "Maintain weight";
+      return t("Maintain weight");
   }
 }
 
-export const GOAL_CHOICES = WEIGHT_GOALS.map((goal) => ({ id: goal.id, label: goalLabel(goal.id), detail: goal.hint }));
+export const GOAL_CHOICES = WEIGHT_GOALS.map((goal) => ({
+  id: goal.id,
+  get label() { return goalLabel(goal.id); },
+  get detail() { return t(goal.hint); },
+}));
 
 export function activityLabel(activity: NutritionProfile["activity"]): string | null {
-  return ACTIVITY_OPTIONS.find((option) => option.id === activity)?.label ?? null;
+  const label = ACTIVITY_OPTIONS.find((option) => option.id === activity)?.label;
+  return label ? t(label) : null;
 }
 
 export const DIET_LABELS: Record<DietPattern, string> = {
-  none: "No restrictions",
-  vegetarian: "Vegetarian",
-  vegan: "Vegan",
+  get none() { return t("No restrictions"); },
+  get vegetarian() { return t("Vegetarian"); },
+  get vegan() { return t("Vegan"); },
 };
 
 export const EXCLUSION_LABELS: Record<ExclusionTag, string> = {
-  dairy: "Dairy",
-  eggs: "Eggs",
-  fish: "Fish",
-  peanuts: "Peanuts",
-  treeNuts: "Tree nuts",
-  gluten: "Gluten",
-  meat: "Meat",
+  get dairy() { return t("Dairy"); },
+  get eggs() { return t("Eggs"); },
+  get fish() { return t("Fish"); },
+  get peanuts() { return t("Peanuts"); },
+  get treeNuts() { return t("Tree nuts"); },
+  get gluten() { return t("Gluten"); },
+  get meat() { return t("Meat"); },
 };
 
 /** "Peanuts, shellfish" in sentence case, or "None". */
 export function exclusionsLabel(exclusions: readonly ExclusionTag[]): string {
-  if (exclusions.length === 0) return "None";
+  if (exclusions.length === 0) return t("None");
   const names = exclusions.map((tag) => EXCLUSION_LABELS[tag] ?? String(tag));
+  if (!isEnglish()) return formatList(names, { type: "unit", style: "short" });
   return names.map((name, index) => (index === 0 ? name : name.charAt(0).toLowerCase() + name.slice(1))).join(", ");
 }
 
 /** "From Apple Health · Dec 12" for a weight that came from Health, otherwise null. */
 export function weightSourceDetail(sample: { date: string } | null | undefined): string | null {
   if (!sample) return null;
-  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(sample.date);
-  if (!match) return "From Apple Health";
-  return `From Apple Health · ${MONTHS[Number(match[1]) - 1]} ${Number(match[2])}`;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sample.date);
+  if (!match) return t("From Apple Health");
+  const date = formatDate(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])), { month: "short", day: "numeric" });
+  return t("From Apple Health · {date}", { date });
 }
 
 /** Parses a typed decimal ("172.4", "172,4"). Null when it is not a positive number. */

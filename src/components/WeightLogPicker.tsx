@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { t, useT } from "../i18n";
 import { haptic } from "../lib/haptics";
 
 /** Height of one wheel row in px. Must match `--wl-item` in weight-log.css. */
@@ -26,6 +27,7 @@ interface WheelColumnProps {
  *  choice haptic gives that tap its one tick); the arrow, page, Home and End keys
  *  step it with one tick each. */
 function WheelColumn({ label, testId, options, index, onIndex, syncToken = 0 }: WheelColumnProps) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const indexRef = useRef(index);
   indexRef.current = index;
@@ -75,7 +77,7 @@ function WheelColumn({ label, testId, options, index, onIndex, syncToken = 0 }: 
       data-testid={testId}
       role="listbox"
       tabIndex={0}
-      aria-label={label}
+      aria-label={t(label)}
       aria-activedescendant={activeId}
       onScroll={onScroll}
       onKeyDown={onKeyDown}
@@ -124,8 +126,8 @@ function localKey(at: Date): string {
 export function formatDateValue(dateKey: string, now: Date = new Date()): string {
   const ymd = parseDateKey(dateKey);
   if (!ymd) return dateKey;
-  if (dateKey === localKey(now)) return "Today";
-  if (dateKey === localKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "Yesterday";
+  if (dateKey === localKey(now)) return t("Today");
+  if (dateKey === localKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return t("Yesterday");
   const at = new Date(ymd.y, ymd.m - 1, ymd.d);
   return at.toLocaleDateString(undefined, {
     weekday: "short",
@@ -137,7 +139,7 @@ export function formatDateValue(dateKey: string, now: Date = new Date()): string
 
 /** "Now" while the time is still the one captured on open, else "8:15 PM". */
 export function formatTimeValue(hhmm: string, defaultHhmm: string): string {
-  if (hhmm === defaultHhmm) return "Now";
+  if (hhmm === defaultHhmm) return t("Now");
   const at = new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3, 5)));
   return at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
@@ -172,6 +174,7 @@ export interface DateWheelProps {
  *  lists stop at it, and a change that would overshoot is pulled back to it.
  *  The year wheel has no fixed lower bound: it grows as it nears its top. */
 export function DateWheel({ dateKey, maxKey, onChange }: DateWheelProps) {
+  const t = useT();
   const max = parseDateKey(maxKey) ?? { y: new Date().getFullYear(), m: 12, d: 31 };
   const current = parseDateKey(dateKey) ?? max;
   const [yearFloor, setYearFloor] = useState(() => Math.min(current.y, max.y) - YEAR_BLOCK);
@@ -197,7 +200,7 @@ export function DateWheel({ dateKey, maxKey, onChange }: DateWheelProps) {
     month: (
       <WheelColumn
         key="month"
-        label="Month"
+        label={t("Month")}
         testId="weight-log-wheel-month"
         options={months}
         index={Math.min(current.m, monthCount) - 1}
@@ -207,7 +210,7 @@ export function DateWheel({ dateKey, maxKey, onChange }: DateWheelProps) {
     day: (
       <WheelColumn
         key="day"
-        label="Day"
+        label={t("Day")}
         testId="weight-log-wheel-day"
         options={days}
         index={Math.min(current.d, dayCount) - 1}
@@ -217,7 +220,7 @@ export function DateWheel({ dateKey, maxKey, onChange }: DateWheelProps) {
     year: (
       <WheelColumn
         key="year"
-        label="Year"
+        label={t("Year")}
         testId="weight-log-wheel-year"
         options={years}
         index={current.y - yearFloor}
@@ -231,7 +234,7 @@ export function DateWheel({ dateKey, maxKey, onChange }: DateWheelProps) {
   };
 
   return (
-    <div className="weight-log-wheel" data-testid="weight-log-date-wheel" role="group" aria-label="Choose date">
+    <div className="weight-log-wheel" data-testid="weight-log-date-wheel" role="group" aria-label={t("Choose date")}>
       {dateFieldOrder().map((field) => columns[field])}
     </div>
   );
@@ -274,6 +277,7 @@ export function clampTime(candidate: string, limit: string | null | undefined): 
 /** Hour / minute (/ AM-PM, in a 12-hour locale) wheels over an `HH:mm` value.
  *  A pick later than `maxTime()` lands on that latest valid time instead. */
 export function TimeWheel({ value, onChange, maxTime }: TimeWheelProps) {
+  const t = useT();
   const [syncToken, setSyncToken] = useState(0);
   const h24 = Math.min(23, Math.max(0, Number(value.slice(0, 2)) || 0));
   const minute = Math.min(59, Math.max(0, Number(value.slice(3, 5)) || 0));
@@ -291,7 +295,7 @@ export function TimeWheel({ value, onChange, maxTime }: TimeWheelProps) {
   const minuteCol = (
     <WheelColumn
       key="minute"
-      label="Minute"
+      label={t("Minute")}
       testId="weight-log-wheel-minute"
       options={minutes}
       index={minute}
@@ -303,9 +307,9 @@ export function TimeWheel({ value, onChange, maxTime }: TimeWheelProps) {
   if (!twelve) {
     const hours: WheelOption[] = Array.from({ length: 24 }, (_, i) => ({ key: i, label: String(i).padStart(2, "0") }));
     return (
-      <div className="weight-log-wheel" data-testid="weight-log-time-wheel" role="group" aria-label="Choose time">
+      <div className="weight-log-wheel" data-testid="weight-log-time-wheel" role="group" aria-label={t("Choose time")}>
         <WheelColumn
-          label="Hour"
+          label={t("Hour")}
           testId="weight-log-wheel-hour"
           options={hours}
           index={h24}
@@ -324,9 +328,9 @@ export function TimeWheel({ value, onChange, maxTime }: TimeWheelProps) {
     { key: "pm", label: pm },
   ];
   return (
-    <div className="weight-log-wheel" data-testid="weight-log-time-wheel" role="group" aria-label="Choose time">
+    <div className="weight-log-wheel" data-testid="weight-log-time-wheel" role="group" aria-label={t("Choose time")}>
       <WheelColumn
-        label="Hour"
+        label={t("Hour")}
         testId="weight-log-wheel-hour"
         options={hours}
         index={(h24 % 12 === 0 ? 12 : h24 % 12) - 1}
@@ -335,7 +339,7 @@ export function TimeWheel({ value, onChange, maxTime }: TimeWheelProps) {
       />
       {minuteCol}
       <WheelColumn
-        label="AM or PM"
+        label={t("AM or PM")}
         testId="weight-log-wheel-period"
         options={periods}
         index={isPm ? 1 : 0}

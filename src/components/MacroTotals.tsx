@@ -1,6 +1,7 @@
 import type { NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import { buildMacroStrip, formatGroupedInteger, type MacroTargets } from "./macroTotalsModel";
+import { useT } from "../i18n";
 
 /** The shared daily macro block.
  *
@@ -26,6 +27,7 @@ export interface MacroTotalsProps {
 }
 
 export function MacroTotals({ totals, variant = "strip", suggested = null }: MacroTotalsProps) {
+  const t = useT();
   const strip = buildMacroStrip(totals);
   const headline = variant === "headline";
   return (
@@ -34,11 +36,13 @@ export function MacroTotals({ totals, variant = "strip", suggested = null }: Mac
         <p className="mike-energy-value" data-testid="macro-energy">
           {headline ? formatGroupedInteger(strip.energy) : strip.energyText}
         </p>
-        <p className="mike-energy-unit">{headline ? "kcal logged" : "kcal"}</p>
+        <p className="mike-energy-unit">{headline ? t("kcal logged") : "kcal"}</p>
       </div>
       {headline && suggested ? (
         <p className="mike-suggested-energy" data-testid="macro-suggested-energy">
-          {suggested.manual ? "Your daily calorie goal" : "Suggested daily intake"} · {formatGroupedInteger(suggested.energy)} kcal
+          {suggested.manual
+            ? t("Your daily calorie goal · {energy} kcal", { energy: formatGroupedInteger(suggested.energy) })
+            : t("Suggested daily intake · {energy} kcal", { energy: formatGroupedInteger(suggested.energy) })}
         </p>
       ) : null}
       {headline ? null : (

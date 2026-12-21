@@ -3,6 +3,8 @@ import { scaleFood } from "./nutrition";
 import { getMealConfig, isMealId, mealName, type MealId } from "./diaryMeals";
 import type { DiaryEntry, SavedPortion } from "./storage";
 import { loggedAmountOf } from "./loggedAmount";
+import { lowerInSentence, t } from "../i18n";
+import { displayMealName } from "./mealDisplay";
 
 /** Quick Log is a *view over real data*. Nothing here fabricates an example,
  *  a favourite or a history row: every shortcut is derived from an actual
@@ -304,7 +306,7 @@ export function resolveSelection(selection: QuickLogSelection, ctx: ResolveConte
     items,
     unresolved,
     available,
-    summary: items.length > 0 && unresolved === 0 ? `${items.length} selected` : null,
+    summary: items.length > 0 && unresolved === 0 ? t("{count} selected", { count: items.length }) : null,
   };
 }
 
@@ -336,14 +338,14 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
   const { selection, date, meal, now, makeId, getFood } = opts;
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return { ok: false, error: "Choose a day to log to." };
+    return { ok: false, error: t("Choose a day to log to.") };
   }
   // A default meal id or the uuid of a meal the person added (the Log sheet only offers visible meals).
   if (!isMealId(meal)) {
-    return { ok: false, error: "Choose a meal to log to." };
+    return { ok: false, error: t("Choose a meal to log to.") };
   }
   if (selection.length === 0) {
-    return { ok: false, error: "Choose a food or a meal first." };
+    return { ok: false, error: t("Choose a food or a meal first.") };
   }
 
   const resolved = resolveSelection(selection, {
@@ -354,7 +356,7 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
   });
 
   if (resolved.unresolved > 0 || resolved.items.length === 0) {
-    return { ok: false, error: "That shortcut is no longer in your diary." };
+    return { ok: false, error: t("That shortcut is no longer in your diary.") };
   }
 
   const missing = resolved.items.filter((item) => !item.food);
@@ -363,8 +365,8 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
       ok: false,
       error:
         missing.length === 1
-          ? `${missing[0].name} is no longer available, so nothing was logged.`
-          : "Some foods in this meal are no longer available, so nothing was logged.",
+          ? t("{name} is no longer available, so nothing was logged.", { name: missing[0].name })
+          : t("Some foods in this meal are no longer available, so nothing was logged."),
     };
   }
 
@@ -372,7 +374,7 @@ export function buildLogEntries(opts: BuildLogOptions): BuildLogResult {
   for (let i = 0; i < resolved.items.length; i++) {
     const item = resolved.items[i];
     if (!Number.isFinite(item.grams) || item.grams <= 0) {
-      return { ok: false, error: "Enter an amount greater than 0." };
+      return { ok: false, error: t("Enter an amount greater than 0.") };
     }
     const food = item.food as Food;
     entries.push({
@@ -492,15 +494,15 @@ export function quickLogActionLabel(
 ): QuickLogActionLabel {
   if (selection.length === 0) {
     return {
-      label: "Choose a food or meal",
+      label: t("Choose a food or meal"),
       opensSearch: false,
       disabled: true,
       error: null,
     };
   }
-  const mealWord = mealLabel(meal).toLowerCase();
+  const mealWord = lowerInSentence(displayMealName(mealLabel(meal)));
   const onlyMeals = selection.every((pick) => pick.kind === "meal");
-  const label = onlyMeals ? `Log meal to ${mealWord}` : `Log to ${mealWord}`;
+  const label = onlyMeals ? t("Log meal to {meal}", { meal: mealWord }) : t("Log to {meal}", { meal: mealWord });
   if (!resolved.available) {
     return {
       label,
@@ -508,8 +510,8 @@ export function quickLogActionLabel(
       disabled: true,
       error:
         resolved.items.length === 0 || resolved.unresolved > 0
-          ? "That shortcut is no longer in your diary."
-          : "No longer available, so nothing can be logged.",
+          ? t("That shortcut is no longer in your diary.")
+          : t("No longer available, so nothing can be logged."),
     };
   }
   return { label, opensSearch: false, disabled: false, error: null };

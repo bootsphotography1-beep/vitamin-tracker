@@ -6,12 +6,14 @@ import { customToFood } from "../../lib/foods";
 import { filterFoods } from "../../lib/search";
 import { useAppState } from "../../state/AppStateContext";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 export function IngredientPicker({ replace, onPick, onClose }: {
   replace?: string;
   onPick: (food: Food) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const { state } = useAppState();
   const [foods, setFoods] = useState(() => loadedCatalogFoods() ?? FOODS);
   const [query, setQuery] = useState("");
@@ -23,12 +25,12 @@ export function IngredientPicker({ replace, onPick, onClose }: {
 
   return <div className="review-search">
     <div>
-      <input autoFocus aria-label="Find a food" placeholder={replace ? "Replace " + replace : "Find a food"}
+      <input autoFocus aria-label={t("Find a food")} placeholder={replace ? t("Replace {food}", { food: replace }) : t("Find a food")}
         autoComplete="off" value={query} onChange={e => setQuery(e.target.value)}
         onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}/>
-      <button onClick={onClose} aria-label="Close food search"><Icon name="close" size={16}/></button>
+      <button onClick={onClose} aria-label={t("Close food search")}><Icon name="close" size={16}/></button>
     </div>
-    {term && !matches.length && <small>No matches. Try another name.</small>}
+    {term && !matches.length && <small>{t("No matches. Try another name.")}</small>}
     {matches.map(food => <button key={food.id} onClick={() => onPick(food)}>
       <span>{food.name}<small>{food.qualifier || food.brand || food.description}</small></span>
       <Icon name={replace ? "arrow" : "plus"} size={16}/>

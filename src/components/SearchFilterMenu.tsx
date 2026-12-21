@@ -3,12 +3,13 @@ import type { FoodSearchTab } from "../lib/search";
 import { Icon } from "./ui/Icon";
 import "../styles/motion-tokens.css";
 import { usePresence } from "./motion/usePresence";
+import { msg, useT } from "../i18n";
 
 const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
-  { value: "all", label: "All foods" },
-  { value: "favorites", label: "My favorites" },
-  { value: "my", label: "Custom foods" },
-  { value: "meals", label: "Custom meals" },
+  { value: "all", label: msg("All foods") },
+  { value: "favorites", label: msg("My favorites") },
+  { value: "my", label: msg("Custom foods") },
+  { value: "meals", label: msg("Custom meals") },
 ];
 
 /**
@@ -18,6 +19,7 @@ const OPTIONS: ReadonlyArray<{ value: FoodSearchTab; label: string }> = [
  * Capacitor plugin. The trigger sits above a dimming scrim while open.
  */
 export function SearchFilterMenu({ value, onChange, className = "" }: { value: FoodSearchTab; onChange: (value: FoodSearchTab) => void; className?: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -58,14 +60,14 @@ export function SearchFilterMenu({ value, onChange, className = "" }: { value: F
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={`Food catalogue: ${current.label}`}
+        aria-label={t("Food catalogue: {label}", { label: t(current.label) })}
         data-testid="search-filter-trigger"
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); }
         }}
       >
-        <span>{current.label}</span>
+        <span>{t(current.label)}</span>
         <Icon name="chevronDown" size={16} />
       </button>
       {presence.mounted ? (
@@ -77,7 +79,7 @@ export function SearchFilterMenu({ value, onChange, className = "" }: { value: F
             className="search-filter-popover mike-pop"
             data-state={presence.phase}
             role="menu"
-            aria-label="Food catalogue"
+            aria-label={t("Food catalogue")}
             aria-hidden={open ? undefined : true}
             onKeyDown={onMenuKey}
           >
@@ -94,7 +96,7 @@ export function SearchFilterMenu({ value, onChange, className = "" }: { value: F
                 onClick={() => { onChange(o.value); close(true); }}
               >
                 <span className="search-filter-check" aria-hidden="true">{o.value === value ? <Icon name="check" size={16} /> : null}</span>
-                <span>{o.label}</span>
+                <span>{t(o.label)}</span>
               </button>
             ))}
           </div>

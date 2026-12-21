@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { msg, useT } from "../../i18n";
 import type { CoachSettings } from "../../lib/coach/types";
 import { createHeartRateDetector } from "../../lib/train/heartRateDetector";
 import { acquireStrap, heartRatePlugins, listen, statusLinked, type Reading, type Status, type Strap } from "../../lib/train/heartRateStream";
@@ -10,18 +11,18 @@ type Source = CoachSettings["heartRate"];
 const accessChanged = "mike:heart-rate-access";
 const waitingForHealth: Status = {
   state: "waiting",
-  message: "Readings can be delayed. If none arrive during workouts, check Mike’s heart rate access in Health.",
+  message: msg("Readings can be delayed. If none arrive during workouts, check Mike’s heart rate access in Health."),
 };
 const strapMessages: Record<Status["state"], string> = {
-  idle: "Wear your strap and keep it nearby.",
-  scanning: "Looking for nearby straps…",
-  connecting: "Connecting to strap…",
-  connected: "Strap connected",
-  disconnected: "Strap disconnected. Check the fit and reconnect.",
-  denied: "Allow Bluetooth for Mike in Settings.",
-  unavailable: "Bluetooth is unavailable. Check that it’s turned on.",
-  error: "Couldn’t connect to the strap. Try again.",
-  waiting: "Waiting for heart rate",
+  idle: msg("Wear your strap and keep it nearby."),
+  scanning: msg("Looking for nearby straps…"),
+  connecting: msg("Connecting to strap…"),
+  connected: msg("Strap connected"),
+  disconnected: msg("Strap disconnected. Check the fit and reconnect."),
+  denied: msg("Allow Bluetooth for Mike in Settings."),
+  unavailable: msg("Bluetooth is unavailable. Check that it’s turned on."),
+  error: msg("Couldn’t connect to the strap. Try again."),
+  waiting: msg("Waiting for heart rate"),
 };
 
 function useStrap(config: Source, onDrop?: () => void) {
@@ -59,6 +60,7 @@ function useStrap(config: Source, onDrop?: () => void) {
 }
 
 export function useHeartRateSettings(config: Source) {
+  const t = useT();
   const { strap, status, report } = useStrap(config);
   const [devices, setDevices] = useState<Strap[]>([]);
   const [healthStatus, setHealth] = useState<Status>({ state: "idle" });
@@ -72,13 +74,13 @@ export function useHeartRateSettings(config: Source) {
     if (source !== "health") return;
     let active = true;
     const unavailable = () => {
-      if (active) setHealth({ state: "unavailable", message: "Live Apple Health readings are unavailable." });
+      if (active) setHealth({ state: "unavailable", message: msg("Live Apple Health readings are unavailable.") });
     };
     if (!health?.heartRateStatus) { unavailable(); return; }
-    setHealth({ state: "connecting", message: "Checking Apple Health…" });
+    setHealth({ state: "connecting", message: msg("Checking Apple Health…") });
     void health.heartRateStatus().then(({ needsRequest }) => {
       if (active) setHealth(needsRequest
-        ? { state: "idle", message: "Allow heart rate access for automatic set logging." }
+        ? { state: "idle", message: msg("Allow heart rate access for automatic set logging.") }
         : waitingForHealth);
     }, unavailable);
     return () => { active = false; };
@@ -100,16 +102,17 @@ export function useHeartRateSettings(config: Source) {
 
   const commandFailed = () => report(old => ["denied", "unavailable", "error"].includes(old.state) ? old : { state: "error" });
   const watchStatus: Status = health?.startWatchHeartRate
-    ? { state: "waiting", message: "Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings." }
-    : { state: "unavailable", message: "Apple Watch is unavailable." };
+    ? { state: "waiting", message: msg("Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings.") }
+    : { state: "unavailable", message: msg("Apple Watch is unavailable.") };
   const active = source === "health" ? healthStatus : source === "watch" ? watchStatus : status;
+  const rawMessage = active.state === "denied" ? strapMessages.denied : active.message || strapMessages[active.state];
   return {
     devices, state: active.state, name: active.name, canScan: !!strap,
-    message: active.state === "denied" ? strapMessages.denied : active.message || strapMessages[active.state],
+    message: rawMessage ? t(rawMessage) : "",
     requestHealth() {
       if (!health) return;
       const request = ++healthRequest.current;
-      setHealth({ state: "connecting", message: "Requesting access…" });
+      setHealth({ state: "connecting", message: msg("Requesting access…") });
       void health.requestHeartRateAccess().then(() => {
         if (request !== healthRequest.current) return;
         // HealthKit deliberately doesn't reveal whether read access was granted.
@@ -117,7 +120,7 @@ export function useHeartRateSettings(config: Source) {
         setHealth(waitingForHealth);
       }, () => {
         if (request !== healthRequest.current) return;
-        setHealth({ state: "error", message: "Couldn’t request access. Check Apple Health settings." });
+        setHealth({ state: "error", message: msg("Couldn’t request access. Check Apple Health settings.") });
       });
     },
     scan() {
@@ -131,6 +134,7 @@ export function useHeartRateSettings(config: Source) {
 
 /** Owned by the active draft, even while another screen covers the logger. */
 export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, setData: Dispatch<SetStateAction<Training>>) {
+  const t = useT();
   const source = config?.source;
   const id = config?.strapId;
   const draftId = draft?.id;
@@ -176,12 +180,12 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     if (!lift || !row?.autoLogged || row.done !== new Date(event.at).toISOString()) return;
     haptic("success");
     const handle = undo?.showUndoToast({
-      variant: "train", message: "Set " + (lift.rows.indexOf(row) + 1) + " auto-logged",
+      variant: "train", message: t("Set {number} auto-logged", { number: lift.rows.indexOf(row) + 1 }),
       durationMs: 8000,
       onUndo: () => setData(old => undoDetectedSet(old, draft.id, event.before, row)),
     });
     if (handle) notice.current = { row, handle };
-  }, [draftId, draft?.lifts, setData, undo]);
+  }, [draftId, draft?.lifts, setData, undo, t]);
 
   useEffect(() => {
     if (source !== "health") return;
@@ -197,7 +201,7 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     const health = source !== "strap" ? heartRatePlugins().health : undefined;
     const plugin = health ?? strap;
     if (!mock && (!plugin || (source === "strap" && !id) || (source === "watch" && !health?.startWatchHeartRate))) {
-      setMessage(source === "strap" ? "Pair a strap in Train settings" : source === "watch" ? "Apple Watch unavailable" : "Apple Health unavailable");
+      setMessage(source === "strap" ? msg("Pair a strap in Train settings") : source === "watch" ? msg("Apple Watch unavailable") : msg("Apple Health unavailable"));
       return;
     }
     let active = true;
@@ -208,13 +212,13 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     if (!mock && source === "health") void health?.latestRestingHeartRate?.().then(({ restingBpm }) => {
       if (active) seed = restingBpm;
     }).catch(() => { /* A live baseline works without a seed. */ });
-    const waiting = () => setMessage(source === "watch" ? "Waiting for Apple Watch" : "Waiting for heart rate");
+    const waiting = () => setMessage(source === "watch" ? msg("Waiting for Apple Watch") : msg("Waiting for heart rate"));
     waiting();
     const failed = () => {
       clearTimeout(lost);
       if (!active) return;
       detector.current?.cancelEffort();
-      setMessage(source === "watch" ? "Check Mike on Apple Watch" : "Heart rate unavailable");
+      setMessage(source === "watch" ? msg("Check Mike on Apple Watch") : msg("Heart rate unavailable"));
     };
     const sample = (reading: Reading) => {
       const d = latest.current;
@@ -229,7 +233,7 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
       lastTime = t;
       clearTimeout(lost);
       lost = setTimeout(waiting, 15_000);
-      setMessage("Heart rate live");
+      setMessage(msg("Heart rate live"));
       detector.current ??= createHeartRateDetector({ restingBpm: seed, maxGapMs: 12_000 });
       const target = heartRateTarget(d);
       // Keep learning the baseline even before the first exercise is chosen.
@@ -272,5 +276,6 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     };
   }, [source, id, draftId, strap, access, setData]);
 
-  return source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message;
+  const raw = source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message;
+  return raw ? t(raw) : "";
 }

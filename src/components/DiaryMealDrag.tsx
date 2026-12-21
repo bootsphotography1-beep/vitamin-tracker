@@ -7,7 +7,11 @@ import { useDiaryMeals } from "../state/useDiaryMeals";
 import { springCss } from "../lib/spring";
 import type { DiaryEntry } from "../lib/storage";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { t, useT } from "../i18n";
+import { displayMealName } from "../lib/mealDisplay";
 import "../styles/diary-meal-drag.css";
+
+export { displayMealName };
 
 const HOLD_MS = 350;
 const SLOP = 8;
@@ -325,7 +329,7 @@ export function DiaryMealDrag({
         setArriving(null);
         if (!moved || !target) return;
         setLandedId(entry.id);
-        setAnnouncement(`Moved ${entry.name} to ${labelMeal(target)}`);
+        setAnnouncement(t("Moved {name} to {meal}", { name: entry.name, meal: displayMealName(labelMeal(target)) }));
         haptic("light", { allowWithReducedMotion: true });
         highlightTimer = window.setTimeout(() => setLandedId(null), 1600);
       };
@@ -495,6 +499,7 @@ export function DiaryMealDrag({
 export function DiaryMoveActions({
   entry, id, hidden,
 }: { entry: DiaryEntry; id: string; hidden?: boolean }) {
+  const t = useT();
   const drag = useDiaryMealDrag();
   const { visible, nameOf } = useDiaryMeals();
   if (!drag || hidden) return null;
@@ -503,7 +508,7 @@ export function DiaryMoveActions({
     <div className="diary-move-actions">
       {visible.filter((meal) => meal.id !== entry.meal).map((meal) => (
         <button type="button" key={meal.id} id={`${id}-${meal.id}`} data-haptic="off" onClick={() => drag.move(entry, meal.id)}>
-          Move to {nameOf(meal.id)}
+          {t("Move to {meal}", { meal: displayMealName(nameOf(meal.id)) })}
         </button>
       ))}
     </div>

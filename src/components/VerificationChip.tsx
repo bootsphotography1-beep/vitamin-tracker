@@ -9,6 +9,7 @@ import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import "../styles/verification-chip.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
+import { useT } from "../i18n";
 
 function ChipGlyph({ state }: { state: VerificationChipState }) {
   if (state === "checking") {
@@ -40,6 +41,7 @@ export function VerificationChip({
   state: VerificationChipState;
   onClick?: () => void;
 }) {
+  const t = useT();
   const label = CHIP_LABEL[state];
   if (onClick && state !== "checking") {
     return (
@@ -52,14 +54,14 @@ export function VerificationChip({
         onClick={onClick}
       >
         <ChipGlyph state={state} />
-        <span>{label}</span>
+        <span>{t(label)}</span>
       </button>
     );
   }
   return (
     <span className="mike-vchip" data-state={state} data-testid="verification-chip">
       <ChipGlyph state={state} />
-      <span>{label}</span>
+      <span>{t(label)}</span>
     </span>
   );
 }
@@ -72,10 +74,11 @@ export function VerificationStatusBlock({
   state: VerificationChipState;
   onOpenExplainer: () => void;
 }) {
+  const t = useT();
   return (
     <div className="mike-vstatus" data-testid="verification-status">
       <VerificationChip state={state} onClick={onOpenExplainer} />
-      <p className="mike-vstatus-line">{CHIP_ONE_LINE[state]}</p>
+      <p className="mike-vstatus-line">{t(CHIP_ONE_LINE[state])}</p>
     </div>
   );
 }
@@ -90,6 +93,7 @@ export function VerificationExplainerSheet({
   onClose: () => void;
   onReadMore: () => void;
 }) {
+  const t = useT();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // React removes this dialog in one commit; a copy plays the exit (motion/exitGhost.ts). Declared before the
@@ -135,14 +139,14 @@ export function VerificationExplainerSheet({
     >
       <div className="mike-ai-consent-body">
         <span className="mike-vsheet-grabber" aria-hidden="true" />
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{copy.headline}</h2>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{t(copy.headline)}</h2>
         <ul className="mike-vsheet-points">
-          {copy.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
+          {copy.bullets.map((bullet) => <li key={bullet}>{t(bullet)}</li>)}
         </ul>
         <div className="mike-ai-consent-actions">
-          <Button data-testid="verification-sheet-done" onClick={onClose}>Got it</Button>
+          <Button data-testid="verification-sheet-done" onClick={onClose}>{t("Got it")}</Button>
           <Button variant="secondary" data-testid="verification-sheet-privacy" onClick={onReadMore}>
-            Read more in Privacy
+            {t("Read more in Privacy")}
           </Button>
         </div>
       </div>

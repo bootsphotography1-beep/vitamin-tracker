@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
@@ -58,6 +59,7 @@ function newSetId(): string {
 }
 
 export function EditSessionPage() {
+  const t = useT();
   const { data, setData } = useTraining();
   const { route, back } = useTrainNav();
   const { showUndoToast } = useUndoToast();
@@ -87,10 +89,10 @@ export function EditSessionPage() {
     return <div className="tr tr-page tr-edit">
       <header className="tr-edit-head">
         <button type="button" className="tr-edit-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> Back
+          <Icon name="chevronLeft" size={20} /> {t("Back")}
         </button>
       </header>
-      <div className="tr-scroll"><p className="tr-edit-missing">This workout is no longer here.</p></div>
+      <div className="tr-scroll"><p className="tr-edit-missing">{t("This workout is no longer here.")}</p></div>
     </div>;
   }
 
@@ -131,7 +133,7 @@ export function EditSessionPage() {
       }));
     };
     showUndoToast({
-      variant: "train", message: "Set deleted", durationMs: 6000,
+      variant: "train", message: t("Set deleted"), durationMs: 6000,
       onUndo: restore,
     });
     if (reduced) {
@@ -201,7 +203,7 @@ export function EditSessionPage() {
     setData(d => ({ ...d, sessions: replaceSession(d.sessions, edited) }));
     back();
     showUndoToast({
-      variant: "train", message: "Workout updated", durationMs: 4000,
+      variant: "train", message: t("Workout updated"), durationMs: 4000,
       onUndo: () => {
         haptic("light");
         setData(d => ({ ...d, sessions: replaceSession(d.sessions, session) }));
@@ -212,21 +214,22 @@ export function EditSessionPage() {
   return <div className="tr tr-page tr-edit">
     <header className="tr-edit-head">
       <button type="button" className="tr-edit-back" onClick={() => back()}>
-        <Icon name="chevronLeft" size={20} /> Back
+        <Icon name="chevronLeft" size={20} /> {t("Back")}
       </button>
       <h1>{name}</h1>
       <p className="tr-edit-sub">{formatShort(session.date)} · {sessionDurationLabel(session)}</p>
     </header>
     <div className="tr-scroll">
       {draft.map((exercise, exerciseIndex) => {
-        const exName = byId.get(exercise.exerciseId)?.name ?? "Exercise";
+        const catalogEx = byId.get(exercise.exerciseId);
+        const exName = catalogEx ? t(catalogEx.name) : t("Exercise");
         return <section key={exercise.exerciseId + exerciseIndex} className="tr-card tr-edit-card">
           <div className="tr-edit-exhead">
             <ExerciseThumb exerciseId={exercise.exerciseId} size={34} />
             <span className="tr-edit-exname">{exName}</span>
           </div>
           <div className="tr-edit-row tr-edit-rowhead" aria-hidden="true">
-            <span>Set</span><span>Weight</span><span>Reps</span><span />
+            <span>{t.ctx("workout", "Set")}</span><span>{t("Weight")}</span><span>{t("Reps")}</span><span />
           </div>
           {exercise.sets.map((set, setIndex) => {
             const isLeaving = leaving.has(set.id);
@@ -237,7 +240,7 @@ export function EditSessionPage() {
                 <div className="tr-edit-row">
                   <span className="tr-edit-setno">{displayIndex}</span>
                   <label className="tr-edit-field">
-                    <input aria-label={"Weight for " + exName + " set " + displayIndex} inputMode="decimal"
+                    <input aria-label={t("Weight for {exercise} set {index}", { exercise: exName, index: displayIndex })} inputMode="decimal"
                       value={set.weight} placeholder="—"
                       disabled={isLeaving}
                       onChange={e => updateSet(exercise.exerciseId, set.id, {
@@ -246,7 +249,7 @@ export function EditSessionPage() {
                     <span>{unitLabel(set.unit)}</span>
                   </label>
                   <label className="tr-edit-field">
-                    <input aria-label={"Reps for " + exName + " set " + displayIndex} inputMode="numeric"
+                    <input aria-label={t("Reps for {exercise} set {index}", { exercise: exName, index: displayIndex })} inputMode="numeric"
                       value={set.reps} placeholder="0"
                       disabled={isLeaving}
                       onChange={e => updateSet(exercise.exerciseId, set.id, {
@@ -254,7 +257,7 @@ export function EditSessionPage() {
                       })} />
                   </label>
                   <button type="button" className="tr-edit-delset"
-                    aria-label={"Delete set " + displayIndex + " for " + exName}
+                    aria-label={t("Delete set {index} for {exercise}", { index: displayIndex, exercise: exName })}
                     disabled={isLeaving}
                     onClick={() => deleteSet(exercise, set, setIndex)}>
                     <Icon name="trash" size={16} />
@@ -264,14 +267,14 @@ export function EditSessionPage() {
             </div>;
           })}
           <button type="button" className="tr-edit-addset" onClick={() => addSet(exercise)}>
-            <Icon name="plus" size={16} /> Add set
+            <Icon name="plus" size={16} /> {t("Add set")}
           </button>
         </section>;
       })}
     </div>
     <footer className="tr-edit-sticky">
       <button type="button" className="tr-primary" disabled={!changed} onClick={save}>
-        Save changes
+        {t("Save changes")}
       </button>
     </footer>
   </div>;

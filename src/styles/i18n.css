@@ -1,0 +1,40 @@
+/* Per-language typography and the language-switch crossfade (src/i18n).
+ *
+ * Longer languages (German, French, Portuguese) hyphenate instead of
+ * overflowing; scripts without Latin word shapes drop the tight negative
+ * tracking the Latin display type uses, which would make CJK glyphs and
+ * Devanagari conjuncts collide. */
+
+html:not([lang="en"]) body {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+html:is([lang="ja"], [lang="ko"], [lang="zh-Hans"], [lang="hi"]) body * {
+  letter-spacing: normal !important;
+}
+
+/* Korean breaks between words, not inside them. */
+html[lang="ko"] body {
+  word-break: keep-all;
+}
+
+/* The switch itself: one S-curve crossfade of the page. */
+html[data-locale-swap]::view-transition-old(root),
+html[data-locale-swap]::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+html[data-locale-swap]::view-transition-group(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-locale-swap]::view-transition-old(root),
+  html[data-locale-swap]::view-transition-new(root),
+  html[data-locale-swap]::view-transition-group(root) {
+    animation-duration: 0ms;
+  }
+}

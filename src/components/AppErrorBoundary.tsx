@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { reportCrash } from "../lib/crashReporting";
+import { t } from "../i18n";
 
 interface AppErrorBoundaryState {
   failed: boolean;
@@ -31,9 +32,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, AppErro
     if (!this.state.failed) return this.props.children;
     return (
       <div className="mike-route-status mike-app-crash" data-testid="app-error-boundary">
-        <p role="alert">Mike hit a problem and needs to reload. Your diary is safe, and reloading won't lose anything.</p>
+        <p role="alert">{t("Mike hit a problem and needs to reload. Your diary is safe, and reloading won't lose anything.")}</p>
         <button type="button" className="mike-button mike-button-quiet" onClick={() => window.location.reload()}>
-          Reload Mike
+          {t("Reload Mike")}
         </button>
       </div>
     );

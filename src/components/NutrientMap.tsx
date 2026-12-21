@@ -7,6 +7,7 @@ import { ringTargetPoint, segmentTopColor } from "./ScoreRing3D";
 import { gaugeShapeOf } from "./micronutrientGaugeGeometry";
 import { haptic } from "../lib/haptics";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { t, useT } from "../i18n";
 import "../styles/nutrient-map.css";
 
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
@@ -102,11 +103,11 @@ function prefersDark(): boolean {
 }
 
 export function nutrientMapStatus(segment: MicronutrientSegment): { percent: string; word: string } {
-  if (segment.state === "unknown") return { percent: "—", word: "No data yet" };
+  if (segment.state === "unknown") return { percent: "—", word: t("No data yet") };
   const pct = Math.round(Math.max(0, segment.coverage) * 100);
-  if (segment.coverage >= 1) return { percent: "100%", word: "Covered" };
-  if (pct === 0) return { percent: "0%", word: "Missing" };
-  return { percent: `${pct}%`, word: pct >= 50 ? "Getting there" : "Low" };
+  if (segment.coverage >= 1) return { percent: "100%", word: t("Covered") };
+  if (pct === 0) return { percent: "0%", word: t("Missing") };
+  return { percent: `${pct}%`, word: pct >= 50 ? t("Getting there") : t("Low") };
 }
 
 export interface NutrientMapProps {
@@ -119,6 +120,7 @@ export interface NutrientMapProps {
 }
 
 export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutrient, setHiddenSegments }: NutrientMapProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -280,8 +282,8 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
       <div className={`nm-backdrop${canAnimate ? "" : " is-opaque"}`} ref={backdropRef} aria-hidden="true" />
       <div className="nm-content">
         <div className="nm-head">
-          <div><h2 id="nm-title" className="nm-title">Your nutrients today</h2><p className="nm-sub">{coveredText}</p></div>
-          <button type="button" className="nm-close" ref={closeRef} onClick={close} aria-label="Close" data-testid="nutrient-map-close">
+          <div><h2 id="nm-title" className="nm-title">{t("Your nutrients today")}</h2><p className="nm-sub">{coveredText}</p></div>
+          <button type="button" className="nm-close" ref={closeRef} onClick={close} aria-label={t("Close")} data-testid="nutrient-map-close">
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -293,7 +295,9 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
              * under the tiles that have already bloomed, never over them. */
             return <div key={segment.id} className="nm-tile" style={{ zIndex: segments.length - index }} ref={(el) => { tileRefs.current[index] = el; }}>
               <button type="button" className="nm-tile-inner" style={{ "--nm-c": color, "--nm-fill": `${Math.round(Math.min(1, Math.max(0, segment.coverage)) * 100)}%` } as CSSProperties}
-                aria-label={`${segment.label}: ${status.percent === "—" ? "no data yet" : `${status.percent} of your target, ${status.word.toLowerCase()}`}`}
+                aria-label={status.percent === "—"
+                  ? t("{label}: no data yet", { label: t(segment.label) })
+                  : t("{label}: {percent} of your target, {word}", { label: t(segment.label), percent: status.percent, word: status.word.toLowerCase() })}
                 data-testid={`nutrient-map-tile-${segment.id}`} data-state={segment.state}
                 onClick={() => {
                   const map = rootRef.current;
@@ -304,7 +308,7 @@ export function NutrientMap({ segments, stage, coveredText, onClose, onOpenNutri
                   haptic("selection");
                   onOpenNutrient(segment.id, map);
                 }}>
-                <span className="nm-face nm-front"><span className="nm-label">{segment.label}</span><span className="nm-pct">{status.percent}</span><span className="nm-word">{status.word}</span><span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span>{canAnimate ? <span className="nm-cover" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: "inherit", background: color, pointerEvents: "none" }} /> : null}</span>
+                <span className="nm-face nm-front"><span className="nm-label">{t(segment.label)}</span><span className="nm-pct">{status.percent}</span><span className="nm-word">{status.word}</span><span className="nm-bar" aria-hidden="true"><span className="nm-bar-fill" /></span>{canAnimate ? <span className="nm-cover" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: "inherit", background: color, pointerEvents: "none" }} /> : null}</span>
                 <span className="nm-face nm-back" aria-hidden="true" />
               </button>
             </div>;

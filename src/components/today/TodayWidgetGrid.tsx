@@ -34,6 +34,7 @@ import {
 } from "../../lib/todayWidgets";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 /** A sibling making room, or a widget closing a gap: quick, barely any overshoot. */
 const REFLOW_SPRING = springCss(0.42, 0.82);
@@ -141,6 +142,7 @@ export interface TodayWidgetGridProps {
 }
 
 export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, arriving = null, leadAfterFirst = null }: TodayWidgetGridProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const saved = visibleWidgets(layout);
   const [dragOrder, setDragOrder] = useState<WidgetId[] | null>(null);
@@ -375,7 +377,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
     haptic("light");
     if (commit && changed) {
       onReorder(final, d.id);
-      setAnnounce(`${widgetDef(d.id).label} moved to position ${final.indexOf(d.id) + 1} of ${final.length}.`);
+      setAnnounce(t("{label} moved to position {pos} of {total}.", { label: t(widgetDef(d.id).label), pos: final.indexOf(d.id) + 1, total: final.length }));
     }
   }
 
@@ -442,7 +444,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
 
   /** The focused minus left with its widget: hand focus to the next one (or Add widget) and say what happened. */
   const focusAfterRemove = (id: WidgetId, index: number, hadFocus: boolean) => {
-    setAnnounce(`${widgetDef(id).label} removed.`);
+    setAnnounce(t("{label} removed.", { label: t(widgetDef(id).label) }));
     if (!hadFocus) return;
     // The nearest widget after it, else before it, else Add widget.
     const others = saved.filter((w) => w !== id);
@@ -465,7 +467,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
     haptic("selection");
     snapshot();
     onReorder(next, id);
-    setAnnounce(`${widgetDef(id).label} moved to position ${to + 1} of ${next.length}.`);
+    setAnnounce(t("{label} moved to position {pos} of {total}.", { label: t(widgetDef(id).label), pos: to + 1, total: next.length }));
     requestAnimationFrame(() => {
       const want = document.querySelector<HTMLButtonElement>(`[data-widget-move="${id}:${delta}"]:not(:disabled)`)
         ?? document.querySelector<HTMLButtonElement>(`[data-widget-move="${id}:${-delta}"]`);
@@ -498,7 +500,7 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
             data-testid={`widget-${id}`}
             style={editing ? { animationDelay: `${Math.min(index, 8) * 22}ms` } : undefined}
             role={editing ? "group" : undefined}
-            aria-label={editing ? `${def.label}, editing` : undefined}
+            aria-label={editing ? t("{label}, editing", { label: t(def.label) }) : undefined}
             onPointerDown={(e) => onPointerDown(e, id)}
             onPointerMove={onPointerMove}
             onPointerUp={(e) => {
@@ -526,11 +528,11 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
             </div>
             {editing ? (
               <>
-                <span className="tw-empty" aria-hidden="true">{def.label}<small>Shows when there is something to show</small></span>
+                <span className="tw-empty" aria-hidden="true">{t(def.label)}<small>{t("Shows when there is something to show")}</small></span>
                 <button
                   type="button"
                   className="tw-remove"
-                  aria-label={`Remove ${def.label}`}
+                  aria-label={t("Remove {label}", { label: t(def.label) })}
                   data-testid={`widget-remove-${id}`}
                   onClick={() => remove(id)}
                 >
@@ -538,10 +540,10 @@ export function TodayWidgetGrid({ layout, editing, render, onRemove, onReorder, 
                 </button>
                 <span className="tw-keys">
                   <button type="button" className="tw-key" data-widget-move={`${id}:-1`} disabled={index === 0} onClick={() => moveBy(id, -1)}>
-                    Move {def.label} earlier
+                    {t("Move {label} earlier", { label: t(def.label) })}
                   </button>
                   <button type="button" className="tw-key" data-widget-move={`${id}:1`} disabled={index === order.length - 1} onClick={() => moveBy(id, 1)}>
-                    Move {def.label} later
+                    {t("Move {label} later", { label: t(def.label) })}
                   </button>
                 </span>
               </>

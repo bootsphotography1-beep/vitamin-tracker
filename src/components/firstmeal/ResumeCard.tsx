@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../../i18n";
 import { useFirstMeal } from "../../state/useFirstMeal";
 import { formatShort } from "../../lib/dates";
 import { mealTitle } from "./firstMealFormat";
@@ -9,6 +10,7 @@ import { mealTitle } from "./firstMealFormat";
  *  A deferred draft stays resumable, and the reminder can be dismissed —
  *  dismissing never throws the draft away. */
 export function ResumeCard() {
+  const t = useT();
   const api = useFirstMeal();
   const [dismissed, setDismissed] = useState(false);
   const draft = api.draft;
@@ -20,13 +22,12 @@ export function ResumeCard() {
   if (draft.rows.length === 0) return null;
 
   const rows = draft.rows.length;
-  const noun = rows === 1 ? "food" : "foods";
 
   return (
     <section className="fm-resume" data-testid="fm-resume">
-      <p className="fm-resume-title">Finish logging your meal</p>
+      <p className="fm-resume-title">{t("Finish logging your meal")}</p>
       <p className="fm-resume-body" data-testid="fm-resume-status" role="status">
-        Saved for later · {mealTitle(draft.meal)} · {rows} {noun} in your draft
+        {t("Saved for later · {meal} · {count, plural, one {# food} other {# foods}} in your draft", { meal: mealTitle(draft.meal), count: rows })}
       </p>
       <div className="fm-resume-actions">
         <button
@@ -35,7 +36,7 @@ export function ResumeCard() {
           data-testid="fm-resume-continue"
           onClick={() => api.resumeDraft()}
         >
-          Finish logging your meal
+          {t("Finish logging your meal")}
         </button>
         <button
           type="button"
@@ -43,10 +44,10 @@ export function ResumeCard() {
           data-testid="fm-resume-dismiss"
           onClick={() => setDismissed(true)}
         >
-          Dismiss reminder
+          {t("Dismiss reminder")}
         </button>
       </div>
-      <p className="fm-resume-body">Started {formatShort(draft.date)}.</p>
+      <p className="fm-resume-body">{t("Started {date}.", { date: formatShort(draft.date) })}</p>
     </section>
   );
 }

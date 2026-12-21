@@ -46,6 +46,7 @@ import { SigninScreen } from "../SigninScreen";
 import { FoundingPaywall } from "./FoundingPaywall";
 import { PaywallSheet } from "./PaywallSheet";
 import { PaywallClaimedScreen } from "./PaywallClaimedScreen";
+import { msg, useT } from "../../i18n";
 
 type PaywallModalMode = "closed" | "paywall" | "signin" | "claimed";
 
@@ -66,7 +67,7 @@ const BLOCKING_DOM_SELECTOR = [
 ].join(", ");
 
 /** Shown instead of a paywall while upgrades are off sale. */
-export const PREMIUM_UNAVAILABLE_MESSAGE = "That's part of Premium, which is included for founding members.";
+export const PREMIUM_UNAVAILABLE_MESSAGE = msg("That's part of Premium, which is included for founding members.");
 
 function hasOpenDomOverlay(): boolean {
   if (typeof document === "undefined") return false;
@@ -102,6 +103,7 @@ export function PremiumPaywallProvider({
   showsOnboardingFlow = false,
   nowOverride,
 }: PremiumPaywallProviderProps) {
+  const t = useT();
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
   const [proOpen, setProOpen] = useState(false);
@@ -302,7 +304,7 @@ export function PremiumPaywallProvider({
         // The founding offer is over: the entry points sell Mike Pro instead, but only while
         // upgrades are on sale. Off (tonight's ship): a calm note, never a paywall.
         if (premium?.paywallEnabled) setProOpen(true);
-        else dispatch({ type: "toast", toast: { kind: "info", message: PREMIUM_UNAVAILABLE_MESSAGE } });
+        else dispatch({ type: "toast", toast: { kind: "info", message: t(PREMIUM_UNAVAILABLE_MESSAGE) } });
         return;
       }
 
@@ -312,7 +314,7 @@ export function PremiumPaywallProvider({
       setStatusMessage(null);
       setMode("paywall");
     },
-    [resolvedVariant, accountVariant, isClaimed, premium?.isPremium, premium?.paywallEnabled, record?.pendingClaimAt, accountClaimedAt, nowOverride, dispatch],
+    [resolvedVariant, accountVariant, isClaimed, premium?.isPremium, premium?.paywallEnabled, record?.pendingClaimAt, accountClaimedAt, nowOverride, dispatch, t],
   );
 
   const handleDismiss = useCallback(
@@ -419,14 +421,14 @@ export function PremiumPaywallProvider({
       <PaywallSheet
         open={mode === "signin"}
         variant={activeVariant}
-        ariaLabel="Create your free account to lock it in"
+        ariaLabel={t("Create your free account to lock it in")}
         showCloseButton={false}
         onDismiss={handleCancelSignin}
       >
         <div className="pw-signin-wrap">
           <SigninScreen
             initialMode="signup"
-            heading="Create your free account to lock it in"
+            heading={t("Create your free account to lock it in")}
             onBack={handleCancelSignin}
             onSuccess={handleSigninSuccess}
           />

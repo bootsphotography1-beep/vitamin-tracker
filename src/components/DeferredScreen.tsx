@@ -1,5 +1,6 @@
 import { Component, createElement, lazy, Suspense, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { reportCrash } from "../lib/crashReporting";
+import { t, useT } from "../i18n";
 
 export function deferredScreen<Props extends object>(load: () => Promise<(props: Props) => ReactNode>) {
   let pending: Promise<{ default: (props: Props) => ReactNode }> | undefined;
@@ -24,12 +25,13 @@ export function deferredScreen<Props extends object>(load: () => Promise<(props:
 }
 
 function ScreenLoading() {
+  const t = useT();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(true), 160);
     return () => window.clearTimeout(timer);
   }, []);
-  return <div className="mike-route-status" role="status">{visible ? "Opening screen…" : null}</div>;
+  return <div className="mike-route-status" role="status">{visible ? t("Opening screen…") : null}</div>;
 }
 
 class ScreenLoadError extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean }> {
@@ -61,9 +63,9 @@ class ScreenLoadError extends Component<{ children: ReactNode; onError?: () => v
     if (!this.state.failed) return this.props.children;
     return (
       <div className="mike-route-status">
-        <p role="alert">This screen couldn’t open.</p>
+        <p role="alert">{t("This screen couldn’t open.")}</p>
         <button type="button" className="mike-button mike-button-quiet" onClick={() => window.location.reload()}>
-          Reload Mike
+          {t("Reload Mike")}
         </button>
       </div>
     );

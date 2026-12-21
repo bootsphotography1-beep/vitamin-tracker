@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { addDays } from "../dates";
 import { countedSets, liveSessions, weekStart } from "./stats";
 import { byId } from "./workout";
@@ -21,15 +22,15 @@ export interface FocusAxisDef {
 
 /** Clockwise from the top: upper body first, then core, then the legs. */
 export const FOCUS_AXES: readonly FocusAxisDef[] = [
-  { id: "chest", label: "Chest", muscles: ["chest"] },
-  { id: "shoulders", label: "Shoulders", muscles: ["shoulders", "rear-delts"] },
-  { id: "arms", label: "Arms", muscles: ["biceps", "triceps", "forearms"] },
-  { id: "core", label: "Core", muscles: ["core"] },
-  { id: "quads", label: "Quads", muscles: ["quads", "adductors"] },
-  { id: "calves", label: "Calves", muscles: ["calves"] },
-  { id: "hamstrings", label: "Hamstrings", muscles: ["hamstrings"] },
-  { id: "glutes", label: "Glutes", muscles: ["glutes"] },
-  { id: "back", label: "Back", muscles: ["upper-back", "lats"] },
+  { id: "chest", get label() { return t("Chest"); }, muscles: ["chest"] },
+  { id: "shoulders", get label() { return t("Shoulders"); }, muscles: ["shoulders", "rear-delts"] },
+  { id: "arms", get label() { return t("Arms"); }, muscles: ["biceps", "triceps", "forearms"] },
+  { id: "core", get label() { return t("Core"); }, muscles: ["core"] },
+  { id: "quads", get label() { return t("Quads"); }, muscles: ["quads", "adductors"] },
+  { id: "calves", get label() { return t("Calves"); }, muscles: ["calves"] },
+  { id: "hamstrings", get label() { return t("Hamstrings"); }, muscles: ["hamstrings"] },
+  { id: "glutes", get label() { return t("Glutes"); }, muscles: ["glutes"] },
+  { id: "back", get label() { return t.ctx("muscle", "Back"); }, muscles: ["upper-back", "lats"] },
 ];
 
 const AXIS_OF = new Map<MuscleGroup, string>();
@@ -114,5 +115,5 @@ export function muscleFocus(all: readonly WorkoutSession[], today: string, perio
 /** "12 sets", "1 set", "4.5 sets". */
 export function formatFocusSets(value: number): string {
   const text = Number.isInteger(value) ? String(value) : value.toFixed(1);
-  return text + (value === 1 ? " set" : " sets");
+  return t("{value, plural, one {{count} set} other {{count} sets}}", { value, count: text });
 }

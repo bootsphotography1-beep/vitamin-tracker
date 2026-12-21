@@ -18,8 +18,9 @@ import {
 } from "../../lib/todayWidgets";
 import { MotionSheet } from "../motion/MotionSheet";
 import { Icon } from "../ui/Icon";
+import { msg, useT } from "../../i18n";
 
-const SIZE_LABEL: Record<WidgetSize, string> = { small: "Small", medium: "Medium" };
+const SIZE_LABEL: Record<WidgetSize, string> = { small: msg("Small"), medium: msg("Medium") };
 /** The "Added" confirmation stays this long. */
 const CONFIRM_MS = 1600;
 
@@ -39,6 +40,7 @@ export function AddWidgetSheet({
   /** A live, non-interactive render of the widget at a size. */
   preview: (id: WidgetId, size: WidgetSize) => ReactNode;
 }) {
+  const t = useT();
   const titleId = useId();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<WidgetCategory | "all">("all");
@@ -73,7 +75,7 @@ export function AddWidgetSheet({
     focusNext.current = shown[at + 1] ?? shown[at - 1] ?? "search";
     onAdd(id, size);
     window.clearTimeout(confirmTimer.current);
-    setConfirm({ key: Date.now(), text: `${def.label} added to Today` });
+    setConfirm({ key: Date.now(), text: t("{label} added to Today", { label: t(def.label) }) });
     confirmTimer.current = window.setTimeout(() => setConfirm(null), CONFIRM_MS);
   };
 
@@ -88,8 +90,8 @@ export function AddWidgetSheet({
   return (
     <MotionSheet open={open} onClose={onClose} size="tall" aria-labelledby={titleId} data-testid="add-widget-sheet" className="tw-add-sheet v7">
       <div className="tw-sheet-head">
-        <h2 id={titleId} className="tw-sheet-title">Add widget</h2>
-        <button type="button" className="tw-sheet-close" aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></button>
+        <h2 id={titleId} className="tw-sheet-title">{t("Add widget")}</h2>
+        <button type="button" className="tw-sheet-close" aria-label={t("Close")} onClick={onClose}><Icon name="close" size={16} /></button>
       </div>
       <p className="tw-add-confirm" role="status" aria-live="polite" data-show={confirm ? "true" : undefined} data-testid="add-widget-confirm">
         {confirm ? (
@@ -105,14 +107,14 @@ export function AddWidgetSheet({
           ref={searchRef}
           type="search"
           value={query}
-          placeholder="Search widgets"
-          aria-label="Search widgets"
+          placeholder={t("Search widgets")}
+          aria-label={t("Search widgets")}
           data-testid="add-widget-search"
           enterKeyHint="search"
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      <div className="tw-pills" role="tablist" aria-label="Widget categories">
+      <div className="tw-pills" role="tablist" aria-label={t("Widget categories")}>
         {WIDGET_CATEGORIES.map((c) => (
           <button
             key={c.id}
@@ -127,26 +129,26 @@ export function AddWidgetSheet({
               setCategory(c.id);
             }}
           >
-            {c.label}
+            {t(c.label)}
           </button>
         ))}
       </div>
       <div className="tw-add-list" data-testid="add-widget-list">
         {shown.length === 0 ? (
           <p className="tw-add-empty" data-testid="add-widget-empty">
-            {available.length === 0 ? "Every widget is on Today." : "No widgets match. Try another word or category."}
+            {available.length === 0 ? t("Every widget is on Today.") : t("No widgets match. Try another word or category.")}
           </p>
         ) : (
           shown.map((id) => {
             const def = widgetDef(id);
             const size = sizes[id] ?? def.defaultSize;
             return (
-              <article key={id} className="tw-add-item" data-testid={`add-widget-item-${id}`} aria-label={def.label}>
+              <article key={id} className="tw-add-item" data-testid={`add-widget-item-${id}`} aria-label={t(def.label)}>
                 <div className="tw-add-preview" data-size={size} aria-hidden="true" {...{ inert: "" }}>
                   <div className="tw-add-preview-frame">{preview(id, size)}</div>
                 </div>
                 {def.sizes.length > 1 ? (
-                  <div className="tw-sizes" role="radiogroup" aria-label={`${def.label} size`}>
+                  <div className="tw-sizes" role="radiogroup" aria-label={t("{label} size", { label: t(def.label) })}>
                     {def.sizes.map((s) => (
                       <button
                         key={s}
@@ -161,19 +163,19 @@ export function AddWidgetSheet({
                           setSizes((prev) => ({ ...prev, [id]: s }));
                         }}
                       >
-                        {SIZE_LABEL[s]}
+                        {t(SIZE_LABEL[s])}
                       </button>
                     ))}
                   </div>
                 ) : null}
                 <div className="tw-add-row">
                   <span className="tw-add-text">
-                    <strong>{def.label}</strong>
-                    <span>{def.detail}</span>
+                    <strong>{t(def.label)}</strong>
+                    <span>{t(def.detail)}</span>
                   </span>
                   <button type="button" className="tw-add-btn" data-testid={`add-widget-add-${id}`} onClick={() => add(id)}>
                     <Icon name="plus" size={16} />
-                    Add
+                    {t("Add")}
                   </button>
                 </div>
               </article>
@@ -192,7 +194,7 @@ export function AddWidgetSheet({
             searchRef.current?.focus({ preventScroll: true });
           }}
         >
-          Reset Today to default
+          {t("Reset Today to default")}
         </button>
       </div>
     </MotionSheet>

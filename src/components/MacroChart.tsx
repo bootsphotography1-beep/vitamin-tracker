@@ -12,6 +12,7 @@ import {
   ringSectors,
 } from "./macroRingLayout";
 import "../styles/today-health-and-macro.css";
+import { msg, t, useT } from "../i18n";
 
 /** The Macro split card (docs/design/mike-daily-flow/README.md ·
  *  "Nutrients uses a two-page horizontal chart region of equal height").
@@ -35,8 +36,8 @@ const SWIPE_THRESHOLD = 40;
 const AXIS_SLOP = 8;
 
 const PAGES: ReadonlyArray<{ view: MacroChartView; label: string }> = [
-  { view: "ring", label: "Ring view" },
-  { view: "bars", label: "Bars view" },
+  { view: "ring", label: msg("Ring view") },
+  { view: "bars", label: msg("Bars view") },
 ];
 
 interface ChartSwipe {
@@ -52,6 +53,7 @@ export interface MacroChartProps {
 }
 
 export function MacroChart({ model }: MacroChartProps) {
+  const t = useT();
   const [view, setView] = useState<MacroChartView>("ring");
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const touchStart = useRef<ChartSwipe | null>(null);
@@ -125,9 +127,9 @@ export function MacroChart({ model }: MacroChartProps) {
   };
 
   return (
-    <section className="mike-macro-card" aria-label="Macro split" data-page-swipe-ignore>
+    <section className="mike-macro-card" aria-label={t("Macro split")} data-page-swipe-ignore>
       <div className="mike-macro-head">
-        <h2 className="mike-macro-title">Macro split</h2>
+        <h2 className="mike-macro-title">{t("Macro split")}</h2>
       </div>
 
       {model.message ? <p className="mike-macro-message">{model.message}</p> : null}
@@ -161,7 +163,7 @@ export function MacroChart({ model }: MacroChartProps) {
           <div
             className="mike-chart-dots"
             role="group"
-            aria-label="Macro chart pages"
+            aria-label={t("Macro chart pages")}
             data-testid="macro-chart-dots"
             onKeyDown={onDotsKeyDown}
           >
@@ -171,25 +173,25 @@ export function MacroChart({ model }: MacroChartProps) {
                 type="button"
                 className="mike-chart-dot"
                 data-view-dot={item.view}
-                aria-label={item.label}
+                aria-label={t(item.label)}
                 aria-current={view === item.view ? "true" : undefined}
                 onClick={() => showView(item.view)}
               />
             ))}
           </div>
           <p className="mike-note mike-macro-basis" id="macro-share-basis">
-            Shares use estimates of 4 kcal/g for protein and carbs and 9 kcal/g for fat. Logged calories use the food sources' reported values.
+            {t("Shares use estimates of 4 kcal/g for protein and carbs and 9 kcal/g for fat. Logged calories use the food sources' reported values.")}
           </p>
         </>
       )}
 
-      <table className="mike-macro-table" aria-label="Daily macronutrients" aria-describedby={model.message ? undefined : "macro-share-basis"}>
+      <table className="mike-macro-table" aria-label={t("Daily macronutrients")} aria-describedby={model.message ? undefined : "macro-share-basis"}>
         <thead>
           <tr className="mike-macro-legend">
-            <th scope="col">Macro</th>
-            <th scope="col">Logged</th>
-            <th scope="col">Share</th>
-            {model.energySuggested != null ? <th scope="col">Suggested</th> : null}
+            <th scope="col">{t("Macro")}</th>
+            <th scope="col">{t("Logged")}</th>
+            <th scope="col">{t("Share")}</th>
+            {model.energySuggested != null ? <th scope="col">{t("Suggested")}</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -214,6 +216,7 @@ export function MacroChart({ model }: MacroChartProps) {
 
 /** One arc per macro. The table presents all three labels in fixed rows. */
 function MacroRing({ model }: { model: MacroSplitModel }) {
+  useT();
   const sectors = ringSectors(normalizedShares(model));
   const circumference = 2 * Math.PI * RING_RADIUS;
   const topRow = model.rows
@@ -266,8 +269,8 @@ function ringLabel(model: MacroSplitModel): string {
   const parts = model.rows
     .filter((row) => row.sharePercent != null)
     .map((row) => `${row.label} ${row.shareText}`);
-  if (parts.length === 0) return "Share of macro calories";
-  return `Share of macro calories: ${parts.join(", ")}`;
+  if (parts.length === 0) return t("Share of macro calories");
+  return t("Share of macro calories: {parts}", { parts: parts.join(", ") });
 }
 
 /** The same numbers as horizontal bars, with the share at the right of

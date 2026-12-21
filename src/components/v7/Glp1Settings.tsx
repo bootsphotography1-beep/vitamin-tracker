@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import "../../styles/v7/v7.css";
 import "../../styles/v7/intro.css";
 import { Icon } from "../ui/Icon";
@@ -6,16 +7,18 @@ import { FREQUENCY_TITLES, GLP1_SETTINGS_COPY, glp1SettingsIntro } from "../../l
 import type { Glp1Frequency, Glp1Profile } from "../../lib/glp1Profile";
 import { setGlp1Profile, useBuddyPrefs, useGlp1Profile } from "../../state/buddyStore";
 import { useReminders } from "../../state/ReminderContext";
-
-const FREQUENCY_OPTIONS: ReadonlyArray<ChoiceOption<Glp1Frequency>> = (["weekly", "daily", "unsure"] as const).map(
-  (value) => ({ value, title: FREQUENCY_TITLES[value] }),
-);
+import { useT } from "../../i18n";
 
 /** More › GLP-1: change or clear the Yes/No answer and how often. The answer stays on this
  *  device. Every change goes through setGlp1Profile, and the reminder planner picks it up
  *  from the buddy store, so reminders are rescheduled straight away. Choosing Yes asks for
  *  notification permission (iOS asks only once). */
 export function Glp1Settings({ onBack }: { onBack: () => void }) {
+  const t = useT();
+  const frequencyOptions = useMemo<ReadonlyArray<ChoiceOption<Glp1Frequency>>>(
+    () => (["weekly", "daily", "unsure"] as const).map((value) => ({ value, title: FREQUENCY_TITLES[value] })),
+    [t],
+  );
   const profile = useGlp1Profile();
   const buddy = useBuddyPrefs().buddy;
   const { privacyMode, setPrivacyMode, enableNativeNotifications } = useReminders();
@@ -26,7 +29,7 @@ export function Glp1Settings({ onBack }: { onBack: () => void }) {
   return (
     <div className="v7 v7-buddy-picker" data-testid="glp1-settings">
       <div className="v7-connect-head" style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-        <button type="button" className="v7-back" aria-label="Back" onClick={onBack}>
+        <button type="button" className="v7-back" aria-label={t("Back")} onClick={onBack}>
           <Icon name="chevronLeft" size={20} />
         </button>
         <h1 className="v7-title" style={{ fontSize: 30 }} tabIndex={-1}>{GLP1_SETTINGS_COPY.title}</h1>
@@ -52,7 +55,7 @@ export function Glp1Settings({ onBack }: { onBack: () => void }) {
               <ChoiceList
                 compact
                 label={GLP1_SETTINGS_COPY.frequencyLabel}
-                options={FREQUENCY_OPTIONS}
+                options={frequencyOptions}
                 value={profile.frequency}
                 onChange={(frequency) => update({ onGlp1: true, frequency })}
               />
@@ -73,7 +76,7 @@ export function Glp1Settings({ onBack }: { onBack: () => void }) {
               <span>{GLP1_SETTINGS_COPY.detailsDetail}</span>
             </span>
             <span className="settings-row-state" data-on={showsDetails ? "true" : undefined} aria-hidden="true">
-              {showsDetails ? "On" : "Off"}
+              {showsDetails ? t("On") : t("Off")}
             </span>
           </button>
         </>

@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { groupThousands } from "./format";
 import type { Food } from "../data/foodTypes";
 
 /**
@@ -47,8 +49,8 @@ export function energyProblem(
 
 /** Plain-words message for the create-a-food form. Sentence case. */
 export function energyProblemMessage(problem: EnergyProblem, kcalPer100g: number): string {
-  const rounded = Math.round(kcalPer100g).toLocaleString("en-US");
+  const rounded = groupThousands(Math.round(kcalPer100g));
   return problem === "over-900-per-100g"
-    ? `That works out to ${rounded} kcal per 100 g, which is not possible. Check the serving amount and unit, and the calories.`
-    : `The calories do not match the protein, carbs and fat (${rounded} kcal per 100 g). Check the serving amount and the numbers.`;
+    ? t("That works out to {rounded} kcal per 100 g, which is not possible. Check the serving amount and unit, and the calories.", { rounded })
+    : t("The calories do not match the protein, carbs and fat ({rounded} kcal per 100 g). Check the serving amount and the numbers.", { rounded });
 }

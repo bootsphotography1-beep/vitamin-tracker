@@ -1,6 +1,7 @@
 import type { NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
+import { useT } from "../i18n";
 import { buildProgressRow, type NutrientProgressRow } from "./nutrientProgressModel";
 import { TABLE_SECTIONS } from "./reference/referenceState";
 
@@ -20,12 +21,13 @@ export interface NutrientTableProps {
  *  The row is a real button: it opens the nutrient's detail page, and the
  *  list restores its scroll and focus when the person comes back. */
 export function NutrientTable({ totals, profile, onOpen }: NutrientTableProps) {
+  const t = useT();
   return (
     <div className="mike-progress" data-testid="nutrient-table">
       <ProgressRow row={buildProgressRow("fiber", totals.fiber, profile)} onOpen={onOpen} />
       {TABLE_SECTIONS.map((section) => (
-        <section key={section.id} className="mike-progress-section" aria-label={section.label}>
-          <h2 className="mike-progress-section-title">{section.label}</h2>
+        <section key={section.id} className="mike-progress-section" aria-label={t(section.label)}>
+          <h2 className="mike-progress-section-title">{t(section.label)}</h2>
           {section.nutrients.map((id) => (
             <ProgressRow key={id} row={buildProgressRow(id, totals[id], profile)} onOpen={onOpen} />
           ))}
@@ -36,22 +38,19 @@ export function NutrientTable({ totals, profile, onOpen }: NutrientTableProps) {
 }
 
 function ProgressRow({ row, onOpen }: { row: NutrientProgressRow; onOpen: (id: NutrientId) => void }) {
+  const t = useT();
   const kind = row.kind && row.kind !== "DV" ? row.kind : null;
-  const status = row.kind === "DV" && row.percent !== null ? `${row.statusText} DV` : row.statusText;
-  const displayAmount = row.status === "no-data"
-    ? row.amountText.startsWith("— of ")
-      ? `Target ${row.amountText.slice(5)}`
-      : row.amountText.startsWith("— · reference ")
-        ? `Target ${row.amountText.slice("— · reference ".length)}`
-        : row.amountText
-    : row.amountText;
+  const status = row.kind === "DV" && row.percent !== null ? t("{status} DV", { status: row.statusText }) : row.statusText;
+  const displayAmount = row.status === "no-data" && row.targetText != null ? row.targetText : row.amountText;
   return (
     <button
       type="button"
       className={`mike-progress-row is-${row.status}`}
       data-nutrient={row.id}
       data-status={row.status}
-      aria-label={`${row.label}: ${displayAmount}${kind ? ` ${kind}` : ""}. ${status}. Open details`}
+      aria-label={kind
+        ? t("{label}: {amount} {kind}. {status}. Open details", { label: row.label, amount: displayAmount, kind, status })
+        : t("{label}: {amount}. {status}. Open details", { label: row.label, amount: displayAmount, status })}
       onClick={() => onOpen(row.id)}
     >
       <span className="mike-progress-head">
@@ -68,7 +67,7 @@ function ProgressRow({ row, onOpen }: { row: NutrientProgressRow; onOpen: (id: N
         />
       </span>
       <span className="mike-progress-status">{status}</span>
-      {row.partial ? <span className="mike-progress-note">Partial food data</span> : null}
+      {row.partial ? <span className="mike-progress-note">{t("Partial food data")}</span> : null}
     </button>
   );
 }

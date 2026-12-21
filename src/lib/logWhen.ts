@@ -1,5 +1,6 @@
+import { formatDate, t } from "../i18n";
 import { applyTimeInputToDate, timestampToTimeInput } from "./format";
-import { formatShort, relativeLabel } from "./dates";
+import { addDays, formatShort, todayKey } from "./dates";
 import { defaultLogMeal, isLogTarget, resolveLogMeal, type MealConfig, type MealId } from "./diaryMeals";
 
 /** Where and when a food is logged: the meal, the day and the time of day.
@@ -26,18 +27,22 @@ export function clockLabel(time: string, nowMs: number = Date.now()): string {
   const match = /^(\d{1,2}):(\d{2})/.exec(time);
   const d = new Date(nowMs);
   if (match) d.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return formatDate(d, { hour: "numeric", minute: "2-digit" });
 }
 
-/** "Today", "Yesterday", otherwise the short date ("Thu, Nov 19"). */
+/** "Today", "Yesterday", otherwise the short date ("Thu, Nov 19"). Compared on
+ *  the date keys, not on relativeLabel's text, so a translated dates.ts cannot
+ *  break the comparison. */
 export function dayName(date: string): string {
-  const rel = relativeLabel(date);
-  return rel === "Today" || rel === "Yesterday" ? rel : formatShort(date);
+  const today = todayKey();
+  if (date === today) return t("Today");
+  if (date === addDays(today, -1)) return t("Yesterday");
+  return formatShort(date);
 }
 
 /** "Today, 8:12 AM": the text of the time pill. */
 export function whenLabel(date: string, time: string, nowMs: number = Date.now()): string {
-  return `${dayName(date)}, ${clockLabel(time, nowMs)}`;
+  return t("{day}, {time}", { day: dayName(date), time: clockLabel(time, nowMs) });
 }
 
 /** The meal a mike://log?meal=<id> deep link opens on: a visible meal as named, otherwise (hidden, unknown) the first visible

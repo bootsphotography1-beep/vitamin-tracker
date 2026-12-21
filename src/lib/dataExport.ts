@@ -20,6 +20,7 @@ import {
   type DiaryEntry,
   type PersistedState,
 } from "./storage";
+import { formatDate, msg, t } from "../i18n";
 
 const PRIMARY_EXPORT_IDS: readonly NutrientId[] = [
   "energy",
@@ -43,10 +44,10 @@ export const EXPORT_RANGE_PRESETS: ReadonlyArray<{
   /** Days in the range, including today. Null for "all". */
   days: number | null;
 }> = [
-  { id: "7d", label: "Last 7 days", days: 7 },
-  { id: "30d", label: "Last 30 days", days: 30 },
-  { id: "90d", label: "Last 90 days", days: 90 },
-  { id: "all", label: "All time", days: null },
+  { id: "7d", label: msg("Last 7 days"), days: 7 },
+  { id: "30d", label: msg("Last 30 days"), days: 30 },
+  { id: "90d", label: msg("Last 90 days"), days: 90 },
+  { id: "all", label: msg("All time"), days: null },
 ];
 
 export interface ExportDateRange {
@@ -67,18 +68,16 @@ export function resolveExportRange(preset: ExportRangePreset, today: string = to
   };
 }
 
-const EXPORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 function formatRangeDay(key: string, withYear: boolean): string {
   const [y, m, d] = key.split("-").map(Number);
-  const month = EXPORT_MONTHS[m - 1] ?? "";
-  return withYear ? `${month} ${d}, ${y}` : `${month} ${d}`;
+  const date = new Date(y, m - 1, d);
+  return formatDate(date, withYear ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
 }
 
 /** "Nov 15 – Dec 14" for a dated range, "All time" for an open one. Years are
  *  shown only when the range crosses a year boundary. */
 export function formatExportRange(range: ExportDateRange): string {
-  if (!range.startDate) return "All time";
+  if (!range.startDate) return t("All time");
   const withYear = range.startDate.slice(0, 4) !== range.endDate.slice(0, 4);
   return `${formatRangeDay(range.startDate, withYear)} – ${formatRangeDay(range.endDate, withYear)}`;
 }
@@ -118,7 +117,7 @@ export function exportIncludeCount(selected: Iterable<ExportIncludeId>): number 
 
 /** The quiet count beside "Include": "4 of 5". */
 export function formatExportIncludeCount(selected: Iterable<ExportIncludeId>): string {
-  return `${exportIncludeCount(selected)} of ${EXPORT_INCLUDE_IDS.length}`;
+  return t("{count} of {total}", { count: exportIncludeCount(selected), total: EXPORT_INCLUDE_IDS.length });
 }
 
 /** Toggles one item, returning the selection in checklist order. */
@@ -478,22 +477,22 @@ export function parseBackupJson(rawText: string): ParseBackupOutcome {
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    return { ok: false, error: "That file isn’t valid JSON." };
+    return { ok: false, error: t("That file isn’t valid JSON.") };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ok: false, error: "This file doesn’t look like a Mike backup." };
+    return { ok: false, error: t("This file doesn’t look like a Mike backup.") };
   }
   const obj = parsed as Record<string, unknown>;
   if (obj.app !== "mike") {
-    return { ok: false, error: "This backup file wasn’t created by Mike." };
+    return { ok: false, error: t("This backup file wasn’t created by Mike.") };
   }
   if (obj.schemaVersion !== 1) {
-    return { ok: false, error: "This backup uses a newer format version than this copy of Mike supports." };
+    return { ok: false, error: t("This backup uses a newer format version than this copy of Mike supports.") };
   }
 
   const sanitizedState = sanitizePersistedState(obj.state);
   if (!sanitizedState) {
-    return { ok: false, error: "The diary data inside this backup file is missing or damaged." };
+    return { ok: false, error: t("The diary data inside this backup file is missing or damaged.") };
   }
 
   const profile =

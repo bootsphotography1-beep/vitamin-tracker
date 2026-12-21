@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { haptic } from "../../lib/haptics";
 import { MikeMascot } from "./MikeMascot";
 import type { MikePose } from "./motionModel";
+import { msg, useT } from "../../i18n";
 
 export type MikeFigureExpression = "happy" | "wave" | "celebrate" | "curious" | "sleepy" | "thinking";
 
@@ -35,6 +36,15 @@ const POSE_FOR: Record<MikeFigureExpression, MikePose> = {
   thinking: "rest",
 };
 
+const EXPRESSION_LABEL: Record<MikeFigureExpression, string> = {
+  happy: msg("Mike, happy"),
+  wave: msg("Mike, wave"),
+  celebrate: msg("Mike, celebrate"),
+  curious: msg("Mike, curious"),
+  sleepy: msg("Mike, sleepy"),
+  thinking: msg("Mike, thinking"),
+};
+
 /**
  * Mike in a scene (Today, check-in, tutorial, chat). He is the original green
  * mascot (MikeMascot); this wrapper adds the tap hop with a light haptic and
@@ -42,6 +52,7 @@ const POSE_FOR: Record<MikeFigureExpression, MikePose> = {
  * static.
  */
 export function MikeFigure({ expression, size = 96, className, label }: MikeFigureProps) {
+  const t = useT();
   const [hopping, setHopping] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -67,7 +78,7 @@ export function MikeFigure({ expression, size = 96, className, label }: MikeFigu
       className={classes}
       data-expression={expression}
       role="img"
-      aria-label={label ?? `Mike, ${expression}`}
+      aria-label={label ?? t(EXPRESSION_LABEL[expression])}
       style={style}
       onClick={handleTap}
     >

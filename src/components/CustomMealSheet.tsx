@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useT } from "../i18n";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food, Serving } from "../data/foodTypes";
@@ -104,6 +105,7 @@ export function CustomMealSheet({
   initialQuickName = "",
   onClose,
 }: CustomMealSheetProps) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const [step, setStep] = useState<BuilderStep>("choose");
@@ -304,7 +306,7 @@ export function CustomMealSheet({
         type: "saveCustomRecipe",
         recipe: {
           id: `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          name: mealName.trim() || `Custom ${labelMeal(when.meal).toLowerCase()}`,
+          name: mealName.trim() || t("Custom {meal}", { meal: labelMeal(when.meal).toLowerCase() }),
           servings,
           ingredients: validIngredients,
           createdAt: now,
@@ -334,11 +336,11 @@ export function CustomMealSheet({
   const handleLogQuick = () => {
     const parsedCal = calorieOverride !== null ? parseNonNeg(calorieOverride) : autoKcal;
     if (!hasAnyMacro && parsedCal == null) {
-      setQuickError("Enter protein, carbs, fat, or calories.");
+      setQuickError(t("Enter protein, carbs, fat, or calories."));
       return;
     }
     haptic("light");
-    const label = quickName.trim() || `Custom ${labelMeal(when.meal).toLowerCase()}`;
+    const label = quickName.trim() || t("Custom {meal}", { meal: labelMeal(when.meal).toLowerCase() });
     const perServing: CustomFood["perServing"] = {
       energy: parsedCal,
       protein: parsedP,
@@ -412,7 +414,7 @@ export function CustomMealSheet({
         className="mike-add-sheet mike-custom-meal-sheet is-entering"
         role="dialog"
         aria-modal="true"
-        aria-label={`Add custom meal to ${mealLabel}`}
+        aria-label={t("Add custom meal to {meal}", { meal: mealLabel })}
         data-testid="custom-meal-sheet"
       >
         <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
@@ -423,19 +425,19 @@ export function CustomMealSheet({
               className="mike-sheet-back"
               onClick={() => setStep("choose")}
             >
-              Back
+              {t("Back")}
             </button>
           ) : null}
           <h2 className="mike-sheet-title">
             {editingQuick
-              ? "Edit custom meal"
+              ? t("Edit custom meal")
               : step === "choose"
-                ? `Add custom meal to ${mealLabel}`
+                ? t("Add custom meal to {meal}", { meal: mealLabel })
                 : step === "ingredients"
-                  ? "Build meal from ingredients"
-                  : "Custom meal"}
+                  ? t("Build meal from ingredients")
+                  : t("Custom meal")}
           </h2>
-          <button type="button" className="mike-close-btn" aria-label="Close" onClick={onClose}>
+          <button type="button" className="mike-close-btn" aria-label={t("Close")} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -458,8 +460,8 @@ export function CustomMealSheet({
                 <Icon name="leaf" size={20} />
               </span>
               <span className="mike-choice-copy">
-                <strong>Add all ingredients</strong>
-                <span>Search and combine foods into one meal. Save it for next time if you like.</span>
+                <strong>{t("Add all ingredients")}</strong>
+                <span>{t("Search and combine foods into one meal. Save it for next time if you like.")}</span>
               </span>
             </button>
             <button
@@ -472,8 +474,8 @@ export function CustomMealSheet({
                 <Icon name="target" size={20} />
               </span>
               <span className="mike-choice-copy">
-                <strong>Just enter protein, carbs &amp; fat</strong>
-                <span>Enter the numbers when you already know them.</span>
+                <strong>{t("Just enter protein, carbs & fat")}</strong>
+                <span>{t("Enter the numbers when you already know them.")}</span>
               </span>
             </button>
           </div>
@@ -482,7 +484,7 @@ export function CustomMealSheet({
             <div className="mike-add-sheet-scroll mike-custom-scroll">
               {state.customRecipes.length > 0 ? (
                 <div className="mike-saved-recipes">
-                  <p className="mike-copy-day-label">Saved meals</p>
+                  <p className="mike-copy-day-label">{t("Saved meals")}</p>
                   <div className="mike-saved-recipe-chips">
                     {state.customRecipes.map((r) => (
                       <button
@@ -499,8 +501,8 @@ export function CustomMealSheet({
               ) : null}
 
               <InputField
-                label="Meal name"
-                placeholder="e.g. Oats & berries bowl"
+                label={t("Meal name")}
+                placeholder={t("e.g. Oats & berries bowl")}
                 value={mealName}
                 onChange={(e) => setMealName(e.target.value)}
               />
@@ -520,13 +522,13 @@ export function CustomMealSheet({
                           min={0}
                           step="any"
                           className="mike-ing-grams"
-                          aria-label={`Amount of ${ing.name}`}
+                          aria-label={t("Amount of {name}", { name: ing.name })}
                           value={logged.amount}
                           onChange={(e) => updateIngredientAmount(idx, e.target.value)}
                         />
                         <select
                           className="mike-ing-unit-select"
-                          aria-label={`Unit for ${ing.name}`}
+                          aria-label={t("Unit for {name}", { name: ing.name })}
                           value={pickerValueForUnit(logged.unit)}
                           onChange={(e) => updateIngredientUnit(idx, e.target.value)}
                         >
@@ -540,7 +542,7 @@ export function CustomMealSheet({
                         <button
                           type="button"
                           className="mike-ing-remove"
-                          aria-label={`Remove ${ing.name}`}
+                          aria-label={t("Remove {name}", { name: ing.name })}
                           onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
                         >
                           <Icon name="close" size={16} />
@@ -556,8 +558,8 @@ export function CustomMealSheet({
                   <input
                     type="search"
                     className="mike-ing-search"
-                    placeholder="Search foods…"
-                    aria-label="Search ingredient"
+                    placeholder={t("Search foods…")}
+                    aria-label={t("Search ingredient")}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -585,7 +587,7 @@ export function CustomMealSheet({
                   data-testid="custom-meal-add-ingredient"
                   onClick={() => setPickingIngredient(true)}
                 >
-                  + Add ingredient
+                  {t("+ Add ingredient")}
                 </button>
               )}
 
@@ -597,7 +599,9 @@ export function CustomMealSheet({
                   {/* Only nutrients this meal brings to their daily target; nothing when none do. */}
                   {perServingSummary.micros > 0 ? (
                     <span className="mike-ing-total-micros">
-                      +{perServingSummary.micros} micros{servings > 1 ? " · per serving" : ""}
+                      {servings > 1
+                        ? t("+{count} micros · per serving", { count: perServingSummary.micros })
+                        : t("+{count} micros", { count: perServingSummary.micros })}
                     </span>
                   ) : null}
                 </div>
@@ -605,7 +609,7 @@ export function CustomMealSheet({
               </div>
 
               <div className="mike-servings-row">
-                <label className="field-label" htmlFor="custom-meal-servings-input">Servings</label>
+                <label className="field-label" htmlFor="custom-meal-servings-input">{t("Servings")}</label>
                 <input
                   id="custom-meal-servings-input"
                   className="mike-servings-input"
@@ -632,11 +636,11 @@ export function CustomMealSheet({
                 onClick={() => setSaveRecipe((v) => !v)}
               >
                 <span className="settings-row-copy">
-                  <strong>Save as custom meal</strong>
-                  <span>Reuse these ingredients quickly next time</span>
+                  <strong>{t("Save as custom meal")}</strong>
+                  <span>{t("Reuse these ingredients quickly next time")}</span>
                 </span>
                 <span className="settings-row-state" data-on={saveRecipe ? "true" : undefined} aria-hidden="true">
-                  {saveRecipe ? "On" : "Off"}
+                  {saveRecipe ? t("On") : t("Off")}
                 </span>
               </button>
             </div>
@@ -649,7 +653,7 @@ export function CustomMealSheet({
                 disabled={ingredients.filter((i) => i.grams > 0).length === 0}
                 onClick={handleLogIngredients}
               >
-                Log to {mealLabel}
+                {t("Log to {meal}", { meal: mealLabel })}
               </button>
             </div>
           </>
@@ -657,8 +661,8 @@ export function CustomMealSheet({
           <>
             <div className="mike-add-sheet-scroll mike-custom-scroll">
               <InputField
-                label="Meal name (optional)"
-                placeholder={`Custom ${mealLabel.toLowerCase()}`}
+                label={t("Meal name (optional)")}
+                placeholder={t("Custom {meal}", { meal: mealLabel.toLowerCase() })}
                 data-testid="quick-macro-name"
                 value={quickName}
                 onChange={(e) => setQuickName(e.target.value)}
@@ -666,7 +670,7 @@ export function CustomMealSheet({
 
               <div className="mike-quick-macro-grid">
                 <label className="mike-quick-macro-field">
-                  <span className="mike-quick-macro-label is-protein">Protein g</span>
+                  <span className="mike-quick-macro-label is-protein">{t("Protein g")}</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -681,7 +685,7 @@ export function CustomMealSheet({
                   />
                 </label>
                 <label className="mike-quick-macro-field">
-                  <span className="mike-quick-macro-label is-carbohydrates">Carbs g</span>
+                  <span className="mike-quick-macro-label is-carbohydrates">{t("Carbs g")}</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -696,7 +700,7 @@ export function CustomMealSheet({
                   />
                 </label>
                 <label className="mike-quick-macro-field">
-                  <span className="mike-quick-macro-label is-total-fat">Fat g</span>
+                  <span className="mike-quick-macro-label is-total-fat">{t("Fat g")}</span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -714,9 +718,9 @@ export function CustomMealSheet({
 
               <label className="mike-quick-kcal-field">
                 <span className="mike-quick-kcal-label-row">
-                  <span className="field-label">Calories</span>
+                  <span className="field-label">{t("Calories")}</span>
                   {isAutoCalories && autoKcal != null ? (
-                    <span className="mike-auto-chip" data-testid="quick-macro-auto-chip">auto</span>
+                    <span className="mike-auto-chip" data-testid="quick-macro-auto-chip">{t("auto")}</span>
                   ) : null}
                 </span>
                 <input
@@ -734,7 +738,7 @@ export function CustomMealSheet({
                 />
               </label>
 
-              <p className="mike-quick-honesty">Vitamins and minerals stay unrecorded (—).</p>
+              <p className="mike-quick-honesty">{t("Vitamins and minerals stay unrecorded (—).")}</p>
               {quickError ? <p className="field-error" role="alert">{quickError}</p> : null}
             </div>
 
@@ -745,7 +749,7 @@ export function CustomMealSheet({
                 data-testid="quick-macro-submit"
                 onClick={handleLogQuick}
               >
-                {editingQuick ? "Save changes" : `Log to ${mealLabel}`}
+                {editingQuick ? t("Save changes") : t("Log to {meal}", { meal: mealLabel })}
               </button>
             </div>
           </>

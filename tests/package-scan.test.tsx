@@ -502,7 +502,7 @@ describe("package scan contracts", () => {
     expect(camera).toMatch(/className="tr-accent package-type-in" onClick=\{onTypeIn\}/);
     const reading = component.slice(component.indexOf('data-testid="package-scan-reading"'), component.indexOf("function FrameCorners"));
     expect(reading).toMatch(/className="tr-accent package-type-in" onClick=\{\(\) => typeIn\(\)\}/);
-    expect(reading).toMatch(/<button className="tr-secondary" onClick=\{\(\) => typeIn\(\)\}>\{TYPE_IT_IN\}<\/button>/);
+    expect(reading).toMatch(/<button className="tr-secondary" onClick=\{\(\) => typeIn\(\)\}>\{t\(TYPE_IT_IN\)\}<\/button>/);
     expect(component).toMatch(/onEditAll=\{\(\) => typeIn\(draft\)\}/);
   });
 

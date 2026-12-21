@@ -4,6 +4,7 @@ import { haptic } from "../lib/haptics";
 import { springCss } from "../lib/spring";
 import { Icon, type IconName } from "./ui/Icon";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { useT } from "../i18n";
 import "../styles/log-menu.css";
 
 /* Build 158 · the main + opens a Cronometer-style action menu that melts out of
@@ -80,6 +81,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
   /** After the melt back has finished and the menu is gone. */
   onSettled?: () => void;
 }) {
+  const t = useT();
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("closed");
   const [handoff, setHandoff] = useState(false);
@@ -227,7 +229,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
           ))}
         </g>
       </svg>
-      <div ref={layer} className="mlm-layer" role="menu" aria-label="Log" onKeyDown={onKeyDown}>
+      <div ref={layer} className="mlm-layer" role="menu" aria-label={t("Log")} onKeyDown={onKeyDown}>
         {actions.map((action, i) => (
           <button
             key={action.id}
@@ -256,7 +258,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
           ref={fabRef}
           type="button"
           className="mlm-fab"
-          aria-label="Close log menu"
+          aria-label={t("Close log menu")}
           data-testid="log-menu-close"
           onClick={() => {
             haptic("light");

@@ -2,10 +2,12 @@ import { Icon } from "./ui/Icon";
 import { useEffect, useState } from "react";
 import { useAppState } from "../state/AppStateContext";
 import { useExitGhost } from "./motion/exitGhost";
+import { useT } from "../i18n";
 
 /** Feedback toast (design: feedback states). Success/info auto-dismiss;
  *  storage-failure toasts stay sticky with a Try again action. */
 export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean; inMikeChat?: boolean } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   // Recoverable removals are shown by the shared Undo toast (RemovalUndoBridge).
   const isRemovalToast = Boolean(
@@ -46,16 +48,16 @@ export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean
       <div className="toast-actions">
         {toast.undoIds?.length ? (
           <button type="button" className="toast-action" onClick={() => dispatch({ type: "undoToast" })}>
-            Undo
+            {t("Undo")}
           </button>
         ) : null}
         {(toast.kind === "error" || toast.sticky) ? (
           <button type="button" className="toast-action" onClick={retry}>
-            Try again
+            {t("Try again")}
           </button>
         ) : null}
         {!toast.sticky && (
-          <button type="button" className="toast-action" aria-label="Dismiss" onClick={() => dispatch({ type: "dismissToast" })}>
+          <button type="button" className="toast-action" aria-label={t("Dismiss")} onClick={() => dispatch({ type: "dismissToast" })}>
             <Icon name="close" size={16} />
           </button>
         )}
@@ -66,6 +68,7 @@ export function Toast({ inline = false, inMikeChat = false }: { inline?: boolean
 
 /** Banner for unreadable/persisted storage problems, shown above page content. */
 export function StorageBanner() {
+  const t = useT();
   const { state } = useAppState();
   const [closed, setClosed] = useState(false);
   useEffect(() => setClosed(false), [state.storageError]);
@@ -73,7 +76,7 @@ export function StorageBanner() {
   return (
     <div className="storage-banner" role="alert">
       <p className="storage-banner-text">{state.storageError}</p>
-      <button type="button" className="toast-action" onClick={() => setClosed(true)} aria-label="Dismiss">
+      <button type="button" className="toast-action" onClick={() => setClosed(true)} aria-label={t("Dismiss")}>
         <Icon name="close" size={16} />
       </button>
     </div>

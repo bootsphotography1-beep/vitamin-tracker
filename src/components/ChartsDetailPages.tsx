@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "../i18n";
 import { NUTRITION_ESTIMATE_NOTICE } from "../lib/nutritionTargets";
 import type { NutrientId } from "../data/nutrients";
 import type { NutritionProfile } from "../lib/nutrientReference";
@@ -37,6 +38,7 @@ export interface ChartsDetailShellProps {
 /** The header (back chevron + centred title) and the scrolling body every
  *  Charts detail page shares. */
 export function ChartsDetailShell({ title, testId, onClose, children }: ChartsDetailShellProps) {
+  const t = useT();
   const pushedClose = usePushedPageClose();
   const close = pushedClose ?? onClose;
   const backRef = useRef<HTMLButtonElement>(null);
@@ -47,12 +49,12 @@ export function ChartsDetailShell({ title, testId, onClose, children }: ChartsDe
   }, []);
 
   return (
-    <div className="chart-detail-page" data-testid={testId} data-title={title} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="chart-detail-page" data-testid={testId} data-title={title} role="dialog" aria-modal="true" aria-label={t(title)}>
       <header className="chart-detail-head">
-        <button ref={backRef} type="button" className="chart-detail-back" aria-label="Back" onClick={() => close()}>
+        <button ref={backRef} type="button" className="chart-detail-back" aria-label={t("Back")} onClick={() => close()}>
           <Icon name="back" size={20} />
         </button>
-        <h2 className="chart-detail-title">{title}</h2>
+        <h2 className="chart-detail-title">{t(title)}</h2>
       </header>
       <div className="chart-detail-body">{children}</div>
     </div>
@@ -67,12 +69,13 @@ export function MacrosDetailPage({ date, totals, split, targets, onClose }: {
   readonly targets: MacroTargets | null;
   readonly onClose: () => void;
 }) {
+  const t = useT();
   return (
-    <ChartsDetailShell title="Macros" testId="macros-detail-page" onClose={onClose}>
+    <ChartsDetailShell title={t("Macros")} testId="macros-detail-page" onClose={onClose}>
       <MacroTotals totals={totals} variant="headline" suggested={targets} />
       <AppleHealthEnergy date={date} />
       <MacroChart model={split} />
-      {targets && !targets.manual ? <p className="mike-note">{NUTRITION_ESTIMATE_NOTICE}</p> : null}
+      {targets && !targets.manual ? <p className="mike-note">{t(NUTRITION_ESTIMATE_NOTICE)}</p> : null}
     </ChartsDetailShell>
   );
 }
@@ -107,8 +110,9 @@ export function MicrosDetailPage({
   readonly onCloseNutrient: () => void;
   readonly onClose: () => void;
 }) {
+  const t = useT();
   return (
-    <ChartsDetailShell title="Micros" testId="micros-detail-page" onClose={onClose}>
+    <ChartsDetailShell title={t("Micros")} testId="micros-detail-page" onClose={onClose}>
       <SlideStackView
         viewKey={showReference ? "reference" : "root"}
         isChild={showReference}
@@ -122,19 +126,19 @@ export function MicrosDetailPage({
           />
         ) : (
           <div className="mike-stats-stack">
-            <div className="mike-stats-ref-bar" role="group" aria-label="Vitamin targets">
+            <div className="mike-stats-ref-bar" role="group" aria-label={t("Vitamin targets")}>
               <span className="mike-stats-ref-label" data-testid="active-reference-table">
                 {activeTableLabel(profile)}
               </span>
               <div className="mike-stats-ref-actions">
                 <button type="button" onClick={() => onShowReference(true)}>
-                  Edit
+                  {t("Edit")}
                 </button>
               </div>
             </div>
 
             {!hasEntries ? (
-              <p className="mike-note">Add food to see your vitamins and minerals.</p>
+              <p className="mike-note">{t("Add food to see your vitamins and minerals.")}</p>
             ) : null}
 
             <NutrientTable totals={totals} profile={profile} onOpen={onOpenNutrient} />
@@ -163,16 +167,17 @@ export function WeightDetailPage({ series, onClose }: {
   readonly series: readonly MergedWeightPoint[];
   readonly onClose: () => void;
 }) {
+  const t = useT();
   const [logOpen, setLogOpen] = useState(false);
   const units = loadUnitSystem();
   const unitLabel = units === "imperial" ? "lb" : "kg";
   const points = weightTrendPoints(series, units);
 
   return (
-    <ChartsDetailShell title="Weight" testId="weight-detail-page" onClose={onClose}>
+    <ChartsDetailShell title={t("Weight")} testId="weight-detail-page" onClose={onClose}>
       <div className="chart-detail-card weight-detail-chart">
         <TrendChart
-          label="Weight"
+          label={t("Weight")}
           unit={unitLabel}
           points={points}
           smoothing="ema"
@@ -182,7 +187,7 @@ export function WeightDetailPage({ series, onClose }: {
         />
       </div>
       <button type="button" className="chart-detail-action" onClick={() => setLogOpen(true)}>
-        Log weight
+        {t("Log weight")}
       </button>
 
       <PushedPage open={logOpen} onClose={() => setLogOpen(false)}>

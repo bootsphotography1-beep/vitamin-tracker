@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { haptic } from "../../lib/haptics";
 import { clampView, DEFAULT_VIEW, FRAME_FRACTION, MAX_ZOOM, panView, photoPlacement, zoomView, type FrameView, type Size } from "../../lib/plateFrame";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 
 const KEY_PAN = 0.06;
 const BUTTON_ZOOM = 1.25;
@@ -21,6 +22,7 @@ export function PlateFramer({ src, view, onView, framed, status }: {
   framed?: boolean;
   status: string;
 }) {
+  const t = useT();
   const disabled = !!status || !!framed;
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState(0);
@@ -140,10 +142,10 @@ export function PlateFramer({ src, view, onView, framed, status }: {
   return <div className="plate-frame" data-checking={!!status || undefined}>
     <div ref={stageRef} className={framed ? "plate-frame-still" : "plate-frame-stage"}
       data-moving={moving || undefined} data-ready={!!place || undefined}
-      role={framed ? undefined : "group"} aria-label={framed ? undefined : "Photo framing"}
+      role={framed ? undefined : "group"} aria-label={framed ? undefined : t("Photo framing")}
       aria-describedby={disabled ? undefined : hintId} tabIndex={disabled ? undefined : 0}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={key}>
-      {framed ? <img src={src} alt="Selected meal" draggable={false}/> : <img src={src} alt="Selected meal" draggable={false}
+      {framed ? <img src={src} alt={t("Selected meal")} draggable={false}/> : <img src={src} alt={t("Selected meal")} draggable={false}
         onLoad={e => setSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
         style={place && size ? { width: size.width, height: size.height, transform: `translate3d(${place.left}px, ${place.top}px, 0) scale(${place.scale})` } : undefined}/>}
       {!framed && <div className="plate-frame-frost" aria-hidden="true"/>}
@@ -154,16 +156,16 @@ export function PlateFramer({ src, view, onView, framed, status }: {
             <path d={bracket}/>
             <path className="plate-frame-glow" d={bracket}/>
           </svg>)}
-        {!framed && !status && <span className="plate-frame-hint" aria-hidden="true" data-hidden={touched || undefined}>Frame your plate</span>}
+        {!framed && !status && <span className="plate-frame-hint" aria-hidden="true" data-hidden={touched || undefined}>{t("Frame your plate")}</span>}
         <span className="plate-frame-status" role="status">{status && <><Icon name="scan" size={16}/>{status}</>}</span>
       </div>
     </div>
     {!framed && <div className="plate-frame-controls">
-      <p id={hintId}>{status ? <><Icon name="lock" size={16}/>Frame locked</> : "Drag or pinch to fit"}</p>
+      <p id={hintId}>{status ? <><Icon name="lock" size={16}/>{t("Frame locked")}</> : t("Drag or pinch to fit")}</p>
       <div className="plate-frame-zoom">
-        <button type="button" aria-label="Zoom out" disabled={disabled || !canZoomOut} onClick={() => zoom(1 / BUTTON_ZOOM)}><Icon name="minus" size={20}/></button>
+        <button type="button" aria-label={t("Zoom out")} disabled={disabled || !canZoomOut} onClick={() => zoom(1 / BUTTON_ZOOM)}><Icon name="minus" size={20}/></button>
         <span>{Number(view.zoom.toFixed(2))}×</span>
-        <button type="button" aria-label="Zoom in" disabled={disabled || !canZoomIn} onClick={() => zoom(BUTTON_ZOOM)}><Icon name="plus" size={20}/></button>
+        <button type="button" aria-label={t("Zoom in")} disabled={disabled || !canZoomIn} onClick={() => zoom(BUTTON_ZOOM)}><Icon name="plus" size={20}/></button>
       </div>
     </div>}
   </div>;

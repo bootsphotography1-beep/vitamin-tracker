@@ -1,3 +1,4 @@
+import { t, useLocale } from "../../i18n";
 import { ACTIVITY_OPTIONS, type ActivityLevel } from "../../lib/nutritionTargets";
 import { OnboardingBuddyFace } from "../onboarding/OnboardingIdentity";
 import type { MikePose } from "../motion/motionModel";
@@ -5,19 +6,19 @@ import type { MikePose } from "../motion/motionModel";
 export const ACTIVITY_SPEECH: Record<ActivityLevel, { pose: MikePose; text: string }> = {
   sedentary: {
     pose: "chill",
-    text: "Mostly sitting through the day — like a desk job with everyday errands and little structured exercise.",
+    get text() { return t("Mostly sitting through the day — like a desk job with everyday errands and little structured exercise."); },
   },
   light: {
     pose: "walk",
-    text: "On your feet part of the day, regular walks, or light workouts about 1–3 days a week.",
+    get text() { return t("On your feet part of the day, regular walks, or light workouts about 1–3 days a week."); },
   },
   moderate: {
     pose: "smile",
-    text: "Steady movement most days or moderate workouts like jogging, cycling, or lifting 3–5 days a week.",
+    get text() { return t("Steady movement most days or moderate workouts like jogging, cycling, or lifting 3–5 days a week."); },
   },
   "very-active": {
     pose: "thumbs-up",
-    text: "A physically demanding job or hard training 6–7 days a week with high daily energy burn.",
+    get text() { return t("A physically demanding job or hard training 6–7 days a week with high daily energy burn."); },
   },
 };
 
@@ -30,6 +31,7 @@ export function MikeActivitySpeech({
   activity: ActivityLevel | null;
   reactionKey: number;
 }) {
+  useLocale();
   if (!activity) return null;
   const info = ACTIVITY_SPEECH[activity];
   const label = ACTIVITY_OPTIONS.find((o) => o.id === activity)?.label ?? "";
@@ -46,7 +48,7 @@ export function MikeActivitySpeech({
         <OnboardingBuddyFace size={48} />
       </div>
       <div className="ns-mike-bubble">
-        <p className="ns-mike-bubble-title">{label}</p>
+        <p className="ns-mike-bubble-title">{t(label)}</p>
         <p className="ns-mike-bubble-text">{info.text}</p>
       </div>
     </div>

@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike 会使用你的蓝牙心率带读数，在组间恢复时自动记录训练组。";
+
+"NSCameraUsageDescription" = "Mike 使用相机扫描条形码，并拍摄餐食和营养成分表。餐食照片由 Apple Vision 在你的 iPhone 上识别，不会上传。如果你允许使用 Mike 的云端 AI，营养成分表照片会经由 Mike 的服务器发送至 Google Gemini 以读取数值。";
+
+"NSPhotoLibraryUsageDescription" = "Mike 可让你从照片图库中选择餐食或营养成分表照片。餐食照片在你的 iPhone 上识别，不会上传。如果你允许使用 Mike 的云端 AI，营养成分表照片会经由 Mike 的服务器发送至 Google Gemini 以读取数值。";
+
+"NSHealthShareUsageDescription" = "Mike 会从 Apple Health 读取你的活动能量、静息能量、体能训练、体重、睡眠分析、心率和血糖，用于显示每日消耗的卡路里、体重趋势、睡眠时长和睡眠期间的心率、与所记录餐食并列的血糖读数，以及活动摘要。训练期间，Mike 可以利用心率在组间恢复时自动记录训练组。你的健康记录保留在你的 iPhone 上，绝不会用于广告。";
+
+"NSHealthUpdateUsageDescription" = "开启“将餐食保存到 Apple Health”后，Mike 会将你记录的餐食（膳食热量、蛋白质、碳水化合物和脂肪）保存到 Apple Health。";
+
+"NSMicrophoneUsageDescription" = "当你轻点“说话”时，Mike 会通过麦克风聆听，让你用语音记录餐食。";
+
+"NSSpeechRecognitionUsageDescription" = "Mike 使用 Apple 语音识别将你说出的餐食转换为文字，方便你在记录前核对份量。";

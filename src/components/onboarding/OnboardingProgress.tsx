@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { useT, msg } from "../../i18n";
 import { motionIsStill } from "../firstmeal/transitionOnboarding";
 import "../../styles/onboarding-progress.css";
 
@@ -7,7 +8,7 @@ import "../../styles/onboarding-progress.css";
  *   1 You (buddy, health question, welcome)   2 First meal (add food, result)   3 Your day (about you ... reveal)   4 Keep it (account, connect)
  * Each segment fills from the left in proportion to the sub-steps done, so the count is always 4 and always honest.
  */
-export const ONBOARDING_CHAPTERS = ["You", "First meal", "Your day", "Keep it"] as const;
+export const ONBOARDING_CHAPTERS = [msg("You"), msg("First meal"), msg("Your day"), msg("Keep it")] as const;
 
 export interface OnboardingProgressProps {
   /** 1 to 4. */
@@ -28,6 +29,7 @@ export interface OnboardingProgressProps {
 }
 
 export function OnboardingProgress({ chapter, fill, className, fillClassName, ariaLabel, ariaNow, ariaMax, ariaText, testId, srText }: OnboardingProgressProps) {
+  const t = useT();
   const f = Math.min(1, Math.max(0, Number.isFinite(fill) ? fill : 0));
   const bar = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -41,11 +43,11 @@ export function OnboardingProgress({ chapter, fill, className, fillClassName, ar
       ref={bar}
       className={className ? `onb-progress ${className}` : "onb-progress"}
       role="progressbar"
-      aria-label={ariaLabel ?? "Setup progress"}
+      aria-label={ariaLabel ?? t("Setup progress")}
       aria-valuemin={ariaMax != null ? 0 : 1}
       aria-valuemax={ariaMax ?? 4}
       aria-valuenow={ariaNow ?? chapter}
-      aria-valuetext={ariaText ?? `${ONBOARDING_CHAPTERS[chapter - 1]}, part ${chapter} of 4`}
+      aria-valuetext={ariaText ?? t("{name}, part {chapter} of 4", { name: t(ONBOARDING_CHAPTERS[chapter - 1]), chapter })}
       data-testid={testId}
       data-chapter={chapter}
     >

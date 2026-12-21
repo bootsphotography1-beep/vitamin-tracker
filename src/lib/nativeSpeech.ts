@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
 /** Unified speech-to-text capture across native iOS (`MikeSpeech` Capacitor
  *  plugin) and browser Web Speech API (`SpeechRecognition`). Degrades cleanly
@@ -130,7 +131,7 @@ let activeNativeClaim: NativeSessionClaim | null = null;
 export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promise<SpeechCaptureSession> {
   if (!takeVoiceSlot("capture")) throw new SpeechCaptureError("failed", VOICE_LIMIT_MESSAGE);
   const native = capacitorSpeechPlugin();
-  if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "Dictation unavailable.");
+  if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", t("Dictation unavailable."));
   if (native && native.startListening && native.stopListening) {
     let latestText = "";
     let terminal = false;
@@ -180,7 +181,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
     /** A newer session took the shared capture while this one was starting. */
     const ensureCurrent = () => {
       if (!isCurrent()) {
-        throw new SpeechCaptureError("failed", "Another recording took over the microphone — try again.");
+        throw new SpeechCaptureError("failed", t("Another recording took over the microphone — try again."));
       }
     };
 
@@ -190,7 +191,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
       if ((handlers.requireOnDevice && !avail?.onDeviceSupported) || (avail && avail.available === false)) {
         throw new SpeechCaptureError(
           "unavailable",
-          "Speech recognition isn’t ready right now — you can still type or use your keyboard mic.",
+          t("Speech recognition isn’t ready right now — you can still type or use your keyboard mic."),
         );
       }
       const needsAuth =
@@ -203,7 +204,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
         if (!perm?.granted) {
           throw new SpeechCaptureError(
             "permission_denied",
-            "Microphone or speech permission is off. Allow it in iOS Settings to talk to Mike, or type what you ate.",
+            t("Microphone or speech permission is off. Allow it in iOS Settings to talk to Mike, or type what you ate."),
           );
         }
       }
@@ -229,7 +230,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
       await register("speechError", (data) => {
         if (terminal || !isCurrent() || !listening) return;
         terminal = true;
-        handlers.onError?.(data?.message || "Mike couldn’t catch that — try again or type it.");
+        handlers.onError?.(data?.message || t("Mike couldn’t catch that — try again or type it."));
         void cleanup();
       });
       ensureCurrent();
@@ -274,7 +275,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
       const message =
         error instanceof Error && error.message
           ? error.message
-          : "Couldn’t start microphone capture.";
+          : t("Couldn’t start microphone capture.");
       throw new SpeechCaptureError("failed", message);
     }
 
@@ -317,7 +318,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
   if (!WebCtor) {
     throw new SpeechCaptureError(
       "unavailable",
-      "Voice dictation isn’t supported in this browser — type what you ate or use keyboard dictation.",
+      t("Voice dictation isn’t supported in this browser — type what you ate or use keyboard dictation."),
     );
   }
 
@@ -369,9 +370,9 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
   recognition.onerror = (event) => {
     if (done || cancelled) return;
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-      handlers.onError?.("Microphone permission was denied.");
+      handlers.onError?.(t("Microphone permission was denied."));
     } else if (event.error && event.error !== "aborted" && event.error !== "no-speech") {
-      handlers.onError?.("Couldn’t capture voice right now — try typing instead.");
+      handlers.onError?.(t("Couldn’t capture voice right now — try typing instead."));
     }
   };
 
@@ -383,7 +384,7 @@ export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promi
   try {
     recognition.start();
   } catch {
-    throw new SpeechCaptureError("failed", "Could not start speech recognition.");
+    throw new SpeechCaptureError("failed", t("Could not start speech recognition."));
   }
 
   return {

@@ -29,6 +29,7 @@ import { getDayCutoffHour, localDateKey } from "./dates";
 import { isPaywallEnabled, isRevenueCatEnabled } from "./featureFlags";
 import { isHardPaywallActive } from "./paywallDateGate";
 import { hasNativeRevenueCat } from "./revenueCat";
+import { t } from "../i18n";
 
 /** Ask Mike AI answers are Premium-only (Fin, 2026-12-20). */
 export const FREE_ASK_MIKE_DAILY_LIMIT = 0;
@@ -49,26 +50,26 @@ export const FREE_DAILY_LIMITS: Record<PremiumFeature, number> = {
 };
 
 export const WEB_PREMIUM_MESSAGES: Record<PremiumFeature, string> = {
-  ask_mike: "Unlimited Ask Mike is part of Premium in the iOS app.",
-  ai_food_scan: "Photo logging is part of Premium in the iOS app.",
-  coach: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
-  quick_log: "Quick Log is part of Premium in the iOS app.",
+  get ask_mike() { return t("Unlimited Ask Mike is part of Premium in the iOS app."); },
+  get ai_food_scan() { return t("Photo logging is part of Premium in the iOS app."); },
+  get coach() { return t("Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr."); },
+  get quick_log() { return t("Quick Log is part of Premium in the iOS app."); },
 };
 
 /** In the iOS app while purchases are switched off (`revenuecat_enabled` kill switch). */
 export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
-  ask_mike: "Ask Mike is part of Premium. Upgrades are paused right now, so check back soon.",
-  ai_food_scan: "Photo logging is part of Premium. Upgrades are paused right now, so check back soon.",
-  coach: "Coach is part of Premium. Upgrades are paused right now, so check back soon.",
-  quick_log: "Quick Log is part of Premium. Upgrades are paused right now, so check back soon.",
+  get ask_mike() { return t("Ask Mike is part of Premium. Upgrades are paused right now, so check back soon."); },
+  get ai_food_scan() { return t("Photo logging is part of Premium. Upgrades are paused right now, so check back soon."); },
+  get coach() { return t("Coach is part of Premium. Upgrades are paused right now, so check back soon."); },
+  get quick_log() { return t("Quick Log is part of Premium. Upgrades are paused right now, so check back soon."); },
 };
 
 /** Premium-only features while upgrades are off sale (`paywall_enabled` off): a calm note, no paywall. */
 export const UNAVAILABLE_MESSAGES: Record<PremiumFeature, string> = {
-  ask_mike: "Ask Mike is included for founding members.",
-  ai_food_scan: "Photo logging is included for founding members. You can still add food by search or barcode.",
-  coach: "Coach is included for founding members. Free workouts, programs and records stay in Train.",
-  quick_log: "Quick Log is included for founding members. You can still add food by search or barcode.",
+  get ask_mike() { return t("Ask Mike is included for founding members."); },
+  get ai_food_scan() { return t("Photo logging is included for founding members. You can still add food by search or barcode."); },
+  get coach() { return t("Coach is included for founding members. Free workouts, programs and records stay in Train."); },
+  get quick_log() { return t("Quick Log is included for founding members. You can still add food by search or barcode."); },
 };
 
 /** What Mike's upgrade sheet reports back to the gate. */

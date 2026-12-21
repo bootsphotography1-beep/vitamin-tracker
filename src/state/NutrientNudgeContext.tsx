@@ -35,6 +35,7 @@ import {
 import { selectDiaryTargets } from "../components/diaryNutrientPreviewModel";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import { useAppState } from "./AppStateContext";
+import { useLocale } from "../i18n";
 import { useGlp1Profile } from "./buddyStore";
 import { useRemindersOptional } from "./ReminderContext";
 import { askBrowserPermission, browserPermission, scheduleBrowserNudge } from "../lib/webNutrientNotifications";
@@ -225,6 +226,9 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     : permission === "granted" ? "on" : permission === "default" ? "not-determined" : permission ?? "unsupported";
   const effectiveEnabled = store.settings.enabled && access === "on";
 
+  // Nudge copy is built in the app language: rebuild it when the language changes.
+  const locale = useLocale();
+
   // Read the current instant on edits too. The last interval tick can
   // predate the slot even though it has already fired.
   const plan = useMemo(() => {
@@ -233,12 +237,12 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
       daily, { ...store.settings, enabled: effectiveEnabled },
       reconcileNudgeHistory(store.history, t), t, nudgeContext,
     );
-  }, [daily, store.settings, effectiveEnabled, store.history, now, nudgeContext]);
+  }, [daily, store.settings, effectiveEnabled, store.history, now, nudgeContext, locale]);
 
   const preview = useMemo(() => plan.request ?? nudgeCopy(
     daily.deficits.filter(item => store.settings.nutrients.includes(item.nutrientId)).slice(0, MAX_SUMMARY_NUTRIENTS),
     store.settings.showNutrientNames,
-  ), [daily, store.settings, plan.request]);
+  ), [daily, store.settings, plan.request, locale]);
 
   // Keep the single planned note on the device so a tap can find the named nutrients.
   useEffect(() => {

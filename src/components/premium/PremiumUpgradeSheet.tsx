@@ -6,6 +6,7 @@ import { PREMIUM_BENEFITS, type PaywallDismissMethod } from "../../lib/premiumOf
 import type { RevenueCatPackage, RevenueCatPackageKind } from "../../lib/revenueCat";
 import "../../styles/premium-paywall.css";
 import { BenefitIcon, PaywallSheet } from "./PaywallSheet";
+import { msg, t, useT } from "../../i18n";
 
 export interface PremiumUpgradeSheetProps {
   open: boolean;
@@ -23,14 +24,14 @@ export interface PremiumUpgradeSheetProps {
 }
 
 const PLAN_ORDER: readonly RevenueCatPackageKind[] = ["annual", "monthly", "lifetime"];
-const PLAN_NAMES: Record<RevenueCatPackageKind, string> = { annual: "Yearly", monthly: "Monthly", lifetime: "Lifetime" };
-const PLAN_PERIODS: Record<RevenueCatPackageKind, string> = { annual: "per year", monthly: "per month", lifetime: "once" };
+const PLAN_NAMES: Record<RevenueCatPackageKind, string> = { annual: msg("Yearly"), monthly: msg("Monthly"), lifetime: msg("Lifetime") };
+const PLAN_PERIODS: Record<RevenueCatPackageKind, string> = { annual: msg("per year"), monthly: msg("per month"), lifetime: msg("once") };
 
 const LEADS: Record<string, string> = {
-  ask_mike: "Ask Mike is part of Premium.",
-  ai_food_scan: "Photo logging is part of Premium.",
-  coach: "Coach is part of Premium.",
-  quick_log: "Quick Log is part of Premium.",
+  ask_mike: msg("Ask Mike is part of Premium."),
+  ai_food_scan: msg("Photo logging is part of Premium."),
+  coach: msg("Coach is part of Premium."),
+  quick_log: msg("Quick Log is part of Premium."),
 };
 
 function trialDays(pkg: RevenueCatPackage): number | null {
@@ -42,7 +43,7 @@ function monthlyEquivalent(pkg: RevenueCatPackage): string | null {
   if (pkg.kind !== "annual" || pkg.price === null || !pkg.currencyCode) return null;
   try {
     const perMonth = new Intl.NumberFormat(undefined, { style: "currency", currency: pkg.currencyCode }).format(pkg.price / 12);
-    return `About ${perMonth} / month`;
+    return t("About {price} / month", { price: perMonth });
   } catch {
     return null;
   }
@@ -65,6 +66,7 @@ export function PremiumUpgradeSheet({
   onRetry,
   onDismiss,
 }: PremiumUpgradeSheetProps) {
+  const t = useT();
   const plans = PLAN_ORDER.map((kind) => packages.find((pkg) => pkg.kind === kind)).filter(
     (pkg): pkg is RevenueCatPackage => Boolean(pkg),
   );
@@ -78,17 +80,19 @@ export function PremiumUpgradeSheet({
   const trial = selected ? trialDays(selected) : null;
   const kind = selected?.kind ?? "annual";
   const ctaLabel = !selected
-    ? "Subscribe"
+    ? t("Subscribe")
     : kind === "lifetime"
-      ? `Buy lifetime for ${selected.priceString}`
+      ? t("Buy lifetime for {price}", { price: selected.priceString })
       : trial
-        ? `Start ${trial}-day free trial`
-        : `Subscribe for ${selected.priceString}`;
+        ? t("Start {count}-day free trial", { count: trial })
+        : t("Subscribe for {price}", { price: selected.priceString });
   const renewal = !selected
     ? null
     : kind === "lifetime"
-      ? `One payment of ${selected.priceString}. Nothing renews.`
-      : `${trial ? `Free for ${trial} days, then ` : ""}${selected.priceString} ${PLAN_PERIODS[kind]}. Renews automatically until you cancel, at least 24 hours before the period ends, in Settings › Apple Account › Subscriptions.`;
+      ? t("One payment of {price}. Nothing renews.", { price: selected.priceString })
+      : trial
+        ? t("Free for {count} days, then {price} {period}. Renews automatically until you cancel, at least 24 hours before the period ends, in Settings › Apple Account › Subscriptions.", { count: trial, price: selected.priceString, period: t(PLAN_PERIODS[kind]) })
+        : t("{price} {period}. Renews automatically until you cancel, at least 24 hours before the period ends, in Settings › Apple Account › Subscriptions.", { price: selected.priceString, period: t(PLAN_PERIODS[kind]) });
 
   const handlePurchase = () => {
     if (!selected || busy) return;
@@ -100,7 +104,7 @@ export function PremiumUpgradeSheet({
     <PaywallSheet
       open={open}
       variant="subscribe"
-      ariaLabel="Get Mike Premium"
+      ariaLabel={t("Get Mike Premium")}
       onDismiss={onDismiss}
       className="pw-upgrade"
       footer={
@@ -112,67 +116,70 @@ export function PremiumUpgradeSheet({
             onClick={handlePurchase}
             data-testid="upgrade-purchase"
           >
-            {busy ? "One moment…" : ctaLabel}
+            {busy ? t("One moment…") : ctaLabel}
           </button>
           {statusMessage ? (
             <div className="pw-status" role="status">
-              {statusMessage}
+              {t(statusMessage)}
             </div>
           ) : null}
           {renewal ? <div className="pw-micro">{renewal}</div> : null}
           <div className="pw-links">
             <button type="button" className="pw-link-btn" disabled={busy} onClick={onRestore} data-testid="upgrade-restore">
-              Restore purchases
+              {t("Restore purchases")}
             </button>
             <span aria-hidden="true">·</span>
             <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-              Terms
+              {t("Terms")}
             </a>
             <span aria-hidden="true">·</span>
             <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">
-              Privacy
+              {t("Privacy")}
             </a>
           </div>
         </>
       }
     >
-      <h1 className="pw-f-h pw-stagger">Get Mike Premium</h1>
+      <h1 className="pw-f-h pw-stagger">{t("Get Mike Premium")}</h1>
       <p className="pw-f-sub pw-stagger">
-        {LEADS[trigger] ? `${LEADS[trigger]} ` : ""}
-        Premium includes Quick Log, Coach and every new Premium feature.
+        {LEADS[trigger] ? `${t(LEADS[trigger])} ` : ""}
+        {t("Premium includes Quick Log, Coach and every new Premium feature.")}
       </p>
 
       <div className="pw-chips pw-stagger">
-        {PREMIUM_BENEFITS.slice(0, 4).map((benefit) => (
+        {PREMIUM_BENEFITS.slice(0, 4).map((benefit) => {
+          const label = benefit.shortLabel ?? benefit.label;
+          return (
           <span key={benefit.id} className="pw-chip">
             <span className="pw-ic">
               <BenefitIcon id={benefit.id} size={13} />
             </span>
-            <span>{benefit.shortLabel ?? benefit.label}</span>
+            <span>{t(label)}</span>
           </span>
-        ))}
+          );
+        })}
       </div>
 
       {loading ? (
         <div className="pw-plans" aria-busy="true" data-testid="upgrade-loading">
           <div className="pw-plan pw-plan-skeleton" />
           <div className="pw-plan pw-plan-skeleton" />
-          <span className="pw-sr-only">Loading plans</span>
+          <span className="pw-sr-only">{t("Loading plans")}</span>
         </div>
       ) : plans.length === 0 ? (
         <div className="pw-plans-empty" role="status">
-          <p>Plans couldn't load. Check your connection, then try again.</p>
+          <p>{t("Plans couldn't load. Check your connection, then try again.")}</p>
           <button type="button" className="pw-link-btn" onClick={onRetry}>
-            Try again
+            {t("Try again")}
           </button>
         </div>
       ) : (
-        <div className="pw-plans" role="radiogroup" aria-label="Choose a plan">
+        <div className="pw-plans" role="radiogroup" aria-label={t("Choose a plan")}>
           {plans.map((pkg) => {
             const planKind = pkg.kind ?? "annual";
             const checked = selected?.identifier === pkg.identifier;
             const days = trialDays(pkg);
-            const note = monthlyEquivalent(pkg) ?? (days ? `${days} days free` : null);
+            const note = monthlyEquivalent(pkg) ?? (days ? t("{count} days free", { count: days }) : null);
             return (
               <button
                 key={pkg.identifier}
@@ -184,12 +191,12 @@ export function PremiumUpgradeSheet({
                 onClick={() => setSelectedId(pkg.identifier)}
               >
                 <span className="pw-plan-name">
-                  {PLAN_NAMES[planKind]}
-                  {planKind === "annual" && plans.length > 1 ? <span className="pw-plan-badge">Best value</span> : null}
+                  {t(PLAN_NAMES[planKind])}
+                  {planKind === "annual" && plans.length > 1 ? <span className="pw-plan-badge">{t("Best value")}</span> : null}
                 </span>
                 <span className="pw-plan-price">
                   {pkg.priceString}
-                  <small>{PLAN_PERIODS[planKind]}</small>
+                  <small>{t(PLAN_PERIODS[planKind])}</small>
                 </span>
                 {note ? <span className="pw-plan-note">{note}</span> : null}
               </button>

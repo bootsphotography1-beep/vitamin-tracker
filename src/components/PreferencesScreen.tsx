@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useT } from "../i18n";
 import { Icon } from "./ui/Icon";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
@@ -57,6 +58,7 @@ import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { MoAvatar, MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
 import { MoChoiceSheet } from "./more/MoSheets";
 import { YouScreen } from "./more/YouScreen";
+import { LanguageSettings, LanguageSettingsRow } from "./language/LanguageSettings";
 import { AppleHealthSettings } from "./more/AppleHealthSettings";
 import { usePlan } from "./more/identity";
 import { moreAccountDetail } from "./more/accountModel";
@@ -69,8 +71,6 @@ import {
   reminderDetail,
   targetsLine,
 } from "./more/moreModel";
-
-const DAY_CUTOFF_CHOICES = [0, 1, 2, 3, 4, 5].map((hour) => ({ id: String(hour), label: dayCutoffLabel(hour) }));
 
 /** "Mike 1.0 (153)": read from the Xcode project at build time. */
 export function appVersionLabel(version: string, build: string): string {
@@ -85,6 +85,7 @@ const APP_VERSION = appVersionLabel(
 
 /** More (Figma 299:5710 / 299:5824): who you are, then goals and health, app settings, account and help. */
 export function PreferencesScreen() {
+  const t = useT();
   const { dispatch } = useAppState();
   const auth = useAuth();
   const sync = useSyncStatus();
@@ -102,11 +103,12 @@ export function PreferencesScreen() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMeals, setShowMeals] = useState(false);
   const [showItems, setShowItems] = useState(false);
+  const [showLanguage, setShowLanguage] = useState(false);
   const [sheet, setSheet] = useState<"cutoff" | "reminderTime" | null>(null);
   const mealCount = useDiaryMeals().visible.length;
   const nudges = useNutrientNudgesOptional();
   const buddyPrefs = useBuddyPrefs();
-  const buddyName = buddyById(buddyPrefs.buddy)?.name ?? "Choose a buddy";
+  const buddyName = buddyById(buddyPrefs.buddy)?.name ?? t("Choose a buddy");
   const glp1Profile = useGlp1Profile();
   const [cutoffHour, setCutoffHour] = useState<number>(() => getDayCutoffHour());
   const consumedSubpageRef = useRef(false);
@@ -129,7 +131,7 @@ export function PreferencesScreen() {
       if (!result.presented && result.fallback !== "app_store") {
         dispatch({
           type: "toast",
-          toast: { kind: "info", message: "Manage your subscription in Settings › Apple Account › Subscriptions." },
+          toast: { kind: "info", message: t("Manage your subscription in Settings › Apple Account › Subscriptions.") },
         });
       }
     } finally {
@@ -143,13 +145,13 @@ export function PreferencesScreen() {
     try {
       const result = premium ? await premium.restorePurchases("settings") : await restoreRevenueCatPurchases("settings");
       if (result.status === "unavailable") {
-        dispatch({ type: "toast", toast: { kind: "info", message: "Restore purchases is available in the iOS app" } });
+        dispatch({ type: "toast", toast: { kind: "info", message: t("Restore purchases is available in the iOS app") } });
       } else if (result.status === "restored" && result.active) {
-        dispatch({ type: "toast", toast: { kind: "success", message: "Purchases restored" } });
+        dispatch({ type: "toast", toast: { kind: "success", message: t("Purchases restored") } });
       } else if (result.status === "restored") {
-        dispatch({ type: "toast", toast: { kind: "info", message: "No active purchases found" } });
+        dispatch({ type: "toast", toast: { kind: "info", message: t("No active purchases found") } });
       } else {
-        dispatch({ type: "toast", toast: { kind: "info", message: "Couldn’t restore purchases. Try again." } });
+        dispatch({ type: "toast", toast: { kind: "info", message: t("Couldn’t restore purchases. Try again.") } });
       }
     } finally {
       setRestoringPurchases(false);
@@ -231,7 +233,7 @@ export function PreferencesScreen() {
   const signedIn = auth.status === "authenticated";
   const accountRowDetail = signedIn
     ? moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)
-    : "Sign in to back up your diary";
+    : t("Sign in to back up your diary");
 
   const subKey = showItems ? "mascotItems" : showDaily
     ? "dailyTargets"
@@ -253,6 +255,8 @@ export function PreferencesScreen() {
               ? "agents"
             : showPrivacy
               ? "privacy"
+            : showLanguage
+              ? "language"
               : "root";
   // Sub-pages share More's scroller: a pushed page opens at its top, and Back returns More to where it was.
   const stackRef = useRef<HTMLDivElement>(null);
@@ -286,6 +290,7 @@ export function PreferencesScreen() {
     setShowGlp1(false);
     setShowNotifications(false);
     setShowMeals(false);
+    setShowLanguage(false);
   };
   // Connected agents (Figma 299:5875) is always listed under Help and extras. It works for a signed-in
   // account with a real identity (not an on-device one) where the MCP server is configured for this
@@ -328,10 +333,15 @@ export function PreferencesScreen() {
     } else if (result.permission === "denied") {
       dispatch({
         type: "toast",
-        toast: { kind: "info", message: "Turn on notifications in iOS Settings to get your daily reminder." },
+        toast: { kind: "info", message: t("Turn on notifications in iOS Settings to get your daily reminder.") },
       });
     }
   };
+
+  const dayCutoffChoices = useMemo(
+    () => [0, 1, 2, 3, 4, 5].map((hour) => ({ id: String(hour), label: dayCutoffLabel(hour) })),
+    [t],
+  );
 
   const reminderChoices = useMemo(() => {
     const choices = Array.from({ length: 24 }, (_, h) => ({ id: `${h}:0`, label: clockLabel(h, 0) }));
@@ -344,7 +354,7 @@ export function PreferencesScreen() {
       });
     }
     return choices;
-  }, [reminderTime]);
+  }, [reminderTime, t]);
 
   return (
     <div ref={stackRef} className="mo-stack" style={{ display: "contents" }}>
@@ -385,32 +395,34 @@ export function PreferencesScreen() {
         <ConnectedAgentsScreen key={auth.user?.id} onBack={() => setShowAgents(false)} />
       ) : showPrivacy ? (
         <PrivacyPanel onBack={() => setShowPrivacy(false)} />
+      ) : showLanguage ? (
+        <LanguageSettings onBack={() => setShowLanguage(false)} />
       ) : (
         <div className="mo-page" data-testid="more-screen">
-          <MoPageHead title="Profile" onBack={() => dispatch({ type: "navigate", view: "diary" })} />
+          <MoPageHead title={t("Profile")} onBack={() => dispatch({ type: "navigate", view: "diary" })} />
 
           <button
             type="button"
             className="mo-identity"
             data-testid="more-identity"
-            aria-label={`${name || "You"}, ${planLabel(plan)}. Open your details`}
+            aria-label={t("{name}, {plan}. Open your details", { name: name || t("You"), plan: planLabel(plan) })}
             onClick={() => { haptic("light"); setShowYou(true); }}
           >
             <span className="mo-identity-top">
               <MoAvatar name={name} size={48} premium={plan.premium || plan.founding} />
               <span className="mo-row-copy">
-                <span className="mo-identity-name" data-testid="more-identity-name">{name || "Add your name"}</span>
+                <span className="mo-identity-name" data-testid="more-identity-name">{name || t("Add your name")}</span>
                 <span className="mo-identity-sub">{planLabel(plan)}</span>
               </span>
               <span className="mo-row-arrow" aria-hidden="true"><MoArrow /></span>
             </span>
           </button>
 
-          <MoSection label="Goals and health">
+          <MoSection label={t("Goals and health")}>
             <MoCard>
               <MoRow
                 icon="book"
-                title="Daily targets"
+                title={t("Daily targets")}
                 detail={(
                   <span className="mo-targets" data-testid="more-targets-line">
                     <span className="mo-dot" data-macro="protein" aria-hidden="true">●</span> {formatCount(macros.protein)} g{" "}
@@ -421,7 +433,9 @@ export function PreferencesScreen() {
                 )}
                 arrow
                 testId="open-daily-targets"
-                ariaLabel={`Daily targets: protein ${macros.protein} g, carbs ${macros.carbs} g, fat ${macros.fat} g${macros.kcal != null ? `, ${formatCount(macros.kcal)} kcal` : ""}`}
+                ariaLabel={macros.kcal != null
+                  ? t("Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g, {kcal} kcal", { protein: macros.protein, carbs: macros.carbs, fat: macros.fat, kcal: formatCount(macros.kcal) })
+                  : t("Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g", { protein: macros.protein, carbs: macros.carbs, fat: macros.fat })}
                 onClick={() => {
                   dailyFromYou.current = false;
                   setShowDaily(true);
@@ -429,17 +443,17 @@ export function PreferencesScreen() {
               />
               <MoRow icon="heart" title="Apple Health" detail={healthDetail} arrow testId="open-apple-health" onClick={() => setShowHealth(true)} />
               <MoRow icon="syringe" title={GLP1_SETTINGS_COPY.rowTitle} detail={glp1SettingsDetail(glp1Profile)} arrow testId="open-glp1-settings" onClick={() => setShowGlp1(true)} />
-              <MoRow icon="mealGeneric" title="Meals" detail={mealCountLabel(mealCount)} arrow testId="open-meals" onClick={() => setShowMeals(true)} />
+              <MoRow icon="mealGeneric" title={t("Meals")} detail={mealCountLabel(mealCount)} arrow testId="open-meals" onClick={() => setShowMeals(true)} />
             </MoCard>
           </MoSection>
 
-          <MoSection label="Reminders and streaks" testId="more-reminders">
+          <MoSection label={t("Reminders and streaks")} testId="more-reminders">
             <MoCard>
               {reminderAvailable && reminderTime ? (
                 <>
                   <MoToggleRow
                     icon="flame"
-                    title="Streak reminder"
+                    title={t("Streak reminder")}
                     detail={reminderDetail(reminderOn, reminderTime.hour, reminderTime.minute)}
                     on={reminderOn}
                     testId="daily-reminder-toggle"
@@ -448,8 +462,8 @@ export function PreferencesScreen() {
                   {reminderOn ? (
                     <MoRow
                       icon="timing"
-                      title="Reminder time"
-                      detail={reminderTime.source === "usual-open" ? "Moved to when you usually open Mike" : undefined}
+                      title={t("Reminder time")}
+                      detail={reminderTime.source === "usual-open" ? t("Moved to when you usually open Mike") : undefined}
                       value={clockLabel(reminderTime.hour, reminderTime.minute)}
                       arrow
                       testId="daily-reminder-time-row"
@@ -461,8 +475,8 @@ export function PreferencesScreen() {
               {nudges ? (
                 <MoRow
                   icon="leaf"
-                  title="Nutrient nudges"
-                  detail={nudges.effectiveEnabled ? "On" : nudges.access === "denied" ? "Off in iOS Settings" : "Off"}
+                  title={t("Nutrient nudges")}
+                  detail={nudges.effectiveEnabled ? t("On") : nudges.access === "denied" ? t("Off in iOS Settings") : t("Off")}
                   arrow
                   testId="open-notification-settings"
                   onClick={() => setShowNotifications(true)}
@@ -472,27 +486,28 @@ export function PreferencesScreen() {
             </MoCard>
           </MoSection>
 
-          <MoSection label="App">
+          <MoSection label={t("App")}>
             <MoCard>
               <MoRow
                 icon="timing"
-                title="Day resets at"
-                detail="For late nights"
+                title={t("Day resets at")}
+                detail={t("For late nights")}
                 value={dayCutoffLabel(cutoffHour)}
                 arrow
                 testId="pref-day-cutoff-row"
                 onClick={() => setSheet("cutoff")}
               />
-              <MoRow icon="spark" title="Buddy" detail={buddyName} arrow testId="open-buddy-picker" onClick={() => setShowBuddy(true)} />
+              <LanguageSettingsRow onOpen={() => setShowLanguage(true)} />
+              <MoRow icon="spark" title={t("Buddy")} detail={buddyName} arrow testId="open-buddy-picker" onClick={() => setShowBuddy(true)} />
               <SoundEffectsRow />
             </MoCard>
           </MoSection>
 
-          <MoSection label="Account and data">
+          <MoSection label={t("Account and data")}>
             <MoCard>
               <MoRow
                 icon="user"
-                title="Account"
+                title={t("Account")}
                 detail={accountRowDetail}
                 notice={signedIn ? syncProblem(sync) : null}
                 noticeTestId="account-sync-problem"
@@ -500,12 +515,12 @@ export function PreferencesScreen() {
                 testId="open-account"
                 onClick={() => dispatch({ type: "navigate", view: "account" })}
               />
-              <MoRow icon="download" title="Export and backup" detail="Spreadsheet or full backup file" arrow testId="open-data-export" onClick={() => setShowExport(true)} />
-              <MoRow icon="lock" title="Privacy" detail="Cloud AI, your data and the privacy policy" arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
+              <MoRow icon="download" title={t("Export and backup")} detail={t("Spreadsheet or full backup file")} arrow testId="open-data-export" onClick={() => setShowExport(true)} />
+              <MoRow icon="lock" title={t("Privacy")} detail={t("Cloud AI, your data and the privacy policy")} arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
               <MoRow
                 icon="syncing"
-                title="Restore purchases"
-                detail={restoringPurchases ? "Checking App Store purchases…" : "Mike Premium"}
+                title={t("Restore purchases")}
+                detail={restoringPurchases ? t("Checking App Store purchases…") : "Mike Premium"}
                 arrow
                 testId="restore-purchases-row"
                 onClick={() => void handleRestorePurchases()}
@@ -513,13 +528,13 @@ export function PreferencesScreen() {
               {showManageSubscription ? (
                 <MoRow
                   icon="calendar"
-                  title="Manage subscription"
+                  title={t("Manage subscription")}
                   detail={
                     openingSubscriptions
-                      ? "Opening…"
+                      ? t("Opening…")
                       : premium?.hasActiveSubscription
-                        ? "Change plan, cancel or ask for a refund"
-                        : "App Store subscriptions"
+                        ? t("Change plan, cancel or ask for a refund")
+                        : t("App Store subscriptions")
                   }
                   arrow
                   testId="manage-subscription-row"
@@ -529,13 +544,13 @@ export function PreferencesScreen() {
             </MoCard>
           </MoSection>
 
-          <MoSection label="Help">
+          <MoSection label={t("Help")}>
             <MoCard>
-              <MoRow icon="help" title="Help" detail="Food scale guide and answers" arrow testId="open-help-faq" onClick={() => dispatch({ type: "navigate", view: "help" })} />
+              <MoRow icon="help" title={t("Help")} detail={t("Food scale guide and answers")} arrow testId="open-help-faq" onClick={() => dispatch({ type: "navigate", view: "help" })} />
               <MoRow
                 icon="spark"
-                title="Connected agents"
-                detail="Log food from Claude, ChatGPT and more"
+                title={t("Connected agents")}
+                detail={t("Log food from Claude, ChatGPT and more")}
                 arrow
                 testId="open-connected-agents"
                 onClick={openConnectedAgents}
@@ -550,9 +565,9 @@ export function PreferencesScreen() {
 
           {sheet === "cutoff" ? (
             <MoChoiceSheet
-              title="Day resets at"
+              title={t("Day resets at")}
               testId="pref-day-cutoff-sheet"
-              options={DAY_CUTOFF_CHOICES}
+              options={dayCutoffChoices}
               value={String(cutoffHour)}
               onClose={() => setSheet(null)}
               onChoose={(next) => {
@@ -566,7 +581,7 @@ export function PreferencesScreen() {
           ) : null}
           {sheet === "reminderTime" && reminders && reminderTime ? (
             <MoChoiceSheet
-              title="Reminder time"
+              title={t("Reminder time")}
               testId="daily-reminder-time-sheet"
               options={reminderChoices}
               value={`${reminderTime.hour}:${reminderTime.minute}`}
@@ -593,6 +608,7 @@ function MoArrow() {
 /** Mike's sound effects, on or off. The haptics stay either way: they are
  *  their own feedback, and Reduce Motion already governs them. */
 function SoundEffectsRow() {
+  const t = useT();
   const [on, setOn] = useState(isSfxEnabled);
 
   useEffect(() => {
@@ -609,11 +625,12 @@ function SoundEffectsRow() {
     else haptic("selection");
   };
 
-  return <MoToggleRow icon="sound" title="Sound effects" on={on} testId="sound-effects-toggle" onToggle={toggle} />;
+  return <MoToggleRow icon="sound" title={t("Sound effects")} on={on} testId="sound-effects-toggle" onToggle={toggle} />;
 }
 
 /** Daily streak display and commitment pop-up switches. */
 function StreaksSettingsRows() {
+  const t = useT();
   const [visible, setVisible] = useState(isStreaksVisible);
   const [popups, setPopups] = useState(isStreakPopupsEnabled);
 
@@ -651,9 +668,9 @@ function StreaksSettingsRows() {
 
   return (
     <>
-      <MoToggleRow icon="flame" title="Daily streaks" detail="Show your streak in the header" on={visible} testId="streaks-visible-toggle" onToggle={toggleVisible} />
+      <MoToggleRow icon="flame" title={t("Daily streaks")} detail={t("Show your streak in the header")} on={visible} testId="streaks-visible-toggle" onToggle={toggleVisible} />
       {visible ? (
-        <MoToggleRow icon="flame" title="Streak pop-ups" detail="A reminder on your first meal each day" on={popups} testId="streak-popups-toggle" onToggle={togglePopups} />
+        <MoToggleRow icon="flame" title={t("Streak pop-ups")} detail={t("A reminder on your first meal each day")} on={popups} testId="streak-popups-toggle" onToggle={togglePopups} />
       ) : null}
     </>
   );

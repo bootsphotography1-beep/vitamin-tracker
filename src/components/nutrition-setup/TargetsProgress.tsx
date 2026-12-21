@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 
 export interface TargetsProgressProps {
@@ -12,6 +13,7 @@ export interface TargetsProgressProps {
  * targets content; they are no longer progress. Screen readers still hear "N of total".
  */
 export function TargetsProgress({ step, total }: TargetsProgressProps) {
+  const t = useT();
   return (
     <OnboardingProgress
       chapter={3}
@@ -19,9 +21,9 @@ export function TargetsProgress({ step, total }: TargetsProgressProps) {
       className="tv3-progress"
       ariaNow={step}
       ariaMax={total}
-      ariaText={`${step} of ${total}`}
+      ariaText={t("{step} of {total}", { step, total })}
       testId="ns-progress"
-      srText={`${step} of ${total}`}
+      srText={t("{step} of {total}", { step, total })}
     />
   );
 }

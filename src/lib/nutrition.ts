@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Food } from "../data/foodTypes";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import { isValidKey } from "./dates";
@@ -46,10 +47,10 @@ export interface DiaryEntryLike {
 export type MealSlot = "breakfast" | "lunch" | "dinner" | "snacks";
 
 export const MEALS: { id: MealSlot; label: string }[] = [
-  { id: "breakfast", label: "Breakfast" },
-  { id: "lunch", label: "Lunch" },
-  { id: "dinner", label: "Dinner" },
-  { id: "snacks", label: "Snacks" },
+  { id: "breakfast", get label() { return t("Breakfast"); } },
+  { id: "lunch", get label() { return t("Lunch"); } },
+  { id: "dinner", get label() { return t("Dinner"); } },
+  { id: "snacks", get label() { return t("Snacks"); } },
 ];
 
 /** Totals across a set of entries. Totals may be partial sums when some

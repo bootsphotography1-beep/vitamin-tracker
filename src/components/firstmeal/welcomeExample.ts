@@ -1,4 +1,5 @@
 import { formatLoggedAmount } from "../../lib/loggedAmount";
+import { msg, t } from "../../i18n";
 
 /**
  * The illustrative breakfast on the first-launch welcome ("What's in your meal?"). It is an example, never anyone's diary.
@@ -24,8 +25,8 @@ export interface WelcomeExampleIngredient {
 }
 
 export const WELCOME_EXAMPLE_INGREDIENTS: readonly WelcomeExampleIngredient[] = [
-  { tileName: "Yogurt, Greek, plain, nonfat", amount: 5.5, unit: "oz", label: "Greek yogurt", grams: 155.92, foodId: "usda-330137" },
-  { tileName: "Rolled oats, dry", amount: 0.5, unit: "cup", label: "oats", grams: 40, foodId: "usda-173904" },
+  { tileName: "Yogurt, Greek, plain, nonfat", amount: 5.5, unit: "oz", label: msg("Greek yogurt"), grams: 155.92, foodId: "usda-330137" },
+  { tileName: "Rolled oats, dry", amount: 0.5, unit: "cup", label: msg("oats"), grams: 40, foodId: "usda-173904" },
   { tileName: "Banana", amount: 1, unit: "banana", label: "", grams: 118, foodId: "usda-173944" },
 ];
 
@@ -33,7 +34,7 @@ export const WELCOME_EXAMPLE_INGREDIENTS: readonly WelcomeExampleIngredient[] = 
 export function welcomeExampleSummary(): string {
   return WELCOME_EXAMPLE_INGREDIENTS.map((i) => {
     const amount = formatLoggedAmount({ amount: i.amount, unit: i.unit });
-    return i.label ? `${amount} ${i.label}` : amount;
+    return i.label ? `${amount} ${t(i.label)}` : amount;
   }).join(" · ");
 }
 

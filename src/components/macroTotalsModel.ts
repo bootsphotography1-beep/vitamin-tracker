@@ -1,5 +1,6 @@
 import type { NutrientId, Unit } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
+import { formatNumber, msg, t } from "../i18n";
 
 /** Pure helpers for the M1 daily surfaces (docs/design/mike-m1/README.md).
  *
@@ -36,13 +37,13 @@ export function formatGroupedNumber(value: number | null, maxDecimals?: number):
   if (value == null || !Number.isFinite(value)) return EM_DASH;
   if (value > 0 && value < 0.005) return "<0.01";
   const decimals = maxDecimals ?? (value > 0 && value < 0.1 ? 2 : 1);
-  return round(value).toLocaleString("en-US", { maximumFractionDigits: decimals });
+  return formatNumber(round(value), { maximumFractionDigits: decimals });
 }
 
 /** A grouped whole number, e.g. "1,482" — the energy headline. */
 export function formatGroupedInteger(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return EM_DASH;
-  return Math.round(value).toLocaleString("en-US");
+  return formatNumber(Math.round(value));
 }
 
 /** A reference value with thousands separators, e.g. "1,300 mg". */
@@ -87,9 +88,9 @@ export function macroSlug(id: MacroId): "protein" | "carbohydrates" | "total-fat
 }
 
 const COMPACT_MACRO_META: Record<MacroId, { letter: "P" | "C" | "F"; label: "Protein" | "Carbs" | "Fat" }> = {
-  protein: { letter: "P", label: "Protein" },
-  carbohydrates: { letter: "C", label: "Carbs" },
-  totalFat: { letter: "F", label: "Fat" },
+  protein: { letter: "P", label: msg("Protein") },
+  carbohydrates: { letter: "C", label: msg("Carbs") },
+  totalFat: { letter: "F", label: msg("Fat") },
 };
 
 export interface CompactMacroSegment {
@@ -134,14 +135,15 @@ export function buildCompactMacros(
 }
 
 export const MACRO_LABELS: Partial<Record<NutrientId, string>> = {
-  protein: "Protein",
-  carbohydrates: "Carbs",
-  totalFat: "Fat",
+  protein: msg("Protein"),
+  carbohydrates: msg("Carbs"),
+  totalFat: msg("Fat"),
 };
 
 /** The label a macro column carries; the registry label is the fallback. */
 export function macroLabel(id: NutrientId): string {
-  return MACRO_LABELS[id] ?? id;
+  const label = MACRO_LABELS[id];
+  return label ? t(label) : id;
 }
 
 /** Build the shared macro strip from a day's totals. */
@@ -225,8 +227,8 @@ export interface MacroSplitModel {
   empty: boolean;
 }
 
-export const MACRO_EMPTY_MESSAGE = "Log food to see your macro split.";
-export const MACRO_PARTIAL_MESSAGE = "Some foods are missing macro data.";
+export const MACRO_EMPTY_MESSAGE = msg("Log food to see your macro split.");
+export const MACRO_PARTIAL_MESSAGE = msg("Some foods are missing macro data.");
 
 /** The percentage a progress row shows.
  *
@@ -275,13 +277,13 @@ export function buildMacroSplit(
 
   let message: string | null = null;
   if (allUnknown) {
-    message = MACRO_EMPTY_MESSAGE;
+    message = t(MACRO_EMPTY_MESSAGE);
   } else if (incomplete) {
-    message = MACRO_PARTIAL_MESSAGE;
+    message = t(MACRO_PARTIAL_MESSAGE);
   } else if (!shares) {
     // Every gram is known, but the split could not be computed (a day with
     // no macro energy at all). Nothing is invented for the ring.
-    message = MACRO_EMPTY_MESSAGE;
+    message = t(MACRO_EMPTY_MESSAGE);
   }
 
   const energy = totals.energy.sum;

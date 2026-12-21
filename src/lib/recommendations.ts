@@ -4,6 +4,7 @@ import { NUTRIENT_MAP, REFERENCE_NUTRIENTS, type NutrientId } from "../data/nutr
 import { containsHoney, effectiveExclusionTags } from "./allergens";
 import type { DiaryEntryLike } from "./nutrition";
 import { computeTotals, percentOfDailyValue, scaleFood } from "./nutrition";
+import { formatList, t } from "../i18n";
 
 /** Recommendation engine. Everything shown is computed from the selected
  *  day's logged totals and the user's explicit preferences. Nothing is a
@@ -207,20 +208,25 @@ function computeSwaps(
   for (const c of candidates) {
     if (usedFrom.has(c.from.id)) continue;
     usedFrom.add(c.from.id);
-    const labels = c.nutrients.map((id) => NUTRIENT_MAP[id].label).join(" and ");
+    const labels = formatList(c.nutrients.map((id) => t(NUTRIENT_MAP[id].label)));
     const baseName = c.to.name.split(",")[0].trim();
     const isPlural = /\b(seeds|kernels|beans|lentils|oats|almonds|walnuts|peanuts|berries|peas|greens|flakes|chips|crackers|noodles|eggs|nuts)\b/i.test(baseName);
-    const verb = isPlural ? "have" : "has";
     swaps.push({
       kind: "swap",
       focusNutrients: c.nutrients,
       from: c.from,
       to: c.to,
       grams: 100,
-      title: `Try ${c.to.name} instead of ${c.from.name}`,
-      rationale:
-        `For the same 100 g portion, ${c.to.name} ${verb} more ${labels} than ${c.from.name}. ` +
-        "Compare serving sizes and overall nutrition before swapping — this is an idea, not a rule.",
+      title: t("Try {to} instead of {from}", { to: c.to.name, from: c.from.name }),
+      rationale: isPlural
+        ? t(
+          "For the same 100 g portion, {to} have more {nutrients} than {from}. Compare serving sizes and overall nutrition before swapping — this is an idea, not a rule.",
+          { to: c.to.name, nutrients: labels, from: c.from.name },
+        )
+        : t(
+          "For the same 100 g portion, {to} has more {nutrients} than {from}. Compare serving sizes and overall nutrition before swapping — this is an idea, not a rule.",
+          { to: c.to.name, nutrients: labels, from: c.from.name },
+        ),
     });
     if (swaps.length >= 2) break;
   }

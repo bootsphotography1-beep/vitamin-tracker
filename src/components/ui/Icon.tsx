@@ -4,7 +4,7 @@ export type IconName =
   | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
   | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
-  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe";
+  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe" | "globe";
 
 const paths: Record<IconName, string> = {
   train: "M2 10v4 M5 7v10 M8 6v12 M8 12h8 M16 6v12 M19 7v10 M22 10v4",
@@ -86,6 +86,7 @@ const paths: Record<IconName, string> = {
   target: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z",
   external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14 21 3",
   sound: "M4 9.5h3.5L12 6v12l-4.5-3.5H4z M15.5 9a4 4 0 0 1 0 6",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3.5 9h17 M3.5 15h17 M12 3c-2.4 2.5-3.6 5.5-3.6 9s1.2 6.5 3.6 9 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9",
   play: "M8 5.5v13l10-6.5z",
   flashlight: "M7 3h10v4l-3 4v10h-4V11L7 7z M7 7h10 M12 14v2",
   keypad: "M6 5h.01 M12 5h.01 M18 5h.01 M6 10h.01 M12 10h.01 M18 10h.01 M6 15h.01 M12 15h.01 M18 15h.01 M12 20h.01",

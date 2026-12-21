@@ -5,6 +5,7 @@
  *  is logged and the token never leaves the Authorization header. */
 
 import { getAccessCredentials } from "./supabaseAuth";
+import { formatDate, t } from "../i18n";
 
 export interface AgentGrant {
   id: string;
@@ -129,25 +130,25 @@ export async function revokeGrant(id: string): Promise<void> {
 /** "Dec 8" in the current year, "Dec 8, 2025" otherwise. */
 export function formatAgentDate(iso: string, now: number): string {
   const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return "recently";
+  if (!Number.isFinite(at)) return t("recently");
   const date = new Date(at);
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }).format(date);
+  return formatDate(date, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 }
 
 /** "last used 2 h ago", "last used just now", or "never used". */
 export function describeLastUsed(lastUsedAt: string | null, now: number): string {
-  if (!lastUsedAt) return "never used";
+  if (!lastUsedAt) return t("never used");
   const at = Date.parse(lastUsedAt);
-  if (!Number.isFinite(at)) return "never used";
+  if (!Number.isFinite(at)) return t("never used");
   const minutes = Math.floor((now - at) / 60_000);
-  if (minutes < 1) return "last used just now";
-  if (minutes < 60) return `last used ${minutes} min ago`;
+  if (minutes < 1) return t("last used just now");
+  if (minutes < 60) return t("last used {minutes} min ago", { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `last used ${hours} h ago`;
+  if (hours < 24) return t("last used {hours} h ago", { hours });
   const days = Math.floor(hours / 24);
-  if (days < 7) return `last used ${days} d ago`;
-  return `last used ${formatAgentDate(lastUsedAt, now)}`;
+  if (days < 7) return t("last used {days} d ago", { days });
+  return t("last used {date}", { date: formatAgentDate(lastUsedAt, now) });
 }
 
 export interface PendingWorkout { request_id: string; text: string }

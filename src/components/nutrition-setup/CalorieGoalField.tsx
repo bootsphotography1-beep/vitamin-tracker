@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { CALORIE_MODES, MANUAL_CALORIES_MAX, MANUAL_CALORIES_MIN, type CalorieMode } from "../../lib/nutritionTargets";
 import { groupThousands } from "../../lib/format";
 import { Icon } from "../ui/Icon";
@@ -33,6 +34,7 @@ export function CalorieGoalField({
   autoEnergy,
   testIdPrefix = "ns-calorie",
 }: CalorieGoalFieldProps) {
+  const t = useT();
   const labelId = `${idPrefix}-calorie-mode-label`;
   const inputId = `${idPrefix}-calorie-manual`;
   const errorId = `${inputId}-error`;
@@ -40,7 +42,7 @@ export function CalorieGoalField({
   return (
     <div className="ns-field ns-field-wide" data-testid={`${testIdPrefix}-field`}>
       <span className="ns-label" id={labelId}>
-        Daily calories
+        {t("Daily calories")}
       </span>
       <div className="ns-choice-stack" role="radiogroup" aria-labelledby={labelId}>
         {CALORIE_MODES.map((option) => {
@@ -59,7 +61,7 @@ export function CalorieGoalField({
                 <span className="ns-choice-title">{option.label}</span>
                 <span className="ns-choice-hint">
                   {option.id === "auto" && autoEnergy != null
-                    ? `${option.hint} · now ${groupThousands(autoEnergy)} kcal`
+                    ? t("{hint} · now {kcal} kcal", { hint: option.hint, kcal: groupThousands(autoEnergy) })
                     : option.hint}
                 </span>
               </span>
@@ -73,7 +75,7 @@ export function CalorieGoalField({
       {mode === "manual" ? (
         <div className="ns-field">
           <label className="ns-label" htmlFor={inputId}>
-            Your daily calories (kcal)
+            {t("Your daily calories (kcal)")}
           </label>
           <div className="ns-input-unit-wrap">
             <input
@@ -99,7 +101,7 @@ export function CalorieGoalField({
             </p>
           ) : null}
           <p className="ns-disclaimer" id={noteId}>
-            This goal stays the same when your weight or activity changes.
+            {t("This goal stays the same when your weight or activity changes.")}
           </p>
         </div>
       ) : null}

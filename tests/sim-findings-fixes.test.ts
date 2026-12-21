@@ -41,7 +41,7 @@ describe("simulator findings", () => {
 
   it("the edit sheet says Delete entry with the quiet Undo caption", () => {
     const src = read("src/components/PortionScreen.tsx");
-    expect(src).toContain("<span>Delete entry</span>");
+    expect(src).toContain("<span>{t(\"Delete entry\")}</span>");
     expect(src).toContain("Deletes right away. Undo shows on Today for a few seconds.");
   });
 });

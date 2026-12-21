@@ -1,6 +1,7 @@
 import "../../styles/v7/v7.css";
 import { Icon } from "../ui/Icon";
 import { SELECTION_STYLE } from "./BuddyCard";
+import { useT } from "../../i18n";
 
 export interface ChoiceOption<T extends string> {
   value: T;
@@ -46,14 +47,15 @@ export function ChoiceList<T extends string>({
 
 /** "Are you on any GLP-1 medications?" Yes or No. */
 export function Glp1Choice({ value, onChange }: { value: "yes" | "no" | null; onChange: (next: "yes" | "no") => void }) {
+  const t = useT();
   return (
     <ChoiceList
-      label="GLP-1 medications"
+      label={t("GLP-1 medications")}
       value={value}
       onChange={onChange}
       options={[
-        { value: "yes", title: "Yes", sub: "I take one or more" },
-        { value: "no", title: "No", sub: "I do not take any" },
+        { value: "yes", title: t("Yes"), sub: t("I take one or more") },
+        { value: "no", title: t("No"), sub: t("I do not take any") },
       ]}
     />
   );

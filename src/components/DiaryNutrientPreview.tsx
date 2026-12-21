@@ -33,6 +33,7 @@ import { segmentTopColor } from "./ScoreRing3D";
 import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 import { GAUGE_SHAPE, RING_SHAPE } from "./micronutrientGaugeGeometry";
 import { glanceFamilyRows, proteinCueText } from "./todayGlanceModel";
+import { formatList, t, useT } from "../i18n";
 
 /** Today v3: the micronutrient hero (with calories and macros inside it), Mike's tip and the body-data tiles. Presentational:
  *  every number arrives already computed from the diary model, and an unknown
@@ -62,10 +63,10 @@ export function MicronutrientRing({ segments }: { segments: MicronutrientSegment
   );
 }
 
-function SubScore({ label, covered, total }: { label: string; covered: number; total: number }) {
+function SubScore({ label, group, covered, total }: { label: string; group?: string; covered: number; total: number }) {
   const fill = total > 0 ? covered / total : 0;
   return (
-    <div className="mike-score-sub" data-group={label.toLowerCase()}>
+    <div className="mike-score-sub" data-group={group ?? label.toLowerCase()}>
       <div className="mike-score-sub-head">
         <span>{label}</span>
         <strong>{covered} / {total}</strong>
@@ -137,6 +138,7 @@ export function DiaryNutrientPreview({
   onOpenMicros,
   proteinFocus = false,
 }: DiaryNutrientPreviewProps) {
+  const t = useT();
   const web = variant === "web";
   /** Phone Today is the "one glance" card (Figma 308:7070): a 78 pt full ring. */
   const glance = !web;
@@ -196,16 +198,16 @@ export function DiaryNutrientPreview({
     ? resolvedSegments.filter((segment) => segment.coverage >= 1).length
     : score.covered;
   const coverLabel = scoreText === EM_DASH
-    ? "Micronutrient score — of 100. Log food to see your score."
-    : `Micronutrient score ${scoreText} of 100, ${covered} of ${score.total} nutrients covered`;
+    ? t("Micronutrient score — of 100. Log food to see your score.")
+    : t("Micronutrient score {score} of 100, {covered} of {total} nutrients covered", { score: scoreText, covered, total: score.total });
   // One number in the middle (SCORE_RING_CENTRE); the other is the small line beside the gauge.
   const centreCovered = SCORE_RING_CENTRE === "covered";
   const centreNumber = centreCovered ? (scoreText === EM_DASH ? EM_DASH : String(covered)) : scoreText;
-  const centreOf = centreCovered ? `of ${score.total}` : "of 100";
+  const centreOf = centreCovered ? t("of {total}", { total: score.total }) : t("of 100");
 
   const titleRow = (
     <div className="mike-today-row">
-      <h2 id="mike-today-score-title" className="mike-today-section-title">Micronutrient score</h2>
+      <h2 id="mike-today-score-title" className="mike-today-section-title">{t("Micronutrient score")}</h2>
       {deltaText === EM_DASH ? null : (
         <span className="mike-today-delta" data-testid="score-delta">{deltaText}</span>
       )}
@@ -256,13 +258,13 @@ export function DiaryNutrientPreview({
           <span className="mike-score-of">{centreOf}</span>
         </div>
       </div>
-      <span id="mike-score-open-hint" className="ms-sr-only">{ringOpensTrends ? "Opens every micronutrient in Trends" : "Opens every nutrient"}</span>
+      <span id="mike-score-open-hint" className="ms-sr-only">{ringOpensTrends ? t("Opens every micronutrient in Trends") : t("Opens every nutrient")}</span>
       {mapOpen ? (
         <NutrientMap
           segments={resolvedSegments}
           stage={stageEl}
           setHiddenSegments={setHiddenSegments}
-          coveredText={hasEntries ? `${covered} of ${score.total} covered · tap one for details` : "Log food to fill these in"}
+          coveredText={hasEntries ? t("{covered} of {total} covered · tap one for details", { covered, total: score.total }) : t("Log food to fill these in")}
           onClose={() => { returnFocus.current = web; setMapOpen(false); }}
           onOpenNutrient={(id, map) => {
             if (onOpenNutrient) onOpenNutrient(id, map);
@@ -272,10 +274,10 @@ export function DiaryNutrientPreview({
       ) : null}
     </>
   );
-  const secondary = centreCovered ? "Score out of 100" : `${score.covered} of ${score.total} covered`;
+  const secondary = centreCovered ? t("Score out of 100") : t("{covered} of {total} covered", { covered: score.covered, total: score.total });
   const captionNode = (
     <p className="mike-score-caption">
-      {hasEntries ? secondary : "Log food to see your score"}
+      {hasEntries ? secondary : t("Log food to see your score")}
     </p>
   );
   const sidePages = pages.filter((page) => page.id !== "mike");
@@ -296,14 +298,14 @@ export function DiaryNutrientPreview({
       {web ? (
         <section className="mike-today-section mike-today-hero is-web" ref={heroRef} aria-labelledby="mike-today-score-title" data-testid="diary-nutrient-preview">
           <div className="mike-hero-carousel">
-            <div className="mike-hero-page" aria-label="Score" data-testid="score-page-ring">
+            <div className="mike-hero-page" aria-label={t("Score")} data-testid="score-page-ring">
               {titleRow}
               {stageNode}
               {captionNode}
               <div className="mike-score-groups">
-                <SubScore label="Vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
-                <SubScore label="Minerals" covered={score.minerals.covered} total={score.minerals.total} />
-                <SubScore label="Electrolytes" covered={score.electrolytes.covered} total={score.electrolytes.total} />
+                <SubScore label={t("Vitamins")} group="vitamins" covered={score.vitamins.covered} total={score.vitamins.total} />
+                <SubScore label={t("Minerals")} group="minerals" covered={score.minerals.covered} total={score.minerals.total} />
+                <SubScore label={t("Electrolytes")} group="electrolytes" covered={score.electrolytes.covered} total={score.electrolytes.total} />
               </div>
             </div>
           </div>
@@ -315,12 +317,12 @@ export function DiaryNutrientPreview({
           className={`mike-today-section mike-today-hero is-bento${heroLayout}`}
           ref={showScore ? heroRef : undefined}
           aria-labelledby={showScore ? "mike-today-score-title" : undefined}
-          aria-label={showScore ? undefined : "Sleep and weight"}
+          aria-label={showScore ? undefined : t("Sleep and weight")}
           data-testid={showScore ? "diary-nutrient-preview" : "today-body-row"}
         >
           {showScore ? <div
             className={"mike-bento-card mike-bento-score" + (glance ? " is-glance" : "")}
-            aria-label="Score"
+            aria-label={t("Score")}
             data-page-swipe-ignore
             data-protein-focus={proteinFocus ? "true" : undefined}
             data-testid="score-page-ring"
@@ -344,9 +346,9 @@ export function DiaryNutrientPreview({
                 return (
                   <div key={slot} className="mike-score-side glance-targets" data-slot="micros">
                     {captionNode}
-                    <ul className="mike-bento-groups glance-families" data-testid="score-groups" aria-label="Targets met">
+                    <ul className="mike-bento-groups glance-families" data-testid="score-groups" aria-label={t("Targets met")}>
                       {familyRows.map((row) => (
-                        <li key={row.key} data-group={row.key} aria-label={`${row.label}, ${row.met} of ${row.total} targets met`}>
+                        <li key={row.key} data-group={row.key} aria-label={t("{label}, {met} of {total} targets met", { label: row.label, met: row.met, total: row.total })}>
                           <span className="glance-family-head" aria-hidden="true">
                             <span className="mike-group-label">{row.label}</span>
                             <span className="glance-count"><strong>{row.met}</strong>/{row.total}</span>
@@ -397,8 +399,9 @@ function leadingNumber(text: string): string {
  *  "of 2,000 kcal" in grey and "963 left" (or "136 over") in ink. Without a calorie
  *  target, and in protein focus, it is the number and "kcal logged" only. */
 function SummaryCalories({ calories, logged = false }: { calories: CaloriesLeftModel; logged?: boolean }) {
-  const eaten = leadingNumber(calories.eatenText);
-  const target = leadingNumber(calories.targetText);
+  const t = useT();
+  const eaten = calories.eatenAmount ?? leadingNumber(calories.eatenText);
+  const target = calories.targetAmount != null ? calories.targetAmount || EM_DASH : leadingNumber(calories.targetText);
   const loggedOnly = logged || calories.trackOnly;
   return (
     <div
@@ -414,14 +417,14 @@ function SummaryCalories({ calories, logged = false }: { calories: CaloriesLeftM
         <RollingNumber value={eaten} className="today-kcal-num" data-testid="kcal-eaten" />
       )}
       {loggedOnly ? (
-        <span className="today-kcal-sub">kcal logged</span>
+        <span className="today-kcal-sub">{t("kcal logged")}</span>
       ) : (
         <>
-          <span className="today-kcal-sub">{target === EM_DASH ? "kcal" : `of ${target} kcal`}</span>
+          <span className="today-kcal-sub">{target === EM_DASH ? "kcal" : t("of {target} kcal", { target })}</span>
           {calories.leftText === EM_DASH ? null : (
             <span className="today-kcal-left">
               <RollingNumber value={calories.leftText} className="mike-kcal-left" data-testid="kcal-left" />
-              {calories.isOver ? " over" : " left"}
+              {" "}{calories.isOver ? t.ctx("calories", "over") : t.ctx("calories", "left")}
             </span>
           )}
         </>
@@ -434,16 +437,17 @@ function SummaryCalories({ calories, logged = false }: { calories: CaloriesLeftM
  *  " / 100 g" beside it, and a 5 pt bar capped at full. Grams stay visible above the
  *  goal. Without the person's own target it is grams only: no target, no bar. */
 function SummaryMacros({ macros, proteinFocus = false }: { macros: MacroColumnModel[]; proteinFocus?: boolean }) {
+  const t = useT();
   return (
-    <ul className="today-macros" data-testid="today-macros" aria-label="Macros today">
+    <ul className="today-macros" data-testid="today-macros" aria-label={t("Macros today")}>
       {macros.map((macro) => {
         const withTarget = macro.personalized && macro.targetGrams != null;
         const grams = macro.grams == null ? EM_DASH : `${macro.grams} g`;
         const spoken = macro.grams == null
-          ? `${macro.label}, no amount yet`
+          ? t("{label}, no amount yet", { label: macro.label })
           : withTarget
-            ? `${macro.label} ${macro.grams} of ${macro.targetGrams} grams`
-            : `${macro.label} ${macro.grams} grams`;
+            ? t("{label} {grams} of {target} grams", { label: macro.label, grams: macro.grams, target: macro.targetGrams })
+            : t("{label} {grams} grams", { label: macro.label, grams: macro.grams });
         return (
           <li
             key={macro.id}
@@ -475,16 +479,17 @@ function SummaryMacros({ macros, proteinFocus = false }: { macros: MacroColumnMo
 
 /** Mike's one line for Today. Only says what the measured numbers support. */
 export function mikeTipText(score: MicronutrientScore, hasEntries: boolean): string {
-  if (!hasEntries) return "Log a meal and I’ll show what’s missing.";
+  if (!hasEntries) return t("Log a meal and I’ll show what’s missing.");
   if (score.lowLabels.length > 0) {
-    return `Still low on ${score.lowLabels.slice(0, 2).join(" and ")}.`;
+    return t("Still low on {nutrients}.", { nutrients: formatList(score.lowLabels.slice(0, 2)) });
   }
-  return "Nothing measured is low. Nice.";
+  return t("Nothing measured is low. Nice.");
 }
 
 export function MikeTip({ text, expression, size = 66 }: { text: string; expression: MikeFigureExpression; size?: number }) {
+  const t = useT();
   return (
-    <section className="mike-today-section mike-today-tip" aria-label="Mike tip">
+    <section className="mike-today-section mike-today-tip" aria-label={t("Mike tip")}>
       <MikeFigure expression={expression} size={size} />
       <div className="mike-tip-body">
         <p className="mike-tip-name">Mike</p>
@@ -534,19 +539,20 @@ export function BodyTiles({
   showWeight = true,
   showConnect = true,
 }: BodyTilesProps) {
+  const t = useT();
   const units = unitSystem ?? loadUnitSystem();
 
   if (showConnect && !appleHealthConnected && latestWeightKg == null) {
     return (
-      <section className="mike-bento-tiles" aria-label="Sleep and weight" data-testid="body-tiles-disconnected">
+      <section className="mike-bento-tiles" aria-label={t("Sleep and weight")} data-testid="body-tiles-disconnected">
         <div className="mike-bento-card mike-bento-tile mike-bento-sleep" data-tile="sleep">
-          <span className="mike-today-kicker">Sleep</span>
+          <span className="mike-today-kicker">{t("Sleep")}</span>
           <button type="button" className="mike-tile-connect mike-bento-link" data-testid="connect-health-disconnected" onClick={onConnect}>
-            Connect Apple Health
+            {t("Connect Apple Health")}
           </button>
         </div>
         <div className="mike-bento-card mike-bento-tile mike-bento-weight" data-tile="weight">
-          <span className="mike-today-kicker">Weight</span>
+          <span className="mike-today-kicker">{t("Weight")}</span>
           {onOpenWeightLog ? (
             <button
               type="button"
@@ -554,10 +560,10 @@ export function BodyTiles({
               data-testid="open-weight-log-disconnected"
               onClick={onOpenWeightLog}
             >
-              Log weight +
+              {t("Log weight +")}
             </button>
           ) : (
-            <span className="mike-tile-caption">Not logged yet</span>
+            <span className="mike-tile-caption">{t("Not logged yet")}</span>
           )}
         </div>
       </section>
@@ -565,13 +571,13 @@ export function BodyTiles({
   }
 
   const sleepValue = formatSleepDuration(sleepMinutes);
-  const sleepCaption = sleepMinutes != null && sleepMinutes > 0 ? "Apple Health" : "No sleep data";
+  const sleepCaption = sleepMinutes != null && sleepMinutes > 0 ? "Apple Health" : t("No sleep data");
 
   const weightValue = latestWeightKg != null ? formatWeight(latestWeightKg, units) : EM_DASH;
   const weightCaption =
-    weightAvg7dKg != null ? `7-day avg ${formatWeight(weightAvg7dKg, units)}` : "Tap to log";
+    weightAvg7dKg != null ? t("7-day avg {weight}", { weight: formatWeight(weightAvg7dKg, units) }) : t("Tap to log");
   return (
-    <section className={`mike-today-tiles mike-bento-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label={showWeight ? "Sleep and weight" : "Sleep"}>
+    <section className={`mike-today-tiles mike-bento-tiles${date ? " mike-today-tiles--rich" : ""}`} aria-label={showWeight ? t("Sleep and weight") : t("Sleep")}>
       <div
         className="mike-today-tile mike-bento-card mike-bento-tile mike-bento-sleep"
         data-tile="sleep"
@@ -590,7 +596,7 @@ export function BodyTiles({
             }
           : {})}
       >
-        <span className="mike-today-kicker">Sleep</span>
+        <span className="mike-today-kicker">{t("Sleep")}</span>
         <strong className={`mike-tile-value${sleepValue === EM_DASH ? "" : " has-value"}`}>{sleepValue}</strong>
         {date ? <TodaySleepStages date={date} connected={appleHealthConnected} compact /> : null}
         <span className="mike-tile-caption">{sleepCaption}</span>
@@ -604,7 +610,7 @@ export function BodyTiles({
             data-testid="body-tile-weight"
             onClick={onOpenWeightLog}
           >
-            <span className="mike-today-kicker">Weight</span>
+            <span className="mike-today-kicker">{t("Weight")}</span>
             <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
             <span className="mike-tile-caption">
               {weightCaption}
@@ -613,7 +619,7 @@ export function BodyTiles({
           </button>
         ) : (
           <div className="mike-today-tile mike-bento-tile" data-tile="weight">
-            <span className="mike-today-kicker">Weight</span>
+            <span className="mike-today-kicker">{t("Weight")}</span>
             <strong className={`mike-tile-value${weightValue === EM_DASH ? "" : " has-value"}`}>{weightValue}</strong>
             <span className="mike-tile-caption">{weightCaption}</span>
           </div>

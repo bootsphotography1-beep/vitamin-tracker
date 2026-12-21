@@ -1,5 +1,6 @@
 import type { Food } from "../data/foodTypes";
 import type { MealId as MealSlot } from "./diaryMeals";
+import { msg, t } from "../i18n";
 
 /**
  * "Your usual": the query -> pick memory behind the food search ranking.
@@ -20,7 +21,7 @@ import type { MealId as MealSlot } from "./diaryMeals";
  */
 
 export const USUAL_PICKS_STORAGE_KEY = "mike:usual-picks:v1";
-export const USUAL_BADGE_LABEL = "Your usual";
+export const USUAL_BADGE_LABEL = msg("Your usual");
 export const USUAL_HALF_LIFE_DAYS = 14;
 /** A food becomes "your usual" for a query after this many picks ... */
 export const USUAL_MIN_PICKS = 2;
@@ -267,6 +268,6 @@ export function getUsualFoodsForMeal(
 export function usualExplanation(query: string, count: number, options: { fromSeveralQueries?: boolean } = {}): string {
   const term = normalizeUsualQuery(query);
   return options.fromSeveralQueries
-    ? `Picked ${count} times for searches like "${term}"`
-    : `Picked ${count} times for "${term}"`;
+    ? t("Picked {count} times for searches like \"{term}\"", { count, term })
+    : t("Picked {count} times for \"{term}\"", { count, term });
 }

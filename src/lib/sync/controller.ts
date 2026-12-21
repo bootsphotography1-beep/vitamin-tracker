@@ -74,6 +74,7 @@ import {
 import { sameCustomContent, sameEntryContent } from "./merge";
 import { isUuid, toIso, type CredentialsProvider, type SyncCustomFood, type SyncEntry } from "./types";
 import type { DiaryEntry } from "../storage";
+import { t } from "../../i18n";
 
 /* ------------------------------------------------------------------ public view */
 
@@ -898,7 +899,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     if (status.phase === "syncing") phase = "syncing";
     else if (status.phase === "signed-out") {
       phase = "error";
-      error = { kind: "signed-out", message: "Your sign-in expired. Sign in again to sync." };
+      error = { kind: "signed-out", message: t("Your sign-in expired. Sign in again to sync.") };
     } else if (status.phase === "offline") phase = online() ? "error" : "offline"; // no answer while the device is online is a failure
     else if (status.phase === "error") phase = "error";
     else phase = "idle";

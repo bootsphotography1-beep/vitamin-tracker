@@ -18,6 +18,7 @@
  *  Privacy: layout events name a widget and an action only, never a value. */
 
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 
 export type WidgetId =
   | "week"
@@ -57,27 +58,27 @@ export interface WidgetDef {
 }
 
 export const WIDGET_CATEGORIES: readonly { id: WidgetCategory | "all"; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "nutrition", label: "Nutrition" },
-  { id: "training", label: "Training" },
-  { id: "progress", label: "Progress" },
-  { id: "health", label: "Health" },
+  { id: "all", get label() { return t("All"); } },
+  { id: "nutrition", get label() { return t("Nutrition"); } },
+  { id: "training", get label() { return t("Training"); } },
+  { id: "progress", get label() { return t("Progress"); } },
+  { id: "health", get label() { return t("Health"); } },
 ];
 
 /** Default order, top to bottom. Food logging comes first (owner 2026-12-10):
  *  Meals sit right under the summary. */
 export const TODAY_WIDGETS: readonly WidgetDef[] = [
-  { id: "week", label: "Week", detail: "The seven days to switch between", category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "days date calendar strip" },
-  { id: "summary", label: "Today summary", detail: "Calories, vitamins, minerals and electrolytes, and your score", category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: ["calories", "micros", "score"], keywords: "kcal macros protein carbs fat score micronutrients" },
-  { id: "meals", label: "Meals", detail: "Your meals, in your order", category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "food log breakfast lunch dinner snacks diary" },
-  { id: "streak", label: "Streak", detail: "Days and meals in a row", category: "progress", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: ["streaks"], keywords: "days in a row habit flame" },
-  { id: "workout", label: "Workout", detail: "This week's training at a glance", category: "training", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: [], keywords: "train lifting gym sessions volume" },
-  { id: "daySummary", label: "Day summary", detail: "How complete today's log is", category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "complete finish day" },
-  { id: "calories", label: "Calories", detail: "Calories left today", category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "kcal energy left eaten" },
-  { id: "macros", label: "Macros", detail: "Protein, carbs and fat", category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "protein carbs fat grams" },
-  { id: "micros", label: "Micros", detail: "Vitamins, minerals and electrolytes met", category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["micros"], keywords: "vitamins minerals electrolytes micronutrients targets" },
-  { id: "score", label: "Score", detail: "Your micronutrient score", category: "nutrition", sizes: ["small"], defaultSize: "small", defaultOn: false, modules: ["score"], keywords: "micronutrient ring 100" },
-  { id: "glucose", label: "Glucose", detail: "Today's readings from Apple Health", category: "health", sizes: ["medium"], defaultSize: "medium", defaultOn: false, modules: ["glucose"], keywords: "blood sugar cgm apple health" },
+  { id: "week", get label() { return t("Week"); }, get detail() { return t("The seven days to switch between"); }, category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "days date calendar strip" },
+  { id: "summary", get label() { return t("Today summary"); }, get detail() { return t("Calories, vitamins, minerals and electrolytes, and your score"); }, category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: ["calories", "micros", "score"], keywords: "kcal macros protein carbs fat score micronutrients" },
+  { id: "meals", get label() { return t("Meals"); }, get detail() { return t("Your meals, in your order"); }, category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "food log breakfast lunch dinner snacks diary" },
+  { id: "streak", get label() { return t("Streak"); }, get detail() { return t("Days and meals in a row"); }, category: "progress", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: ["streaks"], keywords: "days in a row habit flame" },
+  { id: "workout", get label() { return t("Workout"); }, get detail() { return t("This week's training at a glance"); }, category: "training", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: [], keywords: "train lifting gym sessions volume" },
+  { id: "daySummary", get label() { return t("Day summary"); }, get detail() { return t("How complete today's log is"); }, category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "complete finish day" },
+  { id: "calories", get label() { return t("Calories"); }, get detail() { return t("Calories left today"); }, category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "kcal energy left eaten" },
+  { id: "macros", get label() { return t("Macros"); }, get detail() { return t("Protein, carbs and fat"); }, category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "protein carbs fat grams" },
+  { id: "micros", get label() { return t("Micros"); }, get detail() { return t("Vitamins, minerals and electrolytes met"); }, category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["micros"], keywords: "vitamins minerals electrolytes micronutrients targets" },
+  { id: "score", get label() { return t("Score"); }, get detail() { return t("Your micronutrient score"); }, category: "nutrition", sizes: ["small"], defaultSize: "small", defaultOn: false, modules: ["score"], keywords: "micronutrient ring 100" },
+  { id: "glucose", get label() { return t("Glucose"); }, get detail() { return t("Today's readings from Apple Health"); }, category: "health", sizes: ["medium"], defaultSize: "medium", defaultOn: false, modules: ["glucose"], keywords: "blood sugar cgm apple health" },
 ];
 
 export const WIDGET_IDS: readonly WidgetId[] = TODAY_WIDGETS.map((w) => w.id);
@@ -369,18 +370,18 @@ export function modulesLostWithout(layout: TodayWidgetLayout, id: WidgetId): App
 
 /** What else leaves with a module, for the remove toast ("Streak removed, streak pop-ups off too"). */
 export const MODULE_EFFECT: Record<AppModule, string> = {
-  micros: "hidden in Trends too",
-  score: "hidden in Trends too",
-  calories: "hidden in Trends too",
-  glucose: "hidden in Trends too",
-  streaks: "streak pop-ups off too",
+  get micros() { return t("hidden in Trends too"); },
+  get score() { return t("hidden in Trends too"); },
+  get calories() { return t("hidden in Trends too"); },
+  get glucose() { return t("hidden in Trends too"); },
+  get streaks() { return t("streak pop-ups off too"); },
 };
 
 /** The remove toast's message. */
 export function removedMessage(layout: TodayWidgetLayout, id: WidgetId): string {
   const effects = [...new Set(modulesLostWithout(layout, id).map((m) => MODULE_EFFECT[m]))];
   const label = widgetDef(id).label;
-  return effects.length > 0 ? `${label} removed, ${effects.join(", ")}` : `${label} removed`;
+  return effects.length > 0 ? t("{label} removed, {effects}", { label, effects: effects.join(", ") }) : t("{label} removed", { label });
 }
 
 /** Search and category filter for the Add widget sheet. */

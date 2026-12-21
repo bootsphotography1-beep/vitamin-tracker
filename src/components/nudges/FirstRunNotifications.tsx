@@ -8,6 +8,7 @@ import { OnboardingBackButton } from "../onboarding/OnboardingIdentity";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { NudgePreview } from "./NudgeParts";
+import { useT } from "../../i18n";
 
 interface Props {
   result: FirstMealResult;
@@ -17,6 +18,7 @@ interface Props {
 
 /** Preview the saved diary without requesting permission. */
 export function FirstRunNotifications({ result, onBack, onDone }: Props) {
+  const t = useT();
   const nudges = useNutrientNudges();
   const { profile } = useNutritionProfile();
   const native = isNativeNotificationsAvailable();
@@ -51,11 +53,11 @@ export function FirstRunNotifications({ result, onBack, onDone }: Props) {
         <OnboardingBackButton disabled={busy} onClick={onBack} />
         <OnboardingProgress chapter={4} fill={.25} />
       </div>
-      <h1 className="fm-title" tabIndex={-1}>Get a heads-up</h1>
-      <p className="fm-alerts-copy">Later in the day, Mike can show what’s left toward your targets based on the meals you log.</p>
+      <h1 className="fm-title" tabIndex={-1}>{t("Get a heads-up")}</h1>
+      <p className="fm-alerts-copy">{t("Later in the day, Mike can show what’s left toward your targets based on the meals you log.")}</p>
       <div className="fm-alerts-example">
         <MealNutrientRing shared size={144} percents={coverage.percents} animate={false}
-          label={`Your meal lit ${coverage.lit} of 28 nutrients`}>
+          label={t("Your meal lit {lit} of 28 nutrients", { lit: coverage.lit })}>
           <svg className="fm-alerts-bell" viewBox="0 0 76 76" aria-hidden="true">
             <circle cx="38" cy="38" r="38" fill="var(--fam-sun-soft)" />
             <g fill="var(--fam-sun)">
@@ -64,18 +66,18 @@ export function FirstRunNotifications({ result, onBack, onDone }: Props) {
             </g>
           </svg>
         </MealNutrientRing>
-        <div className="nn v7"><NudgePreview {...nudges.preview} time="Example" /></div>
+        <div className="nn v7"><NudgePreview {...nudges.preview} time={t("Example")} /></div>
       </div>
       <div className="fm-actions">
-        {failed ? <p className="fm-error" role="alert">Mike couldn’t request access. Try again or continue without alerts.</p> : (
-          <p className="fm-alerts-note">{native ? "Change timing and Lock Screen details in More › Notifications." : "Alerts work while Mike is open in your browser. Change them in More › Notifications."}</p>
+        {failed ? <p className="fm-error" role="alert">{t("Mike couldn’t request access. Try again or continue without alerts.")}</p> : (
+          <p className="fm-alerts-note">{native ? t("Change timing and Lock Screen details in More › Notifications.") : t("Alerts work while Mike is open in your browser. Change them in More › Notifications.")}</p>
         )}
         <button type="button" className="mike-button mike-button-full" data-onb-cta
           data-testid="fm-notifications-enable" disabled={busy} aria-busy={busy} onClick={() => void answer(true)}>
-          {busy ? "Enabling…" : failed ? "Try again" : "Enable notifications"}
+          {busy ? t("Enabling…") : failed ? t("Try again") : t("Enable notifications")}
         </button>
         <button type="button" className="text-link" data-testid="fm-notifications-skip"
-          disabled={busy} onClick={() => void answer(false)}>Not now</button>
+          disabled={busy} onClick={() => void answer(false)}>{t("Not now")}</button>
       </div>
     </div>
   );

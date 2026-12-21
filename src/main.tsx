@@ -44,9 +44,16 @@ import {
 } from "./components/ColdStartSplash";
 import { transitionOnboarding } from "./components/firstmeal/transitionOnboarding";
 import { markBootstrapResolved, markSplashExit, markStartupEntry, markStartupReady, reportFreshStartupReady } from "./lib/startupMarks";
+import { initLocale, isDesktopShellViewport } from "./i18n";
+import { useT } from "./i18n";
+import "./styles/i18n.css";
 
 markStartupEntry();
 applyStoredMikeTheme();
+// The app language (saved choice, else the device's) and its interface copy,
+// before the first paint so nothing renders in English first. English and the
+// desktop shell resolve at once; another language is one local JSON chunk.
+await initLocale({ desktopShell: isDesktopShellViewport() });
 
 // The splash hands off to Today's buddy (the face in the header slot) through startFromPerch, loaded lazily with the buddy.
 void import("./components/mascot/useMascotController").then((m) => registerMascotHandoff(m.startFromPerch));
@@ -76,6 +83,7 @@ function isFreshFirstLaunch(): boolean {
  *  to the welcome's (see ColdStartSplash); the welcome holds its sweep until
  *  that has landed. */
 function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
+  const t = useT();
   const [AppMod, setAppMod] = useState<React.ComponentType<AppBootstrapProps> | null>(null);
   const [pendingAction, setPendingAction] = useState<WelcomeAction | null>(null);
   /** Mirrors `pendingAction` for the import callback below, which outlives the
@@ -167,7 +175,7 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
         data-welcome-bleed="true"
         role="dialog"
         aria-modal="true"
-        aria-label="Log your first meal — Welcome"
+        aria-label={t("Log your first meal — Welcome")}
         tabIndex={-1}
       >
         <div className="fm-journey-viewport">

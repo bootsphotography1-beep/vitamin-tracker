@@ -59,6 +59,7 @@ import {
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "./useReducedMotion";
 import { Icon } from "../ui/Icon";
+import { useT } from "../../i18n";
 import {
   UndoToastController,
   type UndoToastHandle,
@@ -178,6 +179,7 @@ function UndoToastViewport({
 }
 
 function UndoToastView({ item, controller }: { item: UndoToastItem; controller: UndoToastController }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const messageId = useId();
   const swipeStart = useRef(0);
@@ -291,7 +293,7 @@ function UndoToastView({ item, controller }: { item: UndoToastItem; controller: 
         <button
           type="button"
           className="mike-undo-toast__close"
-          aria-label="Dismiss"
+          aria-label={t("Dismiss")}
           data-testid="undo-toast-close"
           disabled={closing}
           onClick={() => controller.dismiss(id)}

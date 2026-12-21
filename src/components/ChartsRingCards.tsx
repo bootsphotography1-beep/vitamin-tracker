@@ -1,3 +1,4 @@
+import { formatNumber, msg, t, useT } from "../i18n";
 import { Icon } from "./ui/Icon";
 import { RingMeter, type RingMeterPart } from "./RingMeter";
 import {
@@ -51,6 +52,7 @@ const LEGEND_CLASS: Record<MacroId, string> = {
 
 /** The three macros with their donut colour dot and whole-number share. */
 function MacroLegend({ model }: { model: MacroSplitModel }) {
+  const t = useT();
   const percents = macroLegendPercents(model);
   return (
     <span className="charts-macro-legend">
@@ -59,7 +61,7 @@ function MacroLegend({ model }: { model: MacroSplitModel }) {
         return (
           <span key={row.id} className="charts-macro-legend-row" data-macro={macroSlug(row.id)}>
             <span className={`charts-macro-dot ${LEGEND_CLASS[row.id]}`} aria-hidden="true" />
-            <span className="charts-macro-name">{row.label}</span>
+            <span className="charts-macro-name">{t(row.label)}</span>
             <span className="charts-macro-pct">{pct == null ? "—" : `${pct}%`}</span>
           </span>
         );
@@ -108,9 +110,9 @@ function ringAria(model: MacroSplitModel): string {
   const percents = macroLegendPercents(model);
   const parts = model.rows
     .filter((row) => percents[row.id] != null)
-    .map((row) => `${row.label} ${percents[row.id]}%`);
-  if (parts.length === 0) return "Share of macro calories: nothing logged yet";
-  return `Share of macro calories: ${parts.join(", ")}`;
+    .map((row) => t("{label} {percent}%", { label: t(row.label), percent: percents[row.id] }));
+  if (parts.length === 0) return t("Share of macro calories: nothing logged yet");
+  return t("Share of macro calories: {parts}", { parts: parts.join(", ") });
 }
 
 interface RingCardProps {
@@ -122,8 +124,9 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
   split: MacroSplitModel;
   hasEntries: boolean;
 }) {
+  const t = useT();
   const hasData = hasEntries && split.energyLogged != null;
-  const caption = hasData ? `${split.energyLoggedText} kcal` : "Log food to see macros";
+  const caption = hasData ? t("{energy} kcal", { energy: split.energyLoggedText }) : t("Log food to see macros");
   return (
     <button
       type="button"
@@ -133,7 +136,7 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <span className="chart-bento-kick">
-        <span className="chart-bento-title">Macros</span>
+        <span className="chart-bento-title">{t("Macros")}</span>
         <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
       </span>
       <span className="charts-ring-art">
@@ -143,18 +146,18 @@ export function MacrosRingCard({ split, hasEntries, onOpen }: RingCardProps & {
       <span className="chart-bento-foot">
         <span className="chart-bento-foot-target">{caption}</span>
       </span>
-      <span className="sr-only">{srSummary(split, hasData)} Opens your macros for today.</span>
+      <span className="sr-only">{t("{summary} Opens your macros for today.", { summary: srSummary(split, hasData) })}</span>
     </button>
   );
 }
 
 function srSummary(split: MacroSplitModel, hasData: boolean): string {
-  if (!hasData) return "No macros logged today.";
+  if (!hasData) return t("No macros logged today.");
   const percents = macroLegendPercents(split);
   const parts = split.rows
     .filter((row) => percents[row.id] != null)
-    .map((row) => `${row.label} ${percents[row.id]}%`);
-  return `Today: ${split.energyLoggedText} kcal${parts.length ? `, ${parts.join(", ")}` : ""}.`;
+    .map((row) => t("{label} {percent}%", { label: t(row.label), percent: percents[row.id] }));
+  return t("Today: {energy} kcal{parts}.", { energy: split.energyLoggedText, parts: parts.length ? `, ${parts.join(", ")}` : "" });
 }
 
 /* ---- Pass 1: the macro and micronutrient circles as RingMeters ----
@@ -174,17 +177,18 @@ export function macroMeterParts(split: MacroSplitModel): RingMeterPart[] {
     const target = row.suggestedGrams;
     return {
       id: macroSlug(row.id),
-      label: row.label,
+      label: t(row.label),
       amount: grams * MACRO_KCAL_PER_GRAM[row.id],
       color: MACRO_TOKEN[row.id],
-      valueText: target != null && row.loggedGrams != null ? `${row.loggedText} / ${row.suggestedText}` : row.loggedText,
+      valueText: target != null && row.loggedGrams != null ? t("{logged} / {suggested}", { logged: row.loggedText, suggested: row.suggestedText }) : row.loggedText,
       fill: target != null && target > 0 ? grams / target : (row.sharePercent ?? 0) / 100,
-      caption: row.sharePercent != null ? `${row.loggedText} · ${row.shareText} of calories` : row.loggedText,
+      caption: row.sharePercent != null ? t("{logged} · {share} of calories", { logged: row.loggedText, share: row.shareText }) : row.loggedText,
     };
   });
 }
 
 export function MacrosMeter({ split, hasEntries, onOpen }: RingCardProps & { split: MacroSplitModel; hasEntries: boolean }) {
+  const t = useT();
   const hasData = hasEntries && split.energyLogged != null;
   const parts = macroMeterParts(split);
   const total = parts.reduce((sum, p) => sum + p.amount, 0);
@@ -194,25 +198,25 @@ export function MacrosMeter({ split, hasEntries, onOpen }: RingCardProps & { spl
   return (
     <RingMeter
       testId="charts-card-macros"
-      title="Macros"
+      title={t("Macros")}
       parts={parts}
       limit={limit}
       /* No calorie target: the ring shows the macro split, so the centre reads kcal, not a fake 100%. */
       centerText={target != null && target > 0 ? undefined : hasData ? split.energyLoggedText : "—"}
-      summary={hasData ? (target ? `${split.energyLoggedText} of ${split.energySuggestedText}` : `${split.energyLoggedText} kcal`) : "Log food to see macros"}
-      caption={hasData ? (target ? `${split.energyLoggedText} of ${split.energySuggestedText}` : `${split.energyLoggedText} kcal logged`) : "Nothing logged yet"}
-      footLabel={left == null ? undefined : left >= 0 ? "Left today" : "Over today"}
-      footValue={left == null ? undefined : `${Math.abs(left).toLocaleString("en-US")} kcal`}
-      detailsLabel="See macros over time"
+      summary={hasData ? (target ? t("{logged} of {suggested}", { logged: split.energyLoggedText, suggested: split.energySuggestedText }) : t("{logged} kcal", { logged: split.energyLoggedText })) : t("Log food to see macros")}
+      caption={hasData ? (target ? t("{logged} of {suggested}", { logged: split.energyLoggedText, suggested: split.energySuggestedText }) : t("{logged} kcal logged", { logged: split.energyLoggedText })) : t("Nothing logged yet")}
+      footLabel={left == null ? undefined : left >= 0 ? t("Left today") : t("Over today")}
+      footValue={left == null ? undefined : t("{value} kcal", { value: formatNumber(Math.abs(left)) })}
+      detailsLabel={t("See macros over time")}
       onOpenDetails={onOpen}
     />
   );
 }
 
 const MICRO_FAMILIES = [
-  { key: "vitamins", label: "Vitamins", color: "var(--mike-accent)" },
-  { key: "minerals", label: "Minerals", color: "color-mix(in srgb, var(--mike-accent) 62%, var(--mike-ink))" },
-  { key: "electrolytes", label: "Electrolytes", color: "color-mix(in srgb, var(--mike-accent) 38%, var(--mike-ink-3))" },
+  { key: "vitamins", label: msg("Vitamins"), color: "var(--mike-accent)" },
+  { key: "minerals", label: msg("Minerals"), color: "color-mix(in srgb, var(--mike-accent) 62%, var(--mike-ink))" },
+  { key: "electrolytes", label: msg("Electrolytes"), color: "color-mix(in srgb, var(--mike-accent) 38%, var(--mike-ink-3))" },
 ] as const;
 
 export function microMeterParts(score: MicronutrientScore): RingMeterPart[] {
@@ -220,29 +224,30 @@ export function microMeterParts(score: MicronutrientScore): RingMeterPart[] {
     const { covered, total } = score[key];
     return {
       id: key,
-      label,
+      label: t(label),
       amount: covered,
       color,
-      valueText: `${covered} of ${total}`,
+      valueText: t("{covered} of {total}", { covered, total }),
       fill: total > 0 ? covered / total : 0,
-      caption: `${covered} of ${total} covered`,
+      caption: t("{covered} of {total} covered", { covered, total }),
     };
   });
 }
 
 export function MicrosMeter({ score, hasEntries, onOpen }: RingCardProps & { score: MicronutrientScore; hasEntries: boolean }) {
+  const t = useT();
   const left = Math.max(0, score.total - score.covered);
   return (
     <RingMeter
       testId="charts-card-micros"
-      title="Micros"
+      title={t("Micros")}
       parts={microMeterParts(score)}
       limit={Math.max(1, score.total)}
-      summary={hasEntries ? `${score.covered} of ${score.total} covered` : "Log food to see vitamins"}
-      caption={hasEntries ? `${score.covered} of ${score.total} nutrients covered` : "Nothing logged yet"}
-      footLabel={hasEntries ? "Still to cover" : undefined}
+      summary={hasEntries ? t("{covered} of {total} covered", { covered: score.covered, total: score.total }) : t("Log food to see vitamins")}
+      caption={hasEntries ? t("{covered} of {total} nutrients covered", { covered: score.covered, total: score.total }) : t("Nothing logged yet")}
+      footLabel={hasEntries ? t("Still to cover") : undefined}
       footValue={hasEntries ? String(left) : undefined}
-      detailsLabel="See every nutrient"
+      detailsLabel={t("See every nutrient")}
       onOpenDetails={onOpen}
     />
   );

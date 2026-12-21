@@ -1,5 +1,6 @@
 import { FOOD_MAP } from "../../data/foods";
 import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
+import { msg } from "../../i18n";
 
 /** The foods on the welcome wheel, with the glyph each one wears. */
 export const WHEEL_FOODS = [
@@ -38,14 +39,14 @@ const HIGHLIGHT_NUTRIENTS: NutrientId[] = [
 
 /** Short names that fit a chip. */
 const SHORT_LABEL: Partial<Record<NutrientId, string>> = {
-  vitaminA: "Vitamin A",
-  vitaminC: "Vitamin C",
-  vitaminD: "Vitamin D",
-  vitaminE: "Vitamin E",
-  vitaminK: "Vitamin K",
-  vitaminB6: "Vitamin B6",
-  vitaminB12: "Vitamin B12",
-  folateDfe: "Folate",
+  vitaminA: msg("Vitamin A"),
+  vitaminC: msg("Vitamin C"),
+  vitaminD: msg("Vitamin D"),
+  vitaminE: msg("Vitamin E"),
+  vitaminK: msg("Vitamin K"),
+  vitaminB6: msg("Vitamin B6"),
+  vitaminB12: msg("Vitamin B12"),
+  folateDfe: msg("Folate"),
 };
 
 export interface WheelMicro {

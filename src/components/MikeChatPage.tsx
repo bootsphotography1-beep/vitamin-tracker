@@ -1,3 +1,4 @@
+import { t, useT } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { LatticeLoader, latticeLabel } from "./motion/LatticeLoader";
 import { loggedAmountFromQuantity } from "../lib/loggedAmount";
@@ -75,7 +76,19 @@ import "../styles/mike-chat.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
 /** The composer prompt: while Mike only logs food it asks for food. */
-const placeholder = () => (mikeAnswersEnabled() ? "Message Mike" : "What did you eat?");
+const placeholder = () => (mikeAnswersEnabled() ? t("Message Mike") : t("What did you eat?"));
+
+/** The meal word as it reads inside a sentence ("Log to dinner · 520 kcal"). */
+function mealWord(slot: string): string {
+  switch (slot) {
+    case "breakfast": return t("breakfast");
+    case "lunch": return t("lunch");
+    case "dinner": return t("dinner");
+    case "snack":
+    case "snacks": return t("snack");
+    default: return slot;
+  }
+}
 
 /** Builds today's context for Mike: what was eaten, the targets, what is low. */
 export function useMikeChatContext(weeklyPlanDay?: MikeChatContext["weeklyPlanDay"]): (justLogged?: readonly DiaryEntry[]) => MikeChatContext {
@@ -154,6 +167,7 @@ function LoggedReceipt({
   /** Only the newest receipt keeps the "mc-receipt" id. */
   testId?: string;
 }) {
+  const t = useT();
   const summary = items
     .map((item) => [item.name.split(",")[0], item.portion, item.kcal == null ? null : `${item.kcal} kcal`].filter(Boolean).join(" · "))
     .join(", ");
@@ -161,13 +175,13 @@ function LoggedReceipt({
     <div className="mc-receipt" data-testid={testId}>
       <span className="mc-receipt-check" aria-hidden="true"><Icon name="check" size={16} /></span>
       <div className="mc-receipt-body">
-        <p className="mc-receipt-title">Logged to {labelMeal(log.log.meal)}</p>
+        <p className="mc-receipt-title">{t("Logged to {meal}", { meal: labelMeal(log.log.meal) })}</p>
         <p className="mc-receipt-items">{summary}</p>
       </div>
       {items.length === 1 ? (
-        <button type="button" className="mc-receipt-action" data-testid="mc-receipt-edit" onClick={() => onEdit(items[0])}>Edit</button>
+        <button type="button" className="mc-receipt-action" data-testid="mc-receipt-edit" onClick={() => onEdit(items[0])}>{t("Edit")}</button>
       ) : null}
-      <button type="button" className="mc-receipt-action" data-testid="mc-receipt-undo" onClick={onUndo}>Undo</button>
+      <button type="button" className="mc-receipt-action" data-testid="mc-receipt-undo" onClick={onUndo}>{t("Undo")}</button>
     </div>
   );
 }
@@ -254,7 +268,8 @@ function RecipeArt({ recipe }: { recipe: NotesRecipe }) {
 }
 
 function RecipeHeart({ recipe, liked, onLike }: { recipe: NotesRecipe; liked: boolean; onLike: (recipe: NotesRecipe) => void }) {
-  return <button type="button" className="mc-icon-btn mc-heart" aria-label={`Like ${recipe.title}`} aria-pressed={liked}
+  const t = useT();
+  return <button type="button" className="mc-icon-btn mc-heart" aria-label={t("Like {title}", { title: recipe.title })} aria-pressed={liked}
     onClick={() => onLike(recipe)}>
     <Icon name="heart" size={20} />
   </button>;
@@ -266,6 +281,7 @@ function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
   onLike: (recipe: NotesRecipe) => void;
   onOpen: (recipe: NotesRecipe) => void;
 }) {
+  const t = useT();
   const [index, setIndex] = useState(0);
   const rail = useRef<HTMLDivElement>(null);
   const snapTimer = useRef<number>();
@@ -273,7 +289,7 @@ function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
   useEffect(() => () => window.clearTimeout(snapTimer.current), []);
   return (
     <div className="mc-carousel">
-      <div className="mc-cards" ref={rail} role="region" aria-label="Recipe suggestions"
+      <div className="mc-cards" ref={rail} role="region" aria-label={t("Recipe suggestions")}
         onScroll={({ currentTarget }) => {
           window.clearTimeout(snapTimer.current);
           snapTimer.current = window.setTimeout(() => {
@@ -292,14 +308,14 @@ function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
         {cards.map((recipe) => (
           <article key={recipe.id} className="mc-card" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}
             data-testid={`mc-recipe-${recipe.id}`}>
-            <button type="button" className="mc-card-open" aria-label={`Open ${recipe.title}`} onClick={() => onOpen(recipe)}>
+            <button type="button" className="mc-card-open" aria-label={t("Open {title}", { title: recipe.title })} onClick={() => onOpen(recipe)}>
               <div className="mc-card-art"><RecipeArt recipe={recipe} /></div>
               <div className="mc-card-copy">
                 <h3>{recipe.title}</h3>
                 <div className="mc-card-chips">
-                  {recipe.calories != null ? <span style={{ background: familySoft("coral") }}>{recipe.estimated ? "≈ " : ""}{recipe.calories} kcal</span> : null}
-                  {recipe.protein != null ? <span style={{ background: familySoft("sky") }}>{recipe.protein} g protein</span> : null}
-                  {recipe.time != null ? <span style={{ background: familySoft("sun") }}>{recipe.time} min</span> : null}
+                  {recipe.calories != null ? <span style={{ background: familySoft("coral") }}>{recipe.estimated ? t("≈ {calories} kcal", { calories: recipe.calories }) : t("{calories} kcal", { calories: recipe.calories })}</span> : null}
+                  {recipe.protein != null ? <span style={{ background: familySoft("sky") }}>{t("{protein} g protein", { protein: recipe.protein })}</span> : null}
+                  {recipe.time != null ? <span style={{ background: familySoft("sun") }}>{t("{time} min", { time: recipe.time })}</span> : null}
                 </div>
                 <Coverage coverage={recipe.coverage} />
               </div>
@@ -310,7 +326,7 @@ function RecipeCarousel({ cards, isLiked, onLike, onOpen }: {
         ))}
       </div>
       {cards.length > 1 ? <div className="mc-card-dots">
-        {cards.map((recipe, i) => <button key={recipe.id} type="button" aria-label={`Show ${recipe.title}`}
+        {cards.map((recipe, i) => <button key={recipe.id} type="button" aria-label={t("Show {title}", { title: recipe.title })}
           aria-current={index === i ? "true" : undefined} onClick={() => {
             const track = rail.current;
             const card = track?.children[i] as HTMLElement | undefined;
@@ -332,6 +348,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
   pending: boolean;
   error: string | null;
 }) {
+  const t = useT();
   const [stepsOpen, setStepsOpen] = useDisclosureState<boolean>("recipe-detail-steps", false);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -368,7 +385,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
       <div className="mc-detail-scroll">
         <header className="mc-detail-hero" style={{ "--mc-recipe-wash": familySoft(recipe.family) } as CSSProperties}>
           <RecipeArt recipe={recipe} />
-          <button ref={closeButton} className="mc-icon-btn mc-back" type="button" aria-label="Back to Mike" onClick={onClose}>
+          <button ref={closeButton} className="mc-icon-btn mc-back" type="button" aria-label={t("Back to Mike")} onClick={onClose}>
             <Icon name="chevronLeft" size={24} />
           </button>
           <RecipeHeart recipe={recipe} liked={liked} onLike={onLike} />
@@ -376,7 +393,9 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
         </header>
         <div className="mc-detail-copy">
           <h2 id="mc-detail-title">{recipe.title}</h2>
-          <p className="mc-detail-meta">{recipe.source?.name ?? "Mike’s recipes"}{recipe.time != null ? ` · ${recipe.time} min` : ""} · Per serving</p>
+          <p className="mc-detail-meta">{recipe.time != null
+            ? t("{source} · {time} min · Per serving", { source: recipe.source?.name ?? t("Mike’s recipes"), time: recipe.time })
+            : t("{source} · Per serving", { source: recipe.source?.name ?? t("Mike’s recipes") })}</p>
           <MealNutrition
             coverage={recipe.coverage}
             calories={recipe.calories}
@@ -386,19 +405,19 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
             fat={recipe.fat}
           >
             {recipe.estimated || recipe.estimatedCoverage ? (
-              <p className="mc-detail-meta">{recipe.estimated ? "Nutrition estimated from ingredients" : "Nutrient coverage estimated from ingredients"}</p>
+              <p className="mc-detail-meta">{recipe.estimated ? t("Nutrition estimated from ingredients") : t("Nutrient coverage estimated from ingredients")}</p>
             ) : null}
           </MealNutrition>
-          <h3>Ingredients</h3>
+          <h3>{t("Ingredients")}</h3>
           <ul>{recipe.ingredients.map((ingredient, index) => <li key={index}>{ingredient}</li>)}</ul>
           {recipe.source ? (
             <a className="mc-source" href={recipe.source.url} target="_blank" rel="noreferrer">
-              Open recipe on {recipe.source.name} <Icon name="external" size={16} />
+              {t("Open recipe on {source}", { source: recipe.source.name })} <Icon name="external" size={16} />
             </a>
           ) : recipe.steps.length > 0 ? (
             <details open={stepsOpen} onToggle={(event) => {
               if (event.currentTarget.open !== stepsOpen) setStepsOpen(event.currentTarget.open);
-            }}><summary>How to make it</summary>
+            }}><summary>{t("How to make it")}</summary>
               <ol>{recipe.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
             </details>
           ) : null}
@@ -407,7 +426,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
       {recipe.calories != null ? <footer className="mc-detail-footer">
         {error ? <p role="status">{error}</p> : null}
         <button type="button" className="mc-log-recipe" disabled={logged || pending} onClick={onLog}>
-          {logged ? `Logged to ${meal}` : `Log to ${meal} · ${recipe.calories} kcal`}
+          {logged ? t("Logged to {meal}", { meal: mealWord(meal) }) : t("Log to {meal} · {calories} kcal", { meal: mealWord(meal), calories: recipe.calories })}
         </button>
       </footer> : null}
     </dialog>
@@ -415,6 +434,7 @@ function RecipeDetail({ recipe, liked, onLike, onClose, onLog, logged, pending, 
 }
 
 export function MikeChatPage() {
+  const t = useT();
   const { state, dispatch } = useAppState();
   // Null outside a PremiumProvider (standalone tests): the free fallback below
   // keeps the gate working without one.
@@ -640,7 +660,7 @@ export function MikeChatPage() {
         }
         return;
       }
-      setThought("Thinking…");
+      setThought(t("Thinking"));
       const context = getChatContext(justLogged);
       // Only the open thread may become context. After a reset both the
       // history and the recipe cards handed to askMike are empty.
@@ -700,7 +720,7 @@ export function MikeChatPage() {
         characters_bucket: text.length < 20 ? "short" : text.length < 120 ? "medium" : "long",
       });
       if (kind.kind === "food") {
-        setThought("Looking that up…");
+        setThought(t("Looking that up"));
         const catalog = loadedCatalogFoods();
         const resolved = await resolveNoteFoodLine(kind.foodText ?? text, {
           customFoods: current.customFoods,
@@ -744,7 +764,7 @@ export function MikeChatPage() {
           // "a sandwich and a coffee": the coffee is logged; the sandwich is asked about, never dropped silently.
           const missing = resolved.unmatched?.[0];
           if (missing && live()) {
-            addMikeReply(date, genericDishFollowUp(missing.query) ?? `I couldn’t find “${missing.spoken}”, so I left it out. What was it?`, line.id, [], true);
+            addMikeReply(date, genericDishFollowUp(missing.query) ?? t("I couldn’t find “{spoken}”, so I left it out. What was it?", { spoken: missing.spoken }), line.id, [], true);
           }
           // A question riding on a logged line only gets an answer while Mike answers.
           if (kind.question && live() && mikeAnswersEnabled()) await answer(kind.question);
@@ -761,7 +781,7 @@ export function MikeChatPage() {
       }
     } catch (error) {
       if (!live() || (error instanceof DOMException && error.name === "AbortError")) return;
-      addMikeReply(date, "I couldn't finish that reply. Try again.", line.id);
+      addMikeReply(date, t("I couldn't finish that reply. Try again."), line.id);
     } finally {
       // Only this send may clear the composer state. After a reset abortRef is
       // null (or belongs to a newer send), so busy/thought of the new thread
@@ -852,7 +872,7 @@ export function MikeChatPage() {
       setRecipeLogs((logged) => ({ ...logged, [pendingLog.id]: pendingLog.entries }));
       setPendingLog(null);
     } else if (state.storageError) {
-      setLogError("I couldn’t save that serving. Try again.");
+      setLogError(t("I couldn’t save that serving. Try again."));
       setPendingLog(null);
     }
   }, [diaryIds, pendingLog, state.storageError]);
@@ -885,7 +905,7 @@ export function MikeChatPage() {
       setListening(false);
       setSpeechError(error instanceof SpeechCaptureError || error instanceof Error
         ? error.message
-        : "Voice isn’t available right now. Type instead.");
+        : t("Voice isn’t available right now. Type instead."));
     }
   }, [listening]);
 
@@ -927,12 +947,12 @@ export function MikeChatPage() {
         <p className="mc-date">{formatNoteDateStamp(today)}</p>
         <div className="mc-note-tools">
           <button type="button" className={`mc-icon-btn mc-mic${listening ? " is-listening" : ""}`}
-            aria-label={listening ? "Stop dictation" : "Dictate"} aria-pressed={listening}
+            aria-label={listening ? t("Stop dictation") : t("Dictate")} aria-pressed={listening}
             data-testid="mc-mic" onClick={() => { void (listening ? stopDictation() : startDictation()); }}>
             <Icon name="mic" size={20} />
           </button>
           {active.length > 0 || draft ? (
-            <button type="button" className="mc-icon-btn" aria-label="Clear note" data-testid="mc-new-chat" onClick={clearNote}>
+            <button type="button" className="mc-icon-btn" aria-label={t("Clear note")} data-testid="mc-new-chat" onClick={clearNote}>
               <Icon name="edit" size={20} />
             </button>
           ) : null}
@@ -941,7 +961,7 @@ export function MikeChatPage() {
 
       <div className="mc-notes" data-testid="mc-thread" aria-live="polite" onClick={focusLine}>
         {active.length === 0 && !busy ? (
-          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() && mealIdeasEnabled() ? "Tell me what you ate, or ask me what to cook." : "Tell me what you ate and I’ll add it to your diary."}</p>
+          <p className="mc-empty" data-testid="mc-empty">{mikeAnswersEnabled() && mealIdeasEnabled() ? t("Tell me what you ate, or ask me what to cook.") : t("Tell me what you ate and I’ll add it to your diary.")}</p>
         ) : null}
         {/* The open thread: after 30 idle minutes the page starts fresh (the day's notes stay saved). */}
         {active.map((entry) => {
@@ -982,7 +1002,7 @@ export function MikeChatPage() {
             rows={1}
             value={draft}
             placeholder={placeholder()}
-            aria-label="Write to Mike"
+            aria-label={t("Write to Mike")}
             enterKeyHint="send"
             autoComplete="off"
             autoCorrect="on"

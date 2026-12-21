@@ -10,6 +10,7 @@ import {
 import "../../styles/premium-paywall.css";
 import { BenefitIcon, PaywallSheet, useOfferCountdown } from "./PaywallSheet";
 import { SegmentedRing } from "./SegmentedRing";
+import { useT } from "../../i18n";
 
 export interface FoundingPaywallProps {
   open: boolean;
@@ -37,6 +38,7 @@ export function FoundingPaywall({
   onClaim,
   onDismiss,
 }: FoundingPaywallProps) {
+  const t = useT();
   const countdown = useOfferCountdown(nowOverride);
   const timelineRef = useRef<HTMLDivElement>(null);
   const lastNodeRef = useRef<HTMLDivElement>(null);
@@ -76,19 +78,19 @@ export function FoundingPaywall({
     <PaywallSheet
       open={open}
       variant={variant}
-      ariaLabel="Free Founding Member Premium"
+      ariaLabel={t("Free Founding Member Premium")}
       onDismiss={onDismiss}
       footer={
         <>
           <button type="button" className="pw-cta" disabled={busy} onClick={handleClaim}>
-            {PAYWALL_CTA_LABELS[variant]}
+            {t(PAYWALL_CTA_LABELS[variant])}
           </button>
           {statusMessage ? (
             <div className="pw-status" role="status">
-              {statusMessage}
+              {t(statusMessage)}
             </div>
           ) : null}
-          <div className="pw-micro">No card. No trial. Nothing ever renews.</div>
+          <div className="pw-micro">{t("No card. No trial. Nothing ever renews.")}</div>
         </>
       }
     >
@@ -96,29 +98,29 @@ export function FoundingPaywall({
         <div className="pw-pass-row">
           <div>
             <div className="pw-pass-brand">Mike</div>
-            <div className="pw-pass-kind">Founding member</div>
+            <div className="pw-pass-kind">{t("Founding member")}</div>
           </div>
           <SegmentedRing size={46} radius={18} strokeWidth={4.5} segments={14} gapDeg={10} />
         </div>
         {trimmedName ? (
           <div className="pw-pass-meta">
-            <div className="pw-pass-label">Member</div>
+            <div className="pw-pass-label">{t("Member")}</div>
             <div className="pw-pass-value">{trimmedName}</div>
           </div>
         ) : null}
         <div className="pw-pass-meta2">
           <div className="pw-pass-label">Premium</div>
-          <div className="pw-pass-value is-green">Free forever</div>
+          <div className="pw-pass-value is-green">{t("Free forever")}</div>
         </div>
       </div>
 
       <h1 className="pw-f-h pw-stagger">
-        Thanks for downloading.
+        {t("Thanks for downloading.")}
         <br />
-        Premium is yours, for good.
+        {t("Premium is yours, for good.")}
       </h1>
-      <p className="pw-f-sub pw-stagger">Claim it once and you'll never pay for Mike.</p>
-      <div className="pw-f-sig pw-stagger">— Fin, who makes Mike</div>
+      <p className="pw-f-sub pw-stagger">{t("Claim it once and you'll never pay for Mike.")}</p>
+      <div className="pw-f-sig pw-stagger">{t("— Fin, who makes Mike")}</div>
 
       <div className="pw-sr-only" aria-live="polite" aria-atomic="true">
         {countdown.screenReaderLabel}
@@ -132,8 +134,8 @@ export function FoundingPaywall({
             </svg>
           </span>
           <div>
-            <b>Today</b>
-            <span className="pw-node-desc">Claim Premium. No card, no trial, nothing to cancel.</span>
+            <b>{t("Today")}</b>
+            <span className="pw-node-desc">{t("Claim Premium. No card, no trial, nothing to cancel.")}</span>
           </div>
         </div>
         <div className="pw-node">
@@ -145,7 +147,7 @@ export function FoundingPaywall({
           </span>
           <div>
             <b>Dec 20, 11:59 PM PT</b>
-            <span className="pw-node-desc">Claiming closes.</span>
+            <span className="pw-node-desc">{t("Claiming closes.")}</span>
             <span className="pw-live" aria-hidden="true">
               <span className="pw-live-dot" />
               <span>{countdown.variantBLabel}</span>
@@ -159,21 +161,24 @@ export function FoundingPaywall({
           <div>
             <b>Dec 21 onward</b>
             <span className="pw-node-desc">
-              Premium becomes <em>{PREMIUM_PRICES.monthly} or {PREMIUM_PRICES.yearly}</em> for new people. You keep it free, for life.
+              {t.rich("Premium becomes <em>{monthly} or {yearly}</em> for new people. You keep it free, for life.", { em: (s) => <em>{s}</em> }, { monthly: PREMIUM_PRICES.monthly, yearly: PREMIUM_PRICES.yearly })}
             </span>
           </div>
         </div>
       </div>
 
       <div className="pw-chips pw-stagger">
-        {chipBenefits.map((benefit) => (
+        {chipBenefits.map((benefit) => {
+          const label = benefit.shortLabel ?? benefit.label;
+          return (
           <span key={benefit.id} className="pw-chip">
             <span className="pw-ic">
               <BenefitIcon id={benefit.id} size={13} />
             </span>
-            <span>{benefit.shortLabel ?? benefit.label}</span>
+            <span>{t(label)}</span>
           </span>
-        ))}
+          );
+        })}
       </div>
     </PaywallSheet>
   );

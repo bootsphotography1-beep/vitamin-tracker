@@ -1,4 +1,5 @@
 import { InlineReveal } from "../motion/InlineReveal";
+import { useT } from "../../i18n";
 import { FoodTile } from "../v7/FoodTile";
 import { quickLogEnabled } from "../../lib/mikeFeatures";
 import { useQuickLogGate } from "../../lib/useQuickLogGate";
@@ -56,6 +57,7 @@ type Mode = "list" | "search" | "portion";
  *  destination, so the catalogue, the quiet search and the live nutrient
  *  panel behave exactly as they do elsewhere. */
 export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onReview, initialEditRowId, progress, onSave }: FirstMealAddFoodProps) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const initialRow = api.draft?.rows.find((row) => row.rowId === initialEditRowId);
@@ -115,7 +117,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const removeRowNow = (rowId: string) => {
     const outcome = api.removeRow(rowId);
     if (!outcome.ok) {
-      setError("Couldn't remove the food. Try again.");
+      setError(t("Couldn't remove the food. Try again."));
       return;
     }
     setError(null);
@@ -174,11 +176,11 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       <div ref={panel} className="fm-inner fm-food-view fm-search-view" data-testid="fm-search" data-enter={!!direction} data-direction={direction} style={mealColors}>
         <div className="fm-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
-            Back
+            {t("Back")}
           </button>
         </div>
         {mealChip}
-        <h1 className="fm-title" tabIndex={-1}>{`What's in your ${mealNoun(meal)}?`}</h1>
+        <h1 className="fm-title" tabIndex={-1}>{t("What's in your {meal}?", { meal: mealNoun(meal) })}</h1>
         <SearchScreen
           startInBarcode={startScan}
           draft={{
@@ -223,7 +225,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       <div ref={panel} className="fm-inner fm-food-view" data-testid="fm-portion" style={mealColors} data-enter={!!direction} data-direction={direction}>
         <div className="fm-top food-v3-portion-top">
           <button type="button" className="fm-back" onClick={() => openMode("list")}>
-            Back
+            {t("Back")}
           </button>
           {mealChip}
         </div>
@@ -267,15 +269,15 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             {deferLabel(!!draft)}
           </button>
         )}
-        {progress ? <MealStepProgress step={progress.step} total={progress.total} label={empty ? "Add your foods" : "Review"} /> : null}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label={empty ? t("Add your foods") : t("Review")} /> : null}
       </div>
       <header className="fm-food-head">
         {mealChip}
         {coverage ? (
-          <MealNutrientRing shared percents={coverage.percents} size={44} animate={false} label={`Lit ${coverage.lit} of 28`} />
+          <MealNutrientRing shared percents={coverage.percents} size={44} animate={false} label={t("Lit {lit} of 28", { lit: coverage.lit })} />
         ) : null}
         <h1 className="fm-food-title" tabIndex={-1}>
-          {rows.length === 0 ? `What's in your ${mealNoun(meal)}?` : `Your ${mealNoun(meal)}`}
+          {rows.length === 0 ? t("What's in your {meal}?", { meal: mealNoun(meal) }) : t("Your {meal}", { meal: mealNoun(meal) })}
         </h1>
       </header>
 
@@ -296,7 +298,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             }}
           >
             <Icon name="search" size={20} />
-            <span className="fm-search-pill-text">Search for a food</span>
+            <span className="fm-search-pill-text">{t("Search for a food")}</span>
             <span className="fm-search-pill-go" aria-hidden="true">
               <Icon name="arrow" size={20} />
             </span>
@@ -318,16 +320,16 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 <Icon name="barcode" size={20} />
               </span>
               <span>
-                <span className="food-v3-method-title">Scan barcode</span>
-                <span className="food-v3-method-sub">Anything in a package</span>
+                <span className="food-v3-method-title">{t("Scan barcode")}</span>
+                <span className="food-v3-method-sub">{t("Anything in a package")}</span>
               </span>
             </button>
             {quickLogEnabled() && <button type="button" className="food-v3-method fm-quick-trigger"
               data-testid="fm-quick-log" aria-expanded={quick} onClick={toggleQuick}>
               <span className="food-v3-method-icon"><Icon name="quickLog" size={20} /></span>
               <span>
-                <span className="food-v3-method-title">Try Quick Log?</span>
-                <span className="food-v3-method-sub">Type or say what you ate</span>
+                <span className="food-v3-method-title">{t("Try Quick Log?")}</span>
+                <span className="food-v3-method-sub">{t("Type or say what you ate")}</span>
               </span>
               <Icon name="chevronDown" size={16} />
             </button>}
@@ -337,8 +339,8 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             {quick && <FirstMealQuickLog api={api} onAdded={() => setQuick(false)} />}
           </InlineReveal>
           {onSave && <InlineReveal>
-            {!quick && <section className="fm-starters" aria-label="Common foods">
-              <h2>Start with one food</h2>
+            {!quick && <section className="fm-starters" aria-label={t("Common foods")}>
+              <h2>{t("Start with one food")}</h2>
               <div>{WHEEL_FOODS.slice(0, 4).map(({ foodId, name }, index) => {
                 const food = getFood(foodId);
                 if (!food) return null;
@@ -369,22 +371,22 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
                 <button
                   type="button"
                   className="mike-row-action"
-                  aria-label={`Edit ${row.food.name}`}
+                  aria-label={t("Edit {name}", { name: row.food.name })}
                   onClick={() => openMode("portion", () => {
                     setSelected(foodForDraftRow(row, getFood(row.food.foodId)));
                     setEditingRowId(row.rowId);
                   }, row.food.foodId, row.rowId)}
                 >
-                  Edit
+                  {t("Edit")}
                 </button>
                 <button
                   type="button"
                   className="mike-row-action"
-                  aria-label={`Remove ${row.food.name}`}
+                  aria-label={t("Remove {name}", { name: row.food.name })}
                   data-testid="fm-remove-row"
                   onClick={() => removeRowNow(row.rowId)}
                 >
-                  Remove
+                  {t("Remove")}
                 </button>
               </div>
               <hr className="mike-rule" />
@@ -403,7 +405,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             data-testid="fm-add-another-food"
             onClick={() => openMode("search")}
           >
-            Add another food
+            {t("Add another food")}
           </button>
         ) : null}
         {onSave ? (
@@ -415,7 +417,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             disabled={rows.length === 0}
             onClick={onSave}
           >
-            {`Save ${mealNoun(meal)}`}
+            {t("Save {meal}", { meal: mealNoun(meal) })}
           </button>
         ) : (
           <button
@@ -425,7 +427,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
             disabled={rows.length === 0}
             onClick={onReview}
           >
-            Review meal
+            {t("Review meal")}
           </button>
         )}
       </div>
@@ -438,11 +440,15 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
           data-testid="fm-change-meal"
           onClick={onChangeMeal}
         >
-          {rows.length === 0 ? `Not ${meal === "snacks" ? "a snack" : mealNoun(meal)}? Change meal` : "Change meal"}
+          {rows.length === 0
+            ? meal === "snacks"
+              ? t("Not a snack? Change meal")
+              : t("Not {meal}? Change meal", { meal: mealNoun(meal) })
+            : t("Change meal")}
         </button>
         {rows.length > 0 ? (
           <button type="button" className="fm-resume-action fm-resume-action-danger" data-testid="fm-discard" onClick={onDiscard}>
-            Discard draft
+            {t("Discard draft")}
           </button>
         ) : null}
       </div>

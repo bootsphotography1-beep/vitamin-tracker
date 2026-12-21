@@ -3,6 +3,7 @@ import { Icon } from "../ui/Icon";
 import { FoodTile } from "./FoodTile";
 import { Num } from "./Num";
 import type { MicroShare } from "../../lib/v7Micros";
+import { useT } from "../../i18n";
 
 /** One food: 46 pt tile, name, up to two coloured nutrient dots with their share, the serving, and a + (34 pt, 44 pt hit area). */
 export function FoodRow({
@@ -28,6 +29,7 @@ export function FoodRow({
   onOpen?: () => void;
   onToggle?: () => void;
 }) {
+  const t = useT();
   const top = micros.slice(0, 2);
   return (
     <div className="v7-food-row" data-testid="v7-food-row">
@@ -54,7 +56,7 @@ export function FoodRow({
         type="button"
         className="v7-add"
         aria-pressed={added}
-        aria-label={added ? `Remove ${name}` : `Add ${name}`}
+        aria-label={added ? t("Remove {name}", { name }) : t("Add {name}", { name })}
         disabled={disabled}
         onClick={onToggle}
       >

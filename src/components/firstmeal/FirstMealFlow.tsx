@@ -1,4 +1,5 @@
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
+import { msg, useT } from "../../i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
@@ -54,20 +55,20 @@ const STEP_ORDER = { welcome: 0, "choose-meal": 1, "add-food": 2, review: 3, res
 /** A read-aloud name for each progress position, so the progressbar reports a
  *  meaningful step rather than a bare number ("Step 2 of 3: Add your foods"). */
 const STEP_PROGRESS_LABEL: Record<string, string> = {
-  "choose-meal": "Choose a meal",
-  "add-food": "Add your foods",
-  review: "Review",
+  "choose-meal": msg("Choose a meal"),
+  "add-food": msg("Add your foods"),
+  review: msg("Review"),
 };
 
 /** Spoken name of the step actually on screen, so the dialog never reports a
  *  generic label while a different step is visible. */
 const STEP_DESCRIPTION: Record<string, string> = {
-  welcome: "Welcome",
-  "choose-meal": "Choose a meal",
-  "add-food": "Add your foods",
-  review: "Review your meal",
-  result: "Meal saved",
-  account: "Create your account",
+  welcome: msg("Welcome"),
+  "choose-meal": msg("Choose a meal"),
+  "add-food": msg("Add your foods"),
+  review: msg("Review your meal"),
+  result: msg("Meal saved"),
+  account: msg("Create your account"),
 };
 
 /** The first-run walkthrough (design: the first-meal flow).
@@ -105,11 +106,11 @@ type FirstMealScreen =
 
 /** A screen name a person would understand, for the dialog's label. */
 const SCREEN_DESCRIPTION: Record<string, string> = {
-  name: "Your first name",
-  "connect-agent": "Connect your AI",
-  journey: "Your journey starts now",
-  targets: "Your day, set",
-  notifications: "Nutrient notifications",
+  name: msg("Your first name"),
+  "connect-agent": msg("Connect your AI"),
+  journey: msg("Your journey starts now"),
+  targets: msg("Your day, set"),
+  notifications: msg("Nutrient notifications"),
 };
 
 /** Where each Phase 2 screen sits in the walkthrough, so Back really goes
@@ -156,6 +157,7 @@ export async function preloadQueuedScreen(action: "get-started" | "sign-in"): Pr
 }
 
 export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMealFlowProps = {}) {
+  const t = useT();
   const api = useFirstMeal();
   const { state, dispatch } = useAppState();
   const auth = useAuth();
@@ -208,13 +210,18 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const exitLabel = deferLabel(!!api.draft);
   const saved = api.result();
   const hasTargetsProfile = profileSaved || hasSavedProfileFields();
-  const signupHeading = "Create your account";
+  const signupHeading = t("Create your account");
   const stepDescription = screen === "nutrition"
-    ? "Nutrition setup"
+    ? t("Nutrition setup")
     : screen === "account"
-      ? (accountMode === "signin" ? "Sign in" : signupHeading)
+      ? (accountMode === "signin" ? t("Sign in") : signupHeading)
       : SCREEN_DESCRIPTION[screen]
-        ?? `${STEP_DESCRIPTION[step] ?? step}${screen !== "none" ? ` — ${screen} confirmation` : ""}`;
+        ? t(SCREEN_DESCRIPTION[screen])
+        : screen !== "none"
+          ? t("{step} — {screen} confirmation", { step: STEP_DESCRIPTION[step] ? t(STEP_DESCRIPTION[step]) : step, screen })
+          : STEP_DESCRIPTION[step]
+            ? t(STEP_DESCRIPTION[step])
+            : step;
   const stepKey = screen === "none" ? step : `dialog-${screen}`;
   const rank = screen === "account"
     ? 5
@@ -380,7 +387,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     setExitError(null);
     trackEvent("onboarding_deferred", { step, had_draft: hadDraft, from_you: fromYou });
     const message = step === "choose-meal" && !hadDraft
-      ? "You can log a meal whenever you’re ready."
+      ? t("You can log a meal whenever you’re ready.")
       : deferMessage(hadDraft);
     dispatch({ type: "toast", toast: { kind: "success", message } });
   };
@@ -470,20 +477,20 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const journeyHighlights = (): string[] => {
     const lines: string[] = [];
     const result = api.result();
-    if (result) lines.push(`Your ${mealTitleLower(result.meal)} is already in your diary.`);
+    if (result) lines.push(t("Your {meal} is already in your diary.", { meal: mealTitleLower(result.meal) }));
     if (hasTargetsProfile) {
       // A calorie number the person typed is theirs, not "tuned" by Mike.
       lines.push(
         manualCalorieGoal(loadProfile().profile) != null
-          ? "Your daily calorie goal is set."
-          : "Your daily targets are tuned to you.",
+          ? t("Your daily calorie goal is set.")
+          : t("Your daily targets are tuned to you."),
       );
     }
     if (
       isAppleHealthActivityOverrideEnabled() &&
       deriveActivityFromWorkouts(readStoredAppleHealthWorkoutSummary()) != null
     ) {
-      lines.push("Apple Health keeps your activity up to date.");
+      lines.push(t("Apple Health keeps your activity up to date."));
     }
     return lines;
   };
@@ -505,7 +512,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     }
     const outcome = api.defer();
     if (!outcome.ok) {
-      setExitError(outcome.error ?? "Couldn’t finish setup. Try again.");
+      setExitError(outcome.error ?? t("Couldn’t finish setup. Try again."));
       return;
     }
     setExitError(null);
@@ -648,7 +655,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         setScreen("stale");
         return;
       }
-      setExitError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+      setExitError(outcome.error ?? t("Your meal couldn't be saved. Your foods are still here."));
     });
   };
 
@@ -665,27 +672,27 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       style={{ "--fm-meal-color": familyColor(MEAL_FAMILY[api.draft?.meal ?? mealSlotForNow()]) } as CSSProperties}
       role="dialog"
       aria-modal="true"
-      aria-label={`Log your first meal — ${stepDescription}`}
+      aria-label={t("Log your first meal — {description}", { description: stepDescription })}
       aria-describedby={api.draft ? "fm-step-description" : undefined}
       tabIndex={-1}
     >
       <DeferredScreen>
       {api.draft ? (
         <p id="fm-step-description" className="ms-sr-only">
-          {stepDescription}. {api.draft.rows.length} food{api.draft.rows.length === 1 ? "" : "s"} in your draft for {formatShort(api.draft.date)}.
+          {t("{description}. {count, plural, one {# food} other {# foods}} in your draft for {date}.", { description: stepDescription, count: api.draft.rows.length, date: formatShort(api.draft.date) })}
         </p>
       ) : null}
       {progress > 0 && fromApp ? (
         <div className="fm-progress-group">
-          <p className="fm-progress-step" aria-hidden="true">Meal step {progress} of {mealSteps}</p>
+          <p className="fm-progress-step" aria-hidden="true">{t("Meal step {step} of {total}", { step: progress, total: mealSteps })}</p>
           <OnboardingProgress
             chapter={2}
             fill={progress / mealSteps}
             className="fm-progress"
-            ariaLabel="First meal progress"
+            ariaLabel={t("First meal progress")}
             ariaNow={progress}
             ariaMax={mealSteps}
-            ariaText={`Step ${progress} of ${mealSteps}: ${STEP_PROGRESS_LABEL[step]}`}
+            ariaText={t("Step {step} of {total}: {label}", { step: progress, total: mealSteps, label: STEP_PROGRESS_LABEL[step] ? t(STEP_PROGRESS_LABEL[step]) : "" })}
           />
         </div>
       ) : null}
@@ -723,7 +730,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             firstName={loadProfile().profile.firstName}
             themeId={customization?.state.appearance.themeId ?? fallbackCustomization.themeId}
             highlights={[]}
-            ctaLabel="Let’s set you up"
+            ctaLabel={t("Let’s set you up")}
             /* The moment keeps its own 640 ms "dome swells away" exit (its
                button is disabled while it plays, so no input is held); this
                is the point where it hands off. It used to cut straight to the
@@ -770,7 +777,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 }
                 setScreen("none");
                 if (savedTargetsProfile) {
-                  dispatch({ type: "toast", toast: { kind: "success", message: "Nutrition profile saved" } });
+                  dispatch({ type: "toast", toast: { kind: "success", message: t("Nutrition profile saved") } });
                 }
                 dispatch({ type: "navigate", view: "diary" });
                 return;
@@ -801,7 +808,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <FirstMealTargetsReveal
             result={api.result()}
             alreadyBuilt={returnToTargets}
-            continueLabel="Continue"
+            continueLabel={t("Continue")}
             onContinue={() => {
               trackEvent("onboarding_step_completed", { step: "targets_reveal", skipped: false });
               leaveTargets("targets");
@@ -827,7 +834,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           <SigninScreen
             initialMode={accountMode}
             onModeChange={setAccountMode}
-            heading={accountMode === "signup" ? signupHeading : "Sign in"}
+            heading={accountMode === "signup" ? signupHeading : t("Sign in")}
             summary={saved ? <FirstMealKeepCard result={saved} /> : undefined}
             onboarding
             onBack={() => transitionOnboarding("back", () => setScreen("none"))}

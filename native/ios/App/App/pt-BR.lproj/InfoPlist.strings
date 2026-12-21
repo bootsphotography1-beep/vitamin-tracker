@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "O Mike usa as leituras de frequência cardíaca da sua cinta Bluetooth para registrar séries automaticamente durante a recuperação.";
+
+"NSCameraUsageDescription" = "O Mike usa a câmera para escanear códigos de barras e fotografar refeições e tabelas nutricionais. As fotos de refeições são analisadas no seu iPhone pelo Apple Vision e não são enviadas. Se você permitir a IA na nuvem do Mike, a foto de uma tabela nutricional é enviada pelo servidor do Mike ao Google Gemini para ler os valores.";
+
+"NSPhotoLibraryUsageDescription" = "O Mike permite que você escolha na sua fototeca uma foto de refeição ou de tabela nutricional. As fotos de refeições são analisadas no seu iPhone e não são enviadas. Se você permitir a IA na nuvem do Mike, a foto de uma tabela nutricional é enviada pelo servidor do Mike ao Google Gemini para ler os valores.";
+
+"NSHealthShareUsageDescription" = "O Mike lê do Apple Health sua energia ativa, energia em repouso, treinos, peso corporal, análise do sono, frequência cardíaca e glicose no sangue para mostrar as calorias gastas por dia, a tendência do seu peso, a duração do sono e a frequência cardíaca durante o sono, suas leituras de glicose ao lado das refeições registradas e resumos de atividade. Durante os treinos, o Mike pode usar a frequência cardíaca para registrar séries automaticamente durante a recuperação. Seus dados de saúde ficam no seu iPhone e nunca são usados para publicidade.";
+
+"NSHealthUpdateUsageDescription" = "O Mike pode salvar suas refeições registradas (calorias da dieta, proteínas, carboidratos e gorduras) no Apple Health quando você ativa Salvar refeições no Apple Health.";
+
+"NSMicrophoneUsageDescription" = "O Mike escuta pelo microfone quando você toca em Falar, para que você possa registrar refeições por voz.";
+
+"NSSpeechRecognitionUsageDescription" = "O Mike transforma em texto as refeições que você fala usando o reconhecimento de fala da Apple, para que você possa conferir as porções antes de registrar.";

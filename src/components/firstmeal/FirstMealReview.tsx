@@ -1,4 +1,5 @@
 import { MealStepProgress } from "./MealStepProgress";
+import { useT } from "../../i18n";
 import { MealNutrientRing } from "./MealNutrientRing";
 import { mealCoverage } from "./mealCoverage";
 import { transitionOnboarding } from "./transitionOnboarding";
@@ -8,7 +9,7 @@ import { formatShort } from "../../lib/dates";
 import { computeDraftNutrientTotals } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
 import type { NutrientId } from "../../data/nutrients";
-import { draftFoodEnergy, gramsLabel, mealChipLabel, mealTitle, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
+import { draftFoodEnergy, gramsLabel, mealChipLabel, mealTitleLower, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
 import { familyColor, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import "../../styles/food-logging-v3.css";
 import { trackEvent } from "../../lib/analytics";
@@ -42,6 +43,7 @@ export interface FirstMealReviewProps {
  *  "Save only from Review." The meal is not written anywhere until the
  *  save succeeds; a failed write keeps every food and offers a retry. */
 export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, onDiscard, exitLabel, progress, fromApp, onSaved }: FirstMealReviewProps) {
+  const t = useT();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const committedRef = useRef(false);
@@ -78,8 +80,8 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         return [
           `${d.name}|${d.grams}|${d.source}`,
           d.source === "diary"
-            ? `${d.name} · ${amountText} is already in ${mealTitle(meal).toLowerCase()} on ${formatShort(draft.date)}.`
-            : `${d.name} · ${amountText} appears twice in this meal.`,
+            ? t("{name} · {amount} is already in {meal} on {date}.", { name: d.name, amount: amountText, meal: mealTitleLower(meal), date: formatShort(draft.date) })
+            : t("{name} · {amount} appears twice in this meal.", { name: d.name, amount: amountText }),
         ] as const;
       }),
     ).values(),
@@ -106,7 +108,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
       onStale();
       return;
     }
-    setError(outcome.error ?? "Your meal couldn't be saved. Your foods are still here.");
+    setError(outcome.error ?? t("Your meal couldn't be saved. Your foods are still here."));
   };
 
   const save = () => fromApp ? commit() : transitionOnboarding("forward", commit);
@@ -115,9 +117,9 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
     <div className="fm-inner" data-testid="fm-review">
       <div className="fm-top" data-onb-header>
         <button type="button" className="fm-back" onClick={() => onEdit()}>
-          Back
+          {t("Back")}
         </button>
-        {progress ? <MealStepProgress step={progress.step} total={progress.total} label="Review" /> : null}
+        {progress ? <MealStepProgress step={progress.step} total={progress.total} label={t("Review")} /> : null}
       </div>
       <header className="fm-food-head">
         <span className="food-v3-meal-chip" style={chipStyle} data-testid="fm-review-chip">
@@ -126,19 +128,19 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
         </span>
         {!fromApp && rows.length > 0 && (
           <MealNutrientRing shared percents={mealCoverage(totals.totals).percents} size={44}
-            animate={false} label="Nutrients in this draft" />
+            animate={false} label={t("Nutrients in this draft")} />
         )}
-        <h1 className="fm-food-title" tabIndex={-1}>{`Review your ${mealNoun(meal)}`}</h1>
+        <h1 className="fm-food-title" tabIndex={-1}>{t("Review your {meal}", { meal: mealNoun(meal) })}</h1>
         <p className="fm-food-sub">
-          {rows.length} food{rows.length === 1 ? "" : "s"} · {formatShort(draft.date)}
+          {t("{count, plural, one {# food} other {# foods}} · {date}", { count: rows.length, date: formatShort(draft.date) })}
         </p>
       </header>
 
       {rows.length === 0 ? (
         <div className="fm-card fm-card-soft">
-          <p className="strong">No foods yet</p>
+          <p className="strong">{t("No foods yet")}</p>
           <button type="button" className="mike-button mike-button-full" onClick={() => onEdit()}>
-            Add a food
+            {t("Add a food")}
           </button>
         </div>
       ) : (
@@ -152,8 +154,8 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
                     <span>{portionLabel(row.amount, row.basis)}</span> · {draftFoodEnergy(row)}
                   </span>
                 </span>
-                <button type="button" className="mike-row-action" aria-label={`Edit ${row.food.name}`} onClick={() => onEdit(row.rowId)}>
-                  Edit
+                <button type="button" className="mike-row-action" aria-label={t("Edit {name}", { name: row.food.name })} onClick={() => onEdit(row.rowId)}>
+                  {t("Edit")}
                 </button>
               </div>
               <hr className="mike-rule" />
@@ -164,7 +166,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
 
       {totals.anyNutrientKnown ? (
         <div className="fm-meal-receipt fm-review-totals-plain fm-reveal fm-reveal-next" data-testid="fm-review-totals">
-          <p className="strong">Nutrients so far</p>
+          <p className="strong">{t("Nutrients so far")}</p>
           <div className="mike-macros">
             {REVIEW_NUTRIENTS.map((id) => {
               const total = totals.totals[id];
@@ -173,13 +175,13 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
                   <p className="mike-macro-value">
                     {total.sum == null ? "—" : `${formatNumber(total.sum, total.unit)} ${total.unit}`}
                   </p>
-                  <p className="mike-macro-label">{reviewNutrientLabel(id, total.label)}</p>
+                  <p className="mike-macro-label">{t(reviewNutrientLabel(id, total.label))}</p>
                 </div>
               );
             })}
           </div>
           {REVIEW_NUTRIENTS.some((id) => totals.totals[id].coverage === "partial") ? (
-            <p className="mike-note">Some foods do not report every nutrient.</p>
+            <p className="mike-note">{t("Some foods do not report every nutrient.")}</p>
           ) : null}
         </div>
       ) : null}
@@ -192,16 +194,16 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
 
       {api.stale ? (
         <div className="fm-card fm-card-soft" data-testid="fm-stale-hint">
-          <p className="strong">This meal was started on an earlier day.</p>
+          <p className="strong">{t("This meal was started on an earlier day.")}</p>
           <button type="button" className="mike-button mike-button-full" onClick={onStale}>
-            Choose a date
+            {t("Choose a date")}
           </button>
         </div>
       ) : null}
 
       {needsConfirmation ? (
-        <div className="fm-card fm-card-soft" data-testid="fm-duplicate-warning" role="group" aria-label="Possible duplicate food">
-          <p className="strong" aria-live="polite">Did you already log this exact portion?</p>
+        <div className="fm-card fm-card-soft" data-testid="fm-duplicate-warning" role="group" aria-label={t("Possible duplicate food")}>
+          <p className="strong" aria-live="polite">{t("Did you already log this exact portion?")}</p>
           {duplicateCopy.map((copy) => (
             <p className="card-body" key={copy}>{copy}</p>
           ))}
@@ -212,7 +214,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
               data-testid="fm-edit-duplicate-draft"
               onClick={() => onEdit()}
             >
-              Edit draft
+              {t("Edit draft")}
             </button>
             <button
               type="button"
@@ -222,7 +224,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
               aria-busy={busy ? "true" : undefined}
               onClick={save}
             >
-              {busy ? "Saving…" : "Save anyway"}
+              {busy ? t("Saving…") : t("Save anyway")}
             </button>
           </div>
         </div>
@@ -238,7 +240,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
             aria-busy={busy ? "true" : undefined}
             onClick={save}
           >
-            {busy ? "Saving…" : "Save meal"}
+            {busy ? t("Saving…") : t("Save meal")}
           </button>
         )}
         {error ? (
@@ -251,14 +253,14 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
               save();
             }}
           >
-            Try again
+            {t("Try again")}
           </button>
         ) : null}
       </div>
 
       <div className="fm-resume-actions">
         <button type="button" className="fm-resume-action" data-testid="fm-review-change-meal" onClick={onChangeMeal}>
-          Change meal
+          {t("Change meal")}
         </button>
         <button
           type="button"
@@ -269,7 +271,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
           {exitLabel}
         </button>
         <button type="button" className="fm-resume-action fm-resume-action-danger" data-testid="fm-review-discard" onClick={onDiscard}>
-          Discard draft
+          {t("Discard draft")}
         </button>
       </div>
     </div>

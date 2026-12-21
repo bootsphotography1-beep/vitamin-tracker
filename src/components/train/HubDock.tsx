@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
 import { clock, type Draft } from "../../lib/train/workout";
@@ -11,13 +12,14 @@ import { useTraining } from "./TrainingContext";
 /** Discard the workout in progress: instant, no question, Undo brings it back.
  *  Shared by the minimized bubble's X and the hub's dock card. */
 export function useDiscardWorkout() {
+  const t = useT();
   const { setData, show } = useTraining();
   const { showUndoToast } = useUndoToast();
   return (draft: Draft) => {
     haptic("warning");
     show(null);
     setData(old => ({ ...old, draft: undefined }));
-    showUndoToast({ variant: "train", message: "Workout discarded", durationMs: 6000, onUndo: () => {
+    showUndoToast({ variant: "train", message: t("Workout discarded"), durationMs: 6000, onUndo: () => {
       haptic("light");
       setData(old => ({ ...old, draft }));
       show("logger");
@@ -52,6 +54,7 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | Window {
  * it is driven by one scroll-linked value written on the card itself.
  */
 export function HubDock({ draft }: { draft: Draft }) {
+  const t = useT();
   const { premium, show } = useTraining();
   const discard = useDiscardWorkout();
   const card = useRef<HTMLDivElement>(null);
@@ -95,16 +98,16 @@ export function HubDock({ draft }: { draft: Draft }) {
   return <>
     <div ref={card} className="tr-hub-dock" data-docked="true" data-testid="train-hub-dock">
       <button type="button" className="tr-hub-dock-main" onClick={() => { haptic("light"); show("logger"); }}
-        aria-label={"Resume workout, " + draft.name + ", " + done + " of " + rows.length + " sets"}>
+        aria-label={t("Resume workout, {name}, {done} of {total} sets", { name: draft.name, done, total: rows.length })}>
         <span className="tr-tile"><Icon name="train"/></span>
         <span className="tr-hub-dock-text">
-          <b>Workout in progress · {premium ? "Premium" : "Free"}</b>
-          <small>{draft.name} · <Odometer value={elapsed}/> · {done} of {rows.length} sets</small>
+          <b>{t("Workout in progress · {tier}", { tier: premium ? t("Premium") : t("Free") })}</b>
+          <small>{draft.name} · <Odometer value={elapsed}/> · {t("{done} of {total} sets", { done, total: rows.length })}</small>
         </span>
         {left > 0 && <span className="tr-hub-dock-rest"><Icon name="timer" size={16}/><Odometer value={clock(left)}/></span>}
         <Icon name="chevronUp"/>
       </button>
-      <button type="button" className="tr-hub-dock-x" aria-label="Discard workout" onClick={() => discard(draft)}>
+      <button type="button" className="tr-hub-dock-x" aria-label={t("Discard workout")} onClick={() => discard(draft)}>
         <Icon name="close" size={20}/>
       </button>
       <span className="tr-hub-dock-track" aria-hidden="true"><i style={{ transform: "scaleX(" + share + ")" }}/></span>

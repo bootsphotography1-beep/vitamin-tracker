@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { formatShort, todayKey } from "../../lib/dates";
 
 /**
@@ -7,6 +8,6 @@ import { formatShort, todayKey } from "../../lib/dates";
  * readout and the step always say the same thing about the same day.
  */
 export function healthDateLabel(date: string): string {
-  if (date === todayKey()) return "Today";
+  if (date === todayKey()) return t("Today");
   return formatShort(date);
 }

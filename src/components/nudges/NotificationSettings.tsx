@@ -14,38 +14,39 @@ import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
 import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
+import { msg, useT } from "../../i18n";
 
 export const SETTINGS_COPY = {
-  title: "Notifications",
-  intro: "A late-day check on what’s left toward today’s targets, based on your logged meals.",
-  master: "Nutrient nudges",
-  masterSub: "Worked out on your iPhone.",
-  deniedTitle: "Notifications are off for Mike",
-  deniedBody: "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.",
-  openSettings: "Open Settings",
-  howOften: "How often",
-  when: "When",
-  sendAround: "Send around",
-  quietHours: "Quiet hours",
-  quietFoot: "Quiet hours apply to every Mike notification.",
-  nutrients: "Nutrients",
-  nutrientsSub: "Mike only nudges about what you pick. A nutrient with no food data never counts as low.",
-  ageSexFoot: "Iron, calcium and potassium need your age and sex for a fair target. Add them in More › Daily targets.",
-  lockScreen: "Lock Screen",
-  showNames: "Show names and amounts",
-  showNamesSub: "When off, nudges say “You have a gentle nutrient note.”",
-  preview: "Preview",
-  privacy: "Nothing about your nudges is sent to Mike’s servers or to analytics.",
-  backedOff: "The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back.",
-  sendInQuiet: "Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again.",
+  title: msg("Notifications"),
+  intro: msg("A late-day check on what’s left toward today’s targets, based on your logged meals."),
+  master: msg("Nutrient nudges"),
+  masterSub: msg("Worked out on your iPhone."),
+  deniedTitle: msg("Notifications are off for Mike"),
+  deniedBody: msg("To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working."),
+  openSettings: msg("Open Settings"),
+  howOften: msg("How often"),
+  when: msg("When"),
+  sendAround: msg("Send around"),
+  quietHours: msg("Quiet hours"),
+  quietFoot: msg("Quiet hours apply to every Mike notification."),
+  nutrients: msg("Nutrients"),
+  nutrientsSub: msg("Mike only nudges about what you pick. A nutrient with no food data never counts as low."),
+  ageSexFoot: msg("Iron, calcium and potassium need your age and sex for a fair target. Add them in More › Daily targets."),
+  lockScreen: msg("Lock Screen"),
+  showNames: msg("Show names and amounts"),
+  showNamesSub: msg("When off, nudges say “You have a gentle nutrient note.”"),
+  preview: msg("Preview"),
+  privacy: msg("Nothing about your nudges is sent to Mike’s servers or to analytics."),
+  backedOff: msg("The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back."),
+  sendInQuiet: msg("Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again."),
 } as const;
 
-const DAILY_OPTION = { value: "daily", title: "Daily", sub: "Up to 1 a day, only when something is low" } as const;
+const DAILY_OPTION = { value: "daily", title: msg("Daily"), sub: msg("Up to 1 a day, only when something is low") } as const;
 
 export const FREQUENCY_OPTIONS: ReadonlyArray<{ value: NudgeFrequency; title: string; sub: string }> = [
-  { value: "few-weekly", title: "A few times a week", sub: "Up to 3 nudges, never two days in a row" },
+  { value: "few-weekly", title: msg("A few times a week"), sub: msg("Up to 3 nudges, never two days in a row") },
   DAILY_OPTION,
-  { value: "weekly", title: "Weekly check-in", sub: "Sunday’s targets at your chosen time" },
+  { value: "weekly", title: msg("Weekly check-in"), sub: msg("Sunday’s targets at your chosen time") },
 ];
 
 function quietOptions(): string[] {
@@ -56,6 +57,7 @@ function quietOptions(): string[] {
 
 /** More › Notifications (07; 06 when iOS has notifications off for Mike). */
 export function NotificationSettings({ onBack }: { onBack: () => void }) {
+  const t = useT();
   const nudges = useNutrientNudges();
   const { profile } = useNutritionProfile();
   const { settings, updateSettings, access, effectiveEnabled, quietHours, setQuietHours } = nudges;
@@ -93,21 +95,21 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="v7 nn nn-page" data-testid="notification-settings">
-      <button type="button" className="v7-back" aria-label="Back" onClick={onBack}>
+      <button type="button" className="v7-back" aria-label={t("Back")} onClick={onBack}>
         <ChevronLeftIcon />
       </button>
-      <h1 ref={headingRef} tabIndex={-1} className="nn-title">{SETTINGS_COPY.title}</h1>
-      <p className="nn-sub">{SETTINGS_COPY.intro}</p>
+      <h1 ref={headingRef} tabIndex={-1} className="nn-title">{t(SETTINGS_COPY.title)}</h1>
+      <p className="nn-sub">{t(SETTINGS_COPY.intro)}</p>
 
       {denied ? (
         <div className="nn-card nn-denied-wrap" data-testid="nudge-denied">
           <div className="nn-denied">
             <span className="nn-denied-icon" aria-hidden="true"><BellOffIcon /></span>
             <div className="nn-denied-text">
-              <p className="nn-denied-title">{SETTINGS_COPY.deniedTitle}</p>
-              <p className="nn-denied-body">{native ? SETTINGS_COPY.deniedBody : "Allow notifications for Mike in your browser’s site settings."}</p>
+              <p className="nn-denied-title">{t(SETTINGS_COPY.deniedTitle)}</p>
+              <p className="nn-denied-body">{native ? t(SETTINGS_COPY.deniedBody) : t("Allow notifications for Mike in your browser’s site settings.")}</p>
               {native && <button type="button" className="nn-primary nn-primary--compact" data-testid="nudge-open-settings" onClick={() => void nudges.openSystemSettings()}>
-                {SETTINGS_COPY.openSettings}
+                {t(SETTINGS_COPY.openSettings)}
               </button>}
             </div>
           </div>
@@ -125,22 +127,22 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
           onClick={toggleMaster}
         >
           <span className="nn-row-text">
-            <span className="nn-row-title">{SETTINGS_COPY.master}</span>
-            <span className="nn-row-sub">{native ? SETTINGS_COPY.masterSub : access === "unsupported"
-              ? "Notifications aren’t available in this browser." : "While Mike is open in your browser."}</span>
+            <span className="nn-row-title">{t(SETTINGS_COPY.master)}</span>
+            <span className="nn-row-sub">{native ? t(SETTINGS_COPY.masterSub) : access === "unsupported"
+              ? t("Notifications aren’t available in this browser.") : t("While Mike is open in your browser.")}</span>
           </span>
           <span className="nn-switch" data-on={effectiveEnabled ? "true" : undefined} aria-hidden="true" />
         </button>
       </div>
 
       <div className={`nn-group${dim}`} aria-disabled={!effectiveEnabled || undefined}>
-        <p className="nn-label" id={`${sendId}-often`}>{SETTINGS_COPY.howOften}</p>
+        <p className="nn-label" id={`${sendId}-often`}>{t(SETTINGS_COPY.howOften)}</p>
         {nudges.dailyCadenceRequired ? (
           <div className="nn-card">
             <div className="nn-row" data-testid="nudge-daily-cadence">
               <span className="nn-row-text">
-                <span className="nn-row-title">{DAILY_OPTION.title}</span>
-                <span className="nn-row-sub">{DAILY_OPTION.sub}</span>
+                <span className="nn-row-title">{t(DAILY_OPTION.title)}</span>
+                <span className="nn-row-sub">{t(DAILY_OPTION.sub)}</span>
               </span>
             </div>
           </div>
@@ -160,8 +162,8 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
                   onClick={() => updateSettings({ frequency: option.value })}
                 >
                   <span className="nn-row-text">
-                    <span className="nn-row-title">{option.title}</span>
-                    <span className="nn-row-sub">{option.sub}</span>
+                    <span className="nn-row-title">{t(option.title)}</span>
+                    <span className="nn-row-sub">{t(option.sub)}</span>
                   </span>
                   <span className="nn-radio-dot" aria-hidden="true" />
                 </button>
@@ -169,19 +171,19 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
             })}
           </div>
         )}
-        {nudges.backedOff ? <p className="nn-note" data-testid="nudge-backoff">{SETTINGS_COPY.backedOff}</p> : null}
+        {nudges.backedOff ? <p className="nn-note" data-testid="nudge-backoff">{t(SETTINGS_COPY.backedOff)}</p> : null}
       </div>
 
       <div className={`nn-group${dim}`}>
-        <p className="nn-label">{SETTINGS_COPY.when}</p>
+        <p className="nn-label">{t(SETTINGS_COPY.when)}</p>
         <div className="nn-card">
           <div className="nn-row nn-row--select nn-row--compact">
-            <span className="nn-row-text"><span className="nn-row-title">{SETTINGS_COPY.sendAround}</span></span>
+            <span className="nn-row-text"><span className="nn-row-title">{t(SETTINGS_COPY.sendAround)}</span></span>
             <span className="nn-row-value"><span>{formatTime12h(settings.sendTime)}</span><ChevronRightIcon /></span>
             <select
               id={sendId}
               className="nn-time-select"
-              aria-label={SETTINGS_COPY.sendAround}
+              aria-label={t(SETTINGS_COPY.sendAround)}
               data-testid="nudge-send-time"
               value={settings.sendTime}
               onChange={(e) => updateSettings({ sendTime: e.target.value })}
@@ -194,9 +196,9 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               ))}
             </select>
           </div>
-          {early && <p className="nn-note">Nudges are paused. Choose a time from 4 PM onward.</p>}
+          {early && <p className="nn-note">{t("Nudges are paused. Choose a time from 4 PM onward.")}</p>}
           <button type="button" className="nn-row nn-row--compact" aria-expanded={quietOpen} data-testid="nudge-quiet-hours" onClick={() => setQuietOpen((o) => !o)}>
-            <span className="nn-row-text"><span className="nn-row-title">{SETTINGS_COPY.quietHours}</span></span>
+            <span className="nn-row-text"><span className="nn-row-title">{t(SETTINGS_COPY.quietHours)}</span></span>
             <span className="nn-row-value">
               <span>{formatTime12h(quietHours.quietFrom)} – {formatTime12h(quietHours.quietUntil)}</span>
               <ChevronRightIcon />
@@ -205,13 +207,13 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
           {quietOpen ? (
             <div className="nn-quiet-editor">
               <label>
-                From
+                {t("From")}
                 <select value={quietHours.quietFrom} data-testid="nudge-quiet-from" onChange={(e) => setQuietHours({ ...quietHours, quietFrom: e.target.value })}>
                   {quietOptions().map((t) => <option key={t} value={t}>{formatTime12h(t)}</option>)}
                 </select>
               </label>
               <label>
-                Until
+                {t("Until")}
                 <select value={quietHours.quietUntil} data-testid="nudge-quiet-until" onChange={(e) => setQuietHours({ ...quietHours, quietUntil: e.target.value })}>
                   {quietOptions().map((t) => <option key={t} value={t}>{formatTime12h(t)}</option>)}
                 </select>
@@ -219,16 +221,17 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
             </div>
           ) : null}
         </div>
-        <p className="nn-foot nn-group-foot">{SETTINGS_COPY.quietFoot}</p>
-        {sendInQuiet ? <p className="nn-warn" role="status">{SETTINGS_COPY.sendInQuiet}</p> : null}
+        <p className="nn-foot nn-group-foot">{t(SETTINGS_COPY.quietFoot)}</p>
+        {sendInQuiet ? <p className="nn-warn" role="status">{t(SETTINGS_COPY.sendInQuiet)}</p> : null}
       </div>
 
       <div className={`nn-group${dim}`}>
-        <p className="nn-label">{SETTINGS_COPY.nutrients}</p>
-        <p className="nn-sub">{SETTINGS_COPY.nutrientsSub}</p>
-        <div className="nn-chips" role="group" aria-label={SETTINGS_COPY.nutrients}>
+        <p className="nn-label">{t(SETTINGS_COPY.nutrients)}</p>
+        <p className="nn-sub">{t(SETTINGS_COPY.nutrientsSub)}</p>
+        <div className="nn-chips" role="group" aria-label={t(SETTINGS_COPY.nutrients)}>
           {DAILY_NUDGE_NUTRIENTS.map((id) => {
             const on = settings.nutrients.includes(id);
+            const label = NUDGE_LABELS[id];
             return (
               <button
                 key={id}
@@ -239,19 +242,19 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
                 onClick={() => toggleNutrient(id)}
               >
                 <span className="nn-dot" data-tone={gapTone(id)} aria-hidden="true" />
-                {NUDGE_LABELS[id]}
+                {label ? t(label) : null}
                 <CheckIcon />
               </button>
             );
           })}
         </div>
         {ageSexMissing && settings.nutrients.some((id) => AGE_SEX_REQUIRED_NUTRIENTS.has(id)) ? (
-          <p className="nn-foot nn-group-foot">{SETTINGS_COPY.ageSexFoot}</p>
+          <p className="nn-foot nn-group-foot">{t(SETTINGS_COPY.ageSexFoot)}</p>
         ) : null}
       </div>
 
       <div className={`nn-group${dim}`}>
-        <p className="nn-label">{SETTINGS_COPY.lockScreen}</p>
+        <p className="nn-label">{t(SETTINGS_COPY.lockScreen)}</p>
         <div className="nn-card nn-card--hero">
           <button
             type="button"
@@ -262,8 +265,8 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
             onClick={() => updateSettings({ showNutrientNames: !settings.showNutrientNames })}
           >
             <span className="nn-row-text">
-              <span className="nn-row-title">{SETTINGS_COPY.showNames}</span>
-              <span className="nn-row-sub">{SETTINGS_COPY.showNamesSub}</span>
+              <span className="nn-row-title">{t(SETTINGS_COPY.showNames)}</span>
+              <span className="nn-row-sub">{t(SETTINGS_COPY.showNamesSub)}</span>
             </span>
             <span className="nn-switch" data-on={settings.showNutrientNames ? "true" : undefined} aria-hidden="true" />
           </button>
@@ -271,15 +274,15 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className={`nn-group${dim}`}>
-        <p className="nn-label">{SETTINGS_COPY.preview}</p>
+        <p className="nn-label">{t(SETTINGS_COPY.preview)}</p>
         <NudgePreview
           {...nudges.preview}
-          time={nudges.plan.request ? formatTime12h(settings.sendTime) : "Example"}
+          time={nudges.plan.request ? formatTime12h(settings.sendTime) : t("Example")}
           testId="nudge-settings-preview"
         />
       </div>
 
-      <p className="nn-foot" style={{ marginTop: 22 }}>{SETTINGS_COPY.privacy}</p>
+      <p className="nn-foot" style={{ marginTop: 22 }}>{t(SETTINGS_COPY.privacy)}</p>
     </div>
   );
 }

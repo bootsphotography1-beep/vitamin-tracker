@@ -1,3 +1,4 @@
+import { msg, t } from "../i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushVerificationOutbox } from "../lib/foodVerification/outbox";
 import {
@@ -90,11 +91,11 @@ export type AppleReauthOutcome =
   | { ok: false; canceled: false; unavailable: boolean; message: string };
 
 const OAUTH_FAILURE_MESSAGE: Record<"apple" | "google", string> = {
-  apple: "Couldn't sign in with Apple. Try again or use email.",
-  google: "Couldn't sign in with Google. Try again or use email.",
+  apple: msg("Couldn't sign in with Apple. Try again or use email."),
+  google: msg("Couldn't sign in with Google. Try again or use email."),
 };
 /** iOS couldn't start Sign in with Apple (usually no Apple Account signed in on the device). */
-const APPLE_ACCOUNT_UNAVAILABLE_MESSAGE = "Couldn't sign in with Apple. Check you're signed in to Apple in Settings, or use email.";
+const APPLE_ACCOUNT_UNAVAILABLE_MESSAGE = msg("Couldn't sign in with Apple. Check you're signed in to Apple in Settings, or use email.");
 
 function nativeErrorCode(error: unknown): string | undefined {
   const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
@@ -264,7 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pendingCallback.current = null;
       setBusy(false);
       if (!result.ok || result.user?.id !== callback.user.id || callback.expiresAt <= Date.now()) {
-        setError("This verification link couldn’t sign you in. Try signing in with your email and password.");
+        setError(t("This verification link couldn’t sign you in. Try signing in with your email and password."));
         return;
       }
       const verified = { ...callback, user: result.user };
@@ -303,10 +304,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.kind === "error") {
       const message =
         result.reason === "missing_verifier" || result.reason === "expired_verifier"
-          ? "Your sign-in session expired. Please try again."
+          ? t("Your sign-in session expired. Please try again.")
           : result.provider
-            ? OAUTH_FAILURE_MESSAGE[result.provider]
-            : "Couldn’t complete sign-in. Please try again.";
+            ? t(OAUTH_FAILURE_MESSAGE[result.provider])
+            : t("Couldn’t complete sign-in. Please try again.");
       setError(message);
       if (result.provider) {
         trackEvent("auth_oauth_failed", {
@@ -327,7 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (generation !== currentAuthGeneration()) return;
       setBusy(false);
       if (!outcome.ok || !outcome.session) {
-        setError(OAUTH_FAILURE_MESSAGE[result.provider]);
+        setError(t(OAUTH_FAILURE_MESSAGE[result.provider]));
         trackEvent("auth_oauth_failed", {
           provider: result.provider,
           platform: "web",
@@ -439,14 +440,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ]);
 
   const signUpWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
-    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    if (busy) return { ok: false, message: t("Please wait a moment."), session: null, needsConfirmation: false };
     const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authSignUp(email, password);
       if (generation !== currentAuthGeneration()) {
-        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+        return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
       }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
@@ -460,14 +461,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [busy, syncAnalyticsIdentity]);
 
   const signInWithEmail = useCallback(async (email: string, password: string): Promise<AuthOutcome> => {
-    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    if (busy) return { ok: false, message: t("Please wait a moment."), session: null, needsConfirmation: false };
     const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authSignIn(email, password);
       if (generation !== currentAuthGeneration()) {
-        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+        return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
       }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
@@ -554,14 +555,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reauthenticateWithApple = useCallback(async (): Promise<AppleReauthOutcome> => {
     const plugin = nativeAuthPlugin();
     if (!configured || !isNativeIOS() || !plugin) {
-      return { ok: false, canceled: false, unavailable: true, message: "Sign in with Apple can’t be confirmed here." };
+      return { ok: false, canceled: false, unavailable: true, message: t("Sign in with Apple can’t be confirmed here.") };
     }
     try {
       const nativeResult = await plugin.signInWithApple({ nonce: await sha256Hex(randomNonce()) });
       if ("canceled" in nativeResult && nativeResult.canceled === true) return { ok: false, canceled: true };
       const code = "authorizationCode" in nativeResult ? nativeResult.authorizationCode : "";
       if (typeof code !== "string" || !code.trim()) {
-        return { ok: false, canceled: false, unavailable: false, message: "Apple didn’t confirm. Try again." };
+        return { ok: false, canceled: false, unavailable: false, message: t("Apple didn’t confirm. Try again.") };
       }
       return { ok: true, authorizationCode: code };
     } catch (error) {
@@ -571,8 +572,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         unavailable: false,
         message:
           nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE"
-            ? "Couldn’t reach your Apple Account. Check you’re signed in to Apple in Settings."
-            : "Apple didn’t confirm. Try again.",
+            ? t("Couldn’t reach your Apple Account. Check you’re signed in to Apple in Settings.")
+            : t("Apple didn’t confirm. Try again."),
       };
     }
   }, [configured]);
@@ -589,7 +590,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.user?.id]);
 
   const resendVerificationEmail = useCallback(async (email: string): Promise<AuthOutcome> => {
-    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    if (busy) return { ok: false, message: t("Please wait a moment."), session: null, needsConfirmation: false };
     setBusy(true);
     setError(null);
     try {
@@ -602,14 +603,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [busy]);
 
   const verifyEmailOtp = useCallback(async (email: string, token: string): Promise<AuthOutcome> => {
-    if (busy) return { ok: false, message: "Please wait a moment.", session: null, needsConfirmation: false };
+    if (busy) return { ok: false, message: t("Please wait a moment."), session: null, needsConfirmation: false };
     const generation = currentAuthGeneration();
     setBusy(true);
     setError(null);
     try {
       const outcome = await authVerifyEmailOtp(email, token);
       if (generation !== currentAuthGeneration()) {
-        return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+        return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
       }
       if (outcome.ok && outcome.session) {
         syncAnalyticsIdentity(outcome.session);
@@ -632,7 +633,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reason: OAuthFailureReason,
       options: { message?: string; native?: NativeFailureDetails; attempt?: number } = {},
     ): OAuthOutcome => {
-      const message = options.message ?? OAUTH_FAILURE_MESSAGE[provider];
+      const message = options.message ?? t(OAUTH_FAILURE_MESSAGE[provider]);
       const native = options.native ?? {};
       trackEvent("auth_oauth_failed", {
         provider,
@@ -688,7 +689,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // callback cannot exchange the code and the user lands on an error.
         if (!storeWebOAuthVerifier(codeVerifier, provider)) {
           return fail("web", "token_exchange_failed", {
-            message: "Couldn’t save sign-in state in this browser. Check your storage settings and try again.",
+            message: t("Couldn’t save sign-in state in this browser. Check your storage settings and try again."),
           });
         }
         trackEvent("auth_oauth_started", { provider, platform: "web" });
@@ -788,7 +789,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const native = nativeFailureDetails(error);
       if (nativeErrorCode(error) === "APPLE_ACCOUNT_UNAVAILABLE") {
         appleSuppressed.current = true;
-        return failIos("apple_account_unavailable", { message: APPLE_ACCOUNT_UNAVAILABLE_MESSAGE, native });
+        return failIos("apple_account_unavailable", { message: t(APPLE_ACCOUNT_UNAVAILABLE_MESSAGE), native });
       }
       return failIos("native_error", { native });
     } finally {

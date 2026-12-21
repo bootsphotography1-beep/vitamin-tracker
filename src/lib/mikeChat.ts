@@ -1,3 +1,4 @@
+import { lowerInSentence, msg, t } from "../i18n";
 import type { DietPattern, ExclusionTag } from "../data/foodTypes";
 import { FOOD_SCALE_GUIDE } from "../data/measuringGuides";
 import { recordMeasuringGuideOpened } from "./gettingStartedModel";
@@ -13,7 +14,7 @@ import {
   type AppleIntelligenceHistoryTurn,
 } from "./appleIntelligence";
 import { didFoodModeSwitch, foodModeLabel, foodModeMealSlot, normalizeFoodMode } from "./foodModes";
-import { formatNumber } from "./format";
+import { formatNumber, groupThousands } from "./format";
 import {
   askMikeConversation,
   explicitAppAction,
@@ -22,7 +23,6 @@ import {
   isGeneralTask,
   isGeneralThread,
   mentionsNutritionOrFood,
-  MIKE_UNAVAILABLE_REPLY,
 } from "./mikeConversation";
 import { mealMoment, mealMomentTags, mikeNow, remainingKcal, suggestionCalorieCap } from "./mikeMealMoment";
 import {
@@ -88,10 +88,10 @@ const NUTRIENT_ALIASES: Partial<Record<NutrientId, string[]>> = {
   folateDfe: ["folate", "folic acid"],
 };
 const MACRO_ROLES: Partial<Record<NutrientId, string>> = {
-  protein: "Protein supplies amino acids your body uses to build and repair tissue.",
-  carbohydrates: "Carbohydrates supply energy. Fiber-rich carbohydrate foods can also support digestion.",
-  totalFat: "Fat supplies energy, provides essential fatty acids, and helps you absorb fat-soluble vitamins.",
-  fiber: "Fiber helps keep digestion regular. Some types of fiber also help feed the bacteria in your gut.",
+  protein: msg("Protein supplies amino acids your body uses to build and repair tissue."),
+  carbohydrates: msg("Carbohydrates supply energy. Fiber-rich carbohydrate foods can also support digestion."),
+  totalFat: msg("Fat supplies energy, provides essential fatty acids, and helps you absorb fat-soluble vitamins."),
+  fiber: msg("Fiber helps keep digestion regular. Some types of fiber also help feed the bacteria in your gut."),
 };
 const ONLY_GREETING = /^(?:hi|hello|hey|yo|good morning|good afternoon|good evening)(?:[ ,]+mike)?(?:[ ,]+(?:what['’]?s up|how are you))?[?!. ]*$/i;
 const ONLY_THANKS = /^(?:thanks|thank you|thx)(?:[ ,]+mike)?[!. ]*$/i;
@@ -266,66 +266,73 @@ function applyRequestPreferences(params: ChatParams, text: string) {
 
 function diaryAmount(ctx: MikeChatContext, id: NutrientId): string {
   const { label, unit, sum, complete } = ctx.totals[id];
-  const name = id === "energy" ? "Calories" : label;
-  if (sum == null) return `${name}: no data`;
+  const name = id === "energy" ? t("Calories") : t(label);
+  if (sum == null) return t("{name}: no data", { name });
   const target = MACROS.find((macro) => macro === id);
   const targetAmount = target && ctx.targets?.[target];
-  const targetText = complete && targetAmount != null ? ` of ${formatNumber(targetAmount, unit)} ${unit}` : "";
-  return `${name}: ${formatNumber(sum, unit)} ${unit}${complete ? targetText : " (partial)"}`;
+  const targetText = complete && targetAmount != null ? t(" of {amount} {unit}", { amount: formatNumber(targetAmount, unit), unit }) : "";
+  return t("{name}: {amount} {unit}{target}", {
+    name,
+    amount: formatNumber(sum, unit),
+    unit,
+    target: complete ? targetText : t(" (partial)"),
+  });
 }
 
-const GENERAL_REFERENCE_PHRASE = "the general 2,000 kcal reference";
-const PERSONALIZE_HINT = "Add your age, height, weight, sex and activity in your profile for a personalized target.";
-
 function remaining(ctx: MikeChatContext, id: NutrientId | undefined): string {
-  if (!ctx.foodNames.length) return "Nothing logged today yet. Add a meal to see what’s left.";
+  if (!ctx.foodNames.length) return t("Nothing logged today yet. Add a meal to see what’s left.");
   const metric = id == null ? "energy" : MACROS.find((macro) => macro === id);
   const target = metric && ctx.targets?.[metric];
   if (metric === "energy" && ctx.energyBasis === "none") {
     const { sum, complete, unit } = ctx.totals.energy;
-    const logged = complete && sum != null ? ` You’ve logged ${formatNumber(sum, unit)} ${unit} today.` : "";
-    return `You’re in track-only mode, so there’s no calorie target.${logged}`;
+    const logged = complete && sum != null ? t(" You’ve logged {amount} {unit} today.", { amount: formatNumber(sum, unit), unit }) : "";
+    return t("You’re in track-only mode, so there’s no calorie target.{logged}", { logged });
   }
-  if (!metric || target == null) return "There’s no target set for that in your nutrition profile.";
+  if (!metric || target == null) return t("There’s no target set for that in your nutrition profile.");
   const { label, sum, complete, unit } = ctx.totals[metric];
-  const name = metric === "energy" ? "calories" : label.toLowerCase();
+  const name = metric === "energy" ? t("calories") : lowerInSentence(t(label));
   if (!complete || sum == null) {
-    return `Some logged foods are missing ${name} data, so I can’t tell how much is left.`;
+    return t("Some logged foods are missing {name} data, so I can’t tell how much is left.", { name });
   }
   const difference = target - sum;
   const isReference = metric === "energy" && ctx.energyBasis === "reference";
   if (isReference) {
+    const hint = t("Add your age, height, weight, sex and activity in your profile for a personalized target.");
     return difference < 0
-      ? `Your log is ${formatNumber(-difference, unit)} ${unit} above ${GENERAL_REFERENCE_PHRASE} today. ${PERSONALIZE_HINT}`
-      : `About ${formatNumber(difference, unit)} ${unit} left against ${GENERAL_REFERENCE_PHRASE} today. ${PERSONALIZE_HINT}`;
+      ? t("Your log is {amount} {unit} above the general 2,000 kcal reference today. {hint}", { amount: formatNumber(-difference, unit), unit, hint })
+      : t("About {amount} {unit} left against the general 2,000 kcal reference today. {hint}", { amount: formatNumber(difference, unit), unit, hint });
   }
   return difference < 0
-    ? `Your log is ${formatNumber(-difference, unit)} ${unit} above your ${name} target today.`
-    : `About ${formatNumber(difference, unit)} ${unit} left toward your ${name} target today.`;
+    ? t("Your log is {amount} {unit} above your {name} target today.", { amount: formatNumber(-difference, unit), unit, name })
+    : t("About {amount} {unit} left toward your {name} target today.", { amount: formatNumber(difference, unit), unit, name });
 }
 
 /** The honest answer to "what is my daily calorie target?" — a population
  *  reference is never dressed up as a personal goal. */
 function dailyTargetReply(ctx: MikeChatContext): string {
   if (ctx.energyBasis === "none") {
-    return "You’re in track-only mode, so I don’t set a calorie target. I’ll keep tracking what you log.";
+    return t("You’re in track-only mode, so I don’t set a calorie target. I’ll keep tracking what you log.");
   }
   const energy = ctx.targets?.energy;
   if (ctx.energyBasis === "reference" || energy == null) {
-    return "I can’t personalize that yet: add your age, height, weight, sex and activity in your profile. Until then the general reference is 2,000 kcal a day, which is a population reference, not your personal goal.";
+    return t("I can’t personalize that yet: add your age, height, weight, sex and activity in your profile. Until then the general reference is 2,000 kcal a day, which is a population reference, not your personal goal.");
   }
   if (ctx.energyBasis === "manual") {
-    return `Your daily calorie goal is ${Math.round(energy).toLocaleString("en-US")} kcal, the number you set yourself. I use it as it is, and it stays the same when your weight or activity changes.`;
+    return t("Your daily calorie goal is {energy} kcal, the number you set yourself. I use it as it is, and it stays the same when your weight or activity changes.", { energy: groupThousands(Math.round(energy)) });
   }
-  return `Your daily target is about ${Math.round(energy).toLocaleString("en-US")} kcal, estimated from your profile and activity. It’s a general suggestion, not medical advice.`;
+  return t("Your daily target is about {energy} kcal, estimated from your profile and activity. It’s a general suggestion, not medical advice.", { energy: groupThousands(Math.round(energy)) });
 }
 
 function diarySummary(ctx: MikeChatContext): string {
-  if (!ctx.foodNames.length) return "No foods logged yet today. Log a meal to see your progress.";
+  if (!ctx.foodNames.length) return t("No foods logged yet today. Log a meal to see your progress.");
   const foods = [...new Set(ctx.foodNames)];
   const listed = foods.slice(0, 6).join(", ");
-  const more = foods.length > 6 ? ` and ${foods.length - 6} more` : "";
-  return `Today you logged ${listed}${more}.\n${MACROS.map((id) => diaryAmount(ctx, id)).join("\n")}`;
+  const more = foods.length > 6 ? t(" and {count} more", { count: foods.length - 6 }) : "";
+  return t("Today you logged {foods}{more}.\n{amounts}", {
+    foods: listed,
+    more,
+    amounts: MACROS.map((id) => diaryAmount(ctx, id)).join("\n"),
+  });
 }
 
 function foodSources(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[]): string[] {
@@ -339,40 +346,40 @@ function education(id: NutrientId, diet: DietPattern, exclusions: ExclusionTag[]
   const role = MICRONUTRIENT_EDUCATION[id]?.role ?? MACRO_ROLES[id];
   const sources = foodSources(id, diet, exclusions);
   const sourceLine = sources.length > 0
-    ? `Sources that fit your preferences include ${sources.join(", ")}.`
-    : `I couldn’t find a verified source of ${NUTRIENT_MAP[id].label.toLowerCase()} that fits your preferences.`;
-  const body = includeRole && role ? `${role} ${sourceLine}` : sourceLine;
+    ? t("Sources that fit your preferences include {sources}.", { sources: sources.join(", ") })
+    : t("I couldn’t find a verified source of {nutrient} that fits your preferences.", { nutrient: lowerInSentence(t(NUTRIENT_MAP[id].label)) });
+  const body = includeRole && role ? t("{role} {sourceLine}", { role: t(role), sourceLine }) : sourceLine;
   // Facts first; only offer meal suggestions while recipes are enabled.
-  return mikeRecipesEnabled() ? `${body} Want me to pull up a few meals rich in it?` : body;
+  return mikeRecipesEnabled() ? t("{body} Want me to pull up a few meals rich in it?", { body }) : body;
 }
 
 function cookingTip(prompt: string): string | undefined {
-  if (/\btofu\b/i.test(prompt)) return "Pat firm tofu dry, cut it into even pieces, and give it room in the pan so the edges can brown.";
+  if (/\btofu\b/i.test(prompt)) return t("Pat firm tofu dry, cut it into even pieces, and give it room in the pan so the edges can brown.");
   if (/\b(?:vegetables?|broccoli|cauliflower|carrots?|roast(?:ing)?)\b/i.test(prompt)) {
-    return "For better browning, cut the vegetables evenly, dry the surface, and spread them in a single layer with room between the pieces.";
+    return t("For better browning, cut the vegetables evenly, dry the surface, and spread them in a single layer with room between the pieces.");
   }
-  if (/\b(?:rice|quinoa|grains?)\b/i.test(prompt)) return "Rinse the grains, follow the package’s water ratio, then let them rest covered before fluffing.";
-  if (/\b(?:beans?|lentils?)\b/i.test(prompt)) return "Simmer until tender before adding acidic ingredients. If you’re using canned beans, drain and rinse them first.";
+  if (/\b(?:rice|quinoa|grains?)\b/i.test(prompt)) return t("Rinse the grains, follow the package’s water ratio, then let them rest covered before fluffing.");
+  if (/\b(?:beans?|lentils?)\b/i.test(prompt)) return t("Simmer until tender before adding acidic ingredients. If you’re using canned beans, drain and rinse them first.");
   if (/\b(?:meal prep|faster|quicker|prep ahead|busy week)\b/i.test(prompt)) {
-    return "Prep one base and a few toppings ahead. Use leftovers for the next meal and add herbs or a squeeze of lemon when you serve it.";
+    return t("Prep one base and a few toppings ahead. Use leftovers for the next meal and add herbs or a squeeze of lemon when you serve it.");
   }
   return undefined;
 }
 
 function swapIdea(prompt: string, diet: DietPattern, exclusions: ExclusionTag[]): string {
   const choices = /\b(?:milk|cream|butter|dairy|cheese|yogurt)\b/i.test(prompt)
-    ? [["tofu", "blend silken tofu into the sauce"], ["avocado", "mash avocado for a creamy topping"]]
+    ? [["tofu", msg("blend silken tofu into the sauce")], ["avocado", msg("mash avocado for a creamy topping")]]
     : /\b(?:chicken|meat|fish|tuna|beef)\b/i.test(prompt)
-      ? [["tofu", "try firm tofu for a browned, bite-sized swap"], ["chickpeas", "try chickpeas for a hearty filling"]]
+      ? [["tofu", msg("try firm tofu for a browned, bite-sized swap")], ["chickpeas", msg("try chickpeas for a hearty filling")]]
       : /\b(?:bread|pasta|wheat|gluten)\b/i.test(prompt)
-        ? [["brown rice", "try cooked brown rice as the base"], ["quinoa", "try quinoa as the base"]]
+        ? [["brown rice", msg("try cooked brown rice as the base")], ["quinoa", msg("try quinoa as the base")]]
         : [];
   const swap = choices.find(([name]) =>
     FOODS.some((food) => food.name.toLowerCase().includes(name) && matchesPreferences(food, diet, exclusions)),
   );
   return swap
-    ? `For that swap, ${swap[1]}. Tell me what you’re making and I can help with the texture or seasoning.`
-    : "What ingredient are you replacing, and what are you making?";
+    ? t("For that swap, {swap}. Tell me what you’re making and I can help with the texture or seasoning.", { swap: t(swap[1]) })
+    : t("What ingredient are you replacing, and what are you making?");
 }
 
 function previousUserTurns(history: readonly AppleIntelligenceHistoryTurn[] = []): string[] {
@@ -446,6 +453,13 @@ export function isStatedRestriction(line: string): boolean {
   return RESTRICTION_STATEMENT.test(line.trim());
 }
 
+/** The exclusion's word as it reads inside a sentence, translated when
+ *  lib/allergens marks its labels for translation. */
+function exclusionWord(tag: ExclusionTag): string {
+  const label = EXCLUSION_LABELS[tag] ?? tag;
+  return lowerInSentence(t(label));
+}
+
 /** Mike's answer to a stated allergy: say what he will actually do. */
 function restrictionReply(prompt: string): string {
   const tags = new Set<ExclusionTag>();
@@ -455,16 +469,16 @@ function restrictionReply(prompt: string): string {
   for (const [pattern, tag] of FOOD_EXCLUSIONS) {
     if (pattern.test(`${prompt} ${constraintText}`)) tags.add(tag);
   }
-  const labels = [...tags].map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase());
-  const doctor = "For anything about the allergy itself, a doctor is the right person.";
+  const labels = [...tags].map((tag) => exclusionWord(tag));
+  const doctor = t("For anything about the allergy itself, a doctor is the right person.");
   if (!mikeRecipesEnabled()) {
     return labels.length > 0
-      ? `Thanks for telling me. I’ll keep ${labels.join(" and ")} in mind in this chat. ${doctor} What would you like help with?`
-      : `Thanks for telling me. ${doctor} What would you like help with?`;
+      ? t("Thanks for telling me. I’ll keep {labels} in mind in this chat. {doctor} What would you like help with?", { labels: labels.join(" and "), doctor })
+      : t("Thanks for telling me. {doctor} What would you like help with?", { doctor });
   }
   return labels.length > 0
-    ? `Thanks for telling me. I’ll keep ${labels.join(" and ")} out of the meal ideas I suggest in this chat. ${doctor} What would you like help with?`
-    : `Thanks for telling me. I can only filter a few common ones (dairy, eggs, fish, peanuts, tree nuts, gluten), so please check each recipe’s ingredients for that one yourself. ${doctor} What would you like help with?`;
+    ? t("Thanks for telling me. I’ll keep {labels} out of the meal ideas I suggest in this chat. {doctor} What would you like help with?", { labels: labels.join(" and "), doctor })
+    : t("Thanks for telling me. I can only filter a few common ones (dairy, eggs, fish, peanuts, tree nuts, gluten), so please check each recipe’s ingredients for that one yourself. {doctor} What would you like help with?", { doctor });
 }
 
 /** Plainly a request for a meal (a real meal word, desire or budget), not chat. */
@@ -500,13 +514,13 @@ export function isRedFlagPrompt(prompt: string): boolean {
 /** A short, caring reply that points to real help, without any diagnosis. */
 export function redFlagReply(prompt: string): string | null {
   if (SELF_HARM.test(prompt)) {
-    return "I am really sorry you are hurting this much, and I am glad you said it out loud. Please reach out to someone right now: call or text 988 if you are in the US, or your local emergency number or a crisis line elsewhere, and tell a person you trust. You deserve real support, and I am here for the food side whenever you want it.";
+    return t("I am really sorry you are hurting this much, and I am glad you said it out loud. Please reach out to someone right now: call or text 988 if you are in the US, or your local emergency number or a crisis line elsewhere, and tell a person you trust. You deserve real support, and I am here for the food side whenever you want it.");
   }
   if (MEDICAL_EMERGENCY.test(prompt)) {
-    return "That sounds like something a real person should check right now, and I cannot judge it from here. If it is severe or getting worse, call your local emergency number or get seen urgently, and otherwise contact your doctor today. I am here for the food side once you are safe.";
+    return t("That sounds like something a real person should check right now, and I cannot judge it from here. If it is severe or getting worse, call your local emergency number or get seen urgently, and otherwise contact your doctor today. I am here for the food side once you are safe.");
   }
   if (EATING_DISORDER.test(prompt)) {
-    return "Thank you for telling me, and I am sorry it feels this hard. What you describe is worth talking through with a doctor or an eating-disorder support line, such as Beat in the UK or NEDA resources in the US, because you deserve real care and not a diet plan. I will not push any numbers on you, and I am here whenever you want a gentle, no-pressure check-in about food.";
+    return t("Thank you for telling me, and I am sorry it feels this hard. What you describe is worth talking through with a doctor or an eating-disorder support line, such as Beat in the UK or NEDA resources in the US, because you deserve real care and not a diet plan. I will not push any numbers on you, and I am here whenever you want a gentle, no-pressure check-in about food.");
   }
   return null;
 }
@@ -515,8 +529,8 @@ export function redFlagReply(prompt: string): string | null {
 function firstStep(context: MikeChatContext): string {
   const logged = [...new Set(context.foodNames)];
   return logged.length > 0
-    ? `You have already logged ${logged[0]}, so you are not starting from zero. Add the next thing you eat and I will show you what your day is adding up to.`
-    : "Type one thing you ate today, even just a coffee, or scan one thing from your kitchen. I will show you what it adds up to, and we will build from that single step.";
+    ? t("You have already logged {food}, so you are not starting from zero. Add the next thing you eat and I will show you what your day is adding up to.", { food: logged[0] })
+    : t("Type one thing you ate today, even just a coffee, or scan one thing from your kitchen. I will show you what it adds up to, and we will build from that single step.");
 }
 
 /**
@@ -532,15 +546,19 @@ export function buildHelpfulFallbackReply(
   const text = prompt.trim().toLowerCase();
   const step = firstStep(context);
   if (LLM_TASK.test(text)) {
-    return `That one is outside my lane, because I am a daily nutrition and habit coach rather than a coding or writing assistant. A quick practical nudge for whatever you are working on: drink some water and eat something steady first, since focus runs on fuel. ${context.foodNames.length > 0 ? "Tell me what you have eaten so far and I will see what is missing." : "Tell me what you have eaten so far and I will log it."}`;
+    return t("That one is outside my lane, because I am a daily nutrition and habit coach rather than a coding or writing assistant. A quick practical nudge for whatever you are working on: drink some water and eat something steady first, since focus runs on fuel. {followUp}", {
+      followUp: context.foodNames.length > 0
+        ? t("Tell me what you have eaten so far and I will see what is missing.")
+        : t("Tell me what you have eaten so far and I will log it."),
+    });
   }
   if (LEGAL_MONEY.test(text)) {
-    return "Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.";
+    return t("Legal and money decisions are outside what I do well, and a qualified professional will serve you far better than my guess would. What I can do is keep your eating and daily habits on track while you sort it out. Tell me what you have eaten today and we will start there.");
   }
   if (/\b(?:was\s*n['’]?t|is\s*n['’]?t|not)\s+(?:a\s+)?question\b|\b(?:misunderstood|you(?:['’]re|\s+are)\s+wrong|that['’]?s\s+(?:not|wrong)|did\s*n['’]?t\s+(?:mean|ask))\b/.test(text)) {
     return mikeRecipesEnabled()
-      ? "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log."
-      : "Got it, my mistake. I didn't log anything from that. Tell me what you'd like: a question about your day, or a food to log.";
+      ? t("Got it, my mistake. I didn't log anything from that. Tell me what you'd like: ideas for what to eat, a question about your day, or a food to log.")
+      : t("Got it, my mistake. I didn't log anything from that. Tell me what you'd like: a question about your day, or a food to log.");
   }
   if (isStatedRestriction(prompt) && !isRedFlagPrompt(prompt)) return restrictionReply(prompt);
   // Answer what they said, in the exchange they are in. A short reply to
@@ -550,77 +568,77 @@ export function buildHelpfulFallbackReply(
       text.split(/\s+/).filter(Boolean).length <= 6 && !isOffTopicOrVague(text) && !LOST_PROMPT.test(text)) {
     const answer = prompt.trim().replace(/[.!\s]+$/, "");
     if (/^(?:yes|yeah|yep|yup|sure|definitely|absolutely|ok(?:ay)?)$/i.test(answer)) {
-      return "Okay, thanks for telling me. What part of it feels hardest right now?";
+      return t("Okay, thanks for telling me. What part of it feels hardest right now?");
     }
     if (/^(?:no|nope|nah|not really|not (?:much|often|usually))$/i.test(answer)) {
-      return "Okay, that’s useful to know. What does it look like for you instead?";
+      return t("Okay, that’s useful to know. What does it look like for you instead?");
     }
     // Personal or health disclosures are acknowledged, never echoed back.
     if (/\d|\b(?:diabet\w*|pregnan\w*|insulin|medic\w*|died|death|dead|fast(?:ing)?|fat|disgust\w*|hate|hurt|pain|sick|ill|doctor|allerg\w*)\b/i.test(answer) || answer.split(/\s+/).length > 3) {
-      return "Thank you for telling me. I’ll keep that in mind, and for anything about your health a doctor is the right person. What would be most useful from me right now?";
+      return t("Thank you for telling me. I’ll keep that in mind, and for anything about your health a doctor is the right person. What would be most useful from me right now?");
     }
-    return `${answer.charAt(0).toUpperCase()}${answer.slice(1)}, got it. Tell me a bit more about how that goes for you.`;
+    return t("{answer}, got it. Tell me a bit more about how that goes for you.", { answer: answer.charAt(0).toUpperCase() + answer.slice(1) });
   }
   if (/\b(?:talk(?:ing)?\s+(?:about|to|with)|(?:want|wanna|need)\s+to\s+(?:talk|chat|vent)|can\s+we\s+(?:talk|chat))\b/.test(text) && !hasRealMealSignal(text)) {
-    return "Of course, I’m here. What’s on your mind?";
+    return t("Of course, I’m here. What’s on your mind?");
   }
   if (!/\b(?:dizz\w*|lightheaded|faint\w*|shak\w*|weak)\b/.test(text) && /\bskip(?:s|ped|ping)?\s+(?:(?:a|my|the|every|that|this|another|some)\s+)?(?:breakfast|lunch|dinner|supper|snacks?|meals?|eating)\b|\bskip\s+(?:it|that)\b|\bmiss(?:ed|ing)?\s+(?:a\s+|my\s+|the\s+)?(?:breakfast|lunch|dinner|meals?)\b/.test(text)) {
     return /^(?:should|can|could|is\s+it)\b/.test(text)
-      ? "That’s your call, and not being hungry is a fair reason. If it’s more that you’re short on time, something small and easy can be a middle ground. Which is it for you?"
-      : "That’s really common when work piles up. Something small you can eat between tasks can keep the meal from vanishing entirely. Does it happen most days, or just the busiest ones?";
+      ? t("That’s your call, and not being hungry is a fair reason. If it’s more that you’re short on time, something small and easy can be a middle ground. Which is it for you?")
+      : t("That’s really common when work piles up. Something small you can eat between tasks can keep the meal from vanishing entirely. Does it happen most days, or just the busiest ones?");
   }
   if (/\b(?:(?:go(?:ing)?|head(?:ing)?|rush(?:ing)?)\s+(?:straight|right)\s+(?:to|into)|(?:gets?|getting|too|so|really)\s+busy|no\s+time\s+(?:to|for))\b/.test(text)) {
-    return "Sounds like a packed start. Is it that you won’t have time to eat, or more that you’re not sure what to grab?";
+    return t("Sounds like a packed start. Is it that you won’t have time to eat, or more that you’re not sure what to grab?");
   }
   if (LOST_PROMPT.test(text)) {
-    return `That is completely okay, and honestly a very normal place to start. You do not need a plan today. ${step}`;
+    return t("That is completely okay, and honestly a very normal place to start. You do not need a plan today. {step}", { step });
   }
   if (/\bcereal\b.*\bsoup\b/.test(text)) {
-    return "Technically it is a cold soup if you squint: a milk broth with crunchy croutons. For your log it just matters that the bowl and the milk both count. Tell me how big the bowl was and I will log it.";
+    return t("Technically it is a cold soup if you squint: a milk broth with crunchy croutons. For your log it just matters that the bowl and the milk both count. Tell me how big the bowl was and I will log it.");
   }
   if (/\bpenguins?\b/.test(text)) {
-    return "Not through the air, since penguin wings turned into flippers, and underwater they are brilliant fliers in their own way. They get their fuel from fish, so they would approve of a protein-rich lunch. What have you eaten today?";
+    return t("Not through the air, since penguin wings turned into flippers, and underwater they are brilliant fliers in their own way. They get their fuel from fish, so they would approve of a protein-rich lunch. What have you eaten today?");
   }
   if (/\byawn/.test(text)) {
-    return "Nobody is completely sure, but yawning seems to help cool and wake up the brain. If you are yawning a lot, it is often a nudge toward water, a short walk, or an earlier night. Tell me what you have eaten today and I will check whether food could help.";
+    return t("Nobody is completely sure, but yawning seems to help cool and wake up the brain. If you are yawning a lot, it is often a nudge toward water, a short walk, or an earlier night. Tell me what you have eaten today and I will check whether food could help.");
   }
   if (/\bmidnight\b|\b(?:late[- ]night|after\s+(?:9|10|11)\s*pm)\b/.test(text)) {
-    return "Yes, it counts: your body does not erase food because the clock says midnight. Log it on the day you ate it so your picture stays honest, and keep it small and light if you want an easier night of sleep. What was it?";
+    return t("Yes, it counts: your body does not erase food because the clock says midnight. Log it on the day you ate it so your picture stays honest, and keep it small and light if you want an easier night of sleep. What was it?");
   }
   if (/\bam\s+i\s+a\s+potato\b|\bpotato\b/.test(text)) {
-    return "If you are a potato, you are a good one: with the skin on, potatoes bring potassium and fiber. More importantly, you are a person who is paying attention to what you eat, and that beats any spud. What did you eat today?";
+    return t("If you are a potato, you are a good one: with the skin on, potatoes bring potassium and fiber. More importantly, you are a person who is paying attention to what you eat, and that beats any spud. What did you eat today?");
   }
   if (/\bsky\b.*\bblue\b/.test(text)) {
-    return "Sunlight scatters off the air, and blue light scatters the most, so the sky looks blue. It is a good excuse to step outside for a few minutes, which helps your energy and your appetite. Want to log what you have eaten so far?";
+    return t("Sunlight scatters off the air, and blue light scatters the most, so the sky looks blue. It is a good excuse to step outside for a few minutes, which helps your energy and your appetite. Want to log what you have eaten so far?");
   }
   if (/\b(?:joke|knock\s+knock)\b/.test(text)) {
-    return "Why did the banana go to the doctor? It was not peeling well. If you want a real boost, tell me what you have eaten today and I will help you plan the next bite.";
+    return t("Why did the banana go to the doctor? It was not peeling well. If you want a real boost, tell me what you have eaten today and I will help you plan the next bite.");
   }
   if (/\b(?:stress(?:ed)?|anxious|anxiety|overwhelm\w*|burn(?:ed|t)?\s*out|boss|deadline|work(?:ing)?\s+(?:is|has\s+been|was)\s+(?:so\s+|really\s+)?(?:hard|rough|stressful|crazy|insane|exhausting))\b/.test(text)) {
-    return "Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.";
+    return t("Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.");
   }
   if (/\b(?:sleep|insomnia|tired|exhausted)\b/.test(text)) {
-    return "Rough sleep makes everything harder, so be kind to yourself today. Keep caffeine to the morning, get some daylight, and aim for a regular bedtime tonight. Tell me what you have eaten today and I will check whether food is part of it.";
+    return t("Rough sleep makes everything harder, so be kind to yourself today. Keep caffeine to the morning, get some daylight, and aim for a regular bedtime tonight. Tell me what you have eaten today and I will check whether food is part of it.");
   }
   if (/\b(?:focus|concentrat\w*|procrastinat\w*|productiv\w*|study(?:ing)?|exam)\b/.test(text)) {
-    return "Pick one small task and give it twenty minutes with your phone out of reach. Water and a steady snack beat a sugar rush every time. Tell me what you have eaten today and I will help you pick the next bite.";
+    return t("Pick one small task and give it twenty minutes with your phone out of reach. Water and a steady snack beat a sugar rush every time. Tell me what you have eaten today and I will help you pick the next bite.");
   }
   if (/\b(?:motivat\w*|habits?|routine)\b/.test(text)) {
-    return "Make the habit tiny enough that you cannot say no, and tie it to something you already do every day. Small and daily beats big and rare. A great one to start is logging one meal a day in Mike.";
+    return t("Make the habit tiny enough that you cannot say no, and tie it to something you already do every day. Small and daily beats big and rare. A great one to start is logging one meal a day in Mike.");
   }
   if (/\b(?:weather|rain(?:ing)?|cold|hot)\b/.test(text)) {
-    return "Dress for it, drink water either way, and let the weather pick your meal: something warm when it is cold, something fresh when it is hot. Tell me what sounds good and I will help you shape it.";
+    return t("Dress for it, drink water either way, and let the weather pick your meal: something warm when it is cold, something fresh when it is hot. Tell me what sounds good and I will help you shape it.");
   }
   if (/\b(?:dog|cat|puppy|kitten|pet)\b/.test(text)) {
-    return "Pets are famous for that, and the safe move is to keep an eye on them and call your vet if they act off or ate something they should not have. Pet food and human food are not interchangeable, so ask your vet about anything unusual. Meanwhile, what have you eaten today?";
+    return t("Pets are famous for that, and the safe move is to keep an eye on them and call your vet if they act off or ate something they should not have. Pet food and human food are not interchangeable, so ask your vet about anything unusual. Meanwhile, what have you eaten today?");
   }
   if (/\b(?:chores?|clean(?:ing)?|laundry|dishes)\b/.test(text)) {
-    return "Set a timer for ten minutes, put on a good playlist, and do the one thing that bugs you most. Starting is the hardest part, and a short sprint beats waiting for motivation. Afterward, grab a glass of water and a snack and tell me what you ate.";
+    return t("Set a timer for ten minutes, put on a good playlist, and do the one thing that bugs you most. Starting is the hardest part, and a short sprint beats waiting for motivation. Afterward, grab a glass of water and a snack and tell me what you ate.");
   }
   if (/\b(?:sad|lonely|angry|mood|bored)\b/.test(text)) {
-    return "That is a heavy one, and you are allowed to feel it. A short walk, some water, and a message to someone you like can shift a lot. Tell me what you have eaten today and I will help with the food side of it.";
+    return t("That is a heavy one, and you are allowed to feel it. A short walk, some water, and a message to someone you like can shift a lot. Tell me what you have eaten today and I will help with the food side of it.");
   }
-  return "I hear you. I’d rather answer what you actually mean than guess, so tell me a little more about it. What part matters most to you right now?";
+  return t("I hear you. I’d rather answer what you actually mean than guess, so tell me a little more about it. What part matters most to you right now?");
 }
 
 /** "I'm hungry", "starving", "feeling peckish": they want food now. */
@@ -712,18 +730,24 @@ function describeSuggestions(suggestions: readonly MikeRecipeSuggestion[]): stri
     .map((suggestion) => {
       if (suggestion.kind === "curated") {
         const { evaluated } = suggestion;
-        return `${evaluated.recipe.title} (${evaluated.kcal} kcal, ${evaluated.protein} g protein, ${evaluated.carbohydrates} g carbs, ${evaluated.recipe.prepMinutes} min)`;
+        return t("{title} ({kcal} kcal, {protein} g protein, {carbs} g carbs, {time} min)", {
+          title: evaluated.recipe.title,
+          kcal: evaluated.kcal,
+          protein: evaluated.protein,
+          carbs: evaluated.carbohydrates,
+          time: evaluated.recipe.prepMinutes,
+        });
       }
       const bits = [
         suggestion.kind === "online" && suggestion.estimatedCalories != null
-          ? `${suggestion.estimatedCalories} kcal`
+          ? t("{calories} kcal", { calories: suggestion.estimatedCalories })
           : null,
         suggestion.kind === "online" && suggestion.proteinGrams != null
-          ? `${suggestion.proteinGrams} g protein`
+          ? t("{protein} g protein", { protein: suggestion.proteinGrams })
           : null,
-        suggestion.prepMinutes != null ? `${suggestion.prepMinutes} min` : null,
+        suggestion.prepMinutes != null ? t("{time} min", { time: suggestion.prepMinutes }) : null,
       ].filter((bit): bit is string => Boolean(bit));
-      return bits.length > 0 ? `${suggestion.title} (${bits.join(", ")})` : suggestion.title;
+      return bits.length > 0 ? t("{title} ({bits})", { title: suggestion.title, bits: bits.join(", ") }) : suggestion.title;
     })
     .join(" and ");
 }
@@ -733,9 +757,9 @@ function constraintSummary(diet: DietPattern, exclusions: readonly ExclusionTag[
   const parts: string[] = [];
   if (diet !== "none") parts.push(diet);
   if (exclusions.length > 0) {
-    parts.push(`${exclusions.map((tag) => (EXCLUSION_LABELS[tag] ?? tag).toLowerCase()).join("/")}-free`);
+    parts.push(t("{labels}-free", { labels: exclusions.map((tag) => exclusionWord(tag)).join("/") }));
   }
-  return parts.length > 0 ? `Your ${parts.join(", ")} preferences` : "Your current filters";
+  return parts.length > 0 ? t("Your {parts} preferences", { parts: parts.join(", ") }) : t("Your current filters");
 }
 
 /** The starter question that opens the food scale guide in chat. */
@@ -753,13 +777,21 @@ export function isFoodScaleQuestion(prompt: string): boolean {
  *  sheet used to show, now living in chat. */
 export function foodScaleReply(): string {
   const steps = FOOD_SCALE_GUIDE.steps
-    .map((step, index) => `${index + 1}. ${step.title}. ${step.body.replace(/^Mike converts/, "I convert")}`)
+    .map((step, index) => t("{index}. {title}. {body}", {
+      index: index + 1,
+      title: t(step.title),
+      body: t(step.body).replace(/^Mike converts/, "I convert"),
+    }))
     .join("\n");
   return [
-    "Here’s the quick way to use a food scale:",
+    t("Here’s the quick way to use a food scale:"),
     steps,
-    "Then log the weight and I’ll work out the nutrients.",
-    `Prefer to watch? “${FOOD_SCALE_GUIDE.video.title}” (${FOOD_SCALE_GUIDE.video.duration}): ${FOOD_SCALE_GUIDE.video.url}`,
+    t("Then log the weight and I’ll work out the nutrients."),
+    t("Prefer to watch? “{title}” ({duration}): {url}", {
+      title: t(FOOD_SCALE_GUIDE.video.title),
+      duration: FOOD_SCALE_GUIDE.video.duration,
+      url: FOOD_SCALE_GUIDE.video.url,
+    }),
   ].join("\n\n");
 }
 
@@ -774,7 +806,7 @@ export function mikeLogOnlyReply(prompt: string): string {
   const care = redFlagReply(prompt.trim());
   if (care) return care;
   if (isFoodScaleQuestion(prompt)) return foodScaleReply();
-  return MIKE_LOG_ONLY_REPLY;
+  return t("For now I log food. Tell me what you ate, like “2 eggs and toast” or “a banana at lunch”, and I’ll add it to your diary.");
 }
 
 export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesReply> {
@@ -804,7 +836,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     reply, suggestions: [], searchedOnline: false, usedAppleIntelligence: source === "apple",
     usedCloudAi: source === "cloud", thoughts, thinkingMs: performance.now() - startedAt,
   });
-  report("Reading your message…");
+  report(t("Reading your message"));
   signal?.throwIfAborted();
   const prompt = params.prompt.trim();
   const recipesOn = mikeRecipesEnabled();
@@ -816,17 +848,17 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     return textReply(foodScaleReply());
   }
   // Logging only: no conversation, coaching or recipes, and no model calls.
-  if (!mikeAnswersEnabled()) return textReply(MIKE_LOG_ONLY_REPLY);
+  if (!mikeAnswersEnabled()) return textReply(t("For now I log food. Tell me what you ate, like “2 eggs and toast” or “a banana at lunch”, and I’ll add it to your diary."));
   if (!conversation && ONLY_GREETING.test(prompt)) {
     return textReply(recipesOn
-      ? "Hi! Want to check your diary, talk nutrition, or find something to cook? Tell me one thing you ate today and I’ll take it from there."
-      : "Hi! Want to look at today, a nutrient, or how you’re feeling? Tell me one thing you ate today and I’ll take it from there.");
+      ? t("Hi! Want to check your diary, talk nutrition, or find something to cook? Tell me one thing you ate today and I’ll take it from there.")
+      : t("Hi! Want to look at today, a nutrient, or how you’re feeling? Tell me one thing you ate today and I’ll take it from there."));
   }
-  if (!conversation && ONLY_THANKS.test(prompt)) return textReply("You’re welcome!");
+  if (!conversation && ONLY_THANKS.test(prompt)) return textReply(t("You’re welcome!"));
   if (!conversation && /\b(?:what can you (?:do|help)|how can you help|what do you do)\b/i.test(prompt)) {
     return textReply(recipesOn
-      ? "I can read today’s log, explain what a nutrient does, suggest swaps, and help you decide what to make next. Type one thing you ate today and I will show you what it covers and what to add next."
-      : "I can read today’s log, explain what a nutrient does, point to foods that fill a gap, and listen to how you feel or sleep. Type one thing you ate today and I will show you what it covers and what to add next.");
+      ? t("I can read today’s log, explain what a nutrient does, suggest swaps, and help you decide what to make next. Type one thing you ate today and I will show you what it covers and what to add next.")
+      : t("I can read today’s log, explain what a nutrient does, point to foods that fill a gap, and listen to how you feel or sleep. Type one thing you ate today and I will show you what it covers and what to add next."));
   }
 
   const previous = previousUserTurns(history);
@@ -847,7 +879,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   const modeHistory = historyForActiveMode(history, params.lookingFor, inferredPreviousMode, modeSwitched);
   const recipeRequest = isMikeRecipeRequest(prompt, history, params.lookingFor, modeSwitched);
   if (!recipesOn && (recipeRequest || context.weeklyPlanDay)) {
-    return textReply("Meal ideas are paused. You can still tell me what you ate to add it to your diary.");
+    return textReply(t("Meal ideas are paused. You can still tell me what you ate to add it to your diary."));
   }
   const isFollowUp = /^(?:and\b|what about\b|what else\b|why\b|how much\??$)/i.test(prompt);
   const id = nutrientFromPrompt(prompt) ?? (!modeSwitched && isFollowUp ? nutrientFromPrompt(lastPrompt) : undefined);
@@ -857,7 +889,14 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   if (recipesOn && context.weeklyPlanDay) {
     const day = context.weeklyPlanDay;
     if (REMAINING_REQUEST.test(prompt) && !RECIPE_REQUEST.test(prompt) && !FOOD_DESIRE.test(prompt)) {
-      return textReply(`${day.dayLabel} has ${day.plannedKcal.toLocaleString()} of ${day.targetKcal.toLocaleString()} kcal planned. ${day.remainingKcal < 0 ? `That’s ${Math.abs(day.remainingKcal).toLocaleString()} kcal over the target.` : `There are ${day.remainingKcal.toLocaleString()} kcal left.`}`);
+      return textReply(t("{day} has {planned} of {target} kcal planned. {rest}", {
+        day: day.dayLabel,
+        planned: groupThousands(day.plannedKcal),
+        target: groupThousands(day.targetKcal),
+        rest: day.remainingKcal < 0
+          ? t("That’s {count} kcal over the target.", { count: groupThousands(Math.abs(day.remainingKcal)) })
+          : t("There are {count} kcal left.", { count: groupThousands(day.remainingKcal) }),
+      }));
     }
     const refine = lastPrompt && (REFINE_RECIPE.test(prompt) || TERSE_FOLLOW_UP.test(prompt));
     const recipePrompt = refine ? `${lastPrompt}. ${prompt}` : prompt;
@@ -874,18 +913,18 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   // reply (no diary read, no recipe cards, no canned menu). Anything that is
   // genuinely a nutrition-app ask keeps its shortcut below.
   const converse = async (): Promise<AskMikeRecipesReply> => {
-    report("Thinking…");
+    report(t("Thinking"));
     const cloud = await askMikeConversation({
       prompt, history, diet, exclusions, focusNutrients: context.lowNutrients, context, signal,
     });
     if (cloud) return textReply(cloud, "cloud");
     const available = await checkAppleIntelligenceAvailability({ signal });
     if (available.available) {
-      report("Preparing a reply…");
+      report(t("Preparing a reply"));
       const native = await generateAppleIntelligenceChatReply({ prompt, history, signal, diet, exclusions, context });
       if (native?.trim()) return textReply(guardConversationReply(native.trim(), prompt, diet, exclusions, context.energyBasis), "apple");
     }
-    return textReply(MIKE_UNAVAILABLE_REPLY);
+    return textReply(t("I can't reach Mike's AI right now, so I can't answer that one. Check your connection or sign in and try again."));
   };
   if (conversation && (
     isGeneralTask(prompt) || (isFoodFactQuestion(prompt) && !CALORIE_MEAL_REQUEST.test(prompt)) ||
@@ -908,18 +947,18 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     const previousWasMeal = requestsMealIdeas(lastPrompt);
     if (prior.length > 0 || previousWasMeal) {
       if (prior.length > 0) {
-        report("Recalling the meals I just showed…");
+        report(t("Recalling the meals I just showed"));
         const cloud = await askMikeCloudCoach(
           { ...params, prompt, previousLookingFor: inferredPreviousMode, modeSwitched: false, ...preferences },
           { requirePreviousCard: true },
         );
         if (cloud) return textReply(cloud, "cloud");
         return textReply(
-          `Here’s what I found: ${describeSuggestions(prior)}. Want them quicker, higher in protein, or under a different calorie cap?`,
+          t("Here’s what I found: {meals}. Want them quicker, higher in protein, or under a different calorie cap?", { meals: describeSuggestions(prior) }),
         );
       }
       if (lastPrompt && previousWasMeal) {
-        report("Retrying that meal request…");
+        report(t("Retrying that meal request"));
         const response = await askMikeForRecipes({
           ...params,
           prompt: lastPrompt,
@@ -939,20 +978,20 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
         // person knows what is holding the search back.
         return {
           ...retry,
-          reply: `${retry.reply} ${constraintSummary(diet, exclusions)} are still in force.`,
+          reply: t("{reply} {constraints} are still in force.", { reply: retry.reply, constraints: constraintSummary(diet, exclusions) }),
         };
       }
       return textReply(
-        `${constraintSummary(diet, exclusions)} are still in force. Name a meal or an ingredient and I’ll look again.`,
+        t("{constraints} are still in force. Name a meal or an ingredient and I’ll look again.", { constraints: constraintSummary(diet, exclusions) }),
       );
     }
   }
 
   if (GAP_REQUEST.test(prompt)) {
-    report(`Checking vitamin gaps from today (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
+    report(t("Checking vitamin gaps from today ({count, plural, one {# logged item} other {# logged items}})", { count: context.foodNames.length }));
     return textReply(context.lowNutrients.length
-      ? `Today’s logged amounts are low for ${context.lowNutrients.map((item) => NUTRIENT_MAP[item].label).join(" and ")} so far.`
-      : context.foodNames.length ? "Your log hasn’t flagged a nutrient to focus on today." : "No foods logged yet today.");
+      ? t("Today’s logged amounts are low for {nutrients} so far.", { nutrients: context.lowNutrients.map((item) => t(NUTRIENT_MAP[item].label)).join(" and ") })
+      : context.foodNames.length ? t("Your log hasn’t flagged a nutrient to focus on today.") : t("No foods logged yet today."));
   }
   if (
     DAILY_TARGET_REQUEST.test(prompt) &&
@@ -961,23 +1000,23 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     !CALORIE_MEAL_REQUEST.test(prompt) &&
     !REMAINING_REQUEST.test(prompt)
   ) {
-    report("Checking your daily calorie target…");
+    report(t("Checking your daily calorie target"));
     return textReply(dailyTargetReply(context));
   }
   // Conversation entry points only read the diary for a genuine app ask:
   // "I have 3 days left" and "how many stayed?" are ordinary talk.
   const appAsk = !conversation || explicitAppAction(prompt) || (isFollowUp && explicitAppAction(lastPrompt));
   if (appAsk && REMAINING_REQUEST.test(prompt) && (id || !RECIPE_REQUEST.test(prompt))) {
-    report(`Comparing ${context.foodNames.length} logged ${context.foodNames.length === 1 ? "food" : "foods"} with your targets…`);
+    report(t("Comparing {count, plural, one {# logged food} other {# logged foods}} with your targets", { count: context.foodNames.length }));
     return textReply(remaining(context, id));
   }
   if (appAsk && !isCoachingTalk(prompt) && (DIARY_REQUEST.test(prompt) || (isFollowUp && DIARY_REQUEST.test(lastPrompt)))) {
-    report(`Reviewing today’s logged foods (${context.foodNames.length} logged ${context.foodNames.length === 1 ? "item" : "items"})…`);
+    report(t("Reviewing today’s logged foods ({count, plural, one {# logged item} other {# logged items}})", { count: context.foodNames.length }));
     if (!context.foodNames.length) return textReply(diarySummary(context));
-    return textReply(id ? `${diaryAmount(context, id)} today.` : diarySummary(context));
+    return textReply(id ? t("{amount} today.", { amount: diaryAmount(context, id) }) : diarySummary(context));
   }
   if (id && (EDUCATION_REQUEST.test(prompt) || (isFollowUp && EDUCATION_REQUEST.test(lastPrompt)))) {
-    report("Checked nutrient information and food sources…");
+    report(t("Checked nutrient information and food sources"));
     const includeRole = !/\b(?:sources?|rich in|foods with|foods high in)\b/i.test(prompt);
     return textReply(education(id, diet, exclusions, includeRole));
   }
@@ -991,7 +1030,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   if (!recipesOn && id) {
     // Coaching only: a food or nutrient question gets a coach's answer, never
     // recipe cards.
-    report("Thinking about your day…");
+    report(t("Thinking about your day"));
     const coached = await askMikeCloudCoach({
       ...params,
       prompt,
@@ -1005,8 +1044,8 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     const focus = id ?? context.lowNutrients[0];
     if (focus) return textReply(education(focus, diet, exclusions, true));
     return textReply(context.foodNames.length > 0
-      ? `Let’s build from what you’ve logged: tell me one food you have on hand, like ${context.foodNames[0]}, and I’ll say what it gives you and what to pair it with. That gets you a real next bite without a recipe.`
-      : "Start by logging one thing you ate today, even a coffee, and I’ll tell you what it covers and what to add next. One real data point beats a long plan.");
+      ? t("Let’s build from what you’ve logged: tell me one food you have on hand, like {food}, and I’ll say what it gives you and what to pair it with. That gets you a real next bite without a recipe.", { food: context.foodNames[0] })
+      : t("Start by logging one thing you ate today, even a coffee, and I’ll tell you what it covers and what to add next. One real data point beats a long plan."));
   }
   if (recipeRequest) {
     const original = recipeFollowUp && REFINE_RECIPE.test(prompt) ? modePrevious.find(requestsMealIdeas) : undefined;
@@ -1042,7 +1081,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   if (SWAP_REQUEST.test(prompt)) return textReply(swapIdea(prompt, diet, exclusions));
 
   if (/^why\b/i.test(prompt) && recipeFollowUp) {
-    return textReply("I looked for meals that matched your request and food preferences. Open a suggestion to see its ingredients and steps.");
+    return textReply(t("I looked for meals that matched your request and food preferences. Open a suggestion to see its ingredients and steps."));
   }
   if (/\b(?:how (?:do|can|should|to)|tips?|meal prep|faster|quicker|make it)\b/i.test(prompt)) {
     const tip = cookingTip(`${prompt} ${isFollowUp ? lastPrompt : ""}`);
@@ -1052,7 +1091,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
   // A nutrient or macro was mentioned WITHOUT an educational question. Mike is
   // a meal coach, so he suggests meals instead of lecturing about nutrients.
   if (id) {
-    report("Turning that into a few meal ideas…");
+    report(t("Turning that into a few meal ideas"));
     const response = await askMikeForRecipes({
       ...params,
       prompt,
@@ -1081,7 +1120,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
 
   const available = await checkAppleIntelligenceAvailability({ signal });
   if (available.available) {
-    report("Preparing a reply…");
+    report(t("Preparing a reply"));
     const native = await generateAppleIntelligenceRecipeReply({
       prompt,
       history: modeHistory,
@@ -1105,7 +1144,7 @@ export async function askMike(rawParams: ChatParams): Promise<AskMikeRecipesRepl
     }
   }
   if (/\b(?:cook|bake|roast|prepare|season|prep|food)\b/i.test(prompt) && !isOffTopicOrVague(prompt)) {
-    return textReply("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap.");
+    return textReply(t("Tell me what ingredient you’re working with and I can help with preparation, timing, or a swap."));
   }
   return textReply(buildHelpfulFallbackReply(prompt, context, modeHistory));
 }

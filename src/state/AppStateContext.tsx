@@ -1,3 +1,4 @@
+import { t, useT } from "../i18n";
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { formatRowAmount } from "../lib/loggedAmount";
@@ -642,13 +643,13 @@ function accumulateRemoval(
   const count = all.length;
   return {
     kind: "info",
-    message: "Entries removed",
+    message: t("Entries removed"),
     undoEntries: all,
     ...withDays,
     removal: {
-      title: `${count} entries removed`,
+      title: t("{count} entries removed", { count }),
       detail: all.map((row) => row.name).join(" · "),
-      actionLabel: `Undo · ${count} items`,
+      actionLabel: t("Undo · {count} items", { count }),
     },
   };
 }
@@ -1009,11 +1010,11 @@ function reduceCore(state: AppState, action: Action): AppState {
         ...written,
         toast: accumulateRemoval(state.toast, [removed], droppedCompletedDays(state, written), {
           kind: "info",
-          message: "Entry removed",
+          message: t("Entry removed"),
           removal: {
-            title: "Entry removed",
+            title: t("Entry removed"),
             detail: `${removed.name} · ${formatRowAmount(removed)} · ${labelMeal(removed.meal)}`,
-            actionLabel: "Restore entry",
+            actionLabel: t("Restore entry"),
           },
           undoEntry: removed,
         }),
@@ -1087,7 +1088,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         customOpen: false,
         // Land back in search with My foods selected so the new food is findable.
         search: { open: !action.fromFirstMeal, query: "", tab: "my", meal: state.search.meal },
-        toast: { kind: "success", message: "Custom food saved" },
+        toast: { kind: "success", message: t("Custom food saved") },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1103,7 +1104,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       const next = withSave(state, {
         customFoods,
         diary,
-        toast: { kind: "info", message: "Saved changes" },
+        toast: { kind: "info", message: t("Saved changes") },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1164,7 +1165,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       const removed = state.diary.filter((e) => e.date === action.date && e.meal === action.meal);
       if (removed.length === 0) return state;
       const removedIds = removed.map((e) => e.id);
-      const countLabel = `${removed.length} item${removed.length === 1 ? "" : "s"}`;
+      const countLabel = t("{count, plural, one {# item} other {# items}}", { count: removed.length });
       const mealName = labelMeal(action.meal).toLowerCase();
       const written = withSave(state, {
         diary: removeIds(state.diary, removedIds),
@@ -1176,12 +1177,12 @@ function reduceCore(state: AppState, action: Action): AppState {
         ...written,
         toast: accumulateRemoval(state.toast, removed, droppedCompletedDays(state, written), {
           kind: "info",
-          message: `Cleared ${mealName}`,
+          message: t("Cleared {meal}", { meal: mealName }),
           undoEntries: removed,
           removal: {
-            title: `Cleared ${mealName}`,
+            title: t("Cleared {meal}", { meal: mealName }),
             detail: countLabel,
-            actionLabel: "Undo",
+            actionLabel: t("Undo"),
           },
         }),
       };
@@ -1199,7 +1200,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           completedDays: readCompletedDays(incoming.completedDays, diary),
           logReward: null,
           pendingLogMotion: null,
-          toast: { kind: "success", message: "Restored backup" },
+          toast: { kind: "success", message: t("Restored backup") },
         });
         return next.storageError ? failedWrite(state, next.storageError) : next;
       }
@@ -1220,7 +1221,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         savedPortions,
         completedDays,
         pendingLogMotion: null,
-        toast: { kind: "success", message: "Merged backup into your diary" },
+        toast: { kind: "success", message: t("Merged backup into your diary") },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1236,7 +1237,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       return withSave(state, { diary: action.entries, demo: true, logReward: null, pendingLogMotion: null });
     case "clearDemo": {
       const diary = state.diary.filter((e) => !e.id.startsWith("demo-"));
-      return withSave(state, { diary, demo: false, logReward: null, pendingLogMotion: null, toast: { kind: "info", message: "Sample diary cleared" } });
+      return withSave(state, { diary, demo: false, logReward: null, pendingLogMotion: null, toast: { kind: "info", message: t("Sample diary cleared") } });
     }
     case "openNutrient": {
       const next = action.fromMap ? reduceCore(state, { type: "navigate", view: "nutrients" }) : state;
@@ -1349,7 +1350,7 @@ function reduceCore(state: AppState, action: Action): AppState {
       const next = withSave(state, {
         savedPortions,
         quickLog,
-        toast: { kind: "success", message: "Saved this portion" },
+        toast: { kind: "success", message: t("Saved this portion") },
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
@@ -1363,7 +1364,7 @@ function reduceCore(state: AppState, action: Action): AppState {
               selection: state.quickLog.selection.filter((pick) => !(pick.kind === "saved" && pick.savedId === action.id)),
             }
           : state.quickLog,
-        toast: { kind: "info", message: "Removed from saved portions" },
+        toast: { kind: "info", message: t("Removed from saved portions") },
       });
     case "reloadDiary": {
       // A refresh RE-READS what is on disk, and it never writes: the diary
@@ -1670,6 +1671,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
  *  the DESIGN Metadata/Labels size. The live region is always mounted so the
  *  text is announced when it appears. */
 function TabChangeNotice({ visible }: { visible: boolean }) {
+  const t = useT();
   return (
     <div
       role="status"
@@ -1697,7 +1699,7 @@ function TabChangeNotice({ visible }: { visible: boolean }) {
           : { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }
       }
     >
-      {visible ? "Changed in another tab" : ""}
+      {visible ? t("Changed in another tab") : ""}
     </div>
   );
 }
@@ -1736,7 +1738,7 @@ export function useDiaryRecovery() {
   const restoreEntries = useCallback((entries: DiaryEntry[], completedDays: readonly string[] = []): FoodLogWriteOutcome => {
     if (entries.length === 0) return { ok: true, error: null };
     const disk = readRawState();
-    if (!disk) return { ok: false, error: "That entry couldn't be restored. Try again." };
+    if (!disk) return { ok: false, error: t("That entry couldn't be restored. Try again.") };
     const entryIds = new Set(entries.map((entry) => entry.id));
     const stored = new Map(
       disk.diary.filter((entry) => entryIds.has(entry.id)).map((entry) => [entry.id, entry]),
@@ -1778,7 +1780,7 @@ export function useDayCompletion() {
     if (!hasDinnerLog(disk.diary, date) || current.includes(date) === complete) return;
     const completedDays = complete ? [...current, date].sort() : current.filter((day) => day !== date);
     if (saveState({ ...disk, completedDays })) {
-      const message = complete ? "Couldn’t mark this day complete. Try again." : "Couldn’t reopen this day. Try again.";
+      const message = complete ? t("Couldn’t mark this day complete. Try again.") : t("Couldn’t reopen this day. Try again.");
       dispatch({ type: "dayCompletionFailed", date, message });
       return;
     }

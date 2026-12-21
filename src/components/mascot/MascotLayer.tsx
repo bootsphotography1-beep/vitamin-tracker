@@ -16,6 +16,7 @@ import { useMascotController } from "./useMascotController";
 import { trackMascot } from "./mascotAnalytics";
 import { Bubble } from "./Bubble";
 import { RewardToast } from "./RewardToast";
+import { useT } from "../../i18n";
 
 function useDark(): boolean {
   const read = () => {
@@ -100,6 +101,7 @@ function useEnvironment() {
 }
 
 export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | null; suspended: boolean }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const { buddy } = useBuddyPrefs();
   const { settings, equipped } = useLedger();
@@ -182,12 +184,12 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
     <>
       {perch && createPortal(hidden ? (
         // Away for the day: the perch stays empty and soft. Tapping it brings the buddy back.
-        <button type="button" className="mk-bring-back" aria-label={`Bring ${def.name} back`} data-haptic="off" onClick={bringBack} />
+        <button type="button" className="mk-bring-back" aria-label={t("Bring {name} back", { name: def.name })} data-haptic="off" onClick={bringBack} />
       ) : (
         <div ref={setHost} className="mk-buddy mk-face"
           data-testid="mascot-buddy" data-buddy={def.id} data-reduced={reduced || undefined} aria-hidden={!hit}>
           <button type="button" className="mk-hit" data-mascot-hit data-haptic="off" tabIndex={hit ? 0 : -1}
-            aria-label={`${def.name}, your buddy. Double tap to say hi.`}
+            aria-label={t("{name}, your buddy. Double tap to say hi.", { name: def.name })}
             onClick={(event) => { if (event.detail === 0) controller.current?.tap(); }}
             onContextMenu={(event) => { event.preventDefault(); if (event.button === 2) setActions((open) => !open); }}
             onKeyDown={(event) => {
@@ -201,16 +203,16 @@ export function MascotLayer({ scroller, suspended }: { scroller: HTMLElement | n
       <div className="mk-layer" data-mascot-layer data-reduced={reduced || undefined}>
         <div className="mk-lane">
           {hit && !menu && !actionsMenu.mounted && (
-            <div className="mk-action-shortcuts" role="group" aria-label="Buddy actions">
-              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>Hide buddy</button>
-              <button type="button" data-haptic="off" onClick={openItems}>Open earned items</button>
+            <div className="mk-action-shortcuts" role="group" aria-label={t("Buddy actions")}>
+              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>{t("Hide buddy")}</button>
+              <button type="button" data-haptic="off" onClick={openItems}>{t("Open earned items")}</button>
             </div>
           )}
           {actionsMenu.mounted && (
             <div ref={actionsMenu.panelRef} className="mk-message mk-actions mike-pop" data-state={actionsMenu.phase}
-              role="group" aria-label="Buddy actions" aria-hidden={menu ? undefined : true}>
-              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>Hide buddy</button>
-              <button type="button" data-haptic="off" onClick={openItems}>Open earned items</button>
+              role="group" aria-label={t("Buddy actions")} aria-hidden={menu ? undefined : true}>
+              <button type="button" data-haptic="off" onClick={() => { setActions(false); controller.current?.hide(); }}>{t("Hide buddy")}</button>
+              <button type="button" data-haptic="off" onClick={openItems}>{t("Open earned items")}</button>
             </div>
           )}
           {hidden && goodbye && <div role="status" className="mk-message mk-bubble mk-goodbye">{goodbye}</div>}

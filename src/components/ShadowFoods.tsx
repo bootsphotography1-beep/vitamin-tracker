@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t, useT } from "../i18n";
 import type { DiaryEntry } from "../lib/storage";
 import type { MealSlot } from "../lib/nutrition";
 import { haptic } from "../lib/haptics";
@@ -15,8 +16,14 @@ import "../styles/shadow-foods.css";
 
 /** "Instead of chicken breast" → "instead of chicken breast"; empty when there is no reason. */
 function reasonLine(food: ShadowFood): string {
-  const reason = food.reason?.trim() || (food.replacesFoodName ? `Instead of ${food.replacesFoodName}` : "");
-  return reason ? `Blood Buddy · ${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : "Suggested by Blood Buddy";
+  if (food.reason?.trim()) {
+    const reason = food.reason.trim();
+    return t("Blood Buddy · {reason}", { reason: `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` });
+  }
+  if (food.replacesFoodName) {
+    return t("Blood Buddy · instead of {food}", { food: food.replacesFoodName });
+  }
+  return t("Suggested by Blood Buddy");
 }
 
 /** True when a newly logged entry is the suggested food: every meaningful word of the suggestion's search term appears
@@ -36,6 +43,7 @@ interface Pending {
 /** Watches the meal's entries after "+" and marks the suggestion added when the matching food appears. The pending add
  *  is cleared when the search sheet closes, so a later, unrelated log can never mark the row added (#10). */
 function useAddFlow(entries: DiaryEntry[], markAdded: (id: string) => Promise<void>, onError: (id: string) => void, announce: (msg: string) => void) {
+  const t = useT();
   const pending = useRef<Pending | null>(null);
   const { state } = useAppState();
   const searchOpen = Boolean((state as { search?: { open?: boolean } }).search?.open);
@@ -48,11 +56,11 @@ function useAddFlow(entries: DiaryEntry[], markAdded: (id: string) => Promise<vo
     if (added.some((e) => matchesSuggestion(e.name, p.food))) {
       pending.current = null;
       markAdded(p.id).then(
-        () => announce(`${p.food.foodName} added`),
+        () => announce(t("{food} added", { food: p.food.foodName })),
         () => onError(p.id),
       );
     }
-  }, [entries, markAdded, onError, announce]);
+  }, [entries, markAdded, onError, announce, t]);
 
   useEffect(() => {
     // Search just closed: give the entries effect this render to match, then drop the pending add.
@@ -70,12 +78,13 @@ function useAddFlow(entries: DiaryEntry[], markAdded: (id: string) => Promise<vo
 
 /** Polite live region + failure map shared by a list of shadow rows (#9, #13). */
 function useRowFeedback() {
+  const t = useT();
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const announce = (msg: string) => setMessage(msg);
   const fail = (id: string) => {
     setFailed((prev) => new Set(prev).add(id));
-    setMessage("Couldn’t update that suggestion. Try again.");
+    setMessage(t("Couldn’t update that suggestion. Try again."));
   };
   const clear = (id: string) =>
     setFailed((prev) => {
@@ -100,6 +109,7 @@ function ShadowRow({
   onAdd: () => void;
   onDismiss: () => void;
 }) {
+  const t = useT();
   return (
     <li className={`mike-shadow-row${failed ? " is-failed" : ""}`} data-testid={`shadow-food-${food.id}`}>
       <div className="mike-shadow-copy">
@@ -107,14 +117,14 @@ function ShadowRow({
         <span className="mike-shadow-reason">{reasonLine(food)}</span>
         {failed ? (
           <span className="mike-shadow-error" role="status">
-            Couldn’t update — try again
+            {t("Couldn’t update — try again")}
           </span>
         ) : null}
       </div>
       <button
         type="button"
         className="mike-shadow-dismiss mike-icon-button"
-        aria-label={`Dismiss suggestion: ${food.foodName}`}
+        aria-label={t("Dismiss suggestion: {food}", { food: food.foodName })}
         onClick={() => {
           haptic("light");
           onDismiss();
@@ -125,7 +135,7 @@ function ShadowRow({
       <button
         type="button"
         className="mike-shadow-add mike-icon-button"
-        aria-label={mealLabel ? `Add ${food.foodName} to ${mealLabel}` : `Add ${food.foodName}`}
+        aria-label={mealLabel ? t("Add {food} to {meal}", { food: food.foodName, meal: mealLabel }) : t("Add {food}", { food: food.foodName })}
         onClick={() => {
           haptic("light");
           onAdd();
@@ -162,6 +172,7 @@ function ShadowList({
   markAdded: (id: string) => Promise<void>;
   dismiss: (id: string) => Promise<void>;
 }) {
+  const t = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const feedback = useRowFeedback();
   const pending = useAddFlow(entries, markAdded, feedback.fail, feedback.announce);
@@ -180,7 +191,7 @@ function ShadowList({
               const anchor = listRef.current;
               dismiss(food.id).then(
                 () => {
-                  feedback.announce(`${food.foodName} dismissed`);
+                  feedback.announce(t("{food} dismissed", { food: food.foodName }));
                   focusMealAdd(anchor);
                 },
                 () => feedback.fail(food.id),
@@ -213,6 +224,7 @@ export function ShadowFoodRows({
   date: string;
   entries: DiaryEntry[];
 }) {
+  const t = useT();
   const shadow = useShadowFoods(date);
   const { dispatch } = useAppState();
   const items = shadow.byMeal[meal] ?? [];
@@ -220,7 +232,7 @@ export function ShadowFoodRows({
   return (
     <ShadowList
       items={items}
-      label={`Suggested by Blood Buddy for ${mealLabel}`}
+      label={t("Suggested by Blood Buddy for {meal}", { meal: mealLabel })}
       mealLabel={mealLabel}
       entries={entries}
       markAdded={shadow.markAdded}
@@ -235,19 +247,20 @@ export function ShadowFoodRows({
 
 /** Suggestions that name no meal: a "Suggested" group after the meals. */
 export function ShadowFoodsUnassigned({ date, entries }: { date: string; entries: DiaryEntry[] }) {
+  const t = useT();
   const shadow = useShadowFoods(date);
   const { dispatch } = useAppState();
   if (shadow.unassigned.length === 0) return null;
   return (
-    <section className="mike-meal mike-shadow-unassigned" aria-label="Suggested by Blood Buddy">
+    <section className="mike-meal mike-shadow-unassigned" aria-label={t("Suggested by Blood Buddy")}>
       <div className="mike-meal-head">
         <span className="mike-meal-name">
-          <span className="mike-meal-title">Suggested</span>
+          <span className="mike-meal-title">{t("Suggested")}</span>
         </span>
       </div>
       <ShadowList
         items={shadow.unassigned}
-        label="Suggested by Blood Buddy"
+        label={t("Suggested by Blood Buddy")}
         entries={entries}
         markAdded={shadow.markAdded}
         dismiss={shadow.dismiss}

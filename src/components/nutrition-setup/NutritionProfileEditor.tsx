@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { NUTRITION_ESTIMATE_NOTICE } from "../../lib/nutritionTargets";
 import { useNutritionProfile, type NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
@@ -28,6 +29,7 @@ export interface NutritionProfileEditorProps {
  * the person hand the level back to their own choice.
  */
 export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEditorProps) {
+  const t = useT();
   const { profile, update, activityOverrideEnabled, appleHealthActivity } = useNutritionProfile();
   const [error, setError] = useState<string | null>(null);
   const [firstName, setFirstName] = useState(() => profile.firstName ?? "");
@@ -67,12 +69,12 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
   return (
     <div className="tab-panel" data-testid="nutrition-profile-editor">
       <div className="screen-head">
-        <h1 ref={heading} className="mike-page-title" tabIndex={-1}>Nutrition profile</h1>
+        <h1 ref={heading} className="mike-page-title" tabIndex={-1}>{t("Nutrition profile")}</h1>
         <button
           type="button"
           className="mike-close-btn"
           data-testid="ns-profile-close"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onClose}
         >
           <Icon name="close" size={20} />
@@ -80,26 +82,26 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
       </div>
 
       <p className="mike-sub">
-        Optional. Your details stay here and are used for suggestions only.
+        {t("Optional. Your details stay here and are used for suggestions only.")}
       </p>
 
       <NutritionProfileForm
         profile={profile}
         syncedActivity={activityOverrideEnabled ? appleHealthActivity ?? undefined : undefined}
         onSubmit={save}
-        submitLabel="Save profile"
+        submitLabel={t("Save profile")}
         error={error}
-        note={<p className="ns-disclaimer">{NUTRITION_ESTIMATE_NOTICE}</p>}
+        note={<p className="ns-disclaimer">{t(NUTRITION_ESTIMATE_NOTICE)}</p>}
       />
 
-      <AppleHealthActivitySection heading="Apple Health activity" />
+      <AppleHealthActivitySection heading={t("Apple Health activity")} />
 
       <section className="ns-namefield" aria-labelledby="ns-first-name-label">
-        <h2 className="ns-label" id="ns-first-name-label">What should Mike call you?</h2>
-        <p className="ns-disclaimer">Optional. Your first name stays here.</p>
+        <h2 className="ns-label" id="ns-first-name-label">{t("What should Mike call you?")}</h2>
+        <p className="ns-disclaimer">{t("Optional. Your first name stays here.")}</p>
         <div className="ns-field">
           <label className="ns-sr-only" htmlFor="ns-first-name">
-            First name
+            {t("First name")}
           </label>
           <input
             id="ns-first-name"
@@ -110,7 +112,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
             autoCapitalize="words"
             autoCorrect="off"
             maxLength={40}
-            placeholder="First name"
+            placeholder={t("First name")}
             value={firstName}
             onChange={(event) => setFirstName(event.target.value)}
           />
@@ -121,7 +123,7 @@ export function NutritionProfileEditor({ onClose, onSaved }: NutritionProfileEdi
           data-testid="ns-first-name-save"
           onClick={saveFirstName}
         >
-          Save name
+          {t("Save name")}
         </button>
       </section>
     </div>

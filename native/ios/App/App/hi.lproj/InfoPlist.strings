@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike आपके Bluetooth स्ट्रैप की हार्ट रेट रीडिंग से रिकवरी के दौरान सेट अपने-आप लॉग करता है।";
+
+"NSCameraUsageDescription" = "Mike कैमरे से बारकोड स्कैन करता है और खाने व न्यूट्रिशन लेबल की फ़ोटो लेता है। खाने की फ़ोटो आपके iPhone पर Apple Vision से पढ़ी जाती हैं और अपलोड नहीं होतीं। अगर आप Mike के क्लाउड AI की अनुमति देते हैं, तो न्यूट्रिशन लेबल की फ़ोटो संख्याएँ पढ़ने के लिए Mike के सर्वर के ज़रिए Google Gemini को भेजी जाती है।";
+
+"NSPhotoLibraryUsageDescription" = "Mike आपको अपनी लाइब्रेरी से खाने या न्यूट्रिशन लेबल की फ़ोटो चुनने देता है। खाने की फ़ोटो आपके iPhone पर पढ़ी जाती हैं और अपलोड नहीं होतीं। अगर आप Mike के क्लाउड AI की अनुमति देते हैं, तो न्यूट्रिशन लेबल की फ़ोटो संख्याएँ पढ़ने के लिए Mike के सर्वर के ज़रिए Google Gemini को भेजी जाती है।";
+
+"NSHealthShareUsageDescription" = "Mike, Apple Health से आपकी एक्टिव एनर्जी, रेस्टिंग एनर्जी, वर्कआउट, शरीर का वज़न, नींद का विश्लेषण, हार्ट रेट और ब्लड ग्लूकोज़ पढ़ता है, ताकि रोज़ खर्च होने वाली कैलोरी, वज़न का रुझान, नींद की अवधि और नींद के दौरान हार्ट रेट, लॉग किए गए खाने के साथ ग्लूकोज़ रीडिंग और एक्टिविटी का सारांश दिखा सके। वर्कआउट के दौरान Mike हार्ट रेट से रिकवरी में सेट अपने-आप लॉग कर सकता है। आपके हेल्थ रिकॉर्ड आपके iPhone पर ही रहते हैं और कभी विज्ञापन के लिए इस्तेमाल नहीं होते।";
+
+"NSHealthUpdateUsageDescription" = "जब आप “खाना Apple Health में सेव करें” चालू करते हैं, तो Mike आपके लॉग किए गए खाने (कैलोरी, प्रोटीन, कार्बोहाइड्रेट और फ़ैट) को Apple Health में सेव करता है।";
+
+"NSMicrophoneUsageDescription" = "जब आप “बोलें” पर टैप करते हैं, तो Mike माइक्रोफ़ोन से सुनता है, ताकि आप बोलकर खाना लॉग कर सकें।";
+
+"NSSpeechRecognitionUsageDescription" = "Mike, Apple की स्पीच रिकग्निशन से आपके बोले गए खाने को टेक्स्ट में बदलता है, ताकि लॉग करने से पहले आप मात्रा जाँच सकें।";

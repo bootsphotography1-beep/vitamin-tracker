@@ -11,11 +11,12 @@
 
 import { bytesToHex, NATIVE_OAUTH_REDIRECT_URL, sha256Hex } from "./nativeAuth";
 import { WEB_OAUTH_CALLBACK_PATH } from "./webOAuth";
+import { msg, t } from "../i18n";
 
 export const AUTH_SESSION_KEY = "mike:auth-session:v1";
 
 export const NOT_CONFIGURED_MESSAGE =
-  "Cloud sign-in isn’t available yet. Your account is saved here.";
+  msg("Cloud sign-in isn’t available yet. Your account is saved here.");
 
 /* ------------------------------------------------------------------ *
  * Auth generation counter
@@ -41,7 +42,7 @@ export function bumpAuthGeneration(): number {
   return ++authGeneration;
 }
 
-const NETWORK_MESSAGE = "Couldn’t reach the sign-in service. Check your connection and try again.";
+const NETWORK_MESSAGE = msg("Couldn’t reach the sign-in service. Check your connection and try again.");
 
 export interface SupabaseConfig {
   /** Normalised base URL, empty when unusable. */
@@ -141,8 +142,8 @@ export function readSupabaseConfig(): SupabaseConfig {
 
 /** Match supabase/config.toml: minimum_password_length = 8. */
 export function validateCredentials(email: string, password: string): string | null {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
-  if (password.length < 8) return "Password must be at least 8 characters.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return t("Enter a valid email address.");
+  if (password.length < 8) return t("Password must be at least 8 characters.");
   return null;
 }
 
@@ -215,7 +216,7 @@ function errorMessage(body: unknown, status: number): string {
       if (typeof value === "string" && value.trim()) return value;
     }
   }
-  return `Sign-in failed (${status}). Please try again.`;
+  return t("Sign-in failed ({status}). Please try again.", { status });
 }
 
 interface RequestResult {
@@ -236,7 +237,7 @@ function requestHeaders(anonKey: string, accessToken?: string): Record<string, s
 /** GoTrue REST call with a hard timeout and no credential logging. */
 async function call(endpoint: string, method: "GET" | "POST" | "PUT", body?: object, accessToken?: string): Promise<RequestResult> {
   const config = readSupabaseConfig();
-  if (!config.configured) return { ok: false, data: null, error: NOT_CONFIGURED_MESSAGE };
+  if (!config.configured) return { ok: false, data: null, error: t(NOT_CONFIGURED_MESSAGE) };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -250,7 +251,7 @@ async function call(endpoint: string, method: "GET" | "POST" | "PUT", body?: obj
     if (!response.ok) return { ok: false, data, error: errorMessage(data, response.status) };
     return { ok: true, data, error: null };
   } catch {
-    return { ok: false, data: null, error: NETWORK_MESSAGE };
+    return { ok: false, data: null, error: t(NETWORK_MESSAGE) };
   } finally {
     clearTimeout(timeout);
   }
@@ -336,32 +337,32 @@ async function localSignUp(email: string, password: string): Promise<AuthOutcome
   const normalized = normalizeEmail(email);
   const accounts = localAccounts();
   if (accounts.some((account) => account.email === normalized)) {
-    return localFailure("An account with this email already exists. Sign in instead.");
+    return localFailure(t("An account with this email already exists. Sign in instead."));
   }
   const salt = newSalt();
   const passwordHash = await sha256Hex(`${salt}:${password}`);
-  if (generation !== authGeneration) return localFailure("Signed out.");
+  if (generation !== authGeneration) return localFailure(t("Signed out."));
   const id = `acct-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const account: LocalAccount = { id, email: normalized, salt, passwordHash, createdAt: Date.now() };
   if (!saveLocalAccounts([...accounts, account])) {
-    return localFailure("Couldn’t save this account here. Check your storage settings and try again.");
+    return localFailure(t("Couldn’t save this account here. Check your storage settings and try again."));
   }
   const session = localSession(id, normalized);
   writeStoredSession(session);
-  return { ok: true, session, needsConfirmation: false, message: "Account created." };
+  return { ok: true, session, needsConfirmation: false, message: t("Account created.") };
 }
 
 async function localSignIn(email: string, password: string): Promise<AuthOutcome> {
   const generation = authGeneration;
   const normalized = normalizeEmail(email);
   const account = localAccounts().find((item) => item.email === normalized);
-  if (!account) return localFailure("Incorrect email or password.");
+  if (!account) return localFailure(t("Incorrect email or password."));
   const passwordHash = await sha256Hex(`${account.salt}:${password}`);
-  if (generation !== authGeneration) return localFailure("Signed out.");
-  if (passwordHash !== account.passwordHash) return localFailure("Incorrect email or password.");
+  if (generation !== authGeneration) return localFailure(t("Signed out."));
+  if (passwordHash !== account.passwordHash) return localFailure(t("Incorrect email or password."));
   const session = localSession(account.id, account.email);
   writeStoredSession(session);
-  return { ok: true, session, needsConfirmation: false, message: "Signed in." };
+  return { ok: true, session, needsConfirmation: false, message: t("Signed in.") };
 }
 
 /** Real GoTrue sign-up. A confirmation-enabled project returns a user with no
@@ -399,11 +400,11 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   const body: Record<string, unknown> = { email: email.trim(), password };
   if (redirect) body.options = { email_redirect_to: redirect };
   const result = await call(endpoint, "POST", body);
-  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  if (!result.ok) return { ok: false, message: result.error ?? t(NETWORK_MESSAGE), session: null, needsConfirmation: false };
   const session = sessionFrom(result.data);
   // Signed out / deleted while the request was in flight: drop the session.
   if (generation !== authGeneration) {
-    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+    return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
   }
   if (session) writeStoredSession(session);
   return {
@@ -411,35 +412,35 @@ export async function signUpWithEmail(email: string, password: string): Promise<
     session,
     needsConfirmation: session == null,
     message: session
-      ? "Account created — you’re signed in."
-      : "Check your email to confirm your address, then sign in.",
+      ? t("Account created — you’re signed in.")
+      : t("Check your email to confirm your address, then sign in."),
   };
 }
 
 export async function resendVerificationEmail(email: string): Promise<AuthOutcome> {
   const trimmed = email.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return localFailure("Enter a valid email address.");
-  if (!readSupabaseConfig().configured) return localFailure(NOT_CONFIGURED_MESSAGE);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return localFailure(t("Enter a valid email address."));
+  if (!readSupabaseConfig().configured) return localFailure(t(NOT_CONFIGURED_MESSAGE));
   const redirect = authRedirectUrl();
   const endpoint = redirect ? `/auth/v1/resend?redirect_to=${encodeURIComponent(redirect)}` : "/auth/v1/resend";
   const body: Record<string, unknown> = { type: "signup", email: trimmed };
   if (redirect) body.options = { email_redirect_to: redirect };
   const result = await call(endpoint, "POST", body);
-  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
-  return { ok: true, session: null, needsConfirmation: true, message: "Verification email sent. Check your inbox." };
+  if (!result.ok) return { ok: false, message: result.error ?? t(NETWORK_MESSAGE), session: null, needsConfirmation: false };
+  return { ok: true, session: null, needsConfirmation: true, message: t("Verification email sent. Check your inbox.") };
 }
 
 export async function verifyEmailOtp(email: string, token: string): Promise<AuthOutcome> {
   const generation = authGeneration;
   const trimmedEmail = email.trim();
   const trimmedToken = token.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return localFailure("Enter a valid email address.");
-  if (!trimmedToken) return localFailure("Enter the verification code.");
-  if (!readSupabaseConfig().configured) return localFailure(NOT_CONFIGURED_MESSAGE);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return localFailure(t("Enter a valid email address."));
+  if (!trimmedToken) return localFailure(t("Enter the verification code."));
+  if (!readSupabaseConfig().configured) return localFailure(t(NOT_CONFIGURED_MESSAGE));
   const result = await call("/auth/v1/verify", "POST", { type: "signup", email: trimmedEmail, token: trimmedToken });
-  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  if (!result.ok) return { ok: false, message: result.error ?? t(NETWORK_MESSAGE), session: null, needsConfirmation: false };
   if (generation !== authGeneration) {
-    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+    return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
   }
   const session = sessionFrom(result.data);
   if (session) writeStoredSession(session);
@@ -447,7 +448,7 @@ export async function verifyEmailOtp(email: string, token: string): Promise<Auth
     ok: true,
     session,
     needsConfirmation: false,
-    message: session ? "Email verified — you’re signed in." : "Email verified. Sign in to continue.",
+    message: session ? t("Email verified — you’re signed in.") : t("Email verified. Sign in to continue."),
   };
 }
 
@@ -521,16 +522,16 @@ async function exchangeToken(endpoint: string, body: object, expectedGeneration?
   // time would miss a sign-out that landed while the sheet was open.
   const generation = expectedGeneration ?? authGeneration;
   const result = await call(endpoint, "POST", body);
-  if (!result.ok) return { ok: false, message: result.error ?? NETWORK_MESSAGE, session: null, needsConfirmation: false };
+  if (!result.ok) return { ok: false, message: result.error ?? t(NETWORK_MESSAGE), session: null, needsConfirmation: false };
   const session = sessionFrom(result.data);
-  if (!session) return { ok: false, message: "Sign-in did not return a session. Please try again.", session: null, needsConfirmation: false };
+  if (!session) return { ok: false, message: t("Sign-in did not return a session. Please try again."), session: null, needsConfirmation: false };
   // A sign-out or account deletion landed while the exchange was in flight:
   // never persist a session the user has already left.
   if (generation !== authGeneration) {
-    return { ok: false, message: "Signed out.", session: null, needsConfirmation: false };
+    return { ok: false, message: t("Signed out."), session: null, needsConfirmation: false };
   }
   writeStoredSession(session);
-  return { ok: true, session, needsConfirmation: false, message: "Signed in." };
+  return { ok: true, session, needsConfirmation: false, message: t("Signed in.") };
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthOutcome> {
@@ -545,7 +546,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
  *  sheet opened, so a sign-out during the sheet invalidates the exchange. */
 export async function signInWithAppleIdToken(idToken: string, rawNonce: string, expectedGeneration?: number): Promise<AuthOutcome> {
   if (!idToken.trim() || !rawNonce.trim()) {
-    return localFailure("Apple sign-in didn't return an identity token.");
+    return localFailure(t("Apple sign-in didn't return an identity token."));
   }
   return exchangeToken("/auth/v1/token?grant_type=id_token", {
     provider: "apple",
@@ -560,7 +561,7 @@ export async function signInWithAppleIdToken(idToken: string, rawNonce: string, 
 export async function exchangePkceCode(authCode: string, codeVerifier: string, expectedGeneration?: number): Promise<AuthOutcome> {
   const trimmedCode = authCode.trim();
   if (!trimmedCode || !codeVerifier.trim()) {
-    return localFailure("Sign-in didn't return an authorization code.");
+    return localFailure(t("Sign-in didn't return an authorization code."));
   }
   return exchangeToken("/auth/v1/token?grant_type=pkce", {
     auth_code: trimmedCode,
@@ -631,12 +632,16 @@ export async function signOut(): Promise<AuthOutcome> {
   const session = readStoredSession();
   clearStoredSession();
   if (!readSupabaseConfig().configured || !session) {
-    return { ok: true, message: "Signed out.", session: null, needsConfirmation: false };
+    return { ok: true, message: t("Signed out."), session: null, needsConfirmation: false };
   }
   const result = await call("/auth/v1/logout", "POST", undefined, session.accessToken);
   return {
     ok: true,
-    message: result.ok ? "Signed out." : `Signed out here. ${result.error ?? ""}`.trim(),
+    message: result.ok
+      ? t("Signed out.")
+      : result.error
+        ? t("Signed out here. {error}", { error: result.error })
+        : t("Signed out here."),
     session: null,
     needsConfirmation: false,
   };
@@ -675,7 +680,7 @@ export async function claimFoundingPremium(options?: {
     options?.variant === "subscribe" || options?.variant === "claim" ? options.variant : undefined;
   const token = options?.accessToken ?? readStoredSession()?.accessToken ?? readRefreshableSession()?.accessToken;
   if (!token) {
-    return { ok: false, claimedAt, error: "Not signed in.", offline: false };
+    return { ok: false, claimedAt, error: t("Not signed in."), offline: false };
   }
 
   if (token.startsWith("local-")) {
@@ -692,11 +697,12 @@ export async function claimFoundingPremium(options?: {
   };
   const result = await call("/auth/v1/user", "PUT", { data: dataPayload }, token);
   if (!result.ok) {
+    const networkMsg = t(NETWORK_MESSAGE);
     return {
       ok: false,
       claimedAt,
-      error: result.error ?? NETWORK_MESSAGE,
-      offline: result.error === NETWORK_MESSAGE,
+      error: result.error ?? networkMsg,
+      offline: result.error === networkMsg,
     };
   }
 
@@ -722,7 +728,7 @@ export async function savePaywallVariant(
   accessToken?: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const token = accessToken ?? readStoredSession()?.accessToken ?? readRefreshableSession()?.accessToken;
-  if (!token) return { ok: false, error: "Not signed in." };
+  if (!token) return { ok: false, error: t("Not signed in.") };
 
   if (token.startsWith("local-")) {
     updateStoredSessionUser({ paywallVariant: variant });
@@ -730,7 +736,7 @@ export async function savePaywallVariant(
   }
 
   const result = await call("/auth/v1/user", "PUT", { data: { paywall_variant: variant } }, token);
-  if (!result.ok) return { ok: false, error: result.error ?? NETWORK_MESSAGE };
+  if (!result.ok) return { ok: false, error: result.error ?? t(NETWORK_MESSAGE) };
 
   const parsed = userFrom(result.data);
   updateStoredSessionUser({ paywallVariant: parsed.paywallVariant ?? variant }, parsed.id ? parsed : undefined);
@@ -879,7 +885,7 @@ export function readRefreshableSession(): AuthSession | null {
 
 /** Refresh this long before the access token expires. */
 export const REFRESH_LEAD_MS = 60_000;
-export const SESSION_EXPIRED_MESSAGE = "Your sign-in expired. Sign in again to keep syncing.";
+export const SESSION_EXPIRED_MESSAGE = msg("Your sign-in expired. Sign in again to keep syncing.");
 const REFRESH_TIMEOUT_MS = 12_000;
 const REFRESH_LEASE_KEY = "mike:auth-refresh-lease:v1";
 const REFRESH_LEASE_TTL_MS = 15_000;
@@ -901,7 +907,7 @@ export type RefreshResult =
 /** Thrown by the credential getter when the token is unusable and cannot be renewed right now. */
 export class AuthRefreshOfflineError extends Error {
   constructor() {
-    super(NETWORK_MESSAGE);
+    super(t(NETWORK_MESSAGE));
     this.name = "AuthRefreshOfflineError";
   }
 }
@@ -1033,13 +1039,13 @@ export function createSessionRefresher(options: SessionRefresherOptions = {}) {
       });
       data = await response.json().catch(() => null);
     } catch {
-      return { status: "offline", message: NETWORK_MESSAGE };
+      return { status: "offline", message: t(NETWORK_MESSAGE) };
     } finally {
       clearTimeout(timer);
     }
     if (response.ok) {
       const next = refreshedSession(data, current, now());
-      if (!next) return { status: "offline", message: NETWORK_MESSAGE };
+      if (!next) return { status: "offline", message: t(NETWORK_MESSAGE) };
       writeStoredSession(next);
       return { status: "ok", session: next, changed: true };
     }
@@ -1050,9 +1056,9 @@ export function createSessionRefresher(options: SessionRefresherOptions = {}) {
         return { status: "ok", session: latest, changed: true };
       }
       clearStoredSession();
-      return { status: "signed-out", message: SESSION_EXPIRED_MESSAGE };
+      return { status: "signed-out", message: t(SESSION_EXPIRED_MESSAGE) };
     }
-    return { status: "offline", message: NETWORK_MESSAGE };
+    return { status: "offline", message: t(NETWORK_MESSAGE) };
   }
 
   async function run(opts: RefreshOptions): Promise<RefreshResult> {
@@ -1257,14 +1263,15 @@ export interface DeleteAccountOutcome {
 }
 
 export const DELETE_ACCOUNT_MESSAGES: Record<DeleteAccountStatus, string> = {
-  deleted: "Your account and its synced data were deleted.",
-  already_deleted: "This account was already deleted.",
-  network:
-    "Couldn’t reach the server, so we can’t confirm anything was deleted. Check your connection and try again. Retrying is safe.",
-  unauthorized: "Your sign-in expired. Sign in again, then delete your account. Nothing was deleted.",
-  unavailable: "Account deletion isn’t available right now. Nothing was deleted. Try again in a moment.",
-  partial: "Part of your data was deleted, but your account still exists. Try again to finish.",
-  server: "Something went wrong on our side. Some of your data may already be removed. Try again to finish.",
+  get deleted() { return t("Your account and its synced data were deleted."); },
+  get already_deleted() { return t("This account was already deleted."); },
+  get network() {
+    return t("Couldn’t reach the server, so we can’t confirm anything was deleted. Check your connection and try again. Retrying is safe.");
+  },
+  get unauthorized() { return t("Your sign-in expired. Sign in again, then delete your account. Nothing was deleted."); },
+  get unavailable() { return t("Account deletion isn’t available right now. Nothing was deleted. Try again in a moment."); },
+  get partial() { return t("Part of your data was deleted, but your account still exists. Try again to finish."); },
+  get server() { return t("Something went wrong on our side. Some of your data may already be removed. Try again to finish."); },
 };
 
 const DELETE_ACCOUNT_TIMEOUT_MS = 30_000;

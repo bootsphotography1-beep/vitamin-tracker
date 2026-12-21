@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { formatDate, formatList, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import {
   LEVEL_LABELS,
@@ -37,7 +38,7 @@ const UNWORKED: MuscleMapData = { scope: "week", workouts: 0, muscles: {}, ranki
 const SWEEP_MS = 300;
 
 function dayLabel(day: string): string {
-  return new Date(day + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return formatDate(new Date(day + "T12:00"), { weekday: "short", month: "short", day: "numeric" });
 }
 
 /** The figure for the local profile's sex. Read on device only; never sent to analytics. */
@@ -53,6 +54,7 @@ function useFigureBody(): FigureBody {
 }
 
 export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutSession[]; today: string }) {
+  const t = useT();
   const body = useFigureBody();
   const reduced = useReducedMotion();
   const workouts = useMemo(() => recentWorkouts(sessions), [sessions]);
@@ -105,17 +107,17 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
     <section ref={host} className="tr-card tr-mmap" data-testid="train-muscle-map" data-scope={scope} data-body={body}
       aria-labelledby="tr-mmap-title">
       <div className="tr-between tr-mmap-head">
-        <b id="tr-mmap-title">Muscle map</b>
+        <b id="tr-mmap-title">{t("Muscle map")}</b>
       </div>
       <PillTabs
-        label="Muscle map view"
+        label={t("Muscle map view")}
         testId="train-muscle-map-scope"
         value={scope}
         onChange={setScope}
-        items={[{ id: "workout", label: "Workout" }, { id: "week", label: "Weekly" }, { id: "month", label: "Monthly" }]}
+        items={[{ id: "workout", label: t("Workout") }, { id: "week", label: t("Weekly") }, { id: "month", label: t("Monthly") }]}
       />
       {scope === "workout" && workouts.length ? (
-        <div className="tr-mmap-workouts" role="group" aria-label="Workouts" data-testid="train-muscle-map-workouts">
+        <div className="tr-mmap-workouts" role="group" aria-label={t("Workouts")} data-testid="train-muscle-map-workouts">
           {workouts.map((w) => (
             <button
               key={w.id}
@@ -127,7 +129,7 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
                 setWorkoutId(w.id);
               }}
             >
-              <b>{w.name || "Workout"}</b>
+              <b>{w.name ? t(w.name) : t("Workout")}</b>
               <small>{dayLabel(w.date)}</small>
             </button>
           ))}
@@ -136,20 +138,19 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
       {ready
         ? <MuscleFigures data={shown ? data : UNWORKED} body={body} reduced={reduced} origin={scope === "workout" ? "center" : "top"} />
         : <div className="tr-mmap-figures tr-mmap-figures-pending" aria-hidden="true" />}
-      <ul className="tr-mmap-legend" aria-label="Legend">
+      <ul className="tr-mmap-legend" aria-label={t("Legend")}>
         {LEVEL_LABELS.map((label, level) => (
-          <li key={label}><i data-level={level} aria-hidden="true" />{label}</li>
+          <li key={label}><i data-level={level} aria-hidden="true" />{t(label)}</li>
         ))}
       </ul>
       <p className="tr-mmap-foot" aria-live="polite" data-testid="train-muscle-map-summary">
         {empty
           ? scope === "workout"
-            ? "Finish a workout and the muscles it worked light up here."
-            : scope === "week" ? "No workouts logged this week yet." : "No workouts logged this month yet."
-          : <>
-              <b>{top.join(" and ")}</b> took the most work
-              {workout ? <> in {workout.name || "this workout"}</> : <>, {data.workouts} workout{data.workouts === 1 ? "" : "s"}</>}.
-            </>}
+            ? t("Finish a workout and the muscles it worked light up here.")
+            : scope === "week" ? t("No workouts logged this week yet.") : t("No workouts logged this month yet.")
+          : workout
+            ? t.rich("<b>{top}</b> took the most work in {name}.", { b: (s) => <b>{s}</b> }, { top: formatList(top), name: workout.name ? t(workout.name) : t("this workout") })
+            : t.rich("<b>{top}</b> took the most work, {count, plural, one {# workout} other {# workouts}}.", { b: (s) => <b>{s}</b> }, { top: formatList(top), count: data.workouts })}
       </p>
     </section>
   );
@@ -162,10 +163,11 @@ export const MuscleFigures = memo(function MuscleFigures({ data, body, reduced, 
   reduced: boolean;
   origin?: "top" | "center";
 }) {
+  const t = useT();
   const shapes = figureShapes(body);
   const label = data.ranking.length
-    ? data.ranking.map((m) => `${muscleName(m)} ${LEVEL_LABELS[data.muscles[m]!.level].toLowerCase()}, ${formatFocusSets(data.muscles[m]!.sets)}`).join("; ")
-    : "No muscles worked";
+    ? data.ranking.map((m) => `${muscleName(m)} ${t(LEVEL_LABELS[data.muscles[m]!.level]).toLowerCase()}, ${formatFocusSets(data.muscles[m]!.sets)}`).join("; ")
+    : t("No muscles worked");
   return (
     <div className="tr-mmap-figures" data-still={reduced ? "true" : undefined} role="img" aria-label={label}>
       {([0, 1] as const).map((side) => (
@@ -189,7 +191,7 @@ export const MuscleFigures = memo(function MuscleFigures({ data, body, reduced, 
               );
             })}
           </svg>
-          <figcaption>{side ? "Back" : "Front"}</figcaption>
+          <figcaption>{side ? t.ctx("muscle", "Back") : t("Front")}</figcaption>
         </figure>
       ))}
     </div>
@@ -198,6 +200,7 @@ export const MuscleFigures = memo(function MuscleFigures({ data, body, reduced, 
 
 /** The workout summary's map: one workout, filling in as the summary opens. */
 export function WorkoutMuscleMap({ session }: { session: WorkoutSession }) {
+  const t = useT();
   const body = useFigureBody();
   const reduced = useReducedMotion();
   const data = useMemo(() => muscleMap([session], "workout"), [session]);
@@ -209,9 +212,9 @@ export function WorkoutMuscleMap({ session }: { session: WorkoutSession }) {
   return (
     <>
       <MuscleFigures data={shown ? data : UNWORKED} body={body} reduced={reduced} origin="center" />
-      <ul className="tr-mmap-legend" aria-label="Legend">
+      <ul className="tr-mmap-legend" aria-label={t("Legend")}>
         {LEVEL_LABELS.map((label, level) => (
-          <li key={label}><i data-level={level} aria-hidden="true" />{label}</li>
+          <li key={label}><i data-level={level} aria-hidden="true" />{t(label)}</li>
         ))}
       </ul>
     </>

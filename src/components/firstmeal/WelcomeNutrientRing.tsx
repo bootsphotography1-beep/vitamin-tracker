@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { useT } from "../../i18n";
 import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
 import { familyColor, familyOfRingIndex, NUTRIENT_FAMILIES } from "../../lib/nutrientFamilies";
 import {
@@ -355,8 +356,6 @@ const HEAD_TAIL = WELCOME_HEAD_TAIL;
 
 const IDLE_TAIL = { start: -26, end: 0 } as const;
 
-const SEGMENT_COUNT_LABEL = `${COUNT} vitamins and minerals`;
-
 /** The page's own entrances, in the same timeline (read by the stylesheet from
  *  the Welcome's root). */
 export const WELCOME_ENTRANCE_STYLE = {
@@ -371,6 +370,7 @@ export interface WelcomeNutrientRingProps {
 }
 
 export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProps) {
+  const t = useT();
   const playing = reveal.mode === "playing";
   const style = {
     "--wnr-elapsed": ms(reveal.elapsed),
@@ -478,14 +478,14 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
                 "--out-ms": ms(changeDuration(NAME_CHANGES, index + 1)),
               } as CSSProperties}
             >
-              <span>{segment.name}</span>
+              <span>{t(segment.name)}</span>
             </span>
           ))}
           <span
             className="wnr-name wnr-caption"
             style={{ "--in": ms(SWEEP_END_MS), "--in-ms": ms(CHANGE_MAX_MS) } as CSSProperties}
           >
-            <span>vitamins &amp; minerals</span>
+            <span>{t("vitamins & minerals")}</span>
           </span>
         </span>
       </span>
@@ -525,7 +525,7 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
   // not a button that does nothing.
   if (reduced) {
     return (
-      <div {...common} role="img" aria-label={SEGMENT_COUNT_LABEL}>
+      <div {...common} role="img" aria-label={t("{count} vitamins and minerals", { count: COUNT })}>
         {body}
       </div>
     );
@@ -534,7 +534,7 @@ export function WelcomeNutrientRing({ reveal, reduced }: WelcomeNutrientRingProp
     <button
       type="button"
       {...common}
-      aria-label={`${SEGMENT_COUNT_LABEL}. Replay the reveal.`}
+      aria-label={t("{count} vitamins and minerals. Replay the reveal.", { count: COUNT })}
       onClick={reveal.replay}
     >
       {body}

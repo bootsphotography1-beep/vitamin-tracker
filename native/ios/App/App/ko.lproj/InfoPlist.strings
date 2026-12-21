@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike는 블루투스 스트랩의 심박수 데이터를 사용해 회복 중에 세트를 자동으로 기록해요.";
+
+"NSCameraUsageDescription" = "Mike는 카메라로 바코드를 스캔하고 식사와 영양성분표를 촬영해요. 식사 사진은 iPhone에서 Apple Vision이 분석하며 업로드되지 않아요. Mike의 클라우드 AI를 허용하면 영양성분표 사진이 수치를 읽기 위해 Mike 서버를 거쳐 Google Gemini로 전송돼요.";
+
+"NSPhotoLibraryUsageDescription" = "Mike에서 보관함의 식사 사진이나 영양성분표 사진을 선택할 수 있어요. 식사 사진은 iPhone에서 분석되며 업로드되지 않아요. Mike의 클라우드 AI를 허용하면 영양성분표 사진이 수치를 읽기 위해 Mike 서버를 거쳐 Google Gemini로 전송돼요.";
+
+"NSHealthShareUsageDescription" = "Mike는 Apple Health에서 활동 에너지, 휴식 에너지, 운동, 체중, 수면 분석, 심박수, 혈당을 읽어 하루 소모 칼로리, 체중 추이, 수면 시간과 수면 중 심박수, 기록한 식사 옆의 혈당 수치, 활동 요약을 보여 줘요. 운동 중에는 심박수를 사용해 회복 중에 세트를 자동으로 기록할 수 있어요. 건강 기록은 iPhone에만 저장되며 광고에 절대 사용되지 않아요.";
+
+"NSHealthUpdateUsageDescription" = "‘식사를 Apple Health에 저장’을 켜면 Mike가 기록한 식사(섭취 칼로리, 단백질, 탄수화물, 지방)를 Apple Health에 저장해요.";
+
+"NSMicrophoneUsageDescription" = "‘말하기’를 탭하면 Mike가 마이크로 듣고, 음성으로 식사를 기록할 수 있어요.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike는 Apple 음성 인식으로 말한 식사를 텍스트로 바꿔서, 기록하기 전에 양을 확인할 수 있게 해요.";

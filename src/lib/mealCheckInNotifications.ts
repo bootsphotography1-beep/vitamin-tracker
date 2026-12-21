@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../i18n";
 import {
   addDaysToKey,
   deviceTimeZone,
@@ -16,7 +17,7 @@ import { isInsideQuietWindow, isPastBedtime } from "./mealPlan";
 import { mealIdeasEnabled } from "./mikeFeatures";
 import { glp1MealCopy, glp1WeeklyCopy, WEEKLY_PRIVATE_COPY, WIDGET_WEEKLY_HEADLINE } from "./glp1Copy";
 import { reminderCadence, tailorsReminders, type Glp1Profile } from "./glp1Profile";
-import { PRIVATE_PAYLOAD_BODY, PRIVATE_PAYLOAD_HINT, PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
+import { PRIVATE_PAYLOAD_TITLE } from "./notificationPayload";
 import type { BuddyId } from "../state/buddyStore";
 
 export type MealCheckInSlot = "breakfast" | "lunch" | "dinner";
@@ -82,7 +83,17 @@ export interface MissedMealScheduleItem {
   privacyMode: NotificationPrivacyMode;
 }
 
-const MEAL_LABELS = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner" };
+const MEAL_LABELS = {
+  get breakfast() { return t("Breakfast"); },
+  get lunch() { return t("Lunch"); },
+  get dinner() { return t("Dinner"); },
+};
+/** The meal word as it reads mid-sentence ("Open Mike to log lunch."). */
+const MEAL_WORDS = {
+  get breakfast() { return t("breakfast"); },
+  get lunch() { return t("lunch"); },
+  get dinner() { return t("dinner"); },
+};
 /** When the scheduled check-in reminder is delivered: meal time + 45 min. */
 const CHECK_IN_DELAY_MS = 45 * 60_000;
 /** A slot reads as "passing" from meal time + 30 min onwards. */
@@ -206,8 +217,8 @@ export function buildMissedMealScheduleItems(input: MealCheckInInputs): MissedMe
         mealSlot: slot,
         kind: "meal",
         title: "Mike",
-        subtitle: showsProgress ? `${MEAL_LABELS[slot]} window is passing` : PRIVATE_PAYLOAD_BODY,
-        body: showsProgress ? `Open Mike to log ${slot}.` : PRIVATE_PAYLOAD_HINT,
+        subtitle: showsProgress ? t("{meal} window is passing", { meal: MEAL_LABELS[slot] }) : t("Time to log a meal."),
+        body: showsProgress ? t("Open Mike to log {meal}.", { meal: MEAL_WORDS[slot] }) : t("Open Mike when you're ready."),
         privacyMode,
       };
       if (!tailored) return item;
@@ -251,8 +262,8 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
   const { diary, energyLogged, energyTarget, now, pausedDates = [], streakDays } = input;
   if (input.privacyMode === "private") {
     return {
-      headline: PRIVATE_PAYLOAD_BODY,
-      ...(mealIdeasEnabled() ? { ideaHeadline: "Your meal idea is ready." } : {}),
+      headline: t("Time to log a meal."),
+      ...(mealIdeasEnabled() ? { ideaHeadline: t("Your meal idea is ready.") } : {}),
       timeRange: null,
       mealSlot: null,
       mealsLogged: null,
@@ -260,7 +271,7 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
       energyTarget: null,
       streakDays: null,
       privacyMode: "private",
-      footer: PRIVATE_PAYLOAD_HINT,
+      footer: t("Open Mike when you're ready."),
     };
   }
 
@@ -281,14 +292,14 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
 
   let headline = weekly
     ? WIDGET_WEEKLY_HEADLINE
-    : allMealsLogged ? "All meals logged today" : "No meal check-ins right now";
+    : allMealsLogged ? t("All meals logged today") : t("No meal check-ins right now");
   let timeRange: string | null = null;
   if (window) {
     const meal = MEAL_LABELS[window.slot];
-    headline = window.date !== today ? `${meal} tomorrow`
-      : nowMs >= window.passingStart ? `${meal} window is passing` : `${meal} check-in coming up`;
+    headline = window.date !== today ? t("{meal} tomorrow", { meal })
+      : nowMs >= window.passingStart ? t("{meal} window is passing", { meal }) : t("{meal} check-in coming up", { meal });
     const time = (ms: number) => formatTime12h(localTimeInZone(ms, schedule.timeZone));
-    timeRange = `${time(window.start)} – ${time(window.end)}`;
+    timeRange = t("{start} – {end}", { start: time(window.start), end: time(window.end) });
   }
 
   const tomorrow = addDaysToKey(today, 1);
@@ -307,7 +318,11 @@ export function buildMealCheckInWidgetSnapshot(input: MealCheckInInputs): MealCh
     energyTarget,
     streakDays,
     privacyMode: "progress",
-    footer: `${mealsLogged} of ${visible.size} meals logged today · ${energyLogged == null ? "—" : Math.round(energyLogged).toLocaleString("en-US")} kcal`,
+    footer: t("{logged} of {total} meals logged today · {energy} kcal", {
+      logged: mealsLogged,
+      total: visible.size,
+      energy: energyLogged == null ? "—" : formatNumber(Math.round(energyLogged)),
+    }),
     validUntil,
   };
 }

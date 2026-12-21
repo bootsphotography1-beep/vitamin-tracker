@@ -10,6 +10,7 @@ import { ACTIVITY_OPTIONS, ageBandForAge } from "../../lib/nutritionTargets";
 import { formatHeight, formatWeight, loadUnitSystem } from "../nutrition-setup/units";
 import { AGE_BAND_OPTIONS, SEX_OPTIONS } from "./referenceState";
 import { MikeSelect } from "../ui/MikeSelect";
+import { t, useT } from "../../i18n";
 
 export interface ReferenceSettingsProps {
   /** The stored profile the settings start from. */
@@ -54,12 +55,12 @@ function hasEnergyProfile(profile: NutritionProfile): boolean {
 function energySummary(profile: NutritionProfile): string {
   const units = loadUnitSystem();
   const parts: string[] = [];
-  if (profile.age != null) parts.push(`age ${profile.age}`);
+  if (profile.age != null) parts.push(t("age {age}", { age: profile.age }));
   if (profile.heightCm != null) parts.push(formatHeight(profile.heightCm, units));
   if (profile.weightKg != null) parts.push(formatWeight(profile.weightKg, units));
   const activity = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label;
-  if (activity) parts.push(activity.toLowerCase());
-  if (profile.calorieMode === "manual" && profile.manualCalories != null) parts.push(`${profile.manualCalories.toLocaleString("en-US")} kcal a day (your goal)`);
+  if (activity) parts.push(t(activity).toLowerCase());
+  if (profile.calorieMode === "manual" && profile.manualCalories != null) parts.push(t("{calories} kcal a day (your goal)", { calories: profile.manualCalories.toLocaleString("en-US") }));
   return parts.join(", ");
 }
 
@@ -78,6 +79,7 @@ function energySummary(profile: NutritionProfile): string {
  *  An exact age owns the age band: the band follows the age, and the age
  *  itself is changed in the nutrition profile. */
 export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSettingsProps) {
+  const t = useT();
   const [draft, setDraft] = useState<ReferenceDraft>(() => draftFrom(profile));
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -145,28 +147,28 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
   return (
     <div className="tab-panel mike-enter" data-testid="reference-settings">
       <div className="screen-head">
-        <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">Nutrient references</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="mike-page-title">{t("Nutrient references")}</h1>
         <button type="button" className="mike-row-action" style={{ minHeight: 44 }} onClick={onClose}>
-          Back
+          {t("Back")}
         </button>
       </div>
 
       <p className="mike-sub">
-        Choose the age range and reference table you want to use. Both are optional and saved here.
+        {t("Choose the age range and reference table you want to use. Both are optional and saved here.")}
       </p>
 
       <div className="mike-field">
         <label className="mike-field-label" htmlFor="reference-age">
-          Age range
+          {t("Age range")}
         </label>
         <MikeSelect
           id="reference-age"
-          ariaLabel="Age range"
+          ariaLabel={t("Age range")}
           value={bandValue}
           disabled={exactAge != null}
           options={[
-            { value: "", label: "No age range" },
-            ...AGE_BAND_OPTIONS.map((o) => ({ value: o.id, label: o.label })),
+            { value: "", label: t("No age range") },
+            ...AGE_BAND_OPTIONS.map((o) => ({ value: o.id, label: t(o.label) })),
           ]}
           onChange={(next) =>
             setDraft((prev) => ({
@@ -177,24 +179,24 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
         />
         {exactAge != null ? (
           <p className="mike-note">
-            Your exact age ({exactAge}) sets this range. Change your age under Nutrition profile.
+            {t("Your exact age ({age}) sets this range. Change your age under Nutrition profile.", { age: exactAge })}
           </p>
         ) : null}
       </div>
 
       <div className="mike-field">
         <label className="mike-field-label" htmlFor="reference-table">
-          Reference table
+          {t("Reference table")}
         </label>
         <MikeSelect
           id="reference-table"
-          ariaLabel="Reference table"
+          ariaLabel={t("Reference table")}
           value={draft.general ? "" : draft.sex}
           options={[
-            { value: "", label: "General FDA Daily Values" },
+            { value: "", label: t("General FDA Daily Values") },
             ...SEX_OPTIONS.map((o) => ({
               value: o.id,
-              label: `DRI · Adult ${o.label.toLowerCase()}`,
+              label: t("DRI · Adult {sex}", { sex: t(o.label).toLowerCase() }),
             })),
           ]}
           onChange={(value) => {
@@ -211,30 +213,31 @@ export function ReferenceSettings({ profile, onSave, onClose }: ReferenceSetting
 
       {energyKept ? (
         <p className="mike-note">
-          Your nutrition profile is kept: {energySummary(profile)}. Change it under Nutrition profile.
+          {t("Your nutrition profile is kept: {summary}. Change it under Nutrition profile.", { summary: energySummary(profile) })}
         </p>
       ) : null}
 
       <p className="mike-note">
-        Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time.{" "}
-        <a href={DRI_SOURCE.url} className="mike-inline-link">Reference sources</a>
+        {t.rich("Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time. <a>Reference sources</a>", {
+          a: (s) => <a href={DRI_SOURCE.url} className="mike-inline-link">{s}</a>,
+        })}
       </p>
 
       {error ? (
         <p className="fm-error" role="alert">
-          {error}
+          {t(error)}
         </p>
       ) : null}
 
       <div className="fm-actions">
         <button type="button" className="mike-button mike-button-full" onClick={save}>
-          Save references
+          {t("Save references")}
         </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={useGeneralDailyValues}>
-          Use general Daily Values
+          {t("Use general Daily Values")}
         </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet" onClick={onClose}>
-          Back
+          {t("Back")}
         </button>
       </div>
 

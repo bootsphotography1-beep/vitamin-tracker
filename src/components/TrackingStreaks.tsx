@@ -15,6 +15,7 @@ import { StreakCommitmentModal } from "./StreakCommitmentModal";
 import { Icon } from "./ui/Icon";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { useExitGhost } from "./motion/exitGhost";
+import { useT } from "../i18n";
 
 const PULSE_MS = 260;
 /** How long the rising reward pill stays on screen. */
@@ -91,6 +92,7 @@ export function TrackingStreaks({
   /** Desktop Add food is modal; keep its focus return uninterrupted after a log. */
   suppressAutomaticPopup?: boolean;
 } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const preview = useContext(RoutePreviewContext);
   const [streaksVisible, setStreaksVisibleState] = useState(isStreaksVisible);
@@ -242,9 +244,9 @@ export function TrackingStreaks({
     setCommitOpen(false);
     dispatch({
       type: "toast",
-      toast: { kind: "info", message: "Streak pop-ups off. Turn them back on in Settings." },
+      toast: { kind: "info", message: t("Streak pop-ups off. Turn them back on in Settings.") },
     });
-  }, [dispatch]);
+  }, [dispatch, t]);
 
   useEffect(() => {
     if (!pulse) return;
@@ -261,7 +263,7 @@ export function TrackingStreaks({
   const activePulse = pulse?.id === reward?.id ? pulse : null;
   const activeRewardPill = rewardPill?.id === reward?.id ? rewardPill : null;
   const rewardPillLabel = activeRewardPill
-    ? [activeRewardPill.days ? "+1 day" : null, activeRewardPill.meals ? "+1 meal" : null]
+    ? [activeRewardPill.days ? t("+1 day") : null, activeRewardPill.meals ? t("+1 meal") : null]
         .filter(Boolean)
         .join(" · ")
     : "";
@@ -327,7 +329,7 @@ export function TrackingStreaks({
           type="button"
           className={`mike-header-stat-btn mike-header-streak${activeFlame ? " is-active" : ""}`}
           data-testid="tracking-streaks"
-          aria-label={`${streaks.days} ${streaks.days === 1 ? "day" : "days"} streak. View streak progress`}
+          aria-label={t("{count, plural, one {# day} other {# days}} streak. View streak progress", { count: streaks.days })}
           onClick={() => setCommitOpen(true)}
         >
           <Icon name="flame" size={20} filled={activeFlame} />
@@ -354,18 +356,18 @@ export function TrackingStreaks({
   return (
     <section
       className={`mike-streaks${activeFlame ? " is-active" : ""}`}
-      aria-label="Current streaks across all days"
+      aria-label={t("Current streaks across all days")}
       data-testid="tracking-streaks"
     >
       <div className="mike-diary-streak-row">
-        <div className="mike-streaks-hero" role="group" aria-label="Current streaks">
+        <div className="mike-streaks-hero" role="group" aria-label={t("Current streaks")}>
           {activeRewardPill ? <span key={activeRewardPill.id} className="mike-streaks-card-gloss" aria-hidden="true" /> : null}
           <div className={`mike-streak-flame${activeFlame ? " is-lit" : ""}`} aria-hidden="true">
             <Icon name="flame" size={24} filled={activeFlame} />
           </div>
           <dl className="mike-streaks-card">
             <div className="mike-streak">
-              <dt className="mike-streak-label">{streaks.days === 1 ? "Day in a row" : "Days in a row"}</dt>
+              <dt className="mike-streak-label">{streaks.days === 1 ? t("Day in a row") : t("Days in a row")}</dt>
               <dd
                 key={activePulse?.days ? activePulse.id : "days"}
                 className={`mike-streak-value${activePulse?.days ? " mike-streak-pulse" : ""}`}
@@ -375,7 +377,7 @@ export function TrackingStreaks({
               </dd>
             </div>
             <div className="mike-streak">
-              <dt className="mike-streak-label">{streaks.meals === 1 ? "Meal in a row" : "Meals in a row"}</dt>
+              <dt className="mike-streak-label">{streaks.meals === 1 ? t("Meal in a row") : t("Meals in a row")}</dt>
               <dd
                 key={activePulse?.meals ? activePulse.id : "meals"}
                 className={`mike-streak-value${activePulse?.meals ? " mike-streak-pulse" : ""}`}
@@ -388,10 +390,10 @@ export function TrackingStreaks({
           <button
             type="button"
             className="mike-streaks-hero-trigger"
-            aria-label="View streak progress"
+            aria-label={t("View streak progress")}
             onClick={() => setCommitOpen(true)}
           >
-            <span className="sr-only">View streak progress</span>
+            <span className="sr-only">{t("View streak progress")}</span>
           </button>
         </div>
       </div>
@@ -400,8 +402,8 @@ export function TrackingStreaks({
         <div className="mike-streaks-caption-row">
           <p className={`mike-streaks-caption${activeRewardPill ? " is-covered" : ""}`}>
             {viewingOtherDay
-              ? "Your current streak across all days"
-              : `Log your next meal to make it ${streaks.meals + 1} in a row`}
+              ? t("Your current streak across all days")
+              : t("Log your next meal to make it {count} in a row", { count: streaks.meals + 1 })}
           </p>
           {activeRewardPill ? (
             <div
@@ -423,7 +425,7 @@ export function TrackingStreaks({
         onClick={openHelp}
         data-testid="streaks-help-open"
       >
-        How streaks work
+        {t("How streaks work")}
       </button>
 
       {/* The dialog belongs above the scroll viewport and the floating dock. */}
@@ -440,26 +442,24 @@ export function TrackingStreaks({
                 onKeyDown={onDialogKeyDown}
               >
                 <h2 className="mike-streaks-help-title" id="mike-streaks-help-title">
-                  How streaks work
+                  {t("How streaks work")}
                 </h2>
-                <h3 className="mike-streaks-help-heading">Days in a row</h3>
+                <h3 className="mike-streaks-help-heading">{t("Days in a row")}</h3>
                 <p className="mike-streaks-help-body">
-                  Log any food in a meal or snack on consecutive days. Your streak stays active until a full day
-                  passes without a log.
+                  {t("Log any food in a meal or snack on consecutive days. Your streak stays active until a full day passes without a log.")}
                 </p>
-                <h3 className="mike-streaks-help-heading">Meals in a row</h3>
+                <h3 className="mike-streaks-help-heading">{t("Meals in a row")}</h3>
                 <p className="mike-streaks-help-body">
-                  Log successive Breakfast, Lunch and Dinner slots. A meal counts once, even if you add several
-                  foods. Snacks count toward days.
+                  {t("Log successive Breakfast, Lunch and Dinner slots. A meal counts once, even if you add several foods. Snacks count toward days.")}
                 </p>
-                <p className="mike-streaks-help-note">Upcoming meals do not interrupt a streak.</p>
+                <p className="mike-streaks-help-note">{t("Upcoming meals do not interrupt a streak.")}</p>
                 <button
                   type="button"
                   className="mike-button mike-button-full mike-streaks-help-done"
                   onClick={closeHelp}
                   data-testid="streaks-help-done"
                 >
-                  Got it
+                  {t("Got it")}
                 </button>
               </div>
             </div>,

@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { useT } from "../i18n";
 import { SplashSprig } from "./SplashSprig";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { readSplashFigure, splashFliesToPerch } from "../lib/splashFigure";
@@ -486,6 +487,7 @@ export function ColdStartSplash({
   deepLink: deepLinkProp,
   irisMode: irisModeProp,
 }: ColdStartSplashProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   // Read synchronously once so the first web frame matches the native launch frame.
   const [figure] = useState(readSplashFigure);
@@ -1377,7 +1379,7 @@ export function ColdStartSplash({
       data-iris-engine={useWaapiIris ? "waapi" : "css"}
       style={rootStyle}
       role="img"
-      aria-label="Mike is opening"
+      aria-label={t("Mike is opening")}
       onPointerDown={handlePointerDown}
       onPointerUp={swallowPointerEvent}
       onClick={swallowPointerEvent}

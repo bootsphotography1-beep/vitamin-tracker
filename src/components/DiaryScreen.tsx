@@ -76,7 +76,7 @@ import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
-import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, useDiaryMealDrag } from "./DiaryMealDrag";
+import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, displayMealName, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
 import { SavedMealUndo } from "./StickyActions";
@@ -94,6 +94,7 @@ import {
 import "../styles/today-meals.css";
 import "../styles/today-v91.css";
 import { useExitGhost } from "./motion/exitGhost";
+import { formatDate, lowerInSentence, useT } from "../i18n";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
 const JustLoggedContext = createContext<string | null>(null);
@@ -195,6 +196,7 @@ const LONG_PRESS_MS = 480;
 let todayHasRevealedOnce = false;
 
 export function DiaryScreen() {
+  const t = useT();
   const training = useTrainingOptional();
   const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
@@ -285,7 +287,7 @@ export function DiaryScreen() {
   const trackOnly = profile.goal === "track-only";
   const score = useMemo(
     () => buildMicronutrientScore(totals.totals, profile, hasEntries),
-    [totals, profile, hasEntries],
+    [totals, profile, hasEntries, t],
   );
   const calories = buildCaloriesLeft(totals.totals, targets.energy, hasEntries, trackOnly);
   const macros = buildMacroColumns(totals.totals, targets, hasEntries, trackOnly, hasPersonalMacroTargets(profile, profileTargets));
@@ -555,7 +557,7 @@ export function DiaryScreen() {
       }}
     >
       {logMotionNode}
-      <h1 className="sr-only mike-page-title" tabIndex={-1}>Today</h1>
+      <h1 className="sr-only mike-page-title" tabIndex={-1}>{t("Today")}</h1>
 
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         {/* v7: the chosen buddy's face sits top-left, inside the scroll content, as an empty soft perch when the buddy is off or away (the Mike pill mark until one is chosen). */}
@@ -569,7 +571,7 @@ export function DiaryScreen() {
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
         {training && (
-          <button type="button" className="tw-head-coach" aria-label="Coach" disabled={editing}
+          <button type="button" className="tw-head-coach" aria-label={t("Coach")} disabled={editing}
             onClick={() => training.show("chat", "diary")}>
             <Coach size={40} />
           </button>
@@ -584,7 +586,7 @@ export function DiaryScreen() {
           {...(editing ? { inert: "", "aria-hidden": true } : {})}
           onClick={startEditing}
         >
-          Edit
+          {t("Edit")}
         </button>
       </header>
 
@@ -633,7 +635,7 @@ export function DiaryScreen() {
               {savedMeal ? (
                 <div className="diary-saved-actions">
                   <button type="button" className="text-link diary-meal-jump" onClick={() => viewMeal(savedMeal)}>
-                    View logged {labelMeal(savedMeal).toLowerCase()}
+                    {t("View logged {meal}", { meal: lowerInSentence(displayMealName(labelMeal(savedMeal))) })}
                     <Icon name="chevronDown" size={16} />
                   </button>
                   <SavedMealUndo />
@@ -642,7 +644,7 @@ export function DiaryScreen() {
 
               <section className="mike-today-section mike-today-meals" aria-labelledby="mike-today-meals-title">
                 <div className="mike-today-row">
-                  <h2 id="mike-today-meals-title" className="mike-today-section-title">Meals</h2>
+                  <h2 id="mike-today-meals-title" className="mike-today-section-title">{t("Meals")}</h2>
                   <span className="mike-today-meta" data-testid="today-meals-total">
                     {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
                   </span>
@@ -724,7 +726,7 @@ export function DiaryScreen() {
       {editing ? null : (
         <button type="button" className="mike-today-edit" data-testid="today-edit-layout" onClick={startEditing}>
           <Icon name="edit" size={16} />
-          Edit Today
+          {t("Edit Today")}
         </button>
       )}
 
@@ -751,7 +753,7 @@ export function DiaryScreen() {
 /** "Monday, Nov 30" for the selected day. */
 function formatDayLabel(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+  return formatDate(new Date(year, month - 1, day), {
     weekday: "long",
     month: "short",
     day: "numeric",
@@ -759,9 +761,10 @@ function formatDayLabel(dateKey: string): string {
 }
 
 export function EmptyState() {
+  const t = useT();
   return (
     <p className="mike-today-empty-hint" data-testid="today-empty-hint">
-      Tap + next to any meal to add food.
+      {t("Tap + next to any meal to add food.")}
     </p>
   );
 }
@@ -784,6 +787,9 @@ export function MealGroup({
    *  group is expandable and editable but has no add button. */
   isLogTarget?: boolean;
 }) {
+  const t = useT();
+  // The group name is the person's own meal name or a default one; default names show translated, typed names stay as written.
+  const displayLabel = displayMealName(label);
   const { state, dispatch } = useAppState();
   const activeDate = date ?? state.selectedDate ?? todayKey();
   const getFood = useFoodResolver(state.customFoods);
@@ -884,7 +890,7 @@ export function MealGroup({
 
   return (
     <section
-      aria-label={label}
+      aria-label={displayLabel}
       className={`mike-meal${isEmpty ? " mike-meal--empty" : ""}${collapsed ? " is-collapsed" : ""}`}
       data-meal={meal}
       data-diary-meal={meal}
@@ -914,11 +920,11 @@ export function MealGroup({
           </span>
           <span className="mike-meal-name">
             <span className="mike-meal-title-wrap">
-              <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{label}</span>
-              {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{tag}</span> : null}
+              <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{displayLabel}</span>
+              {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{t(tag)}</span> : null}
             </span>
             <span className="mike-meal-sub" data-testid={`meal-sub-${meal}`}>
-              {isEmpty ? "Not logged yet" : mealMicros > 0 ? `+${mealMicros} micros` : ""}
+              {isEmpty ? t("Not logged yet") : mealMicros > 0 ? t("+{count} micros", { count: mealMicros }) : ""}
             </span>
             <MealSubtotal
               value={subtotalText}
@@ -936,7 +942,7 @@ export function MealGroup({
           type="button"
           className="mike-meal-more mike-icon-button"
           data-testid={`meal-more-${meal}`}
-          aria-label={`More options for ${label}`}
+          aria-label={t("More options for {label}", { label: displayLabel })}
           aria-haspopup="menu"
           onClick={() => {
             haptic("light");
@@ -949,7 +955,7 @@ export function MealGroup({
           <button
             type="button"
             className="mike-meal-add mike-icon-button"
-            aria-label={`Add food to ${label}`}
+            aria-label={t("Add food to {label}", { label: displayLabel })}
             onClick={() => {
               haptic("light");
               dispatch({ type: "openSearch", meal });
@@ -987,7 +993,7 @@ export function MealGroup({
           ) : null}
           {/* Blood Buddy shadow foods: the food name only, never a portion. They name one of the four default meals,
               so a meal the person added themselves has none. */}
-          {isDefaultMealId(meal) ? <ShadowFoodRows meal={meal} mealLabel={label} date={activeDate} entries={entries} /> : null}
+          {isDefaultMealId(meal) ? <ShadowFoodRows meal={meal} mealLabel={displayLabel} date={activeDate} entries={entries} /> : null}
         </div>
       </div>
       {isEmpty && isCandidate ? (
@@ -996,7 +1002,7 @@ export function MealGroup({
           aria-hidden="true"
           style={isTarget && preview ? { height: preview.height } : undefined}
         >
-          {isTarget ? null : "Drop here"}
+          {isTarget ? null : t("Drop here")}
         </div>
       ) : null}
 
@@ -1012,13 +1018,13 @@ export function MealGroup({
           <div
             className="mike-add-sheet mike-meal-menu-sheet is-entering"
             role="menu"
-            aria-label={`${label} options`}
+            aria-label={t("{label} options", { label: displayLabel })}
             data-testid={`meal-menu-sheet-${meal}`}
           >
             <div className="mike-add-sheet-grab-bar" aria-hidden="true" />
             <div className="mike-sheet-head">
-              <h2 className="mike-sheet-title">{label}</h2>
-              <button type="button" className="mike-close-btn" aria-label="Close" onClick={() => setMenuOpen(false)}>
+              <h2 className="mike-sheet-title">{displayLabel}</h2>
+              <button type="button" className="mike-close-btn" aria-label={t("Close")} onClick={() => setMenuOpen(false)}>
                 <Icon name="close" size={16} />
               </button>
             </div>
@@ -1033,9 +1039,9 @@ export function MealGroup({
                 >
                   <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="history" size={16} /></span>
                   <span className="mike-meal-menu-copy">
-                    <strong>Repeat yesterday’s {label.toLowerCase()}</strong>
+                    <strong>{t("Repeat yesterday’s {meal}", { meal: lowerInSentence(displayLabel) })}</strong>
                     <span>
-                      {yesterdayEntries.length} item{yesterdayEntries.length === 1 ? "" : "s"} · {yesterdayKcalText}
+                      {t("{count, plural, one {# item} other {# items}} · {kcal}", { count: yesterdayEntries.length, kcal: yesterdayKcalText ?? "" })}
                     </span>
                   </span>
                 </button>
@@ -1052,7 +1058,7 @@ export function MealGroup({
               >
                 <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="copy" size={16} /></span>
                 <span className="mike-meal-menu-copy">
-                  <strong>Copy from another day…</strong>
+                  <strong>{t("Copy from another day…")}</strong>
                 </span>
               </button> : null}
               {isLogTarget ? <button
@@ -1068,7 +1074,7 @@ export function MealGroup({
               >
                 <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="plus" size={16} /></span>
                 <span className="mike-meal-menu-copy">
-                  <strong>Add custom meal…</strong>
+                  <strong>{t("Add custom meal…")}</strong>
                 </span>
               </button> : null}
               {entries.length > 0 ? (
@@ -1085,7 +1091,7 @@ export function MealGroup({
                 >
                   <span className="mike-meal-menu-icon" aria-hidden="true"><Icon name="trash" size={16} /></span>
                   <span className="mike-meal-menu-copy">
-                    <strong>Clear {label.toLowerCase()}</strong>
+                    <strong>{t("Clear {meal}", { meal: lowerInSentence(displayLabel) })}</strong>
                   </span>
                 </button>
               ) : null}
@@ -1160,6 +1166,7 @@ function FoodList({
   onEdit: (entry: DiaryEntry) => void;
   onEditQuick?: (entry: DiaryEntry, food: CustomFood) => void;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
   const rowPrefix = useId();
@@ -1197,6 +1204,13 @@ function FoodList({
         const timeLabel = formatLogTime(e.addedAt);
         const agent = agentSourceOf(e);
         const lifted = drag?.preview?.entry.id === e.id;
+        const rowLabel = timeLabel && agent
+          ? t("{name}, logged at {time}, via {agent}, {portion}", { name: e.name, time: timeLabel, agent, portion: portionText(e) })
+          : timeLabel
+            ? t("{name}, logged at {time}, {portion}", { name: e.name, time: timeLabel, portion: portionText(e) })
+            : agent
+              ? t("{name}, via {agent}, {portion}", { name: e.name, agent, portion: portionText(e) })
+              : t("{name}, {portion}", { name: e.name, portion: portionText(e) });
         return (
           <Fragment key={e.id}>
           {gap?.slot === i ? targetGap : null}
@@ -1236,7 +1250,7 @@ function FoodList({
                 type="button"
                 className="mike-food-row"
                 tabIndex={tabHidden ? -1 : undefined}
-                aria-label={`${e.name}${timeLabel ? `, logged at ${timeLabel}` : ""}${agent ? `, via ${agent}` : ""}, ${portionText(e)}`}
+                aria-label={rowLabel}
                 aria-describedby={energyId}
                 ref={(node) => {
                   if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal, visibleMealIds));
@@ -1258,17 +1272,17 @@ function FoodList({
                   </span>
                   {/* What was logged: the grams the person entered, then the calories for them. */}
                   <span className="mike-food-amount-line" data-testid={`diary-amount-${e.id}`}>
-                    <span className="mike-food-grams">{isQuick ? "Custom meal" : portionText(e)}</span>
+                    <span className="mike-food-grams">{isQuick ? t("Custom meal") : portionText(e)}</span>
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
                     <span className="ms-sr-only">, </span>
                     <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   </span>
                   <span className="mike-food-portion-sub">
-                    <span>{isQuick ? "Custom meal" : portionText(e)}</span>
+                    <span>{isQuick ? t("Custom meal") : portionText(e)}</span>
                     {agent ? (
                       <>
                         <span className="mike-sub-dot" aria-hidden="true">·</span>
-                        <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{`via ${agent}`}</span>
+                        <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{t("via {agent}", { agent })}</span>
                       </>
                     ) : null}
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
@@ -1278,7 +1292,7 @@ function FoodList({
                 <span className="mike-food-measures">
                   {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
                   <span className="mike-food-kcal-right" aria-hidden="true">{energyLabel}{kcal != null ? " kcal" : ""}</span>
-                  {micros > 0 ? <span className="mike-food-micros">+{micros} micros</span> : null}
+                  {micros > 0 ? <span className="mike-food-micros">{t("+{count} micros", { count: micros })}</span> : null}
                 </span>
               </button>
               <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
@@ -1307,10 +1321,11 @@ function TodayLead({ children }: { children: React.ReactNode }) {
 /** Add widget: a quiet picture of a full-width widget (the real one is heavy,
  *  e.g. the 3D score ring), with its name. */
 function WidgetPreview({ id }: { id: WidgetId }) {
+  const t = useT();
   const def = widgetDef(id);
   return (
     <div className="tw-preview-card" data-widget-preview={id}>
-      <span className="tw-preview-title">{def.label}</span>
+      <span className="tw-preview-title">{t(def.label)}</span>
       <span className="tw-preview-lines" aria-hidden="true"><i /><i /><i /></span>
     </div>
   );

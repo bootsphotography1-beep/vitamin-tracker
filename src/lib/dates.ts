@@ -3,6 +3,8 @@
  *  An optional day-cutoff hour (0..5 AM) lets night-shift or late-night users
  *  attribute hours before the cutoff to the previous logical day. */
 
+import { formatDate, isEnglish, t } from "../i18n";
+
 export const DAY_CUTOFF_HOUR_KEY = "mike:day-cutoff-hour:v1";
 export const DAY_CUTOFF_EVENT = "mike:day-cutoff-changed";
 
@@ -76,23 +78,40 @@ const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "
 export function formatShort(key: string): string {
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(y, m - 1, d);
+  // English keeps its exact design format; other languages use their own order ("dom, 15 nov", "11月15日(日)").
+  if (!isEnglish()) return formatDate(date, { weekday: "short", month: "short", day: "numeric" });
   return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${d}`;
 }
 
 export function formatLong(key: string): string {
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(y, m - 1, d);
+  if (!isEnglish()) return formatDate(date, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   return `${WEEKDAYS_LONG[date.getDay()]}, ${MONTHS_LONG[date.getMonth()]} ${d}, ${y}`;
 }
 
 /** "Today" / "Yesterday" / weekday labels like the design ("Today · Sun, Nov 15"). */
 export function relativeLabel(key: string): string {
-  const t = todayKey();
-  if (key === t) return "Today";
-  if (key === addDays(t, -1)) return "Yesterday";
+  const today = todayKey();
+  if (key === today) return t("Today");
+  if (key === addDays(today, -1)) return t("Yesterday");
   const [y, m, d] = key.split("-").map(Number);
   const date = new Date(y, m - 1, d);
+  if (!isEnglish()) {
+    // A weekday standing alone as a title: capitalized ("Domingo", not "domingo").
+    const weekday = formatDate(date, { weekday: "long" });
+    return weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1);
+  }
   return WEEKDAYS_LONG[date.getDay()];
+}
+
+/** "today" / "yesterday" for a day key, else null: for logic that used to
+ *  compare relativeLabel() with "Today", which is translated now. */
+export function relativeDay(key: string): "today" | "yesterday" | null {
+  const today = todayKey();
+  if (key === today) return "today";
+  if (key === addDays(today, -1)) return "yesterday";
+  return null;
 }
 
 export function isFuture(key: string): boolean {

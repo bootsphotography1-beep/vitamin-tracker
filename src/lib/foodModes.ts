@@ -1,4 +1,5 @@
 import type { MealSlot } from "./nutrition";
+import { msg, t } from "../i18n";
 
 export type FoodMode =
   | "anything"
@@ -11,16 +12,19 @@ export type FoodMode =
   | "vitamin boost";
 
 export const FOOD_MODE_OPTIONS: ReadonlyArray<{ value: FoodMode; label: string }> = [
-  { value: "anything", label: "Anything" },
-  { value: "breakfast", label: "Breakfast" },
-  { value: "lunch", label: "Lunch" },
-  { value: "dinner", label: "Dinner" },
-  { value: "snack", label: "Snack" },
-  { value: "high protein", label: "High protein" },
-  { value: "quick & easy", label: "Quick & easy" },
-  { value: "vitamin boost", label: "Vitamin boost" },
+  { value: "anything", get label() { return t("Anything"); } },
+  { value: "breakfast", get label() { return t("Breakfast"); } },
+  { value: "lunch", get label() { return t("Lunch"); } },
+  { value: "dinner", get label() { return t("Dinner"); } },
+  { value: "snack", get label() { return t("Snack"); } },
+  { value: "high protein", get label() { return t("High protein"); } },
+  { value: "quick & easy", get label() { return t("Quick & easy"); } },
+  { value: "vitamin boost", get label() { return t("Vitamin boost"); } },
 ];
 
+/* MODE_LABELS, MODE_DIRECTIVES and foodModeInstruction stay English on purpose: their output is
+ * sent to the AI model (mikeChat recipe prompts), which must not receive translated text.
+ * foodModeLabel is only read for display through FOOD_MODE_OPTIONS' getters. */
 const MODE_LABELS: Readonly<Record<FoodMode, string>> = {
   anything: "Anything",
   breakfast: "Breakfast",
@@ -51,14 +55,14 @@ const MODE_DIRECTIVES: Readonly<Record<FoodMode, string>> = {
 };
 
 const MODE_PLACEHOLDERS: Readonly<Record<FoodMode, string>> = {
-  anything: "Ask Mike about a meal…",
-  breakfast: "Ask Mike for breakfast ideas…",
-  lunch: "Ask Mike for lunch ideas…",
-  dinner: "Ask Mike for dinner ideas…",
-  snack: "Ask Mike for snack ideas…",
-  "high protein": "Ask Mike for high-protein meals…",
-  "quick & easy": "Ask Mike for quick & easy meals…",
-  "vitamin boost": "Ask Mike for vitamin-rich meals…",
+  anything: msg("Ask Mike about a meal…"),
+  breakfast: msg("Ask Mike for breakfast ideas…"),
+  lunch: msg("Ask Mike for lunch ideas…"),
+  dinner: msg("Ask Mike for dinner ideas…"),
+  snack: msg("Ask Mike for snack ideas…"),
+  "high protein": msg("Ask Mike for high-protein meals…"),
+  "quick & easy": msg("Ask Mike for quick & easy meals…"),
+  "vitamin boost": msg("Ask Mike for vitamin-rich meals…"),
 };
 
 export function normalizeFoodMode(value?: string | null): FoodMode {
@@ -77,7 +81,7 @@ export function foodModeMealSlot(value?: string | null): MealSlot | undefined {
 }
 
 export function foodModePromptHint(value?: string | null): string {
-  return MODE_PLACEHOLDERS[normalizeFoodMode(value)];
+  return t(MODE_PLACEHOLDERS[normalizeFoodMode(value)]);
 }
 
 export function didFoodModeSwitch(current?: string | null, previous?: string | null): boolean {

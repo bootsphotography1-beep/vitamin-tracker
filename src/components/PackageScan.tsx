@@ -29,6 +29,7 @@ import "./train/localLog.css";
 import "./train/mealReview.css";
 import "../styles/mike-chat.css";
 import "../styles/package-scan.css";
+import { msg, useT } from "../i18n";
 
 /**
  * Add a food the barcode databases don't know (Fin, 2026-12-20). Two photos (the nutrition label, then the front of
@@ -56,7 +57,7 @@ type Phase =
   | { kind: "failed"; error: PackageScanError }
   | { kind: "review" };
 
-const NO_CAMERA_ACCESS = "Camera access is off for Mike. Choose photos instead, or type it in.";
+const NO_CAMERA_ACCESS = msg("Camera access is off for Mike. Choose photos instead, or type it in.");
 
 /** Full-screen pages go to <body>: inside the Add food sheet its transform would make position: fixed scroll with
  *  the sheet (the search results showed through after the first photo). */
@@ -69,6 +70,7 @@ export function PackageScan(props: PackageScanProps) {
 }
 
 function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, onSaved }: PackageScanProps) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>(() => (nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" }));
   const [photos, setPhotos] = useState<PackagePhotos>();
   const [draft, setDraft] = useState<CustomFoodDraft>();
@@ -110,7 +112,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
       haptic("warning");
       setPhase({
         kind: "failed",
-        error: err instanceof PackageScanError ? err : new PackageScanError("Couldn’t read the label. Try again, or type it in.", "error"),
+        error: err instanceof PackageScanError ? err : new PackageScanError(msg("Couldn’t read the label. Try again, or type it in."), "error"),
       });
     });
   };
@@ -126,7 +128,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
     if (session.current?.attempt !== attempt) {
       session.current = {
         attempt,
-        result: plugin.capturePackage({ steps: [...PACKAGE_STEPS], uploadMaxDimension: LABEL_UPLOAD_EDGE, manualLabel: TYPE_IT_IN })
+        result: plugin.capturePackage({ steps: [...PACKAGE_STEPS], uploadMaxDimension: LABEL_UPLOAD_EDGE, manualLabel: t(TYPE_IT_IN) })
           .catch((): NativePackageCaptureResult => ({ status: "error" })),
       };
     }
@@ -157,7 +159,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
 
   if (phase.kind === "native") {
     // The native camera covers the screen; this quiet page is all that shows while it opens and closes.
-    return <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label="Add food" data-testid="package-scan-native" />;
+    return <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={t("Add food")} data-testid="package-scan-native" />;
   }
   if (phase.kind === "camera") {
     return <PackageCamera key={attempt} notice={phase.notice} onClose={onClose} onTypeIn={() => typeIn()} onCaptured={read} />;
@@ -165,29 +167,29 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
   if ((phase.kind === "reading" || phase.kind === "failed") && photos) {
     const failed = phase.kind === "failed" ? phase.error : null;
     return (
-      <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? "Label not read" : "Reading label"} data-testid="package-scan-reading">
+      <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? t("Label not read") : t("Reading label")} data-testid="package-scan-reading">
         <header className="tr-between">
-          <button className="tr-back" onClick={retake}><Icon name="chevronLeft" />Retake</button>
-          <button className="tr-accent package-type-in" onClick={() => typeIn()}><Icon name="keypad" size={20} />{TYPE_IT_IN}</button>
+          <button className="tr-back" onClick={retake}><Icon name="chevronLeft" />{t("Retake")}</button>
+          <button className="tr-accent package-type-in" onClick={() => typeIn()}><Icon name="keypad" size={20} />{t(TYPE_IT_IN)}</button>
         </header>
         <div className="tr-scroll package-reading">
-          <h1 tabIndex={-1}>{failed ? "Label not read" : "Reading label"}</h1>
+          <h1 tabIndex={-1}>{failed ? t("Label not read") : t("Reading label")}</h1>
           <div className="plate-frame" data-checking={failed ? undefined : true}>
             <div className="plate-frame-still">
-              <img src={photos.labelPreview} alt="Nutrition label" draggable={false} />
+              <img src={photos.labelPreview} alt={t("Nutrition label")} draggable={false} />
               <div className="plate-frame-box" aria-hidden="true"><FrameCorners /></div>
-              <span className="plate-frame-status" role="status">{failed ? null : <><Icon name="scan" size={16} />Reading label…</>}</span>
+              <span className="plate-frame-status" role="status">{failed ? null : <><Icon name="scan" size={16} />{t("Reading label…")}</>}</span>
             </div>
-            {photos.frontPreview ? <img className="package-front" src={photos.frontPreview} alt="Front of the package" draggable={false} /> : null}
+            {photos.frontPreview ? <img className="package-front" src={photos.frontPreview} alt={t("Front of the package")} draggable={false} /> : null}
           </div>
           {failed
-            ? <p role="alert">{failed.message}</p>
-            : <p>Mike reads the label and the front of the package. You check everything next.</p>}
+            ? <p role="alert">{t(failed.message)}</p>
+            : <p>{t("Mike reads the label and the front of the package. You check everything next.")}</p>}
         </div>
         {failed ? (
           <div className="package-actions">
-            {failed.code !== "unavailable" ? <button className="tr-primary" onClick={() => read(photos)}>Try again</button> : null}
-            <button className="tr-secondary" onClick={() => typeIn()}>{TYPE_IT_IN}</button>
+            {failed.code !== "unavailable" ? <button className="tr-primary" onClick={() => read(photos)}>{t("Try again")}</button> : null}
+            <button className="tr-secondary" onClick={() => typeIn()}>{t(TYPE_IT_IN)}</button>
           </div>
         ) : null}
       </div>
@@ -269,6 +271,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
   onTypeIn: () => void;
   onCaptured: (photos: PackagePhotos) => void;
 }) {
+  const t = useT();
   const reduced = useReducedMotion();
   const [step, setStep] = useState(0);
   const [shownStep, setShownStep] = useState(0);
@@ -367,7 +370,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
       setError("");
     } catch {
       if (!alive.current || gen !== generation.current) return;
-      setError("Couldn’t use that photo. Try another one.");
+      setError(msg("Couldn’t use that photo. Try another one."));
     } finally {
       if (alive.current && gen === generation.current) setBusy(false);
     }
@@ -385,7 +388,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
       still = cropFrame(el, area.getBoundingClientRect(), box.getBoundingClientRect()).toDataURL("image/jpeg", 0.92);
     } catch {
       setBusy(false);
-      setError("Couldn’t take that picture. Try again.");
+      setError(msg("Couldn’t take that picture. Try again."));
       return;
     }
     void accept(still);
@@ -415,38 +418,38 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
   return (
     <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
       <header className="tr-between">
-        <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{step > 0 ? "Back" : "Search"}</button>
-        <button className="tr-accent package-type-in" onClick={onTypeIn}><Icon name="keypad" size={20} />{TYPE_IT_IN}</button>
+        <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{step > 0 ? t("Back") : t("Search")}</button>
+        <button className="tr-accent package-type-in" onClick={onTypeIn}><Icon name="keypad" size={20} />{t(TYPE_IT_IN)}</button>
       </header>
       <div className="tr-scroll package-camera">
         <div className="package-heading" data-leaving={leaving || undefined} key={shownStep}>
-          <p className="package-step">{shownStep + 1} of {PACKAGE_STEPS.length}</p>
-          <h1 id={titleId} ref={heading} tabIndex={-1} data-testid="package-camera-title">{current.title}</h1>
-          {current.hint ? <p>{current.hint}</p> : null}
+          <p className="package-step">{t("{step} of {total}", { step: shownStep + 1, total: PACKAGE_STEPS.length })}</p>
+          <h1 id={titleId} ref={heading} tabIndex={-1} data-testid="package-camera-title">{t(current.title)}</h1>
+          {current.hint ? <p>{t(current.hint)}</p> : null}
         </div>
         <div ref={stage} className="package-stage" data-shape={PACKAGE_STEPS[step].shape} data-live={live}>
           <video ref={video} muted playsInline autoPlay aria-hidden="true" />
           {live === "off" ? (
-            <div className="package-stage-off"><Icon name="camera" size={24} /><span>Choose a photo of the {step === 0 ? "nutrition label" : "front of the package"}</span></div>
+            <div className="package-stage-off"><Icon name="camera" size={24} /><span>{step === 0 ? t("Choose a photo of the nutrition label") : t("Choose a photo of the front of the package")}</span></div>
           ) : null}
           <div ref={frame} className="plate-frame-box" aria-hidden="true">
             <FrameCorners />
           </div>
         </div>
-        {error ? <p role="alert">{error}</p> : null}
+        {error ? <p role="alert">{t(error)}</p> : null}
       </div>
       <div className="package-controls">
-        {shots[0] ? <img className="package-thumb" src={shots[0].preview} alt="Nutrition label photo" /> : <span />}
+        {shots[0] ? <img className="package-thumb" src={shots[0].preview} alt={t("Nutrition label photo")} /> : <span />}
         {live !== "off" ? (
           <button className="package-shutter" disabled={busy || live !== "live"} onClick={shoot} data-testid="package-shutter"
-            aria-label={step === 0 ? "Take picture of nutrition label" : "Take picture of the front of the package"}>
+            aria-label={step === 0 ? t("Take picture of nutrition label") : t("Take picture of the front of the package")}>
             <span />
           </button>
         ) : (
-          <button className="tr-primary package-choose" disabled={busy} onClick={() => picker.current?.click()}>Choose photo</button>
+          <button className="tr-primary package-choose" disabled={busy} onClick={() => picker.current?.click()}>{t("Choose photo")}</button>
         )}
         {live !== "off" ? (
-          <button className="package-library" aria-label="Choose photo" disabled={busy} onClick={() => picker.current?.click()}><Icon name="library" /></button>
+          <button className="package-library" aria-label={t("Choose photo")} disabled={busy} onClick={() => picker.current?.click()}><Icon name="library" /></button>
         ) : <span />}
       </div>
       <input ref={picker} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="package-photo-input" onChange={choose} />
@@ -457,19 +460,19 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
 /* --------------------------------- Review --------------------------------- */
 
 const MACRO_CELLS: Array<{ id: NutrientId; label: string; unit: string }> = [
-  { id: "energy", label: "Calories", unit: "" },
-  { id: "protein", label: "Protein", unit: "g" },
-  { id: "carbohydrates", label: "Carbs", unit: "g" },
-  { id: "totalFat", label: "Fat", unit: "g" },
+  { id: "energy", label: msg("Calories"), unit: "" },
+  { id: "protein", label: msg("Protein"), unit: "g" },
+  { id: "carbohydrates", label: msg("Carbs"), unit: "g" },
+  { id: "totalFat", label: msg("Fat"), unit: "g" },
 ];
 const IN_CELLS = new Set<string>(MACRO_CELLS.map((cell) => cell.id));
 
 /** The label's other rows, grouped as the Custom food form groups them. Only rows the label printed are shown. */
 const DETAIL_GROUPS: Array<{ title: string; rows: FormRow[] }> = [
-  { title: "Fats, carbs and sodium", rows: MACRO_ROWS.filter((r) => !r.derived && !IN_CELLS.has(r.id)) },
-  { title: "Vitamins", rows: VITAMIN_ROWS },
-  { title: "Minerals", rows: MINERAL_ROWS },
-  { title: "Other", rows: OTHER_ROWS },
+  { title: msg("Fats, carbs and sodium"), rows: MACRO_ROWS.filter((r) => !r.derived && !IN_CELLS.has(r.id)) },
+  { title: msg("Vitamins"), rows: VITAMIN_ROWS },
+  { title: msg("Minerals"), rows: MINERAL_ROWS },
+  { title: msg("Other"), rows: OTHER_ROWS },
 ];
 
 const CATEGORY_OPTIONS = LABEL_CATEGORIES.map((c) => ({ value: c, label: c }));
@@ -486,6 +489,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
   onEditAll: () => void;
   onSaved: (food: CustomFood) => void;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const [editingName, setEditingName] = useState(!draft.name.trim());
   const [errors, setErrors] = useState<FormErrors>({});
@@ -534,7 +538,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
     }
     if (state.storageError) {
       setSaving(null);
-      setSaveError("Couldn’t save this food. Check device storage and try again.");
+      setSaveError(msg("Couldn’t save this food. Check device storage and try again."));
     }
   }, [saving, state.customFoods, state.storageError]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -547,7 +551,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
     return (
       <div key={row.id}>
         <div className="package-row">
-          <label htmlFor={inputId}>{row.label}</label>
+          <label htmlFor={inputId}>{t(row.label)}</label>
           <span className="package-row-field">
             <input id={inputId} inputMode="decimal" value={draft.values[row.id] ?? ""} placeholder="—" autoComplete="off"
               aria-invalid={err ? true : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(row.id, e.target.value)} />
@@ -560,25 +564,25 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
   };
 
   return (
-    <div className="tr tr-full local-log photo-result package-scan" role="dialog" aria-modal="true" aria-label="Review food" data-testid="package-review">
+    <div className="tr tr-full local-log photo-result package-scan" role="dialog" aria-modal="true" aria-label={t("Review food")} data-testid="package-review">
       <section ref={sheet} className="meal-review review-photo package-review">
         <div className="mc-detail-scroll">
           <header className="mc-detail-hero">
-            <img className="mc-recipe-photo local-preview" alt={photos.frontPreview ? "Front of the package" : "Nutrition label"}
+            <img className="mc-recipe-photo local-preview" alt={photos.frontPreview ? t("Front of the package") : t("Nutrition label")}
               src={photos.frontPreview ?? photos.labelPreview} />
-            <button className="mc-icon-btn mc-back" aria-label="Close" disabled={!!saving} onClick={onClose}><Icon name="chevronLeft" size={24} /></button>
+            <button className="mc-icon-btn mc-back" aria-label={t("Close")} disabled={!!saving} onClick={onClose}><Icon name="chevronLeft" size={24} /></button>
           </header>
           <div className="mc-detail-copy package-copy">
             <div className="review-title">
               {editingName ? (
-                <input aria-label="Food name" autoFocus={!!name} maxLength={80} value={draft.name} placeholder="Name this food"
+                <input aria-label={t("Food name")} autoFocus={!!name} maxLength={80} value={draft.name} placeholder={t("Name this food")}
                   aria-invalid={errors.name ? true : undefined}
                   onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => { update({ name: e.target.value }); setErrors((prev) => without(prev, "name")); }}
                   onBlur={() => { if (draft.name.trim()) setEditingName(false); }}
                   onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
               ) : (
-                <h2><button aria-label={`Edit name, ${name}`} onClick={() => setEditingName(true)}>{name} <Icon name="edit" size={16} /></button></h2>
+                <h2><button aria-label={t("Edit name, {name}", { name })} onClick={() => setEditingName(true)}>{name} <Icon name="edit" size={16} /></button></h2>
               )}
             </div>
             {errors.name ? <p className="package-row-error package-name-error" role="alert">{errors.name}</p> : null}
@@ -586,48 +590,48 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
 
             {draft.ocrWarnings?.length ? (
               <div className="package-warnings" role="status" data-testid="package-warnings">
-                {draft.ocrWarnings.map((w) => <p key={w}><Icon name="info" size={16} />{w}</p>)}
+                {draft.ocrWarnings.map((w) => <p key={w}><Icon name="info" size={16} />{t(w)}</p>)}
               </div>
             ) : null}
 
-            <div className="package-macros" role="group" aria-label="Per serving">
+            <div className="package-macros" role="group" aria-label={t("Per serving")}>
               {MACRO_CELLS.map((cell) => (
                 <label key={cell.id}>
                   <input inputMode="decimal" value={draft.values[cell.id] ?? ""} placeholder="—" autoComplete="off"
-                    aria-label={`${cell.label} per serving${cell.unit ? ` (${cell.unit})` : ""}`}
+                    aria-label={cell.unit ? t("{label} per serving ({unit})", { label: t(cell.label), unit: cell.unit }) : t("{label} per serving", { label: t(cell.label) })}
                     onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(cell.id, e.target.value)} />
-                  <span>{cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
+                  <span>{t(cell.label)}{cell.unit ? <small> {cell.unit}</small> : null}</span>
                 </label>
               ))}
             </div>
 
-            <section className="package-section" aria-label="Food details">
-              <h3>Details</h3>
+            <section className="package-section" aria-label={t("Food details")}>
+              <h3>{t("Details")}</h3>
               <div className="package-row">
-                <label htmlFor="package-serving">Serving</label>
+                <label htmlFor="package-serving">{t("Serving")}</label>
                 <span className="package-row-field">
                   <input id="package-serving" inputMode="decimal" value={draft.servingGrams} placeholder="—" autoComplete="off"
                     aria-invalid={errors.serving ? true : undefined} aria-describedby={errors.serving ? "package-serving-error" : undefined}
                     onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => { update({ servingGrams: e.target.value.replace(",", ".") }); setErrors((prev) => without(prev, "serving")); }} />
-                  <MikeSelect id="package-serving-unit" ariaLabel="Serving unit" compact value={draft.servingUnitId ?? "g"}
+                  <MikeSelect id="package-serving-unit" ariaLabel={t("Serving unit")} compact value={draft.servingUnitId ?? "g"}
                     options={UNIT_OPTIONS} onChange={(next) => update({ servingUnitId: next })} />
                 </span>
               </div>
               {errors.serving ? <p className="package-row-error" id="package-serving-error" role="alert">{errors.serving}</p> : null}
               <div className="package-row">
-                <label htmlFor="package-brand">Brand</label>
-                <input id="package-brand" className="package-text" value={draft.brand ?? ""} placeholder="Optional" autoComplete="off"
+                <label htmlFor="package-brand">{t("Brand")}</label>
+                <input id="package-brand" className="package-text" value={draft.brand ?? ""} placeholder={t("Optional")} autoComplete="off"
                   maxLength={60} onChange={(e) => update({ brand: e.target.value })} />
               </div>
               <div className="package-row">
-                <span id="package-category-label">Category</span>
+                <span id="package-category-label">{t("Category")}</span>
                 <MikeSelect id="package-category" ariaLabelledBy="package-category-label" compact value={draft.category ?? ""}
-                  placeholder="Choose" options={CATEGORY_OPTIONS} onChange={(next) => update({ category: next })} />
+                  placeholder={t("Choose")} options={CATEGORY_OPTIONS} onChange={(next) => update({ category: next })} />
               </div>
               {draft.gtinUpc ? (
                 <div className="package-row">
-                  <span>Barcode</span>
+                  <span>{t("Barcode")}</span>
                   <span className="package-barcode" data-testid="package-barcode">{formatBarcodeDigits(draft.gtinUpc)}</span>
                 </div>
               ) : null}
@@ -636,25 +640,25 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
             {DETAIL_GROUPS.map((group) => {
               const rows = group.rows.filter((r) => shown.has(r.id));
               return rows.length ? (
-                <section key={group.title} className="package-section" aria-label={group.title}>
-                  <h3>{group.title}</h3>
+                <section key={group.title} className="package-section" aria-label={t(group.title)}>
+                  <h3>{t(group.title)}</h3>
                   {rows.map(detailRow)}
                 </section>
               ) : null;
             })}
 
-            <button className="package-all-fields" onClick={onEditAll}><Icon name="edit" size={16} />Edit all fields</button>
+            <button className="package-all-fields" onClick={onEditAll}><Icon name="edit" size={16} />{t("Edit all fields")}</button>
             <div className="review-photo-actions">
-              <button disabled={!!saving} onClick={onRetake}><Icon name="camera" size={16} />Retake</button>
-              <button disabled={!!saving} onClick={onReadAgain}><Icon name="syncing" size={16} />Read again</button>
+              <button disabled={!!saving} onClick={onRetake}><Icon name="camera" size={16} />{t("Retake")}</button>
+              <button disabled={!!saving} onClick={onReadAgain}><Icon name="syncing" size={16} />{t("Read again")}</button>
             </div>
           </div>
         </div>
         <footer className="review-footer">
           {summary ? <p role="alert">{summary}</p> : null}
-          {saveError ? <p role="alert">{saveError}</p> : null}
+          {saveError ? <p role="alert">{t(saveError)}</p> : null}
           <button className="mc-log-recipe" disabled={!!saving} aria-busy={saving ? true : undefined} onClick={save} data-testid="package-save">
-            {saving ? "Saving…" : "Save food"}
+            {saving ? t("Saving…") : t("Save food")}
           </button>
         </footer>
       </section>

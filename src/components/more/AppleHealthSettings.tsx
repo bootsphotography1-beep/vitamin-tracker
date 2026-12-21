@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { msg, useT } from "../../i18n";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
   APPLE_HEALTH_MEAL_WRITE_EVENT,
@@ -22,12 +23,13 @@ import { haptic } from "../../lib/haptics";
 import { MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./MoreUi";
 import { clockLabel } from "./moreModel";
 
-const ACCESS_ERROR = "Mike couldn’t ask Apple Health for access. Try again, or check Health › Profile › Apps › Mike.";
-const SAVE_ERROR = "Mike couldn’t save that setting. Nothing was changed.";
+const ACCESS_ERROR = msg("Mike couldn’t ask Apple Health for access. Try again, or check Health › Profile › Apps › Mike.");
+const SAVE_ERROR = msg("Mike couldn’t save that setting. Nothing was changed.");
 
 /** Apple Health (Figma 303:6752 / 304:7041): connection status, what Mike reads, what Mike writes.
  *  Mike never prompts on its own: access is asked for only when the person connects or turns writing on. */
 export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
+  const t = useT();
   const [available, setAvailable] = useState<boolean | null>(null);
   const [connected, setConnected] = useState(isAppleHealthEnabled);
   const [reads, setReads] = useState(loadAppleHealthReadPrefs);
@@ -68,12 +70,12 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
       await requestAppleHealthAccess();
     } catch {
       setBusy(false);
-      setError(ACCESS_ERROR);
+      setError(t(ACCESS_ERROR));
       return;
     }
     setBusy(false);
     if (!setAppleHealthEnabled(true)) {
-      setError(SAVE_ERROR);
+      setError(t(SAVE_ERROR));
       return;
     }
     haptic("success");
@@ -84,7 +86,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
   const disconnect = () => {
     setError(null);
     if (!setAppleHealthEnabled(false)) {
-      setError(SAVE_ERROR);
+      setError(t(SAVE_ERROR));
       return;
     }
     haptic("selection");
@@ -96,7 +98,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
     setError(null);
     const next = !reads[kind];
     if (!setAppleHealthReadOn(kind, next)) {
-      setError(SAVE_ERROR);
+      setError(t(SAVE_ERROR));
       return;
     }
     haptic("selection");
@@ -108,7 +110,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
     setError(null);
     if (writes) {
       if (!setAppleHealthMealWriteEnabled(false)) {
-        setError(SAVE_ERROR);
+        setError(t(SAVE_ERROR));
         return;
       }
       haptic("selection");
@@ -120,12 +122,12 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
       await requestAppleHealthAccess();
     } catch {
       setBusy(false);
-      setError(ACCESS_ERROR);
+      setError(t(ACCESS_ERROR));
       return;
     }
     setBusy(false);
     if (!setAppleHealthMealWriteEnabled(true)) {
-      setError(SAVE_ERROR);
+      setError(t(SAVE_ERROR));
       return;
     }
     clearAppleHealthWriteError();
@@ -135,10 +137,10 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
 
   const unavailable = available === false;
   const statusDetail = unavailable
-    ? "Available in the iPhone app"
+    ? t("Available in the iPhone app")
     : connected
-      ? checkedAt ? `Last read ${clockLabel(checkedAt.getHours(), checkedAt.getMinutes())}` : "Reading what you allow"
-      : "Mike reads nothing until you connect";
+      ? checkedAt ? t("Last read {time}", { time: clockLabel(checkedAt.getHours(), checkedAt.getMinutes()) }) : t("Reading what you allow")
+      : t("Mike reads nothing until you connect");
 
   return (
     <div className="mo-page" data-testid="apple-health-settings">
@@ -146,11 +148,11 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
 
       <MoCard testId="apple-health-status">
         {connected && !unavailable ? (
-          <MoRow icon="heart" title="Connected" detail={statusDetail} testId="apple-health-connected" />
+          <MoRow icon="heart" title={t("Connected")} detail={statusDetail} testId="apple-health-connected" />
         ) : (
           <MoRow
             icon="heart"
-            title={unavailable ? "Apple Health" : "Connect Apple Health"}
+            title={unavailable ? "Apple Health" : t("Connect Apple Health")}
             detail={statusDetail}
             arrow={!unavailable}
             disabled={unavailable || busy || available == null}
@@ -160,21 +162,21 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
         )}
       </MoCard>
 
-      <MoSection label="Mike reads" note="Fills in your body details" testId="apple-health-reads">
+      <MoSection label={t("Mike reads")} note={t("Fills in your body details")} testId="apple-health-reads">
         <MoCard>
-          <MoToggleRow icon="weight" title="Weight" on={connected && reads.weight} disabled={!connected || unavailable} testId="health-read-weight" onToggle={() => toggleRead("weight")} />
-          <MoToggleRow icon="user" title="Height" on={connected && reads.height} disabled={!connected || unavailable} testId="health-read-height" onToggle={() => toggleRead("height")} />
-          <MoToggleRow icon="flame" title="Active energy" on={connected && reads.activeEnergy} disabled={!connected || unavailable} testId="health-read-energy" onToggle={() => toggleRead("activeEnergy")} />
-          <MoToggleRow icon="sleep" title="Sleep" on={connected && reads.sleep} disabled={!connected || unavailable} testId="health-read-sleep" onToggle={() => toggleRead("sleep")} />
+          <MoToggleRow icon="weight" title={t("Weight")} on={connected && reads.weight} disabled={!connected || unavailable} testId="health-read-weight" onToggle={() => toggleRead("weight")} />
+          <MoToggleRow icon="user" title={t("Height")} on={connected && reads.height} disabled={!connected || unavailable} testId="health-read-height" onToggle={() => toggleRead("height")} />
+          <MoToggleRow icon="flame" title={t("Active energy")} on={connected && reads.activeEnergy} disabled={!connected || unavailable} testId="health-read-energy" onToggle={() => toggleRead("activeEnergy")} />
+          <MoToggleRow icon="sleep" title={t("Sleep")} on={connected && reads.sleep} disabled={!connected || unavailable} testId="health-read-sleep" onToggle={() => toggleRead("sleep")} />
         </MoCard>
       </MoSection>
 
-      <MoSection label="Mike writes" testId="apple-health-writes">
+      <MoSection label={t("Mike writes")} testId="apple-health-writes">
         <MoCard>
           <MoToggleRow
             icon="leaf"
-            title="Nutrition"
-            detail="Macros and 31 micronutrients"
+            title={t("Nutrition")}
+            detail={t("Macros and 31 micronutrients")}
             on={!unavailable && writes}
             disabled={unavailable || busy}
             testId="health-write-nutrition"
@@ -185,10 +187,10 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
       </MoSection>
 
       {error ? <p className="mo-footnote" role="alert" data-testid="apple-health-settings-error" style={{ color: "var(--mo-danger)" }}>{error}</p> : null}
-      <p className="mo-footnote">To change access later, open the Health app, then Profile, Apps, Mike.</p>
+      <p className="mo-footnote">{t("To change access later, open the Health app, then Profile, Apps, Mike.")}</p>
       {connected && !unavailable ? (
         <MoCard>
-          <MoRow title="Stop reading Apple Health" detail="Mike keeps what you already logged" testId="apple-health-disconnect" onClick={disconnect} />
+          <MoRow title={t("Stop reading Apple Health")} detail={t("Mike keeps what you already logged")} testId="apple-health-disconnect" onClick={disconnect} />
         </MoCard>
       ) : null}
     </div>

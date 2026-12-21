@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n";
 import { useAppState } from "../state/AppStateContext";
 import { type NutrientId } from "../data/nutrients";
 import { submitBarcodeLabel } from "../lib/labelOcr";
@@ -34,6 +35,7 @@ export function CustomFoodScreen({
   fromFirstMeal?: boolean;
   onSignIn?: () => void;
 } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const draft = state.customDraft ?? { name: "", servingGrams: "", servingUnitId: "g", values: {} };
   const servingUnitId = draft.servingUnitId ?? "g";
@@ -99,14 +101,14 @@ export function CustomFoodScreen({
         <div className="cf-row" data-indent={r.indent ? "true" : undefined}>
           <span className="cf-label">
             {r.dot ? <span className="cf-dot" data-dot={r.dot} aria-hidden="true" /> : null}
-            <label htmlFor={inputId}>{r.label}</label>
-            {r.derived ? <span className="cf-hint">auto</span> : null}
+            <label htmlFor={inputId}>{t(r.label)}</label>
+            {r.derived ? <span className="cf-hint">{t("auto")}</span> : null}
           </span>
           {r.derived ? (
             <output
               id={inputId}
               className="cf-value cf-value-readonly"
-              aria-label={`${r.label} per serving (${r.unit})`}
+              aria-label={t("{label} per serving ({unit})", { label: t(r.label), unit: r.unit })}
               data-testid="custom-net-carbs"
             >
               {netCarbs === null ? "—" : formatAmount(netCarbs)}
@@ -120,7 +122,7 @@ export function CustomFoodScreen({
               value={draft.values[r.id] ?? ""}
               onChange={(e) => setValue(r.id, e.target.value)}
               autoComplete="off"
-              aria-label={`${r.label} per serving (${r.unit})`}
+              aria-label={t("{label} per serving ({unit})", { label: t(r.label), unit: r.unit })}
               aria-invalid={err ? true : undefined}
               aria-describedby={err ? errId : undefined}
             />
@@ -146,7 +148,7 @@ export function CustomFoodScreen({
         >
           <span>
             <strong>{title}</strong>
-            <span className="cf-group-count"> · {countFilled(rows, draft.values)} of {rows.length}</span>
+            <span className="cf-group-count"> · {t("{filled} of {total}", { filled: countFilled(rows, draft.values), total: rows.length })}</span>
           </span>
           <span className="cf-chevron" data-open={expanded ? "true" : undefined} aria-hidden="true">
             <Icon name="chevronDown" size={16} />
@@ -163,7 +165,7 @@ export function CustomFoodScreen({
         <button
           type="button"
           className="mike-close-btn cf-close"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={() => {
             // No confirm prompt: leaving just goes back.
             dispatch({ type: "setCustomDraft", draft: null });
@@ -172,7 +174,7 @@ export function CustomFoodScreen({
         >
           <Icon name="close" size={20} />
         </button>
-        <h1 className="heading cf-title" tabIndex={-1}>Custom food</h1>
+        <h1 className="heading cf-title" tabIndex={-1}>{t("Custom food")}</h1>
         <span className="cf-head-spacer" aria-hidden="true" />
       </div>
 
@@ -180,8 +182,8 @@ export function CustomFoodScreen({
         <div className="cf-tile" data-testid="custom-food-tile">
           <FoodRowIcon name="" id="custom-new" size={52} className="cf-tile-icon" />
           <div className="cf-tile-copy">
-            <p className="cf-tile-name" data-empty={trimmedName ? undefined : "true"}>{trimmedName || "Name your food"}</p>
-            <p className="cf-tile-sub">Custom food · per serving</p>
+            <p className="cf-tile-name" data-empty={trimmedName ? undefined : "true"}>{trimmedName || t("Name your food")}</p>
+            <p className="cf-tile-sub">{t("Custom food · per serving")}</p>
           </div>
         </div>
 
@@ -190,7 +192,7 @@ export function CustomFoodScreen({
         {draft.ocrWarnings && draft.ocrWarnings.length > 0 ? (
           <div className="mike-ocr-warnings-banner" role="status" data-testid="custom-food-ocr-warnings">
             {draft.ocrWarnings.map((warning, idx) => (
-              <p key={idx}>{warning}</p>
+              <p key={idx}>{t(warning)}</p>
             ))}
           </div>
         ) : null}
@@ -201,27 +203,27 @@ export function CustomFoodScreen({
           </div>
         ) : null}
 
-        <div className="cf-total" data-testid="custom-food-total" aria-label="Total per serving">
+        <div className="cf-total" data-testid="custom-food-total" aria-label={t("Total per serving")}>
           <p className="cf-kcal">
             <span className="cf-kcal-num" data-testid="custom-food-total-kcal">{formatAmount(total.kcal)}</span>
             <span className="cf-kcal-unit"> kcal</span>
           </p>
           <p className="cf-macros">
-            <span><span className="cf-dot" data-dot="protein" aria-hidden="true" />{formatAmount(total.protein)} g<span className="sr-only"> protein</span></span>
-            <span><span className="cf-dot" data-dot="carbs" aria-hidden="true" />{formatAmount(total.carbs)} g<span className="sr-only"> carbs</span></span>
-            <span><span className="cf-dot" data-dot="fat" aria-hidden="true" />{formatAmount(total.fat)} g<span className="sr-only"> fat</span></span>
+            <span><span className="cf-dot" data-dot="protein" aria-hidden="true" />{formatAmount(total.protein)} g<span className="sr-only"> {t("protein")}</span></span>
+            <span><span className="cf-dot" data-dot="carbs" aria-hidden="true" />{formatAmount(total.carbs)} g<span className="sr-only"> {t("carbs")}</span></span>
+            <span><span className="cf-dot" data-dot="fat" aria-hidden="true" />{formatAmount(total.fat)} g<span className="sr-only"> {t("fat")}</span></span>
           </p>
         </div>
 
-        <h2 className="cf-section">Basics</h2>
+        <h2 className="cf-section">{t("Basics")}</h2>
         <section className="cf-card">
           <div className="cf-row-wrap">
             <div className="cf-row">
-              <span className="cf-label"><label htmlFor="custom-name">Name</label></span>
+              <span className="cf-label"><label htmlFor="custom-name">{t("Name")}</label></span>
               <input
                 id="custom-name"
                 className="cf-value cf-value-text"
-                placeholder="Required"
+                placeholder={t("Required")}
                 value={draft.name}
                 onChange={(e) => {
                   update({ name: e.target.value });
@@ -236,11 +238,11 @@ export function CustomFoodScreen({
           </div>
           <div className="cf-row-wrap">
             <div className="cf-row">
-              <span className="cf-label"><label htmlFor="custom-brand">Brand</label></span>
+              <span className="cf-label"><label htmlFor="custom-brand">{t("Brand")}</label></span>
               <input
                 id="custom-brand"
                 className="cf-value cf-value-text"
-                placeholder="Optional"
+                placeholder={t("Optional")}
                 value={draft.brand ?? ""}
                 onChange={(e) => update({ brand: e.target.value })}
                 autoComplete="off"
@@ -249,7 +251,7 @@ export function CustomFoodScreen({
           </div>
           <div className="cf-row-wrap">
             <div className="cf-row" data-serving="true">
-              <span className="cf-label"><label htmlFor="custom-serving">Amount</label></span>
+              <span className="cf-label"><label htmlFor="custom-serving">{t("Amount")}</label></span>
               <input
                 id="custom-serving"
                 className="cf-value"
@@ -261,14 +263,14 @@ export function CustomFoodScreen({
                   clearError("serving");
                 }}
                 autoComplete="off"
-                aria-label="Serving amount"
+                aria-label={t("Serving amount")}
                 aria-invalid={errors.serving ? true : undefined}
                 aria-describedby={errors.serving ? "custom-serving-error" : undefined}
               />
               <span className="cf-unit cf-unit-select">
                 <MikeSelect
                   id="custom-serving-unit"
-                  ariaLabel="Unit"
+                  ariaLabel={t("Unit")}
                   compact
                   value={servingUnitId}
                   // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
@@ -281,13 +283,13 @@ export function CustomFoodScreen({
           </div>
         </section>
 
-        <h2 className="cf-section">Energy and macros</h2>
+        <h2 className="cf-section">{t("Energy and macros")}</h2>
         <section className="cf-card">{MACRO_ROWS.map(renderRow)}</section>
 
-        {renderGroup("vitamins", "Vitamins", VITAMIN_ROWS)}
-        {renderGroup("minerals", "Minerals", MINERAL_ROWS)}
+        {renderGroup("vitamins", t("Vitamins"), VITAMIN_ROWS)}
+        {renderGroup("minerals", t("Minerals"), MINERAL_ROWS)}
 
-        <h2 className="cf-section">Other nutrients</h2>
+        <h2 className="cf-section">{t("Other nutrients")}</h2>
         <section className="cf-card">{OTHER_ROWS.map(renderRow)}</section>
 
         {readFoodVerifyEnabled() && !draft.gtinUpc ? (
@@ -301,13 +303,13 @@ export function CustomFoodScreen({
               onClick={() => update({ shareOptOut: draft.shareOptOut !== true })}
             >
               <span className="settings-row-copy">
-                <strong>{OPT_OUT_LABEL}</strong>
+                <strong>{t(OPT_OUT_LABEL)}</strong>
               </span>
               <span className="settings-row-state" data-on={draft.shareOptOut === true ? "true" : undefined} aria-hidden="true">
-                {draft.shareOptOut === true ? "On" : "Off"}
+                {draft.shareOptOut === true ? t("On") : t("Off")}
               </span>
             </button>
-            <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{CREATE_NOTE}</p>
+            <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{t(CREATE_NOTE)}</p>
           </>
         ) : null}
       </div>
@@ -323,10 +325,10 @@ export function CustomFoodScreen({
         {saving ? (
           <>
             <span className="cf-spinner" aria-hidden="true" />
-            Saving…
+            {t("Saving…")}
           </>
         ) : (
-          "Save custom food"
+          t("Save custom food")
         )}
       </button>
     </div>

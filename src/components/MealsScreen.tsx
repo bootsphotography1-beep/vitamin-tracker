@@ -5,6 +5,7 @@
  *  keyboard and VoiceOver, by the "Move up" / "Move down" buttons that sit on the grip and show when focused. */
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { t, useT } from "../i18n";
 import {
   LAST_VISIBLE_HELPER,
   MAX_MEAL_NAME_LENGTH,
@@ -40,10 +41,11 @@ import "../styles/meals-manager.css";
 /** Where the name sheet is: renaming a meal, or naming a new one that is only added on Save. */
 type NameTarget = { kind: "rename"; id: MealId } | { kind: "add"; id: MealId };
 
-const countLabel = (n: number) => `${n} meal${n === 1 ? "" : "s"}`;
+const countLabel = (n: number) => t("{n, plural, one {# meal} other {# meals}}", { n });
 export { countLabel as mealCountLabel };
 
 export function MealsScreen({ onBack }: { onBack: () => void }) {
+  const t = useT();
   const meals = useDiaryMeals();
   const { config, visible, archived } = meals;
   const { showUndoToast } = useUndoToast();
@@ -100,7 +102,7 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
     haptic("light");
     trackEvent("meal_removed", { meal_count: saved.meals.filter((m) => m.archivedAt == null).length });
     showUndoToast({
-      message: isDefault ? "Meal hidden" : "Meal removed",
+      message: isDefault ? t("Meal hidden") : t("Meal removed"),
       variant: "wide",
       onUndo: () => {
         const back = restoreMeal(getMealConfig(), id, now(), { inPlace: true });
@@ -159,14 +161,14 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
   return (
     <div className="mike-agents-subpage meals-page" data-testid="meals-screen">
       <header className="meals-head">
-        <button type="button" className="meals-back" aria-label="Back" onClick={() => { haptic("light"); onBack(); }}>
+        <button type="button" className="meals-back" aria-label={t("Back")} onClick={() => { haptic("light"); onBack(); }}>
           <Icon name="back" size={20} />
         </button>
-        <h1 className="meals-title" tabIndex={-1}>Meals</h1>
+        <h1 className="meals-title" tabIndex={-1}>{t("Meals")}</h1>
       </header>
-      <p className="meals-hint">Drag to reorder. Changes apply to every day.</p>
+      <p className="meals-hint">{t("Drag to reorder. Changes apply to every day.")}</p>
 
-      <ul className="meals-card" aria-label="Your meals" data-testid="meals-list">
+      <ul className="meals-card" aria-label={t("Your meals")} data-testid="meals-list">
         {visible.map((meal, index) => (
           <MealRow
             key={meal.id}
@@ -190,17 +192,17 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
           </li>
         ) : null}
       </ul>
-      {onlyOne ? <p id={helperId} className="meals-helper" data-testid="meals-last-visible">{LAST_VISIBLE_HELPER}</p> : null}
+      {onlyOne ? <p id={helperId} className="meals-helper" data-testid="meals-last-visible">{t(LAST_VISIBLE_HELPER)}</p> : null}
 
       <button type="button" className="meals-add" onClick={startAdd} disabled={atLimit} aria-describedby={atLimit ? `${helperId}-limit` : undefined}>
         <Icon name="plus" size={20} />
-        <span>Add meal</span>
+        <span>{t("Add meal")}</span>
       </button>
-      {atLimit ? <p id={`${helperId}-limit`} className="meals-helper meals-helper--center" data-testid="meals-limit">{MEAL_LIMIT_HELPER}</p> : null}
+      {atLimit ? <p id={`${helperId}-limit`} className="meals-helper meals-helper--center" data-testid="meals-limit">{t(MEAL_LIMIT_HELPER)}</p> : null}
 
       {archived.length > 0 ? (
         <section className="meals-archived" aria-labelledby={`${helperId}-archived`}>
-          <h2 id={`${helperId}-archived`} className="meals-section-title">Hidden and removed meals</h2>
+          <h2 id={`${helperId}-archived`} className="meals-section-title">{t("Hidden and removed meals")}</h2>
           <ul className="meals-card meals-card--quiet" data-testid="meals-archived-list">
             {archived.map((meal) => {
               const name = mealName(config, meal.id);
@@ -214,22 +216,22 @@ export function MealsScreen({ onBack }: { onBack: () => void }) {
                     type="button"
                     className="meals-pill meals-pill--restore"
                     disabled={atLimit}
-                    aria-label={`Restore, ${name}`}
+                    aria-label={t("Restore, {name}", { name })}
                     onClick={() => restore(meal.id)}
                   >
-                    Restore
+                    {t("Restore")}
                   </button>
                 </li>
               );
             })}
           </ul>
-          {atLimit ? <p className="meals-helper" data-testid="meals-restore-paused">Restore is paused at 10 meals.</p> : null}
+          {atLimit ? <p className="meals-helper" data-testid="meals-restore-paused">{t("Restore is paused at 10 meals.")}</p> : null}
         </section>
       ) : null}
 
       <NameSheet
         open={sheetOpen}
-        title={target?.kind === "add" ? "New meal" : "Rename meal"}
+        title={target?.kind === "add" ? t("New meal") : t("Rename meal")}
         initial={target ? (target.kind === "add" ? nextMealName(config) : mealName(config, target.id)) : ""}
         validate={(raw) => (target ? validateMealName(config, target.kind === "add" ? null : target.id, raw) : { ok: false, error: "empty" })}
         onSave={save}
@@ -264,6 +266,7 @@ interface MealRowProps {
 }
 
 function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy, onMove, onDrop, onRename, onArchive }: MealRowProps) {
+  const t = useT();
   const rowRef = useRef<HTMLLIElement>(null);
   const drag = useRef<{ startY: number; pointerId: number; height: number } | null>(null);
   const [offset, setOffset] = useState<number | null>(null);
@@ -307,7 +310,7 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
       <div
         className="meals-grip"
         role="group"
-        aria-label={`${name}, reorder`}
+        aria-label={t("{name}, reorder", { name })}
         onPointerDown={start}
         onPointerMove={dragMove}
         onPointerUp={(event) => end(event, true)}
@@ -316,16 +319,16 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
         <span className="meals-grip-dots" aria-hidden="true">
           {Array.from({ length: 6 }, (_, i) => <i key={i} />)}
         </span>
-        <button type="button" className="meals-move" aria-label="Move up" disabled={index === 0} onClick={() => onMove(id, -1)}>
+        <button type="button" className="meals-move" aria-label={t("Move up")} disabled={index === 0} onClick={() => onMove(id, -1)}>
           <Icon name="chevronUp" size={16} />
         </button>
-        <button type="button" className="meals-move" aria-label="Move down" disabled={index === count - 1} onClick={() => onMove(id, 1)}>
+        <button type="button" className="meals-move" aria-label={t("Move down")} disabled={index === count - 1} onClick={() => onMove(id, 1)}>
           <Icon name="chevronDown" size={16} />
         </button>
       </div>
       <MealTile id={id} />
       <span className="meals-name">{name}</span>
-      <button type="button" className="meals-pencil" aria-label={`Rename ${name}`} onClick={onRename}>
+      <button type="button" className="meals-pencil" aria-label={t("Rename {name}", { name })} onClick={onRename}>
         <Icon name="edit" size={16} />
       </button>
       <button
@@ -333,10 +336,10 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
         className="meals-pill"
         disabled={hideDisabled}
         aria-describedby={describedBy}
-        aria-label={`${isDefault ? "Hide meal" : "Remove meal"}, ${name}`}
+        aria-label={isDefault ? t("Hide meal, {name}", { name }) : t("Remove meal, {name}", { name })}
         onClick={onArchive}
       >
-        {isDefault ? "Hide meal" : "Remove meal"}
+        {isDefault ? t("Hide meal") : t("Remove meal")}
       </button>
     </li>
   );
@@ -363,6 +366,7 @@ function NameSheet({ open, title, initial, validate, onSave, onClose, onExited }
 }
 
 function NameForm({ titleId, title, initial, validate, onSave, onClose }: Omit<NameSheetProps, "open" | "onExited"> & { titleId: string }) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
@@ -404,7 +408,7 @@ function NameForm({ titleId, title, initial, validate, onSave, onClose }: Omit<N
         autoComplete="off"
         autoCapitalize="sentences"
         enterKeyHint="done"
-        aria-label="Meal name"
+        aria-label={t("Meal name")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         data-invalid={error ? "true" : undefined}
@@ -416,8 +420,8 @@ function NameForm({ titleId, title, initial, validate, onSave, onClose }: Omit<N
           {value.length}/{MAX_MEAL_NAME_LENGTH}
         </span>
       </div>
-      <button type="submit" className="meals-save" disabled={!checked.ok || done}>Save</button>
-      <button type="button" className="meals-cancel" onClick={onClose}>Cancel</button>
+      <button type="submit" className="meals-save" disabled={!checked.ok || done}>{t("Save")}</button>
+      <button type="button" className="meals-cancel" onClick={onClose}>{t("Cancel")}</button>
     </form>
   );
 }

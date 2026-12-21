@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import type { MuscleGroup } from "../../lib/train/types";
 
 // Paths from the approved front/back vector layers 351:14002 and 351:14025.
@@ -52,11 +53,12 @@ export const FIGURE_MUSCLES: (MuscleGroup | null)[][] = [
   [null,"calves","upper-back","rear-delts","lats","triceps","upper-back","glutes","hamstrings","hamstrings"]
 ];
 export function Muscles({worked}:{worked:Set<MuscleGroup>}) {
+  const t = useT();
   return <div className="tr-figures">{FIGURE_PATHS.map((paths,i)=>
     <div key={i}><svg viewBox="0 0 122 250" aria-hidden="true">{paths.map((d,j)=>{
       const group=FIGURE_MUSCLES[i][j%10];
       const active=group && worked.has(group);
       return <path key={j} d={d} className={active ? "tr-trained" : ""} style={{animationDelay: (j%10)*30+180+"ms"}}
         fill={j%10===0 ? "var(--tr-body)" : "var(--tr-muscle)"}/>;
-    })}</svg><small>{i ? "Back":"Front"}</small></div>)}</div>;
+    })}</svg><small>{i ? t.ctx("muscle", "Back") : t("Front")}</small></div>)}</div>;
 }

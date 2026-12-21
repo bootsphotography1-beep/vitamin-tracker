@@ -3,6 +3,7 @@ import { type Portion, validGrams } from "../../lib/localMeal";
 import { computeTotals } from "../../lib/nutrition";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import { mealCoverage } from "../firstmeal/mealCoverage";
+import { t } from "../../i18n";
 
 export interface Ingredient extends Portion {
   key: string;
@@ -64,5 +65,5 @@ export function summarize<T extends Portion>(rows: T[], meal: string, profile?: 
 export function suggestedTitle(rows: Portion[]) {
   const names = [...new Set(rows.filter(row => row.selected).map(row => row.food.name.split(",")[0]))];
   const [first, second] = names;
-  return second ? first + " & " + second.charAt(0).toLowerCase() + second.slice(1) : first || "My meal";
+  return second ? t("{first} & {second}", { first, second: second.charAt(0).toLowerCase() + second.slice(1) }) : first || t("My meal");
 }

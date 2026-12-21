@@ -27,6 +27,7 @@
  *      to carry it inside the immutable `servings_snapshot` jsonb. */
 
 import type { MealId } from "../diaryMeals";
+import { t } from "../../i18n";
 
 /** A default meal id or a lowercase uuid of a meal the person added (the wire column accepts both). */
 export type MealSlot = MealId;
@@ -251,7 +252,7 @@ export class SyncError extends Error {
 
 export function toSyncError(error: unknown): SyncError {
   if (error instanceof SyncError) return error;
-  const message = error instanceof Error ? error.message : "Sync failed.";
+  const message = error instanceof Error ? error.message : t("Sync failed.");
   return new SyncError("local", message);
 }
 

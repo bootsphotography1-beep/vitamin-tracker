@@ -55,6 +55,13 @@ import type { CustomFoodDraft } from "../lib/labelOcr";
 import { customDraftForMiss, missBarcode, type BarcodeMiss } from "../lib/barcodeMiss";
 import { packageScanAvailable } from "../lib/packageScan";
 import type { UndoToastHandle } from "./motion/undoToastController";
+import { msg, t, useT } from "../i18n";
+
+/** An exclusion tag's display name (EXCLUSION_LABELS stays English for Mike's AI requests). */
+function exclusionLabel(id: string): string {
+  const label = (EXCLUSION_LABELS as Record<string, string | undefined>)[id];
+  return label ? t(label) : id;
+}
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
 const PackageScan = deferredScreen(async () => (await import("./PackageScan")).PackageScan);
@@ -121,6 +128,7 @@ function useKeyboardOpen(): boolean {
 
 /** Add-food search over the offline catalogue and My foods. */
 export function SearchScreen({ draft, desktop = false, startInBarcode = false, inputRef }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean; inputRef?: React.Ref<HTMLInputElement> } = {}) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<"results" | "recent" | "saved" | "mine" | "meals">("results");
@@ -389,7 +397,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       deleting.current.delete(food.id);
       dispatch({ type: "deleteCustomFood", id: food.id });
       undoToast?.showUndoToast({
-        message: record.quickMacro ? "Custom meal deleted" : "Custom food deleted",
+        message: record.quickMacro ? t("Custom meal deleted") : t("Custom food deleted"),
         variant: "compact",
         onUndo: () => {
           haptic("selection");
@@ -414,9 +422,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const showBarcodeMiss = useCallback((miss: BarcodeMiss) => {
     if (!undoToast) return;
     missToast.current = undoToast.showUndoToast({
-      message: "Barcode not recognized",
-      detail: "Would you like to add food?",
-      undoLabel: "Add food",
+      message: t("Barcode not recognized"),
+      detail: t("Would you like to add food?"),
+      undoLabel: t("Add food"),
       variant: "notice",
       closable: true,
       sticky: true,
@@ -429,7 +437,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       },
       onDismiss: () => { missToast.current = null; },
     });
-  }, [undoToast, createCustom]);
+  }, [undoToast, createCustom, t]);
   useEffect(() => () => missToast.current?.dismiss(), []);
   useEffect(() => { if (scannerOpen) missToast.current?.dismiss(); }, [scannerOpen]);
   const canDelete = (food: Food) => food.custom === true && (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals");
@@ -572,7 +580,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     <>
       {!draft && !desktop ? (
         <div className="ins-search-head">
-          <button type="button" className="ins-icon-btn" aria-label="Close" onClick={requestClose}>
+          <button type="button" className="ins-icon-btn" aria-label={t("Close")} onClick={requestClose}>
             <Icon name="close" size={24} />
           </button>
           <SearchMealMenu
@@ -583,16 +591,16 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           />
           <span className="ins-search-day">{dayName(targetDate)}</span>
           <p className="sr-only" data-testid="search-destination">
-            {`Log to ${diaryMeals.nameOf(destinationMeal)} · ${formatShort(targetDate)}`}
+            {t("Log to {meal} · {date}", { meal: diaryMeals.nameOf(destinationMeal), date: formatShort(targetDate) })}
           </p>
         </div>
       ) : null}
       {!draft && desktop ? <div className="screen-head">
-        <h1 className="heading">Add food</h1>
+        <h1 className="heading">{t("Add food")}</h1>
         <button
           type="button"
           className="mike-close-btn"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={requestClose}
         >
           <Icon name="close" size={20} />
@@ -604,14 +612,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             {/* Name the same effective meal and day the portion editor will
                 receive — from the global Add food route, a meal button, Quick
                 Log preview, or a resumed past-day draft. */}
-            {`Log to ${diaryMeals.nameOf(destinationMeal)} · ${formatShort(targetDate)}`}
+            {t("Log to {meal} · {date}", { meal: diaryMeals.nameOf(destinationMeal), date: formatShort(targetDate) })}
           </p>
         </div>
       )}
 
       <div className={`search-row${query.length > 0 ? " is-typing" : ""}`}>
         <label className="sr-only" htmlFor="food-search">
-          Search foods
+          {t("Search foods")}
         </label>
         <div className={`search-field${query.length > 0 ? " has-clear" : ""}`}>
           <span className="search-icon" aria-hidden="true">
@@ -622,7 +630,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             ref={inputRef}
             className="search-input"
             type="search"
-            placeholder="Search foods"
+            placeholder={t("Search foods")}
             value={query}
             onChange={(e) => {
               if (draft) draft.onQueryChange(e.target.value);
@@ -637,7 +645,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             <button
               type="button"
               className="search-clear"
-              aria-label="Clear search"
+              aria-label={t("Clear search")}
               onClick={() => {
                 if (draft) draft.onQueryChange("");
                 else {
@@ -649,13 +657,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             </button>
           )}
           {query.length === 0 && !desktop ? (
-            <button type="button" className="search-clear ins-barcode-in-field" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
+            <button type="button" className="search-clear ins-barcode-in-field" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
               <Icon name="barcode" size={20} />
             </button>
           ) : null}
         </div>
         {query.length === 0 && desktop ? (
-          <button type="button" className="barcode-open search-secondary" aria-label="Scan barcode" onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
+          <button type="button" className="barcode-open search-secondary" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
             <Icon name="barcode" size={24} />
           </button>
         ) : null}
@@ -703,12 +711,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       ) : null}
       </DeferredScreen>
 
-      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>Create custom food</button> : null}
+      {draft ? <button type="button" className="mike-row-action search-secondary" onClick={() => draft.onCreateCustom()}>{t("Create custom food")}</button> : null}
 
       {desktop ? (
-        <div className="desktop-search-tabs" role="tablist" aria-label="Food search results">
-          {([ ["results", "Results"], ["recent", "Recent"], ["saved", "Saved portions"], ["mine", "Custom foods"], ["meals", "Custom meals"] ] as const).map(([value, label]) => (
-            <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{label}</button>
+        <div className="desktop-search-tabs" role="tablist" aria-label={t("Food search results")}>
+          {([ ["results", msg("Results")], ["recent", msg("Recent")], ["saved", msg("Saved portions")], ["mine", msg("Custom foods")], ["meals", msg("Custom meals")] ] as const).map(([value, label]) => (
+            <button key={value} type="button" role="tab" aria-selected={desktopTab === value} className={desktopTab === value ? "is-active" : ""} onClick={() => setDesktopTab(value)}>{t(label)}</button>
           ))}
         </div>
       ) : null}
@@ -717,8 +725,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         <div className="search-allergen-bar search-secondary">
           <p className="search-allergen-disclosure" role="status">
             {hideExcluded
-              ? `Hiding foods with ${state.preferences.exclusions.map((t) => EXCLUSION_LABELS[t] ?? t).join(", ")}.`
-              : "Full catalog · Foods matching your exclusions are marked."}
+              ? t("Hiding foods with {list}.", { list: state.preferences.exclusions.map((id) => exclusionLabel(id)).join(", ") })
+              : t("Full catalog · Foods matching your exclusions are marked.")}
           </p>
           <button
             type="button"
@@ -727,13 +735,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             data-testid="search-hide-excluded"
             onClick={() => setHideExcluded((v) => !v)}
           >
-            {hideExcluded ? "Show all" : `Hide ${state.preferences.exclusions.map((t) => EXCLUSION_LABELS[t] ?? t).join(", ")}`}
+            {hideExcluded ? t("Show all") : t("Hide {list}", { list: state.preferences.exclusions.map((id) => exclusionLabel(id)).join(", ") })}
           </button>
         </div>
       ) : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
         <p className="search-section-label search-secondary" data-testid="search-basis-label">
-          {basis ? `Results for ${formatLoggedAmount(basis)}` : desktopTab === "mine" ? "Custom foods" : desktopTab === "meals" ? "Custom meals" : "Food results"}
+          {basis ? t("Results for {amount}", { amount: formatLoggedAmount(basis) }) : desktopTab === "mine" ? t("Custom foods") : desktopTab === "meals" ? t("Custom meals") : t("Food results")}
         </p>
         {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
@@ -749,7 +757,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 key={f.id}
                 food={f}
                 grams={rowGrams}
-                basisText={f.custom ? "per serving" : basis ? `for ${formatLoggedAmount(basis)}` : "per 100 g"}
+                basisText={f.custom ? t("per serving") : basis ? t("for {amount}", { amount: formatLoggedAmount(basis) }) : t("per 100 g")}
                 usual={usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null}
                 exclusions={matchingExclusions(f)}
                 focusFirst={index === 0}
@@ -773,14 +781,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               <span className="food-content">
                 <span className="food-name-line">
                   <span className="food-name">{f.name}</span>
-                  {usual ? <span className="search-usual-badge">{USUAL_BADGE_LABEL}</span> : null}
+                  {usual ? <span className="search-usual-badge">{t(USUAL_BADGE_LABEL)}</span> : null}
                 </span>
                 {matchingExclusions(f).length > 0 ? (
-                  <span className="food-allergen-pill">Contains {matchingExclusions(f).join(", ")}</span>
+                  <span className="food-allergen-pill">{t("Contains {list}", { list: matchingExclusions(f).join(", ") })}</span>
                 ) : null}
                 {f.custom ? (
                   <>
-                    <span className="mike-vrow-label">{f.customMeal ? "Custom meal" : "Custom food"}</span>
+                    <span className="mike-vrow-label">{f.customMeal ? t("Custom meal") : t("Custom food")}</span>
                     {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
                     <span className="food-sub">
                       <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
@@ -790,7 +798,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                   <span className="food-sub">
                     <CompactMacros per100g={f.per100g} grams={100} />
                     <span className="mike-sub-dot" aria-hidden="true">·</span>
-                    <span>per&nbsp;100&nbsp;g</span>
+                    <span>{t("per\u00A0100\u00A0g")}</span>
                     <span className="sr-only">, {sourceLineFor(f)}</span>
                   </span>
                 )}
@@ -803,9 +811,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                   <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
                   {knownEnergy ? (
                     f.custom ? (
-                      <span className="food-kcal-unit"> kcal<span className="sr-only"> per serving</span></span>
+                      <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per serving")}</span></span>
                     ) : (
-                      <span className="food-kcal-unit"> kcal<span className="sr-only"> per&nbsp;100&nbsp;g</span></span>
+                      <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per\u00A0100\u00A0g")}</span></span>
                     )
                   ) : null}
                 </span>
@@ -829,45 +837,45 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
       {desktop && desktopTab === "recent" ? <div className="food-search-results">{desktopRecents.map((entry) => {
         const food = getFood(entry.foodId);
-        return food ? <button key={`${entry.foodId}-${entry.addedAt}`} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, entry.grams, loggedAmountOf(entry))}><span className="food-content"><span className="food-name">{food.name}</span><span className="food-sub">Recent · {formatRowAmount(entry)}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * entry.grams / 100)} kcal</span></button> : null;
+        return food ? <button key={`${entry.foodId}-${entry.addedAt}`} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, entry.grams, loggedAmountOf(entry))}><span className="food-content"><span className="food-name">{food.name}</span><span className="food-sub">{t("Recent · {amount}", { amount: formatRowAmount(entry) })}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * entry.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
       {desktop && desktopTab === "saved" ? <div className="food-search-results">{[...state.savedPortions].sort((a,b) => b.savedAt-a.savedAt).map((portion) => {
         const food = getFood(portion.foodId);
-        return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams, loggedAmountOf(portion))}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">Saved portion · {formatRowAmount(portion)}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
+        return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams, loggedAmountOf(portion))}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">{t("Saved portion · {amount}", { amount: formatRowAmount(portion) })}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
 
       {results.length > 0 && onlinePending && needsCatalog ? (
         <p className="food-search-more" role="status" aria-live="polite" data-testid="search-pending-more">
-          Searching more foods…
+          {t("Searching more foods…")}
         </p>
       ) : null}
 
       {hidden > 0 ? (
         <p className="food-search-more search-secondary">
-          Showing the first {shown.length} of {results.length} matches. Keep typing to narrow it down.
+          {t("Showing the first {shown} of {total} matches. Keep typing to narrow it down.", { shown: shown.length, total: results.length })}
         </p>
       ) : null}
 
       {needsCatalog && !catalogFoods ? (
         <div className="food-search-empty" role="status">
-          <p>{catalogError ? "The food catalogue couldn’t open." : "Loading foods…"}</p>
+          <p>{catalogError ? t("The food catalogue couldn’t open.") : t("Loading foods…")}</p>
           {catalogError ? (
             <button type="button" className="mike-button mike-button-quiet" onClick={() => {
               setCatalogError(false);
               setCatalogRetry((attempt) => attempt + 1);
-            }}>Try again</button>
+            }}>{t("Try again")}</button>
           ) : null}
         </div>
       ) : results.length === 0 && onlinePending ? (
         <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
-          <p className="card-body">Searching…</p>
+          <p className="card-body">{t("Searching…")}</p>
         </div>
       ) : results.length === 0 && onlineFailed ? (
         <section className="food-search-empty" role="status" data-testid="search-unreachable">
-          <p className="strong">Couldn’t reach the online food databases.</p>
-          <p className="card-body">Check your connection and try again, or enter the label from your package.</p>
+          <p className="strong">{t("Couldn’t reach the online food databases.")}</p>
+          <p className="card-body">{t("Check your connection and try again, or enter the label from your package.")}</p>
           <button type="button" className="mike-button mike-button-quiet" onClick={() => setOnlineRetry((attempt) => attempt + 1)}>
-            Try again
+            {t("Try again")}
           </button>
           {!draft ? (
             <button
@@ -875,7 +883,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               className="btn btn-primary btn-full search-secondary"
               onClick={() => dispatch({ type: "openCustom" })}
             >
-              Create custom food
+              {t("Create custom food")}
             </button>
           ) : null}
         </section>
@@ -883,16 +891,16 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         <section className="food-search-empty" data-testid="favorites-empty">
           {favouriteFoods.length === 0 ? (
             <>
-              <p className="strong">No favorites yet</p>
-              <p className="card-body">Tap the star on any food and it shows up here.</p>
+              <p className="strong">{t("No favorites yet")}</p>
+              <p className="card-body">{t("Tap the star on any food and it shows up here.")}</p>
             </>
           ) : (
-            <p className="strong">No favorites match this search.</p>
+            <p className="strong">{t("No favorites match this search.")}</p>
           )}
         </section>
       ) : results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
-          <p className="strong">{mealFoods.length === 0 ? "No custom meals yet" : "No custom meals match this search."}</p>
+          <p className="strong">{mealFoods.length === 0 ? t("No custom meals yet") : t("No custom meals match this search.")}</p>
           {!draft ? (
             <button
               type="button"
@@ -900,7 +908,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               data-testid="custom-meals-create"
               onClick={() => setMealSheetOpen(true)}
             >
-              Create custom meal
+              {t("Create custom meal")}
             </button>
           ) : null}
         </section>
@@ -908,14 +916,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         <section className="food-search-empty" data-testid="search-empty">
           {tab === "my" && custom.length === 0 ? (
             <>
-              <p className="strong">No custom foods yet</p>
-              <p className="card-body">Add a food from its nutrition label and it shows up here.</p>
+              <p className="strong">{t("No custom foods yet")}</p>
+              <p className="card-body">{t("Add a food from its nutrition label and it shows up here.")}</p>
             </>
           ) : (
             <>
-              <p className="strong">No foods match this search.</p>
+              <p className="strong">{t("No foods match this search.")}</p>
               <p className="card-body">
-                Try a different name or enter the label from your package.
+                {t("Try a different name or enter the label from your package.")}
               </p>
             </>
           )}
@@ -925,7 +933,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               className="btn btn-primary btn-full search-secondary"
               onClick={() => dispatch({ type: "openCustom" })}
             >
-              Create custom food
+              {t("Create custom food")}
             </button>
           ) : null}
         </section>
@@ -939,7 +947,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
             >
               {desktop ? null : <Icon name="plus" size={20} />}
-              <span>{tab === "meals" ? "Create custom meal" : "Create custom food"}</span>
+              <span>{tab === "meals" ? t("Create custom meal") : t("Create custom food")}</span>
             </button>
           ) : null}
         </>
@@ -958,7 +966,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         : null}
 
       {tab !== "meals" && !basis && (shown.length === 0 || shown.some((f) => !f.custom)) ? (
-        <p className="food-search-note search-secondary">Food amounts shown per 100 g.</p>
+        <p className="food-search-note search-secondary">{t("Food amounts shown per 100 g.")}</p>
       ) : null}
     </>
   );
@@ -978,9 +986,9 @@ export function rowNutrientGrams(value: number | null | undefined): string {
 }
 
 const ROW_MACROS = [
-  { id: "protein", slug: "protein", word: "protein" },
-  { id: "carbohydrates", slug: "carbohydrates", word: "carbs" },
-  { id: "totalFat", slug: "total-fat", word: "fat" },
+  { id: "protein", slug: "protein", word: msg("protein") },
+  { id: "carbohydrates", slug: "carbohydrates", word: msg("carbs") },
+  { id: "totalFat", slug: "total-fat", word: msg("fat") },
 ] as const;
 
 /** One food result (Figma 288:5424): tile, name, "Variant · source", kcal, star, then protein, carbs and fat
@@ -1010,6 +1018,7 @@ function InspicadoResultRow({
   /** Just brought back by Undo: settles in. */
   restored?: boolean;
 }) {
+  const t = useT();
   const scale = (id: (typeof ROW_MACROS)[number]["id"] | "energy") => {
     const per = food.per100g[id];
     return typeof per === "number" && Number.isFinite(per) ? (per * grams) / 100 : null;
@@ -1017,7 +1026,7 @@ function InspicadoResultRow({
   const energy = scale("energy");
   const { title, variant } = resultTitleParts(food);
   const second = food.custom
-    ? <span className="mike-vrow-label">{food.customMeal ? "Custom meal" : "Custom food"}</span>
+    ? <span className="mike-vrow-label">{food.customMeal ? t("Custom meal") : t("Custom food")}</span>
     : [variant, resultSourceName(food)].filter(Boolean).join(" · ");
   return (
     <div className="search-result-wrap ins-result-wrap" data-restored={restored ? "true" : undefined} data-deletable={onDelete ? "true" : undefined}>
@@ -1042,16 +1051,16 @@ function InspicadoResultRow({
           </span>
           <span className="ins-result-sub">
             {second}
-            {usual ? <span className="search-usual-badge">{USUAL_BADGE_LABEL}</span> : null}
+            {usual ? <span className="search-usual-badge">{t(USUAL_BADGE_LABEL)}</span> : null}
           </span>
-          {exclusions.length > 0 ? <span className="food-allergen-pill">Contains {exclusions.join(", ")}</span> : null}
+          {exclusions.length > 0 ? <span className="food-allergen-pill">{t("Contains {list}", { list: exclusions.join(", ") })}</span> : null}
           {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
           <span className="ins-result-macros">
             {ROW_MACROS.map((m) => (
               <span key={m.id} className={`ins-macro is-${m.slug}`}>
                 <span className="ins-macro-dot" aria-hidden="true" />
                 <span className="ins-macro-val">{rowNutrientGrams(scale(m.id))}</span>
-                <span className="ins-macro-word"> {m.word}</span>
+                <span className="ins-macro-word"> {t(m.word)}</span>
               </span>
             ))}
           </span>
@@ -1075,13 +1084,13 @@ function InspicadoResultRow({
 
 /** Delete for a custom food or custom meal row: no confirm, the shared Undo toast follows. */
 function CustomDeleteButton({ food, onDelete }: { food: Food; onDelete: (row: HTMLElement | null) => void }) {
-  const kind = food.customMeal ? "custom meal" : "custom food";
+  const t = useT();
   return (
     <button
       type="button"
       className="food-delete"
       data-testid="custom-food-delete"
-      aria-label={`Delete ${kind} ${food.name}`}
+      aria-label={food.customMeal ? t("Delete custom meal {name}", { name: food.name }) : t("Delete custom food {name}", { name: food.name })}
       onClick={(event) => {
         event.stopPropagation();
         onDelete(event.currentTarget.closest<HTMLElement>(".search-result-wrap"));
@@ -1104,6 +1113,7 @@ function SearchMealMenu({
   nameOf: (id: MealId) => string;
   onChange: (meal: MealId) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   // Mounted through its exit; grows from the centred "Breakfast ⌄" title and shrinks back into it.
   const presence = usePresence<HTMLDivElement>(open);
@@ -1114,7 +1124,7 @@ function SearchMealMenu({
         className="ins-meal-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Meal: ${nameOf(meal)}`}
+        aria-label={t("Meal: {meal}", { meal: nameOf(meal) })}
         data-testid="search-meal-trigger"
         onClick={() => setOpen((o) => !o)}
       >
@@ -1129,7 +1139,7 @@ function SearchMealMenu({
             className="search-filter-popover ins-meal-popover mike-pop"
             data-state={presence.phase}
             role="menu"
-            aria-label="Meal"
+            aria-label={t("Meal")}
             aria-hidden={open ? undefined : true}
           >
             {meals.map((m) => (

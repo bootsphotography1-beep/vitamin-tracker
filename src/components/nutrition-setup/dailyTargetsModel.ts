@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../../i18n";
 import {
   MACRO_SPLITS,
   customMacroSplit,
@@ -34,15 +35,15 @@ export interface MacroPreset {
 
 /** Plain, neutral names. Balanced is the general split (the default for the default goal). */
 export const MACRO_PRESETS: readonly MacroPreset[] = [
-  { id: "balanced", label: "Balanced", split: { protein: 20, carbohydrates: 50, totalFat: 30 } },
-  { id: "higher-protein", label: "Higher protein", split: { protein: 25, carbohydrates: 45, totalFat: 30 } },
-  { id: "lower-fat", label: "Lower fat", split: { protein: 25, carbohydrates: 50, totalFat: 25 } },
+  { id: "balanced", get label() { return t("Balanced"); }, split: { protein: 20, carbohydrates: 50, totalFat: 30 } },
+  { id: "higher-protein", get label() { return t("Higher protein"); }, split: { protein: 25, carbohydrates: 45, totalFat: 30 } },
+  { id: "lower-fat", get label() { return t("Lower fat"); }, split: { protein: 25, carbohydrates: 50, totalFat: 25 } },
 ];
 
 export const MACRO_LABELS: Record<MacroKey, string> = {
-  protein: "Protein",
-  carbohydrates: "Carbs",
-  totalFat: "Fat",
+  get protein() { return t("Protein"); },
+  get carbohydrates() { return t("Carbs"); },
+  get totalFat() { return t("Fat"); },
 };
 
 /** The split in charge right now, in whole percents: the stored one, else the goal's own. */
@@ -117,7 +118,7 @@ export interface EditorState {
 const EPS = 1e-9;
 
 function groupedInt(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
+  return formatNumber(Math.round(value));
 }
 
 /** Check the typed values against the goal. FREE ENTRY: nothing is rebalanced; the other fields stay as typed. */
@@ -132,8 +133,12 @@ export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: num
     let error: string | null = null;
     if (!inRange) {
       error = unit === "pct"
-        ? `${MACRO_LABELS[key]} can be ${PERCENT_MIN} to ${PERCENT_MAX}%.`
-        : `${MACRO_LABELS[key]} can be ${Math.ceil((PERCENT_MIN / 100) * energy / KCAL_PER_GRAM[key] - EPS)} to ${Math.floor((PERCENT_MAX / 100) * energy / KCAL_PER_GRAM[key] + EPS)} g.`;
+        ? t("{macro} can be {min} to {max}%.", { macro: MACRO_LABELS[key], min: PERCENT_MIN, max: PERCENT_MAX })
+        : t("{macro} can be {min} to {max} g.", {
+            macro: MACRO_LABELS[key],
+            min: Math.ceil((PERCENT_MIN / 100) * energy / KCAL_PER_GRAM[key] - EPS),
+            max: Math.floor((PERCENT_MAX / 100) * energy / KCAL_PER_GRAM[key] + EPS),
+          });
     }
     return { key, value, grams, kcal, percent, error };
   });
@@ -150,13 +155,13 @@ export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: num
     if (unit === "pct") {
       const diff = 100 - totalPercent;
       chip = diff > 0
-        ? `Adds up to ${totalPercent}%, ${diff}% left`
-        : `Adds up to ${totalPercent}%, ${-diff}% over`;
+        ? t("Adds up to {total}%, {diff}% left", { total: totalPercent, diff })
+        : t("Adds up to {total}%, {diff}% over", { total: totalPercent, diff: -diff });
     } else {
       const diff = energy - totalKcal;
       chip = diff > 0
-        ? `Adds up to ${groupedInt(totalKcal)} kcal, ${groupedInt(diff)} kcal left`
-        : `Adds up to ${groupedInt(totalKcal)} kcal, ${groupedInt(-diff)} kcal over`;
+        ? t("Adds up to {total} kcal, {diff} kcal left", { total: groupedInt(totalKcal), diff: groupedInt(diff) })
+        : t("Adds up to {total} kcal, {diff} kcal over", { total: groupedInt(totalKcal), diff: groupedInt(-diff) });
     }
   }
 
@@ -197,9 +202,9 @@ export function convertDraft(draft: EditorDraft, from: EditorUnit, to: EditorUni
 
 /** The More row detail: names the split (the calorie figure lives on the screen itself). */
 export function dailyTargetsSummary(profile: NutritionProfile): string {
-  if (profile.goal === "track-only") return "Calories and macros";
+  if (profile.goal === "track-only") return t("Calories and macros");
   const split = effectiveSplit(profile);
   const id = presetIdFor(split);
-  const label = MACRO_PRESETS.find((preset) => preset.id === id)?.label ?? "Custom";
-  return `${label} · ${split.protein}/${split.carbohydrates}/${split.totalFat}`;
+  const label = MACRO_PRESETS.find((preset) => preset.id === id)?.label ?? t("Custom");
+  return t("{label} · {protein}/{carbs}/{fat}", { label, protein: split.protein, carbs: split.carbohydrates, fat: split.totalFat });
 }

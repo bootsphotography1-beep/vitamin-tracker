@@ -36,6 +36,7 @@ import {
   type DockCell,
 } from "./motion/dockPillModel";
 import { clearDockSwipe, isDockSwiping } from "./motion/dockSwipeFollow";
+import { useT } from "../i18n";
 
 /* ---------- tab scroll memory ----------
  *
@@ -169,6 +170,7 @@ export function AppHeader({
   /** Avatar only: no wordmark, no section context, no streak counter. */
   minimal?: boolean;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   // Isolate mascot mood inside the header leaf so scrolling never re-renders
   // MobileApp or the active screen below it. The minimal bar has no mascot.
@@ -233,7 +235,7 @@ export function AppHeader({
           type="button"
           className="mike-header-avatar"
           data-testid="header-profile-avatar"
-          aria-label="Profile and settings"
+          aria-label={t("Profile and settings")}
           onClick={() => {
             rememberTabScroll(state.view);
             if (onNavigate) onNavigate("preferences");
@@ -294,6 +296,7 @@ export function BottomNav({ onNavigate, onAdd }: {
   /** Opens food search from the floating "+". */
   onAdd?: (trigger: HTMLButtonElement) => void;
 }) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
@@ -621,7 +624,7 @@ export function BottomNav({ onNavigate, onAdd }: {
     const actions: LogMenuAction[] = [
       {
         id: "search",
-        label: "Search food",
+        label: t("Search food"),
         icon: "search",
         run: () => {
           const trigger = addRef.current;
@@ -631,22 +634,22 @@ export function BottomNav({ onNavigate, onAdd }: {
       },
       {
         id: "scan",
-        label: "Scan barcode",
+        label: t("Scan barcode"),
         icon: "barcode",
         run: () => dispatch({ type: "openDockSearch", autoScan: true }),
       },
       {
         id: "custom",
-        label: "Custom food",
+        label: t("Custom food"),
         icon: "custom",
         run: () => dispatch({ type: "openCustom" }),
       },
     ];
     if (quickLogAllowed) {
-      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: openQuickLog });
+      actions.push({ id: "quick-log", label: t("Quick Log"), icon: "quickLog", run: openQuickLog });
     }
     return actions;
-  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog, activeId]);
+  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog, activeId, t]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {
@@ -672,7 +675,7 @@ export function BottomNav({ onNavigate, onAdd }: {
     <nav
       ref={navRef}
       className="bottom-nav ms-dock"
-      aria-label="Main"
+      aria-label={t("Main")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(event) => endDrag(event, false)}
@@ -711,7 +714,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       ref={addRef}
       type="button"
       className="ms-add-button"
-      aria-label={NAV_ADD_LABEL}
+      aria-label={t(NAV_ADD_LABEL)}
       aria-haspopup="menu"
       aria-expanded={logMenuOpen}
       data-testid="ms-add-button"
@@ -765,6 +768,7 @@ function NavTab({
   register: (el: HTMLButtonElement | null) => void;
   onActivate: (event: ReactMouseEvent<HTMLButtonElement>, item: NavItem) => void;
 }) {
+  useT();
   const label = item.label;
   return (
     <button

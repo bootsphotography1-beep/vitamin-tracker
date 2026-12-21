@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import type { WeightGoal } from "../../lib/nutritionTargets";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -16,10 +17,10 @@ type CardGoal = {
 
 /** Lose weight, Maintain, Gain, Just track: each a gradient between two nutrient families. */
 export const GOAL_CARDS: readonly CardGoal[] = [
-  { id: "cut", label: "Lose weight", hint: "Steady deficit", from: "coral", to: "sun", trend: "down" },
-  { id: "maintain", label: "Maintain", hint: "Keep where you are", from: "sky", to: "leaf", trend: "flat" },
-  { id: "gain", label: "Gain", hint: "Lean surplus", from: "berry", to: "sky", trend: "up" },
-  { id: "track-only", label: "Just track", hint: "No calorie target", from: "leaf", to: "sun", trend: "dots" },
+  { id: "cut", get label() { return t("Lose weight"); }, get hint() { return t("Steady deficit"); }, from: "coral", to: "sun", trend: "down" },
+  { id: "maintain", get label() { return t("Maintain"); }, get hint() { return t("Keep where you are"); }, from: "sky", to: "leaf", trend: "flat" },
+  { id: "gain", get label() { return t("Gain"); }, get hint() { return t("Lean surplus"); }, from: "berry", to: "sky", trend: "up" },
+  { id: "track-only", get label() { return t("Just track"); }, get hint() { return t("No calorie target"); }, from: "leaf", to: "sun", trend: "dots" },
 ];
 
 // Move a small ripple across two joined curves. Sample once and leave
@@ -71,9 +72,10 @@ export interface GoalCardsV3Props {
  * wears an ink outline and a check; the others dim.
  */
 export function GoalCardsV3({ value, onChange }: GoalCardsV3Props) {
+  const t = useT();
   const still = useReducedMotion();
   return (
-    <div className="tv3-goal-grid" role="radiogroup" aria-label="Your goal" data-testid="ns-goal-cards">
+    <div className="tv3-goal-grid" role="radiogroup" aria-label={t("Your goal")} data-testid="ns-goal-cards">
       {GOAL_CARDS.map((card, index) => {
         const selected = value === card.id;
         return (

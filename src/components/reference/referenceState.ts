@@ -1,5 +1,6 @@
 import type { NutrientId, Unit } from "../../data/nutrients";
 import { NUTRIENT_MAP } from "../../data/nutrients";
+import { msg, t } from "../../i18n";
 import {
   getNutrientReference,
   type AgeBand,
@@ -47,20 +48,21 @@ export interface ReferenceRowModel {
 
 /** The age bands offered, in the design's order. */
 export const AGE_BAND_OPTIONS: { id: AgeBand; label: string }[] = [
-  { id: "14-18", label: "18 years (young-adult 14–18 DRI)" },
-  { id: "19-30", label: "19–30 years" },
-  { id: "31-50", label: "31–50 years" },
-  { id: "51-70", label: "51–70 years" },
-  { id: "71+", label: "71 years and over" },
+  { id: "14-18", label: msg("18 years (young-adult 14–18 DRI)") },
+  { id: "19-30", label: msg("19–30 years") },
+  { id: "31-50", label: msg("31–50 years") },
+  { id: "51-70", label: msg("51–70 years") },
+  { id: "71+", label: msg("71 years and over") },
 ];
 
 export const SEX_OPTIONS: { id: ReferenceSex; label: string }[] = [
-  { id: "female", label: "Female" },
-  { id: "male", label: "Male" },
+  { id: "female", label: msg("Female") },
+  { id: "male", label: msg("Male") },
 ];
 
 export function ageBandLabel(band: AgeBand): string {
-  return AGE_BAND_OPTIONS.find((o) => o.id === band)?.label ?? band;
+  const option = AGE_BAND_OPTIONS.find((o) => o.id === band);
+  return option ? t(option.label) : band;
 }
 
 /** The name of the active table, shown next to Edit.
@@ -69,10 +71,10 @@ export function ageBandLabel(band: AgeBand): string {
  *  general FDA Daily Values otherwise. */
 export function activeTableLabel(profile: NutritionProfile): string {
   if (usesDriTable(profile)) {
-    const sex = profile.sex === "female" ? "Female" : "Male";
-    return `Ages ${ageBandLabel(profile.ageBand!)} · ${sex} table`;
+    const sex = profile.sex === "female" ? t("Female") : t("Male");
+    return t("Ages {band} · {sex} table", { band: ageBandLabel(profile.ageBand!), sex });
   }
-  return "General FDA Daily Values";
+  return t("General FDA Daily Values");
 }
 
 /** The reference mode the stored profile asks for.
@@ -122,7 +124,7 @@ export function resolveReference(id: NutrientId, profile: NutritionProfile): Res
       value: null,
       unit: def.unit,
       kind: null,
-      note: info.note ?? "No published value for this table.",
+      note: info.note != null ? t(info.note) : t("No published value for this table."),
       caveat: info.driCaveat,
     };
   }
@@ -144,7 +146,7 @@ export function resolveReference(id: NutrientId, profile: NutritionProfile): Res
     value: null,
     unit: def.unit,
     kind: null,
-    note: "FDA has no Daily Value for this nutrient.",
+    note: t("FDA has no Daily Value for this nutrient."),
     caveat: info.driCaveat,
   };
 }
@@ -160,7 +162,7 @@ export function buildReferenceRow(
   const reference = resolveReference(id, profile);
   return {
     id,
-    label: def.label,
+    label: t(def.label),
     unit: def.unit,
     amount,
     amountText: formatAmountWithUnit(amount, def.unit),
@@ -212,7 +214,7 @@ export const TABLE_NUTRIENTS: NutrientId[] = [
 export const TABLE_SECTIONS: { id: string; label: string; nutrients: NutrientId[] }[] = [
   {
     id: "vitamins",
-    label: "Vitamins and choline",
+    label: msg("Vitamins and choline"),
     nutrients: TABLE_NUTRIENTS.filter((id) => {
       const category = NUTRIENT_MAP[id].category;
       return category === "vitamins" || category === "other";
@@ -220,7 +222,7 @@ export const TABLE_SECTIONS: { id: string; label: string; nutrients: NutrientId[
   },
   {
     id: "minerals",
-    label: "Minerals",
+    label: msg("Minerals"),
     nutrients: TABLE_NUTRIENTS.filter((id) => NUTRIENT_MAP[id].category === "minerals"),
   },
 ];

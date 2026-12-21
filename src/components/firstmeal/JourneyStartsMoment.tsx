@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { t, useT } from "../../i18n";
 import { findMikeTheme } from "../../lib/mikeCustomization";
 import { cue, preloadSfx } from "../../lib/sfx";
 import { ONBOARDING_SFX } from "../../lib/sfxKit";
@@ -56,8 +57,8 @@ export function journeyBeats({
 }: Pick<JourneyStartsMomentProps, "firstName" | "returning" | "highlights">): JourneyBeat[] {
   const name = (firstName ?? "").trim();
   const hello = returning
-    ? name ? `Welcome back, ${name}.` : "Welcome back."
-    : name ? `Hi, ${name}.` : "Hi.";
+    ? name ? t("Welcome back, {name}.", { name }) : t("Welcome back.")
+    : name ? t("Hi, {name}.", { name }) : t("Hi.");
   return [
     { id: "hello", kind: "hello", text: hello, ms: JOURNEY_TIMING.hello },
     ...highlights
@@ -101,8 +102,9 @@ export function JourneyStartsMoment({
   returning = false,
   highlights,
   onBegin,
-  ctaLabel = "Start tracking",
+  ctaLabel,
 }: JourneyStartsMomentProps) {
+  const t = useT();
   const gradientId = `fm2-dome-${useId().replace(/:/g, "")}`;
   const theme = findMikeTheme(themeId);
   const bodyLeft = theme?.bodyLeft ?? "#31DEB6";
@@ -217,8 +219,8 @@ export function JourneyStartsMoment({
     "--fm2-journey-c": sproutDark,
   } as CSSProperties;
   const heading = returning
-    ? name ? `You’re all set, ${name}.` : "You’re all set."
-    : name ? `Your journey starts now, ${name}.` : "Your journey starts now.";
+    ? name ? t("You’re all set, {name}.", { name }) : t("You’re all set.")
+    : name ? t("Your journey starts now, {name}.", { name }) : t("Your journey starts now.");
 
   return (
     <section
@@ -266,7 +268,7 @@ export function JourneyStartsMoment({
               skip();
             }}
           >
-            Skip
+            {t("Skip")}
           </button>
         </div>
       ) : null}
@@ -287,7 +289,7 @@ export function JourneyStartsMoment({
               viewBox="0 0 390 320"
               preserveAspectRatio="xMidYMax meet"
               role="img"
-              aria-label="Mike rises from the bottom of the screen, smiling calmly"
+              aria-label={t("Mike rises from the bottom of the screen, smiling calmly")}
             >
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
@@ -334,7 +336,7 @@ export function JourneyStartsMoment({
               disabled={leaving}
               onClick={begin}
             >
-              {ctaLabel}
+              {ctaLabel ?? t("Start tracking")}
             </button>
           </div>
         </div>

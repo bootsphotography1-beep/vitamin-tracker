@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { msg, useT } from "../i18n";
 import {
   CHART_METRIC_TITLE,
   WHY_IT_MATTERS,
@@ -30,9 +31,9 @@ export interface ChartDetailPageProps {
 }
 
 const MACRO_SERIES: readonly { key: "protein" | "carbs" | "fat"; label: string }[] = [
-  { key: "protein", label: "Protein share" },
-  { key: "carbs", label: "Carbs share" },
-  { key: "fat", label: "Fat share" },
+  { key: "protein", label: msg("Protein share") },
+  { key: "carbs", label: msg("Carbs share") },
+  { key: "fat", label: msg("Fat share") },
 ];
 
 /** The detail page a bento card pushes (round 10 E, mockup frame 2). It is
@@ -42,6 +43,7 @@ const MACRO_SERIES: readonly { key: "protein" | "carbs" | "fat"; label: string }
  *  is the existing TrendInsights, moved below "What this means" and "Why it
  *  matters". */
 export function ChartDetailPage({ metric, points = [], splitDays = [], initialRange, target, macroTargets, onClose }: ChartDetailPageProps) {
+  const t = useT();
   const pushedClose = usePushedPageClose();
   const close = pushedClose ?? onClose;
   const [range, setRange] = useState<TrendRangeId>(initialRange);
@@ -54,11 +56,11 @@ export function ChartDetailPage({ metric, points = [], splitDays = [], initialRa
 
   const insight = useMemo(
     () => buildChartInsights({ metric, points, splitDays, range, target, macroTargets }),
-    [metric, points, splitDays, range, target, macroTargets],
+    [metric, points, splitDays, range, target, macroTargets, t],
   );
 
   const isBalance = metric === "balance";
-  const title = CHART_METRIC_TITLE[metric];
+  const title = t(CHART_METRIC_TITLE[metric]);
   const smoothing: TrendSmoothing = metric === "calories" ? "ema" : "none";
   const unit = isBalance ? "" : metric === "calories" ? "kcal" : "g";
   const logged = insight.loggedDays > 0;
@@ -67,14 +69,14 @@ export function ChartDetailPage({ metric, points = [], splitDays = [], initialRa
   return (
     <div className="chart-detail-page" data-testid="chart-detail-page" data-metric={metric} role="dialog" aria-modal="true" aria-label={title}>
       <header className="chart-detail-head">
-        <button ref={backRef} type="button" className="chart-detail-back" aria-label="Back" onClick={() => close()}>
+        <button ref={backRef} type="button" className="chart-detail-back" aria-label={t("Back")} onClick={() => close()}>
           <Icon name="back" size={20} />
         </button>
         <h2 className="chart-detail-title">{title}</h2>
       </header>
 
       <div className="chart-detail-body">
-        <p className="chart-detail-caption">{insight.periodCaption ? `Average · ${insight.periodCaption}` : `Average · ${insight.range === "All" ? "all time" : insight.range}`}</p>
+        <p className="chart-detail-caption">{t("Average · {period}", { period: insight.periodCaption ?? (insight.range === "All" ? t("all time") : insight.range) })}</p>
         <div className="chart-detail-hero">
           <span className="chart-detail-big">{insight.averageText}</span>
           <span className="chart-detail-unit">{insight.dayUnit}</span>
@@ -89,7 +91,7 @@ export function ChartDetailPage({ metric, points = [], splitDays = [], initialRa
           {isBalance ? (
             MACRO_SERIES.map(({ key, label }, index) => (
               <div key={key} className="chart-detail-chart-row">
-                <p className="chart-detail-chart-name">{label}</p>
+                <p className="chart-detail-chart-name">{t(label)}</p>
                 <TrendChart
                   compact
                   points={shares?.[key] ?? []}
@@ -121,7 +123,7 @@ export function ChartDetailPage({ metric, points = [], splitDays = [], initialRa
         </div>
 
         <section className="chart-detail-card" aria-labelledby="chart-detail-means">
-          <h3 id="chart-detail-means" className="chart-detail-h">What this means</h3>
+          <h3 id="chart-detail-means" className="chart-detail-h">{t("What this means")}</h3>
           <ul className="chart-detail-rows">
             {insight.rows.map((row) => (
               <li key={row.kind} className="chart-detail-row">
@@ -136,8 +138,8 @@ export function ChartDetailPage({ metric, points = [], splitDays = [], initialRa
         </section>
 
         <section className="chart-detail-card" aria-labelledby="chart-detail-why">
-          <h3 id="chart-detail-why" className="chart-detail-h">Why it matters</h3>
-          <p className="chart-detail-why">{WHY_IT_MATTERS[metric]}</p>
+          <h3 id="chart-detail-why" className="chart-detail-h">{t("Why it matters")}</h3>
+          <p className="chart-detail-why">{t(WHY_IT_MATTERS[metric])}</p>
         </section>
 
         {logged ? (

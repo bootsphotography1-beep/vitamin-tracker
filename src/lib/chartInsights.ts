@@ -26,6 +26,7 @@ import {
   type TrendRangeId,
   type TrendSmoothing,
 } from "../components/charts/trendChartModel";
+import { msg, t } from "../i18n";
 
 export type ChartMetricId = "calories" | "protein" | "carbs" | "fat" | "balance";
 export type ChartDirection = "up" | "down" | "steady";
@@ -37,32 +38,39 @@ export const CHART_METRICS: readonly ChartMetricId[] = ["calories", "protein", "
 export const MIN_TREND_DAYS = 3;
 
 export const CHART_METRIC_TITLE: Record<ChartMetricId, string> = {
-  calories: "Calories",
-  protein: "Protein",
-  carbs: "Carbs",
-  fat: "Fat",
-  balance: "Macro balance",
+  get calories() { return t("Calories"); },
+  get protein() { return t("Protein"); },
+  get carbs() { return t("Carbs"); },
+  get fat() { return t("Fat"); },
+  get balance() { return t("Macro balance"); },
 };
 
 /** AC18, verbatim. */
 export const WHY_IT_MATTERS: Record<ChartMetricId, string> = {
-  calories:
-    "Calories are the energy in what you eat. Day-to-day swings are normal; your weekly average is what moves your weight.",
-  protein:
-    "Protein keeps you full and protects muscle while you train or lose weight. Spreading it across meals works better than one big serving.",
-  carbs: "Carbs are your body's quickest fuel. Whole grains, fruit and beans bring fiber and vitamins along with them.",
-  fat: "Fat carries vitamins A, D, E and K and keeps meals satisfying. Nuts, olive oil, fish and avocado are good everyday sources.",
-  balance:
-    "This is where your calories come from. There's no single right split; a pattern you can keep matters more than exact numbers.",
+  get calories() {
+    return t("Calories are the energy in what you eat. Day-to-day swings are normal; your weekly average is what moves your weight.");
+  },
+  get protein() {
+    return t("Protein keeps you full and protects muscle while you train or lose weight. Spreading it across meals works better than one big serving.");
+  },
+  get carbs() {
+    return t("Carbs are your body's quickest fuel. Whole grains, fruit and beans bring fiber and vitamins along with them.");
+  },
+  get fat() {
+    return t("Fat carries vitamins A, D, E and K and keeps meals satisfying. Nuts, olive oil, fish and avocado are good everyday sources.");
+  },
+  get balance() {
+    return t("This is where your calories come from. There's no single right split; a pattern you can keep matters more than exact numbers.");
+  },
 };
 
 /** How "the period before this one" is named. "All" has nothing before it. */
 export const PRIOR_PERIOD_LABEL: Record<TrendRangeId, string | null> = {
-  "1W": "prior week",
-  "1M": "prior month",
-  "3M": "prior 3 months",
-  "6M": "prior 6 months",
-  "1Y": "prior year",
+  "1W": msg("prior week"),
+  "1M": msg("prior month"),
+  "3M": msg("prior 3 months"),
+  "6M": msg("prior 6 months"),
+  "1Y": msg("prior year"),
   All: null,
 };
 
@@ -89,7 +97,7 @@ export interface Split {
 }
 
 const KCAL_PER_GRAM: Record<MacroKey, number> = { protein: 4, carbs: 4, fat: 9 };
-const MACRO_NAME: Record<MacroKey, string> = { protein: "Protein", carbs: "Carbs", fat: "Fat" };
+const MACRO_NAME: Record<MacroKey, string> = { protein: msg("Protein"), carbs: msg("Carbs"), fat: msg("Fat") };
 const MACRO_KEYS: readonly MacroKey[] = ["protein", "carbs", "fat"];
 
 export interface ChartChange {
@@ -155,19 +163,23 @@ function pct(value: number): number {
 }
 
 function fmtSplit(split: Split): string {
-  return `${pct(split.protein)}% protein, ${pct(split.carbs)}% carbs, ${pct(split.fat)}% fat`;
+  return t("{protein}% protein, {carbs}% carbs, {fat}% fat", {
+    protein: pct(split.protein),
+    carbs: pct(split.carbs),
+    fat: pct(split.fat),
+  });
 }
 
 function fmtPoints(points: number): string {
   const n = Math.abs(pct(points));
-  return `${n} point${n === 1 ? "" : "s"}`;
+  return t("{n, plural, one {# point} other {# points}}", { n });
 }
 
 /** AC16 note. Null once there is enough to call it a trend. */
 export function sparseNote(days: number): string | null {
   if (days >= MIN_TREND_DAYS) return null;
-  if (days === 0) return `No days logged yet · trends need ${MIN_TREND_DAYS}`;
-  return `${days} day${days === 1 ? "" : "s"} logged · trends need ${MIN_TREND_DAYS}`;
+  if (days === 0) return t("No days logged yet · trends need {min}", { min: MIN_TREND_DAYS });
+  return t("{days, plural, one {# day} other {# days}} logged · trends need {min}", { days, min: MIN_TREND_DAYS });
 }
 
 // ---------- splits ----------
@@ -358,36 +370,41 @@ function percentChange(
   if (current.value === null || current.logged < MIN_TREND_DAYS) return null;
   if (!prior || prior.value === null || prior.logged < MIN_TREND_DAYS || !(prior.value > 0)) return null;
   const amount = pct(((current.value - prior.value) / prior.value) * 100);
-  const detail = `From an average of ${fmtInt(prior.value)} to ${fmtInt(current.value)} ${unit} a day.`;
-  const name = priorLabel ?? "the prior period";
-  if (amount === 0) return { direction: "steady", text: "– steady", detail, amount: 0 };
-  if (amount > 0) return { direction: "up", text: `▲ ${amount}% vs ${name}`, detail, amount };
-  return { direction: "down", text: `▼ ${-amount}% vs ${name}`, detail, amount };
+  const detail = t("From an average of {from} to {to} {unit} a day.", {
+    from: fmtInt(prior.value),
+    to: fmtInt(current.value),
+    unit,
+  });
+  const name = priorLabel === null ? t("the prior period") : t(priorLabel);
+  if (amount === 0) return { direction: "steady", text: t("– steady"), detail, amount: 0 };
+  if (amount > 0) return { direction: "up", text: t("▲ {amount}% vs {name}", { amount, name }), detail, amount };
+  return { direction: "down", text: t("▼ {amount}% vs {name}", { amount: -amount, name }), detail, amount };
 }
 
 /** The change row when there is nothing honest to compare. */
 function noComparison(sparse: string | null, priorLabel: string | null): InsightRow {
-  if (sparse) return { kind: "change", glyph: "steady", title: "No comparison yet", detail: sparse };
+  if (sparse) return { kind: "change", glyph: "steady", title: t("No comparison yet"), detail: sparse };
   if (!priorLabel) {
-    return { kind: "change", glyph: "steady", title: "No comparison yet", detail: "There is no earlier period to compare with." };
+    return { kind: "change", glyph: "steady", title: t("No comparison yet"), detail: t("There is no earlier period to compare with.") };
   }
   return {
     kind: "change",
     glyph: "steady",
-    title: "No comparison yet",
-    detail: `Fewer than ${MIN_TREND_DAYS} days are logged in the ${priorLabel}.`,
+    title: t("No comparison yet"),
+    detail: t("Fewer than {min} days are logged in the {priorLabel}.", { min: MIN_TREND_DAYS, priorLabel: t(priorLabel) }),
   };
 }
 
 function changeRow(change: ChartChange, priorLabel: string | null): InsightRow {
+  const period = priorLabel === null ? t("prior period") : t(priorLabel);
   if (change.direction === "steady") {
-    return { kind: "change", glyph: "steady", title: `Steady vs the ${priorLabel ?? "prior period"}`, detail: change.detail };
+    return { kind: "change", glyph: "steady", title: t("Steady vs the {period}", { period }), detail: change.detail };
   }
-  const verb = change.direction === "up" ? "Up" : "Down";
+  const verb = change.direction === "up" ? t("Up") : t("Down");
   return {
     kind: "change",
     glyph: changeGlyph(change.direction),
-    title: `${verb} ${Math.abs(change.amount)}% from the ${priorLabel ?? "prior period"}`,
+    title: t("{verb} {amount}% from the {period}", { verb, amount: Math.abs(change.amount), period }),
     detail: change.detail,
   };
 }
@@ -428,11 +445,15 @@ function metricInsight(input: ChartInsightInput, title: string): ChartInsight {
   // ---- footer: the target when one exists, else the share of calories ----
   let targetText: string | null = null;
   if (metric === "calories") {
-    if (target) targetText = `Goal ${fmtTarget(target)} kcal${average.value === null ? "" : ` · ${pct((average.value / target) * 100)}%`}`;
+    if (target) {
+      targetText = average.value === null
+        ? t("Goal {target} kcal", { target: fmtTarget(target) })
+        : t("Goal {target} kcal · {percent}%", { target: fmtTarget(target), percent: pct((average.value / target) * 100) });
+    }
   } else if (target) {
-    targetText = `Target ${fmtTarget(target)} g`;
+    targetText = t("Target {target} g", { target: fmtTarget(target) });
   } else if (share !== null) {
-    targetText = `${pct(share)}% of kcal`;
+    targetText = t("{percent}% of kcal", { percent: pct(share) });
   }
 
   // ---- What this means ----
@@ -443,7 +464,11 @@ function metricInsight(input: ChartInsightInput, title: string): ChartInsight {
     rows.push({
       kind: "target",
       glyph: "target",
-      title: target ? (metric === "calories" ? `Goal ${fmtTarget(target)} kcal` : `Target ${fmtTarget(target)} g`) : "No days logged yet",
+      title: target
+        ? metric === "calories"
+          ? t("Goal {target} kcal", { target: fmtTarget(target) })
+          : t("Target {target} g", { target: fmtTarget(target) })
+        : t("No days logged yet"),
       detail: null,
     });
   } else if (target) {
@@ -453,29 +478,35 @@ function metricInsight(input: ChartInsightInput, title: string): ChartInsight {
         ? {
             kind: "target",
             glyph: "target",
-            title: `${percent}% of your ${fmtTarget(target)} kcal goal`,
-            detail: `You came in under it on ${underDays} of ${logged.length} logged days.`,
+            title: t("{percent}% of your {target} kcal goal", { percent, target: fmtTarget(target) }),
+            detail: t("You came in under it on {underDays} of {logged} logged days.", { underDays, logged: logged.length }),
           }
         : {
             kind: "target",
             glyph: "target",
-            title: `${percent}% of your ${fmtTarget(target)} g target`,
-            detail: `You hit it on ${hitDays} of ${logged.length} logged days.`,
+            title: t("{percent}% of your {target} g target", { percent, target: fmtTarget(target) }),
+            detail: t("You hit it on {hitDays} of {logged} logged days.", { hitDays, logged: logged.length }),
           },
     );
   } else if (share !== null) {
     rows.push({
       kind: "target",
       glyph: "target",
-      title: metric === "calories" ? `${fmtInt(average.value)} kcal a day on average` : `${pct(share)}% of your kcal`,
-      detail: metric === "calories" ? "No calorie goal is set." : `${fmtInt(average.value)} g a day on average.`,
+      title: metric === "calories"
+        ? t("{value} kcal a day on average", { value: fmtInt(average.value) })
+        : t("{percent}% of your kcal", { percent: pct(share) }),
+      detail: metric === "calories"
+        ? t("No calorie goal is set.")
+        : t("{value} g a day on average.", { value: fmtInt(average.value) }),
     });
   } else {
     rows.push({
       kind: "target",
       glyph: "target",
-      title: metric === "calories" ? `${fmtInt(average.value)} kcal a day on average` : "No complete macro days yet",
-      detail: metric === "calories" ? "No calorie goal is set." : "Some foods did not list all macros.",
+      title: metric === "calories"
+        ? t("{value} kcal a day on average", { value: fmtInt(average.value) })
+        : t("No complete macro days yet"),
+      detail: metric === "calories" ? t("No calorie goal is set.") : t("Some foods did not list all macros."),
     });
   }
   rows.push(change ? changeRow(change, priorLabel) : noComparison(sparse, priorLabel));
@@ -491,8 +522,8 @@ function metricInsight(input: ChartInsightInput, title: string): ChartInsight {
     average: average.value,
     split: null,
     averageText: average.value === null ? "—" : fmtInt(average.value),
-    averageUnit: metric === "calories" ? "kcal avg" : "g avg",
-    dayUnit: `${unit} a day`,
+    averageUnit: metric === "calories" ? t("kcal avg") : t("g avg"),
+    dayUnit: t("{unit} a day", { unit }),
     unit,
     targetText,
     change,
@@ -504,13 +535,14 @@ function metricInsight(input: ChartInsightInput, title: string): ChartInsight {
  *  goal; calories, carbs and fat say "Highest", because up is not better. */
 function extremesRow(logged: readonly DailyPoint[], unit: string, highLabel: "Best" | "Highest"): InsightRow {
   const value = (day: DailyPoint) => day.raw as number;
-  if (logged.length === 0) return { kind: "extremes", glyph: "spark", title: "No days logged yet", detail: null };
+  const highLabelText = highLabel === "Best" ? t("Best") : t("Highest");
+  if (logged.length === 0) return { kind: "extremes", glyph: "spark", title: t("No days logged yet"), detail: null };
   if (logged.length === 1) {
     const only = logged[0];
     return {
       kind: "extremes",
       glyph: "spark",
-      title: `Only one day logged: ${formatShort(only.date)} · ${fmtInt(value(only))} ${unit}`,
+      title: t("Only one day logged: {date} · {value} {unit}", { date: formatShort(only.date), value: fmtInt(value(only)), unit }),
       detail: null,
     };
   }
@@ -523,8 +555,8 @@ function extremesRow(logged: readonly DailyPoint[], unit: string, highLabel: "Be
   return {
     kind: "extremes",
     glyph: "spark",
-    title: `${highLabel} day: ${formatShort(high.date)} · ${fmtInt(value(high))} ${unit}`,
-    detail: `Lowest: ${formatShort(low.date)} · ${fmtInt(value(low))} ${unit}`,
+    title: t("{highLabel} day: {date} · {value} {unit}", { highLabel: highLabelText, date: formatShort(high.date), value: fmtInt(value(high)), unit }),
+    detail: t("Lowest: {date} · {value} {unit}", { date: formatShort(low.date), value: fmtInt(value(low)), unit }),
   };
 }
 
@@ -552,11 +584,14 @@ function balanceInsight(input: ChartInsightInput, title: string): ChartInsight {
       if (Math.abs(split[key] - priorSplit[key]) > Math.abs(split[mover] - priorSplit[mover])) mover = key;
     }
     const amount = pct(split[mover] - priorSplit[mover]);
-    const detail = `Compared with the ${priorLabel}: ${fmtSplit(priorSplit)}.`;
-    const name = priorLabel ?? "the prior period";
-    if (amount === 0) change = { direction: "steady", text: "– steady", detail, amount: 0, mover };
-    else if (amount > 0) change = { direction: "up", text: `▲ ${MACRO_NAME[mover]} +${amount} pts vs ${name}`, detail, amount, mover };
-    else change = { direction: "down", text: `▼ ${MACRO_NAME[mover]} −${-amount} pts vs ${name}`, detail, amount, mover };
+    const detail = t("Compared with the {priorLabel}: {split}.", {
+      priorLabel: priorLabel === null ? String(priorLabel) : t(priorLabel),
+      split: fmtSplit(priorSplit),
+    });
+    const name = priorLabel === null ? t("the prior period") : t(priorLabel);
+    if (amount === 0) change = { direction: "steady", text: t("– steady"), detail, amount: 0, mover };
+    else if (amount > 0) change = { direction: "up", text: t("▲ {macro} +{amount} pts vs {name}", { macro: t(MACRO_NAME[mover]), amount, name }), detail, amount, mover };
+    else change = { direction: "down", text: t("▼ {macro} −{amount} pts vs {name}", { macro: t(MACRO_NAME[mover]), amount: -amount, name }), detail, amount, mover };
   }
 
   const rows: InsightRow[] = [];
@@ -570,29 +605,37 @@ function balanceInsight(input: ChartInsightInput, title: string): ChartInsight {
     const targetText = `${pct(target.protein)} · ${pct(target.carbs)} · ${pct(target.fat)}%`;
     rows.push(
       Math.abs(gap) < 0.5
-        ? { kind: "target", glyph: "target", title: `In line with your ${targetText} target split`, detail: `Your split: ${fmtSplit(split)}.` }
+        ? { kind: "target", glyph: "target", title: t("In line with your {target} target split", { target: targetText }), detail: t("Your split: {split}.", { split: fmtSplit(split) }) }
         : {
             kind: "target",
             glyph: "target",
-            title: `${MACRO_NAME[farthest]} is ${fmtPoints(gap)} ${gap > 0 ? "above" : "below"} your target split`,
-            detail: `Your target split is ${targetText}.`,
+            title: t("{macro} is {points} {direction} your target split", {
+              macro: t(MACRO_NAME[farthest]),
+              points: fmtPoints(gap),
+              direction: gap > 0 ? t("above") : t("below"),
+            }),
+            detail: t("Your target split is {target}.", { target: targetText }),
           },
     );
   } else if (split) {
-    rows.push({ kind: "target", glyph: "target", title: "Where your calories come from", detail: `${fmtSplit(split)} on average.` });
+    rows.push({ kind: "target", glyph: "target", title: t("Where your calories come from"), detail: t("{split} on average.", { split: fmtSplit(split) }) });
   } else {
-    rows.push({ kind: "target", glyph: "target", title: "No complete macro days yet", detail: "Some foods did not list all macros." });
+    rows.push({ kind: "target", glyph: "target", title: t("No complete macro days yet"), detail: t("Some foods did not list all macros.") });
   }
   // 2. Against the prior period.
   if (change && split && priorSplit) {
     const mover = change.mover ?? "protein";
     rows.push(
       change.direction === "steady"
-        ? { kind: "change", glyph: "steady", title: `Steady split vs the ${priorLabel ?? "prior period"}`, detail: change.detail }
+        ? { kind: "change", glyph: "steady", title: t("Steady split vs the {period}", { period: priorLabel === null ? t("prior period") : t(priorLabel) }), detail: change.detail }
         : {
             kind: "change",
             glyph: changeGlyph(change.direction),
-            title: `Biggest shift: ${MACRO_NAME[mover]} ${pct(priorSplit[mover])}% → ${pct(split[mover])}%`,
+            title: t("Biggest shift: {macro} {from}% → {to}%", {
+              macro: t(MACRO_NAME[mover]),
+              from: pct(priorSplit[mover]),
+              to: pct(split[mover]),
+            }),
             detail: change.detail,
           },
     );
@@ -611,18 +654,18 @@ function balanceInsight(input: ChartInsightInput, title: string): ChartInsight {
     rows.push({
       kind: "extremes",
       glyph: "spark",
-      title: `Protein share ran from ${pct(low.value)}% to ${pct(high.value)}%`,
-      detail: `Lowest: ${formatShort(low.date)} · Highest: ${formatShort(high.date)}`,
+      title: t("Protein share ran from {low}% to {high}%", { low: pct(low.value), high: pct(high.value) }),
+      detail: t("Lowest: {low} · Highest: {high}", { low: formatShort(low.date), high: formatShort(high.date) }),
     });
   } else if (shares.length === 1) {
     rows.push({
       kind: "extremes",
       glyph: "spark",
-      title: `Only one complete day logged: ${formatShort(shares[0].date)}`,
+      title: t("Only one complete day logged: {date}", { date: formatShort(shares[0].date) }),
       detail: split ? `${rounded!.protein} · ${rounded!.carbs} · ${rounded!.fat}%` : null,
     });
   } else {
-    rows.push({ kind: "extremes", glyph: "spark", title: "No complete macro days yet", detail: null });
+    rows.push({ kind: "extremes", glyph: "spark", title: t("No complete macro days yet"), detail: null });
   }
 
   return {
@@ -638,7 +681,7 @@ function balanceInsight(input: ChartInsightInput, title: string): ChartInsight {
     averageUnit: "%",
     dayUnit: "P · C · F %",
     unit: "",
-    targetText: "Protein · carbs · fat",
+    targetText: t("Protein · carbs · fat"),
     change,
     rows,
   };

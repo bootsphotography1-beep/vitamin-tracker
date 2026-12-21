@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import { addDays } from "./dates";
@@ -199,22 +200,22 @@ export function resolveLowNutrientTarget(
   if (id === "protein") {
     const given = targets.proteinGrams;
     if (given != null && Number.isFinite(given) && given > 0) {
-      return { value: given, label: "Daily target" };
+      return { value: given, label: t("Daily target") };
     }
     const estimated = estimateNutritionTargets(profile);
     if (estimated && Number.isFinite(estimated.protein) && estimated.protein > 0) {
-      return { value: round(estimated.protein, 1), label: "Daily target" };
+      return { value: round(estimated.protein, 1), label: t("Daily target") };
     }
     const dv = NUTRIENT_MAP.protein.dailyValue;
-    return dv != null && dv > 0 ? { value: dv, label: "FDA Daily Value" } : null;
+    return dv != null && dv > 0 ? { value: dv, label: t("FDA Daily Value") } : null;
   }
 
   const ref = getNutrientReference(id, profile);
   if (driActive && ref.dri && ref.driComparable && ref.dri.value > 0) {
-    return { value: ref.dri.value, label: `NASEM ${ref.dri.kind}` };
+    return { value: ref.dri.value, label: t("NASEM {kind}", { kind: ref.dri.kind }) };
   }
   if (ref.fdaDailyValue != null && ref.dvComparable && ref.fdaDailyValue > 0) {
-    return { value: ref.fdaDailyValue, label: "FDA Daily Value" };
+    return { value: ref.fdaDailyValue, label: t("FDA Daily Value") };
   }
   return null;
 }

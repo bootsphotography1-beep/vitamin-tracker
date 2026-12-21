@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { usePresence } from "../motion/usePresence";
 import { useReducedMotion } from "../motion/useReducedMotion";
+import { useT } from "../../i18n";
 
 export interface MikeSelectOption {
   value: string;
@@ -67,11 +68,13 @@ export function MikeSelect({
   testId,
   disabled = false,
   className = "",
-  placeholder = "Choose an option",
+  placeholder,
   compact = false,
   quickJumps,
   clearLabel,
 }: MikeSelectProps) {
+  const t = useT();
+  const effectivePlaceholder = placeholder ?? t("Choose an option");
   const autoId = useId();
   const triggerId = id ?? `mike-select-${autoId}`;
   const listboxId = `${triggerId}-listbox`;
@@ -357,7 +360,7 @@ export function MikeSelect({
             </span>
           ) : null}
           <span className="mike-dropdown-label">
-            {selectedOption ? selectedOption.label : placeholder}
+            {selectedOption ? selectedOption.label : effectivePlaceholder}
           </span>
           {selectedOption?.detail ? (
             <span className="mike-dropdown-detail">{selectedOption.detail}</span>
@@ -410,7 +413,7 @@ export function MikeSelect({
                 {quickJumps?.length || (clearLabel && value !== "") ? (
                   <div ref={quickHeaderRef} className="mike-dropdown-quick-header">
                     {quickJumps?.length ? (
-                      <div className="mike-dropdown-quick-jumps" role="group" aria-label="Quick picks">
+                      <div className="mike-dropdown-quick-jumps" role="group" aria-label={t("Quick picks")}>
                         {quickJumps.map((jump) => (
                           <button
                             key={jump.value}

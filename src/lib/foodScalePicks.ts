@@ -9,6 +9,8 @@
  *    Amazon's Associates Operating Agreement.
  */
 
+import { t } from "../i18n";
+
 export interface FoodScalePick {
   id: string;
   name: string;
@@ -18,29 +20,31 @@ export interface FoodScalePick {
   asin: string;
 }
 
+/* Product names stay English (brand names); badge/highlight are getters so the Help screen
+ * shows them in the active language without changes there. */
 export const FOOD_SCALE_PICKS: readonly FoodScalePick[] = [
   {
     id: "etekcity-slim",
     name: "Etekcity Digital Kitchen Scale",
-    badge: "Compact · Budget",
-    highlight: "Compact stainless steel · 1 g / 0.1 oz / ml with one-tap Tare",
+    get badge() { return t("Compact · Budget"); },
+    get highlight() { return t("Compact stainless steel · 1 g / 0.1 oz / ml with one-tap Tare"); },
     asin: "B0113UZJE2",
   },
   {
     id: "greater-goods-nourish",
     name: "Greater Goods Digital Food Scale",
-    badge: "Backlit display",
-    highlight: "Large backlit display · easy to wipe clean · switches g, oz & ml",
+    get badge() { return t("Backlit display"); },
+    get highlight() { return t("Large backlit display · easy to wipe clean · switches g, oz & ml"); },
     asin: "B01JTDG084",
   },
   {
     id: "escali-primo",
     name: "Escali Primo Digital Scale",
-    badge: "Spill-sealed",
-    highlight: "Two-button simplicity · long battery life · spill-sealed controls",
+    get badge() { return t("Spill-sealed"); },
+    get highlight() { return t("Two-button simplicity · long battery life · spill-sealed controls"); },
     asin: "B0007GAWRS",
   },
-] as const;
+];
 
 function readEnv(key: string): string | undefined {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;

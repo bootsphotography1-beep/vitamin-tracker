@@ -310,9 +310,12 @@ describe("M2-R5-DB-TEST · delete-account already-deleted path (static)", () => 
   it("the sheet's already-deleted lead says nothing new was removed and does not say this call deleted data", () => {
     const src = read(SHEET);
     expect(src).toContain("This account was already deleted on our servers, so nothing new was removed there.");
-    const branch = /alreadyDeleted\s*\?\s*"([^"]*)"/.exec(src);
+    // Localized (2026-12-21): each lead is one whole t() message, one per erased/kept outcome.
+    const branch = /alreadyDeleted\s*\?\s*erased\s*\?\s*t\("([^"]*)"\)\s*:\s*t\("([^"]*)"\)/.exec(src);
     expect(branch).not.toBeNull();
-    expect(branch![1]).not.toMatch(/\bwere deleted\b|\bwas deleted from this device\b|\bdeleted your\b/);
+    for (const lead of [branch![1], branch![2]]) {
+      expect(lead).not.toMatch(/\bwere deleted\b|\bwas deleted from this device\b|\bdeleted your\b/);
+    }
   });
 });
 

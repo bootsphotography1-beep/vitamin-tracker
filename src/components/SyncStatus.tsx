@@ -7,7 +7,16 @@ import { useOptionalAppState } from "../state/AppStateContext";
 import { formatLoggedAmount, formatRowAmount, rescaleLoggedAmount } from "../lib/loggedAmount";
 import { Icon, type IconName } from "./ui/Icon";
 import { isNativeShell } from "../lib/webRoutes";
+import { formatDate, isEnglish, msg, t, useT } from "../i18n";
 import "../styles/sync-status.css";
+
+/** English keeps the device's own regional format, as it always has; other languages use the app language. */
+function localeDate(at: Date, options: Intl.DateTimeFormatOptions, kind: "time" | "date" | "both"): string {
+  if (!isEnglish()) return formatDate(at, options);
+  if (kind === "time") return at.toLocaleTimeString(undefined, options);
+  if (kind === "date") return at.toLocaleDateString(undefined, options);
+  return at.toLocaleString(undefined, options);
+}
 
 /** Shared sync status for the web rail, the web You page and the phone Account screen (ticket S-03).
  *  Reads `useSyncStatus()` only; it never starts or changes a sync itself.
@@ -33,9 +42,9 @@ export interface SyncDescription {
   documentsCaveat?: string;
 }
 
-export const SYNCED_COPY = "Synced to your account";
-export const LOCAL_ONLY_TITLE = "Stored in this browser only";
-export const LOCAL_ONLY_TITLE_NATIVE = "Stored here only";
+export const SYNCED_COPY = msg("Synced to your account");
+export const LOCAL_ONLY_TITLE = msg("Stored in this browser only");
+export const LOCAL_ONLY_TITLE_NATIVE = msg("Stored here only");
 
 /** Where the diary lives: "this device" inside the iPhone/iPad app, "this browser" on the web. */
 export function thisPlace(): "this device" | "this browser" {
@@ -43,27 +52,25 @@ export function thisPlace(): "this device" | "this browser" {
 }
 /** The guest storage title for the current platform (web keeps the browser wording). */
 export function localOnlyTitle(): string {
-  return isNativeShell() ? LOCAL_ONLY_TITLE_NATIVE : LOCAL_ONLY_TITLE;
+  return isNativeShell() ? t(LOCAL_ONLY_TITLE_NATIVE) : t(LOCAL_ONLY_TITLE);
 }
-export const DOCUMENTS_LOCAL_ONLY = "goals & recipes saved here only";
-export const DOCUMENTS_NOT_SYNCED = "goals & recipes not synced yet";
-export const FIRST_SYNC_PENDING_TITLE = "Signed in — first sync pending";
+export const DOCUMENTS_LOCAL_ONLY = msg("goals & recipes saved here only");
+export const DOCUMENTS_NOT_SYNCED = msg("goals & recipes not synced yet");
+export const FIRST_SYNC_PENDING_TITLE = msg("Signed in — first sync pending");
 
-const SIGN_IN_EXPIRED = "Your sign-in expired. Sign in again to sync.";
-export const OFFLINE_TITLE = "Offline · changes saved here";
+const SIGN_IN_EXPIRED = msg("Your sign-in expired. Sign in again to sync.");
+export const OFFLINE_TITLE = msg("Offline · changes saved here");
 
 /** The owner's copy for a stopped sync (2026-12-04): the app has no reload, so the native shell says close and reopen. */
 export function stalledCopy(): string {
-  return isNativeShell() ? "Sync stopped. Close and reopen Mike to try again." : "Sync stopped. Reload the page to try again.";
+  return isNativeShell()
+    ? t("Sync stopped. Close and reopen Mike to try again.")
+    : t("Sync stopped. Reload the page to try again.");
 }
 
 /** "Couldn't sync · trying again (2 of 5)". */
 export function retryingTitle(attempt: number, of: number): string {
-  return `Couldn't sync · trying again (${attempt} of ${of})`;
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return t("Couldn't sync · trying again ({attempt} of {of})", { attempt, of });
 }
 
 /** "2:41 PM" for today, otherwise "Dec 2, 2:41 PM". */
@@ -72,8 +79,8 @@ export function formatSyncTime(ms: number, now: number = Date.now()): string {
   const ref = new Date(now);
   const sameDay = at.getFullYear() === ref.getFullYear() && at.getMonth() === ref.getMonth() && at.getDate() === ref.getDate();
   return sameDay
-    ? at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-    : at.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    ? localeDate(at, { hour: "numeric", minute: "2-digit" }, "time")
+    : localeDate(at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }, "both");
 }
 
 /** Pure mapping from the hook's view to what the UI shows. Exported for tests. */
@@ -83,7 +90,7 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
     return {
       key: "local",
       title: localOnlyTitle(),
-      detail: "Sign in to sync your diary to your account.",
+      detail: t("Sign in to sync your diary to your account."),
       icon: "lock",
       spin: false,
       signInAgain: false,
@@ -91,14 +98,16 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   }
 
   const pending = view.pendingCount;
-  const pendingLine = pending > 0 ? `${plural(pending, "change", "changes")} waiting to sync.` : "";
+  const pendingLine = pending > 0 ? t("{pending, plural, one {# change waiting to sync.} other {# changes waiting to sync.}}", { pending }) : "";
   const blocked = view.blockedCount;
 
   if (view.stalled) {
     return {
       key: "error",
       title: stalledCopy(),
-      detail: `Your changes are saved ${isNativeShell() ? "here" : "in this browser"} and will go out once sync starts again.`,
+      detail: isNativeShell()
+        ? t("Your changes are saved here and will go out once sync starts again.")
+        : t("Your changes are saved in this browser and will go out once sync starts again."),
       icon: "warning",
       spin: false,
       signInAgain: false,
@@ -106,14 +115,16 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
   }
 
   if (view.error?.kind === "signed-out") {
-    return { key: "error", title: "Error", detail: SIGN_IN_EXPIRED, icon: "warning", spin: false, signInAgain: true };
+    return { key: "error", title: t("Error"), detail: t(SIGN_IN_EXPIRED), icon: "warning", spin: false, signInAgain: true };
   }
 
   if (view.phase === "offline") {
     return {
       key: "offline",
-      title: OFFLINE_TITLE,
-      detail: pending > 0 ? `${plural(pending, "change", "changes")} saved here. They sync as soon as you're back online.` : "Changes sync as soon as you're back online.",
+      title: t(OFFLINE_TITLE),
+      detail: pending > 0
+        ? t("{pending, plural, one {# change saved here. They sync as soon as you're back online.} other {# changes saved here. They sync as soon as you're back online.}}", { pending })
+        : t("Changes sync as soon as you're back online."),
       icon: "offline",
       spin: false,
       signInAgain: false,
@@ -125,8 +136,8 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
       key: "error",
       title: retryingTitle(view.retrying.attempt, view.retrying.of),
       detail: blocked > 0
-        ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
-        : "Your changes are saved here. Mike tries again automatically.",
+        ? t("{blocked, plural, one {# change your account didn't accept. Mike tries it again automatically.} other {# changes your account didn't accept. Mike tries them again automatically.}}", { blocked })
+        : t("Your changes are saved here. Mike tries again automatically."),
       icon: "warning",
       spin: false,
       signInAgain: false,
@@ -135,16 +146,16 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
 
   if (view.phase === "error" || blocked > 0) {
     const detail = blocked > 0
-      ? `${plural(blocked, "change", "changes")} your account didn't accept. Mike tries ${blocked === 1 ? "it" : "them"} again automatically.`
-      : "Sync didn't finish. Your changes are saved here and will try again.";
-    return { key: "error", title: "Error", detail, icon: "warning", spin: false, signInAgain: false };
+      ? t("{blocked, plural, one {# change your account didn't accept. Mike tries it again automatically.} other {# changes your account didn't accept. Mike tries them again automatically.}}", { blocked })
+      : t("Sync didn't finish. Your changes are saved here and will try again.");
+    return { key: "error", title: t("Error"), detail, icon: "warning", spin: false, signInAgain: false };
   }
 
   if (view.phase === "syncing" || view.moreToPull) {
     return {
       key: "syncing",
-      title: "Syncing…",
-      detail: view.moreToPull ? "Pulling more changes from your account." : "Checking your account for changes.",
+      title: t("Syncing…"),
+      detail: view.moreToPull ? t("Pulling more changes from your account.") : t("Checking your account for changes."),
       icon: "syncing",
       spin: true,
       signInAgain: false,
@@ -155,15 +166,15 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
     // D1-R2: the diary is synced, but if the account cannot take the goals / recipes / preferences / portions (the
     // documents table is missing, or their last sync failed) they are on this device only — never say "Synced" alone.
     const docsState = view.documents?.state;
-    const caveat = docsState === "unavailable" ? DOCUMENTS_LOCAL_ONLY : docsState === "error" ? DOCUMENTS_NOT_SYNCED : undefined;
-    const word = caveat ? "Diary synced" : "Synced";
-    const title = view.lastSyncedAt == null ? word : `${word} · ${formatSyncTime(view.lastSyncedAt, now)}`;
-    const base = caveat ? `Your diary is synced to your account; ${caveat}` : SYNCED_COPY;
+    const caveat = docsState === "unavailable" ? t(DOCUMENTS_LOCAL_ONLY) : docsState === "error" ? t(DOCUMENTS_NOT_SYNCED) : undefined;
+    const word = caveat ? t("Diary synced") : t("Synced");
+    const title = view.lastSyncedAt == null ? word : t("{word} · {time}", { word, time: formatSyncTime(view.lastSyncedAt, now) });
+    const base = caveat ? t("Your diary is synced to your account; {caveat}", { caveat }) : t(SYNCED_COPY);
     return {
       key: "synced",
       title,
       ...(caveat ? { documentsCaveat: caveat } : {}),
-      detail: pending > 0 ? `${base}. ${pendingLine}` : caveat ? `${base}.` : base,
+      detail: pending > 0 ? t("{base}. {pendingLine}", { base, pendingLine }) : caveat ? t("{base}.", { base }) : base,
       icon: "check",
       spin: false,
       signInAgain: false,
@@ -172,8 +183,14 @@ export function describeSync(view: SyncViewState, now: number = Date.now()): Syn
 
   return {
     key: "pending",
-    title: FIRST_SYNC_PENDING_TITLE,
-    detail: pending > 0 ? `Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until the first sync finishes. ${pendingLine}` : `Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until the first sync finishes.`,
+    title: t(FIRST_SYNC_PENDING_TITLE),
+    detail: pending > 0
+      ? (isNativeShell()
+        ? t("Your diary is stored here until the first sync finishes. {pendingLine}", { pendingLine })
+        : t("Your diary is stored in this browser until the first sync finishes. {pendingLine}", { pendingLine }))
+      : (isNativeShell()
+        ? t("Your diary is stored here until the first sync finishes.")
+        : t("Your diary is stored in this browser until the first sync finishes.")),
     icon: "info",
     spin: false,
     signInAgain: false,
@@ -187,14 +204,14 @@ export function describeSyncCompact(view: SyncViewState, now: number = Date.now(
   const d = describeSync(view, now);
   switch (d.key) {
     case "local":
-      return "Not backed up";
+      return t("Not backed up");
     case "pending":
-      return "First sync pending";
+      return t("First sync pending");
     case "error":
-      return d.signInAgain ? "Sign in again to sync" : view.stalled || view.retrying ? d.title : "Couldn't sync · trying again";
+      return d.signInAgain ? t("Sign in again to sync") : view.stalled || view.retrying ? d.title : t("Couldn't sync · trying again");
     default:
       // "Synced · 2:41 PM", "Syncing…", "Offline – will sync"; with a documents caveat: "Diary synced · 2:41 PM · goals & recipes on this device only"
-      return d.documentsCaveat ? `${d.title} · ${d.documentsCaveat}` : d.title;
+      return d.documentsCaveat ? t("{title} · {caveat}", { title: d.title, caveat: d.documentsCaveat }) : d.title;
   }
 }
 
@@ -206,36 +223,42 @@ export function syncProblem(view: SyncViewState, now: number = Date.now()): stri
   if (view.phase === "disabled") return null;
   const d = describeSync(view, now);
   if (d.key !== "error") return null;
-  if (d.signInAgain) return "Sign in again to sync";
-  if (view.stalled) return "Sync stopped";
-  return "Couldn't sync";
+  if (d.signInAgain) return t("Sign in again to sync");
+  if (view.stalled) return t("Sync stopped");
+  return t("Couldn't sync");
 }
 
 /** The phone's Account row detail: who is signed in. Routine sync says nothing here (owner, 2026-12-14); an account
  *  whose diary is not backed up at all (on-device account or demo data) still says so, because that is about where the
  *  diary lives, not a sync in progress. A failed sync shows as the row's warning notice (`syncProblem`) instead. */
 export function accountDetail(email: string | null | undefined, view: SyncViewState): string {
-  const who = email || "Signed in here";
-  return view.phase === "disabled" ? `${who} · ${describeSyncCompact(view)}` : who;
+  const who = email || t("Signed in here");
+  return view.phase === "disabled" ? t("{who} · {status}", { who, status: describeSyncCompact(view) }) : who;
 }
 
 /** The short, honest sentence for the You page's Data & storage card. */
 export function describeSyncData(view: SyncViewState): string {
   const d = describeSync(view);
-  if (view.phase === "disabled") return `${localOnlyTitle()}. Sign in to sync your diary to your account.`;
+  if (view.phase === "disabled") return t("{title}. Sign in to sync your diary to your account.", { title: localOnlyTitle() });
   if (d.key === "synced") {
     return d.documentsCaveat
-      ? `Your diary is synced to your account; ${d.documentsCaveat}. A copy also stays ${isNativeShell() ? "here" : "in this browser"}.`
-      : `${SYNCED_COPY}. A copy also stays ${isNativeShell() ? "here" : "in this browser"}.`;
+      ? (isNativeShell()
+        ? t("Your diary is synced to your account; {caveat}. A copy also stays here.", { caveat: d.documentsCaveat })
+        : t("Your diary is synced to your account; {caveat}. A copy also stays in this browser.", { caveat: d.documentsCaveat }))
+      : (isNativeShell()
+        ? t("Synced to your account. A copy also stays here.")
+        : t("Synced to your account. A copy also stays in this browser."));
   }
-  return `${FIRST_SYNC_PENDING_TITLE}. Your diary is ${isNativeShell() ? "stored here" : "stored in this browser"} until it syncs.`;
+  return isNativeShell()
+    ? t("Signed in — first sync pending. Your diary is stored here until it syncs.")
+    : t("Signed in — first sync pending. Your diary is stored in this browser until it syncs.");
 }
 
 /** R5-D1LEGACY: the short line for guest data still on the device ("This iPhone's diary isn't on your account yet"), or null. */
 export function describeAdoptionLine(view: SyncViewState): string | null {
   if (!view.adoption) return null;
   const place = diaryPlace();
-  return place === "browser" ? "This browser’s diary isn’t on your account yet." : "Your diary isn’t on your account yet.";
+  return place === "browser" ? t("This browser’s diary isn’t on your account yet.") : t("Your diary isn’t on your account yet.");
 }
 
 /** Owner (2026-12-04, "set aside is best"): changes the server kept refusing after every automatic attempt are kept on this
@@ -243,25 +266,30 @@ export function describeAdoptionLine(view: SyncViewState): string | null {
 export function describeSetAside(view: SyncViewState): string | null {
   const count = view.setAsideCount ?? 0;
   if (count <= 0 || view.phase === "disabled") return null;
-  return count === 1
-    ? "1 change couldn't be saved to your account. It's kept here."
-    : `${count} changes couldn't be saved to your account. They're kept here.`;
+  return t("{count, plural, one {1 change couldn't be saved to your account. It's kept here.} other {# changes couldn't be saved to your account. They're kept here.}}", { count });
 }
 
 /** R5-S02: "1 change kept as a copy" (the changes another device beat; nothing was dropped), or null. */
 export function describeKeptCopies(view: SyncViewState): string | null {
   const count = view.keptCopies?.count ?? 0;
-  return count > 0 ? `${plural(count, "change", "changes")} kept as ${count === 1 ? "a copy" : "copies"}` : null;
+  return count > 0 ? t("{count, plural, one {# change kept as a copy} other {# changes kept as copies}}", { count }) : null;
 }
 
 /** The sentence above the kept list: a change another device beat is kept here, not sent; a value of another device that this
  *  device's later edit replaced is kept here too (R6-SYNC). */
 export function keptNote(records: readonly ConflictRecord[], count: number = records.length): string {
-  const these = count === 1 ? "this" : "these";
   const replaced = records.filter((record) => record.replaced).length;
-  if (replaced === 0) return `Another device changed ${these} first, so your version is kept here, not sent.`;
-  if (replaced === records.length) return `Your edit replaced ${count === 1 ? "a version" : "versions"} from another device. ${count === 1 ? "It is" : "They are"} kept here as ${count === 1 ? "a copy" : "copies"}.`;
-  return "Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.";
+  if (replaced === 0) {
+    return count === 1
+      ? t("Another device changed this first, so your version is kept here, not sent.")
+      : t("Another device changed these first, so your version is kept here, not sent.");
+  }
+  if (replaced === records.length) {
+    return count === 1
+      ? t("Your edit replaced a version from another device. It is kept here as a copy.")
+      : t("Your edit replaced versions from another device. They are kept here as copies.");
+  }
+  return t("Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.");
 }
 
 /** One kept copy in words: what it was, and when it was made on this device. */
@@ -273,19 +301,19 @@ export function describeKeptRecord(
   loggedText?: string | null,
 ): { what: string; when: string } {
   const made = Date.parse(record.madeAt);
-  const when = Number.isFinite(made) && made > 0 ? formatSyncTime(made, now) : "earlier";
-  const mark = record.replaced ? "removed on the other device" : "removed here";
-  if (record.kind === "custom_food") return { what: record.deleted ? `${record.name} (${mark})` : record.name, when };
+  const when = Number.isFinite(made) && made > 0 ? formatSyncTime(made, now) : t("earlier");
+  const mark = record.replaced ? t("removed on the other device") : t("removed here");
+  if (record.kind === "custom_food") return { what: record.deleted ? t("{what} ({mark})", { what: record.name, mark }) : record.name, when };
   const day = record.date ? new Date(`${record.date}T12:00:00`) : null;
-  const dayText = day && Number.isFinite(day.getTime()) ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : record.date;
+  const dayText = day && Number.isFinite(day.getTime()) ? localeDate(day, { month: "short", day: "numeric" }, "date") : record.date;
   const detail = [dayText, record.meal, loggedText ?? (record.grams != null ? `${record.grams} g` : null)].filter(Boolean).join(" · ");
   const base = detail ? `${record.name} · ${detail}` : record.name;
-  return { what: record.deleted ? `${base} (${mark})` : base, when };
+  return { what: record.deleted ? t("{what} ({mark})", { what: base, mark }) : base, when };
 }
 
 const ANNOUNCE: Partial<Record<SyncKey, string>> = {
-  error: "Sync problem. Your changes are kept here.",
-  offline: "Offline. Changes are saved here and sync when you're back online.",
+  error: msg("Sync problem. Your changes are kept here."),
+  offline: msg("Offline. Changes are saved here and sync when you're back online."),
 };
 
 /** Polite announcements on status CHANGES only. Syncing and ordinary successful runs are silent, so the
@@ -298,8 +326,9 @@ export function useSyncAnnouncement(key: SyncKey, enabled: boolean): string {
     const before = previous.current;
     previous.current = key;
     if (!enabled || before === null || before === key) return;
-    if (key in ANNOUNCE) setMessage(ANNOUNCE[key] ?? "");
-    else if ((before === "error" || before === "offline") && key === "synced") setMessage("Back in sync.");
+    const text = ANNOUNCE[key];
+    if (text) setMessage(t(text));
+    else if ((before === "error" || before === "offline") && key === "synced") setMessage(t("Back in sync."));
     else setMessage("");
   }, [key, enabled]);
   return message;
@@ -328,6 +357,7 @@ function StatusGlyph({ d }: { d: SyncDescription }) {
  *  that the diary is stored here only, which is about storage, not sync activity. The polite live region stays
  *  mounted, so screen readers still hear a problem and its recovery. */
 export function SyncStatusLine() {
+  useT();
   const sync = useSyncStatus();
   const d = describeSync(sync);
   const message = useSyncAnnouncement(d.key, true);
@@ -356,6 +386,7 @@ export interface SyncStatusPanelProps {
 /** Status panel. Syncing is automatic (a failed run is tried again 5 times, then sync stops and the copy says to reload), so there
  *  is no "Sync now" and no Retry: the only control is Sign in again (an expired sign-in). Guests get the local-only copy and NO controls. */
 export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {}) {
+  const t = useT();
   const sync: SyncStatusApi = useSyncStatus();
   const wide = useWideViewport();
   const d = describeSync(sync);
@@ -389,7 +420,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
         <p className="sync-status-note" data-testid="sync-adoption-line">
           {adoptionLine}{" "}
           <button type="button" className="sync-status-link" onClick={sync.openAdoption}>
-            Review
+            {t("Review")}
           </button>
         </p>
       ) : null}
@@ -398,7 +429,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
           <p className="sync-status-note">
             {kept} ·{" "}
             <button type="button" className="sync-status-link" aria-expanded={keptOpen} onClick={() => setKeptOpen(!keptOpen)}>
-              {keptOpen ? "Hide" : "Review"}
+              {keptOpen ? t("Hide") : t("Review")}
             </button>
           </p>
           {keptOpen ? (
@@ -415,7 +446,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
                   );
                 })}
               </ul>
-              {sync.keptCopies.count > 8 ? <p className="sync-status-detail">and {sync.keptCopies.count - 8} more</p> : null}
+              {sync.keptCopies.count > 8 ? <p className="sync-status-detail">{t("and {count} more", { count: sync.keptCopies.count - 8 })}</p> : null}
               <div className="sync-status-actions">
                 <button
                   type="button"
@@ -425,7 +456,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
                     setKeptOpen(false);
                   }}
                 >
-                  Dismiss
+                  {t("Dismiss")}
                 </button>
               </div>
             </>
@@ -435,7 +466,7 @@ export function SyncStatusPanel({ announce, onSignIn }: SyncStatusPanelProps = {
       {guest || !(d.signInAgain && onSignIn) ? null : (
         <div className="sync-status-actions">
           <button type="button" className="sync-status-button sync-status-button--primary" onClick={onSignIn}>
-            Sign in again
+            {t("Sign in again")}
           </button>
         </div>
       )}

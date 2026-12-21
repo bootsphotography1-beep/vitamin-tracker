@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useT } from "../../i18n";
 import { useDisclosureState } from "../../lib/disclosureState";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
@@ -8,7 +9,7 @@ import {
   GOAL_DELTA_DEFAULT_KG,
   HEIGHT_MAX_CM,
   HEIGHT_MIN_CM,
-  MANUAL_CALORIES_MESSAGE,
+  manualCaloriesMessage,
   WEIGHT_GOALS,
   WEIGHT_MAX_KG,
   WEIGHT_MIN_KG,
@@ -136,12 +137,13 @@ export function NutritionProfileForm({
   profile,
   syncedActivity,
   onSubmit,
-  submitLabel = "Continue",
+  submitLabel,
   secondary,
   note,
   error,
   idPrefix,
 }: NutritionProfileFormProps) {
+  const t = useT();
   const uid = useId();
   const prefix = idPrefix ?? uid;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(profile));
@@ -287,7 +289,7 @@ export function NutritionProfileForm({
     if (isImperial && (feetText.trim() !== "" || inchesText.trim() !== "")) {
       const inc = inchesText.trim() === "" ? 0 : Number(inchesText.trim());
       if (!Number.isFinite(inc) || inc < 0 || inc >= 12) {
-        extraErrors.push({ field: "heightCm", message: "Enter inches between 0 and 11.9." });
+        extraErrors.push({ field: "heightCm", message: t("Enter inches between 0 and 11.9.") });
       }
     }
     const validation = validateNutritionProfile({
@@ -299,7 +301,7 @@ export function NutritionProfileForm({
       ? [...extraErrors, ...validation.errors.filter((e) => e.field !== "heightCm")]
       : validation.errors;
     setIssues(combined);
-    const calorieIssue = manualOn && parseManualCalories(draft.manualCalories) == null ? MANUAL_CALORIES_MESSAGE : null;
+    const calorieIssue = manualOn && parseManualCalories(draft.manualCalories) == null ? manualCaloriesMessage() : null;
     setCalorieError(calorieIssue);
     if (combined.length > 0) {
       focusFirstIssue(combined);
@@ -318,7 +320,7 @@ export function NutritionProfileForm({
       <div className="ns-grid">
         <div className="ns-field">
           <label className="ns-label" htmlFor={`${prefix}-age`}>
-            Age (years)
+            {t("Age (years)")}
           </label>
           <div className="ns-input-unit-wrap">
             <input
@@ -347,29 +349,29 @@ export function NutritionProfileForm({
 
         <div className="ns-field">
           <label className="ns-label" htmlFor={`${prefix}-sex`}>
-            Gender (for references)
+            {t("Gender (for references)")}
           </label>
           <MikeSelect
             id={`${prefix}-sex`}
-            ariaLabel="Gender (for references)"
+            ariaLabel={t("Gender (for references)")}
             value={draft.sex}
             options={[
-              { value: "", label: "Not specified" },
-              { value: "female", label: "Female" },
-              { value: "male", label: "Male" },
+              { value: "", label: t("Not specified") },
+              { value: "female", label: t("Female") },
+              { value: "male", label: t("Male") },
             ]}
             onChange={(next) => update("sex", next)}
           />
         </div>
 
-        <div className="ns-field-wide ns-unit-segmented" role="group" aria-label="Measurement units">
+        <div className="ns-field-wide ns-unit-segmented" role="group" aria-label={t("Measurement units")}>
           <button
             type="button"
             className={`ns-unit-tab${isImperial ? " is-selected" : ""}`}
             aria-pressed={isImperial}
             onClick={() => switchUnits("imperial")}
           >
-            Imperial
+            {t("Imperial")}
           </button>
           <button
             type="button"
@@ -377,19 +379,19 @@ export function NutritionProfileForm({
             aria-pressed={!isImperial}
             onClick={() => switchUnits("metric")}
           >
-            Metric
+            {t("Metric")}
           </button>
         </div>
 
         {isImperial ? (
           <div className="ns-field ns-field-wide">
-            <span className="ns-label">Height (ft &amp; in)</span>
+            <span className="ns-label">{t("Height (ft & in)")}</span>
             <div className="ns-ftin-row">
               <div className="ns-input-unit-wrap">
                 <input
                   id={`${prefix}-height-ft`}
                   ref={heightRef}
-                  aria-label="Height feet"
+                  aria-label={t("Height feet")}
                   className={`ns-input ns-input-with-unit${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
                   type="number"
                   inputMode="numeric"
@@ -407,7 +409,7 @@ export function NutritionProfileForm({
               <div className="ns-input-unit-wrap">
                 <input
                   id={`${prefix}-height-in`}
-                  aria-label="Height inches"
+                  aria-label={t("Height inches")}
                   className={`ns-input ns-input-with-unit${issueFor("heightCm") ? " ns-input-invalid" : ""}`}
                   type="number"
                   inputMode="decimal"
@@ -425,16 +427,16 @@ export function NutritionProfileForm({
             </div>
             {issueFor("heightCm") ? (
               <p className="ns-error" id={`${prefix}-height-error`} role="alert">
-                {issueFor("heightCm")?.includes("inches")
+                {issueFor("heightCm") === t("Enter inches between 0 and 11.9.")
                   ? issueFor("heightCm")
-                  : "Enter a height between 4 ft 0 in and 7 ft 10 in."}
+                  : t("Enter a height between 4 ft 0 in and 7 ft 10 in.")}
               </p>
             ) : null}
           </div>
         ) : (
           <div className="ns-field">
             <label className="ns-label" htmlFor={`${prefix}-height`}>
-              Height (cm)
+              {t("Height (cm)")}
             </label>
             <div className="ns-input-unit-wrap">
               <input
@@ -464,7 +466,7 @@ export function NutritionProfileForm({
 
         <div className={`ns-field${isImperial ? " ns-field-wide" : ""}`}>
           <label className="ns-label" htmlFor={`${prefix}-weight`}>
-            {isImperial ? "Weight (lb)" : "Weight (kg)"}
+            {isImperial ? t("Weight (lb)") : t("Weight (kg)")}
           </label>
           <div className="ns-input-unit-wrap">
             <input
@@ -487,7 +489,7 @@ export function NutritionProfileForm({
           {issueFor("weightKg") ? (
             <p className="ns-error" id={`${prefix}-weight-error`} role="alert">
               {isImperial
-                ? `Enter a weight between about ${WEIGHT_LB_RANGE.map((bound) => round(bound, 0)).join(" and ")} lb.`
+                ? t("Enter a weight between about {min} and {max} lb.", { min: round(WEIGHT_LB_RANGE[0], 0), max: round(WEIGHT_LB_RANGE[1], 0) })
                 : issueFor("weightKg")}
             </p>
           ) : null}
@@ -495,7 +497,7 @@ export function NutritionProfileForm({
 
         <div className="ns-field ns-field-wide">
           <span className="ns-label" id={`${prefix}-goal-label`}>
-            Weight goal
+            {t("Weight goal")}
           </span>
           <div className="ns-choice-stack" role="radiogroup" aria-labelledby={`${prefix}-goal-label`}>
             {WEIGHT_GOALS.map((option) => {
@@ -530,13 +532,13 @@ export function NutritionProfileForm({
                 currentWeightKg={nextProfile.weightKg ?? null}
                 onChange={setGoalMagnitude}
                 calories={manualOn ? null : preview?.energy ?? null}
-                caloriesLabel={draft.goal === "cut" ? "Cut target" : "Gain target"}
+                caloriesLabel={draft.goal === "cut" ? t("Cut target") : t("Gain target")}
               />
             </div>
           ) : draft.goal === "track-only" ? (
             <div className="ns-track-only-note" data-testid="ns-profile-track-only-note">
               <p>
-                Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.
+                {t("Mike will show what you’ve eaten and your vitamin and mineral coverage, without a calorie target.")}
               </p>
             </div>
           ) : null}
@@ -557,7 +559,7 @@ export function NutritionProfileForm({
 
         <div className="ns-field ns-field-wide">
           <span className="ns-label" id={`${prefix}-activity-label`}>
-            Activity level
+            {t("Activity level")}
           </span>
           {syncedActivity ? (
             // Apple Health sets the level, so the form does not ask for it.
@@ -568,12 +570,12 @@ export function NutritionProfileForm({
                 <Icon name="heart" size={20} />
               </span>
               <div className="ns-health-card-copy">
-                <p className="ns-health-card-label">Set by Apple Health</p>
+                <p className="ns-health-card-label">{t("Set by Apple Health")}</p>
                 <p className="ns-health-card-value">
                   {ACTIVITY_OPTIONS.find((o) => o.id === syncedActivity)?.label}
                 </p>
                 <p className="ns-health-card-note">
-                  To choose it yourself, use your manual activity under Apple Health activity.
+                  {t("To choose it yourself, use your manual activity under Apple Health activity.")}
                 </p>
               </div>
             </div>
@@ -617,15 +619,19 @@ export function NutritionProfileForm({
       {preview ? (
         <section
           className="ns-suggestion"
-          aria-label={manualOn ? "Your daily calorie goal" : draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+          aria-label={manualOn ? t("Your daily calorie goal") : draft.goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
           data-testid="nutrition-profile-preview"
         >
           <p className="ns-suggestion-label">
-            {manualOn ? "Your daily calorie goal" : draft.goal !== "maintain" ? "Suggested daily target" : "Estimated maintenance"}
+            {manualOn ? t("Your daily calorie goal") : draft.goal !== "maintain" ? t("Suggested daily target") : t("Estimated maintenance")}
           </p>
-          <p className="ns-energy-value">{groupThousands(preview.energy)} kcal per day</p>
+          <p className="ns-energy-value">{t("{kcal} kcal per day", { kcal: groupThousands(preview.energy) })}</p>
           <p className="ns-suggestion-macros">
-            Protein {formatNumber(preview.protein, "g")} g · Carbs {formatNumber(preview.carbohydrates, "g")} g · Fat {formatNumber(preview.totalFat, "g")} g
+            {t("Protein {protein} g · Carbs {carbs} g · Fat {fat} g", {
+              protein: formatNumber(preview.protein, "g"),
+              carbs: formatNumber(preview.carbohydrates, "g"),
+              fat: formatNumber(preview.totalFat, "g"),
+            })}
           </p>
         </section>
       ) : null}
@@ -639,7 +645,7 @@ export function NutritionProfileForm({
 
       <div className="ns-actions">
         <button type="submit" className="mike-button mike-button-full">
-          {submitLabel}
+          {submitLabel ?? t("Continue")}
         </button>
         {secondary}
       </div>
@@ -652,12 +658,12 @@ export function NutritionProfileForm({
           aria-controls={`${prefix}-estimate-method`}
           onClick={() => setShowMethod(!showMethod)}
         >
-          How targets work
+          {t("How targets work")}
         </button>
         <p id={`${prefix}-estimate-method`} hidden={!showMethod}>
           {manualOn
-            ? "You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal: 20/50/30 to maintain, 25/45/30 to cut, 25/50/25 to gain."
-            : "Mifflin–St Jeor × activity for maintenance (20/50/30 protein/carbs/fat). Cut applies a 300–500 kcal deficit (25/45/30); Gain adds a 250–400 kcal surplus (25/50/25)."}
+            ? t("You set your own daily calories, so Mike uses that number as it is and does not recalculate it. Protein, carbs and fat follow your goal: 20/50/30 to maintain, 25/45/30 to cut, 25/50/25 to gain.")
+            : t("Mifflin–St Jeor × activity for maintenance (20/50/30 protein/carbs/fat). Cut applies a 300–500 kcal deficit (25/45/30); Gain adds a 250–400 kcal surplus (25/50/25).")}
         </p>
       </div>
     </form>

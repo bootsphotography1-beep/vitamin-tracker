@@ -24,6 +24,7 @@
 
 import { addDays, getDayCutoffHour, isValidKey, localDateKey, normalizeCutoffHour } from "./dates";
 import type { MealId } from "./diaryMeals";
+import { formatDate, isEnglish } from "../i18n";
 
 /** The part of a diary entry the streaks need. A full DiaryEntry satisfies
  *  this structurally, so the caller passes its entries straight in. */
@@ -124,6 +125,14 @@ export function getTrackingStreaks(entries: StreakEntry[], now: Date): TrackingS
 
 const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 
+/** Sunday-first index → the strip's day label: the English two letters, otherwise
+ *  the language's own short weekday ("dom", "So", "日") without a trailing period. */
+function weekdayLabel(index: number): string {
+  if (isEnglish()) return WEEKDAY_LABELS[index];
+  // 2023-01-01 was a Sunday.
+  return formatDate(new Date(2023, 0, 1 + index), { weekday: "short" }).replace(/\.$/, "");
+}
+
 /** Seven-day strip of the active day streak.
  *
  *  The strip always contains today. An empty streak starts today and runs
@@ -157,7 +166,7 @@ export function getStreakWeekStrip(entries: StreakEntry[], now: Date): StreakWee
     const weekdayIndex = (now.getDay() + index - offset + WEEKDAY_LABELS.length) % WEEKDAY_LABELS.length;
     return {
       dateKey,
-      weekday: WEEKDAY_LABELS[weekdayIndex],
+      weekday: weekdayLabel(weekdayIndex),
       logged: loggedDays.has(dateKey),
       isToday: dateKey === today,
     };

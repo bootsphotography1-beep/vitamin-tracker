@@ -106,6 +106,7 @@
  *
  *  Outside a `SyncProvider` the hook returns the `disabled` state, so UI can render without one. */
 
+import { t } from "../i18n";
 import {
   createContext,
   useCallback,
@@ -341,7 +342,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
       write(next) {
         const disk = readRawState() ?? toPersisted(stateRef.current);
         const saved = commitState({ ...disk, diary: next.diary, customFoods: next.customFoods, rev: revOfStamp(stateRef.current.diskRev) });
-        if (saved.error || saved.stamp === null) throw new Error(saved.error ?? "Couldn’t save.");
+        if (saved.error || saved.stamp === null) throw new Error(saved.error ?? t("Couldn’t save."));
         const snapshot = readSnapshot();
         const clean = snapshot ? sanitizePersistedState(snapshot.raw) : null;
         dispatchRef.current({
@@ -389,7 +390,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
               ? { customRecipes: sanitizeCustomRecipes(value) }
               : { savedPortions: Array.isArray(value) ? (value as typeof disk.savedPortions) : [] };
         const checked = sanitizePersistedState({ ...disk, ...patch });
-        if (!checked) throw new Error("Couldn’t read the saved data.");
+        if (!checked) throw new Error(t("Couldn’t read the saved data."));
         const saved = commitState({
           ...disk,
           preferences: checked.preferences,
@@ -397,7 +398,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
           ...(key === "custom_recipes" ? { customRecipes: checked.customRecipes ?? [] } : {}),
           rev: revOfStamp(stateRef.current.diskRev),
         });
-        if (saved.error || saved.stamp === null) throw new Error(saved.error ?? "Couldn’t save.");
+        if (saved.error || saved.stamp === null) throw new Error(saved.error ?? t("Couldn’t save."));
         const snapshot = readSnapshot();
         const clean = snapshot ? sanitizePersistedState(snapshot.raw) : null;
         dispatchRef.current({

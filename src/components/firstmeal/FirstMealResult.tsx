@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from "react";
+import { useT } from "../../i18n";
 import { familyColor, familyOf, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import { loadProfile } from "../../lib/nutrientReference";
 import { rewardMatches, useAppState } from "../../state/AppStateContext";
@@ -19,6 +20,7 @@ export interface FirstMealResultProps {
 }
 
 export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: FirstMealResultProps) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const result = api.result();
   const [error, setError] = useState<string | null>(null);
@@ -32,16 +34,16 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
     return (
       <div className="fm-inner" data-testid="fm-result">
         <OnboardingProgress chapter={2} fill={1} />
-        <h1 className="fm-result-title">{receipt?.undone ? "Meal removed" : "Finish setup"}</h1>
+        <h1 className="fm-result-title">{receipt?.undone ? t("Meal removed") : t("Finish setup")}</h1>
         {error ? <p className="fm-error" role="alert">{error}</p> : null}
         <button type="button" className="mike-button mike-button-full" onClick={() => setError(onExit())}>
-          Open Today
+          {t("Open Today")}
         </button>
       </div>
     );
   }
 
-  const title = result.meal === "snacks" ? "Snack" : mealTitle(result.meal);
+  const title = result.meal === "snacks" ? t("Snack") : mealTitle(result.meal);
   const coverage = mealCoverage(result.totals, profile);
   const topReported = coverage.percents
     .flatMap((percent, index) => percent != null && percent > 0
@@ -57,7 +59,7 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       : [];
     const outcome = api.undo();
     if (!outcome.ok) {
-      setError(outcome.error ?? "That meal couldn't be removed.");
+      setError(outcome.error ?? t("That meal couldn't be removed."));
       return;
     }
     dispatch({
@@ -80,13 +82,15 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       <div className="fm-top onb-progress-header" data-onb-header>
         <OnboardingProgress chapter={2} fill={1} />
       </div>
-      <p className="ms-sr-only">{`${fromThisMealLabel(result.meal)}: ${energy == null ? "energy unknown" : `${Math.round(energy)} kcal`}.`}</p>
+      <p className="ms-sr-only">{energy == null
+        ? t("{title}: energy unknown.", { title: fromThisMealLabel(result.meal) })
+        : t("{title}: {kcal} kcal.", { title: fromThisMealLabel(result.meal), kcal: Math.round(energy) })}</p>
       <MealNutrientRing
         percents={coverage.percents}
         size={234}
         animate={celebrates}
         celebrate={celebrates}
-        label={`Lit ${coverage.lit} of 28 vitamins and minerals`}
+        label={t("Lit {lit} of 28 vitamins and minerals", { lit: coverage.lit })}
         className="fm-result-ring"
         testId="fm-meal-ring"
         shared
@@ -100,14 +104,14 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
         </span>
       </MealNutrientRing>
 
-      <h1 className="fm-result-title">{title} logged.</h1>
+      <h1 className="fm-result-title">{t("{title} logged.", { title })}</h1>
       <p className="fm-result-line" data-testid="fm-meal-lit">
         {coverage.top
-          ? `You hit ${LIT_PERCENT}% or more of your daily target for ${coverage.lit} of 28 vitamins and minerals.`
-          : "No comparable micronutrient values were reported for this meal."}
+          ? t("You hit {percent}% or more of your daily target for {lit} of 28 vitamins and minerals.", { percent: LIT_PERCENT, lit: coverage.lit })
+          : t("No comparable micronutrient values were reported for this meal.")}
       </p>
       {topReported.length > 0 ? (
-        <ul className="fm-result-chips" aria-label="Top nutrients">
+        <ul className="fm-result-chips" aria-label={t("Top nutrients")}>
           {topReported.map(({ id, percent }) => {
             const family = familyOf(id);
             const { label, sum, unit, coverage: data } = result.totals[id];
@@ -118,7 +122,7 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
                 "--fm-chip-color": familyColor(family),
                 "--fm-chip-tint": familySoft(family),
               } as CSSProperties}>
-                <span>{label}</span>
+                <span>{t(label)}</span>
                 <strong>{partial && "≥"}{sum.toLocaleString(undefined, { maximumFractionDigits: 2 })} {unit}</strong>
                 <span className="fm-result-share">{partial ? `≥${percent}` : percent < 1 ? "<1" : Math.round(percent)}%</span>
               </li>
@@ -128,23 +132,23 @@ export function FirstMealResult({ api, onExit, onSetTargets, onSkipTargets }: Fi
       ) : null}
 
       {topReported.length > 0 && <p className="fm-result-source">
-        {coverage.personal ? "Based on your daily targets" : "Based on FDA Daily Values"}
-        {topReported.some(({id}) => result.totals[id].coverage === "partial") ? " · ≥ means some foods lack data" : ""}
+        {coverage.personal ? t("Based on your daily targets") : t("Based on FDA Daily Values")}
+        {topReported.some(({id}) => result.totals[id].coverage === "partial") ? t(" · ≥ means some foods lack data") : ""}
       </p>}
       {error ? <p className="fm-error" role="alert">{error}</p> : null}
 
       <div className="fm-actions fm-result-account-actions">
         <button type="button" className="mike-button mike-button-full" data-testid="fm-set-targets" data-onb-cta onClick={onSetTargets}>
-          Set my targets
+          {t("Set my targets")}
         </button>
         <button type="button" className="mike-button mike-button-full mike-button-quiet fm-skip-account" data-testid="fm-skip-account" onClick={onSkipTargets}>
-          Skip for now
+          {t("Skip for now")}
         </button>
         {result.rows.length > 0 ? (
           <UndoSavedMeal
             className="fm-resume-action fm-shell-undo"
             testId="fm-undo"
-            label="Undo meal"
+            label={t("Undo meal")}
             meal={mealTitle(result.meal)}
             entries={result.rows}
             onUndo={undo}

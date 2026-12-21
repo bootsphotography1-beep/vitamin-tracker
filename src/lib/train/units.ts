@@ -1,3 +1,4 @@
+import { formatNumber, t } from "../../i18n";
 import { LB_TO_KG } from "./progress";
 import type { TypedLoad, WeightUnit } from "./types";
 
@@ -91,7 +92,7 @@ export function roundWhole(value: number): number {
 
 /** "61.5", "66", "1,250": no trailing .0, grouped thousands. */
 export function formatAmount(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 0 });
+  return formatNumber(value, { maximumFractionDigits: 1, minimumFractionDigits: 0 });
 }
 
 export interface DisplayLoad {
@@ -112,7 +113,9 @@ export function displayLoad(load: TypedLoad, unit: WeightUnit): DisplayLoad {
   const amount = approx ? roundHalf(convert(load.amount, load.unit, unit)) : load.amount;
   return {
     amount, unit, approx, loggedIn: load.unit,
-    text: (approx ? "≈" : "") + formatAmount(amount) + " " + unitLabel(unit),
+    text: approx
+      ? t("≈{amount} {unit}", { amount: formatAmount(amount), unit: unitLabel(unit) })
+      : t("{amount} {unit}", { amount: formatAmount(amount), unit: unitLabel(unit) }),
   };
 }
 
@@ -121,7 +124,9 @@ export function loggedInNote(units: Iterable<WeightUnit>, display: WeightUnit): 
   const other = new Set<WeightUnit>();
   for (const u of units) if (u !== display) other.add(u);
   if (!other.size) return "";
-  return "logged in " + [...other].map(unitLabel).join(" and ");
+  const list = [...other].map(unitLabel);
+  if (list.length === 1) return t("logged in {unit}", { unit: list[0] });
+  return t("logged in {first} and {second}", { first: list[0], second: list[1] });
 }
 
 /** A kg basis value (PRs, volumes in progress.ts) shown in the display unit as a single load. */

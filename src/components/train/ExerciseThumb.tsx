@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { EXERCISE_MEDIA } from "../../lib/train/exerciseMedia";
 import { byId } from "../../lib/train/workout";
 import "./media.css";
@@ -14,8 +15,10 @@ export function mediaUrl(path: string): string {
  * surface in dark mode, never in a white box (Fin's change 7).
  */
 export function ExerciseThumb({ exerciseId, size = 40 }: { exerciseId: string; size?: number }) {
+  const t = useT();
   const media = EXERCISE_MEDIA[exerciseId];
-  const name = byId.get(exerciseId)?.name ?? "";
+  const exercise = byId.get(exerciseId);
+  const name = exercise ? (exerciseId.startsWith("custom-") ? exercise.name : t(exercise.name)) : "";
   return <span className="tr-thumb" style={{ width: size, height: size }} aria-hidden="true">
     {media ? <img src={mediaUrl(media.thumb)} alt="" width={size} height={size} loading="lazy" decoding="async"/> : <span>{name.slice(0, 1)}</span>}
   </span>;

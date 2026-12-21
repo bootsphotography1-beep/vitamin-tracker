@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { BuddyAvatar } from "../v7/BuddyAvatar";
 import { buddyById } from "../v7/buddies";
@@ -13,8 +14,9 @@ export function OnboardingBackButton({ onClick, disabled, testId, innerRef }: {
   testId?: string;
   innerRef?: Ref<HTMLButtonElement>;
 }) {
+  const t = useT();
   return (
-    <button type="button" ref={innerRef} className="fm-back onb-back-icon" aria-label="Back" data-testid={testId} disabled={disabled} onClick={onClick}>
+    <button type="button" ref={innerRef} className="fm-back onb-back-icon" aria-label={t("Back")} data-testid={testId} disabled={disabled} onClick={onClick}>
       <Icon name="chevronLeft" size={20} />
     </button>
   );

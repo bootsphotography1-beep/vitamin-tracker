@@ -15,6 +15,7 @@ import { filterFoods } from "./search";
 import type { CustomFood } from "./storage";
 import { usualWeightsForQuery } from "./usualFoods";
 import type { VoiceLogMealSlot, VoiceLogResult } from "../../supabase/functions/mike-chat/foodLogParser";
+import { formatNumber, t } from "../i18n";
 
 export interface VoiceLogParseItem {
   spoken: string;
@@ -407,7 +408,7 @@ export function parseFoodLogLocally(
       intent: "log_food",
       mealSlot,
       items: [],
-      reply: `Sure — tell me what you had for ${slotTitle}, and I’ll look up each item to check before logging.`,
+      reply: t("Sure — tell me what you had for {meal}, and I’ll look up each item to check before logging.", { meal: slotTitle }),
     };
   }
   const stripped = normalizeSpokenQuantities(stripLoggingFraming(text));
@@ -416,7 +417,7 @@ export function parseFoodLogLocally(
       intent: "log_food",
       mealSlot,
       items: [],
-      reply: `Sure — tell me what you had for ${slotTitle}, and I’ll look up each item to check before logging.`,
+      reply: t("Sure — tell me what you had for {meal}, and I’ll look up each item to check before logging.", { meal: slotTitle }),
     };
   }
   const items = splitFoodClauses(stripped)
@@ -430,8 +431,8 @@ export function parseFoodLogLocally(
     mealSlot,
     items,
     reply: items.length > 0
-      ? `Got it — check these portions for ${slotTitle} and tap Log.`
-      : `Tell me what you ate for ${slotTitle} (for example: "2 scrambled eggs and a banana").`,
+      ? t("Got it — check these portions for {meal} and tap Log.", { meal: slotTitle })
+      : t("Tell me what you ate for {meal} (for example: \"2 scrambled eggs and a banana\").", { meal: slotTitle }),
   };
 }
 
@@ -488,8 +489,9 @@ const GENERIC_DISH_ONLY = /^(?:sandwich(?:es)?|subs?|wraps?)$/i;
 export function genericDishFollowUp(query: string): string | null {
   const dish = query.trim().toLowerCase();
   if (!GENERIC_DISH_ONLY.test(dish)) return null;
-  const noun = dish.startsWith("sandwich") ? "sandwich" : dish.startsWith("sub") ? "sub" : "wrap";
-  return `What kind of ${noun} was it?`;
+  if (dish.startsWith("sandwich")) return t("What kind of sandwich was it?");
+  if (dish.startsWith("sub")) return t("What kind of sub was it?");
+  return t("What kind of wrap was it?");
 }
 
 /** Among loose hits, the generic food that has every word asked for: "ham
@@ -584,15 +586,18 @@ export function implausibleAmount(item: {
   const spoken = item.spoken?.trim();
   const label = spoken && spoken.length <= 60 ? spoken : `${Number(item.quantity.toFixed(2))} ${item.query}`;
   if (countable && item.quantity > MAX_COUNTABLE_QUANTITY) {
-    return { reason: "count", followUp: `${label} is about ${formatWeight(item.grams)}. How many did you have?` };
+    return { reason: "count", followUp: t("{label} is about {weight}. How many did you have?", { label, weight: formatWeight(item.grams) }) };
   }
   if (item.grams > MAX_PLAUSIBLE_GRAMS) {
-    return { reason: "grams", followUp: `${label} is about ${formatWeight(item.grams)}. How much did you have?` };
+    return { reason: "grams", followUp: t("{label} is about {weight}. How much did you have?", { label, weight: formatWeight(item.grams) }) };
   }
   if (item.kcal != null && item.kcal > MAX_PLAUSIBLE_KCAL) {
     return {
       reason: "kcal",
-      followUp: `${label} comes to about ${(Math.round(item.kcal / 100) * 100).toLocaleString("en-US")} kcal. How much did you have?`,
+      followUp: t("{label} comes to about {kcal} kcal. How much did you have?", {
+        label,
+        kcal: formatNumber(Math.round(item.kcal / 100) * 100),
+      }),
     };
   }
   return null;
@@ -769,14 +774,14 @@ export async function resolveVoiceFoodItems(
       const portion = sanePortion(matched, item, resolvePortion(matched, item));
       const scaled = scaleFood(matched, portion.grams);
       const sourceLabel = customIds.has(matched.id)
-        ? "Your custom food"
+        ? t("Your custom food")
         : usual.has(matched.id)
-          ? "Your usual"
+          ? t("Your usual")
           : isOnlineMatch
-            ? "Online"
+            ? t("Online")
             : matched.source === "usda"
               ? "USDA"
-              : "Label";
+              : t("Label");
 
       return {
         id,
@@ -820,7 +825,7 @@ export async function parseAndResolveVoiceLog(
 
   const route = options.offlineOnly ? null : await consentedAiRoute();
   if (route && (typeof navigator === "undefined" || navigator.onLine !== false)) {
-    if (!takeVoiceSlot("cloud")) return unclearPlan(inferMealSlotFromText(prompt, now), VOICE_LIMIT_MESSAGE);
+    if (!takeVoiceSlot("cloud")) return unclearPlan(inferMealSlotFromText(prompt, now), t(VOICE_LIMIT_MESSAGE));
     try {
       const response = await fetchJson<VoiceLogResult>(route.url, {
         method: "POST",
@@ -858,7 +863,7 @@ export async function parseAndResolveVoiceLog(
           ? resolveLogMeal(getMealConfig(), parsed.mealSlot as VoiceLogMealSlot)
           : inferMealSlotFromText(prompt, now),
         items: parsed.items,
-        reply: parsed.reply || `Got it — check these portions and tap Log.`,
+        reply: parsed.reply || t("Got it — check these portions and tap Log."),
       }
     : local;
 

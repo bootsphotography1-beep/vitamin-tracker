@@ -1,5 +1,6 @@
 import { formatRowAmount } from "../lib/loggedAmount";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useT } from "../i18n";
 import { useDisclosureState } from "../lib/disclosureState";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { NUTRIENT_MAP } from "../data/nutrients";
@@ -27,6 +28,7 @@ interface NutrientDetailProps {
 
 /** One detail template, backed by the registry and the selected day's entries. */
 export function NutrientDetail({ date, total, entries, getFood, profile, trendPoints = [], onBack, onSelectEntry }: NutrientDetailProps) {
+  const t = useT();
   const [sourcesOpen, setSourcesOpen] = useDisclosureState<boolean>("nutrient-sources", false);
   const { id, label, unit } = total;
   const definition = NUTRIENT_MAP[id];
@@ -52,58 +54,58 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
   }).sort((a, b) => b.value - a.value), [entries, getFood, id]);
 
   const coverage = entries.length === 0
-    ? "No foods logged on this day."
+    ? t("No foods logged on this day.")
     : reported.length === 0
-      ? "None of the logged foods report a value for this nutrient."
-      : `${reported.length} of ${entries.length} logged ${entries.length === 1 ? "food reports" : "foods report"} a value.`;
+      ? t("None of the logged foods report a value for this nutrient.")
+      : t("{reported} of {total} logged {total, plural, one {food reports} other {foods report}} a value.", { reported: reported.length, total: entries.length });
   const referenceLabel = reference.kind === "DV"
-    ? "Daily Value (DV)"
+    ? t("Daily Value (DV)")
     : reference.kind
-      ? `Daily target (${reference.kind})`
-      : "Daily target";
+      ? t("Daily target ({kind})", { kind: reference.kind })
+      : t("Daily target");
 
   return (
     <article className="nutrient-detail" data-testid="nutrient-detail" data-nutrient={id}>
-      <button type="button" className="mike-row-action nutrient-detail-back" onClick={onBack}><Icon name="chevronLeft" size={16} /> Daily nutrients</button>
+      <button type="button" className="mike-row-action nutrient-detail-back" onClick={onBack}><Icon name="chevronLeft" size={16} /> {t("Daily nutrients")}</button>
       <header className="nutrient-detail-title">
-        <h1 ref={heading} className="mike-page-title" tabIndex={-1}>{label}</h1>
+        <h1 ref={heading} className="mike-page-title" tabIndex={-1}>{t(label)}</h1>
         <p className="mike-note">{formatShort(date)}</p>
       </header>
 
       <dl className="nutrient-detail-totals">
-        <div><dt>Logged amount</dt><dd>{reference.amountText}</dd></div>
+        <div><dt>{t("Logged amount")}</dt><dd>{reference.amountText}</dd></div>
         <div><dt>{referenceLabel}</dt><dd>{reference.referenceText}</dd></div>
       </dl>
       <p className="mike-note">{coverage}</p>
-      <section className="phone-trend-charts" aria-label={`${label} history`}>
-        <TrendChart label={label} unit={unit} points={trendPoints} target={reference.reference ?? undefined} smoothing="none" />
+      <section className="phone-trend-charts" aria-label={t("{label} history", { label: t(label) })}>
+        <TrendChart label={t(label)} unit={unit} points={trendPoints} target={reference.reference ?? undefined} smoothing="none" />
       </section>
-      {reference.note ? <p className="mike-note">{reference.note}</p> : null}
-      {definition.referenceFormNote ? <p className="mike-note">{definition.referenceFormNote}</p> : null}
-      {usesDriTable(profile) && details.driCaveat ? <p className="mike-note">{details.driCaveat}</p> : null}
+      {reference.note ? <p className="mike-note">{t(reference.note)}</p> : null}
+      {definition.referenceFormNote ? <p className="mike-note">{t(definition.referenceFormNote)}</p> : null}
+      {usesDriTable(profile) && details.driCaveat ? <p className="mike-note">{t(details.driCaveat)}</p> : null}
 
       <hr className="mike-rule" />
       <section>
-        <h2>What it does</h2>
-        <p>{education?.role ?? definition.definition}</p>
+        <h2>{t("What it does")}</h2>
+        <p>{education?.role != null ? t(education.role) : t(definition.definition)}</p>
       </section>
       {education ? (
         <>
           <section>
-            <h2>When intake stays low</h2>
-            <p>{education.lowIntake}</p>
-            <p className="mike-note">A food log shows reported intake. It cannot diagnose a deficiency.</p>
+            <h2>{t("When intake stays low")}</h2>
+            <p>{t(education.lowIntake)}</p>
+            <p className="mike-note">{t("A food log shows reported intake. It cannot diagnose a deficiency.")}</p>
           </section>
           <section>
-            <h2>Food sources</h2>
-            <p>{education.foodSources}</p>
+            <h2>{t("Food sources")}</h2>
+            <p>{t(education.foodSources)}</p>
           </section>
         </>
       ) : null}
 
       <hr className="mike-rule" />
       <section>
-        <h2>Foods that contribute</h2>
+        <h2>{t("Foods that contribute")}</h2>
         {reported.length ? (
           <ul className="nutrient-detail-foods">
             {reported.map(({ entry, value }) => (
@@ -132,14 +134,14 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
               </li>
             ))}
           </ul>
-        ) : <p className="mike-note">No reported food amounts for this day.</p>}
+        ) : <p className="mike-note">{t("No reported food amounts for this day.")}</p>}
       </section>
       {education ? (
         <section>
           <details className="nutrient-sources-details" open={sourcesOpen} onToggle={(event) => {
             if (event.currentTarget.open !== sourcesOpen) setSourcesOpen(event.currentTarget.open);
           }}>
-            <summary>Where these numbers come from ({education.sources.length} sources)</summary>
+            <summary>{t("Where these numbers come from ({count} sources)", { count: education.sources.length })}</summary>
             <ul className="nutrient-detail-sources">
               {education.sources.map(({ url, label: sourceLabel }) => (
                 <li key={url}><a href={url} target="_blank" rel="noreferrer">{sourceLabel}</a></li>

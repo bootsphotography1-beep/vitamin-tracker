@@ -1,3 +1,4 @@
+import { formatDate, msg, t } from "../i18n";
 import type { NutrientId } from "../data/nutrients";
 import type { AgeBand } from "../data/driTables";
 import { round, type DayTotals, type NutrientTotal } from "./nutrition";
@@ -23,10 +24,10 @@ import type { NutritionProfile } from "./nutrientReference";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "very-active";
 
 export const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string }[] = [
-  { id: "sedentary", label: "Mostly sitting" },
-  { id: "light", label: "Lightly active" },
-  { id: "moderate", label: "Moderately active" },
-  { id: "very-active", label: "Very active" },
+  { id: "sedentary", get label() { return t("Mostly sitting"); } },
+  { id: "light", get label() { return t("Lightly active"); } },
+  { id: "moderate", get label() { return t("Moderately active"); } },
+  { id: "very-active", get label() { return t("Very active"); } },
 ];
 
 /** The approximate activity multipliers used for the maintenance estimate. */
@@ -39,7 +40,7 @@ export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
 
 /** The sentence shown on setup and next to any suggested intake. */
 export const NUTRITION_ESTIMATE_NOTICE =
-  "These estimates are general suggestions and are not intended for medical assessment.";
+  msg("These estimates are general suggestions and are not intended for medical assessment.");
 
 /* ── The weight goal ─────────────────────────────────────────────────────────
  * A goal is OPTIONAL: an absent goal means "maintain", and that keeps the
@@ -59,10 +60,10 @@ export const NUTRITION_ESTIMATE_NOTICE =
 export type WeightGoal = "cut" | "maintain" | "gain" | "track-only";
 
 export const WEIGHT_GOALS: ReadonlyArray<{ id: WeightGoal; label: string; hint: string }> = [
-  { id: "cut", label: "Cut", hint: "Lose weight · steady daily deficit" },
-  { id: "maintain", label: "Maintain", hint: "Keep your current weight" },
-  { id: "gain", label: "Gain", hint: "Build weight · lean daily surplus" },
-  { id: "track-only", label: "Track only", hint: "Log food and nutrients, no calorie or weight target." },
+  { id: "cut", get label() { return t("Cut"); }, get hint() { return t("Lose weight · steady daily deficit"); } },
+  { id: "maintain", get label() { return t("Maintain"); }, get hint() { return t("Keep your current weight"); } },
+  { id: "gain", get label() { return t("Gain"); }, get hint() { return t("Build weight · lean daily surplus"); } },
+  { id: "track-only", get label() { return t("Track only"); }, get hint() { return t("Log food and nutrients, no calorie or weight target."); } },
 ];
 
 /** The signed target change, in kilograms. A cut is negative, a gain positive. */
@@ -99,7 +100,7 @@ export function estimateGoalTimeline(
   const weeks = Math.max(1, Math.ceil(Math.abs(magnitudeKg) / Math.max(0.1, paceKgPerWeek)));
   const targetDate = new Date(fromDate.getTime());
   targetDate.setDate(targetDate.getDate() + weeks * 7);
-  const formattedDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(targetDate);
+  const formattedDate = formatDate(targetDate, { month: "short", day: "numeric", year: "numeric" });
   return { weeks, targetDate, formattedDate };
 }
 
@@ -247,13 +248,18 @@ export const WEIGHT_MESSAGE = `Weight must be between ${WEIGHT_MIN_KG} and ${WEI
 export type CalorieMode = "auto" | "manual";
 
 export const CALORIE_MODES: ReadonlyArray<{ id: CalorieMode; label: string; hint: string }> = [
-  { id: "auto", label: "Automatic", hint: "Mike estimates it from your details and activity" },
-  { id: "manual", label: "Manual", hint: "Set your own daily calories" },
+  { id: "auto", get label() { return t("Automatic"); }, get hint() { return t("Mike estimates it from your details and activity"); } },
+  { id: "manual", get label() { return t("Manual"); }, get hint() { return t("Set your own daily calories"); } },
 ];
 
 export const MANUAL_CALORIES_MIN = 800;
 export const MANUAL_CALORIES_MAX = 6000;
 export const MANUAL_CALORIES_MESSAGE = `Daily calories must be a whole number between ${MANUAL_CALORIES_MIN} and ${MANUAL_CALORIES_MAX}.`;
+
+/** MANUAL_CALORIES_MESSAGE in the app language (the constant stays the English source). */
+export function manualCaloriesMessage(): string {
+  return t("Daily calories must be a whole number between {min} and {max}.", { min: MANUAL_CALORIES_MIN, max: MANUAL_CALORIES_MAX });
+}
 
 /** Validate a typed manual calorie goal. Returns the whole number, or null
  *  when it is blank, fractional, not a number or out of range. */
@@ -613,17 +619,17 @@ export function validateNutritionProfile(values: NutritionProfileInput): Nutriti
 
   const age = parseField(values?.age);
   if (age.kind === "invalid" || (age.kind === "number" && (!Number.isInteger(age.value) || age.value < AGE_MIN || age.value > AGE_MAX))) {
-    errors.push({ field: "age", message: AGE_MESSAGE });
+    errors.push({ field: "age", message: t("Age must be a whole number of years between {min} and {max}.", { min: AGE_MIN, max: AGE_MAX }) });
   }
 
   const height = parseField(values?.heightCm);
   if (height.kind === "invalid" || (height.kind === "number" && (height.value < HEIGHT_MIN_CM || height.value > HEIGHT_MAX_CM))) {
-    errors.push({ field: "heightCm", message: HEIGHT_MESSAGE });
+    errors.push({ field: "heightCm", message: t("Height must be between {min} and {max} cm.", { min: HEIGHT_MIN_CM, max: HEIGHT_MAX_CM }) });
   }
 
   const weight = parseField(values?.weightKg);
   if (weight.kind === "invalid" || (weight.kind === "number" && (weight.value < WEIGHT_MIN_KG || weight.value > WEIGHT_MAX_KG))) {
-    errors.push({ field: "weightKg", message: WEIGHT_MESSAGE });
+    errors.push({ field: "weightKg", message: t("Weight must be between {min} and {max} kg.", { min: WEIGHT_MIN_KG, max: WEIGHT_MAX_KG }) });
   }
 
   return { valid: errors.length === 0, errors };

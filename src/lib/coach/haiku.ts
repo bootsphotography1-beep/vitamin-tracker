@@ -12,6 +12,7 @@
  * nothing is partially logged from this module.
  */
 
+import { t } from "../../i18n";
 import { BANNED_COACH_WORDS } from "./copy";
 
 /** Fixed generic intents. These carry no personal text and encode no goal,
@@ -152,14 +153,14 @@ function invalidRequest(message?: string): CoachHaikuError {
   return new CoachHaikuError(
     "invalid-request",
     message ??
-      "Coach guidance was not sent because the request is outside the allowed fields.",
+      t("Coach guidance was not sent because the request is outside the allowed fields."),
   );
 }
 
 function invalidResponse(): CoachHaikuError {
   return new CoachHaikuError(
     "invalid-response",
-    "Coach guidance returned an unreadable reply. Nothing was shown.",
+    t("Coach guidance returned an unreadable reply. Nothing was shown."),
   );
 }
 
@@ -176,7 +177,7 @@ function boundedNumber(
     value > max
   ) {
     throw invalidRequest(
-      `Coach guidance was not sent because ${field} is outside the allowed range.`,
+      t("Coach guidance was not sent because {field} is outside the allowed range.", { field }),
     );
   }
   return value;
@@ -410,7 +411,7 @@ export function createCoachHaikuClient(
       if (!enabled || fetchFn === undefined) {
         throw new CoachHaikuError(
           "disabled",
-          "Coach guidance is not available right now.",
+          t("Coach guidance is not available right now."),
         );
       }
       const validated = validateCoachHaikuRequest(request);
@@ -437,7 +438,7 @@ export function createCoachHaikuClient(
       } catch {
         throw new CoachHaikuError(
           "request-failed",
-          "Coach guidance could not be sent. Please try again later.",
+          t("Coach guidance could not be sent. Please try again later."),
         );
       } finally {
         if (timer !== undefined) {
@@ -450,18 +451,18 @@ export function createCoachHaikuClient(
         if (response.status === 401 || response.status === 403) {
           throw new CoachHaikuError(
             "entitlement-required",
-            "Coach guidance needs an active Premium entitlement.",
+            t("Coach guidance needs an active Premium entitlement."),
           );
         }
         if (response.status === 429) {
           throw new CoachHaikuError(
             "rate-limited",
-            "Coach guidance is paused for a moment. Please try again later.",
+            t("Coach guidance is paused for a moment. Please try again later."),
           );
         }
         throw new CoachHaikuError(
           "proxy-rejected",
-          "Coach guidance was not sent. Please try again later.",
+          t("Coach guidance was not sent. Please try again later."),
         );
       }
 
@@ -477,14 +478,14 @@ export function createCoachHaikuClient(
     async sendFreeformMessage(_draft: unknown): Promise<never> {
       throw new CoachHaikuError(
         "freeform-not-allowlisted",
-        "Coach messages cannot be sent with the current privacy allowlist. Your draft stays here.",
+        t("Coach messages cannot be sent with the current privacy allowlist. Your draft stays here."),
       );
     },
 
     async submitQuickLogLine(_line: unknown): Promise<never> {
       throw new CoachHaikuError(
         "quick-log-not-representable",
-        "Quick Log lines cannot be sent with the current privacy allowlist. Your draft stays here and nothing was logged.",
+        t("Quick Log lines cannot be sent with the current privacy allowlist. Your draft stays here and nothing was logged."),
       );
     },
   };

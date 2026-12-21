@@ -8,43 +8,44 @@
  *   - Numbers come from the person's own log; Coach never invents a figure.
  *  {placeholders} are filled from CoachFeedback.params. */
 
+import { msg } from "../../i18n";
 import type { CoachSuggestionReason, FeedbackKind } from "./types";
 
 export const COACH_COPY: Record<FeedbackKind, string> = {
-  pr: "New best on {exercise}: {load} × {reps}. That beats your last top set by {delta}.",
-  "add-load": "Every set of {exercise} hit {reps}. Next time, go up to {nextLoad}.",
-  "add-reps": "Same weight next time on {exercise}. Aim for one more rep on set {set}.",
-  "too-light": "{reps} reps on {exercise} is past the range. Add weight next set; heavier sets build more.",
+  pr: msg("New best on {exercise}: {load} × {reps}. That beats your last top set by {delta}."),
+  "add-load": msg("Every set of {exercise} hit {reps}. Next time, go up to {nextLoad}."),
+  "add-reps": msg("Same weight next time on {exercise}. Aim for one more rep on set {set}."),
+  "too-light": msg("{reps} reps on {exercise} is past the range. Add weight next set; heavier sets build more."),
   "stall-reset":
-    "{exercise} has held at {load} for {count} sessions. Drop to {resetLoad} and build back up over the next few sessions.",
+    msg("{exercise} has held at {load} for {count} sessions. Drop to {resetLoad} and build back up over the next few sessions."),
   "plateau-swap":
-    "{exercise} hasn't moved in {count} sessions, even after a reset. Try {swap} for the next four weeks, then come back to it.",
+    msg("{exercise} hasn't moved in {count} sessions, even after a reset. Try {swap} for the next four weeks, then come back to it."),
   "regression-check":
-    "{exercise} is down a little from your best. Sleep, food and stress all show up in the bar. Keep the weight steady this week.",
-  "protein-nudge": "Protein was under your target on {days} of the last 7 days. Muscle is built from it: aim for {grams} g today.",
-  consistency: "That's {count} sessions this week. Showing up is the part that compounds.",
+    msg("{exercise} is down a little from your best. Sleep, food and stress all show up in the bar. Keep the weight steady this week."),
+  "protein-nudge": msg("Protein was under your target on {days} of the last 7 days. Muscle is built from it: aim for {grams} g today."),
+  consistency: msg("That's {count} sessions this week. Showing up is the part that compounds."),
   "pain-swap":
-    "You flagged {exercise}. Skip it today and try {swap} instead. If pain keeps coming back, check in with a professional.",
+    msg("You flagged {exercise}. Skip it today and try {swap} instead. If pain keeps coming back, check in with a professional."),
 };
 
 /** Second line of a meal suggestion row: "Suggested by Mike · <reason>". Targets and training
  *  only. Never a health outcome, a deficiency, a portion or an instruction to eat an amount. */
-export const COACH_SUGGESTION_SOURCE = "Suggested by Mike";
+export const COACH_SUGGESTION_SOURCE = msg("Suggested by Mike");
 
 export const COACH_SUGGESTION_REASON_COPY: Record<CoachSuggestionReason, string> = {
-  "training-day-protein": "protein for training day",
-  "remaining-protein": "fits your remaining protein",
-  "remaining-carbs": "fits your remaining carbs",
+  "training-day-protein": msg("protein for training day"),
+  "remaining-protein": msg("fits your remaining protein"),
+  "remaining-carbs": msg("fits your remaining carbs"),
 };
 
 /** What free users see in place of Coach (spec §2a). One quiet line per surface, never on Today. */
 export const COACH_LOCKED_COPY = {
-  loggerTarget: "Mike's call is part of Coach",
-  summaryCard: "Want Mike to plan your next session? Coach sets your targets and spots plateaus.",
-  summaryButton: "See Coach",
-  progressState: "Coach tracks plateaus for you",
-  swapPicks: "Coach picks the best swaps for you",
-  paywallLine: "Mike plans every session, spots plateaus and suggests meals for training days.",
+  loggerTarget: msg("Mike's call is part of Coach"),
+  summaryCard: msg("Want Mike to plan your next session? Coach sets your targets and spots plateaus."),
+  summaryButton: msg("See Coach"),
+  progressState: msg("Coach tracks plateaus for you"),
+  swapPicks: msg("Coach picks the best swaps for you"),
+  paywallLine: msg("Mike plans every session, spots plateaus and suggests meals for training days."),
 } as const;
 
 /** Words Coach copy must never contain (case-insensitive, whole words). */

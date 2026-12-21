@@ -1,4 +1,5 @@
 import { useEffect, type CSSProperties, type Ref } from "react";
+import { useT } from "../../i18n";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
@@ -72,6 +73,7 @@ function RingWelcome({
   fromYou,
   handoff,
 }: FirstMealWelcomeProps) {
+  const t = useT();
   const reduced = useReducedMotion();
   const buddy = buddyById(useBuddyPrefs().buddy);
   const reveal = useWelcomeReveal(reduced, settled, handoff);
@@ -126,7 +128,7 @@ function RingWelcome({
           type="button"
           className="lf-replay-close"
           data-testid="fm-welcome-close"
-          aria-label="Close"
+          aria-label={t("Close")}
           onClick={onExit}
         >
           <Icon name="close" size={20} />
@@ -166,7 +168,7 @@ function RingWelcome({
       </div>
 
       <footer className="lf-footer">
-        <h1 className="lf-headline">Mike tracks all 28 vitamins and minerals.</h1>
+        <h1 className="lf-headline">{t("Mike tracks all 28 vitamins and minerals.")}</h1>
 
         <div className="lf-actions">
           {fromYou ? (
@@ -177,7 +179,7 @@ function RingWelcome({
                 data-testid="fm-log-a-meal"
                 onClick={onStartMeal}
               >
-                Log a meal
+                {t("Log a meal")}
               </button>
               <button
                 ref={personalizeRef}
@@ -186,7 +188,7 @@ function RingWelcome({
                 data-testid="fm-personalize-nutrition"
                 onClick={onPersonalize}
               >
-                Personalize nutrition
+                {t("Personalize nutrition")}
               </button>
             </>
           ) : (
@@ -198,7 +200,7 @@ function RingWelcome({
                 data-onb-cta
                 onClick={onGetStarted}
               >
-                Get started
+                {t("Get started")}
               </button>
               <button
                 type="button"
@@ -206,7 +208,7 @@ function RingWelcome({
                 data-testid="fm-welcome-signin"
                 onClick={onSignIn}
               >
-                Already have an account? Sign in
+                {t("Already have an account? Sign in")}
               </button>
             </>
           )}

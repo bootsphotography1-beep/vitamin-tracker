@@ -12,6 +12,7 @@ import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
 import "../styles/v7/search-v7.css";
 import { CustomFoodScreen } from "./CustomFoodScreen";
+import { useT } from "../i18n";
 
 /** Rise animations that mean "the sheet is still entering" (the later rule wins; both are listed so neither is cut). */
 const RISE_ANIMATIONS = new Set(["mike-pull-up", "mike-sheet-rise-spring"]);
@@ -78,6 +79,7 @@ export interface AddFoodSheetProps {
  *   right-to-left and pop left-to-right cleanly.
  */
 export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetProps) {
+  const t = useT();
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
   const [rendered, setRendered] = useState(open);
@@ -610,7 +612,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         data-sheet-route={visibleRoute}
         role="dialog"
         aria-modal="true"
-        aria-label="Add food"
+        aria-label={t("Add food")}
         tabIndex={-1}
         style={{ outline: "none" }}
         aria-hidden={isExiting || undefined}

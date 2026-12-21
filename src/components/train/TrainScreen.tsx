@@ -1,3 +1,4 @@
+import { formatDate, useT, weekdayNames } from "../../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays } from "../../lib/dates";
 import { plans, startDraft, startHintedDraft } from "../../lib/train/workout";
@@ -92,10 +93,10 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | null {
 }
 
 function shortDate(day: string) {
-  return new Date(day + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDate(new Date(day + "T12:00"), { month: "short", day: "numeric" });
 }
 function weekday(day: string) {
-  return new Date(day + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return formatDate(new Date(day + "T12:00"), { weekday: "short", month: "short", day: "numeric" });
 }
 /** "Dec 7 – 13" or "Nov 30 – Dec 6". */
 export function weekRange(start: string) {
@@ -105,6 +106,7 @@ export function weekRange(start: string) {
 }
 
 function Hub() {
+  const t = useT();
   const { data, setData, premium, today, show } = useTraining();
   const { push } = useTrainNav();
   const coachOn = coachEnabled();
@@ -132,7 +134,7 @@ function Hub() {
     s.exercises.some(e => countedSets(e.sets).some(set => set.load && set.load.unit !== unit)));
   const last = live.slice().sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : -1))[0];
   const lastName = last && (last.name ?? data.plans.find(p => p.id === last.customPlanId)?.name ??
-    plans.find(p => p.id === last.programId)?.days.find(d => d.id === last.dayId)?.name ?? "Workout");
+    plans.find(p => p.id === last.programId)?.days.find(d => d.id === last.dayId)?.name ?? t("Workout"));
   const max = Math.max(1, ...stats.days);
   // Start workout is always blank: no program, exercises, sets or hints. The person adds exercises as they go.
   const start = () => {
@@ -149,15 +151,17 @@ function Hub() {
     haptic("medium");
     show("logger");
   };
+  const narrowWeekdays = weekdayNames("narrow");
+  const mondayFirstWeekdays = [...narrowWeekdays.slice(1), narrowWeekdays[0]];
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
-      <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
-      <button className="tr-avatar" aria-label="Coach" onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
+      <div><small>{formatDate(date, { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>{t("Train")}</h1></div>
+      <button className="tr-avatar" aria-label={t("Coach")} onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
     </header>
-    <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
-      <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>
+    <button className="tr-card tr-calendar" aria-label={t("Past lifts")} onClick={() => push({ name: "history" })}>
+      <span className="tr-between">{formatDate(date, { month: "long" })}<small>{t("{count, plural, one {# workout} other {# workouts}}", { count: dates.length })}</small></span>
       <span className="tr-days">
-        {Array.from("MTWTFSS").map((s, i) => <small key={i}>{s}</small>)}
+        {mondayFirstWeekdays.map((s, i) => <small key={i}>{s}</small>)}
         {Array.from({ length: Math.ceil((days + offset) / 7) * 7 }, (_, i) => {
           const d = new Date(first.getFullYear(), first.getMonth(), i + 1 - offset);
           const dayKey = month + "-" + String(d.getDate()).padStart(2, "0");
@@ -166,24 +170,26 @@ function Hub() {
         })}
       </span>
     </button>
-    <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? "Resume workout" : "Start workout"}</button>
+    <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? t("Resume workout") : t("Start workout")}</button>
     <button className="tr-card tr-line" onClick={() => { haptic("light"); show("workoutEntry"); }}>
-      <span className="tr-tile"><Icon name="edit"/></span><span>Type a workout<small>Enter exercises, sets and reps</small></span><Icon name="chevronRight"/>
+      <span className="tr-tile"><Icon name="edit"/></span><span>{t("Type a workout")}<small>{t("Enter exercises, sets and reps")}</small></span><Icon name="chevronRight"/>
     </button>
     <div className="tr-line tr-card tr-plan-today">
       <button type="button" className="tr-plan-open" onClick={() => { haptic("selection"); push({ name: "plans" }); }}>
         <span className="tr-tile"><Icon name="library"/></span>
-        <span>Plans &amp; programs<small>{data.plans.length ? data.plans.length + " custom · " : ""}{plan.name} · {dayName} today</small></span>
+        <span>{t("Plans & programs")}<small>{data.plans.length
+          ? t("{count} custom · {plan} · {day} today", { count: data.plans.length, plan: plan.name, day: dayName })
+          : t("{plan} · {day} today", { plan: plan.name, day: dayName })}</small></span>
         <Icon name="chevronRight"/>
       </button>
-      {!data.draft && <button type="button" className="tr-today-start" onClick={startPlan}>Start {dayName}</button>}
+      {!data.draft && <button type="button" className="tr-today-start" onClick={startPlan}>{t("Start {day}", { day: dayName })}</button>}
     </div>
-    <button className="tr-card tr-hub-stats" onClick={() => push({ name: "stats", week: stats.start })} aria-label={"Weekly stats, " + weekRange(stats.start)}>
-      <span className="tr-between"><span><b>Weekly stats</b> <small>· {weekRange(stats.start)}</small></span><Icon name="chevronRight"/></span>
+    <button className="tr-card tr-hub-stats" onClick={() => push({ name: "stats", week: stats.start })} aria-label={t("Weekly stats, {range}", { range: weekRange(stats.start) })}>
+      <span className="tr-between"><span><b>{t("Weekly stats")}</b> <small>· {weekRange(stats.start)}</small></span><Icon name="chevronRight"/></span>
       <span className="tr-hub-row">
-        <span><strong>{mixedUnits ? "≈" : ""}{formatAmount(stats.volume)} {unitLabel(unit)}</strong><small>Volume</small></span>
-        <span><strong>{stats.workouts}</strong><small>Lifts</small></span>
-        <span><strong className="tr-accent">{stats.prs.length}</strong><small>PRs</small></span>
+        <span><strong>{mixedUnits ? "≈" : ""}{formatAmount(stats.volume)} {unitLabel(unit)}</strong><small>{t("Volume")}</small></span>
+        <span><strong>{stats.workouts}</strong><small>{t("Lifts")}</small></span>
+        <span><strong className="tr-accent">{stats.prs.length}</strong><small>{t("PRs")}</small></span>
         <span className="tr-hub-bars" aria-hidden="true">{stats.days.map((v, i) =>
           <i key={i} data-empty={!v} style={{ transform: "scaleY(" + (v ? Math.max(.18, v / max) : .12) + ")", animationDelay: i * 30 + "ms" }}/>)}</span>
       </span>
@@ -191,18 +197,18 @@ function Hub() {
     <MuscleMapCard sessions={data.sessions} today={today}/>
     <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
       <span className="tr-tile"><Icon name="history"/></span>
-      <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionDurationLabel(last) : "Finish a workout to see it here"}</small></span>
+      <span>{t("Past lifts")}<small>{last ? t("{name} · {date} · {duration}", { name: lastName, date: weekday(last.date), duration: sessionDurationLabel(last) }) : t("Finish a workout to see it here")}</small></span>
       <Icon name="chevronRight"/>
     </button>
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
-      <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
+      <span>{t("Coach")}<small>{t("Under construction")}</small></span><Icon name="chevronRight"/>
     </button> : (premium || !sell) ? null : <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
-      <span>Meet Coach<small>Plan your next lift with Mike Pro</small></span><Icon name="chevronRight"/>
+      <span>{t("Meet Coach")}<small>{t("Plan your next lift with Mike Pro")}</small></span><Icon name="chevronRight"/>
     </button>}
     {data.draft && <HubDock draft={data.draft}/>}
-    {!live.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
-    <div className="tr-links"><button onClick={() => push({ name: "settings" })}>Train settings</button></div>
+    {!live.length && <small className="tr-safety">{t("Lift within your limits. Stop if a movement hurts.")}</small>}
+    <div className="tr-links"><button onClick={() => push({ name: "settings" })}>{t("Train settings")}</button></div>
   </div>;
 }
