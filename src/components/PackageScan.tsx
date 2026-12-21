@@ -4,7 +4,9 @@ import { LABEL_CATEGORIES } from "../../services/llm-gateway/src/shared/labelSca
 import type { NutrientId } from "../data/nutrients";
 import { formatBarcodeDigits } from "../lib/barcodeMiss";
 import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
-import { MACRO_ROWS, MINERAL_ROWS, OTHER_ROWS, VITAMIN_ROWS, errorSummary, type FormErrors, type FormRow } from "../lib/customFoodForm";
+import { webRoutingAvailable } from "../lib/webRoutes";
+import { NutritionInServing } from "./NutritionInServing";
+import { parsePerServing, servingGramsOf, MACRO_ROWS, MINERAL_ROWS, OTHER_ROWS, VITAMIN_ROWS, errorSummary, type FormErrors, type FormRow } from "../lib/customFoodForm";
 import { haptic } from "../lib/haptics";
 import { submitBarcodeLabel, type CustomFoodDraft } from "../lib/labelOcr";
 import { nativeFoodVisionPlugin, type NativePackageCaptureResult } from "../lib/nativeFoodVision";
@@ -541,6 +543,9 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
   const name = draft.name.trim();
   const meta = [draft.brand?.trim(), draft.category].filter(Boolean).join(" · ");
   const summary = errorSummary(Object.keys(errors).length);
+  const weight = servingGramsOf(draft);
+  const panel = parsePerServing(draft.values);
+  const per100g = weight > 0 ? Object.fromEntries(Object.entries(panel).map(([k, v]) => [k, Number(v) * 100 / weight])) : {};
   const detailRow = (row: FormRow) => {
     const inputId = `package-${row.id}`;
     const err = row.id === "saturatedFat" ? errors.saturatedFat : undefined;
@@ -590,13 +595,20 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
               </div>
             ) : null}
 
+            {!webRoutingAvailable() && (draft.labelRegion || draft.supplement) ? (
+              <details className="package-section">
+                <summary>{draft.supplement ? "Supplement label" : "Nutrition label"}</summary>
+                <NutritionInServing scaled={panel} per100g={per100g} region={draft.labelRegion} supplement={draft.supplement} />
+              </details>
+            ) : null}
+
             <div className="package-macros" role="group" aria-label="Per serving">
               {MACRO_CELLS.map((cell) => (
                 <label key={cell.id}>
                   <input inputMode="decimal" value={draft.values[cell.id] ?? ""} placeholder="—" autoComplete="off"
                     aria-label={`${cell.label} per serving${cell.unit ? ` (${cell.unit})` : ""}`}
                     onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(cell.id, e.target.value)} />
-                  <span>{cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
+                  <span>{cell.id === "carbohydrates" && (draft.labelRegion === "EU" || draft.labelRegion === "AU") ? "Total carbs" : cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
                 </label>
               ))}
             </div>

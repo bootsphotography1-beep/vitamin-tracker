@@ -325,7 +325,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   );
   const results = useMemo(() => {
     const pool = tab === "meals" ? mealFoods : tab === "favorites" ? favouritePool : hasQuery ? all : curated;
-    const ranking = { frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
+    const ranking = { frequencyFirst: !desktop, frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
     let ranked = filterFoods(pool, query, tab, ranking);
     // A learned food the sources did not return (an online food saved on this
     // device after the list was read) joins the candidates. Like every other
@@ -343,7 +343,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [all, curated, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
+  }, [desktop, all, curated, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
   /* The serving every result is compared at ("Results for 5.5 oz"), or null for per 100 g. One switch:
    * SEARCH_RESULTS_BASIS in src/lib/searchBasis.ts. Only a typed search has a basis; the blank-query picks and

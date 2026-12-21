@@ -213,6 +213,19 @@ it("delivers at most one scan even with multiple detections and later frames", a
 // --- format mapping ---------------------------------------------------------
 
 describe("native format map", () => {
+  it("requests ITF on mobile and ignores non-GTIN lengths", async () => {
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios" });
+    FakeBarcodeDetector.getSupportedFormats.mockResolvedValue(["ean_13", "itf"]);
+    detectionQueue.push([
+      { rawValue: "12345678", format: "itf" },
+      { rawValue: "00628110454447", format: "itf" },
+    ]);
+    const onCode = vi.fn();
+    await ready(onCode);
+    pumpFrame();
+    await flush();
+    expect(onCode).toHaveBeenCalledWith({ digits: "00628110454447", format: "gtin14" });
+  });
   it.each([
     ["ean_8", "12345678", "ean8"],
     ["upc_e", "12345678", "upc_e"],

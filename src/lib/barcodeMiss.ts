@@ -47,6 +47,8 @@ export function draftFromFood(food: Food, barcode: string): CustomFoodDraft {
     values[key] = String(perServing < 0.01 ? Number(perServing.toPrecision(3)) : Math.round(perServing * 100) / 100);
   }
   return {
+    ...(food.labelRegion ? { labelRegion: food.labelRegion } : {}),
+    ...(food.supplement ? { supplement: true } : {}),
     name: food.name,
     ...(food.brand ? { brand: food.brand } : {}),
     gtinUpc: barcode.replace(/\D/g, ""),

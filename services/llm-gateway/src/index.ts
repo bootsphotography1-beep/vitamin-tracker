@@ -176,6 +176,8 @@ async function labelScan(c: Context, body: Record<string, unknown>): Promise<Res
   try {
     const result = await runLabelScan(
       {
+        ...(body.region === "US" || body.region === "CA" || body.region === "EU" || body.region === "AU"
+          ? { region: body.region } : {}),
         label: { mime: cleanedLabel.mime, base64: encodeBase64(cleanedLabel.bytes) },
         ...(cleanedFront ? { front: { mime: cleanedFront.mime, base64: encodeBase64(cleanedFront.bytes) } } : {}),
       },

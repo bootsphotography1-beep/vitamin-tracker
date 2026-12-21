@@ -12,6 +12,8 @@ export interface SearchRankingOptions {
   /** Optional per-food log counts from the user's diary so foods they actually
    *  track rise naturally toward the top of matching results. */
   frequency?: ReadonlyMap<string, number>;
+  /** On phones, rank matching foods by diary count before relevance. */
+  frequencyFirst?: boolean;
   /** "Your usual" for this query: foodId -> recency-weighted picks (see
    *  usualFoods.ts). Usual foods that match rank first, strongest first, but
    *  never above an exact name match that outranked them. */
@@ -1556,6 +1558,13 @@ export function filterFoods(
       return fb - fa;
     });
   }
+  const frequentFirst = (matches: Food[]) => {
+    const frequency = options?.frequency;
+    // A stable sort preserves relevance and learned choices for equal counts.
+    return options?.frequencyFirst && frequency?.size
+      ? matches.sort((a, b) => (frequency.get(b.id) ?? 0) - (frequency.get(a.id) ?? 0))
+      : matches;
+  };
   const parsed = parseQuery(trimmed);
 
   // A query too short to carry a word (one letter, or only filler words)
@@ -1563,7 +1572,7 @@ export function filterFoods(
   if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
     const needle = parsed.normalized;
     if (!needle) return inTab;
-    return inTab.filter((food) => indexOf(food).normalizedName.includes(needle));
+    return frequentFirst(inTab.filter((food) => indexOf(food).normalizedName.includes(needle)));
   }
 
   // Index every food first, so the query's words are resolved against a
@@ -1576,7 +1585,7 @@ export function filterFoods(
     if (score !== null) scored.push({ food, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  return rankWithLearning(scored, trimmed, options);
+  return frequentFirst(rankWithLearning(scored, trimmed, options));
 }
 
 /**

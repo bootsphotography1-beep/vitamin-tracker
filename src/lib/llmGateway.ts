@@ -15,6 +15,8 @@ import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
 import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
 import { parseCoachEvent, type CoachEvent, type CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
 import type { HiddenKey } from "../../services/llm-gateway/src/shared/hidden";
+import { deviceLabelRegion } from "./labelRegion";
+import { webRoutingAvailable } from "./webRoutes";
 import type { LabelScanReply } from "../../services/llm-gateway/src/shared/labelScan";
 
 export type { CoachEvent, CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
@@ -230,6 +232,7 @@ export async function labelScan(request: LabelScanClientRequest): Promise<LabelS
   const barcode = request.barcode?.replace(/\D/g, "").slice(0, 14);
   const response = await post(route, "/label-scan", {
     label: { data: request.label },
+    ...(!webRoutingAvailable() ? { region: deviceLabelRegion() } : {}),
     ...(request.front ? { front: { data: request.front } } : {}),
     ...(barcode ? { barcode } : {}),
   }, request.signal);

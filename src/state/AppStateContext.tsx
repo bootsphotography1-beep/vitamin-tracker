@@ -166,6 +166,8 @@ export interface AppState {
     gtinUpc?: string;
     ocrWarnings?: string[];
     sourceLabelPhotoScanned?: boolean;
+    labelRegion?: "US" | "CA" | "EU" | "AU";
+    supplement?: boolean;
     /** The scanned package's shelf, kept through the form so the saved food carries it. */
     category?: string;
     submitToDb?: boolean;

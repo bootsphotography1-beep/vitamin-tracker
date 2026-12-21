@@ -18,6 +18,7 @@
 //   and `format` is left undefined (see backend/food-data/gtin.ts rule 4).
 
 import { normalizeBarcodeDigits } from "../../backend/food-data/gtin";
+import { webRoutingAvailable } from "./webRoutes";
 import type { BarcodeFormat } from "../../backend/food-data/gtin";
 import { scanMark } from "./scanPerf";
 
@@ -85,6 +86,7 @@ interface ZxingReaderLike {
 const NATIVE_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"] as const;
 
 const NATIVE_FORMAT_MAP: Record<string, BarcodeFormat> = {
+  itf: "gtin14",
   ean_8: "ean8",
   ean_13: "ean13",
   upc_a: "upc12",
@@ -92,6 +94,7 @@ const NATIVE_FORMAT_MAP: Record<string, BarcodeFormat> = {
 };
 
 const ZXING_FORMAT_MAP: Record<string, BarcodeFormat> = {
+  ITF: "gtin14",
   EAN_8: "ean8",
   EAN_13: "ean13",
   UPC_A: "upc12",
@@ -115,6 +118,8 @@ function formatAllowsLength(format: BarcodeFormat, length: number): boolean {
 function toCaptured(rawValue: unknown, mapped?: BarcodeFormat): CapturedBarcode | null {
   const normalized = normalizeBarcodeDigits(rawValue);
   if (!normalized.ok) return null;
+  // ITF also encodes arbitrary non-product identifiers. Accept only ITF-14 here.
+  if (mapped === "gtin14" && normalized.digits.length !== 14) return null;
   const format = mapped && formatAllowsLength(mapped, normalized.digits.length) ? mapped : undefined;
   return format ? { digits: normalized.digits, format } : { digits: normalized.digits };
 }
@@ -174,6 +179,7 @@ async function createZxingDecoder(): Promise<FrameDecoder> {
     BarcodeFormat.EAN_13,
     BarcodeFormat.UPC_A,
     BarcodeFormat.UPC_E,
+    ...(!webRoutingAvailable() ? [BarcodeFormat.ITF] : []),
   ];
   return new ZxingFrameDecoder(reader, BarcodeFormat as unknown as Record<number, string | undefined>);
 }
@@ -189,9 +195,9 @@ async function createDecoder(): Promise<FrameDecoder> {
         supported = undefined;
       }
     }
-    const formats = supported
-      ? NATIVE_FORMATS.filter((format) => supported?.includes(format))
-      : [...NATIVE_FORMATS];
+    const requested: string[] = [...NATIVE_FORMATS];
+    if (!webRoutingAvailable()) requested.push("itf");
+    const formats = supported ? requested.filter((format) => supported?.includes(format)) : requested;
     if (formats.length > 0) {
       try {
         return new NativeFrameDecoder(new ctor({ formats }));

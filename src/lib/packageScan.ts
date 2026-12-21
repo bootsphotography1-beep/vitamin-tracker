@@ -1,3 +1,4 @@
+import { isLabelRegion } from "./labelRegion";
 /**
  * Add a packaged food from photos (Fin, 2026-12-20): a barcode no food database knows → "Add food" → a photo of the
  * nutrition label, then one of the front of the package → Mike reads both and fills in an editable food, saved under
@@ -122,6 +123,8 @@ export function draftFromLabelScan(reply: LabelScanReply, barcode: string): Cust
     ...(reply.category ? { category: reply.category } : {}),
     ...(code ? { gtinUpc: code } : {}),
     ...(warnings.length ? { ocrWarnings: warnings } : {}),
+    ...(isLabelRegion(reply.region) ? { labelRegion: reply.region } : {}),
+    ...(reply.supplement ? { supplement: true } : {}),
     sourceLabelPhotoScanned: true,
     // A barcode food is always shared with the food databases: no opt-out (lesson, 2026-12).
     submitToDb: true,

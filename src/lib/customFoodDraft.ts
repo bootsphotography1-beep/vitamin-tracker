@@ -35,6 +35,8 @@ export function customFoodFromDraft(draft: CustomFoodDraft, now = Date.now()): C
     name: draft.name.trim(),
     ...(draft.brand?.trim() ? { brand: draft.brand.trim() } : {}),
     ...(draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
+    ...(draft.labelRegion ? { labelRegion: draft.labelRegion } : {}),
+    ...(draft.supplement ? { supplement: true } : {}),
     ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
     ...(draft.category?.trim() ? { category: draft.category.trim() } : {}),
     // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).

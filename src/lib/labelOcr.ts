@@ -1,3 +1,5 @@
+import { deviceLabelRegion, isLabelRegion } from "./labelRegion";
+import { webRoutingAvailable } from "./webRoutes";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { downscalePhoto } from "./geminiVision";
 import { aiRoute, cloudRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
@@ -6,6 +8,8 @@ import type { CustomFood } from "./storage";
 import type { AppState } from "../state/AppStateContext";
 
 export interface LabelOcrResponsePayload {
+  region?: string | null;
+  supplement?: boolean;
   name?: string | null;
   brand?: string | null;
   servingAmount?: number | null;
@@ -42,7 +46,7 @@ export function parseLabelOcrToCustomDraft(
     }
   }
   if (Array.isArray(payload.convertedFromDv) && payload.convertedFromDv.length > 0) {
-    warnings.push("Some % Daily Value rows were converted to mg/mcg — check before saving.");
+    warnings.push("Some % Daily Value rows were converted to amounts — check before saving.");
   }
 
   const rawUnit = typeof payload.servingUnit === "string" ? payload.servingUnit.trim().toLowerCase() : "";
@@ -83,6 +87,8 @@ export function parseLabelOcrToCustomDraft(
     ...(typeof payload.brand === "string" && payload.brand.trim() ? { brand: payload.brand.trim() } : {}),
     ...(cleanCode ? { gtinUpc: cleanCode } : {}),
     ...(warnings.length ? { ocrWarnings: [...new Set(warnings)] } : {}),
+    ...(isLabelRegion(payload.region) ? { labelRegion: payload.region } : {}),
+    ...(payload.supplement ? { supplement: true } : {}),
     sourceLabelPhotoScanned: true,
     submitToDb: submitDefault,
     servingGrams: servingGramsText,
@@ -106,7 +112,7 @@ export async function analyzeNutritionLabelPhoto(
   const image = await downscalePhoto(source);
   const res = await fetchJson<{ label?: LabelOcrResponsePayload }>(route.url, {
     method: "POST",
-    body: { kind: "label_ocr", image, ...(gtinUpc ? { gtinUpc } : {}) },
+    body: { kind: "label_ocr", image, ...(!webRoutingAvailable() ? { region: deviceLabelRegion() } : {}), ...(gtinUpc ? { gtinUpc } : {}) },
     ...(route.headers ? { headers: route.headers } : {}),
     signal,
     timeoutMs: 25_000,

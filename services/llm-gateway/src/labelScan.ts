@@ -13,6 +13,7 @@ import {
   LABEL_SCAN_SYSTEM_PROMPT,
   labelScanUserPrompt,
   validateLabelJson,
+  type LabelRegion,
   type LabelScanReplyCore,
 } from "./shared/labelScan";
 
@@ -45,12 +46,14 @@ export interface LabelScanInput {
   label: { mime: string; base64: string };
   /** The front of the package, for the name, brand and category. */
   front?: { mime: string; base64: string };
+  /** Fallback only; printed evidence recognized by the model takes precedence. */
+  region?: LabelRegion;
 }
 
 function request(input: LabelScanInput, resolution: "medium" | "high"): JsonRequest {
   return {
     system: LABEL_SCAN_SYSTEM_PROMPT,
-    text: labelScanUserPrompt(input.front !== undefined),
+    text: labelScanUserPrompt(input.front !== undefined, input.region),
     images: [input.label, ...(input.front ? [input.front] : [])],
     geminiSchema: LABEL_SCAN_RESPONSE_SCHEMA,
     jsonSchema: LABEL_SCAN_JSON_SCHEMA,
@@ -68,7 +71,7 @@ export async function runLabelScan(
   const attempts: Attempt[] = [];
   if (!deps.routeUsable(routes.primary)) throw new NoUsableRouteError();
   const first = await deps.callModel(routes.primary, request(input, "high"));
-  const validation = validateLabelJson(first.text);
+  const validation = validateLabelJson(first.text, input.region);
   attempts.push({ model: first.model, provider: first.provider, ms: first.ms, usage: first.usage, valid: validation.ok, resolution: "high" });
   if (!validation.ok) throw new UnreadableLabelError(attempts);
   return { reply: validation.reply, model: first.model, escalated: false, attempts };

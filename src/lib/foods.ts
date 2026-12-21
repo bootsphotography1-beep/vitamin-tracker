@@ -30,6 +30,8 @@ export function customToFood(c: CustomFood): Food {
     name: c.name,
     ...(c.brand ? { brand: c.brand } : {}),
     ...(c.gtinUpc ? { gtinUpc: c.gtinUpc } : {}),
+    ...(c.labelRegion ? { labelRegion: c.labelRegion } : {}),
+    ...(c.supplement ? { supplement: true } : {}),
     source: "label",
     per100g: per100,
     servings: [

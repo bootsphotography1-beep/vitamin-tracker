@@ -1,4 +1,5 @@
 import type { NutrientId } from "./nutrients";
+import type { LabelRegion } from "../lib/labelRegion";
 
 /** Nutrient amounts per 100 g. Missing values are `null` (unknown), never 0. */
 export type NutrientRecord = Partial<Record<NutrientId, number>>;
@@ -44,6 +45,11 @@ export interface Food {
   qualifier?: string;
   /** Nutrient amounts per 100 g. */
   per100g: NutrientRecord;
+  /** Regional label format for this record. Absent = use the device locale. */
+  labelRegion?: LabelRegion;
+  supplement?: boolean;
+  /** Per-dose supplement with no metric mass. Requires review before logging. */
+  dose?: { label: string; values: NutrientRecord };
   /** Defined servings from the source (household measures). */
   servings: Serving[];
   /** Explicit preference tags. Absent = no claim (never guess). */

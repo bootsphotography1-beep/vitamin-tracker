@@ -1,25 +1,9 @@
-// Headless barcode lookup — CLIENT CONTRACT (no UI, no camera, no key).
-//
-// The caller owns all presentation. On `match`, the caller MUST show the
-// returned `foods` as explicit choices and let the user pick one; the first
-// hit is never auto-selected. A barcode is only an identifier — every returned
-// food carries the provenance of the RECORD that was found, and a nutrient the
-// source did not report stays unknown (absent), never 0.
-//
-// Live canonicalisation uses the shared product rules: an explicitly declared
-// UPC-E is expanded to its UPC-A with the verified GS1 Table 5-7 (the printed
-// code stays in `scanned` for UI; the expanded `searchTerm` goes to the route),
-// and an explicitly declared EAN-8 matches exact or zero-padded provider values.
-// The legacy CLI/scaffold helpers keep their original, stricter behaviour.
-//
-// The lookup order is:
-//   1. Validate locally with the shared GTIN rules (leading zeros preserved).
-//   2. Look in the already-bundled USDA branded catalogue — no write needed.
-//   3. Look in the durable on-device cache (previously remembered scans).
-//   4. Ask the configured server route (`VITE_BARCODE_LOOKUP_URL`). When the
-//      URL is absent, or the device is offline, the answer is `unavailable` —
-//      deliberately distinct from a genuine `not-found` from the server.
+// Mobile resolves personal and remembered foods, then verified submissions and
+// Open Food Facts. Desktop keeps the existing catalogue and proxy paths.
+// UPC-E is expanded before lookup. Every database must return the exact GTIN.
 
+import { isLabelRegion } from "./labelRegion";
+import { webRoutingAvailable } from "./webRoutes";
 import type { Food } from "../data/foodTypes";
 import { BRANDED_FOODS } from "../data/brandedFoods";
 import { NUTRIENT_MAP } from "../data/nutrients";
@@ -108,6 +92,8 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
     id: raw.id,
     name: raw.name,
     source: raw.source,
+    ...(isLabelRegion(raw.labelRegion) ? { labelRegion: raw.labelRegion } : {}),
+    ...(raw.supplement === true ? { supplement: true } : {}),
     per100g,
     servings,
   };
@@ -394,9 +380,9 @@ function distinctFoods(foods: Food[]): Food[] {
 /**
  * Look up a scanned barcode. Priority order:
  * 1. User's on-device custom foods carrying `gtinUpc` (100% offline).
- * 2. Bundled USDA branded catalogue + durable on-device remembered cache.
+ * 2. Remembered scans and, on desktop, the bundled catalogue.
  * 3. Shared Supabase `verified_barcode_foods` table (verified submissions).
- * 4. Configured barcode proxy URL or online USDA FDC + Open Food Facts.
+ * 4. Mobile OFF cache or the existing desktop providers.
  */
 export async function lookupBarcode(
   raw: string,
@@ -441,10 +427,13 @@ async function lookupBarcodeSources(
     }
   }
   // 2. Bundled USDA branded foods & previously remembered scans.
-  for (const food of BRANDED_FOODS) {
+  // Desktop retains its existing packaged catalogue. Mobile uses OFF and user records.
+  const desktop = webRoutingAvailable();
+  for (const food of desktop ? BRANDED_FOODS : []) {
     if (food.gtinUpc && matchesProductBarcode(scan, food.gtinUpc)) localMatches.push(food);
   }
   for (const food of getRememberedFoodsByGtin(scan)) {
+    if (!desktop && food.source === "usda") continue;
     if (!localMatches.some((existing) => existing.id === food.id)) localMatches.push(food);
   }
   scanMark("lookup:local-done");
@@ -530,12 +519,10 @@ function linkedAbort(parent?: AbortSignal): { signal: AbortSignal; abort: () => 
   };
 }
 
-/** The configured barcode route, or (with none configured) USDA + Open Food Facts directly. */
+/** Only desktop uses the optional legacy barcode proxy. */
 async function lookupProviders(scan: ProductBarcode, signal: AbortSignal): Promise<BarcodeResult> {
-  const base = configuredUrl();
+  const base = webRoutingAvailable() ? configuredUrl() : null;
   if (!base) {
-    // Direct online lookup against USDA FoodData Central Branded Foods and
-    // Open Food Facts v2 when no custom proxy URL is configured.
     try {
       const direct = await lookupBarcodeOnline(scan, signal);
       if (direct.status === "match") {
