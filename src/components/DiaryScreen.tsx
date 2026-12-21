@@ -678,7 +678,7 @@ export function DiaryScreen() {
             <TodayGlucoseCard
               connected={healthOn}
               date={date}
-              entries={entries}
+              entries={mealEntries}
               getFood={getFood}
               onOpen={() => setGlucoseOpen(true)}
             />
@@ -850,7 +850,8 @@ export function MealGroup({
   const yesterdayEntries = useMemo(() => {
     if (!menuOpen) return EMPTY_ENTRIES;
     const yesterday = addDays(activeDate, -1);
-    return mealOf(state.diary.filter((e) => e.date === yesterday), meal);
+    // Supplements logged under Snacks have their own group here; repeating Snacks leaves them out.
+    return mealOf(state.diary.filter((e) => e.date === yesterday && !isSupplementEntry(e)), meal);
   }, [menuOpen, state.diary, activeDate, meal]);
 
   const yesterdayKcalText = useMemo(() => {

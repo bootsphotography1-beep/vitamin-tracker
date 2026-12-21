@@ -85,7 +85,7 @@ export function manualNameFrom(raw: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-interface DraftState {
+export interface DraftState {
   def: SupplementDef;
   name: string;
   /** A supplement Mike does not list: the name is editable and the person picks what it counts toward. */
@@ -119,6 +119,19 @@ function withStrength(state: Omit<DraftState, "strengthAmount" | "strengthUnit">
   if (preset) return { ...state, strengthAmount: amountText(preset.amount), strengthUnit: preset.unit };
   const unit = keep && strengthUnitsFor(state.def).some((u) => u.id === keep.strengthUnit) ? keep.strengthUnit : preferredStrengthUnit(state.def);
   return { ...state, strengthAmount: keep?.strengthAmount ?? "", strengthUnit: unit };
+}
+
+/** The draft after a new unit is picked. A strength the person typed for one count unit carries over to another
+ *  (softgels -> capsules of the same bottle); an untouched default follows the new unit (D3 drops are 1000 IU). */
+export function draftWithUnit(draft: DraftState, unit: string): DraftState {
+  const base = { def: draft.def, name: draft.name, manual: draft.manual, amount: draft.amount, unit };
+  const preset = defaultStrength(draft.def, draft.unit);
+  const untouched = !draft.strengthAmount
+    || (preset !== null && draft.strengthAmount === amountText(preset.amount) && draft.strengthUnit === preset.unit);
+  if (isCountUnit(draft.unit) && isCountUnit(unit) && !untouched) {
+    return { ...base, strengthAmount: draft.strengthAmount, strengthUnit: draft.strengthUnit };
+  }
+  return withStrength(base, draft);
 }
 
 /** The draft a picked result opens with: the person's usual dose, else a dose typed with the name, else the
@@ -608,7 +621,7 @@ export function LogSupplementSheet({
                     options={units.map((u) => ({ id: u.id, label: u.label, note: u.note }))}
                     open={picker === "unit"}
                     onOpenChange={(next) => setPicker(next ? "unit" : null)}
-                    onPick={(unit) => setDraft(withStrength({ def: draft.def, name: draft.name, manual: draft.manual, amount: draft.amount, unit }, draft))}
+                    onPick={(unit) => setDraft(draftWithUnit(draft, unit))}
                     testId="supp-unit"
                   />
                 </div>

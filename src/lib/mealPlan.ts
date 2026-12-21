@@ -15,6 +15,7 @@ import { mealIdeasEnabled } from "./mikeFeatures";
 import { addDaysToKey, localTimeInZone, isValidTimeZone, resolveLocalTime } from "./localTime";
 import { matchesPreferences } from "./recommendations";
 import { computeTotals, type MealSlot } from "./nutrition";
+import { isSupplementFoodId } from "./supplements/foods";
 import { buildPrivatePayload, type PrivateNotificationPayload } from "./notificationPayload";
 import type {
   Ledger,
@@ -497,8 +498,8 @@ function evaluateOccurrence(
   if (entry?.state === "skipped") return "meal_skipped";
   if (entry?.state === "done") return "meal_marked_done";
 
-  // A meal that is already logged is not offered again.
-  if (diary.some((e) => e.meal === occurrence.slot)) return "meal_already_logged";
+  // A meal that is already logged is not offered again. A logged supplement (stored under Snacks) is not a meal.
+  if (diary.some((e) => e.meal === occurrence.slot && !isSupplementFoodId(e.foodId))) return "meal_already_logged";
 
   if (occurrence.plannedEpochMs == null || occurrence.reminderEpochMs == null) return "invalid_time";
 

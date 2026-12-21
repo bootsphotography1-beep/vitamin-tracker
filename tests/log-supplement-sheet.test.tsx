@@ -139,6 +139,24 @@ describe("Log Supplement sheet", () => {
     expect(supplements()[0]).toMatchObject({ amount: 2, unit: "softgel", grams: 250 });
   });
 
+  it("keeps a typed strength across count units, while an untouched default follows the unit", () => {
+    open({ source: "today" });
+    type(byTestId<HTMLInputElement>("supp-search-input"), "vitamin d3");
+    click(byTestId("supp-result-vitamin-d3"));
+    click(byTestId("supp-unit"));
+    click(byTestId("supp-unit-softgel"));
+    expect(byTestId<HTMLInputElement>("supp-strength-input")!.value).toBe("2000");
+    // Untouched: drops take the catalog's drop strength.
+    click(byTestId("supp-unit"));
+    click(byTestId("supp-unit-drop"));
+    expect(byTestId<HTMLInputElement>("supp-strength-input")!.value).toBe("1000");
+    // Typed: it stays with the bottle when the count unit changes.
+    type(byTestId<HTMLInputElement>("supp-strength-input"), "5000");
+    click(byTestId("supp-unit"));
+    click(byTestId("supp-unit-capsule"));
+    expect(byTestId<HTMLInputElement>("supp-strength-input")!.value).toBe("5000");
+  });
+
   it("asks for the strength of 1 mL when it is unknown, or logs it without nutrients", () => {
     open({ source: "today" });
     type(byTestId<HTMLInputElement>("supp-search-input"), "magnesium glycinate");
