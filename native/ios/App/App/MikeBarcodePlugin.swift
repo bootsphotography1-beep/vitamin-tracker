@@ -214,7 +214,11 @@ private final class MikeBarcodeScrimView: UIView {
     /// Mike teal #5CC6CC.
     static let scanLineColor = UIColor(red: 92.0 / 255, green: 198.0 / 255, blue: 204.0 / 255, alpha: 1)
     static let scanLineThickness: CGFloat = 2
-    static let scanLineGlowRadius: CGFloat = 8
+    /// The glow is a soft band drawn above and below the line, inside the cutout. It is never a shadow: a shadow
+    /// is painted outside its layer, which is how it reached the dark surround.
+    static let scanLineGlowHeight: CGFloat = 22
+    /// The line stops short of the rounded corners and fades out towards both ends.
+    static let scanLineInset: CGFloat = 12
     static let sweepDuration: CFTimeInterval = 1.6
 
     /// Centered 280 x 150 (clamped to the bounds on very small screens).
@@ -230,9 +234,14 @@ private final class MikeBarcodeScrimView: UIView {
     }
 
     private let shape = CAShapeLayer()
-    /// Clips the scan line (and its glow) to the rounded cutout.
+    /// Clips the scan line (and its glow) to the rounded cutout, with the same path that cuts the scrim.
     private let lineClip = CALayer()
+    private let lineClipShape = CAShapeLayer()
+    /// Carries the line and its glow; this is the layer that sweeps.
     private let line = CALayer()
+    private let lineCore = CAGradientLayer()
+    private let lineGlow = CAGradientLayer()
+    private let lineGlowEnds = CAGradientLayer()
     private var laidOutCutout: CGRect = .zero
 
     override init(frame: CGRect) {
@@ -245,14 +254,23 @@ private final class MikeBarcodeScrimView: UIView {
         layer.addSublayer(shape)
 
         lineClip.masksToBounds = true
-        lineClip.cornerRadius = Self.cutoutCornerRadius
+        lineClip.mask = lineClipShape
         layer.addSublayer(lineClip)
 
-        line.backgroundColor = Self.scanLineColor.cgColor
-        line.shadowColor = Self.scanLineColor.cgColor
-        line.shadowOpacity = 0.9
-        line.shadowRadius = Self.scanLineGlowRadius
-        line.shadowOffset = .zero
+        let teal = Self.scanLineColor
+        let ends: [NSNumber] = [0, 0.16, 0.84, 1]
+        lineCore.colors = [teal.withAlphaComponent(0), teal, teal, teal.withAlphaComponent(0)].map(\.cgColor)
+        lineCore.locations = ends
+        lineCore.startPoint = CGPoint(x: 0, y: 0.5)
+        lineCore.endPoint = CGPoint(x: 1, y: 0.5)
+        lineGlow.colors = [teal.withAlphaComponent(0), teal.withAlphaComponent(0.4), teal.withAlphaComponent(0)].map(\.cgColor)
+        lineGlowEnds.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
+        lineGlowEnds.locations = ends
+        lineGlowEnds.startPoint = CGPoint(x: 0, y: 0.5)
+        lineGlowEnds.endPoint = CGPoint(x: 1, y: 0.5)
+        lineGlow.mask = lineGlowEnds
+        line.addSublayer(lineGlow)
+        line.addSublayer(lineCore)
         lineClip.addSublayer(line)
 
         NotificationCenter.default.addObserver(
@@ -286,8 +304,15 @@ private final class MikeBarcodeScrimView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lineClip.frame = cutout
-        line.bounds = CGRect(x: 0, y: 0, width: cutout.width, height: Self.scanLineThickness)
-        line.shadowPath = UIBezierPath(rect: line.bounds).cgPath
+        lineClipShape.frame = lineClip.bounds
+        lineClipShape.path = UIBezierPath(roundedRect: lineClip.bounds, cornerRadius: Self.cutoutCornerRadius).cgPath
+        line.bounds = CGRect(x: 0, y: 0, width: max(0, cutout.width - Self.scanLineInset * 2), height: Self.scanLineGlowHeight)
+        lineGlow.frame = line.bounds
+        lineGlowEnds.frame = lineGlow.bounds
+        lineCore.frame = CGRect(
+            x: 0, y: (Self.scanLineGlowHeight - Self.scanLineThickness) / 2,
+            width: line.bounds.width, height: Self.scanLineThickness
+        )
         CATransaction.commit()
         restartScanLineAnimation()
     }
@@ -302,8 +327,8 @@ private final class MikeBarcodeScrimView: UIView {
     @objc private func restartScanLineAnimation() {
         line.removeAllAnimations()
         let cutout = laidOutCutout
-        guard cutout.height > Self.scanLineThickness else { return }
-        let half = Self.scanLineThickness / 2
+        guard cutout.height > Self.scanLineInset * 2 else { return }
+        let half = Self.scanLineInset
 
         if UIAccessibility.isReduceMotionEnabled {
             // Static line, centered, 50% opacity, gently pulsing.
@@ -426,6 +451,16 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     static let singleReadConfirmDelay: TimeInterval = 0.12
     private var fallbackWork: DispatchWorkItem?
 
+    /// Covers the camera, the scrim and the tools until the camera delivers a picture, then lifts off them as one.
+    private var cover: UIView?
+    private var spinner: UIActivityIndicatorView?
+    private var cameraObserver: NSObjectProtocol?
+    /// The session has started; its first frames reach the screen a moment later.
+    static let firstFrameDelay: TimeInterval = 0.12
+    /// Never keep the person waiting on a camera that does not report in.
+    static let revealFallback: TimeInterval = 1.6
+    static let revealDuration: TimeInterval = 0.42
+
     init(completion: @escaping (MikeBarcodePlugin.ScanResult) -> Void) {
         self.completion = completion
     }
@@ -519,9 +554,12 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         ])
         scanner.didMove(toParent: container)
         addScrim(to: container)
-        addCancelButton(to: container)
         addToolButtons(to: container)
+        // Above the camera and its overlay, below the close button and the title.
+        addCover(to: container)
+        addCancelButton(to: container)
         self.container = container
+        revealWhenCameraRuns()
 
         presenter.present(container, animated: true) { [weak self] in
             Task { @MainActor in
@@ -541,10 +579,75 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
                     self.finish(.unavailable())
                     return
                 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealFallback) { [weak self] in
+                    self?.revealCamera()
+                }
                 // Camera is running: the Flashlight button can now switch the torch.
                 self.torchButton?.isEnabled = true
             }
         }
+    }
+
+    // MARK: Reveal
+
+    /// Build 168: the overlay used to stand over a black screen for about a second before the camera popped in
+    /// under it. Now the scanner opens dark with only Close and the title; camera, scrim, scan line and tools
+    /// then appear together. The cover sits over the camera view rather than hiding it, so VisionKit always
+    /// sees a visible view.
+    private func addCover(to container: UIViewController) {
+        let cover = UIView()
+        cover.backgroundColor = .black
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.color = Self.chromeInk
+        spinner.alpha = 0
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(spinner)
+        container.view.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: container.view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: container.view.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: container.view.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: container.view.bottomAnchor),
+            spinner.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: cover.centerYAnchor)
+        ])
+        spinner.startAnimating()
+        // Only a slow camera gets a spinner; a quick one goes straight to the picture.
+        UIView.animate(withDuration: 0.3, delay: 0.45, options: [.curveEaseInOut]) { spinner.alpha = 0.7 }
+        self.cover = cover
+        self.spinner = spinner
+    }
+
+    /// VisionKit has no "preview is live" callback; its capture session does post the standard notification.
+    private func revealWhenCameraRuns() {
+        cameraObserver = NotificationCenter.default.addObserver(
+            forName: .AVCaptureSessionDidStartRunning, object: nil, queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.firstFrameDelay) { [weak self] in
+                self?.revealCamera()
+            }
+        }
+    }
+
+    private func stopWaitingForCamera() {
+        if let cameraObserver { NotificationCenter.default.removeObserver(cameraObserver) }
+        cameraObserver = nil
+    }
+
+    private func revealCamera() {
+        stopWaitingForCamera()
+        guard !finished, let cover else { return }
+        self.cover = nil
+        spinner?.stopAnimating()
+        spinner = nil
+        // Mike's S-curve: cubic-bezier(0.65, 0, 0.35, 1).
+        let fade = UIViewPropertyAnimator(
+            duration: Self.revealDuration,
+            controlPoint1: CGPoint(x: 0.65, y: 0), controlPoint2: CGPoint(x: 0.35, y: 1)
+        ) { cover.alpha = 0 }
+        fade.addCompletion { _ in cover.removeFromSuperview() }
+        fade.startAnimation()
     }
 
     /// New UI chrome (2026-12-17): the scanner is always dark, so its controls use the warm frosted
@@ -853,6 +956,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         guard !finished else { return }
         finished = true
         fallbackWork?.cancel()
+        stopWaitingForCamera()
         torch.stop()
 
         let detach: () -> Void = { [scanner] in

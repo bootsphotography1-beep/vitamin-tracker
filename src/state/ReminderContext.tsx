@@ -58,6 +58,7 @@ import {
   type MealPlan,
 } from "../lib/mealPlan";
 import {
+  defaultSchedule,
   isValidLeadMinutes,
   loadReminders,
   saveReminders,
@@ -309,10 +310,18 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
 
   // A hidden default meal gets no check-in, so the schedule re-plans when the person's meals change.
   const diaryMeals = useDiaryMeals();
+  /* The meal-schedule editor was retired, so nobody has a saved schedule any more, and without one the
+   * planner returns nothing: a Yes to GLP-1 asked for permission and then never scheduled a reminder.
+   * The standard meal times stand in, in the device's own zone, with the quiet hours from Settings. */
+  const checkInZone = deviceTimeZone() ?? "UTC";
+  const checkInSchedule = useMemo(
+    () => stored.schedule ?? { ...defaultSchedule(checkInZone), ...stored.quietHours },
+    [stored.schedule, stored.quietHours, checkInZone],
+  );
   const checkInInput = useMemo(
     () => ({
       meals: diaryMeals.config,
-      schedule: stored.schedule,
+      schedule: checkInSchedule,
       diary: appState.diary,
       energyLogged,
       energyTarget,
@@ -323,7 +332,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       glp1,
       buddy: buddyPrefs.buddy,
     }),
-    [diaryMeals.config, stored.schedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
+    [diaryMeals.config, checkInSchedule, appState.diary, energyLogged, energyTarget, streakDays, privacyMode, now, stored.pausedDates, glp1, buddyPrefs.buddy],
   );
   const locale = useLocale();
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput, locale]);
@@ -398,7 +407,9 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   const lastReminderPayload = useRef<string | null>(null);
   useEffect(() => {
     if (!nativeAvailable || !nativeAccess.supported) return;
-    const payload = JSON.stringify(reminderItems);
+    // Access is part of the payload: a grant (or a refusal) syncs once, and a refused queue is not retried
+    // on every clock tick.
+    const payload = JSON.stringify([nativeAccess.status, reminderItems]);
     if (lastReminderPayload.current === payload) return;
     lastReminderPayload.current = payload;
     if (!reminderItems.length) {
@@ -409,11 +420,12 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     void clearMealReminders()
       .then(() => syncMealCheckInReminders({ items: reminderItems }))
       .then(({ scheduled, skipped }) => {
-        if (lastReminderPayload.current === payload && (skipped || scheduled !== reminderItems.length)) {
+        const expected = nativeAccess.status === "authorized" || nativeAccess.status === "provisional";
+        if (lastReminderPayload.current === payload && expected && (skipped || scheduled !== reminderItems.length)) {
           lastReminderPayload.current = null;
         }
       });
-  }, [nativeAvailable, nativeAccess.supported, reminderItems]);
+  }, [nativeAvailable, nativeAccess.supported, nativeAccess.status, reminderItems]);
 
   const saveSchedule = useCallback(
     (schedule: ReminderSchedule) => {

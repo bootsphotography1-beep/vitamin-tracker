@@ -78,6 +78,19 @@
   max-height: none;
 }
 
+/* The WebView does not resize for the keyboard, so every sheet lifts by the keyboard inset. This is the ONE place
+ * the inset is counted for a MotionSheet: content inside a sheet must never add --kb-inset again, or its buttons
+ * end up a second keyboard height up, over the form (Log supplement, Build 168). */
+html.kb-open .mike-motion-sheet {
+  bottom: var(--kb-inset, 0px);
+  /* The sheet's own fill carries on behind the keyboard's rounded corners. */
+  box-shadow: 0 60vh 0 var(--mike-motion-sheet-fill);
+}
+
+html.kb-open .mike-motion-sheet--auto {
+  max-height: calc(var(--vv-visible, 100dvh) - 24px);
+}
+
 .mike-motion-sheet__grabber {
   flex: none;
   width: 36px;

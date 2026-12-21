@@ -128,7 +128,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + var(--kb-inset, 0px) + 18px);
+  padding: 0 18px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 18px);
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition:
@@ -150,12 +150,23 @@
 .supp-pane--search[data-active="false"] { transform: translate3d(-32px, 0, 0); }
 .supp-pane--dose[data-active="false"] { transform: translate3d(32px, 0, 0); }
 
-/* The dose pane's bottom space lives in the footer's own padding (below), so the pane
- * keeps only the keyboard band. A sticky footer is clamped to its containing block — the
- * pane's content box, which ends one padding-bottom above the scroller's bottom edge — so
- * this puts the footer exactly one --kb-inset up, never double-counted with `bottom`. */
+/* The dose pane is a column: the form scrolls, the footer is a row of its own under it. The button can
+ * therefore never cover the form, however little room the keyboard leaves. The sheet itself is lifted above
+ * the keyboard (motion-sheet.css), so nothing here counts --kb-inset. */
 .supp-pane--dose {
-  padding-bottom: var(--kb-inset, 0px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.supp-dose-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 18px 20px;
 }
 
 /* ---------- search ---------- */
@@ -589,24 +600,17 @@
   color: var(--v7-ink-3);
 }
 
-/* Footer: stays above the keyboard and the home indicator. The bottom space is the
- * footer's own padding — solid under and below the button, the gradient fading only in
- * the top 14px — so no scroller padding is left outside it for rows to show through.
- * `bottom` stays 0: the keyboard band is counted once, in the dose pane's padding-bottom. */
+/* A row of its own under the scrolling form; the gradient softens the edge the form scrolls under. */
 .supp-footer {
-  position: sticky;
-  bottom: 0;
+  position: relative;
+  z-index: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 20px -18px 0;
-  padding: 12px 18px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 14px);
+  margin-top: -14px;
+  padding: 14px 18px calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 14px);
   background: linear-gradient(to bottom, transparent, var(--mike-motion-sheet-fill) 14px);
-}
-
-/* With the keyboard open the home-indicator area is covered: drop the safe-area part. */
-html.kb-open .supp-footer {
-  padding-bottom: 14px;
 }
 
 .supp-primary,

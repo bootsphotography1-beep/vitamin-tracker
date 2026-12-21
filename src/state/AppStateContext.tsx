@@ -158,7 +158,8 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean };
+  /** `returned`: back from Food details or Custom food, with the same query still in the field. */
+  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean; returned?: boolean };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customFromSearch?: boolean;
@@ -836,7 +837,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         portion: null,
         customOpen: false,
         customFromSearch: false,
-        search: { ...state.search, open: true, autoScan: undefined },
+        search: { ...state.search, open: true, autoScan: undefined, returned: true },
       };
     case "openDockSearch": {
       const { meal } = logMealAtOpen(state.quickLog);
@@ -861,7 +862,7 @@ function reduceCore(state: AppState, action: Action): AppState {
     case "consumeSearchAutoScan":
       return state.search.autoScan ? { ...state, search: { ...state.search, autoScan: undefined } } : state;
     case "setSearchQuery":
-      return { ...state, search: { ...state.search, query: action.query } };
+      return { ...state, search: { ...state.search, query: action.query, returned: undefined } };
     case "setSearchTab":
       return { ...state, search: { ...state.search, tab: action.tab } };
     case "setSearchMeal":

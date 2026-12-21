@@ -133,6 +133,10 @@ function useKeyboardOpen(): boolean {
 }
 
 /** Add-food search over the offline catalogue and My foods. */
+/** What the search had learned when a result was opened. Opening it teaches the search something new, and
+ *  using that straight away would reorder the rows under a person swiping back to them. */
+let leftResults: { query: string; standings: ReturnType<typeof learnedStandingsForQuery> } | null = null;
+
 export function SearchScreen({ draft, desktop = false, startInBarcode = false, inputRef }: { draft?: SearchDraftProps; desktop?: boolean; startInBarcode?: boolean; inputRef?: React.Ref<HTMLInputElement> } = {}) {
   const t = useT();
   const { state, dispatch } = useAppState();
@@ -324,10 +328,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
    * every food picked for this query or one it extends or completes ("93 le"
    * and "93 lean"). A pick lifts its food; a food picked often enough is
    * "Your usual" and leads, below only an exact name match. */
-  const learnedStandings = useMemo(
-    () => (hasQuery && tab === "all" ? learnedStandingsForQuery(query, Date.now(), { includeRelated: true }) : []),
-    [hasQuery, query, tab],
-  );
+  const learnedStandings = useMemo(() => {
+    if (!hasQuery || tab !== "all") return [];
+    // Back from Food details: the list the person left, in the order they left it.
+    if (leftResults && leftResults.query === query && state.search.returned) return leftResults.standings;
+    return learnedStandingsForQuery(query, Date.now(), { includeRelated: true });
+  }, [hasQuery, query, tab, state.search.returned]);
   const usualStandings = useMemo(() => learnedStandings.filter((standing) => standing.usual), [learnedStandings]);
   const learnedWeights = useMemo(
     () => new Map(learnedStandings.map((standing) => [standing.foodId, standing.weight])),
@@ -490,6 +496,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
     // Remember what this query was resolved to: typing it again ranks this food first.
+    leftResults = { query, standings: learnedStandings };
     if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
     haptic("selection");
     // Persist any live online food durably on-device so Portion, Diary,

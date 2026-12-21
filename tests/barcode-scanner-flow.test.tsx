@@ -164,10 +164,15 @@ describe("barcode scanner resolution flow", () => {
   it("matches the approved cutout and scan line contract", () => {
     expect(swift).toMatch(/cutoutSize = CGSize\(width: 280, height: 150\)/);
     expect(swift).toMatch(/cutoutCornerRadius: CGFloat = 16\b/);
-    // Mike teal #5CC6CC, 2 pt line with an 8 pt glow.
+    // Mike teal #5CC6CC, 2 pt line in a 22 pt band of glow.
     expect(swift).toMatch(/scanLineColor = UIColor\(red: 92\.0 \/ 255, green: 198\.0 \/ 255, blue: 204\.0 \/ 255/);
     expect(swift).toMatch(/scanLineThickness: CGFloat = 2\b/);
-    expect(swift).toMatch(/scanLineGlowRadius: CGFloat = 8\b/);
+    expect(swift).toMatch(/scanLineGlowHeight: CGFloat = 22\b/);
+    // Build 168: the glow reached the dark surround. It is no longer a shadow (a shadow paints outside its
+    // layer), and the line is clipped by the same rounded path that cuts the window.
+    expect(swift).not.toMatch(/line\w*\.shadow/);
+    expect(swift).toContain("lineClip.mask = lineClipShape");
+    expect(swift).toMatch(/lineClipShape\.path = UIBezierPath\(roundedRect: lineClip\.bounds, cornerRadius: Self\.cutoutCornerRadius\)/);
     // Sweeps top <-> bottom inside the cutout, 1.6 s ease-in-out, repeating.
     expect(swift).toMatch(/sweepDuration: CFTimeInterval = 1\.6\b/);
     expect(swift).toContain('keyPath: "position.y"');
@@ -178,6 +183,17 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain("UIAccessibility.isReduceMotionEnabled");
     expect(swift).toMatch(/line\.opacity = 0\.5/);
     expect(swift).toContain('keyPath: "opacity"');
+  });
+
+  it("camera and overlay appear together once the camera runs, on Mike's S-curve", () => {
+    expect(swift).toContain("forName: .AVCaptureSessionDidStartRunning");
+    expect(swift).toMatch(/controlPoint1: CGPoint\(x: 0\.65, y: 0\), controlPoint2: CGPoint\(x: 0\.35, y: 1\)/);
+    // The cover hides camera, scrim and tools, never the Close button.
+    const cover = swift.indexOf("addCover(to: container)");
+    expect(swift.indexOf("addScrim(to: container)")).toBeLessThan(cover);
+    expect(cover).toBeLessThan(swift.indexOf("addCancelButton(to: container)"));
+    // A camera that never reports in still gets shown.
+    expect(swift).toMatch(/deadline: \.now\(\) \+ Self\.revealFallback/);
   });
 
   it("torch is a Flashlight toggle: only with a torch, after the camera runs, off on close, never on the main thread", () => {

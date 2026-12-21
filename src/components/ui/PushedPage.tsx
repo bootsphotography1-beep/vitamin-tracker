@@ -66,12 +66,26 @@ export function usePushedPageClose(): (() => void) | null {
   return useContext(PushedPageCloseContext);
 }
 
-/** Top-most page only answers Escape; a stack of chart details can nest. */
-const pageStack: number[] = [];
+/** Every mounted page, bottom first. The top one answers Escape; the lowest one that is not on its way
+ *  out owns the shell. */
+const pageStack: { id: number; exiting: boolean }[] = [];
 let pageSeq = 0;
 
 function isTopPage(id: number): boolean {
-  return pageStack[pageStack.length - 1] === id;
+  return pageStack[pageStack.length - 1]?.id === id;
+}
+
+/** Pages can nest (Micros > a nutrient) but there is one shell behind them, so exactly one page moves it.
+ *  When each page moved it, the inner page saved the outer page's −24% as "rest" and put it back after
+ *  both had closed, leaving Trends stuck off to the left with a black strip on the right. */
+function ownsShell(id: number): boolean {
+  const owner = pageStack.find((page) => !page.exiting) ?? pageStack[pageStack.length - 1];
+  return owner?.id === id;
+}
+
+function markExiting(id: number, exiting: boolean): void {
+  const page = pageStack.find((entry) => entry.id === id);
+  if (page) page.exiting = exiting;
 }
 
 function prefersReducedMotion(): boolean {
@@ -157,7 +171,6 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
   const screenRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLElement | null>(null);
-  const shellSavedRef = useRef<{ transform: string; transition: string } | null>(null);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -212,38 +225,36 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
 
   /* ---------------------------------------------------------------- shell ---- */
 
+  /* The shell's resting state is no inline transform at all, never "whatever it was when this page
+   * opened". The last page out clears it; a page that leaves others behind does not touch it. */
   useLayoutEffect(() => {
     if (!present) return undefined;
-    const shell = document.querySelector<HTMLElement>(".phone-shell");
-    shellRef.current = shell;
-    if (shell && !shellSavedRef.current) {
-      shellSavedRef.current = { transform: shell.style.transform, transition: shell.style.transition };
-    }
+    const id = idRef.current;
+    shellRef.current = document.querySelector<HTMLElement>(".phone-shell");
+    pageStack.push({ id, exiting: false });
+    document.body.classList.add("mike-pushed-page");
     return () => {
-      const saved = shellSavedRef.current;
-      if (shell && saved) {
-        shell.style.transform = saved.transform;
-        shell.style.transition = saved.transition;
-      }
+      const at = pageStack.findIndex((page) => page.id === id);
+      if (at >= 0) pageStack.splice(at, 1);
       shellRef.current = null;
-      shellSavedRef.current = null;
+      if (pageStack.length > 0) return;
+      const shell = document.querySelector<HTMLElement>(".phone-shell");
+      shell?.style.removeProperty("transform");
+      shell?.style.removeProperty("transition");
+      document.body.classList.remove("mike-pushed-page");
     };
   }, [present]);
 
-  /* The stylesheet's idle invariant: no transform on the shell once the last
-   * pushed page is gone. */
-  useEffect(() => {
-    if (!present || typeof document === "undefined") return undefined;
-    document.body.classList.add("mike-pushed-page");
-    return () => document.body.classList.remove("mike-pushed-page");
-  }, [present]);
+  /** The shell, only while this page is the one that moves it. */
+  const ownedShell = useCallback(() => (ownsShell(idRef.current) ? shellRef.current : null), []);
 
   /* ------------------------------------------------------------------ open ---- */
 
   const runEnter = useCallback(() => {
     const screen = screenRef.current;
     const scrim = scrimRef.current;
-    const shell = shellRef.current;
+    markExiting(idRef.current, false);
+    const shell = ownedShell();
     if (!screen) return;
     const token = ++tokenRef.current;
     clearScheduled();
@@ -287,7 +298,8 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       scrim.style.transition = "none";
       scrim.style.opacity = "0";
     }
-    if (shell) {
+    // Only page on the stack: start from rest. Another one still sliding out: carry on from where it is.
+    if (shell && pageStack.length === 1) {
       shell.style.transition = "none";
       shell.style.transform = "translateX(0%)";
     }
@@ -309,19 +321,11 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
         }, pushMs + 20);
       }),
     );
-  }, [clearScheduled, frame, schedule, setPhase]);
+  }, [clearScheduled, frame, ownedShell, schedule, setPhase]);
 
   useLayoutEffect(() => {
     if (present && phase === "entering") runEnter();
   }, [present, phase, runEnter]);
-
-  useLayoutEffect(() => {
-    if (present) pageStack.push(idRef.current);
-    return () => {
-      const at = pageStack.lastIndexOf(idRef.current);
-      if (at >= 0) pageStack.splice(at, 1);
-    };
-  }, [present]);
 
   const finish = useCallback(() => {
     ++tokenRef.current;
@@ -339,11 +343,13 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       if (phaseRef.current === "exiting" || !presentRef.current) return;
       const screen = screenRef.current;
       const scrim = scrimRef.current;
-      const shell = shellRef.current;
       if (!screen) {
         finish();
         return;
       }
+      markExiting(idRef.current, true);
+      // Back to rest only when no other page stays open over the shell.
+      const shell = pageStack.some((page) => !page.exiting) ? null : shellRef.current;
       ++tokenRef.current;
       clearScheduled();
       setPhase("exiting");
@@ -473,7 +479,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
   const applyDrag = (progress: number, dx: number, width: number) => {
     const screen = screenRef.current;
     const scrim = scrimRef.current;
-    const shell = shellRef.current;
+    const shell = ownedShell();
     const reduced = prefersReducedMotion();
     const clampedProgress = clamp(progress, 0, 1);
     const remaining = 1 - clampedProgress;
@@ -497,6 +503,9 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (phaseRef.current === "exiting" || phaseRef.current === "closed") return;
     if (dragRef.current) return;
+    // React bubbles events through portals: a swipe on a page (or sheet) opened over this one arrives here
+    // too, and used to pop both at once.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.clientX > edgePx) return;
     dragRef.current = {
@@ -531,7 +540,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       }
       const screen = screenRef.current;
       const scrim = scrimRef.current;
-      const shell = shellRef.current;
+      const shell = ownedShell();
       const reduced = prefersReducedMotion();
       if (screen) {
         drag.baseDx = reduced
@@ -566,7 +575,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
   const springBack = useCallback(() => {
     const screen = screenRef.current;
     const scrim = scrimRef.current;
-    const shell = shellRef.current;
+    const shell = ownedShell();
     const reduced = prefersReducedMotion();
     const duration = reduced ? reducedMs : springMs;
     const easing = reduced ? "ease" : easePush;
@@ -583,7 +592,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       shell.style.transition = reduced ? "none" : `transform ${duration}ms ${easePush}`;
       shell.style.transform = reduced ? "translateX(0%)" : `translateX(${shellShiftPercent}%)`;
     }
-  }, []);
+  }, [ownedShell]);
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;

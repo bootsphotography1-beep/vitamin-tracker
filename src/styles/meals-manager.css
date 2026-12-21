@@ -21,13 +21,6 @@
   gap: 0;
 }
 
-/* The WebView does not resize for the keyboard, so the name sheet (New meal, Rename) lifts by the keyboard inset and the field,
-   Save and Cancel stay visible. */
-html.kb-open .mike-motion-sheet {
-  bottom: var(--kb-inset, 0px);
-  max-height: calc(var(--vv-visible, 100dvh) - 24px);
-}
-
 .meals-head {
   display: flex;
   align-items: center;

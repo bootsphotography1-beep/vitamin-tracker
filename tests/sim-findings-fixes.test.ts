@@ -9,7 +9,33 @@ describe("simulator findings", () => {
     const css = read("src/styles/meals-manager.css");
     expect(css).toMatch(/:root\s*\{[^}]*--meals-error:\s*#d23b2e/);
     expect(css).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*--meals-error:\s*#f0604d/);
-    expect(css).toMatch(/html\.kb-open \.mike-motion-sheet\s*\{[^}]*bottom:\s*var\(--kb-inset/);
+    // The lift lives with the sheet itself, not in the Meals stylesheet (which only loads after Meals was opened).
+    expect(css).not.toContain("--kb-inset");
+    expect(read("src/styles/motion-sheet.css")).toMatch(/html\.kb-open \.mike-motion-sheet\s*\{[^}]*bottom:\s*var\(--kb-inset/);
+  });
+
+  it("counts the keyboard once for a sheet: Log supplement's button never rises over its own form (Build 168)", () => {
+    const css = read("src/styles/log-supplement.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toContain("--kb-inset");
+    // The button is a row under the scrolling form, not a sticky layer over it.
+    expect(css).toMatch(/\.supp-dose-scroll\s*\{[^}]*overflow-y:\s*auto/);
+    expect(/\.supp-footer\s*\{[^}]*\}/.exec(css)?.[0]).not.toContain("sticky");
+  });
+
+  it("the Add food sheet is inset under the status bar, rounded, and keeps its fill behind the keyboard", () => {
+    const css = read("src/styles/app.css");
+    const rule = /\n\.mike-add-sheet \{\s*--sheet-top[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(rule).toMatch(/--sheet-top:\s*calc\(var\(--safe-top/);
+    expect(rule).toMatch(/top:\s*calc\(var\(--vv-pan, 0px\) \+ var\(--sheet-top\)\)/);
+    expect(rule).toMatch(/border-radius:\s*28px 28px 0 0/);
+    expect(rule).toMatch(/padding-bottom:\s*var\(--sheet-under-kb\)/);
+    expect(css).toMatch(/html\.kb-open \.mike-add-sheet \{\s*--sheet-under-kb:\s*calc\(100dvh - var\(--vv-visible, 100dvh\)\)/);
+  });
+
+  it("the native web view shows no form accessory bar above the keyboard", () => {
+    const swift = read("native/ios/App/App/SceneDelegate.swift");
+    expect(swift).toMatch(/class MikeWebView: WKWebView \{\s*override var inputAccessoryView: UIView\? \{ nil \}/);
+    expect(swift).toMatch(/override func webView\(with frame: CGRect, configuration: WKWebViewConfiguration\) -> WKWebView \{\s*MikeWebView\(frame: frame, configuration: configuration\)/);
   });
 
   it("the Undo toast floats above the tab bar and the plus button", () => {

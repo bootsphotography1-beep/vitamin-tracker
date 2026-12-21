@@ -24,6 +24,14 @@ private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerW
     }
 }
 
+/// WKWebView puts a "previous / next / done" bar above the keyboard for every web field. Mike's fields stand
+/// alone, so the arrows do nothing useful and the bar sat on a black band that cut the sheet off. UIKit asks
+/// the web view for its `inputAccessoryView`; returning nil removes the bar. A tap outside the field still
+/// closes the keyboard, which matters for the number pads (they have no return key).
+private final class MikeWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 /// The Capacitor bridge view controller for Mike.
 ///
 /// It exists for one reason: the `MikeHealth`, `MikeHeartStrap` and `MikeBarcode` plugins ship
@@ -435,6 +443,11 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         """) { _, _ in
             DispatchQueue.main.async(execute: completion)
         }
+    }
+
+    /// Mike's own web view, so the form accessory bar can be turned off (see `MikeWebView`).
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        MikeWebView(frame: frame, configuration: configuration)
     }
 
     /// Called by Capacitor once the bridge exists and before the web view

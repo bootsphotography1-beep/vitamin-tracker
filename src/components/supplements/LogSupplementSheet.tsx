@@ -571,6 +571,7 @@ export function LogSupplementSheet({
         <div className="supp-pane supp-pane--dose" data-active={pane === "dose" ? "true" : "false"} {...(pane === "dose" ? {} : inactive)}>
           {draft ? (
             <>
+              <div className="supp-dose-scroll">
               <div className="supp-picked">
                 <span className="supp-tile" data-group={draft.def.group} aria-hidden="true"><Icon name="pill" size={20} /></span>
                 {draft.manual ? (
@@ -724,6 +725,7 @@ export function LogSupplementSheet({
                   <p className="supp-hint">{draft.def.typical}</p>
                 ) : null}
               </section>
+              </div>
 
               <div className="supp-footer">
                 {strengthMissing ? (

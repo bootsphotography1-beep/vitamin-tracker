@@ -95,6 +95,8 @@ export function BarcodeScan({
   /** The web preview's torch track, when this camera has one; the native scanner has its own button. */
   const [torch, setTorchTrack] = useState<MediaStreamTrack | null>(null);
   const [torchOn, setTorchOn] = useState(false);
+  /** The web preview shows a picture: camera and cutout fade in together instead of the cutout waiting on black. */
+  const [cameraReady, setCameraReady] = useState(false);
 
   const handleBarcodeImage = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -294,10 +296,14 @@ export function BarcodeScan({
       const next = torchTrackOf(el);
       return current && next === current ? current : next;
     });
+    const ready = () => setCameraReady(true);
+    el.addEventListener("playing", ready);
     el.addEventListener("playing", check);
     check();
     return () => {
       el.removeEventListener("playing", check);
+      el.removeEventListener("playing", ready);
+      setCameraReady(false);
       setTorchTrack(null);
     };
   }, [desktop, page, hasNativeCamera]);
@@ -361,7 +367,7 @@ export function BarcodeScan({
         {page === "camera" ? (
           <>
             <p className="fm-body barcode-lede">{desktop ? t("Choose an image containing a barcode, or enter the printed digits.") : t("Line up the barcode in the clear square.")}</p>
-            {desktop ? null : <div className="barcode-preview">
+            {desktop ? null : <div className="barcode-preview" data-ready={cameraReady ? "true" : undefined}>
               <video ref={video} muted playsInline aria-hidden="true" />
               <div className="barcode-cutout" data-testid="barcode-cutout" aria-hidden="true" />
             </div>}

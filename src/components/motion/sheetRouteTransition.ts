@@ -4,8 +4,8 @@
  * screens are on screen at once: a still picture of the old screen and the live new one
  * move together on Mike's S-curve, like a navigation stack. A push slides Food details in
  * from the right over the results, which drift left and dim; a pop slides Food details
- * off to the right and the results glide back. An edge-swipe pop starts from where the
- * finger let go, so the page never snaps back before it leaves.
+ * off to the right and the results glide back. The edge swipe has its own controller
+ * (sheetSwipeBack.ts), because it needs the results on screen while the finger is down.
  *
  * Only the sheet's scroll pane and footer are named (sheet-motion.css); the root is not
  * captured, so the rest of the app stays live. The pictures' animations are held until
@@ -15,18 +15,10 @@
  * and AddFoodSheet plays its own single-pane S-curve. */
 
 import { flushSync } from "react-dom";
-import { MOTION_S_CURVE, MOTION_S_CURVE_RELEASE } from "./motionTokens";
+import { MOTION_S_CURVE } from "./motionTokens";
 import { PAINT_HOLD_MAX_MS } from "./holdUntilPainted";
 
 export type SheetRouteDirection = "push" | "pop";
-
-export interface SheetRouteRelease {
-  /** How far the finger had dragged the page when it let go, px. */
-  dx: number;
-  width: number;
-  /** Release velocity, px/ms. */
-  vx: number;
-}
 
 interface ViewTransitionLike {
   finished: Promise<unknown>;
@@ -73,10 +65,9 @@ function starter(): StartViewTransition | null {
 
 /** Pane travel for the S-curve, as px (WKWebView runs pixel keyframes on the compositor;
  *  percentages made Core Animation jump to the end state, see exitGhost.ts). */
-function setTravel(direction: SheetRouteDirection, width: number, release?: SheetRouteRelease): void {
+function setTravel(direction: SheetRouteDirection, width: number): void {
   const root = document.documentElement;
   const w = Math.max(1, Math.round(width));
-  const progress = release ? Math.max(0, Math.min(1, release.dx / Math.max(1, release.width))) : 0;
   const parallax = Math.round(w * 0.28);
   const values: Record<string, string> = direction === "push"
     ? {
@@ -85,20 +76,12 @@ function setTravel(direction: SheetRouteDirection, width: number, release?: Shee
         "--sheet-vt-new-opacity": "1",
       }
     : {
-        // The old picture already holds the finger's offset (the drag moved the pane
-        // inside the captured scroller), so it only travels the rest of the way.
-        "--sheet-vt-old-to": `${Math.max(0, w - Math.round(release?.dx ?? 0))}px`,
-        "--sheet-vt-new-from": `${-Math.round(parallax * (1 - progress))}px`,
-        "--sheet-vt-new-opacity": (0.72 + 0.28 * progress).toFixed(3),
+        "--sheet-vt-old-to": `${w}px`,
+        "--sheet-vt-new-from": `${-parallax}px`,
+        "--sheet-vt-new-opacity": "0.72",
       };
-  let ms: number = SHEET_ROUTE_MS[direction];
-  if (release) {
-    const remaining = 1 - progress;
-    const speed = Math.max(0.6, 1 - Math.min(0.4, Math.abs(release.vx) * 0.3));
-    ms = Math.round(Math.max(200, Math.min(SHEET_ROUTE_MS.pop, (170 + remaining * 200) * speed)));
-  }
-  values["--sheet-vt-ms"] = `${ms}ms`;
-  values["--sheet-vt-ease"] = release ? MOTION_S_CURVE_RELEASE : MOTION_S_CURVE;
+  values["--sheet-vt-ms"] = `${SHEET_ROUTE_MS[direction]}ms`;
+  values["--sheet-vt-ease"] = MOTION_S_CURVE;
   for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
 }
 
@@ -145,41 +128,35 @@ function holdPictures(): void {
 
 /**
  * Run `update` (the dispatch that changes the sheet's screen) inside a push or pop.
- * `prepare` runs first, inside the update, to clear drag styles from the live pane.
  * Returns true when a View Transition carries the motion.
  */
 export function runSheetRoute(
   direction: SheetRouteDirection,
   update: () => void,
-  options: { release?: SheetRouteRelease; prepare?: () => void } = {},
 ): boolean {
-  const run = () => {
-    options.prepare?.();
-    update();
-  };
   if (typeof document === "undefined" || reducedMotion()) {
-    run();
+    update();
     return false;
   }
   const sheet = document.querySelector<HTMLElement>(".mike-add-sheet[data-sheet-route]:not(.is-exiting)");
   const pane = sheet?.querySelector<HTMLElement>(".mike-add-sheet-scroll") ?? null;
   const start = pane ? starter() : null;
   if (!start || !pane) {
-    run();
+    update();
     return false;
   }
-  setTravel(direction, pane.clientWidth || window.innerWidth || 390, options.release);
+  setTravel(direction, pane.clientWidth || window.innerWidth || 390);
   document.documentElement.setAttribute("data-sheet-vt", direction);
   active = true;
   let transition: ViewTransitionLike;
   try {
     transition = start(() => {
-      flushSync(run);
+      flushSync(update);
     });
   } catch {
     active = false;
     clearTravel();
-    run();
+    update();
     return false;
   }
   void transition.ready.then(holdPictures, () => undefined);

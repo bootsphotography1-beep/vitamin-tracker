@@ -314,12 +314,16 @@ export function PreferencesScreen() {
   const reminders = useRemindersOptional();
   const reminderAvailable = Boolean(reminders?.dailyReminderAvailable);
   const reminderTime = reminders ? effectiveReminderTime(reminders.dailyReminder, loadOpenHours(), reminders.now) : null;
-  const reminderOn = Boolean(reminders?.dailyReminder.enabled);
+  // On means it can arrive: a reminder iOS blocks (allowed once, then turned off in Settings) reads as off.
+  const reminderAccess = reminders?.nativeNotificationAccess;
+  const reminderBlocked = reminderAccess?.supported === true
+    && reminderAccess.status !== "authorized" && reminderAccess.status !== "provisional";
+  const reminderOn = Boolean(reminders?.dailyReminder.enabled) && !reminderBlocked;
 
   const toggleReminder = async () => {
     if (!reminders) return;
     const { dailyReminder } = reminders;
-    if (dailyReminder.enabled) {
+    if (reminderOn) {
       reminders.disableDailyReminder();
       haptic("selection");
       return;

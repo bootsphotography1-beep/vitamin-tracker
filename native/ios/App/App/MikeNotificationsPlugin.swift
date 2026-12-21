@@ -59,6 +59,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static let reminderPrefix = "mike-meal-checkin-"
     private static let testPrefix = "mike-meal-checkin-test-"
+    private static let testDelay: TimeInterval = 5
     private static let widgetSuiteName = "group.com.bootsphotography.Mike"
     private static let widgetSnapshotKey = "mike.widget.snapshot.v1"
 
@@ -88,23 +89,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         enqueue {
             let center = UNUserNotificationCenter.current()
             _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
-            let action = UNNotificationAction(
-                identifier: Self.logMealActionIdentifier,
-                title: "Log meal",
-                options: [.foreground]
-            )
-            let category = UNNotificationCategory(
-                identifier: Self.categoryIdentifier,
-                actions: [action],
-                intentIdentifiers: [],
-                options: []
-            )
-            var categories = await center.notificationCategories().filter {
-                $0.identifier != category.identifier && $0.identifier != Self.nutrientCategoryIdentifier
-            }
-            categories.insert(category)
-            categories.insert(Self.nutrientCategory)
-            center.setNotificationCategories(categories)
+            await Self.registerCategories(center)
             await Self.resolveStatus(call, center: center)
         }
     }
@@ -120,6 +105,9 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["scheduled": 0, "skipped": true])
                 return
             }
+
+            // The permission sheet is shown once, but "Log meal" has to exist on every later launch too.
+            await Self.registerCategories(center)
 
             let now = Date()
             let items = (call.getArray("items") as? [[String: Any]]) ?? []
@@ -185,7 +173,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             let center = UNUserNotificationCenter.current()
             let ids = await center.pendingNotificationRequests()
                 .map(\.identifier)
-                .filter { $0.hasPrefix(Self.reminderPrefix) }
+                .filter { $0.hasPrefix(Self.reminderPrefix) && !$0.hasPrefix(Self.testPrefix) }
             center.removePendingNotificationRequests(withIdentifiers: ids)
             call.resolve()
         }
@@ -206,7 +194,9 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 slot: Self.mealSlot(call.getString("mealSlot")),
                 weekly: false
             )
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
+            await Self.registerCategories(center)
+            // Long enough to lock the iPhone and see it on the Lock Screen.
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Self.testDelay, repeats: false)
             let request = UNNotificationRequest(identifier: Self.testPrefix + UUID().uuidString, content: content, trigger: trigger)
             do {
                 try await center.add(request)
@@ -254,9 +244,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             )
             let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
 
-            var categories = await center.notificationCategories().filter { $0.identifier != Self.nutrientCategoryIdentifier }
-            categories.insert(Self.nutrientCategory)
-            center.setNotificationCategories(categories)
+            await Self.registerCategories(center)
 
             // Single pending request: everything else under the prefix goes, the new one is added.
             center.removePendingNotificationRequests(withIdentifiers: pending)
@@ -301,6 +289,17 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static var nutrientCategory: UNNotificationCategory {
         UNNotificationCategory(identifier: nutrientCategoryIdentifier, actions: [], intentIdentifiers: [], options: [])
+    }
+
+    private static func registerCategories(_ center: UNUserNotificationCenter) async {
+        let action = UNNotificationAction(identifier: logMealActionIdentifier, title: "Log meal", options: [.foreground])
+        let meal = UNNotificationCategory(
+            identifier: categoryIdentifier, actions: [action], intentIdentifiers: [], options: []
+        )
+        let mine: Set<UNNotificationCategory> = [meal, nutrientCategory]
+        let ids = Set(mine.map(\.identifier))
+        let others = await center.notificationCategories().filter { !ids.contains($0.identifier) }
+        center.setNotificationCategories(others.union(mine))
     }
 
     static func isOpaqueNoteID(_ value: String) -> Bool {

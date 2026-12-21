@@ -10,10 +10,12 @@ import {
   type NudgeFrequency,
 } from "../../lib/nutrientNudges";
 import { isNativeNotificationsAvailable } from "../../lib/nativeNotifications";
+import { useRemindersOptional } from "../../state/ReminderContext";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
 import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
+import { haptic } from "../../lib/haptics";
 import { msg, useT } from "../../i18n";
 
 export const SETTINGS_COPY = {
@@ -38,6 +40,10 @@ export const SETTINGS_COPY = {
   preview: msg("Preview"),
   privacy: msg("Nothing about your nudges is sent to Mike’s servers or to analytics."),
   backedOff: msg("The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back."),
+  test: msg("Send a test notification"),
+  testSub: msg("Arrives in 5 seconds. Lock your iPhone to see it there."),
+  testSent: msg("On its way. Lock your iPhone now."),
+  testFailed: msg("That didn’t send. Check Mike’s notifications in iOS Settings."),
   sendInQuiet: msg("Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again."),
 } as const;
 
@@ -66,6 +72,13 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const sendId = useId();
   const denied = access === "denied";
   const native = isNativeNotificationsAvailable();
+  const sendTest = useRemindersOptional()?.sendNativeTestNotification;
+  const [test, setTest] = useState<"idle" | "sent" | "failed">("idle");
+  const onTest = async () => {
+    if (!sendTest) return;
+    haptic("light");
+    setTest((await sendTest()) ? "sent" : "failed");
+  };
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -281,6 +294,22 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
           testId="nudge-settings-preview"
         />
       </div>
+
+      {native && access === "on" && sendTest ? (
+        <div className="nn-group">
+          <div className="nn-card">
+            <button type="button" className="nn-row" data-testid="notification-test" onClick={() => void onTest()}>
+              <span className="nn-row-text">
+                <span className="nn-row-title">{t(SETTINGS_COPY.test)}</span>
+                <span className="nn-row-sub" role="status">
+                  {t(test === "sent" ? SETTINGS_COPY.testSent : test === "failed" ? SETTINGS_COPY.testFailed : SETTINGS_COPY.testSub)}
+                </span>
+              </span>
+              <span className="nn-row-value"><ChevronRightIcon /></span>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <p className="nn-foot" style={{ marginTop: 22 }}>{t(SETTINGS_COPY.privacy)}</p>
     </div>

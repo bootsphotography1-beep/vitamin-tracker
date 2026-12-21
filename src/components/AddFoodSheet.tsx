@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent } from "react";
+import { flushSync } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
 import { RouteFooterContext } from "./AppShell";
@@ -6,10 +7,10 @@ import { SearchScreen } from "./SearchScreen";
 import { PortionScreen } from "./PortionScreen";
 import { DeferredScreen } from "./DeferredScreen";
 import { useReducedMotion } from "./motion/useReducedMotion";
-import { readTranslateX, swipeDurationMs } from "./motion/swipeMotion";
+import { createSheetSwipe, snapshotSheet, type SheetSwipe, type SheetSwipeMode } from "./motion/sheetSwipeBack";
 import { MOTION_S_CURVE, MOTION_S_CURVE_RELEASE } from "./motion/motionTokens";
 import { holdUntilPainted } from "./motion/holdUntilPainted";
-import { runSheetRoute, sheetRouteTransitionActive } from "./motion/sheetRouteTransition";
+import { sheetRouteTransitionActive } from "./motion/sheetRouteTransition";
 import "../styles/v7/v7.css";
 /* Kept in this position: log-food.css sets the sheet body padding the search and portion screens rely on, and its place in the cascade must not move. */
 import "../styles/v7/log-food.css";
@@ -62,6 +63,19 @@ function focusablesIn(scope: HTMLElement): HTMLElement[] {
     .filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
 }
 
+/** Runs `beforeLeave` while the previous route is still in the document. Only a class component can: React
+ *  has already replaced the children by the time layout-effect cleanups run. */
+class RouteSnapshot extends Component<{ route: SheetSubRoute | null; beforeLeave: (route: SheetSubRoute | null) => void }> {
+  getSnapshotBeforeUpdate(prev: { route: SheetSubRoute | null }): null {
+    if (prev.route !== this.props.route) this.props.beforeLeave(prev.route);
+    return null;
+  }
+  componentDidUpdate(): void { /* required alongside getSnapshotBeforeUpdate */ }
+  render(): ReactNode {
+    return null;
+  }
+}
+
 export interface AddFoodSheetProps {
   open: boolean;
   searchInputRef?: Ref<HTMLInputElement>;
@@ -83,6 +97,8 @@ export interface AddFoodSheetProps {
  * - Supports interactive pull-down-to-dismiss when scrolled at the top.
  * - Steps inside the sheet (Search → Portion, Search → Custom food) push
  *   right-to-left and pop left-to-right cleanly.
+ * - A swipe from the left edge goes back one screen: details slide off the
+ *   results they came from, and a first screen slides off Today (sheetSwipeBack.ts).
  */
 export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetProps) {
   const t = useT();
@@ -94,9 +110,12 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
    * it is and rise from there instead of from the bottom edge. */
   const [phase, setPhase] = useState<"entering" | "open" | "exiting" | "resuming">(open ? "entering" : "exiting");
   const [prevOpen, setPrevOpen] = useState(open);
+  /** The sheet left with the finger: it unmounts with its close, with no second exit. */
+  const [swipedAway, setSwipedAway] = useState(false);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   /** How the sheet leaves: the normal slide down, or the quick dissolve after a new log. */
   const [exitKind, setExitKind] = useState<"drop" | "log">("drop");
+
 
   const sheetRef = useRef<HTMLDivElement>(null);
   /** The control that had focus when the sheet opened; focus returns there on close. */
@@ -125,6 +144,9 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       setRendered(true);
       setPhase(rendered ? "resuming" : "entering");
       setExitKind("drop");
+      setSwipedAway(false);
+    } else if (swipedAway) {
+      setRendered(false);
     }
   }
 
@@ -148,9 +170,10 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     active: boolean;
   } | null>(null);
 
-  // Left-edge swipe-back gesture state (Portion / Custom -> Search results)
+  // Left-edge swipe-back gesture state (details -> results, first screen -> Today)
   const edgeBack = useRef<{
     id: number;
+    mode: SheetSwipeMode;
     startX: number;
     startY: number;
     lastX: number;
@@ -162,52 +185,39 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     active: boolean;
   } | null>(null);
   const suppressClickUntil = useRef(0);
-  /** Push/pop and edge-settle animations on the body pane, tracked so a new drag can
-   *  cancel them: a running animation overrides the drag's inline transform. */
+  /** The push/pop animation on the body pane (engines without View Transitions). */
   const bodyAnim = useRef<Animation | null>(null);
-  /** Finger position handed to the pop animation when an edge-back commits, so the
-   *  incoming pane releases from where the drag was let go instead of a fixed offset. */
-  const edgeRelease = useRef<{ dx: number; width: number; vx: number } | null>(null);
+  /** Moves the page with the finger and owns every inline style the drag writes. */
+  const swipe = useRef<{ el: HTMLElement; control: SheetSwipe } | null>(null);
+  /** The results as they looked when a screen was pushed over them: what a swipe back uncovers. */
+  const resultsCopy = useRef<ReturnType<typeof snapshotSheet> | null>(null);
+  /** A committed swipe is travelling to the edge; new touches wait for it. */
+  const swipeCommitting = useRef(false);
+  /** The next route change was already shown by the swipe, so nothing else may animate it. */
+  const swipedBack = useRef(false);
 
   const canEdgeBackToSearch =
     open &&
     ((subRoute === "portion" && Boolean(state.portion?.fromSearch)) ||
       (subRoute === "custom" && Boolean(state.customFromSearch)));
 
-  /** Cancel the body pane's running push/pop or settle animation, if any. */
+  const swipeControl = (): SheetSwipe | null => {
+    const el = sheetRef.current;
+    if (!el) return null;
+    if (swipe.current?.el !== el) swipe.current = { el, control: createSheetSwipe(el) };
+    return swipe.current.control;
+  };
+
+  const beforeRouteLeaves = (route: SheetSubRoute | null) => {
+    if (route !== "search" || !sheetRef.current || reduced) return;
+    resultsCopy.current = snapshotSheet(sheetRef.current);
+  };
+
+  /** Cancel the body pane's running push/pop animation, if any. */
   const stopBodyAnim = () => {
     const anim = bodyAnim.current;
     bodyAnim.current = null;
     anim?.cancel();
-  };
-
-  // The drag already owns the inline transform. Start its return from the
-  // last painted offset and let a subsequent drag interrupt the animation.
-  const settleBody = (fromDx: number) => {
-    const body = bodyRef.current;
-    if (!body) return;
-    stopBodyAnim();
-    const fromOpacity = Number(body.style.opacity || 1);
-    body.style.removeProperty("transform");
-    body.style.removeProperty("opacity");
-    if (reduced || (fromDx <= 0.5 && fromOpacity >= 0.995) || typeof body.animate !== "function") return;
-    const anim = body.animate(
-      [
-        { transform: `translate3d(${fromDx.toFixed(1)}px, 0, 0)`, opacity: fromOpacity },
-        { transform: "translate3d(0, 0, 0)", opacity: 1 },
-      ],
-      { duration: 240, easing: MOTION_S_CURVE_RELEASE },
-    );
-    bodyAnim.current = anim;
-    const clear = () => {
-      // A newer drag or animation owns the pane now; leave its inline styles alone.
-      if (bodyAnim.current !== anim) return;
-      bodyAnim.current = null;
-      body.style.removeProperty("transform");
-      body.style.removeProperty("opacity");
-    };
-    anim.addEventListener?.("finish", clear, { once: true });
-    anim.addEventListener?.("cancel", clear, { once: true });
   };
 
   // Lifecycle: the open side only records the opener (the sheet itself mounts during
@@ -233,8 +243,10 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       } else if (active instanceof HTMLElement && sheetRef.current?.contains(active)) {
         active.blur();
       }
-      // Reduce Motion removes the sheet at once; otherwise a manual close keeps the slide-down.
-      if (reduced) {
+      resultsCopy.current = null;
+      // Reduce Motion removes the sheet at once, and a swiped sheet has already left; otherwise a
+      // manual close keeps the slide-down.
+      if (reduced || swipedAway) {
         setRendered(false);
         setPhase("exiting");
         return;
@@ -255,7 +267,26 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       return () => window.clearTimeout(timer);
     }
     return undefined;
+    // `swipedAway` is set in the same update that closes the sheet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reduced]);
+
+  useEffect(() => () => swipe.current?.control.reset(), []);
+
+  /* Once a swipe is under way the page must not also scroll. React's touch listeners are passive,
+   * so this one is attached directly. */
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!rendered || !el) return undefined;
+    const hold = (event: globalThis.TouchEvent) => {
+      const eb = edgeBack.current;
+      const touch = event.touches[0];
+      if (!eb || !touch || !event.cancelable) return;
+      if (eb.active || touch.clientX - eb.startX > Math.abs(touch.clientY - eb.startY) * 1.1) event.preventDefault();
+    };
+    el.addEventListener("touchmove", hold, { passive: false });
+    return () => el.removeEventListener("touchmove", hold);
+  }, [rendered]);
 
   /* Entering → open only once the rise has really finished. The old wall-clock
    * timer (590 ms from the effect) raced the 520 ms CSS animation: a rise that
@@ -292,6 +323,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   useLayoutEffect(() => {
     if (phase !== "resuming") return;
     const el = sheetRef.current;
+    el?.style.removeProperty("--sheet-drop-from");
     if (el && !reduced && typeof el.animate === "function") {
       const { y, opacity } = currentSheetPose(el);
       if (y > 0.5) {
@@ -323,22 +355,25 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   useLayoutEffect(() => {
     const from = prevSubRoute.current;
     prevSubRoute.current = open ? subRoute : null;
-    const release = edgeRelease.current;
-    edgeRelease.current = null;
+    const swiped = swipedBack.current;
+    swipedBack.current = false;
     if (!open || !from || from === subRoute) return;
     const pushing = SUBROUTE_DEPTH[subRoute] > SUBROUTE_DEPTH[from];
     // A pop back to the results lands where the list was; a push starts at the top.
-    if (scrollRef.current) scrollRef.current.scrollTop = !pushing && subRoute === "search" ? searchScroll.current : 0;
-    // A View Transition is already moving both screens (sheetRouteTransition.ts).
-    if (reduced || sheetRouteTransitionActive()) return;
+    const pane = scrollRef.current;
+    const returning = !pushing && subRoute === "search";
+    if (pane) {
+      // The results were already on screen once: they come back whole, without their first-time rise.
+      if (returning) pane.setAttribute("data-returned", "");
+      else pane.removeAttribute("data-returned");
+      pane.scrollTop = returning ? searchScroll.current : 0;
+    }
+    // A View Transition is already moving both screens (sheetRouteTransition.ts), or the finger did.
+    if (reduced || swiped || sheetRouteTransitionActive()) return;
+    swipe.current?.control.reset();
 
     const el = bodyRef.current;
     if (!el) return;
-    /* An edge-back commit releases from the finger position: the incoming pane
-     * starts at the parallax offset the drag had reached (scaled by the remaining
-     * distance) instead of the fixed -18%, and settles in a duration that matches
-     * the release distance and velocity. */
-    const releaseProgress = release ? Math.max(0, Math.min(1, release.dx / Math.max(1, release.width))) : 0;
     /* One S-curve per move, no overshoot keyframe: the old -5px / +4px bounce read as a
      * snap at the end of every push and pop (MTG-98). Pixel offsets, not percentages,
      * so WKWebView keeps the move on the compositor. */
@@ -348,22 +383,14 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
           { opacity: 0.94, transform: `translate3d(${Math.round(width * 0.62)}px, 0, 0)` },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ]
-      : release
-        ? [
-            {
-              opacity: 0.94 + 0.06 * releaseProgress,
-              transform: `translate3d(${(-0.18 * release.width * (1 - releaseProgress)).toFixed(1)}px, 0, 0)`,
-            },
-            { opacity: 1, transform: "translate3d(0, 0, 0)" },
-          ]
-        : [
-            { opacity: 0.9, transform: `translate3d(${-Math.round(width * 0.24)}px, 0, 0)` },
-            { opacity: 1, transform: "translate3d(0, 0, 0)" },
-          ];
+      : [
+          { opacity: 0.9, transform: `translate3d(${-Math.round(width * 0.24)}px, 0, 0)` },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ];
     stopBodyAnim();
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 340 : release ? swipeDurationMs(release.dx, release.width, release.vx) : 300,
-      easing: release ? MOTION_S_CURVE_RELEASE : MOTION_S_CURVE,
+      duration: pushing ? 340 : 300,
+      easing: MOTION_S_CURVE,
     });
     if (anim) {
       bodyAnim.current = anim;
@@ -385,27 +412,59 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     }
   };
 
+  /** The swipe has uncovered the results: make them live under the copy, then drop the copy. */
+  const popToResults = () => {
+    const at = searchScroll.current;
+    swipedBack.current = true;
+    flushSync(() => dispatch({ type: "backToSearch" }));
+    swipedBack.current = false;
+    const control = swipe.current?.control;
+    const copied = resultsCopy.current?.node.querySelectorAll(".search-result-wrap").length ?? 0;
+    resultsCopy.current = null;
+    control?.handOff(() => {
+      const pane = scrollRef.current;
+      if (!pane || subRouteRef.current !== "search") return true;
+      if (pane.querySelectorAll(".search-result-wrap").length < copied) return false;
+      // Rows that arrived a frame late clamped the restored offset.
+      if (Math.abs(pane.scrollTop - at) > 1 && pane.scrollHeight - pane.clientHeight >= at) pane.scrollTop = at;
+      return true;
+    });
+  };
+
+  /** The swipe has taken the whole sheet off Today: close it with nothing left to animate. */
+  const swipeAway = () => {
+    flushSync(() => {
+      setSwipedAway(true);
+      dismissSheet();
+    });
+    swipe.current?.control.reset();
+  };
+
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     pull.current = null;
     // The second touchstart arrives before the next move, sometimes with no move at all.
-    if (edgeBack.current?.active) settleBody(edgeBack.current.dx);
+    if (edgeBack.current?.active) swipeControl()?.settle(edgeBack.current.dx);
     edgeBack.current = null;
-    edgeRelease.current = null;
+    if (swipeCommitting.current) return;
     if (!open || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     const target = event.target as Element | null;
+    // React also delivers touches from menus and dialogs portalled out of the sheet: they are not on this page.
+    if (target && !event.currentTarget.contains(target)) return;
     // The sheet is itself role="dialog", so only a dialog nested inside it stops gestures.
     const nestedDialog = target?.closest("dialog[open], [role='dialog'], [role='alertdialog']");
     if (nestedDialog && nestedDialog !== sheetRef.current) return;
-    if (target?.closest("input, textarea, [contenteditable], [role='listbox'], [role='slider']")) return;
+    if (target?.closest("[role='listbox'], [role='slider']")) return;
 
     const t = event.touches[0];
     const now = performance.now();
 
-    // Left-edge swipe back from food detail (or custom food) to search results works at any scroll offset.
-    if (canEdgeBackToSearch && t.clientX <= 40) {
+    // A left-edge swipe goes back one screen from any scroll offset, also with a field under the finger
+    // or the keyboard up. A sheet still rising has its own animation on the transform a dismiss would use.
+    if (t.clientX <= 40 && (canEdgeBackToSearch || phase === "open")) {
       edgeBack.current = {
         id: t.identifier,
+        mode: canEdgeBackToSearch ? "pop" : "dismiss",
         startX: t.clientX,
         startY: t.clientY,
         lastX: t.clientX,
@@ -417,6 +476,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         active: false,
       };
     }
+
+    if (target?.closest("input, textarea, [contenteditable]")) return;
 
     const scroller = scrollRef.current;
     const onGrabBar = Boolean(target?.closest(".mike-add-sheet-grab-bar"));
@@ -442,7 +503,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       // instead of snapping the pane back.
       if (eb?.active) {
         pull.current = null;
-        settleBody(eb.dx);
+        swipeControl()?.settle(eb.dx);
       }
       return;
     }
@@ -458,10 +519,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         } else if (dx > 8 && dx > Math.abs(dy) * 1.1) {
           eb.active = true;
           pull.current = null;
-          // Read the painted position before cancelling an in-flight push or settle.
-          const body = bodyRef.current;
-          eb.baseDx = body ? Math.max(0, Math.min(eb.width, readTranslateX(body, eb.width))) : 0;
           stopBodyAnim();
+          eb.baseDx = reduced ? 0 : swipeControl()?.begin(eb.mode, eb.width, resultsCopy.current) ?? 0;
         }
       }
       if (eb.active) {
@@ -471,11 +530,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         eb.lastX = t.clientX;
         eb.lastTime = now;
         eb.dx = Math.max(0, Math.min(eb.width, eb.baseDx + dx));
-        if (!reduced && bodyRef.current) {
-          const progress = eb.dx / Math.max(1, eb.width);
-          bodyRef.current.style.transform = `translate3d(${eb.dx.toFixed(1)}px, 0, 0)`;
-          bodyRef.current.style.opacity = `${(1 - progress * 0.14).toFixed(3)}`;
-        }
+        if (!reduced) swipeControl()?.move(eb.dx);
         return;
       }
     }
@@ -513,7 +568,6 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     edgeBack.current = null;
     if (eb?.active) {
       pull.current = null;
-      const body = bodyRef.current;
       /* A finger that rested before release has no fling: a velocity sampled more
        * than a moment ago is stale and must not commit the swipe. */
       const effectiveVx = performance.now() - eb.lastTime > 120 ? 0 : eb.vx;
@@ -521,21 +575,24 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       if (shouldBack) {
         suppressClickUntil.current = Date.now() + 400;
         haptic("selection");
-        // Hand the finger position to the pop animation so the incoming pane
-        // releases from where the drag was let go, not from a fixed offset.
-        edgeRelease.current = { dx: eb.dx, width: eb.width, vx: effectiveVx };
-        // With View Transitions the dragged page keeps going from the finger while the
-        // results glide in under it; the drag styles are cleared inside the update so
-        // the old picture is taken where the finger left the page.
-        runSheetRoute("pop", () => dispatch({ type: "backToSearch" }), {
-          release: { dx: eb.dx, width: eb.width, vx: effectiveVx },
-          prepare: () => {
-            body?.style.removeProperty("transform");
-            body?.style.removeProperty("opacity");
-          },
-        });
-      } else {
-        settleBody(eb.dx);
+        // The page is leaving: put the keyboard away with it.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== sheetRef.current && sheetRef.current?.contains(active)) active.blur();
+        const land = () => {
+          swipeCommitting.current = false;
+          if (eb.mode === "pop") popToResults();
+          else swipeAway();
+        };
+        const control = reduced ? null : swipeControl();
+        if (!control) {
+          land();
+          return;
+        }
+        // The page carries on from the finger to the edge; the route changes once it has gone.
+        swipeCommitting.current = true;
+        control.commit(eb.dx, effectiveVx, land);
+      } else if (!reduced) {
+        swipeControl()?.settle(eb.dx);
       }
       return;
     }
@@ -547,6 +604,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
 
     const shouldClose = !cancelled && (p.dy >= 110 || (p.vy > 0.55 && p.dy >= 48));
     if (shouldClose) {
+      // The drop starts where the finger let go, not back at the top.
+      el.style.setProperty("--sheet-drop-from", `${p.dy.toFixed(1)}px`);
       el.style.removeProperty("transform");
       dismissSheet();
     } else if (!reduced) {
@@ -639,6 +698,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
 
   return (
     <RouteFooterContext.Provider value={footerEl}>
+      <RouteSnapshot route={open ? subRoute : null} beforeLeave={beforeRouteLeaves} />
       <div
         className={`mike-add-sheet-backdrop${open ? " is-open" : ""}`}
         aria-hidden="true"

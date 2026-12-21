@@ -32,6 +32,15 @@
   pointer-events: none;
 }
 
+/* The picture and the cutout arrive together, once the camera plays. */
+.barcode-preview video,
+.barcode-preview .barcode-cutout {
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.barcode-preview[data-ready="true"] video,
+.barcode-preview[data-ready="true"] .barcode-cutout { opacity: 1; }
+
 /* ---------- Matches (Figma v9.1 "Barcode two matches"): a calm bottom sheet over the dark scanner ---------- */
 .barcode-dialog.barcode-dialog-matches {
   background: #0B0A09;

@@ -416,3 +416,91 @@ describe("PushedPage: reduced motion", () => {
     expect(hapticMock).toHaveBeenCalledWith("selection");
   });
 });
+
+/* Build 168: swiping back out of Micros left Trends parked at translateX(-24%), clipped on the left with a black
+ * strip on the right. A nutrient opened over Micros is a PushedPage inside a PushedPage; both saved and restored
+ * the one shell's transform, and the inner page's edge swipe also reached the outer page through the portal. */
+describe("PushedPage: nested pages and the shell behind them", () => {
+  const shell = () => document.querySelector<HTMLElement>(".phone-shell")!;
+  const screens = () => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="pushed-page-screen"]'));
+
+  function mountNested(outerOpen: boolean, innerOpen: boolean, onOuter = vi.fn(), onInner = vi.fn()) {
+    return createElement(
+      PushedPage,
+      { open: outerOpen, onClose: onOuter },
+      createElement("div", { "data-testid": "outer" }, "Micros",
+        createElement(PushedPage, { open: innerOpen, onClose: onInner }, createElement("div", { "data-testid": "inner" }, "Iron"))),
+    );
+  }
+
+  function mountWithShell(node: ReactNode) {
+    mount(node);
+    const el = document.createElement("div");
+    el.className = "phone-shell";
+    document.body.appendChild(el);
+  }
+
+  async function openBoth(onOuter = vi.fn(), onInner = vi.fn()) {
+    mountWithShell(mountNested(false, false, onOuter, onInner));
+    render(mountNested(true, false, onOuter, onInner));
+    await settlePush();
+    expect(shell().style.transform).toBe("translateX(-24%)");
+    render(mountNested(true, true, onOuter, onInner));
+    await settlePush();
+    expect(screens()).toHaveLength(2);
+  }
+
+  const waitOut = () => act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, PUSHED_PAGE_MOTION.backstopMs + 60));
+  });
+
+  function swipe(el: HTMLElement, xs: number[]) {
+    xs.forEach((x, i) => act(() => {
+      const type = i === 0 ? "pointerdown" : i === xs.length - 1 ? "pointerup" : "pointermove";
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { clientX: x, clientY: 200, pointerId: 1, pointerType: "touch", button: 0, isPrimary: true });
+      el.dispatchEvent(event);
+    }));
+  }
+
+  it("leaves no transform on the shell when both pages close together", async () => {
+    await openBoth();
+    render(mountNested(false, false));
+    await waitOut();
+    expect(screens()).toHaveLength(0);
+    expect(shell().style.transform).toBe("");
+    expect(shell().style.transition).toBe("");
+    expect(document.body.classList.contains("mike-pushed-page")).toBe(false);
+  });
+
+  it("keeps the shell behind the outer page while only the inner one closes, then settles at rest", async () => {
+    await openBoth();
+    render(mountNested(true, false));
+    expect(shell().style.transform).toBe("translateX(-24%)");
+    await waitOut();
+    expect(shell().style.transform).toBe("translateX(-24%)");
+    expect(document.body.classList.contains("mike-pushed-page")).toBe(true);
+    render(mountNested(false, false));
+    expect(shell().style.transform).toBe("translateX(0%)");
+    await waitOut();
+    expect(shell().style.transform).toBe("");
+  });
+
+  it("pops only the page under the finger: the swipe does not reach the outer page through the portal", async () => {
+    const onOuter = vi.fn();
+    const onInner = vi.fn();
+    await openBoth(onOuter, onInner);
+    const inner = document.querySelector<HTMLElement>('[data-testid="inner"]')!;
+    swipe(inner, [4, 60, 200, 320, 320]);
+    expect(onInner).toHaveBeenCalledTimes(1);
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(shell().style.transform).toBe("translateX(-24%)");
+  });
+
+  it("clears the shell when the pages unmount without a pop (the tab changed under them)", async () => {
+    await openBoth();
+    render(null);
+    expect(shell().style.transform).toBe("");
+    expect(document.body.classList.contains("mike-pushed-page")).toBe(false);
+  });
+});

@@ -109,12 +109,15 @@ function setup() {
   act(() => {
     send!({ type: "openSearch", meal: "breakfast" });
     send!({ type: "setSearchQuery", query: "banana" });
+  });
+  act(() => {
     send!({ type: "openPortion", target: { foodId: "banana", meal: "breakfast" } });
   });
   const sheet = host.querySelector("[data-testid='mike-add-sheet']") as HTMLElement;
-  const body = host.querySelector(".mike-add-sheet-body") as HTMLElement;
+  // The page that follows the finger is the whole scroller (with the footer beside it).
+  const body = host.querySelector(".mike-add-sheet-scroll") as HTMLElement;
   captured.length = 0;
-  return { unmount, sheet, body, getApp: () => app! };
+  return { unmount, sheet, body, getApp: () => app!, dispatch: send!, host };
 }
 
 const bodyAnims = (body: HTMLElement) => captured.filter((c) => c.target === body);
@@ -157,28 +160,91 @@ describe("AddFoodSheet edge-back release", () => {
     unmount();
   });
 
-  it("commits with the pop animation releasing from the finger position, not a fixed offset", () => {
+  it("uncovers the results while the finger is down, with the footer on the page", () => {
+    const { unmount, sheet, body } = setup();
+    const footer = sheet.querySelector(".mike-add-sheet-footer") as HTMLElement;
+    act(() => {
+      fireTouch(sheet, "touchstart", at(12));
+      fireTouch(sheet, "touchmove", at(112, 305));
+    });
+    const under = sheet.querySelector(".mike-sheet-under") as HTMLElement;
+    expect(under).not.toBeNull();
+    expect(under.getAttribute("data-sheet-route")).toBe("search");
+    expect(under.hasAttribute("inert")).toBe(true);
+    expect(under.getAttribute("aria-hidden")).toBe("true");
+    expect(under.querySelector("[id], [data-testid], [role='dialog']")).toBeNull();
+    expect(body.style.transform).toBe("translate3d(100.0px, 0, 0)");
+    expect(footer.style.transform).toBe("translate3d(100.0px, 0, 0)");
+    // Let go early: everything the drag wrote is gone once the page is back.
+    act(() => {
+      timeOffset += 200;
+      fireTouch(sheet, "touchend", [], at(112, 305));
+      bodyAnims(body).pop()!.anim.fire("finish");
+    });
+    expect(sheet.querySelector(".mike-sheet-under")).toBeNull();
+    expect(sheet.hasAttribute("data-swiping")).toBe(false);
+    for (const el of [sheet, body, footer]) expect(el.style.transform).toBe("");
+    unmount();
+  });
+
+  it("carries on from the finger to the edge, then shows the results with nothing left over", () => {
     const { unmount, sheet, body, getApp } = setup();
     act(() => {
       fireTouch(sheet, "touchstart", at(12));
       fireTouch(sheet, "touchmove", at(212, 305)); // dx = 200px, fast fling
       fireTouch(sheet, "touchend", [], at(212, 305)); // fresh velocity -> commit
     });
-
-    expect(getApp().portion).toBeNull();
-    expect(getApp().search.open).toBe(true);
-    expect(getApp().search.query).toBe("banana");
-
-    const pop = bodyAnims(body).pop();
-    expect(pop).toBeDefined();
     const width = sheetWidth(sheet);
-    const expectedX = -0.18 * width * (1 - 200 / width);
-    const match = /translate3d\((-?[\d.]+)px/.exec(String(pop!.keyframes[0].transform));
-    expect(match).not.toBeNull();
-    expect(Number(match![1])).toBeCloseTo(expectedX, 1);
-    expect(String(pop!.keyframes[0].transform)).not.toContain("-18%");
-    expect(pop!.options.duration).toBeGreaterThanOrEqual(150);
-    expect(pop!.options.duration).toBeLessThanOrEqual(280);
+    const out = bodyAnims(body).pop()!;
+    expect(out.keyframes[0].transform).toBe("translate3d(200.0px, 0, 0)");
+    expect(out.keyframes[1].transform).toBe(`translate3d(${width.toFixed(1)}px, 0, 0)`);
+    expect(out.options.duration).toBeGreaterThanOrEqual(150);
+    expect(out.options.duration).toBeLessThanOrEqual(280);
+    // The route changes only when the page has gone, so the old page never blinks back.
+    expect(getApp().portion).not.toBeNull();
+    captured.length = 0;
+    act(() => out.anim.fire("finish"));
+    expect(getApp().portion).toBeNull();
+    expect(getApp().search).toMatchObject({ open: true, query: "banana", returned: true });
+    expect(body.style.transform).toBe("");
+    // No second animation on top of the one the finger drove.
+    expect(captured.filter((c) => sheet.contains(c.target))).toHaveLength(0);
+    expect(body.hasAttribute("data-returned")).toBe(true);
+    unmount();
+  });
+
+  it("swipes the search sheet itself off Today and leaves nothing behind", async () => {
+    const { unmount, sheet, getApp, dispatch, host } = setup();
+    act(() => dispatch({ type: "backToSearch" }));
+    // Let the rise finish: the sheet's own transform belongs to it until then.
+    await act(() => new Promise((done) => setTimeout(done, 620)));
+    expect(sheet.className).not.toContain("is-entering");
+    const scrim = sheet.previousElementSibling as HTMLElement;
+    act(() => {
+      fireTouch(sheet, "touchstart", at(6));
+      fireTouch(sheet, "touchmove", at(206, 305));
+    });
+    expect(sheet.style.transform).toBe("translate3d(200.0px, 0, 0)");
+    expect(Number(scrim.style.opacity)).toBeLessThan(1);
+    act(() => fireTouch(sheet, "touchend", [], at(206, 305)));
+    act(() => captured.filter((c) => c.target === sheet).pop()!.anim.fire("finish"));
+    expect(getApp().search.open).toBe(false);
+    expect(host.querySelector("[data-testid='mike-add-sheet']")).toBeNull();
+    unmount();
+  });
+
+  it("ignores touches that React bubbles from a portal outside the sheet", () => {
+    const { unmount, sheet, body, getApp } = setup();
+    const outside = document.createElement("div");
+    document.body.appendChild(outside);
+    act(() => {
+      fireTouch(outside, "touchstart", at(6));
+      fireTouch(outside, "touchmove", at(206, 305));
+    });
+    expect(body.style.transform).toBe("");
+    expect(sheet.hasAttribute("data-swiping")).toBe(false);
+    expect(getApp().portion).not.toBeNull();
+    outside.remove();
     unmount();
   });
 

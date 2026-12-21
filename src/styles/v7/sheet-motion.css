@@ -61,6 +61,11 @@
       view-transition-name: mike-sheet-foot;
     }
 
+    /* The swipe-back copy is never part of a push or pop. */
+    html[data-sheet-vt] .mike-sheet-under.mike-sheet-under :is(.mike-add-sheet-scroll, .mike-add-sheet-footer) {
+      view-transition-name: none;
+    }
+
     html[data-sheet-vt]::view-transition-group(mike-sheet-pane) {
       overflow: clip;
       animation-duration: var(--sheet-vt-ms, 340ms);
@@ -102,6 +107,25 @@
     html[data-sheet-vt]::view-transition-new(mike-sheet-foot) {
       animation-duration: var(--sheet-vt-ms, 340ms);
       animation-timing-function: var(--sheet-vt-ease, var(--mike-ease-s));
+    }
+
+    /* The footer belongs to Food details, so it comes and goes with that page. */
+    html[data-sheet-vt]::view-transition-group(mike-sheet-foot) {
+      z-index: 2;
+    }
+
+    html[data-sheet-vt]::view-transition-old(mike-sheet-foot),
+    html[data-sheet-vt]::view-transition-new(mike-sheet-foot) {
+      mix-blend-mode: normal;
+      animation-fill-mode: both;
+    }
+
+    html[data-sheet-vt="push"]::view-transition-new(mike-sheet-foot) {
+      animation-name: mike-sheet-vt-new-push;
+    }
+
+    html[data-sheet-vt="pop"]::view-transition-old(mike-sheet-foot) {
+      animation-name: mike-sheet-vt-old-pop;
     }
   }
 }

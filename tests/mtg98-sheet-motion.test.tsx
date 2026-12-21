@@ -199,21 +199,19 @@ describe("MTG-98 · View Transition push and pop", () => {
     expect(document.documentElement.hasAttribute("data-sheet-vt")).toBe(false);
   });
 
-  it("moves both screens together, and an edge-swipe pop continues from the finger", async () => {
+  it("moves both screens together", async () => {
     const removeSheet = fakeSheet(390);
     const { start, finish } = stubViewTransitions();
     const update = vi.fn();
-    const prepare = vi.fn();
-    const ran = runSheetRoute("pop", update, { release: { dx: 130, width: 390, vx: 0.6 }, prepare });
+    const ran = runSheetRoute("pop", update);
     expect(ran).toBe(true);
     expect(start).toHaveBeenCalledTimes(1);
-    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]);
+    expect(update).toHaveBeenCalledTimes(1);
     const root = document.documentElement;
     expect(root.getAttribute("data-sheet-vt")).toBe("pop");
-    // The old picture already holds the finger's 130 px; it travels only the rest.
-    expect(root.style.getPropertyValue("--sheet-vt-old-to")).toBe("260px");
-    expect(root.style.getPropertyValue("--sheet-vt-new-from")).toBe("-73px");
-    expect(root.style.getPropertyValue("--sheet-vt-ease")).toBe(MOTION_S_CURVE_RELEASE);
+    expect(root.style.getPropertyValue("--sheet-vt-old-to")).toBe("390px");
+    expect(root.style.getPropertyValue("--sheet-vt-new-from")).toBe("-109px");
+    expect(root.style.getPropertyValue("--sheet-vt-ease")).toBe(MOTION_S_CURVE);
     expect(sheetRouteTransitionActive()).toBe(true);
     finish();
     await Promise.resolve();

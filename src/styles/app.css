@@ -9808,12 +9808,21 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   pointer-events: auto;
 }
 
+/* An iOS sheet: it starts just under the status bar with a rounded edge, over the dimmed page.
+ * `--sheet-under-kb` is the part of the box behind the keyboard: the sheet's own fill runs on under it (as
+ * padding), so neither the keyboard's rounded corners nor a late resize can show the black canvas, while the
+ * scroller and the footer still end exactly at the keyboard. */
 .mike-add-sheet {
+  --sheet-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 6px);
+  --sheet-under-kb: 0px;
   position: fixed;
-  top: var(--vv-pan, 0px);
+  top: calc(var(--vv-pan, 0px) + var(--sheet-top));
   left: 0;
   right: 0;
-  height: var(--vv-visible, 100dvh);
+  box-sizing: border-box;
+  height: calc(var(--vv-visible, 100dvh) - var(--sheet-top) + var(--sheet-under-kb));
+  padding-bottom: var(--sheet-under-kb);
+  border-radius: 28px 28px 0 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -9822,6 +9831,10 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   will-change: transform;
   transform: translate3d(0, 0, 0);
   box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.22);
+}
+
+html.kb-open .mike-add-sheet {
+  --sheet-under-kb: calc(100dvh - var(--vv-visible, 100dvh));
 }
 
 .mike-add-sheet.is-entering {
@@ -9844,7 +9857,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
 
 @keyframes mike-sheet-drop {
   0% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, var(--sheet-drop-from, 0px), 0);
     opacity: 1;
   }
   100% {
@@ -9858,7 +9871,7 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px);
+  padding-top: 8px;
   padding-bottom: 4px;
   touch-action: pan-y;
 }
@@ -9882,6 +9895,35 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
 }
+
+/* Swipe-back (sheetSwipeBack.ts): the page on top is opaque and carries a soft edge; the copy of the results
+ * lies under it at the same place, and stays on top for the few frames the live results need to mount. */
+.mike-add-sheet[data-swiping="pop"] > .mike-add-sheet-scroll {
+  position: relative;
+  z-index: 2;
+  background: inherit;
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.16);
+}
+.mike-add-sheet[data-swiping] > .mike-add-sheet-footer { z-index: 6; }
+.mike-add-sheet[data-swiping] > .mike-add-sheet-grab-bar { position: relative; z-index: 9; }
+.mike-sheet-under .mike-add-sheet-grab-bar { visibility: hidden; }
+.mike-add-sheet[data-swiping] { transition: none; }
+.mike-sheet-under.mike-sheet-under.mike-sheet-under {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.mike-add-sheet[data-swiping="handoff"] > .mike-sheet-under.mike-sheet-under { z-index: 8; }
+.mike-sheet-under.mike-sheet-under *,
+.mike-sheet-under.mike-sheet-under *::before,
+.mike-sheet-under.mike-sheet-under *::after { animation: none !important; transition: none !important; }
+.mike-add-sheet-scroll[data-returned] .food-search-results > * { animation: none; }
 
 .mike-add-sheet-body {
   padding: 6px var(--space-5) calc(36px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
@@ -16532,19 +16574,7 @@ html.kb-open .mike-chat-content .mike-chat-compose-band {
   padding-top: 8px;
 }
 
-/* Copy and custom meal sheets keep the full-height Add Food shell, with a
-   little room at the top so they read as sheets over Today. */
-.mike-add-sheet.mike-copy-meal-sheet,
-.mike-add-sheet.mike-custom-meal-sheet {
-  top: calc(var(--vv-pan, 0px) + var(--safe-top, env(safe-area-inset-top, 0px)) + 12px);
-  height: calc(var(--vv-visible, 100dvh) - var(--safe-top, env(safe-area-inset-top, 0px)) - 12px);
-  border-radius: var(--mike-radius-24) var(--mike-radius-24) 0 0;
-}
-
-.mike-copy-meal-sheet .mike-add-sheet-grab-bar,
-.mike-custom-meal-sheet .mike-add-sheet-grab-bar {
-  padding-top: 8px;
-}
+/* Copy and custom meal sheets are the Add Food sheet as it is: same top gap, same rounded edge. */
 
 /* Weight log: a real bottom sheet over a scrim. */
 .mike-sheet-backdrop {
