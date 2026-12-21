@@ -256,7 +256,8 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
   const beforeDeadline = Date.parse("2026-12-01T12:00:00Z");
 
   it("makes coach (and photo logging) Premium-only with a zero free allowance", () => {
-    expect(PREMIUM_ONLY_FEATURES).toEqual(["ai_food_scan", "coach", "quick_log"]);
+    expect(PREMIUM_ONLY_FEATURES).toEqual(["ask_mike", "ai_food_scan", "coach", "quick_log"]);
+    expect(FREE_DAILY_LIMITS.ask_mike).toBe(0);
     expect(FREE_DAILY_LIMITS.coach).toBe(0);
     expect(FREE_DAILY_LIMITS.ai_food_scan).toBe(0);
   });
@@ -277,12 +278,11 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
     expect(presentPaywall).not.toHaveBeenCalled();
   });
 
-  it("keeps the before-deadline bypass for the existing features", async () => {
-    const presentPaywall = vi.fn();
+  it("makes Ask Mike Premium-only too, with no before-deadline bypass (Fin, 2026-12-20)", async () => {
+    const presentPaywall = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     await expect(
       gatePremiumFeature("ask_mike", { isPremium: false, now: beforeDeadline, isNative: true, paywallEnabled: true, presentPaywall }),
-    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
-    expect(presentPaywall).not.toHaveBeenCalled();
+    ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
   });
 
   it("shows the web limit message for coach instead of a paywall surface", async () => {

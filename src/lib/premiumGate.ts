@@ -30,7 +30,8 @@ import { isPaywallEnabled, isRevenueCatEnabled } from "./featureFlags";
 import { isHardPaywallActive } from "./paywallDateGate";
 import { hasNativeRevenueCat } from "./revenueCat";
 
-export const FREE_ASK_MIKE_DAILY_LIMIT = 5;
+/** Ask Mike AI answers are Premium-only (Fin, 2026-12-20). */
+export const FREE_ASK_MIKE_DAILY_LIMIT = 0;
 /** Photo logging is Premium-only (Fin, 2026-12-20). */
 export const FREE_AI_FOOD_SCAN_DAILY_LIMIT = 0;
 export const FREE_COACH_DAILY_LIMIT = 0;
@@ -56,7 +57,7 @@ export const WEB_PREMIUM_MESSAGES: Record<PremiumFeature, string> = {
 
 /** In the iOS app while purchases are switched off (`revenuecat_enabled` kill switch). */
 export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
-  ask_mike: "You've used today's free Ask Mike questions. Upgrades are paused right now, so check back tomorrow.",
+  ask_mike: "Ask Mike is part of Premium. Upgrades are paused right now, so check back soon.",
   ai_food_scan: "Photo logging is part of Premium. Upgrades are paused right now, so check back soon.",
   coach: "Coach is part of Premium. Upgrades are paused right now, so check back soon.",
   quick_log: "Quick Log is part of Premium. Upgrades are paused right now, so check back soon.",
@@ -64,7 +65,7 @@ export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
 
 /** Premium-only features while upgrades are off sale (`paywall_enabled` off): a calm note, no paywall. */
 export const UNAVAILABLE_MESSAGES: Record<PremiumFeature, string> = {
-  ask_mike: "You've used today's free Ask Mike questions. Check back tomorrow.",
+  ask_mike: "Ask Mike is included for founding members.",
   ai_food_scan: "Photo logging is included for founding members. You can still add food by search or barcode.",
   coach: "Coach is included for founding members. Free workouts, programs and records stay in Train.",
   quick_log: "Quick Log is included for founding members. You can still add food by search or barcode.",
@@ -88,7 +89,7 @@ export type FeatureGateResult =
 const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach", "quick_log"];
 
 /** Features with no free allowance at all: only Premium unlocks them. */
-export const PREMIUM_ONLY_FEATURES: readonly PremiumFeature[] = ["ai_food_scan", "coach", "quick_log"];
+export const PREMIUM_ONLY_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach", "quick_log"];
 
 /** Feature gating is the hard paywall: on when the `paywall_enabled` flag is on (Fin's switch)
  *  AND the founding offer has ended (HARD_PAYWALL_START_MS, paywallDateGate.ts). */
@@ -217,6 +218,8 @@ export function isGatedNow(feature: PremiumFeature, opts: { now?: number | Date;
   if (feature === "ai_food_scan") return true;
   // Quick Log is Premium-only (mike_pro or grandfathered), flag or not (Fin, 2026-12-20).
   if (feature === "quick_log") return true;
+  // Ask Mike AI answers are Premium-only (mike_pro or grandfathered), flag or not (Fin, 2026-12-20).
+  if (feature === "ask_mike") return true;
   return isFeatureGatingActive(opts.now, opts.paywallEnabled ?? isPaywallEnabled());
 }
 

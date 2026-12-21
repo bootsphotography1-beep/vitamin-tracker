@@ -534,22 +534,21 @@ describe("Gating with paywall_enabled on (a later build) — photo logging and C
     expect(text(host, "gate-result")).toBe(`false:web_limit:${WEB_PREMIUM_MESSAGES.ai_food_scan}`);
   });
 
-  it("Ask Mike stays within its free allowance while paywall_enabled is off, and opens the sheet past it when on", async () => {
+  it("Ask Mike is Premium-only: a free account gets the calm founding note while paywall_enabled is off, and the sheet when on", async () => {
     setFeatureFlagOverridesForTests({ paywall_enabled: false });
     installNativeRevenueCat();
-    for (let i = 0; i < 5; i++) recordSuccessfulFeatureUse("ask_mike", { now: AFTER_DEADLINE });
     const host = mountPremium();
     await flush(80);
     click(host.querySelector('[data-testid="gate-ask"]'));
     await flush(40);
-    expect(text(host, "gate-result")).toBe("true:before_deadline");
+    expect(text(host, "gate-result")).toBe("false:unavailable:" + UNAVAILABLE_MESSAGES.ask_mike);
     expect(upgradeSheet()).toBeNull();
 
     act(() => setFeatureFlagOverridesForTests({ paywall_enabled: true }));
     await flush(20);
     click(host.querySelector('[data-testid="gate-ask"]'));
     await flush(80);
-    expect(upgradeSheet()?.textContent).toContain("You've used today's free Ask Mike questions.");
+    expect(upgradeSheet()?.textContent).toContain("Ask Mike is part of Premium.");
   });
 });
 

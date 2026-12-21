@@ -11,6 +11,7 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { MikeChatPage } from "../src/components/MikeChatPage";
@@ -100,7 +101,7 @@ function mount(node: ReactNode) {
   mounted = { root, host };
   return host;
 }
-const page = () => mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(MikeChatPage))));
+const page = () => mount(createElement(AuthProvider, null, createElement(PremiumProvider, null, createElement(AppStateProvider, null, createElement(MikeChatPage)))));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function flush(ms = 40) { await act(async () => { await sleep(ms); }); }
 function setValue(el: HTMLTextAreaElement, value: string) {
@@ -138,7 +139,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
   seed();
-  writeStoredSession({ accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 86_400_000, user: { id: "u", email: "tester@example.com" } });
+  writeStoredSession({ accessToken: "t", refreshToken: "r", expiresAt: Date.now() + 86_400_000, user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.com" } });
+  // Ask Mike is Premium-only (Fin, 2026-12-20): give this signed-in tester a grandfathered mike_pro row.
+  localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
   installCloud();
   dictated = "";
   partial = "";
@@ -405,7 +408,7 @@ describe("zz-tester · diet / exclusion safety through the page", () => {
 
 describe("zz-tester · desktop Mike panel", () => {
   function desktop() {
-    const host = mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(DesktopMikeContext, { online: true, cloudAvailable: true }))));
+    const host = mount(createElement(AuthProvider, null, createElement(PremiumProvider, null, createElement(AppStateProvider, null, createElement(DesktopMikeContext, { online: true, cloudAvailable: true })))));
     const field = host.querySelector<HTMLTextAreaElement>("#dmk-ask-input")!;
     const ask = async (text: string) => {
       setValue(field, text);
@@ -486,7 +489,7 @@ describe("zz-tester · 30-minute idle reset", () => {
   }, 60_000);
 
   it("desktop: first line after 30 min idle sends empty history", async () => {
-    const host = mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(DesktopMikeContext, { online: true, cloudAvailable: true }))));
+    const host = mount(createElement(AuthProvider, null, createElement(PremiumProvider, null, createElement(AppStateProvider, null, createElement(DesktopMikeContext, { online: true, cloudAvailable: true })))));
     const field = host.querySelector<HTMLTextAreaElement>("#dmk-ask-input")!;
     const ask = async (t: string) => { setValue(field, t); pressEnter(field); await flush(180); };
     await ask("Write a short email to my landlord Sam: heating out");

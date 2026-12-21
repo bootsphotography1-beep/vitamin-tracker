@@ -27,7 +27,7 @@ const PLAN_NAMES: Record<RevenueCatPackageKind, string> = { annual: "Yearly", mo
 const PLAN_PERIODS: Record<RevenueCatPackageKind, string> = { annual: "per year", monthly: "per month", lifetime: "once" };
 
 const LEADS: Record<string, string> = {
-  ask_mike: "You've used today's free Ask Mike questions.",
+  ask_mike: "Ask Mike is part of Premium.",
   ai_food_scan: "Photo logging is part of Premium.",
   coach: "Coach is part of Premium.",
   quick_log: "Quick Log is part of Premium.",

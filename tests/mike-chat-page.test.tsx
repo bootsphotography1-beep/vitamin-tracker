@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
 import { AUTH_SESSION_KEY, writeStoredSession } from "../src/lib/supabaseAuth";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MikeChatPage, portionText } from "../src/components/MikeChatPage";
@@ -101,7 +102,7 @@ function Probe() {
 }
 
 function withProviders(...children: ReactNode[]) {
-  return createElement(AuthProvider, null, createElement(AppStateProvider, null, ...children, createElement(Probe)));
+  return createElement(AuthProvider, null, createElement(PremiumProvider, null, createElement(AppStateProvider, null, ...children, createElement(Probe))));
 }
 
 const sleep = (ms: number) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
@@ -157,7 +158,9 @@ beforeEach(() => {
   window.localStorage.clear();
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultState()));
   // Talking to Mike needs an account; most tests here exercise the chat, so they run signed in (a local session).
-  writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "user-test", email: "tester@example.com" } });
+  writeStoredSession({ accessToken: "local-test-session", refreshToken: "local-test-refresh", expiresAt: Date.now() + 86_400_000, user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.com" } });
+  // Ask Mike is Premium-only (Fin, 2026-12-20): give this signed-in tester a grandfathered mike_pro row.
+  localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
   askMikeMock.mockReset();
 });
 
@@ -309,20 +312,22 @@ describe("Mike notes", () => {
   });
 });
 
-describe("Mike chat · signed out (owner, 2026-12-07: guests get AI Mike)", () => {
+describe("Mike chat · signed out (guests can log food; AI answers are Premium-only since 2026-12-20)", () => {
   beforeEach(() => {
     window.localStorage.removeItem(AUTH_SESSION_KEY);
   });
 
-  it("gives signed-out people the full chat, with no sign-up wall", async () => {
+  it("gives signed-out people the chat with no sign-up wall, but Ask Mike answers are Premium-only (Fin, 2026-12-20)", async () => {
     askMikeMock.mockResolvedValue(reply("Keep it light tonight: a small yogurt."));
     const host = mount(withProviders(createElement(MikeChatPage)));
     await flush();
     expect(host.querySelector('[data-testid="mike-guest-signup"]')).toBeNull();
     expect(host.querySelector('[data-testid="mc-input"]')).not.toBeNull();
     await send(host, "I'm hungry", 600);
-    expect(askMikeMock).toHaveBeenCalledTimes(1);
-    expect(host.querySelector('[data-testid="mc-mike-message"]')?.textContent).toContain("Keep it light tonight");
+    expect(askMikeMock).not.toHaveBeenCalled();
+    // paywall_enabled is off, so the calm founding note appears and no paywall opens.
+    expect(host.textContent).toContain("Ask Mike is included for founding members.");
+    expect(document.querySelector(".pw-upgrade")).toBeNull();
   });
 });
 

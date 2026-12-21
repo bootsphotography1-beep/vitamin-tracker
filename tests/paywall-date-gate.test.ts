@@ -69,15 +69,13 @@ describe("just before the deadline: founding-member offer unchanged", () => {
     expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justBefore })).toBe(true);
   });
 
-  it("keeps Ask Mike free, with no hard paywall, even with the paywall_enabled flag on", async () => {
-    const presentPaywall = vi.fn();
+  it("keeps Ask Mike Premium-only even before the deadline: a free user meets the paywall when the flag is on", async () => {
+    const presentPaywall = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     expect(isHardPaywallActive(justBefore)).toBe(false);
-    expect(isFeatureGatingActive(justBefore)).toBe(false);
-    expect(isFeatureGatingActive(justBefore, true)).toBe(false);
     await expect(
-      gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, storage: exhaustedAllowance(justBefore), isNative: true, paywallEnabled: true, presentPaywall }),
-    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
-    expect(presentPaywall).not.toHaveBeenCalled();
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, isNative: true, paywallEnabled: true, presentPaywall }),
+    ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
+    expect(presentPaywall).toHaveBeenCalledWith("ask_mike", { dailyLimit: 0 });
   });
 
   it("keeps photo logging Premium-only even before the deadline (tonight's ship)", async () => {
@@ -104,15 +102,24 @@ describe("just after the deadline: hard paywall active", () => {
     await expect(
       gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
-    expect(presentPaywall).toHaveBeenCalledWith("ask_mike", { dailyLimit: 5 });
+    expect(presentPaywall).toHaveBeenCalledWith("ask_mike", { dailyLimit: 0 });
   });
 
-  it("keeps Ask Mike free while the paywall_enabled flag is off", async () => {
+  it("makes Ask Mike unavailable to a free user, with no paywall, while the paywall_enabled flag is off", async () => {
     const presentPaywall = vi.fn();
     await expect(
-      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, storage: exhaustedAllowance(justAfter), isNative: true, paywallEnabled: false, presentPaywall }),
-    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
+      gatePremiumFeature("ask_mike", { isPremium: false, now: justAfter, isNative: true, paywallEnabled: false, presentPaywall }),
+    ).resolves.toEqual({ allowed: false, reason: "unavailable", webMessage: "Ask Mike is included for founding members." });
     expect(presentPaywall).not.toHaveBeenCalled();
+  });
+
+  it("lets Premium (mike_pro or grandfathered) use Ask Mike whether or not the paywall is on", async () => {
+    for (const paywallEnabled of [false, true]) {
+      await expect(gatePremiumFeature("ask_mike", { isPremium: true, now: justAfter, isNative: true, paywallEnabled })).resolves.toEqual({
+        allowed: true,
+        reason: "premium",
+      });
+    }
   });
 
   it("paywalls photo logging (no free allowance) when the flag is on", async () => {
