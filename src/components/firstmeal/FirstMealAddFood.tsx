@@ -1,6 +1,8 @@
 import { InlineReveal } from "../motion/InlineReveal";
 import { FoodTile } from "../v7/FoodTile";
 import { quickLogEnabled } from "../../lib/mikeFeatures";
+import { useQuickLogGate } from "../../lib/useQuickLogGate";
+import { UNAVAILABLE_MESSAGES } from "../../lib/premiumGate";
 import { FirstMealQuickLog } from "./FirstMealQuickLog";
 import { OnboardingBackButton } from "../onboarding/OnboardingIdentity";
 import { WHEEL_FOODS } from "./foodWheelData";
@@ -61,6 +63,21 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [direction, setDirection] = useState<"forward" | "back">();
   const [query, setQuery] = useState("");
   const [quick, setQuick] = useState(false);
+  // Quick Log is Premium-only (quick_log gate, Fin 2026-12-20): opening it asks the gate first.
+  // While paywall_enabled is off, non-Premium people see the calm founding-members note inline.
+  const gateQuickLog = useQuickLogGate();
+  const [quickNotice, setQuickNotice] = useState<string | null>(null);
+  const toggleQuick = () => {
+    if (quick) {
+      setQuick(false);
+      return;
+    }
+    setQuickNotice(null);
+    void gateQuickLog({ feedback: "caller" }).then(({ allowed, result }) => {
+      if (allowed) setQuick(true);
+      else if (!result.allowed) setQuickNotice(result.webMessage ?? UNAVAILABLE_MESSAGES.quick_log);
+    });
+  };
   const [selected, setSelected] = useState<Food | null>(() => initialRow ? foodForDraftRow(initialRow, getFood(initialRow.food.foodId)) : null);
   const [editingRowId, setEditingRowId] = useState<string | null>(initialRow?.rowId ?? null);
   const [signinOpen, setSigninOpen] = useState(false);
@@ -306,7 +323,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
               </span>
             </button>
             {quickLogEnabled() && <button type="button" className="food-v3-method fm-quick-trigger"
-              data-testid="fm-quick-log" aria-expanded={quick} onClick={() => setQuick(open => !open)}>
+              data-testid="fm-quick-log" aria-expanded={quick} onClick={toggleQuick}>
               <span className="food-v3-method-icon"><Icon name="quickLog" size={20} /></span>
               <span>
                 <span className="food-v3-method-title">Try Quick Log?</span>
@@ -315,6 +332,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
               <Icon name="chevronDown" size={16} />
             </button>}
           </div>
+          {quickNotice ? <p role="status" className="fm-quick-notice" data-testid="fm-quick-log-notice">{quickNotice}</p> : null}
           <InlineReveal>
             {quick && <FirstMealQuickLog api={api} onAdded={() => setQuick(false)} />}
           </InlineReveal>

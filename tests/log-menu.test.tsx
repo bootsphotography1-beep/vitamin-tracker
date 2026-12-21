@@ -83,7 +83,7 @@ describe("the log menu behind the +", () => {
     expect(document.querySelector("#mlm-goo-filter feColorMatrix")).not.toBeNull();
   });
 
-  it("adds Quick Log only while its flag is on, and only for Premium (grandfathered) members", async () => {
+  it("adds Quick Log while its flag is on, for Premium (grandfathered) members too", async () => {
     setQuickLogEnabled(true);
     const { plus } = renderDock({ premium: true });
     tap(plus);
@@ -91,12 +91,27 @@ describe("the log menu behind the +", () => {
     expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log"]);
   });
 
-  it("never shows Quick Log to a free account, even with its flag on", async () => {
+  it("shows Quick Log to a free account, but a tap while the paywall is off opens nothing and shows the calm founding note", async () => {
     setQuickLogEnabled(true);
-    const { plus } = renderDock({ premium: false });
+    const { plus, state } = renderDock({ premium: false });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food"]);
+    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log"]);
+    tap(document.querySelector("[data-testid='log-menu-quick-log']")!);
+    await settle();
+    expect(state().quickLog.open).toBe(false);
+    expect(state().toast?.message).toBe("Quick Log is included for founding members. You can still add food by search or barcode.");
+    expect(document.querySelector(".pw-upgrade")).toBeNull();
+  });
+
+  it("lets a Premium (grandfathered) member open Quick Log from the + menu", async () => {
+    setQuickLogEnabled(true);
+    const { plus, state } = renderDock({ premium: true });
+    tap(plus);
+    await settle();
+    tap(document.querySelector("[data-testid='log-menu-quick-log']")!);
+    await settle();
+    expect(state().quickLog.open).toBe(true);
   });
 
   it("Scan barcode opens search straight into the scanner", async () => {

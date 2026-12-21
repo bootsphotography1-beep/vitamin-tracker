@@ -119,7 +119,7 @@ enum MikeRevenueCat {
         return payload
     }
 
-    private static func days(in period: SubscriptionPeriod) -> Int {
+    private static func days(in period: RevenueCat.SubscriptionPeriod) -> Int {
         switch period.unit {
         case .day: return period.value
         case .week: return period.value * 7

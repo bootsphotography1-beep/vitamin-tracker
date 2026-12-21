@@ -557,14 +557,18 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
     );
   }
 
-  it("a free account does not get Quick Log in the + menu at all, so nothing can open a paywall", async () => {
+  it("a free account sees Quick Log in the + menu, but tapping it while upgrades are off sale opens no paywall", async () => {
     const host = mount(withProviders(<BottomNav />));
     await settle();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
     await settle();
-    expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
+    const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');
+    expect(entry).not.toBeNull();
+    act(() => entry!.click());
+    await settle();
     expect(document.querySelector(".pw-upgrade")).toBeNull();
     expect(document.querySelector(".mike-pro")).toBeNull();
+    expect(document.body.querySelector(".local-log")).toBeNull();
   });
 
   it("photo logging for a free account says it is for founding members while upgrades are off sale; typing stays", async () => {

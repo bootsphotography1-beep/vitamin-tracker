@@ -30,6 +30,7 @@ const LEADS: Record<string, string> = {
   ask_mike: "You've used today's free Ask Mike questions.",
   ai_food_scan: "Photo logging is part of Premium.",
   coach: "Coach is part of Premium.",
+  quick_log: "Quick Log is part of Premium.",
 };
 
 function trialDays(pkg: RevenueCatPackage): number | null {

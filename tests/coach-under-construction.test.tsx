@@ -172,7 +172,7 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("with the flags on and the paywall off, a free account gets a calm unavailable screen for Coach and no Quick Log", () => {
+  it("with the flags on and the paywall off, a free account gets a calm unavailable screen for Coach and Quick Log", async () => {
     setCoachEnabled(true);
     setQuickLogEnabled(true);
 
@@ -194,11 +194,18 @@ describe("Coach and Quick Log under-construction gating", () => {
       trainView.unmount();
     }
 
-    // Quick Log is Premium only: a free account never sees it in the + menu.
+    // Quick Log is Premium only: a free account can tap it, but gets the calm unavailable screen, never a paywall.
     const quickView = renderApp(createElement(BottomNav));
     try {
       act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
-      expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
+      const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');
+      expect(entry).not.toBeNull();
+      await act(async () => {
+        entry!.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(document.body.querySelector('[data-testid="quick-unavailable"]')).toBeTruthy();
+      expect(document.body.querySelector(".local-log")).toBeNull();
       expect(document.body.querySelector(".mike-pro")).toBeNull();
     } finally {
       quickView.unmount();
@@ -221,7 +228,7 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("with the flags on, a grandfathered founding member gets Coach and Quick Log", () => {
+  it("with the flags on, a grandfathered founding member gets Coach and Quick Log", async () => {
     setCoachEnabled(true);
     setQuickLogEnabled(true);
     writeStoredSession({
@@ -250,7 +257,10 @@ describe("Coach and Quick Log under-construction gating", () => {
       act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
       const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');
       expect(entry?.textContent).toContain("Quick Log");
-      act(() => entry!.click());
+      await act(async () => {
+        entry!.click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
       expect(document.body.querySelector(".local-log")).toBeTruthy();
       expect(document.body.querySelector(".mike-pro")).toBeNull();
       expect(document.body.querySelector(".tr-construction")).toBeNull();

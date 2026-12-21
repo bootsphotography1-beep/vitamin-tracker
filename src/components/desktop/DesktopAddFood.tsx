@@ -1,5 +1,7 @@
 import { startTransition, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useAppState } from "../../state/AppStateContext";
+import { useQuickLogGate } from "../../lib/useQuickLogGate";
+import { UNAVAILABLE_MESSAGES } from "../../lib/premiumGate";
 import { SearchScreen } from "../SearchScreen";
 import { PortionScreen } from "../PortionScreen";
 import { QuickLogScreen } from "../QuickLogScreen";
@@ -157,6 +159,10 @@ export interface DesktopAddFoodProps {
 /** Desktop composition of the existing search and portion flows inside one native modal dialog. */
 export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFoodProps) {
   const { state, dispatch } = useAppState();
+  // Quick Log is Premium-only (quick_log gate). This is a modal <dialog>, so the app toast sits
+  // behind it: show the gate's message inline instead.
+  const gateQuickLog = useQuickLogGate();
+  const [quickLogNotice, setQuickLogNotice] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const openingControl = useRef<HTMLElement | null>(null);
@@ -325,6 +331,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     setVoiceError("");
     if (state.search.open) dispatch({ type: "closeSearch" });
     if (state.portion) dispatch({ type: "closePortion" });
+    setQuickLogNotice(null);
     if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
     if (state.customOpen) dispatch({ type: "closeCustom" });
     dialogRef.current?.close();
@@ -334,6 +341,18 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
 
   const selectMode = (next: DesktopAddFoodMode) => {
     if (next === activeMode) return;
+    setQuickLogNotice(null);
+    if (next === "Quick log") {
+      void gateQuickLog({ feedback: "caller" }).then(({ allowed, result }) => {
+        if (allowed) switchToMode(next);
+        else if (!result.allowed) setQuickLogNotice(result.webMessage ?? UNAVAILABLE_MESSAGES.quick_log);
+      });
+      return;
+    }
+    switchToMode(next);
+  };
+
+  const switchToMode = (next: DesktopAddFoodMode) => {
     const switchInput = () => {
       if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
       if (state.customOpen) dispatch({ type: "closeCustom" });
@@ -413,6 +432,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
             <button type="button" className="mike-close-btn" aria-label="Close Add food" onClick={close}><Icon name="close" size={20} /></button>
           </div>
         </header>
+        {quickLogNotice ? <p className="desktop-add-voice-status" role="status" data-testid="desktop-quick-log-notice">{quickLogNotice}</p> : null}
         {activeMode === "Search" || activeMode === "Barcode" ? <div className="desktop-add-grid">
           <section className="desktop-add-results" aria-label="Search and results"><SearchScreen key={activeMode === "Barcode" ? "barcode" : "search"} desktop startInBarcode={activeMode === "Barcode"} /></section>
           <aside className="desktop-add-context" role="complementary" aria-label="Portion details" tabIndex={0}>{state.portion ? <PortionScreen desktop /> : <div className="desktop-add-empty"><h2>Choose a food</h2><p>Its portion and day total will appear here.</p></div>}</aside>

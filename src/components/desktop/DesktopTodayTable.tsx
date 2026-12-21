@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useAppState, useDiaryRecovery } from "../../state/AppStateContext";
+import { useQuickLogGate } from "../../lib/useQuickLogGate";
 import { computeTotals, scaleFood, type NutrientTotal } from "../../lib/nutrition";
 import { mealIconSpec, OTHER_MEAL_ID, type DayMealGroup, type MealId } from "../../lib/diaryMeals";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
@@ -204,6 +205,8 @@ type MenuState = { kind: "row"; id: string } | { kind: "meal"; meal: MealId } | 
 
 export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
   const { state, dispatch } = useAppState();
+  // Quick Log is Premium-only (quick_log gate): non-Premium taps get the founding note or the upgrade flow.
+  const gateQuickLog = useQuickLogGate();
   const recovery = useDiaryRecovery();
   const getFood = useFoodResolver(state.customFoods);
   const { profile, targets: profileTargets } = useNutritionProfile();
@@ -465,7 +468,7 @@ export function DesktopTodayTable({ lead }: { lead?: ReactNode } = {}) {
           <h1 className="mike-page-title mike-today-title" tabIndex={-1}>{relativeLabel(date)}</h1>
         </div>
         <div className="dtt-head-actions">
-          <Button variant="secondary" full={false} onClick={() => dispatch({ type: "openQuickLog" })}>Quick log</Button>
+          <Button variant="secondary" full={false} onClick={() => { void gateQuickLog().then(({ allowed }) => { if (allowed) dispatch({ type: "openQuickLog" }); }); }}>Quick log</Button>
           <Button variant="secondary" full={false} onClick={() => dispatch({ type: "openCustom" })}>Create food</Button>
           <Button variant="secondary" full={false} onClick={(event) => { sheetOpener.current = event.currentTarget; setWeightOpen(true); }}>Log weight</Button>
         </div>

@@ -16,6 +16,13 @@
  * bypass (SPEC §2a) and photo logging is Premium-only whether or not the
  * `paywall_enabled` hard-paywall flag is on. Quick Log is not gated here; its
  * entry points check `isPremium` directly (AppShell, TrainOverlays).
+ *
+ * Quick Log (`quick_log`, Fin 2026-12-20) is Premium-only too, with the same
+ * semantics as photo logging: `mike_pro` / grandfathered members get full
+ * access; with `paywall_enabled` off everyone else gets the calm unavailable
+ * note (never a paywall); with it on they get the Mike Pro upgrade flow.
+ * Entry points call `gatePremiumFeature("quick_log")` through
+ * `useQuickLogGate` (src/lib/useQuickLogGate.ts).
  */
 
 import { getDayCutoffHour, localDateKey } from "./dates";
@@ -29,18 +36,22 @@ export const FREE_AI_FOOD_SCAN_DAILY_LIMIT = 0;
 export const FREE_COACH_DAILY_LIMIT = 0;
 export const PREMIUM_USAGE_STORAGE_KEY = "mike:premium-usage:v1";
 
-export type PremiumFeature = "ask_mike" | "ai_food_scan" | "coach";
+export type PremiumFeature = "ask_mike" | "ai_food_scan" | "coach" | "quick_log";
+/** Quick Log is Premium-only (Fin, 2026-12-20). */
+export const FREE_QUICK_LOG_DAILY_LIMIT = 0;
 
 export const FREE_DAILY_LIMITS: Record<PremiumFeature, number> = {
   ask_mike: FREE_ASK_MIKE_DAILY_LIMIT,
   ai_food_scan: FREE_AI_FOOD_SCAN_DAILY_LIMIT,
   coach: FREE_COACH_DAILY_LIMIT,
+  quick_log: FREE_QUICK_LOG_DAILY_LIMIT,
 };
 
 export const WEB_PREMIUM_MESSAGES: Record<PremiumFeature, string> = {
   ask_mike: "Unlimited Ask Mike is part of Premium in the iOS app.",
   ai_food_scan: "Photo logging is part of Premium in the iOS app.",
   coach: "Coach is part of Premium in the iOS app. 7 days free, then $5/mo or $30/yr.",
+  quick_log: "Quick Log is part of Premium in the iOS app.",
 };
 
 /** In the iOS app while purchases are switched off (`revenuecat_enabled` kill switch). */
@@ -48,6 +59,7 @@ export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
   ask_mike: "You've used today's free Ask Mike questions. Upgrades are paused right now, so check back tomorrow.",
   ai_food_scan: "Photo logging is part of Premium. Upgrades are paused right now, so check back soon.",
   coach: "Coach is part of Premium. Upgrades are paused right now, so check back soon.",
+  quick_log: "Quick Log is part of Premium. Upgrades are paused right now, so check back soon.",
 };
 
 /** Premium-only features while upgrades are off sale (`paywall_enabled` off): a calm note, no paywall. */
@@ -55,6 +67,7 @@ export const UNAVAILABLE_MESSAGES: Record<PremiumFeature, string> = {
   ask_mike: "You've used today's free Ask Mike questions. Check back tomorrow.",
   ai_food_scan: "Photo logging is included for founding members. You can still add food by search or barcode.",
   coach: "Coach is included for founding members. Free workouts, programs and records stay in Train.",
+  quick_log: "Quick Log is included for founding members. You can still add food by search or barcode.",
 };
 
 /** What Mike's upgrade sheet reports back to the gate. */
@@ -72,10 +85,10 @@ export type FeatureGateResult =
   | { allowed: true; reason: "before_deadline" | "premium" | "within_allowance" | "unlocked" }
   | { allowed: false; reason: "paywall_declined" | "skipped" | "error" | "web_limit" | "unavailable"; webMessage?: string };
 
-const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach"];
+const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach", "quick_log"];
 
 /** Features with no free allowance at all: only Premium unlocks them. */
-export const PREMIUM_ONLY_FEATURES: readonly PremiumFeature[] = ["ai_food_scan", "coach"];
+export const PREMIUM_ONLY_FEATURES: readonly PremiumFeature[] = ["ai_food_scan", "coach", "quick_log"];
 
 /** Feature gating is the hard paywall: on when the `paywall_enabled` flag is on (Fin's switch)
  *  AND the founding offer has ended (HARD_PAYWALL_START_MS, paywallDateGate.ts). */
@@ -202,6 +215,8 @@ export function isGatedNow(feature: PremiumFeature, opts: { now?: number | Date;
   if (feature === "coach") return true;
   // Photo logging is Premium-only (mike_pro or grandfathered), flag or not (Fin, 2026-12-20).
   if (feature === "ai_food_scan") return true;
+  // Quick Log is Premium-only (mike_pro or grandfathered), flag or not (Fin, 2026-12-20).
+  if (feature === "quick_log") return true;
   return isFeatureGatingActive(opts.now, opts.paywallEnabled ?? isPaywallEnabled());
 }
 

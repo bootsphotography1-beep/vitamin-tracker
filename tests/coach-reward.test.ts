@@ -256,7 +256,7 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
   const beforeDeadline = Date.parse("2026-12-01T12:00:00Z");
 
   it("makes coach (and photo logging) Premium-only with a zero free allowance", () => {
-    expect(PREMIUM_ONLY_FEATURES).toEqual(["ai_food_scan", "coach"]);
+    expect(PREMIUM_ONLY_FEATURES).toEqual(["ai_food_scan", "coach", "quick_log"]);
     expect(FREE_DAILY_LIMITS.coach).toBe(0);
     expect(FREE_DAILY_LIMITS.ai_food_scan).toBe(0);
   });

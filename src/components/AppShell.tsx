@@ -20,7 +20,7 @@ import { AppDepthLayer } from "./AppDepthLayer";
 import { LogMenu, type LogMenuAction } from "./LogMenu";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { quickLogEnabled } from "../lib/mikeFeatures";
-import { usePremiumOptional } from "../state/PremiumContext";
+import { useQuickLogGate } from "../lib/useQuickLogGate";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -598,8 +598,25 @@ export function BottomNav({ onNavigate, onAdd }: {
   const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
   const showTraining = useTrainingOptional()?.show;
   // Quick Log is Premium: mike_pro and grandfathered founding members only (Fin, 2026-12-20).
-  const isPremium = usePremiumOptional()?.isPremium === true;
-  const quickLogAllowed = quickLogEnabled() && isPremium;
+  // The entry stays visible; a tap by anyone else goes through the quick_log gate, which shows the
+  // calm founding-members note while paywall_enabled is off and the Mike Pro upgrade flow when on.
+  const quickLogAllowed = quickLogEnabled();
+  const gateQuickLog = useQuickLogGate();
+  const openQuickLog = () => {
+    void gateQuickLog({ feedback: showTraining ? "caller" : "toast" }).then(({ allowed, result }) => {
+      if (allowed) {
+        if (showTraining) showTraining("quick");
+        else dispatch({ type: "openQuickLog" });
+        return;
+      }
+      // Phone: the Train overlay already has the calm "not available" screen for Quick Log
+      // (paywall_enabled off). When the paywall is on, the gate has presented the upgrade flow.
+      if (showTraining && !result.allowed && result.reason === "unavailable") showTraining("quick");
+      else if (!result.allowed && result.webMessage && showTraining) {
+        dispatch({ type: "toast", toast: { kind: "info", message: result.webMessage } });
+      }
+    });
+  };
   const logActions = useMemo<LogMenuAction[]>(() => {
     const actions: LogMenuAction[] = [
       {
@@ -626,10 +643,10 @@ export function BottomNav({ onNavigate, onAdd }: {
       },
     ];
     if (quickLogAllowed) {
-      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => showTraining ? showTraining("quick") : dispatch({ type: "openQuickLog" }) });
+      actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: openQuickLog });
     }
     return actions;
-  }, [dispatch, onAdd, showTraining, quickLogAllowed]);
+  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {
