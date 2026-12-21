@@ -15,6 +15,7 @@ import { useTrainNav } from "./nav";
 import { Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
 import { useHeartRateSettings } from "./useHeartRate";
+import { WearableConnect } from "./WearableConnect";
 import "./detail.css";
 import "./heartRate.css";
 
@@ -56,11 +57,6 @@ export function TrainSettingsPage() {
     if (hrSource === source) return;
     haptic("selection");
     patch({ heartRate: { source } });
-  }
-  function connectStrap(id: string) {
-    haptic("selection");
-    if (id === s.heartRate?.strapId) hr.reconnect(id);
-    else patch({ heartRate: { source: "strap", strapId: id } });
   }
 
   function changeUnit(unit: WeightUnit) {
@@ -123,7 +119,7 @@ export function TrainSettingsPage() {
       <section className="tr-card tr-tset-card" aria-label="Heart rate">
         <SwitchRow label="Detect sets from heart rate" checked={!!s.heartRate}
           onToggle={() => patch({ heartRate: s.heartRate ? undefined : { source: "health" } })} />
-        <p className="tr-tset-copy-muted">Mike logs a working set when your heart rate rises and recovers. Tap the heart to choose an exercise. You can edit or undo each set.</p>
+        <p className="tr-tset-copy-muted">During a Mike workout, tap the heart to choose an exercise. With live readings, Mike can mark a set when your heart rate rises and recovers. Check your reps and weight. Workouts synced later can’t trigger sets.</p>
         <InlineReveal>{s.heartRate && <div className="tr-hr-fold">
           <div className="tr-tset-rule" role="separator" />
           <div role="radiogroup" aria-label="Heart rate source">
@@ -136,7 +132,7 @@ export function TrainSettingsPage() {
               <Icon name={hrSource === "health" ? "check" : "chevronRight"} size={20} />
             </button>
             <button type="button" role="radio" aria-checked={hrSource === "strap"} className="tr-tset-row tr-hr-src tr-tset-row-divided" onClick={() => selectSource("strap")}>
-              <span>Bluetooth strap</span>
+              <span>Bluetooth wearable</span>
               <Icon name={hrSource === "strap" ? "check" : "chevronRight"} size={20} />
             </button>
           </div>
@@ -145,29 +141,7 @@ export function TrainSettingsPage() {
               <span>Connect Apple Health</span>
               <Icon name="heart" size={20} />
             </button>}
-          {hrSource === "strap" && <>
-            {(hr.state === "connected" || hr.state === "connecting") &&
-              <div className="tr-tset-row tr-hr-device-row tr-tset-row-divided">
-                <span>{hr.name || hr.devices.find(x => x.id === s.heartRate?.strapId)?.name || "Heart rate strap"}<small>{hr.state === "connecting" ? "Connecting…" : "Connected"}</small></span>
-                <button type="button" className="tr-hr-disconnect" onClick={() => { haptic("light"); patch({ heartRate: { source: "strap" } }); }}>{hr.state === "connecting" ? "Cancel" : "Disconnect"}</button>
-              </div>}
-            {(hr.state === "idle" || hr.state === "disconnected" || hr.state === "error" || hr.state === "scanning" || (hr.state === "unavailable" && hr.canScan)) && <>
-              {hr.devices.length > 0 && <div className="tr-hr-devices">
-                {hr.devices.map(dev => <button key={dev.id} type="button" className="tr-hr-device"
-                  onClick={() => connectStrap(dev.id)}>
-                  <Icon name="rhythm" size={16} />
-                  <span>{dev.name}</span>
-                  <span className="tr-hr-device-cta">Connect</span>
-                </button>)}
-              </div>}
-              <button type="button" className="tr-tset-row tr-hr-connect tr-tset-row-divided"
-                onClick={() => { haptic("light"); if (hr.state === "scanning") hr.stopScan(); else hr.scan(); }}>
-                <span>{hr.state === "scanning" ? "Stop scanning" : "Scan for straps"}</span>
-                <Icon name="scan" size={20} />
-              </button>
-            </>}
-          </>}
-          {hr.message && (hrSource === "health" || (hr.state !== "connected" && hr.state !== "connecting")) ? <small className="tr-tset-msg tr-hr-msg" data-error={hr.state === "denied" || hr.state === "error" ? "true" : "false"} role="status">{hr.message}</small> : null}
+          {hrSource === "strap" ? <WearableConnect settings/> : hr.message && <small className="tr-tset-msg tr-hr-msg" data-error={hr.state === "denied" || hr.state === "error" ? "true" : "false"} role="status">{hr.message}</small>}
         </div>}</InlineReveal>
       </section>
 

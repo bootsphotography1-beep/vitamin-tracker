@@ -7,13 +7,15 @@ import { setRestEnd } from "../../lib/nativeNotifications";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
+import { useHealthWorkouts } from "./useHealthWorkouts";
 import { navItem, type NavItemId } from "../navItems";
 import "./train.css";
 
 type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summary" | "records" | null;
 interface Value {
+  health: ReturnType<typeof useHealthWorkouts>;
   heartRateMessage: string;
-  saveSession: (session: Training["sessions"][number]) => boolean;
+  saveSession: (session: Training["sessions"][number], attachTo?: string) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; coaching: boolean;
   page: Page; backLabel: string; show: (p: Page, origin?: NavItemId) => void;
@@ -30,6 +32,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   // Coach is `mike_pro` only: RevenueCat, a Supabase entitlement or a founding claim (PremiumContext).
   const { isPremium: premium } = usePremium();
   const [data, setData] = useState(readTraining);
+  const health = useHealthWorkouts(data.sessions, suspended);
   const [failed, setFailed] = useState(false);
   // These are overlays. Opening one never selects a tab. Preserve the same
   // destination through handoffs such as Coach → meal entry.
@@ -53,9 +56,17 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     return () => window.removeEventListener("mike:training-erased", reset);
   }, []);
   // Only acknowledge an imported workout after local persistence succeeds.
-  function saveSession(session: Training["sessions"][number]) {
+  function saveSession(session: Training["sessions"][number], attachTo?: string) {
+    const target = attachTo ? health.byId.get(attachTo)?.session : undefined;
+    if (attachTo && (!target?.endedAt || target.exercises.length || data.sessions.some(s => s.id === attachTo))) return false;
     if (data.sessions.some(s => s.id === session.id)) return true;
-    const next = { ...data, sessions: [...data.sessions, { ...session, untimed: true }] };
+    const entry = target ? {
+      ...target, editVersion: 1, updatedAt: session.updatedAt,
+      exercises: session.exercises.map(ex => ({
+        ...ex, sets: ex.sets.map(set => ({ ...set, completedAt: target.endedAt! })),
+      })),
+    } : { ...session, untimed: true };
+    const next = { ...data, sessions: [...data.sessions, entry] };
     try { localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(next)); }
     catch { setFailed(true); return false; }
     setData(next);
@@ -65,7 +76,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData);
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
+  return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">Device storage is full. Your latest changes haven’t been saved.</div>}

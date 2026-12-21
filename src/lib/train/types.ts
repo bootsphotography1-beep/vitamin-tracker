@@ -181,6 +181,8 @@ export interface SessionExercise {
 }
 
 export interface WorkoutSession {
+  /** Recorded moving time can exclude pauses between start and end. */
+  durationSeconds?: number;
   /** A quick entry has no measured exercise duration. */
   untimed?: boolean;
   /** Stable local session id. */

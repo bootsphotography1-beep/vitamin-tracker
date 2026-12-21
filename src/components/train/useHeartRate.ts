@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { CoachSettings } from "../../lib/coach/types";
 import { createHeartRateDetector } from "../../lib/train/heartRateDetector";
-import { acquireStrap, heartRatePlugins, listen, statusLinked, type Reading, type Status, type Strap } from "../../lib/train/heartRateStream";
+import { acquireStrap, heartRatePlugins, listen, statusLinked, type Reading, type Status } from "../../lib/train/heartRateStream";
 import { useUndoToastOptional, type UndoToastHandle } from "../motion/UndoToast";
 import { haptic } from "../../lib/haptics";
 import { heartRateTarget, logDetectedSet, undoDetectedSet, type Draft, type Row, type Training } from "../../lib/train/workout";
@@ -13,18 +13,18 @@ const waitingForHealth: Status = {
   message: "Readings can be delayed. If none arrive during workouts, check Mike’s heart rate access in Health.",
 };
 const strapMessages: Record<Status["state"], string> = {
-  idle: "Wear your strap and keep it nearby.",
-  scanning: "Looking for nearby straps…",
-  connecting: "Connecting to strap…",
-  connected: "Strap connected",
-  disconnected: "Strap disconnected. Check the fit and reconnect.",
+  idle: "Keep your wearable nearby.",
+  scanning: "Looking for wearables…",
+  connecting: "Connecting to wearable…",
+  connected: "Wearable connected",
+  disconnected: "Wearable disconnected. Check the fit and reconnect.",
   denied: "Allow Bluetooth for Mike in Settings.",
   unavailable: "Bluetooth is unavailable. Check that it’s turned on.",
-  error: "Couldn’t connect to the strap. Try again.",
+  error: "Couldn’t connect to the wearable. Try again.",
   waiting: "Waiting for heart rate",
 };
 
-function useStrap(config: Source, onDrop?: () => void) {
+export function useStrap(config: Source, onDrop?: () => void, connect = true) {
   const strap = config?.source === "strap" ? heartRatePlugins().strap : undefined;
   const id = config?.strapId;
   const [status, report] = useState<Status>({ state: "idle" });
@@ -52,15 +52,13 @@ function useStrap(config: Source, onDrop?: () => void) {
       drop(next);
       report(next);
     }, failed);
-    const release = id && acquireStrap(strap, id, failed);
+    const release = connect && id && acquireStrap(strap, id, failed);
     return () => { current = false; live.current = { state: "idle" }; onDrop?.(); remove(); if (release) release(); };
-  }, [config?.source, strap, id, onDrop]);
+  }, [config?.source, strap, id, onDrop, connect]);
   return { strap, status, report, live };
 }
 
 export function useHeartRateSettings(config: Source) {
-  const { strap, status, report } = useStrap(config);
-  const [devices, setDevices] = useState<Strap[]>([]);
   const [healthStatus, setHealth] = useState<Status>({ state: "idle" });
   const source = config?.source;
   const health = heartRatePlugins().health;
@@ -84,27 +82,12 @@ export function useHeartRateSettings(config: Source) {
     return () => { active = false; };
   }, [source, health]);
 
-  useEffect(() => {
-    setDevices([]);
-    if (!strap) return;
-    const remove = listen(strap, "device", device => {
-      setDevices(old => {
-        const known = old.find(d => d.id === device.id);
-        if (!known) return [...old, device];
-        // A renamed strap updates in memory only; device names are never stored.
-        return known.name === device.name ? old : old.map(d => d.id === device.id ? { ...d, name: device.name } : d);
-      });
-    }, () => report({ state: "error" }));
-    return () => { remove(); void strap.stopScan().catch(() => {}); };
-  }, [strap, report]);
-
-  const commandFailed = () => report(old => ["denied", "unavailable", "error"].includes(old.state) ? old : { state: "error" });
   const watchStatus: Status = health?.startWatchHeartRate
     ? { state: "waiting", message: "Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings." }
     : { state: "unavailable", message: "Apple Watch is unavailable." };
-  const active = source === "health" ? healthStatus : source === "watch" ? watchStatus : status;
+  const active = source === "watch" ? watchStatus : healthStatus;
   return {
-    devices, state: active.state, name: active.name, canScan: !!strap,
+    state: active.state,
     message: active.state === "denied" ? strapMessages.denied : active.message || strapMessages[active.state],
     requestHealth() {
       if (!health) return;
@@ -120,12 +103,6 @@ export function useHeartRateSettings(config: Source) {
         setHealth({ state: "error", message: "Couldn’t request access. Check Apple Health settings." });
       });
     },
-    scan() {
-      setDevices([]);
-      void strap?.scan().catch(commandFailed);
-    },
-    stopScan() { void strap?.stopScan().catch(commandFailed); },
-    reconnect(id: string) { void strap?.connect({ id }).catch(commandFailed); },
   };
 }
 
@@ -197,7 +174,7 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     const health = source !== "strap" ? heartRatePlugins().health : undefined;
     const plugin = health ?? strap;
     if (!mock && (!plugin || (source === "strap" && !id) || (source === "watch" && !health?.startWatchHeartRate))) {
-      setMessage(source === "strap" ? "Pair a strap in Train settings" : source === "watch" ? "Apple Watch unavailable" : "Apple Health unavailable");
+      setMessage(source === "strap" ? "Connect a wearable in Train" : source === "watch" ? "Apple Watch unavailable" : "Apple Health unavailable");
       return;
     }
     let active = true;

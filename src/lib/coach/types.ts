@@ -54,6 +54,8 @@ export interface CoachSettings {
   restTimerSound: boolean;
   /** Absent until enabled. Train remembers the source, never the readings. */
   heartRate?: { source: "health" | "watch" | "strap"; strapId?: string };
+  /** The person has seen the Bluetooth introduction. Never store scan results or names. */
+  wearableIntroSeen?: boolean;
 }
 
 /** What Coach hands the nutrition targets. One path only: estimateNutritionTargets stays the

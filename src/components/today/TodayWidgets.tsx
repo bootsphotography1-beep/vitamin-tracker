@@ -253,7 +253,7 @@ export function StreakWidget({ size, entries }: { size: WidgetSize; entries: Str
 /** This week's training, from Train's own store (Monday to Sunday). */
 export function useWeekTraining(today: string) {
   const training = useTrainingOptional();
-  const sessions = training?.data.sessions;
+  const sessions = training?.health?.sessions ?? training?.data.sessions;
   const draft = training?.data.draft;
   return useMemo(() => {
     const live = liveSessions(sessions ?? []);

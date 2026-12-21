@@ -9,6 +9,9 @@ import { Icon } from "../ui/Icon";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { ExerciseThumb } from "./ExerciseThumb";
+import { ExercisePicker } from "./Exercises";
+import { Sheet } from "./shared";
+import { healthMetrics } from "./HealthWorkouts";
 import { sessionName } from "./PastLifts";
 import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
@@ -58,13 +61,16 @@ function newSetId(): string {
 }
 
 export function EditSessionPage() {
-  const { data, setData } = useTraining();
+  const { data, setData, health } = useTraining();
   const { route, back } = useTrainNav();
   const { showUndoToast } = useUndoToast();
   const reduced = useReducedMotion();
   const unit = data.settings.unit;
   const id = route.name === "edit-session" ? route.id : "";
-  const session = data.sessions.find(s => s.id === id);
+  const row = health?.byId.get(id);
+  const saved = data.sessions.find(s => s.id === id);
+  const session = saved ?? row?.session;
+  const [picking, setPicking] = useState(false);
 
   const [draft, setDraft] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
   const [initial] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
@@ -95,6 +101,24 @@ export function EditSessionPage() {
   }
 
   const name = sessionName(session, data.plans);
+  const addExercises = (ids: string[]) => {
+    const additions = ids.map(exerciseId => ({
+      exerciseId,
+      set: { id: newSetId(), kind: "working" as const, weight: "", reps: "", unit, completedAt: session.endedAt! },
+    }));
+    setDraft(old => {
+      const next = [...old];
+      for (const { exerciseId, set } of additions) {
+        const index = next.findIndex(ex => ex.exerciseId === exerciseId);
+        if (index < 0) next.push({ exerciseId, sets: [set] });
+        else next[index] = { ...next[index], sets: [...next[index].sets, set] };
+      }
+      return next;
+    });
+    setPicking(false);
+  };
+  const activeSets = draft.flatMap(ex => ex.sets).filter(set => !leaving.has(set.id));
+  const missingReps = activeSets.some(set => !Number(set.reps));
 
   const updateSet = (exerciseId: string, setId: string, patch: Partial<DraftSet>) => {
     setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
@@ -178,6 +202,7 @@ export function EditSessionPage() {
   };
 
   const save = () => {
+    const detach = !!saved && !!row && id.startsWith("health:") && !activeSets.length;
     const exercises: SessionExercise[] = draft
         .map(ex => ({
           exerciseId: ex.exerciseId,
@@ -198,13 +223,22 @@ export function EditSessionPage() {
           })}));
     const edited: WorkoutSession = { ...session, exercises };
     haptic("success");
-    setData(d => ({ ...d, sessions: replaceSession(d.sessions, edited) }));
+    setData(d => {
+      if (detach) return { ...d, sessions: d.sessions.filter(s => s.id !== id) };
+      // A Health-only row becomes a local lift only on explicit save.
+      const base = d.sessions.some(s => s.id === id) ? d.sessions : [...d.sessions, session];
+      return { ...d, sessions: replaceSession(base, edited) };
+    });
     back();
     showUndoToast({
       variant: "train", message: "Workout updated", durationMs: 4000,
       onUndo: () => {
         haptic("light");
-        setData(d => ({ ...d, sessions: replaceSession(d.sessions, session) }));
+        setData(d => {
+          if (!saved) return { ...d, sessions: d.sessions.filter(s => s.id !== id || s.editVersion !== 1) };
+          if (detach && !d.sessions.some(s => s.id === id)) return { ...d, sessions: [...d.sessions, saved] };
+          return { ...d, sessions: replaceSession(d.sessions, saved) };
+        });
       },
     });
   };
@@ -215,7 +249,8 @@ export function EditSessionPage() {
         <Icon name="chevronLeft" size={20} /> Back
       </button>
       <h1>{name}</h1>
-      <p className="tr-edit-sub">{formatShort(session.date)} · {sessionDurationLabel(session)}</p>
+      <p className="tr-edit-sub">{formatShort(session.date)} · {row ? row.source + " · " + healthMetrics(row) : sessionDurationLabel(session)}</p>
+      {row && <small>Sets and reps stay in Mike. Your Apple Health workout won’t change.</small>}
     </header>
     <div className="tr-scroll">
       {draft.map((exercise, exerciseIndex) => {
@@ -268,9 +303,16 @@ export function EditSessionPage() {
           </button>
         </section>;
       })}
+      <button type="button" className="tr-secondary tr-edit-add" onClick={() => { haptic("light"); setPicking(true); }}>
+        <Icon name="plus" size={20}/> Add exercises
+      </button>
     </div>
+    <Sheet open={picking} close={() => setPicking(false)} label="Add exercises">
+      <ExercisePicker onClose={() => setPicking(false)} confirmAdd={addExercises}/>
+    </Sheet>
     <footer className="tr-edit-sticky">
-      <button type="button" className="tr-primary" disabled={!changed} onClick={save}>
+      {missingReps && <small role="status">Enter reps for each set or remove the empty row.</small>}
+      <button type="button" className="tr-primary" disabled={!changed || missingReps || (!saved && !activeSets.length)} onClick={save}>
         Save changes
       </button>
     </footer>

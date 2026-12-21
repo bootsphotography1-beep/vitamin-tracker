@@ -1,0 +1,89 @@
+/* Train footer, above Train settings. The connected state keeps the quiet layout. */
+.tr .tr-wear-entry {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto;
+  width: 100%; margin-top: 14px; padding: 16px; row-gap: 7px; border-radius: 26px;
+  overflow-wrap: anywhere; animation: tr-in 250ms var(--tr-ease) both;
+  transition: grid-template-rows 300ms var(--tr-ease), padding 300ms var(--tr-ease),
+    background-color 250ms var(--tr-ease), box-shadow 250ms var(--tr-ease), scale 175ms var(--tr-ease);
+}
+.tr-wear-entry strong, .tr-wear-entry > span { display: flex; align-items: center; gap: 7px; }
+.tr-wear-entry strong { font-size: 15px; letter-spacing: -.025em; animation: tr-fade 220ms var(--tr-ease); }
+.tr-wear-entry small { align-self: stretch; min-height: 0; overflow: hidden; transition: opacity 180ms var(--tr-ease); }
+.tr-wear-entry > span {
+  color: var(--tr-green); font-size: 14px; font-weight: 650; justify-content: center;
+  min-height: 24px; border-radius: 999px;
+  transition: min-height 300ms var(--tr-ease), color 220ms var(--tr-ease), background-color 220ms var(--tr-ease);
+}
+.tr-wear-intro strong { font-size: 18px; letter-spacing: -.035em; }
+.tr-wear-intro strong svg { color: var(--tr-green); }
+.tr-wear-intro > span {
+  background: var(--tr-ink); color: var(--tr-bg); min-height: 44px;
+  margin-top: 7px;
+}
+.tr .tr-wear-quiet { padding: 14px 0 4px; grid-template-rows: auto 0fr auto; row-gap: 4px; }
+.tr-wear-quiet small { opacity: 0; }
+.tr-wear-quiet strong { display: block; max-width: 100%; }
+
+/* The sheet itself uses Train's reversible MotionSheet enter and exit. */
+.tr-wear .tr-between h2 { font-size: 19px; font-weight: 720; letter-spacing: -.035em; }
+.tr-wear .tr-between button {
+  width: 44px; min-height: 44px; border-radius: 50%; color: var(--tr-ink);
+  background: radial-gradient(circle, var(--tr-card) 51%, transparent 53%);
+}
+.tr-wear-scan {
+  height: 162px; position: relative; display: grid; place-items: center; isolation: isolate;
+}
+.tr-wear-scan span {
+  display: grid; place-items: center; width: 65px; height: 65px; border-radius: 50%;
+  background: var(--tr-tint); color: var(--tr-green); box-shadow: 0 0 0 5px var(--tr-sheet);
+  transition: background-color 280ms var(--tr-ease), color 280ms var(--tr-ease);
+}
+.tr-wear-scan[data-connected=true] span { color: var(--tr-bg); background: var(--tr-green); }
+.tr-wear-scan span svg { animation: tr-in 240ms var(--tr-ease); }
+.tr-wear-scan i, .tr-wear-scan b { position: absolute; z-index: -1; border-radius: 50%; opacity: 0; }
+.tr-wear-scan i {
+  width: 66px; height: 66px; border: 1px solid var(--tr-active);
+  background: color-mix(in srgb, var(--tr-active) 7%, transparent);
+}
+.tr-wear-scan b { width: 7px; height: 7px; background: var(--tr-active); }
+.tr-wear-scan b:nth-of-type(1) { translate: -68px -14px; --delay: -1s; }
+.tr-wear-scan b:nth-of-type(2) { translate: 63px 24px; --delay: -2s; }
+.tr-wear-scan b:nth-of-type(3) { translate: 48px -48px; --delay: -.5s; }
+.tr-wear-scan i:nth-of-type(2) { --delay: -1.1s; }
+.tr-wear-scan i:nth-of-type(3) { --delay: -2.2s; }
+.tr-wear-scan[data-busy=true] i { animation: tr-scan-ring 3.3s var(--tr-ease) var(--delay, 0s) infinite; }
+.tr-wear-scan[data-busy=true] b { animation: tr-scan-dot 2.6s var(--tr-ease) var(--delay) infinite; }
+@keyframes tr-scan-ring {
+  from { transform: scale(.94); opacity: 0; }
+  23% { opacity: .52; }
+  85% { opacity: .06; }
+  to { transform: scale(2.43); opacity: 0; }
+}
+@keyframes tr-scan-dot {
+  0%, 100% { opacity: .16; transform: scale(.55); }
+  50% { opacity: .88; transform: scale(1); }
+}
+.tr-wear-copy { min-height: 86px; text-align: center; overflow-wrap: anywhere; }
+.tr-wear-copy > div { animation: tr-in 250ms var(--tr-ease); }
+.tr-wear-copy h3 { font-size: 21px; letter-spacing: -.04em; font-weight: 720; }
+.tr-wear-copy small { max-width: 295px; margin: 6px auto 0; text-wrap: pretty; }
+.tr-wear .mike-inline-reveal { transition-timing-function: var(--tr-ease); }
+.tr-wear .tr-hr-devices { display: grid; gap: 8px; margin-top: 8px; }
+.tr-wear .tr-hr-device {
+  width: 100%; min-height: 62px; padding: 10px 12px; gap: 10px; border-radius: 18px;
+  background: var(--tr-card); font-size: 15px; font-weight: 650; text-align: left;
+  animation: tr-in 240ms var(--tr-ease);
+}
+.tr-hr-device > svg { color: var(--tr-muted); }
+.tr-hr-device > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tr-hr-device small { font-size: 12px; }
+.tr-hr-device-cta { color: var(--tr-green); font-size: 13px; }
+.tr-wear .tr-primary { margin: 14px 0 4px; min-height: 46px; border-radius: 999px; }
+.tr-wear .tr-wear-action { color: var(--tr-muted); font-size: 15px; width: 100%; margin-top: 6px; }
+.tr-wear .tr-wear-disconnect { color: var(--tr-red); }
+@media (prefers-reduced-motion: reduce) {
+  .tr .tr-wear-entry, .tr-wear-entry > span { transition: opacity 140ms ease-in-out; }
+  .tr .tr-wear-entry, .tr-wear-copy > div, .tr-wear-scan span svg, .tr-wear .tr-hr-device { animation: tr-fade 150ms ease-in-out; }
+  .tr-wear-scan[data-busy=true] :is(i,b) { animation: none; }
+  .tr-wear-scan[data-busy=true] i:first-child { opacity: .25; transform: scale(1.7); }
+}

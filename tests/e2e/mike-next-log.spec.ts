@@ -154,7 +154,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await page.getByTestId("nav-tab-recommendations").click();
     await button("Train settings").click();
     await page.getByRole("switch", { name:"Detect sets from heart rate" }).click();
-    await page.getByRole("radio", { name:"Bluetooth strap" }).click();
+    await page.getByRole("radio", { name:"Bluetooth wearable" }).click();
     await checkLayout(page, width + "-strap");
     expect(errors).toEqual([]);
   });

@@ -11,6 +11,7 @@ import {
   requestAppleHealthAccess,
   setAppleHealthEnabled,
   setAppleHealthMealWriteEnabled,
+  supportsRecentWorkouts,
 } from "../../lib/appleHealth";
 import {
   APPLE_HEALTH_READS_EVENT,
@@ -166,6 +167,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
           <MoToggleRow icon="user" title="Height" on={connected && reads.height} disabled={!connected || unavailable} testId="health-read-height" onToggle={() => toggleRead("height")} />
           <MoToggleRow icon="flame" title="Active energy" on={connected && reads.activeEnergy} disabled={!connected || unavailable} testId="health-read-energy" onToggle={() => toggleRead("activeEnergy")} />
           <MoToggleRow icon="sleep" title="Sleep" on={connected && reads.sleep} disabled={!connected || unavailable} testId="health-read-sleep" onToggle={() => toggleRead("sleep")} />
+          {supportsRecentWorkouts() && <MoToggleRow icon="heart" title="Workouts" detail="Sessions and average heart rate in Train and Today" on={connected && reads.workouts} disabled={!connected || unavailable} testId="health-read-workouts" onToggle={() => toggleRead("workouts")} />}
         </MoCard>
       </MoSection>
 

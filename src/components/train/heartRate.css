@@ -3,22 +3,6 @@
 /* ---- Settings: source rows, strap list, status ---- */
 .tr-hr-src > svg:last-child { color: var(--tr-faint); }
 .tr-hr-src[aria-checked="true"] > svg:last-child { color: var(--tr-green); }
-.tr-hr-devices { display: grid; gap: 8px; margin-top: 10px; }
-.tr-hr-device {
-  width: 100%; min-height: 52px; padding: 8px 14px; gap: 10px; justify-content: flex-start;
-  border-radius: 14px; background: var(--tr-field); box-shadow: inset 0 0 0 1px var(--tr-line);
-  font-size: 15px; font-weight: 600; color: var(--tr-ink); text-align: left;
-}
-.tr-hr-device > span:nth-of-type(1) { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
-.tr-hr-device > svg { flex: none; color: var(--tr-muted); }
-.tr-hr-device-cta { flex: none; font-size: 13px; font-weight: 650; color: var(--tr-green); }
-.tr-hr-device-row { cursor: default; }
-.tr-hr-device-row > span:first-child { flex: 1; min-width: 0; }
-.tr-hr-disconnect {
-  flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px;
-  background: var(--tr-field); box-shadow: inset 0 0 0 1px var(--tr-line);
-  color: var(--tr-red); font-size: 14px; font-weight: 650;
-}
 .tr-hr-connect > svg { color: var(--tr-faint); }
 .tr-hr-status { display: block; }
 .tr-hr-msg[data-error="true"] { color: var(--tr-red); }
@@ -41,5 +25,4 @@ body:has(.tr-logger[data-open=true] .tr-glassbar) .mike-undo-toast.mike-undo-toa
   .tr .tr-set[data-auto-logged=true] .tr-check-btn path { animation: none; }
 }
 
-.tr-hr-device-row > span:first-child { overflow-wrap:anywhere; }
-.tr-hr-device, .tr-hr-connect, .tr-hr-msg, .tr-hr-device-row { animation:tr-fade 160ms ease-out; }
+.tr-hr-connect, .tr-hr-msg { animation:tr-fade 160ms var(--tr-ease); }

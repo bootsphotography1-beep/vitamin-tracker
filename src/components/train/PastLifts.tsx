@@ -11,13 +11,14 @@ import { Icon } from "../ui/Icon";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { ExerciseThumb } from "./ExerciseThumb";
+import { HealthRow, healthMetrics } from "./HealthWorkouts";
 import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
 import "./history.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const EASE = "cubic-bezier(.23,1,.32,1)";
+const EASE = "cubic-bezier(.42,0,.58,1)";
 const PAGE_SIZE = 30;
 
 export function sessionName(session: WorkoutSession, customPlans: readonly CustomPlan[]): string {
@@ -221,7 +222,7 @@ function SessionMenu({ onClose, ...actions }: MenuActions & { onClose: (reason: 
 }
 
 export function PastLiftsPage() {
-  const { data, setData, show } = useTraining();
+  const { data, setData, show, health } = useTraining();
   const { back, push, home } = useTrainNav();
   const { showUndoToast } = useUndoToast();
   const reduced = useReducedMotion();
@@ -236,7 +237,8 @@ export function PastLiftsPage() {
     (a.endedAt! < b.endedAt! ? 1 : a.endedAt! > b.endedAt! ? -1 : a.date < b.date ? 1 : -1);
 
   // Live (non-deleted) sessions drive stats, PRs, weeks and the subtitle.
-  const live = useMemo(() => liveSessions(data.sessions).sort(byEndedAtDesc), [data.sessions]);
+  const timeline = health?.sessions ?? data.sessions;
+  const live = useMemo(() => liveSessions(timeline).sort(byEndedAtDesc), [timeline]);
 
   // The render list also keeps recently-deleted sessions just long enough to
   // play their cosmetic exit; they are inert and excluded from all stats.
@@ -249,6 +251,7 @@ export function PastLiftsPage() {
   const recordsBySession = useMemo(() => {
     const map = new Map<string, LiftRecord[]>();
     for (const s of live) {
+      if (!s.exercises.length) continue;
       // Deleted sessions never count toward another session's PRs.
       const history = data.sessions.filter(h => !h.deletedAt && h.endedAt && s.endedAt && h.endedAt < s.endedAt);
       map.set(s.id, sessionPRs(s, history));
@@ -372,7 +375,7 @@ export function PastLiftsPage() {
       <button type="button" className="tr-hist-back" onClick={() => back()}>
         <Icon name="chevronLeft" size={20} /> Train
       </button>
-      <h1>Past lifts</h1>
+      <h1>{health?.byId.size ? "All workouts" : "Past lifts"}</h1>
       <p className="tr-hist-sub">{subtitle}</p>
     </header>
     <div className="tr-scroll" onScroll={(event) => {
@@ -385,12 +388,17 @@ export function PastLiftsPage() {
         if (!shown.length) return null;
         const weekVolume = roundWhole(week.sessions.reduce((sum, s) => sum + sessionVolume(s, unit), 0));
         const weekApprox = week.sessions.some(s => isApprox(s, unit));
+        const activity = week.sessions.some(s => !s.exercises.length) ? "workout" : "lift";
         return <section key={week.start} className="tr-hist-week">
           <div className="tr-hist-week-head">
             <span>{weekLabel(week.start)}</span>
-            <span>{week.sessions.length} {week.sessions.length === 1 ? "lift" : "lifts"} · {weekApprox ? "≈" : ""}{formatAmount(weekVolume)} {unitLabel(unit)}</span>
+            <span>{week.sessions.length} {activity}{week.sessions.length === 1 ? "" : "s"}{weekVolume > 0 && <> · {weekApprox ? "≈" : ""}{formatAmount(weekVolume)} {unitLabel(unit)}</>}</span>
           </div>
           {shown.map(session => {
+            const row = health?.byId.get(session.id);
+            if (row && !session.exercises.length) return <div key={session.id} className="tr-card tr-health-history">
+              <HealthRow row={row}/>
+            </div>;
             const name = sessionName(session, data.plans);
             const records = recordsBySession.get(session.id) ?? [];
             const note = loggedNote(session, unit);
@@ -401,9 +409,10 @@ export function PastLiftsPage() {
                 <div className="tr-hist-card-top">
                   <div className="tr-hist-card-title">
                     <h2>{name}</h2>
+                    {row && <small>{row.source} · {healthMetrics(row)}</small>}
                     {/* Each fact stays on one line; the line wraps only between facts. */}
                     <p className="tr-hist-meta">
-                      <span>{formatShort(session.date)}</span> · <span>{sessionDurationLabel(session)}</span> · <span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
+                      <span>{formatShort(session.date)}</span> · {!row && <><span>{sessionDurationLabel(session)}</span> · </>}<span>{setCount(session)} {setCount(session) === 1 ? "set" : "sets"}</span> · <span>{sessionVolumeText(session, unit)}</span>
                       {records.length ? <> · <span className="tr-hist-pr">{records.length} PR{records.length === 1 ? "" : "s"}</span></> : null}
                     </p>
                     {note ? <p className="tr-hist-note">{note}</p> : null}

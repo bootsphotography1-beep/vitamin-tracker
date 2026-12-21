@@ -4,7 +4,7 @@
   --tr-muted:#626870; --tr-faint:#9198a1; --tr-line:#e1e3e6;
   --tr-green:#0d7645; --tr-tint:#e2f4e9; --tr-red:#ca2727; --tr-error:#ffe9e8;
   --tr-body:#d6dade; --tr-muscle:#c1c7cc; --tr-active:#24b978; --tr-mascot-shadow:rgba(0,0,0,.09);
-  --tr-ease:cubic-bezier(.22,1,.36,1); --tr-pop:cubic-bezier(.34,1.56,.64,1);
+  --tr-ease:cubic-bezier(.42,0,.58,1); --tr-pop:cubic-bezier(.34,1.56,.64,1);
   --tr-gutter:clamp(14px,6vw,24px);
   font: 500 16px/1.35 Inter,-apple-system,sans-serif;
   color:var(--tr-ink); text-align:left; letter-spacing:-.015em; color-scheme:light;
@@ -31,7 +31,7 @@
 :where(.tr) p {color:var(--tr-muted);font-size:15px;line-height:1.45;font-weight:400;overflow-wrap:anywhere}
 :where(.tr) small {display:block; font-size:13px; color:var(--tr-muted);font-weight:450;line-height:1.45}
 .tr button,.tr a,button.tr,.tr select {touch-action:manipulation; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
-  transition:scale 175ms var(--tr-ease),color 160ms var(--tr-ease),background-color 180ms var(--tr-ease),box-shadow 180ms var(--tr-ease)}
+  transition:scale 175ms var(--tr-ease),color 160ms var(--tr-ease),background-color 180ms var(--tr-ease),box-shadow 180ms var(--tr-ease),opacity 180ms var(--tr-ease)}
 :where(.tr) button, button:where(.tr) {margin:0; padding:0; background:none; border:0; appearance:none; min-height:44px; color:inherit; cursor:pointer;
   font:inherit;letter-spacing:inherit; display:flex; align-items:center; justify-content:center;gap:7px}
 .tr button:active,button.tr:active,.tr a:active,.tr select:active {scale:.975;transition-duration:90ms}
@@ -162,7 +162,7 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 
 /* Figma 03/08: sheets are a raised material in dark (not page black), so the edge reads against the dimmed screen. */
 .tr.tr-sheet.mike-motion-sheet-root {z-index:200;--tr-sheet:light-dark(#fff,#1c1c1e);--tr-card:light-dark(#f6f6f6,#000);--mike-motion-sheet-fill:var(--tr-sheet);--mike-motion-sheet-ink:var(--tr-ink);--mike-motion-sheet-grabber:var(--tr-line);
-  --mike-motion-sheet-open:500ms;--mike-motion-ease-out:cubic-bezier(.32,.72,0,1);--mike-motion-sheet-scrim:#0005}
+  --mike-motion-sheet-open:420ms;--mike-motion-ease-out:var(--tr-ease);--mike-motion-sheet-scrim:#0005}
 .tr-sheet .mike-motion-sheet__body {padding:16px var(--tr-gutter) calc(var(--safe-bottom) + 16px);max-height:calc(var(--vv-visible,100dvh) - var(--safe-top) - 58px)}
 .tr-sheet .mike-motion-sheet__body>h2 {margin:12px 0}
 .tr-sheet .mike-motion-sheet__body>small,.tr-sheet .mike-motion-sheet__body>p,.tr-sheet form small {margin:14px 0}

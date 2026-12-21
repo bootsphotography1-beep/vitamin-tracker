@@ -1,5 +1,6 @@
 import { Coach } from "./train/shared";
 import { useTrainingOptional } from "./train/TrainingContext";
+import { healthMetrics } from "./train/HealthWorkouts";
 import { CoachPick } from "./train/Nutrition";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -698,6 +699,12 @@ export function DiaryScreen() {
       const lead = (
         <TodayLead key="lead">
           <ResumeCard />
+          {shown.includes("workout") && training?.health && [...training.health.byId.values()]
+            .filter(row => row.session.date === date).map(row =>
+              <div key={row.session.id} className="tr tr-health-today">
+                <strong>{row.session.name || "Workout"} · {row.source}</strong>
+                <small>{healthMetrics(row)}</small>
+              </div>)}
           <GetStartedCard />
           {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
         </TodayLead>

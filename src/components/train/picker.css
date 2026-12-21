@@ -19,13 +19,13 @@
 .tr .tr-picker-search-clear {
   width: 36px; height: 36px; min-height: 36px; flex: none; margin-right: 7px;
   border-radius: 50%; color: var(--tr-muted); background: var(--tr-field);
-  animation: tr-picker-clear-in 180ms cubic-bezier(.23,1,.32,1) both;
+  animation: tr-picker-clear-in 180ms var(--tr-ease) both;
 }
 .tr .tr-picker-search-clear:active { scale: .9; }
 @keyframes tr-picker-clear-in { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
 
 /* Rows animate in on search (opacity + 6px rise, ≤150ms, capped stagger). */
-.tr .tr-picker-row { animation: tr-picker-row-in 150ms ease-out both; }
+.tr .tr-picker-row { animation: tr-picker-row-in 150ms var(--tr-ease) both; }
 @keyframes tr-picker-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .tr-picker-empty { padding: 20px 2px 4px; font-size: 15px; }
@@ -34,7 +34,7 @@
 .tr .tr-picker-customrow {
   width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left;
   padding: 10px 12px; border-radius: 18px; background: var(--tr-card); margin-top: 8px; min-height: 64px;
-  transition: background-color 160ms ease-out;
+  transition: background-color 160ms var(--tr-ease);
 }
 .tr-picker-customrow:active { scale: .985; }
 .tr-picker-custom-plus {
@@ -43,7 +43,7 @@
 }
 
 /* Inline custom-exercise panel (replaces the list while open). */
-.tr-picker-custom { display: flex; flex-direction: column; min-height: 0; padding-bottom: 4px; animation: tr-picker-panel-in 200ms cubic-bezier(.23,1,.32,1) both; }
+.tr-picker-custom { display: flex; flex-direction: column; min-height: 0; padding-bottom: 4px; animation: tr-picker-panel-in 200ms var(--tr-ease) both; }
 @keyframes tr-picker-panel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tr-picker-custom-label { font-size: 13px; font-weight: 600; color: var(--tr-muted); margin: 16px 2px 8px; }
 label.tr-picker-custom-label { display: block; }
