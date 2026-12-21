@@ -82,7 +82,7 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
       // No native <select> anywhere on PortionScreen
       expect(mounted.host.querySelectorAll("select")).toHaveLength(0);
 
-      // The meal is the When control's pill: it opens the Meal and time sheet with all 4 meals, and picking Dinner changes it.
+      // The meal opens its own menu with all 4 meals, and picking Dinner changes it.
       const mealPill = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ql-context-pill"]')!;
       expect(mealPill).not.toBeNull();
       expect(mealPill.textContent).toContain("Lunch");
@@ -90,9 +90,9 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
 
       click(mealPill);
       expect(mealPill.getAttribute("aria-expanded")).toBe("true");
-      const sheet = document.querySelector('[data-testid="portion-when-sheet"]');
+      const sheet = document.querySelector('[data-testid="portion-when-meal-menu"]');
       expect(sheet).not.toBeNull();
-      const options = sheet!.querySelectorAll<HTMLButtonElement>('[role="radio"][data-meal]');
+      const options = sheet!.querySelectorAll<HTMLButtonElement>('[role="option"][data-meal]');
       expect(options).toHaveLength(4);
       expect(Array.from(options).map((o) => o.getAttribute("data-meal"))).toEqual([
         "breakfast",
@@ -101,7 +101,7 @@ describe("R53 · Unified × close button & custom MikeSelect dropdown", () => {
         "snacks",
       ]);
 
-      click(sheet!.querySelector<HTMLButtonElement>('[role="radio"][data-meal="dinner"]')!);
+      click(sheet!.querySelector<HTMLButtonElement>('[role="option"][data-meal="dinner"]')!);
       expect(mealPill.textContent).toContain("Dinner");
       // Editing an entry: the commit button reads "Save" (Figma v9.1 Edit entry).
       expect(mounted.host.querySelector('[data-testid="portion-commit-lane"] button')?.textContent?.trim()).toBe("Save");

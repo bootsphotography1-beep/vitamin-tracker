@@ -323,7 +323,7 @@ describe("food detail layout", () => {
 });
 
 describe("phone vitamins and minerals disclosure", () => {
-  it("lists the top 3 vitamins/minerals of the entry, and drops them for an invalid amount", () => {
+  it("lists the top 6 vitamins/minerals of the entry, and drops them for an invalid amount", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
@@ -335,7 +335,8 @@ describe("phone vitamins and minerals disclosure", () => {
       const list = app.container.querySelector('[data-testid="portion-micros-list"]');
       const rows = Array.from(list!.querySelectorAll(".ins-micro-row"));
       expect(rows.length).toBeGreaterThan(0);
-      expect(rows.length).toBeLessThanOrEqual(3);
+      expect(rows.length).toBeLessThanOrEqual(6);
+      for (const r of rows) expect(r.querySelector(".ins-micro-pct")?.textContent).toMatch(/^\d+%$/);
       for (const r of rows) expect(r.querySelector(".ins-micro-name")?.textContent).toBeTruthy();
       for (const r of rows) expect(r.querySelector(".ins-micro-amt")?.textContent).toMatch(/\d/);
       app.setAmount("0");
@@ -470,20 +471,20 @@ describe("portion keyboard focus group", () => {
 });
 
 describe("v9.1 food detail (Figma Logging flow E): fewer pills, plain grouped rows", () => {
-  it("a new log shows a source line, a calm macro card, Amount and Unit fields, Meal / Time rows and Log to <meal>: no pills, no micros count", () => {
+  it("a new log shows a source line, the calories and macros, one bar with the meal, time and typed amount, and Log to <meal>: no pills, no micros count", () => {
     window.localStorage.clear();
     const app = mountPortion({ foodId: "usda-173904", meal: "breakfast" });
     try {
       expect(app.container.querySelector('[data-testid="portion-source-line"]')?.textContent).toMatch(/^Verified · USDA/);
       expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^For /);
       const card = app.container.querySelector('[data-testid="portion-summary-card"]');
-      expect(card?.textContent).toMatch(/kcal/);
+      expect(app.container.querySelector('[data-testid="portion-summary-kcal"]')?.textContent).toMatch(/^\d+ kcal$/);
       expect(card?.textContent).toMatch(/Protein.*Carbs.*Fat/);
       const rows = app.container.querySelector('[data-testid="portion-rows"]');
-      // Serving is now a typed Amount field beside a Unit picker; Meal and Time are the plain rows.
+      // The amount is typed between − and +, beside its unit; the meal and the time sit above it.
       expect(app.container.querySelector('[data-testid="portion-amount-input"]')).not.toBeNull();
       expect(app.container.querySelector('[data-testid="portion-unit-select"]')).not.toBeNull();
-      expect(rows?.textContent).toMatch(/Meal.*Breakfast.*Time/);
+      expect(rows?.querySelector('[data-testid="ql-context-pill"]')?.textContent).toBe("Breakfast");
       expect(rows?.textContent).toMatch(/\d{1,2}:\d{2} (am|pm)/);
       expect(app.container.querySelector(".v7-when-pill")).toBeNull();
       expect(app.container.querySelector('[data-testid="ql-micros"]')).toBeNull();

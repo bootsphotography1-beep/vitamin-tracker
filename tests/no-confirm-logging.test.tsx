@@ -71,13 +71,13 @@ describe("logging asks no questions", () => {
     }
   });
 
-  it("Edit entry (Figma v9.1 I) is calm: a title, one 'Logged to' line, an Amount field and plain Meal / Time rows, no pills or capsules", () => {
+  it("Edit entry (Figma v9.1 I) is calm: a title, one 'Logged to' line, one bar with the meal, time and typed amount, no pills or capsules", () => {
     const app = mount();
     try {
       expect(app.container.querySelector('[data-testid="portion-title"]')?.textContent).toBe("Edit entry");
       expect(app.container.querySelector('[data-testid="portion-logged-line"]')?.textContent).toMatch(/^Logged to Breakfast · /);
-      expect(app.container.querySelector('[data-testid="portion-rows"]')?.textContent).toMatch(/Meal.*Breakfast.*Time/);
-      // Amount is a typed field beside a Unit picker above the plain rows.
+      expect(app.container.querySelector('[data-testid="portion-rows"] [data-testid="ql-context-pill"]')?.textContent).toBe("Breakfast");
+      // The amount is typed between − and +, beside its unit.
       expect(app.container.querySelector('[data-testid="portion-amount-input"]')).not.toBeNull();
       expect(app.container.querySelector('[data-testid="portion-unit-select"]')).not.toBeNull();
       // An existing entry shows no vitamins / full nutrition sections.

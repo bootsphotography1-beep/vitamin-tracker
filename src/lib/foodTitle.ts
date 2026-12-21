@@ -47,7 +47,10 @@ export function resultTitleParts(food: Pick<Food, "name" | "qualifier" | "custom
 export function foodNameParts(food: Pick<Food, "name" | "qualifier" | "custom">): { head: string; rest: string } {
   const name = food.name.trim();
   if (food.custom) return { head: name, rest: "" };
+  // A qualifier the name already says ("Oatmeal, cooked with water" + "cooked") is not said twice.
+  const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter(Boolean);
   const { title, variant } = resultTitleParts(food);
+  if (food.qualifier && title === name && words(food.qualifier).every((w) => words(name).includes(w))) return foodNameParts({ name });
   // resultTitleParts leaves a parenthesis out of a split name; the whole name keeps it.
   if (variant && (food.qualifier || !name.includes("("))) {
     const lowered = variant.charAt(0).toLowerCase() + variant.slice(1);

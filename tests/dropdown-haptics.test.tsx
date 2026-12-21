@@ -162,7 +162,7 @@ describe("round10 · dropdown selection haptics", () => {
   it("fires one selectionChanged, after selectionStart, when Meal changes lunch → dinner", () => {
     const mounted = mount(editEntryApp());
     try {
-      // The meal is the When control's pill; picking Dinner in its sheet is one selection tick.
+      // The meal opens its own menu; picking Dinner in it is one selection tick.
       const pill = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ql-context-pill"]')!;
       expect(pill.textContent).toContain("Lunch");
       tap(pill);
@@ -170,7 +170,7 @@ describe("round10 · dropdown selection haptics", () => {
       plugin.selectionChanged.mockClear();
       plugin.calls.length = 0;
 
-      const dinner = document.querySelector<HTMLButtonElement>('[data-testid="portion-when-sheet"] [role="radio"][data-meal="dinner"]')!;
+      const dinner = document.querySelector<HTMLButtonElement>('[data-testid="portion-when-meal-menu"] [role="option"][data-meal="dinner"]')!;
       expect(dinner).not.toBeNull();
       tap(dinner);
       settle();

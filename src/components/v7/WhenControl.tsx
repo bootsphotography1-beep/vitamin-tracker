@@ -35,9 +35,9 @@ export function WhenControl({
   /** Hide the day stepper (an already-logged entry stays on its day). */
   dateLocked?: boolean;
   testId?: string;
-  /** "pills" is the two capsules under the close button; "rows" is two plain Meal and Time rows (the v9.1 food detail and
-   *  Edit entry), which open the same sheet. */
-  variant?: "pills" | "rows" | "summary";
+  /** "pills" is the two capsules under the close button; "dock" is the food detail's bottom bar: the meal opens its own
+   *  short menu, the time opens the sheet. */
+  variant?: "pills" | "dock" | "summary";
   /** Show the visible time as "9:41 am" (the Inspicado food detail) instead of "9:41 AM". */
   lowerMeridiem?: boolean;
 }) {
@@ -103,7 +103,6 @@ export function WhenControl({
   const timeValue = value.time || timeInputOf(Date.now());
   const host = typeof document === "undefined" ? null : (rowRef.current?.closest<HTMLElement>(".mike-add-sheet, dialog") ?? document.body);
 
-  const rows = variant === "rows";
   return (
     <div className="v7 v7-when" ref={rowRef} data-testid={testId}>
       {variant === "summary" ? (
@@ -111,32 +110,20 @@ export function WhenControl({
           aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })} onClick={() => show(mealPill.current)}>
           <span>{diaryMeals.nameOf(value.meal) === "Snacks" ? t("Snack") : mealLabel}</span><Icon name="chevronDown" size={16} />
         </button>
-      ) : rows ? <div className="v7-when-lines">
-      <button
-        ref={mealPill}
-        type="button"
-        className="v7-when-line"
-        data-testid="ql-context-pill"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={t("Meal: {meal}. Change meal and time", { meal: mealLabel })}
-        onClick={() => show(mealPill.current)}
-      >
-        <span>{t("Meal")}</span>
-        <span className="v7-when-line-value"><span>{mealLabel}</span><Icon name="chevronRight" size={16} /></span>
-      </button>
+      ) : variant === "dock" ? <div className="ins-dock-when">
+      <MealMenu value={value.meal} label={mealLabel} options={options} extraTag={extraTag} testId={testId} onPick={pickMeal} />
       <button
         ref={timePill}
         type="button"
-        className="v7-when-line"
+        className="ins-dock-link"
         data-testid="ql-time"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={t("Time: {time}. Change meal and time", { time: whenLabel(value.date, value.time) })}
         onClick={() => show(timePill.current)}
       >
-        <span>{t("Time")}</span>
-        <span className="v7-when-line-value"><Num>{lowerMeridiem ? whenLabel(value.date, value.time).replace(/\s(AM|PM)$/, (m) => m.toLowerCase()) : whenLabel(value.date, value.time)}</Num><Icon name="chevronRight" size={16} /></span>
+        <span><Num>{lowerMeridiem ? whenLabel(value.date, value.time).replace(/\s(AM|PM)$/, (m) => m.toLowerCase()) : whenLabel(value.date, value.time)}</Num></span>
+        <Icon name="chevronDown" size={16} />
       </button>
       </div> : <>
       <button
@@ -283,6 +270,106 @@ export function WhenControl({
             host,
           )
         : null}
+    </div>
+  );
+}
+
+/** The food detail's meal: the name in the bar, and the person's meals in a menu that opens upward from it. */
+function MealMenu({
+  value,
+  label,
+  options,
+  extraTag,
+  testId,
+  onPick,
+}: {
+  value: MealId;
+  label: string;
+  options: ReadonlyArray<{ id: MealId; label: string }>;
+  /** Set when the entry sits in a hidden or removed meal: it shows as one extra, tagged row. */
+  extraTag: string | null;
+  testId: string;
+  onPick: (next: MealId) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const close = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    menu.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // The menu owns Escape: only it closes, not the whole sheet.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open, close]);
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const rows = [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    rows[(rows.indexOf(document.activeElement as HTMLElement) + step + rows.length) % rows.length]?.focus();
+  };
+
+  const rows = extraTag ? [...options, { id: value, label: `${label} (${extraTag})` }] : options;
+  return (
+    <div className="ins-dock-meal">
+      <button
+        ref={button}
+        type="button"
+        className="ins-dock-link"
+        data-testid="ql-context-pill"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={t("Meal: {meal}", { meal: label })}
+        onClick={() => { haptic("light"); setOpen((o) => !o); }}
+      >
+        <span>{label}</span>
+        <Icon name="chevronDown" size={16} />
+      </button>
+      <div
+        ref={menu}
+        id={menuId}
+        role="listbox"
+        aria-label={t("Meal")}
+        className="v7-dropdown"
+        data-testid={`${testId}-meal-menu`}
+        data-open={open}
+        aria-hidden={!open}
+        // @ts-expect-error `inert` is valid HTML but not yet in React 18's typings.
+        inert={open ? undefined : ""}
+        onKeyDown={onKeyDown}
+      >
+        <div className="v7-dd-group" aria-hidden="true"><p className="v7-label">{t("Meal")}</p></div>
+        {rows.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="option"
+            className="v7-dd-row"
+            data-meal={m.id}
+            aria-selected={m.id === value}
+            onClick={() => { onPick(m.id); close(); }}
+          >
+            <span>{m.label}</span>
+            {m.id === value ? <span className="v7-dd-check"><Icon name="check" size={16} /></span> : null}
+          </button>
+        ))}
+      </div>
+      <div className="v7-scrim ins-dock-scrim" data-open={open} onClick={close} aria-hidden="true" />
     </div>
   );
 }

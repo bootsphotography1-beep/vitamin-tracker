@@ -76,6 +76,7 @@
     "% daily value": {
       "part": "core",
       "refs": [
+        "components/PortionScreen.tsx:946",
         "components/v7/MicroList.tsx:14"
       ]
     },
@@ -903,7 +904,7 @@
     "Add to {meal} · {kcal} kcal": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:590"
+        "components/PortionScreen.tsx:593"
       ]
     },
     "Add weight": {
@@ -1368,21 +1369,20 @@
       "refs": [
         "components/CustomFoodScreen.tsx:258",
         "components/GramsAmountInput.tsx:38",
-        "components/v7/AmountCard.tsx:114"
-      ],
-      "more": 1
+        "components/v7/AmountCard.tsx:73"
+      ]
     },
     "Amount (g)": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:797",
-        "components/PortionScreen.tsx:852"
+        "components/PortionScreen.tsx:706",
+        "components/PortionScreen.tsx:853"
       ]
     },
     "Amount ({unit})": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:536"
+        "components/PortionScreen.tsx:539"
       ]
     },
     "Amount of {name}": {
@@ -1395,7 +1395,7 @@
     "Amounts are rounded for display. Values that are not reported stay unknown.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1075"
+        "components/PortionScreen.tsx:1079"
       ]
     },
     "Amounts left based on the meals logged today.": {
@@ -2052,7 +2052,7 @@
     "Back to search": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:686",
+        "components/PortionScreen.tsx:721",
         "components/supplements/LogSupplementSheet.tsx:522"
       ]
     },
@@ -3083,13 +3083,13 @@
     "Calories and macronutrients": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:978"
+        "components/PortionScreen.tsx:982"
       ]
     },
     "Calories and macros": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:801",
+        "components/PortionScreen.tsx:820",
         "components/firstmeal/BuildingYourDay.tsx:89",
         "components/nutrition-setup/dailyTargetsModel.ts:205"
       ]
@@ -4585,7 +4585,7 @@
     "Contains {items}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:761"
+        "components/PortionScreen.tsx:792"
       ]
     },
     "Contains {list}": {
@@ -4885,7 +4885,7 @@
     "Correct package values": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:752"
+        "components/PortionScreen.tsx:783"
       ]
     },
     "Could not read that backup file.": {
@@ -5758,8 +5758,8 @@
     "Daily total with this food": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1009",
-        "components/PortionScreen.tsx:1011"
+        "components/PortionScreen.tsx:1013",
+        "components/PortionScreen.tsx:1015"
       ]
     },
     "Daily totals": {
@@ -5811,8 +5811,8 @@
       "part": "core",
       "refs": [
         "components/WeightLogPicker.tsx:213",
-        "components/v7/WhenControl.tsx:249",
-        "components/v7/WhenControl.tsx:250"
+        "components/v7/WhenControl.tsx:236",
+        "components/v7/WhenControl.tsx:237"
       ]
     },
     "Day A": {
@@ -5888,6 +5888,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:1435"
+      ]
+    },
+    "Decrease amount": {
+      "part": "core",
+      "refs": [
+        "components/v7/AmountCard.tsx:126"
       ]
     },
     "Decrease meal quantity": {
@@ -5993,8 +5999,8 @@
     "Delete entry": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:775",
-        "components/PortionScreen.tsx:842"
+        "components/PortionScreen.tsx:806",
+        "components/PortionScreen.tsx:843"
       ]
     },
     "Delete plan": {
@@ -6050,8 +6056,8 @@
     "Deletes right away. Undo shows on Today for a few seconds.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:777",
-        "components/PortionScreen.tsx:844"
+        "components/PortionScreen.tsx:808",
+        "components/PortionScreen.tsx:845"
       ]
     },
     "Deleting your account": {
@@ -6942,7 +6948,7 @@
     "Edit entry": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:691"
+        "components/PortionScreen.tsx:726"
       ]
     },
     "Edit ingredients and portions": {
@@ -7022,7 +7028,7 @@
     "Editing {date}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:765"
+        "components/PortionScreen.tsx:796"
       ]
     },
     "Eggs": {
@@ -7132,13 +7138,13 @@
     "Energy unknown": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:154"
+        "components/PortionScreen.tsx:157"
       ]
     },
     "Energy {kcal} kcal": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:154"
+        "components/PortionScreen.tsx:157"
       ]
     },
     "Engage your lats by drawing your shoulder blades slightly down and brace your core with your legs steady beneath you.": {
@@ -7236,7 +7242,7 @@
     "Enter an amount greater than 0.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:92",
+        "components/PortionScreen.tsx:95",
         "lib/customFoodForm.ts:115",
         "lib/firstMeal.ts:418"
       ],
@@ -7325,7 +7331,7 @@
     "Enter up to 3,000 g.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:93"
+        "components/PortionScreen.tsx:96"
       ]
     },
     "Entries removed": {
@@ -8168,7 +8174,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:623",
-        "components/PortionScreen.tsx:691"
+        "components/PortionScreen.tsx:726"
       ]
     },
     "Food diary": {
@@ -8369,8 +8375,8 @@
     "For {amount}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:796",
-        "components/PortionScreen.tsx:803"
+        "components/PortionScreen.tsx:705",
+        "components/PortionScreen.tsx:735"
       ]
     },
     "Forearms": {
@@ -8650,8 +8656,8 @@
     "Full nutrition": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:961",
-        "components/PortionScreen.tsx:963"
+        "components/PortionScreen.tsx:964",
+        "components/PortionScreen.tsx:966"
       ]
     },
     "Full score": {
@@ -9820,7 +9826,7 @@
     "How to measure this": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:877"
+        "components/PortionScreen.tsx:878"
       ]
     },
     "How to use a food scale": {
@@ -10165,6 +10171,12 @@
       "refs": [
         "lib/supabaseAuth.ts:359",
         "lib/supabaseAuth.ts:362"
+      ]
+    },
+    "Increase amount": {
+      "part": "core",
+      "refs": [
+        "components/v7/AmountCard.tsx:126"
       ]
     },
     "Increase meal quantity": {
@@ -10910,7 +10922,7 @@
     "Less": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1053",
+        "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:83"
       ]
     },
@@ -11474,7 +11486,7 @@
       "refs": [
         "components/CustomMealSheet.tsx:657",
         "components/CustomMealSheet.tsx:753",
-        "components/PortionScreen.tsx:589"
+        "components/PortionScreen.tsx:592"
       ],
       "more": 3
     },
@@ -11638,7 +11650,7 @@
     "Logged to {meal} · {when}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:703"
+        "components/PortionScreen.tsx:832"
       ]
     },
     "Logged {name}": {
@@ -12321,7 +12333,7 @@
     "Macronutrients for this portion": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:223"
+        "components/PortionScreen.tsx:226"
       ]
     },
     "Macros": {
@@ -12567,16 +12579,16 @@
     "Meal": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:903",
-        "components/PortionScreen.tsx:908",
+        "components/PortionScreen.tsx:904",
+        "components/PortionScreen.tsx:909",
         "components/SearchScreen.tsx:1170"
       ],
-      "more": 4
+      "more": 5
     },
     "Meal and time": {
       "part": "core",
       "refs": [
-        "components/v7/WhenControl.tsx:177"
+        "components/v7/WhenControl.tsx:164"
       ]
     },
     "Meal deleted": {
@@ -12676,15 +12688,15 @@
     "Meal: {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1155"
+        "components/SearchScreen.tsx:1155",
+        "components/v7/WhenControl.tsx:337"
       ]
     },
     "Meal: {meal}. Change meal and time": {
       "part": "core",
       "refs": [
-        "components/v7/WhenControl.tsx:111",
-        "components/v7/WhenControl.tsx:122",
-        "components/v7/WhenControl.tsx:149"
+        "components/v7/WhenControl.tsx:110",
+        "components/v7/WhenControl.tsx:136"
       ]
     },
     "Meals": {
@@ -12846,7 +12858,7 @@
       "part": "core",
       "refs": [
         "components/MealIdeasSection.tsx:396",
-        "components/PortionScreen.tsx:1050"
+        "components/PortionScreen.tsx:1054"
       ]
     },
     "Micronutrients covered today.": {
@@ -13517,7 +13529,7 @@
       "part": "core",
       "refs": [
         "App.tsx:1144",
-        "components/PortionScreen.tsx:1053",
+        "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:86"
       ]
     },
@@ -13848,7 +13860,7 @@
       "refs": [
         "components/DateNav.tsx:106",
         "components/GlucoseCharts.tsx:514",
-        "components/v7/WhenControl.tsx:255"
+        "components/v7/WhenControl.tsx:242"
       ]
     },
     "Next night": {
@@ -14387,7 +14399,7 @@
     "No vitamins or minerals reported for this amount.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:958"
+        "components/PortionScreen.tsx:961"
       ]
     },
     "No wearables found": {
@@ -14582,7 +14594,7 @@
     "Not found": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:369"
+        "components/PortionScreen.tsx:372"
       ]
     },
     "Not logged": {
@@ -14818,7 +14830,7 @@
       "refs": [
         "components/DashboardInsights.tsx:330",
         "components/WeightLogPicker.tsx:142",
-        "components/v7/WhenControl.tsx:276"
+        "components/v7/WhenControl.tsx:263"
       ]
     },
     "Now take a picture of the front of the package": {
@@ -14842,7 +14854,7 @@
     "Number of servings": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:536"
+        "components/PortionScreen.tsx:539"
       ]
     },
     "Nutrient coverage <b>{lit}/{total}</b>": {
@@ -15957,7 +15969,7 @@
     "Photo of {name}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:714"
+        "components/PortionScreen.tsx:745"
       ]
     },
     "Pick a split for your macro targets.": {
@@ -16229,7 +16241,7 @@
     "Portions over 10 kg aren't plausible. Enter a smaller amount.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:94"
+        "components/PortionScreen.tsx:97"
       ]
     },
     "Position the knee pad right behind your kneecaps with the balls of your feet firmly on the bar.": {
@@ -16631,7 +16643,7 @@
       "refs": [
         "components/DateNav.tsx:95",
         "components/GlucoseCharts.tsx:507",
-        "components/v7/WhenControl.tsx:251"
+        "components/v7/WhenControl.tsx:238"
       ]
     },
     "Previous night": {
@@ -18160,7 +18172,7 @@
     "Reuse this amount from Quick Log › Saved.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1002"
+        "components/PortionScreen.tsx:1006"
       ]
     },
     "RevenueCat and Apple: subscriptions and purchases, linked to your account ID, never your email": {
@@ -18457,7 +18469,7 @@
       "part": "core",
       "refs": [
         "components/MealsScreen.tsx:424",
-        "components/PortionScreen.tsx:587",
+        "components/PortionScreen.tsx:590",
         "components/WeightLogSheet.tsx:129"
       ],
       "more": 6
@@ -18484,7 +18496,7 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:753",
-        "components/PortionScreen.tsx:587",
+        "components/PortionScreen.tsx:590",
         "components/supplements/LogSupplementSheet.tsx:741"
       ],
       "more": 1
@@ -18529,7 +18541,7 @@
     "Save portion": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:999"
+        "components/PortionScreen.tsx:1003"
       ]
     },
     "Save profile": {
@@ -18608,7 +18620,7 @@
     "Saved portion": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:999"
+        "components/PortionScreen.tsx:1003"
       ]
     },
     "Saved portion · {amount}": {
@@ -19003,19 +19015,19 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:626",
-        "components/PortionScreen.tsx:652"
+        "components/PortionScreen.tsx:654"
       ]
     },
     "Serving Size": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:869"
+        "components/PortionScreen.tsx:870"
       ]
     },
     "Serving Size: {unit}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:883"
+        "components/PortionScreen.tsx:884"
       ]
     },
     "Serving amount": {
@@ -19528,7 +19540,7 @@
     "Show all reported micronutrients ({count} more)": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1071"
+        "components/PortionScreen.tsx:1075"
       ]
     },
     "Show buddy on Today": {
@@ -19546,7 +19558,7 @@
     "Show fewer micronutrients": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1070"
+        "components/PortionScreen.tsx:1074"
       ]
     },
     "Show names and amounts": {
@@ -21447,7 +21459,7 @@
     "Summary": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1088",
+        "components/PortionScreen.tsx:1092",
         "components/train/MealReviewScreen.tsx:355"
       ]
     },
@@ -22650,7 +22662,7 @@
     "This food is no longer available.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:379"
+        "components/PortionScreen.tsx:382"
       ]
     },
     "This goal stays the same when your weight or activity changes.": {
@@ -22887,8 +22899,7 @@
       "part": "core",
       "refs": [
         "components/WeightLogScreen.tsx:253",
-        "components/v7/WhenControl.tsx:138",
-        "components/v7/WhenControl.tsx:262"
+        "components/v7/WhenControl.tsx:249"
       ]
     },
     "Time asleep": {
@@ -22900,13 +22911,13 @@
     "Time logged": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:922"
+        "components/PortionScreen.tsx:923"
       ]
     },
     "Time of day": {
       "part": "core",
       "refs": [
-        "components/v7/WhenControl.tsx:265"
+        "components/v7/WhenControl.tsx:252"
       ]
     },
     "Time to log a meal.": {
@@ -22919,8 +22930,8 @@
     "Time: {time}. Change meal and time": {
       "part": "core",
       "refs": [
-        "components/v7/WhenControl.tsx:135",
-        "components/v7/WhenControl.tsx:163"
+        "components/v7/WhenControl.tsx:122",
+        "components/v7/WhenControl.tsx:150"
       ]
     },
     "To change access later, open the Health app, then Profile, Apps, Mike.": {
@@ -23632,7 +23643,7 @@
         "components/more/MoSheets.tsx:134",
         "components/more/MoSheets.tsx:208"
       ],
-      "more": 2
+      "more": 1
     },
     "Unit for {name}": {
       "part": "core",
@@ -23643,7 +23654,7 @@
     "Unit: {unit}": {
       "part": "core",
       "refs": [
-        "components/v7/AmountCard.tsx:138"
+        "components/v7/AmountCard.tsx:168"
       ]
     },
     "Units": {
@@ -23741,7 +23752,7 @@
     "Update portion": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:585"
+        "components/PortionScreen.tsx:588"
       ]
     },
     "Updated {date}": {
@@ -24354,14 +24365,14 @@
     "Vitamins and minerals": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:942",
-        "components/PortionScreen.tsx:944"
+        "components/PortionScreen.tsx:943",
+        "components/PortionScreen.tsx:945"
       ]
     },
     "Vitamins and minerals for this portion": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1043"
+        "components/PortionScreen.tsx:1047"
       ]
     },
     "Vitamins and minerals stay unrecorded (—).": {
@@ -24403,7 +24414,7 @@
     "Volume": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:654",
+        "components/PortionScreen.tsx:656",
         "components/train/PastLifts.tsx:612",
         "components/train/TrainScreen.tsx:193"
       ]
@@ -24411,7 +24422,7 @@
     "Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:890"
+        "components/PortionScreen.tsx:891"
       ]
     },
     "Volume is weight × reps for one set or the total across your working sets for that exercise.": {
@@ -26609,7 +26620,7 @@
     "g (grams)": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:626"
+        "components/PortionScreen.tsx:628"
       ]
     },
     "g avg": {
@@ -26639,7 +26650,7 @@
     "grams": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:647",
+        "components/PortionScreen.tsx:649",
         "components/firstmeal/FirstMealTargetsReveal.tsx:237",
         "components/nutrition-setup/DailyTargetsScreen.tsx:330"
       ]
@@ -26926,7 +26937,7 @@
     "not reported": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:568"
+        "components/PortionScreen.tsx:571"
       ]
     },
     "oats": {
@@ -27231,7 +27242,7 @@
       "part": "core",
       "refs": [
         "components/MikeChatPage.tsx:88",
-        "components/PortionScreen.tsx:591",
+        "components/PortionScreen.tsx:594",
         "components/firstmeal/firstMealFormat.ts:23"
       ],
       "more": 1
@@ -29046,7 +29057,7 @@
     "{listed} of {total} found": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:1051"
+        "components/PortionScreen.tsx:1055"
       ]
     },
     "{list} + {count} more": {
@@ -29191,7 +29202,7 @@
     "{meal} is {status}. Pick another meal to move this entry.": {
       "part": "core",
       "refs": [
-        "components/v7/WhenControl.tsx:223"
+        "components/v7/WhenControl.tsx:210"
       ]
     },
     "{meal} picks": {
@@ -29581,7 +29592,7 @@
     "{pct}% of kcal": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:233"
+        "components/PortionScreen.tsx:236"
       ]
     },
     "{pct}% of the general FDA Daily Value.": {
@@ -29611,7 +29622,7 @@
     "{percent} of daily target": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:561"
+        "components/PortionScreen.tsx:564"
       ]
     },
     "{percent} of sleep": {

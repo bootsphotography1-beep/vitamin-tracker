@@ -143,3 +143,17 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-sea
 /* While typing, the basis and filter wait for Done (app.css `.search-secondary`); the header collapses to the
  * column names so one more result stays above the keyboard. */
 html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .search-results-head.search-results-head { min-height: 0; margin-top: 0; }
+
+/* One even dim behind an open menu. The scrim is clipped to the scroller, which starts under the grab bar, so the
+ * strip above it stayed white: it takes the same dim, on the same timing as .mike-pop-scrim. The source filter's
+ * trigger is only lifted over the dim for its own menu, not while the meal menu is open. */
+.mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-grab-bar { position: relative; }
+.mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-grab-bar::after {
+  content: ""; position: absolute; inset: 0; background: var(--mike-scrim); opacity: 0; pointer-events: none;
+  transition: opacity var(--mike-popover-out) var(--mike-motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.mike-add-sheet.v7[data-sheet-route="search"]:has(.search-filter-scrim[data-state="open"]) .mike-add-sheet-grab-bar::after { opacity: 1; transition-duration: 200ms; }
+.mike-add-sheet.v7[data-sheet-route="search"]:has(.ins-meal-menu .search-filter-scrim) .search-filter-trigger { z-index: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-grab-bar::after { transition: opacity var(--mike-popover-fade) linear !important; }
+}

@@ -5,6 +5,8 @@ import { springCss, DROPDOWN_SPRING } from "../../lib/spring";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Num } from "./Num";
 import { useT } from "../../i18n";
+import { haptic } from "../../lib/haptics";
+import { nudgeAmount } from "../../lib/portionStep";
 
 const dd = springCss(DROPDOWN_SPRING.response, DROPDOWN_SPRING.dampingFraction);
 const DD_STYLE = { "--v7-dd-dur": `${dd.durationMs}ms`, "--v7-dd-ease": dd.easing } as CSSProperties;
@@ -39,6 +41,7 @@ export function AmountCard({
   defaultOpen = false,
   rowLabel,
   layout = "card",
+  maxAmount = Infinity,
 }: {
   value: string;
   onValueChange?: (next: string) => void;
@@ -60,9 +63,11 @@ export function AmountCard({
   /** Draw the card as one plain row inside a grouped card ("Serving" or "Amount" on the left, the number and the unit on
    *  the right), the v9.1 food detail and Edit entry. Everything else about it stays the same. */
   rowLabel?: string;
-  /** "fields": the food detail's two labelled fields (Figma 292:5676): a typed Amount box and a Unit picker box side by
-   *  side, no summary line under them. The dropdown and its options are the same. */
-  layout?: "card" | "fields";
+  /** "dock": the food detail's bottom bar. A typed amount between − and +, the unit beside it, and the same dropdown
+   *  opening upward over one even scrim that greys the whole sheet, the bar included. */
+  layout?: "card" | "dock";
+  /** The largest amount + may reach, in the current unit (dock only). */
+  maxAmount?: number;
 }) {
   const t = useT();
   const effectiveAmountLabel = amountLabel ?? t("Amount");
@@ -75,9 +80,8 @@ export function AmountCard({
   const menuId = useId();
   const errorId = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
-  const fields = layout === "fields";
-  const amountId = useId();
-  const unitLabelId = useId();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const dock = layout === "dock";
   const current = groups.flatMap((g) => g.options).find((o) => o.id === unitId);
 
   // A new error scrolls into view so it can never sit behind the Log Foods bar.
@@ -88,11 +92,18 @@ export function AmountCard({
   // The scrim dims what is below the amount card; the card itself and what sits above it stay clear.
   useLayoutEffect(() => {
     if (!open) return;
+    if (dock) {
+      // The menu's height is the CSS's business here; the chosen unit only has to be in view when it scrolls.
+      const menu = menuRef.current;
+      const row = menu?.querySelector<HTMLElement>('[aria-checked="true"]');
+      if (menu && row) menu.scrollTop = Math.max(0, row.offsetTop - (menu.clientHeight - row.offsetHeight) / 2);
+      return;
+    }
     if (cardRef.current) setScrimTop(cardRef.current.getBoundingClientRect().bottom);
     const pill = pillRef.current?.getBoundingClientRect();
     // Short phones (iPhone SE): the list scrolls inside the space between the pill and the Log Foods bar.
     if (pill) setMaxHeight(Math.max(180, Math.floor(window.innerHeight - pill.bottom - 8 - 96)));
-  }, [open]);
+  }, [open, dock]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -106,27 +117,46 @@ export function AmountCard({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const nudge = (direction: 1 | -1) => {
+    const next = nudgeAmount(value, unitId, direction, maxAmount);
+    return (
+      <button
+        type="button"
+        className="ins-dock-step"
+        aria-label={direction === 1 ? t("Increase amount") : t("Decrease amount")}
+        disabled={next == null}
+        onClick={() => {
+          if (next == null) return;
+          haptic("selection");
+          onValueChange?.(next);
+        }}
+      >
+        <Icon name={direction === 1 ? "plus" : "minus"} size={20} />
+      </button>
+    );
+  };
+  const unitText = current?.label ?? "g";
+
   return (
     <>
-    <div ref={cardRef} className={fields ? "v7-amount ins-amount-fields" : rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
+    <div ref={cardRef} className={dock ? "v7-amount ins-dock-amount" : rowLabel ? "v7-amount v7-amount-as-row" : "v7-card v7-amount"} style={DD_STYLE}>
       <div className="v7-amount-row">
-        {rowLabel && !fields ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
-        {fields ? <label className="ins-field-label" htmlFor={amountId}>{t("Amount")}</label> : null}
+        {dock ? nudge(-1) : null}
+        {rowLabel && !dock ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
         <input
-          id={amountId}
           className="v7-amount-value"
           inputMode="decimal"
           aria-label={effectiveAmountLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           data-testid="portion-amount-input"
+          data-long={dock && value.length > 5 ? "true" : undefined}
           onFocus={(e) => e.currentTarget.select()}
           value={value}
           onChange={(e) => onValueChange?.(e.target.value)}
           readOnly={!onValueChange}
         />
         <div className="v7-dropdown-anchor">
-          {fields ? <span className="ins-field-label" id={unitLabelId} aria-hidden="true">{t("Unit")}</span> : null}
           <button
             ref={pillRef}
             type="button"
@@ -135,19 +165,21 @@ export function AmountCard({
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={menuId}
-            {...(fields ? { "aria-label": t("Unit: {unit}", { unit: current?.label ?? "g" }) } : {})}
+            {...(dock ? { "aria-label": t("Unit: {unit}", { unit: current?.label ?? "g" }) } : {})}
             onClick={() => setOpen((o) => !o)}
           >
-            <span>{current?.label ?? "g"}</span>
+            {/* "Serving (234 g)" is just "Serving" in the bar: the menu carries its weight. */}
+            <span>{dock ? unitText.replace(/\s*\([^)]*\)$/, "") || unitText : unitText}</span>
             <Icon name="chevronDown" size={16} />
           </button>
           <div
+            ref={menuRef}
             id={menuId}
             role="menu"
             className="v7-dropdown"
             data-open={open}
             data-reduced={reduced || undefined}
-            style={maxHeight ? { maxHeight } : undefined}
+            style={maxHeight && !dock ? { maxHeight } : undefined}
             aria-hidden={!open}
             // @ts-expect-error `inert` is valid HTML but not yet in React 18's typings.
             inert={open ? undefined : ""}
@@ -180,8 +212,9 @@ export function AmountCard({
             ))}
           </div>
         </div>
+        {dock ? nudge(1) : null}
       </div>
-      {fields ? null : summary ? (
+      {dock ? null : summary ? (
         <p className={`v7-amount-sum${summary.grams && summary.kcal ? "" : " is-empty"}`} data-testid="portion-amount-summary" aria-live="polite">
           <Num>{summary.grams ?? "—"} g</Num>
           <span aria-hidden="true"> · </span>
@@ -191,8 +224,9 @@ export function AmountCard({
       ) : (
         <p className="v7-amount-per"><Num>{perLabel}</Num></p>
       )}
-      {!fields && summary && conversion ? <p className="v7-amount-per" data-testid="portion-amount-conversion"><Num>{conversion}</Num></p> : null}
-      {open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
+      {!dock && summary && conversion ? <p className="v7-amount-per" data-testid="portion-amount-conversion"><Num>{conversion}</Num></p> : null}
+      {dock ? <div className="v7-scrim ins-dock-scrim" data-open={open} onClick={() => setOpen(false)} aria-hidden="true" />
+        : open ? <div className="v7-scrim" data-open="true" style={{ top: scrimTop }} onClick={() => setOpen(false)} aria-hidden="true" /> : null}
     </div>
     {/* The error sits under the card, in the scroll content: never in the button bar. */}
     {error ? <p ref={errorRef} id={errorId} className="v7-error" role="alert">{error}</p> : null}

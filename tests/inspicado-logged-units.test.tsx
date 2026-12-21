@@ -175,6 +175,7 @@ describe("result and detail titles", () => {
     expect(foodNameParts({ name: "Rolled oats, dry", qualifier: "dry" })).toEqual({ head: "Rolled oats", rest: "dry" });
     expect(foodNameParts({ name: "Milk (cow, goat), whole" })).toEqual({ head: "Milk (cow, goat)", rest: "whole" });
     expect(foodNameParts({ name: "Mum's soup, lentil", custom: true })).toEqual({ head: "Mum's soup, lentil", rest: "" });
+    expect(foodNameParts({ name: "Oatmeal, cooked with water", qualifier: "cooked" })).toEqual({ head: "Oatmeal", rest: "cooked with water" });
     expect(foodNameParts({ name: "Banana" })).toEqual({ head: "Banana", rest: "" });
   });
 });
