@@ -32,3 +32,12 @@ In this patch, allow WHOOP to write Workouts and Mike to read Workouts. Allow He
 3. Record a timed Mike lift and a tracker session together. Confirm one workout after returning to Mike, refreshing twice and relaunching. Verify back-to-back sessions remain distinct.
 4. Attach exercises, enter reps, add another set, save and edit. Check Undo, an existing minimized workout, and a typed same-day attachment. Verify one workout on Today, measured duration and no added calorie credit.
 5. Check the exercise picker, filters, dismissal with the keyboard open and Reduced Motion on device. Confirm no tracker data is required for manual logging.
+
+## Bluetooth pairing on iPhone
+
+The [Train footer and scanner](../../src/components/train/WearableConnect.tsx) and [Train settings](../../src/components/train/TrainSettings.tsx) use the same [heart rate connection](../../src/components/train/useHeartRate.ts). The [native plugin](../../native/ios/App/App/MikeHeartStrapPlugin.swift) looks for standard Bluetooth heart rate service 180D and subscribes to characteristic 2A37. The [automated tests](../../tests/train-heart-rate.test.tsx) simulate native events. Verify these steps with a real wearable before claiming support for a particular model.
+
+1. On a fresh install, open Train, leave without scrolling down, then return. Confirm the introductory card sits above Train settings. Viewing at least 75% of the card keeps it in place for this visit and selects the quiet footer for the next visit. Browsing must not ask for Bluetooth permission.
+2. Tap **Connect via Bluetooth**. Check the system permission prompt and deny access. Confirm Mike explains how to allow it. Re-enable access, try Bluetooth off and on, then scan without a wearable. Check that the empty state arrives 20 seconds after scanning actually starts.
+3. Enable HR Broadcast on WHOOP or use a compatible monitor. Check that the pulse animation accompanies scanning, device names update without duplicate rows and a device only shows as connected after subscribing. Test reduced motion and a long device name.
+4. Start a Mike workout, choose an exercise, and compare set detections and undo with actual work and rest. Test canceling a different pairing attempt while using Apple Health or Apple Watch. Verify disconnect, reconnect and a workout continuing after the sheet closes.

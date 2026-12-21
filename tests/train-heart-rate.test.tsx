@@ -7,6 +7,7 @@ import { PremiumProvider } from "../src/state/PremiumContext";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { TrainSettingsPage } from "../src/components/train/TrainSettings";
+import { TrainScreen } from "../src/components/train/TrainScreen";
 import { TrainNavContext } from "../src/components/train/nav";
 import { COACH_STORAGE_KEY, type CoachSettings } from "../src/lib/coach/types";
 import { initialTraining, newLift, newRow, readTraining, startDraft } from "../src/lib/train/workout";
@@ -55,7 +56,7 @@ function Settings() {
   </TrainNavContext.Provider> : null;
 }
 
-async function render(source?: CoachSettings["heartRate"], settings = false, configure?: (training: ReturnType<typeof initialTraining>) => void) {
+async function render(source?: CoachSettings["heartRate"], settings: boolean | "hub" = false, configure?: (training: ReturnType<typeof initialTraining>) => void) {
   const training = initialTraining();
   training.settings.heartRate = source;
   const lift = newLift("barbell-bench-press");
@@ -74,7 +75,7 @@ async function render(source?: CoachSettings["heartRate"], settings = false, con
   root = createRoot(host);
   await act(async () => {
     root.render(<PremiumProvider><AppStateProvider><UndoToastProvider><TrainingProvider suspended={false}>
-      {settings && <Settings />}
+      {settings === "hub" ? <TrainScreen/> : settings && <Settings />}
     </TrainingProvider></UndoToastProvider></AppStateProvider></PremiumProvider>);
   });
   if (!settings) await click(document.querySelector(".tr-bubble-main"));
@@ -116,6 +117,117 @@ describe("Train heart rate", () => {
     history.replaceState(null, "", "/");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("counts an actual footer view once, keeps the introduction stable, then switches to the quiet link", async () => {
+    let visibility!: (ratio: number) => void;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(target: HTMLElement) {
+        if (target.classList.contains("tr-wear-entry")) visibility = ratio =>
+          this.callback([{ target, isIntersecting: true, intersectionRatio: ratio } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    await render(undefined, "hub");
+    act(() => visibility(.3));
+    expect(readTraining().settings.wearableIntroSeen).toBeUndefined();
+    act(() => visibility(.8));
+    expect(readTraining().settings.wearableIntroSeen).toBe(true);
+    expect(button(/Connect via Bluetooth/)).toBeTruthy();
+    expect(strap.scan).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    const saved = readTraining();
+    await render(undefined, "hub", training => { training.settings = saved.settings; });
+    expect(button(/Connect a Bluetooth wearable/)).toBeTruthy();
+    expect(strap.scan).not.toHaveBeenCalled();
+  });
+
+  it("introduces Bluetooth once above Train settings and keeps the prior source on cancel", async () => {
+    await render({ source: "watch" }, "hub");
+    expect(strap.scan).not.toHaveBeenCalled();
+    expect(strap.connect).not.toHaveBeenCalled();
+    const intro = button(/Connect via Bluetooth/);
+    expect(intro?.nextElementSibling?.textContent).toContain("Train settings");
+    await click(intro);
+    expect(strap.scan).toHaveBeenCalledOnce();
+    expect(document.querySelector(".tr-wear-scan")?.getAttribute("data-busy")).toBe("false");
+    expect(document.body.textContent).toContain("Checking Bluetooth");
+    act(() => strap.emit("status", { state: "scanning" }));
+    expect(document.querySelector(".tr-wear-scan")?.getAttribute("data-busy")).toBe("true");
+    expect(document.body.textContent).toContain("Looking for wearables");
+    await click(button(/Cancel scan/));
+    expect(strap.stopScan).toHaveBeenCalledOnce();
+    expect(strap.count("device")).toBe(0);
+    expect(readTraining().settings.heartRate).toEqual({ source: "watch" });
+    expect(readTraining().settings.wearableIntroSeen).toBe(true);
+    expect(button(/Connect a Bluetooth wearable/)).toBeTruthy();
+    expect(button(/Connect via Bluetooth/)).toBeUndefined();
+  });
+
+  it("commits only a successful pairing, shares it with the workout and supports disconnect", async () => {
+    await render({ source: "health" }, "hub");
+    await click(button(/Connect via Bluetooth/));
+    act(() => {
+      strap.emit("status", { state: "scanning" });
+      strap.emit("device", { id: "band", name: "Test wearable" });
+    });
+    await click(button(/Test wearable/));
+    expect(strap.stopScan).toHaveBeenCalledOnce();
+    expect(readTraining().settings.heartRate).toEqual({ source: "health" });
+    act(() => strap.emit("status", { state: "connected", id: "other" }));
+    expect(readTraining().settings.heartRate).toEqual({ source: "health" });
+    // The draft subscribes after pairing and reads the existing native connection.
+    const paired = { state: "connected", id: "band", name: "Test wearable" };
+    strap.getStatus.mockResolvedValue(paired);
+    await act(async () => strap.emit("status", paired));
+    expect(readTraining().settings.heartRate).toEqual({ source: "strap", strapId: "band" });
+    expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toContain("Test wearable");
+    await click(button(/^Done$/));
+    expect(strap.connect).toHaveBeenCalledOnce();
+    expect(strap.disconnect).not.toHaveBeenCalled();
+    expect(document.querySelector(".tr-wear-quiet")?.textContent).toContain("Connected");
+    spike(strap);
+    expect(readTraining().draft?.lifts[0].rows[0].autoLogged).toBe(true);
+    await click(document.querySelector(".tr-wear-quiet"));
+    await click(button(/^Disconnect$/));
+    expect(strap.disconnect).toHaveBeenCalledOnce();
+    expect(readTraining().settings.heartRate).toBeUndefined();
+  });
+
+  it("handles denial, Bluetooth off and an empty scan, starting the timeout only after permission", async () => {
+    vi.useFakeTimers();
+    await render(undefined, "hub", training => { training.draft = undefined; });
+    await click(button(/Connect via Bluetooth/));
+    act(() => { vi.advanceTimersByTime(21_000); });
+    expect(strap.stopScan).not.toHaveBeenCalled();
+    act(() => strap.emit("status", { state: "denied" }));
+    expect(document.body.textContent).toContain("Allow Bluetooth");
+    await click(button(/Try again/));
+    act(() => strap.emit("status", { state: "unavailable" }));
+    expect(document.body.textContent).toContain("Turn on Bluetooth");
+    await click(button(/Try again/));
+    act(() => strap.emit("status", { state: "scanning" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(document.body.textContent).toContain("No wearables found");
+    expect(strap.count("device")).toBe(0);
+    await click(button(/Try again/));
+    expect(strap.scan).toHaveBeenCalledTimes(4);
+    await click(button(/Close wearable setup/));
+    expect(strap.count("device")).toBe(0);
+  });
+
+  it("cancels a pending connection and ignores late success", async () => {
+    await render({ source: "watch" }, "hub");
+    await click(button(/Connect via Bluetooth/));
+    act(() => strap.emit("device", { id: "band", name: "Test wearable" }));
+    await click(button(/Test wearable/));
+    await click(button(/Close wearable setup/));
+    expect(strap.disconnect).toHaveBeenCalledOnce();
+    act(() => strap.emit("status", { state: "connected", id: "band" }));
+    expect(readTraining().settings.heartRate).toEqual({ source: "watch" });
+    expect(strap.count("status")).toBe(0);
   });
 
   it("leaves both plugins untouched by default", async () => {
@@ -272,10 +384,10 @@ describe("Train heart rate", () => {
     expect(health.requestHeartRateAccess).not.toHaveBeenCalled();
     await click(button(/Connect Apple Health/));
     expect(health.requestHeartRateAccess).toHaveBeenCalledOnce();
-    await click(button(/^Bluetooth strap/));
+    await click(button(/^Bluetooth wearable/));
     expect(health.stopHeartRate).toHaveBeenCalled();
     expect(health.count("heartRate")).toBe(0);
-    await click(button(/Scan for straps/));
+    await click(button(/Scan for wearables/));
     expect(strap.scan).toHaveBeenCalledOnce();
     act(() => {
       strap.emit("status", {state: "scanning"});
@@ -432,7 +544,7 @@ describe("Train heart rate", () => {
 
   it("updates a discovered strap's name in memory only", async () => {
     await render({ source: "strap" }, true);
-    await click(button(/Scan for straps/));
+    await click(button(/Scan for wearables/));
     act(() => {
       strap.emit("device", { id: "id1", name: "Chest strap" });
       strap.emit("device", { id: "id1", name: "Renamed strap" });
@@ -448,7 +560,7 @@ describe("Train heart rate", () => {
     health.requestHeartRateAccess.mockImplementation(() => new Promise<void>(resolve => { resolveRequest = resolve; }));
     await render({ source: "health" }, true);
     await click(button(/Connect Apple Health/));
-    await click(button(/^Bluetooth strap/));
+    await click(button(/^Bluetooth wearable/));
     await click(button(/^Apple Health$/));
     expect(button(/Connect Apple Health/)).toBeTruthy();
     await act(async () => { resolveRequest(); });

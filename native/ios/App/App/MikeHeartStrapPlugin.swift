@@ -380,7 +380,7 @@ extension MikeHeartStrapPlugin: CBCentralManagerDelegate {
         if reported.insert(id).inserted || previousName != peripheral.name {
             notifyListeners("device", data: [
                 "id": id,
-                "name": peripheral.name ?? "Heart rate strap"
+                "name": peripheral.name ?? "Heart rate monitor"
             ])
         }
     }

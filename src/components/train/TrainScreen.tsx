@@ -15,6 +15,7 @@ import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute 
 import { PAGES } from "./pages";
 import { HubDock } from "./HubDock";
 import { HealthWorkouts } from "./HealthWorkouts";
+import { WearableConnect } from "./WearableConnect";
 import { MuscleMapCard } from "./MuscleMap";
 import "./hub.css";
 import "./polish.css";
@@ -205,6 +206,7 @@ function Hub() {
     </button>}
     {data.draft && <HubDock draft={data.draft}/>}
     {!live.length && <small className="tr-safety">Lift within your limits. Stop if a movement hurts.</small>}
+    <WearableConnect/>
     <div className="tr-links"><button onClick={() => push({ name: "settings" })}>Train settings</button></div>
   </div>;
 }
