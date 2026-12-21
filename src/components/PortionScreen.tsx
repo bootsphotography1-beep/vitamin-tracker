@@ -4,6 +4,7 @@ import { mealIconSpec, mealTag, resolveLogMeal, type MealId } from "../lib/diary
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useDisclosureState } from "../lib/disclosureState";
 import { createPortal } from "react-dom";
+import { runSheetRoute } from "./motion/sheetRouteTransition";
 import { useAppState, labelMeal } from "../state/AppStateContext";
 import { GramsAmountInput } from "./GramsAmountInput";
 import { cue } from "../lib/sfx";
@@ -682,7 +683,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               type="button"
               className="ins-icon-btn"
               aria-label={backToSearch ? t("Back to search") : t("Close")}
-              onClick={backToSearch ? () => dispatch({ type: "backToSearch" }) : requestClose}
+              onClick={backToSearch ? () => runSheetRoute("pop", () => dispatch({ type: "backToSearch" })) : requestClose}
             >
               <Icon name="chevronLeft" size={24} />
             </button>

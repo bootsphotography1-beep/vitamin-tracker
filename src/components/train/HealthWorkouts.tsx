@@ -1,3 +1,4 @@
+import { t, useT } from "../../i18n";
 import { formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import type { HealthWorkout } from "../../lib/train/healthWorkouts";
@@ -9,12 +10,13 @@ import "./healthWorkouts.css";
 
 export function healthMetrics(row: HealthWorkout) {
   const parts = [sessionDurationLabel(row.session)];
-  if (row.activeKcal != null) parts.push(row.activeKcal + " active kcal");
-  if (row.averageBpm != null) parts.push(row.averageBpm + " bpm avg");
+  if (row.activeKcal != null) parts.push(t("{kcal} active kcal", { kcal: row.activeKcal }));
+  if (row.averageBpm != null) parts.push(t("{bpm} bpm avg", { bpm: row.averageBpm }));
   return parts.join(" · ");
 }
 
 export function HealthRow({ row }: { row: HealthWorkout }) {
+  const t = useT();
   const { push } = useTrainNav();
   const { session, source } = row;
   const time = new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -25,35 +27,36 @@ export function HealthRow({ row }: { row: HealthWorkout }) {
   }}>
     <span>
       <small>{source} · {formatShort(session.date)} · {time}</small>
-      <strong>{session.name || "Workout"}</strong>
+      <strong>{session.name ? t(session.name) : t("Workout")}</strong>
       <small>{healthMetrics(row)}</small>
-      <span className="tr-accent">{sets ? "Edit sets & reps" : "Add sets & reps"}</span>
+      <span className="tr-accent">{sets ? t("Edit sets & reps") : t("Add sets & reps")}</span>
     </span>
     <Icon name="chevronRight" size={20}/>
   </button>;
 }
 
 export function HealthWorkouts() {
+  const t = useT();
   const { health } = useTraining();
   const { push } = useTrainNav();
   if (!health || health.status === "hidden") return null;
   const { status, error, byId } = health;
   const recent = [...byId.values()];
-  const action = status === "connect" ? "Connect" : status === "off" ? "Turn on" :
-    status === "loading" ? "Syncing…" : status === "error" ? "Try again" : "Refresh";
-  return <section className="tr-card tr-health" aria-label="Apple Health workouts">
+  const action = status === "connect" ? t("Connect") : status === "off" ? t("Turn on") :
+    status === "loading" ? t("Syncing…") : status === "error" ? t("Try again") : t("Refresh");
+  return <section className="tr-card tr-health" aria-label={t("Apple Health workouts")}>
     <div className="tr-between">
       <b>Apple Health</b>
       <button type="button" className="tr-accent" disabled={status === "loading"}
         onClick={() => { haptic("light"); void health.sync(); }}>{action}</button>
     </div>
-    <small role="status">{error ?? (status === "off" ? "Workout imports are off. Turn them on to see recent sessions here and in Today." :
-      status === "ready" && !recent.length ? "No workouts found in the last 30 days. Sync your tracker, then check Workouts in Health → Profile → Apps → Mike. No Apple Watch needed." :
-      recent.length ? "No Apple Watch needed. Workouts sync automatically. Add sets and reps only if you want to track lifts." :
-      "No Apple Watch needed. See workouts from WHOOP, Garmin or other apps that share with Apple Health. Log sets and reps here or during a Mike workout.")}</small>
+    <small role="status">{error != null ? t(error) : status === "off" ? t("Workout imports are off. Turn them on to see recent sessions here and in Today.") :
+      status === "ready" && !recent.length ? t("No workouts found in the last 30 days. Sync your tracker, then check Workouts in Health → Profile → Apps → Mike. No Apple Watch needed.") :
+      recent.length ? t("No Apple Watch needed. Workouts sync automatically. Add sets and reps only if you want to track lifts.") :
+      t("No Apple Watch needed. See workouts from WHOOP, Garmin or other apps that share with Apple Health. Log sets and reps here or during a Mike workout.")}</small>
     {recent.slice(0, 2).map(row => <HealthRow key={row.session.id} row={row}/>)}
     {recent.length > 2 && <button type="button" className="tr-health-all" onClick={() => push({ name: "history" })}>
-      All workouts <Icon name="chevronRight" size={16}/>
+      {t("All workouts")} <Icon name="chevronRight" size={16}/>
     </button>}
   </section>;
 }

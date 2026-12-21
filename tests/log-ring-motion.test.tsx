@@ -1004,7 +1004,7 @@ describe("AddFoodSheet portion exit", () => {
     }
   });
 
-  it("dismissed at once when the motion starts (no exiting sheet at 0 ms)", async () => {
+  it("dissolves on the S-curve when the motion starts, never blocking Today, and is gone by 300 ms (MTG-98)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const probe: Probe = { state: null };
@@ -1016,6 +1016,12 @@ describe("AddFoodSheet portion exit", () => {
       act(() => {
         add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
+      // No one-frame cut: the sheet fades while the card rises, and takes no taps meanwhile.
+      const sheet = document.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
+      expect(sheet).not.toBeNull();
+      expect(sheet!.classList.contains("is-exiting")).toBe(true);
+      expect(sheet!.dataset.exit).toBe("log");
+      await advance(300);
       expect(document.querySelector('[data-testid="mike-add-sheet"]')).toBeNull();
     } finally {
       vi.useRealTimers();

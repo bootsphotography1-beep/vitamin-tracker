@@ -127,16 +127,16 @@ export function LocalLog({ workout }: { workout: boolean }) {
         if (result && fragment && note.endsWith(fragment)) {
           editNote(note.slice(0, note.length - fragment.length).replace(/(?:[,;\n]|\band)\s*$/i, "").trimEnd());
         }
-        setSupplementLogged(`${entry.name} · ${supplementRowDose(entry)}`);
+        setSupplementLogged(t("{name} · {dose}", { name: entry.name, dose: supplementRowDose(entry) }));
       },
     });
   }
 
   function supplementSubline(result: SupplementResult): string {
-    if (result.history) return `Your usual · ${formatSupplementDose(result.history.usual.amount, result.history.usual.unit)}`;
+    if (result.history) return t("Your usual · {dose}", { dose: formatSupplementDose(result.history.usual.amount, result.history.usual.unit) });
     const typed = parseSupplementQuery(supplementFragment).dose;
-    if (typed?.unit) return `${formatSupplementDose(typed.amount, typed.unit)} · supplement`;
-    return result.def.detail ?? "Supplement";
+    if (typed?.unit) return t("{dose} · supplement", { dose: formatSupplementDose(typed.amount, typed.unit) });
+    return result.def.detail ?? t("Supplement");
   }
 
   useEffect(() => {
@@ -342,7 +342,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
           <button disabled={!!busy || listening} aria-label={t("Take photo")} onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">{t("Take photo")}</span></button>
           <button disabled={!!busy || listening} aria-label={t("Library")} onClick={() => void prepare("library")}><Icon name="library"/></button>
         </>}
-        <button disabled={!!busy || listening} aria-label="Log supplement" data-testid="quick-log-supplement" onClick={() => logSupplement()}><Icon name="pill"/></button>
+        <button disabled={!!busy || listening} aria-label={t("Log supplement")} data-testid="quick-log-supplement" onClick={() => logSupplement()}><Icon name="pill"/></button>
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
       </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>{t("Cancel")}</button>}
     </header>
@@ -364,7 +364,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         {listening && <p role="status">{t("Listening…")}</p>}
         <textarea ref={field} aria-label={workout ? t("Workout details") : t("What you ate")} value={text} maxLength={500}
           readOnly={listening} disabled={!!busy} autoComplete="off" spellCheck={false}
-          placeholder={workout ? "Bench press 60kg 3x8\nPush-ups 2x10" : t("Type or say what you ate…")}
+          placeholder={workout ? t("Bench press 60kg 3x8\nPush-ups 2x10") : t("Type or say what you ate…")}
           onChange={e => editNote(e.target.value)}/>
         <InlineReveal>
           {hasSuggestions && <div ref={setOptions} className="local-options">
@@ -377,11 +377,11 @@ export function LocalLog({ workout }: { workout: boolean }) {
         </InlineReveal>
         {!workout && <div className="supp-ql">
           <InlineReveal>
-            {showSupplements && <div className="supp-ql-options" role="group" aria-label="Log as a supplement">
+            {showSupplements && <div className="supp-ql-options" role="group" aria-label={t("Log as a supplement")}>
               {supplementMatches.map(result => <button key={result.key} data-testid={`quick-log-supplement-${result.key}`}
                 onClick={() => logSupplement(result)}>
                 <span className="supp-tile" data-group={result.def.group} aria-hidden="true"><Icon name="pill" size={16}/></span>
-                <span className="supp-ql-text"><span>Log {result.name} as a supplement</span><small>{supplementSubline(result)}</small></span>
+                <span className="supp-ql-text"><span>{t("Log {name} as a supplement", { name: result.name })}</span><small>{supplementSubline(result)}</small></span>
                 <Icon name="chevronRight" size={16}/>
               </button>)}
             </div>}
@@ -389,7 +389,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         </div>}
         {!workout && <div className="supp-ql">
           <InlineReveal>
-            {supplementLogged && <p className="supp-ql-done" role="status" data-testid="quick-log-supplement-logged"><Icon name="check" size={16}/> Logged {supplementLogged}</p>}
+            {supplementLogged && <p className="supp-ql-done" role="status" data-testid="quick-log-supplement-logged"><Icon name="check" size={16}/> {t("Logged {name}", { name: supplementLogged })}</p>}
           </InlineReveal>
         </div>}
         {busy && <p className="local-feedback" role="status">{busy}</p>}
@@ -397,12 +397,12 @@ export function LocalLog({ workout }: { workout: boolean }) {
       </> : "draft" in review && <>
         <WorkoutPreview draft={review.draft}/>
         {targets.length > 0 && <section className="local-attach">
-          <strong>Already tracked this workout?</strong>
-          <small>Select today’s Apple Health session to add your sets without logging another workout.</small>
+          <strong>{t("Already tracked this workout?")}</strong>
+          <small>{t("Select today’s Apple Health session to add your sets without logging another workout.")}</small>
           {targets.map(({ session, source }) => <button key={session.id} type="button"
             className="tr-card tr-line" aria-pressed={attachTo === session.id}
             onClick={() => { haptic("selection"); setAttachTo(id => id === session.id ? undefined : session.id); }}>
-            <span>{session.name}<small>{source} · {new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · {sessionDurationLabel(session)}</small></span>
+            <span>{session.name ? t(session.name) : t("Workout")}<small>{source} · {new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · {sessionDurationLabel(session)}</small></span>
             <Icon name={attachTo === session.id ? "check" : "plus"} size={20}/>
           </button>)}
         </section>}

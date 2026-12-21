@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { msg } from "../../i18n";
 import {
   APPLE_HEALTH_ENABLED_EVENT, appleHealthConnectErrorMessage, connectAppleHealth,
   isAppleHealthEnabled, readRecentWorkouts, supportsRecentWorkouts,
@@ -25,7 +26,7 @@ export function useHealthWorkouts(sessions: WorkoutSession[], suspended: boolean
       if (token !== generation.current) return;
       setState({ status: "ready", rows: parseHealthWorkouts(result, isAppleHealthReadOn("activeEnergy")) });
     } catch {
-      if (token === generation.current) setState({ status: "error", rows: [], error: "Couldn’t read workouts. Check Apple Health access and try again." });
+      if (token === generation.current) setState({ status: "error", rows: [], error: msg("Couldn’t read workouts. Check Apple Health access and try again.") });
     }
   }, [suspended]);
 
@@ -50,7 +51,7 @@ export function useHealthWorkouts(sessions: WorkoutSession[], suspended: boolean
       const error = appleHealthConnectErrorMessage(await connectAppleHealth());
       if (error) setState({ status: "connect", rows: [], error });
     } else if (!isAppleHealthReadOn("workouts")) {
-      if (!setAppleHealthReadOn("workouts", true)) setState({ status: "off", rows: [], error: "Couldn’t save this setting." });
+      if (!setAppleHealthReadOn("workouts", true)) setState({ status: "off", rows: [], error: msg("Couldn’t save this setting.") });
     } else await refresh();
   }
 

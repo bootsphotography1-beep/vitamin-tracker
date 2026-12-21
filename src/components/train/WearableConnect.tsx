@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { heartRatePlugins, listen, statusLinked, type Strap } from "../../lib/train/heartRateStream";
 import { InlineReveal } from "../motion/InlineReveal";
@@ -19,6 +20,7 @@ function Bluetooth({ size = 20 }: { size?: number }) {
 /** The footer and Train settings use the same native scan and connection lease.
  * Browsing Train must never initiate pairing or replace the current HR source. */
 export function WearableConnect({ settings = false }: { settings?: boolean }) {
+  const t = useT();
   const { data, setData } = useTraining();
   const source = data.settings.heartRate;
   const saved = source?.source === "strap" ? source.strapId : undefined;
@@ -54,7 +56,7 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   const connected = !!id && statusLinked(status, id);
   const scanning = open && !id && !expired;
   const searching = scanning && status.state === "scanning";
-  const name = status.name || selected?.name || "Bluetooth wearable";
+  const name = status.name || selected?.name || t("Bluetooth wearable");
 
   useEffect(() => {
     if (!scanning || !strap) return;
@@ -107,26 +109,28 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
     setData(old => ({ ...old, settings: { ...old.settings, heartRate: settings ? { source: "strap" } : undefined } }));
   }
 
-  if (!heartRatePlugins().strap) return settings ? <small className="tr-hr-msg">Bluetooth wearables need the iPhone app.</small> : null;
+  if (!heartRatePlugins().strap) return settings ? <small className="tr-hr-msg">{t("Bluetooth wearables need the iPhone app.")}</small> : null;
 
   const blocked = status.state === "denied";
   const unavailable = status.state === "unavailable";
   const failed = status.state === "error" || (id && status.state === "disconnected");
   const showDevices = !id && !blocked && !unavailable && !failed && devices.length > 0;
   const [title, detail] = connected
-    ? [selected ? "You’re connected" : name, (selected ? name + " is ready. " : "") + "Choose an exercise during a Mike workout to detect sets. Check your reps and weight."]
-    : blocked ? ["Allow Bluetooth", "Open iPhone Settings → Privacy & Security → Bluetooth and turn on access for Mike."]
-    : unavailable ? ["Bluetooth unavailable", "Turn on Bluetooth in iPhone Settings, then try again."]
-    : failed ? ["Connection interrupted", "Keep the wearable close and check that heart rate broadcasting is on."]
-    : id ? ["Connecting…", "Keep your wearable nearby while Mike connects to heart rate."]
-    : showDevices ? ["Nearby wearables", "Choose the device broadcasting your heart rate."]
-    : expired ? ["No wearables found", "Turn on heart rate broadcasting and try again. On WHOOP, look for HR Broadcast."]
-    : searching ? ["Looking for wearables…", "Keep your wearable nearby and turn on heart rate broadcasting."]
-    : ["Checking Bluetooth…", "Allow Bluetooth access on your iPhone to find nearby wearables."];
+    ? [selected ? t("You’re connected") : name, selected
+        ? t("{name} is ready. Choose an exercise during a Mike workout to detect sets. Check your reps and weight.", { name })
+        : t("Choose an exercise during a Mike workout to detect sets. Check your reps and weight.")]
+    : blocked ? [t("Allow Bluetooth"), t("Open iPhone Settings → Privacy & Security → Bluetooth and turn on access for Mike.")]
+    : unavailable ? [t("Bluetooth unavailable"), t("Turn on Bluetooth in iPhone Settings, then try again.")]
+    : failed ? [t("Connection interrupted"), t("Keep the wearable close and check that heart rate broadcasting is on.")]
+    : id ? [t("Connecting…"), t("Keep your wearable nearby while Mike connects to heart rate.")]
+    : showDevices ? [t("Nearby wearables"), t("Choose the device broadcasting your heart rate.")]
+    : expired ? [t("No wearables found"), t("Turn on heart rate broadcasting and try again. On WHOOP, look for HR Broadcast.")]
+    : searching ? [t("Looking for wearables…"), t("Keep your wearable nearby and turn on heart rate broadcasting.")]
+    : [t("Checking Bluetooth…"), t("Allow Bluetooth access on your iPhone to find nearby wearables.")];
   const intro = firstVisit && !attempt && !saved;
   const retry = !!(failed || unavailable || blocked || expired);
   const busy = !retry && !connected && (searching || !!id);
-  const action = connected ? "Done" : showDevices ? "Scan again" : retry ? "Try again" : saved ? "Close" : id ? "Cancel" : "Cancel scan";
+  const action = connected ? t("Done") : showDevices ? t("Scan again") : retry ? t("Try again") : saved ? t("Close") : id ? t("Cancel") : t("Cancel scan");
   function primary() {
     if (connected || (!showDevices && !retry)) return close();
     if (saved && strap) {
@@ -138,7 +142,7 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   return <>
     {settings ? <>
       <button type="button" className="tr-tset-row tr-hr-connect tr-tset-row-divided" onClick={begin}>
-        <span>{saved ? name : "Scan for wearables"}{saved && <small>{connected ? "Connected" : "Manage wearable"}</small>}</span>
+        <span>{saved ? name : t("Scan for wearables")}{saved && <small>{connected ? t("Connected") : t("Manage wearable")}</small>}</span>
         <Bluetooth/>
       </button>
       {saved && retry && <small className="tr-tset-msg tr-hr-msg" role="status">{title}. {detail}</small>}
@@ -147,18 +151,18 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
       <strong key={intro ? "intro" : "compact"}>{intro ? <>
         <svg width="21" height="21" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
           <path d="M20.5 5.6A5.6 5.6 0 0 0 12 6.3a5.6 5.6 0 0 0-8.5-.7C-1 11 6 17.4 12 21c6-3.6 13-10 8.5-15.4ZM3 12h5l2-3 3.5 6 2-3h5"/>
-        </svg>Using another wearable?
-      </> : saved ? name : "Want hands-free set logging?"}</strong>
-      <small aria-hidden={!intro}>Mike can use your live heart rate to mark sets as you train. You enter reps and weight.</small>
-      <span><Bluetooth/>{intro ? "Connect via Bluetooth" : connected ? "Connected · Live set detection" : saved ? "Manage Bluetooth wearable" : "Connect a Bluetooth wearable"}
+        </svg>{t("Using another wearable?")}
+      </> : saved ? name : t("Want hands-free set logging?")}</strong>
+      <small aria-hidden={!intro}>{t("Mike can use your live heart rate to mark sets as you train. You enter reps and weight.")}</small>
+      <span><Bluetooth/>{intro ? t("Connect via Bluetooth") : connected ? t("Connected · Live set detection") : saved ? t("Manage Bluetooth wearable") : t("Connect a Bluetooth wearable")}
         {!intro && <Icon name="arrow" size={16}/>}
       </span>
     </button>}
-    <Sheet open={open} close={close} label="Bluetooth wearables">
+    <Sheet open={open} close={close} label={t("Bluetooth wearables")}>
       <div className="tr-wear">
         <div className="tr-between">
-          <h2>Bluetooth wearables</h2>
-          <button type="button" aria-label="Close wearable setup" onClick={close}><Icon name="close" size={20}/></button>
+          <h2>{t("Bluetooth wearables")}</h2>
+          <button type="button" aria-label={t("Close wearable setup")} onClick={close}><Icon name="close" size={20}/></button>
         </div>
         <div className="tr-wear-scan" aria-hidden="true" data-busy={busy} data-connected={connected}>
           <i/><i/><i/><b/><b/><b/>
@@ -170,12 +174,12 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
         <InlineReveal>{showDevices && <div className="tr-hr-devices">
           {devices.map(dev => <button key={dev.id} type="button" className="tr-hr-device"
             onClick={() => { haptic("selection"); select(dev); }}>
-            <Icon name="rhythm" size={20}/><span>{dev.name || "Heart rate monitor"}<small>Heart rate</small></span>
-            <span className="tr-hr-device-cta">Connect</span>
+            <Icon name="rhythm" size={20}/><span>{dev.name || t("Heart rate monitor")}<small>{t("Heart rate")}</small></span>
+            <span className="tr-hr-device-cta">{t("Connect")}</span>
           </button>)}
         </div>}</InlineReveal>
         <button type="button" className={connected || retry ? "tr-primary" : "tr-wear-action"} onClick={primary}>{action}</button>
-        {saved && <button type="button" className="tr-wear-action tr-wear-disconnect" onClick={disconnect}>Disconnect</button>}
+        {saved && <button type="button" className="tr-wear-action tr-wear-disconnect" onClick={disconnect}>{t("Disconnect")}</button>}
       </div>
     </Sheet>
   </>;

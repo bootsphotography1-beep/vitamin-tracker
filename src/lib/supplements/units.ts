@@ -11,6 +11,7 @@
  */
 
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../../data/nutrients";
+import { msg, t } from "../../i18n";
 import {
   IU_RETINOL_MCG_RAE,
   IU_VITAMIN_D_MCG,
@@ -69,10 +70,27 @@ export function isCountUnit(unit: string): unit is CountUnitId {
   return Object.hasOwn(COUNT_WORDS, unit);
 }
 
-/** "capsule" / "capsules" for an amount. */
+/** "capsule" / "capsules" for an amount. English: typed doses and serving labels parse and store these. */
 export function countWord(unit: CountUnitId, amount: number): string {
   const [one, many] = COUNT_WORDS[unit];
   return Math.abs(amount - 1) < 1e-9 ? one : many;
+}
+
+/** The same words as shown to the reader, in their language with its plural forms. */
+const COUNT_LABELS: Readonly<Record<CountUnitId, string>> = {
+  capsule: msg("{count, plural, one {capsule} other {capsules}}"),
+  softgel: msg("{count, plural, one {softgel} other {softgels}}"),
+  tablet: msg("{count, plural, one {tablet} other {tablets}}"),
+  gummy: msg("{count, plural, one {gummy} other {gummies}}"),
+  drop: msg("{count, plural, one {drop} other {drops}}"),
+  scoop: msg("{count, plural, one {scoop} other {scoops}}"),
+  packet: msg("{count, plural, one {packet} other {packets}}"),
+  serving: msg("{count, plural, one {serving} other {servings}}"),
+};
+
+/** "softgel" / "softgels" for display: doses, the unit picker and the label hints. */
+export function countLabel(unit: CountUnitId, amount: number): string {
+  return t(COUNT_LABELS[unit], { count: Math.abs(amount - 1) < 1e-9 ? 1 : amount });
 }
 
 export const ML_UNIT = "ml";
@@ -273,8 +291,8 @@ const MANUAL_IU: Partial<Record<NutrientId, Pick<NutrientSupplementDef, "iu" | "
   vitaminA: { iu: IU_RETINOL_MCG_RAE },
   vitaminE: {
     extraUnits: [
-      { id: "IU natural", label: "IU, natural (d-alpha)", factor: IU_VITAMIN_E_NATURAL_MG, note: `1 IU = ${IU_VITAMIN_E_NATURAL_MG} mg` },
-      { id: "IU synthetic", label: "IU, synthetic (dl-alpha)", factor: IU_VITAMIN_E_SYNTHETIC_MG, note: `1 IU = ${IU_VITAMIN_E_SYNTHETIC_MG} mg` },
+      { id: "IU natural", label: msg("IU, natural (d-alpha)"), factor: IU_VITAMIN_E_NATURAL_MG, note: `1 IU = ${IU_VITAMIN_E_NATURAL_MG} mg` },
+      { id: "IU synthetic", label: msg("IU, synthetic (dl-alpha)"), factor: IU_VITAMIN_E_SYNTHETIC_MG, note: `1 IU = ${IU_VITAMIN_E_SYNTHETIC_MG} mg` },
     ],
   },
 };

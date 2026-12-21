@@ -12,6 +12,7 @@
  */
 
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
+import { formatNumber, lowerInSentence, t } from "../../i18n";
 import type { Food } from "../../data/foodTypes";
 import type { DiaryEntry } from "../storage";
 import type { MealId } from "../diaryMeals";
@@ -19,6 +20,7 @@ import { supplementDef, type Strength, type SupplementDef } from "./catalog";
 import {
   basisToStrength,
   canonicalUnitOf,
+  countLabel,
   countWord,
   doseToBasis,
   isCountUnit,
@@ -207,13 +209,13 @@ function tidy(value: number): string {
   const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
   const f = 10 ** digits;
   const rounded = Math.round(value * f) / f;
-  return rounded.toLocaleString("en-US", { maximumFractionDigits: digits });
+  return formatNumber(rounded, { maximumFractionDigits: digits });
 }
 
 /** "5,000 IU", "2 softgels", "1 capsule", "5 mL", "400 mg magnesium glycinate". The logged unit, never converted. */
 export function formatSupplementDose(amount: number, unit: string): string {
   const number = tidy(amount);
-  if (isCountUnit(unit)) return `${number} ${countWord(unit, amount)}`;
+  if (isCountUnit(unit)) return `${number} ${countLabel(unit, amount)}`;
   if (unit === ML_UNIT) return `${number} mL`;
   if (unit === "IU natural" || unit === "IU synthetic") return `${number} IU`;
   return `${number} ${unit}`;
@@ -259,15 +261,16 @@ export function nutrientsAdded(def: SupplementDef, basis: number): NutrientAdded
 /** "50 mcg vitamin D", "1,350 mcg RAE vitamin A + 3 more". */
 export function formatNutrientsAdded(added: readonly NutrientAdded[], max = 1): string | null {
   if (added.length === 0) return null;
-  const shown = added.slice(0, max).map((n) => `${tidy(n.amount)} ${n.unit} ${n.label.toLowerCase()}`);
+  const shown = added.slice(0, max).map((n) =>
+    t("{amount} {unit} {label}", { amount: tidy(n.amount), unit: n.unit, label: lowerInSentence(t(n.label)) }));
   const rest = added.length - shown.length;
-  return rest > 0 ? `${shown.join(", ")} + ${rest} more` : shown.join(", ");
+  return rest > 0 ? t("{list} + {count} more", { list: shown.join(", "), count: rest }) : shown.join(", ");
 }
 
 /** The line under a logged supplement row: what it added, or that it adds nothing tracked. */
 export function supplementRowDetail(entry: Pick<DiaryEntry, "foodId" | "grams">): string {
   const def = supplementDefForFoodId(entry.foodId);
-  if (!def || isFreeform(def)) return "Not counted in nutrients";
+  if (!def || isFreeform(def)) return t("Not counted in nutrients");
   const added = nutrientsAdded(def, entry.grams);
-  return formatNutrientsAdded(added, 1) ?? "No tracked nutrients";
+  return formatNutrientsAdded(added, 1) ?? t("No tracked nutrients");
 }

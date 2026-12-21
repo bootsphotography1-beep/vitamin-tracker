@@ -103,8 +103,29 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-sea
 .ins-result .is-total-fat .ins-macro-dot { background: var(--ins-fat); }
 .ins-result .ins-macro-val { color: var(--ins-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 .ins-result .ins-macro-word { color: var(--ins-ink-2); font-weight: 400; white-space: pre; }
-.ins-result .search-usual-why { margin-top: 2px; font-size: 12px; color: var(--ins-ink-2); }
-.ins-result .search-usual-badge { flex: none; }
+/* "Your usual" (MTG-98): the row keeps the height of every other row. The chip sits at the start of the
+ * second line and is exactly one line tall (13/17), the variant and source ellipsize after it, and the
+ * "Picked N times for …" reason is read by VoiceOver only (visually hidden), so ranking a food first never
+ * stacks two extra lines into the list. The chip settles in on the S-curve when a food becomes the usual. */
+.ins-result .search-usual-why.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.ins-result .ins-result-sub .search-usual-badge.search-usual-badge {
+  flex: none; height: 17px; padding: 0 7px; border-radius: var(--mike-radius-pill, 999px);
+  font: 600 11px/17px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: 0.01em;
+  transform-origin: left center;
+  animation: ins-usual-in 360ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)) both;
+}
+.ins-result .ins-result-sub .ins-result-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ins-result .ins-result-sub .ins-result-sub-text:empty { display: none; }
+@keyframes ins-usual-in {
+  from { opacity: 0; transform: scale(0.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ins-result .ins-result-sub .search-usual-badge.search-usual-badge { animation: none; }
+}
 
 /* The save star: 21 pt, at the row's top right. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star {

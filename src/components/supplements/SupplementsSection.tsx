@@ -3,6 +3,7 @@
  * The group stays out of the way until something is logged, and opens with the S-curve reveal. */
 
 import { useState } from "react";
+import { useT } from "../../i18n";
 import { formatLogTime } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import type { DiaryEntry } from "../../lib/storage";
@@ -35,9 +36,10 @@ export function SupplementsSection({
 }
 
 function SupplementsGroup({ entries, landed, tabHidden }: { entries: readonly DiaryEntry[]; landed?: ReadonlySet<string>; tabHidden: boolean }) {
+  const t = useT();
   const { dispatch } = useAppState();
   const [openRowId, setOpenRowId] = useState<string | null>(null);
-  const label = "Supplements";
+  const label = t("Supplements");
   const open = () => {
     haptic("light");
     openSupplementSheet({ source: "today" });
@@ -46,7 +48,7 @@ function SupplementsGroup({ entries, landed, tabHidden }: { entries: readonly Di
     <div className="diary-meals">
       <section className="mike-meal" aria-label={label} data-testid="today-supplements">
         <div className="mike-meal-head">
-          <button type="button" className="mike-meal-lead" onClick={open} aria-label="Log supplement">
+          <button type="button" className="mike-meal-lead" onClick={open} aria-label={t("Log supplement")}>
             <span className="meal-icon mike-meal-tile" data-slot="extra" aria-hidden="true">
               <Icon name="pill" size={16} />
             </span>
@@ -55,11 +57,11 @@ function SupplementsGroup({ entries, landed, tabHidden }: { entries: readonly Di
                 <span className="mike-meal-title">{label}</span>
               </span>
               <span className="mike-meal-sub" data-testid="today-supplements-count">
-                {entries.length} logged
+                {t("{count} logged", { count: entries.length })}
               </span>
             </span>
           </button>
-          <button type="button" className="mike-meal-add mike-icon-button" aria-label="Log supplement" data-testid="today-supplements-add" onClick={open}>
+          <button type="button" className="mike-meal-add mike-icon-button" aria-label={t("Log supplement")} data-testid="today-supplements-add" onClick={open}>
             <Icon name="plus" size={16} />
           </button>
         </div>
@@ -88,7 +90,9 @@ function SupplementsGroup({ entries, landed, tabHidden }: { entries: readonly Di
                       type="button"
                       className="mike-food-row"
                       tabIndex={tabHidden ? -1 : undefined}
-                      aria-label={`${entry.name}, ${dose}${time ? `, logged at ${time}` : ""}. Edit`}
+                      aria-label={time
+                        ? t("{name}, {dose}, logged at {time}. Edit", { name: entry.name, dose, time })
+                        : t("{name}, {dose}. Edit", { name: entry.name, dose })}
                       data-testid={`supplement-row-${entry.id}`}
                       onClick={() => {
                         haptic("light");

@@ -13,13 +13,14 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { NUTRIENT_MAP, type NutrientId } from "../../data/nutrients";
+import { formatNumber, lowerInSentence, t, useT } from "../../i18n";
 import { formatShort, todayKey } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import type { DiaryEntry } from "../../lib/storage";
 import {
   basisToStrength,
   buildSupplementEntry,
-  countWord,
+  countLabel,
   defaultStrength,
   doseToBasis,
   draftFromEntry,
@@ -203,30 +204,41 @@ function focusAmount(input: HTMLInputElement | null) {
   input.select?.();
 }
 
-function unitLabel(def: SupplementDef, unitId: string): string {
-  return unitFor(def, unitId)?.label ?? unitId;
+/** A unit as the reader sees it: count words in their language, symbols as they are. */
+function shownUnit(unit: { id: string; label: string }): string {
+  return isCountUnit(unit.id) ? countLabel(unit.id, 2) : t(unit.label);
 }
 
-function oneUnitWord(unitId: string): string {
-  if (unitId === ML_UNIT) return "1 mL";
-  return isCountUnit(unitId) ? `Each ${countWord(unitId, 1)}` : `Each ${unitId}`;
+function unitLabel(def: SupplementDef, unitId: string): string {
+  const unit = unitFor(def, unitId);
+  return unit ? shownUnit(unit) : unitId;
+}
+
+/** The strength field's label: "1 mL has", "Each softgel has", "Each IU has". */
+function oneUnitHasLabel(unitId: string): string {
+  if (unitId === ML_UNIT) return t("1 mL has");
+  const word = isCountUnit(unitId) ? countLabel(unitId, 1) : unitId;
+  return t("Each {unit} has", { unit: word });
 }
 
 function resultSubline(result: SupplementResult): string {
   const history = result.history;
   if (history) {
     const usual = formatSupplementDose(history.usual.amount, history.usual.unit);
-    return `Your usual · ${usual} · logged ${history.count}×`;
+    return t("Your usual · {dose} · logged {count}×", { dose: usual, count: history.count });
   }
-  if (isManualNutrientDef(result.def)) return `Counts toward ${NUTRIENT_MAP[(result.def as { nutrient: NutrientId }).nutrient].label.toLowerCase()}`;
-  if (isFreeform(result.def)) return "Your own supplement";
-  return result.def.detail ?? (result.def.group === "mineral" ? "Mineral" : result.def.group === "vitamin" ? "Vitamin" : "Supplement");
+  if (isManualNutrientDef(result.def)) {
+    const nutrient = (result.def as { nutrient: NutrientId }).nutrient;
+    return t("Counts toward {nutrient}", { nutrient: lowerInSentence(t(NUTRIENT_MAP[nutrient].label)) });
+  }
+  if (isFreeform(result.def)) return t("Your own supplement");
+  return result.def.detail ?? (result.def.group === "mineral" ? t("Mineral") : result.def.group === "vitamin" ? t("Vitamin") : t("Supplement"));
 }
 
 function tidyAmount(value: number): string {
   const abs = Math.abs(value);
   const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
-  return (Math.round(value * 10 ** digits) / 10 ** digits).toLocaleString("en-US", { maximumFractionDigits: digits });
+  return formatNumber(Math.round(value * 10 ** digits) / 10 ** digits, { maximumFractionDigits: digits });
 }
 
 /* ------------------------------------------------------------------ the inline picker (one quiet dropdown) */
@@ -256,6 +268,7 @@ function InlinePicker({
   onPick: (id: string) => void;
   testId: string;
 }) {
+  const t = useT();
   const listId = useId();
   return (
     <div className="supp-picker" data-open={open ? "true" : undefined}>
@@ -264,7 +277,7 @@ function InlinePicker({
         className="supp-picker-button"
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={`${label}: ${valueLabel}`}
+        aria-label={t("{label}: {value}", { label, value: valueLabel })}
         data-testid={testId}
         onClick={() => {
           haptic("selection");
@@ -325,6 +338,7 @@ export function LogSupplementSheet({
   request: SupplementSheetRequest | null;
   onClose: () => void;
 }) {
+  const t = useT();
   const titleId = useId();
   const { state, dispatch } = useAppState();
   const editing = useMemo(
@@ -349,7 +363,7 @@ export function LogSupplementSheet({
   const amountRef = useRef<HTMLInputElement>(null);
   useKeepFieldVisible(open);
   const date = editing?.date ?? state.selectedDate ?? todayKey();
-  const dayLabel = date === todayKey() ? "today" : formatShort(date);
+  const dayLabel = date === todayKey() ? t("today") : formatShort(date);
 
   const history = useMemo(() => supplementHistory(state.diary), [state.diary]);
   const results = useMemo(() => searchSupplements(query, { history, limit: 8 }), [query, history]);
@@ -426,7 +440,7 @@ export function LogSupplementSheet({
     onClose();
   }
 
-  const title = editing ? "Edit supplement" : "Log supplement";
+  const title = editing ? t("Edit supplement") : t("Log supplement");
   const units = draft ? unitsFor(draft.def) : [];
   const strengthUnits = draft ? strengthUnitsFor(draft.def) : [];
   const showStrength = !!draft && needsStrength(draft.def, draft.unit);
@@ -461,25 +475,25 @@ export function LogSupplementSheet({
       <>
         {mine.length > 0 ? (
           <>
-            <h3 className="supp-group-label">{trimmed ? "You log these" : "Your supplements"}</h3>
-            <ul className="supp-results" aria-label="Your supplements">{mine.map(row)}</ul>
+            <h3 className="supp-group-label">{trimmed ? t("You log these") : t("Your supplements")}</h3>
+            <ul className="supp-results" aria-label={t("Your supplements")}>{mine.map(row)}</ul>
           </>
         ) : null}
         {rest.length > 0 ? (
           <>
-            {mine.length > 0 || !trimmed ? <h3 className="supp-group-label">{trimmed ? "More matches" : "Popular"}</h3> : null}
-            <ul className="supp-results" aria-label={trimmed ? "Matches" : "Popular supplements"}>{rest.map((r, i) => row(r, i + mine.length))}</ul>
+            {mine.length > 0 || !trimmed ? <h3 className="supp-group-label">{trimmed ? t("More matches") : t("Popular")}</h3> : null}
+            <ul className="supp-results" aria-label={trimmed ? t("Matches") : t("Popular supplements")}>{rest.map((r, i) => row(r, i + mine.length))}</ul>
           </>
         ) : null}
         {trimmed && results.length === 0 ? (
-          <p className="supp-empty" role="status">Mike doesn’t list “{manualNameFrom(query)}” yet. Add it with your own dose.</p>
+          <p className="supp-empty" role="status">{t("Mike doesn’t list “{name}” yet. Add it with your own dose.", { name: manualNameFrom(query) })}</p>
         ) : null}
         {showManual ? (
           <button type="button" className="supp-manual" data-testid="supp-add-manual" onClick={() => pick(manualDraft(query))}>
             <span className="supp-tile supp-tile--add" aria-hidden="true"><Icon name="plus" size={20} /></span>
             <span className="supp-result-text">
-              <span className="supp-result-name">Add “{manualNameFrom(query)}”</span>
-              <span className="supp-result-sub">Enter the dose from your label</span>
+              <span className="supp-result-name">{t("Add “{name}”", { name: manualNameFrom(query) })}</span>
+              <span className="supp-result-sub">{t("Enter the dose from your label")}</span>
             </span>
           </button>
         ) : null}
@@ -498,12 +512,12 @@ export function LogSupplementSheet({
     >
       <div className="supp-head">
         {pane === "dose" && !editing ? (
-          <button type="button" className="supp-head-back" onClick={backToSearch} aria-label="Back to search">
+          <button type="button" className="supp-head-back" onClick={backToSearch} aria-label={t("Back to search")}>
             <Icon name="chevronLeft" size={20} />
           </button>
         ) : null}
         <h2 id={titleId} className="supp-title">{title}</h2>
-        <button type="button" className="supp-head-close" aria-label="Close" onClick={onClose}>
+        <button type="button" className="supp-head-close" aria-label={t("Close")} onClick={onClose}>
           <Icon name="close" size={16} />
         </button>
       </div>
@@ -513,12 +527,12 @@ export function LogSupplementSheet({
         <div className="supp-pane supp-pane--search" data-active={pane === "search" ? "true" : "false"} {...(pane === "search" ? {} : inactive)}>
           <label className="supp-search">
             <Icon name="search" size={16} />
-            <span className="ms-sr-only">Supplement or vitamin</span>
+            <span className="ms-sr-only">{t("Supplement or vitamin")}</span>
             <input
               ref={searchRef}
               type="search"
               value={query}
-              placeholder="Vitamin D3, magnesium, fish oil…"
+              placeholder={t("Vitamin D3, magnesium, fish oil…")}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="none"
@@ -535,7 +549,7 @@ export function LogSupplementSheet({
               }}
             />
             {query ? (
-              <button type="button" className="supp-search-clear" aria-label="Clear" onClick={() => { setQuery(""); searchRef.current?.focus({ preventScroll: true }); }}>
+              <button type="button" className="supp-search-clear" aria-label={t("Clear")} onClick={() => { setQuery(""); searchRef.current?.focus({ preventScroll: true }); }}>
                 <Icon name="close" size={16} />
               </button>
             ) : null}
@@ -551,7 +565,7 @@ export function LogSupplementSheet({
                 <span className="supp-tile" data-group={draft.def.group} aria-hidden="true"><Icon name="pill" size={20} /></span>
                 {draft.manual ? (
                   <label className="supp-name-field">
-                    <span className="supp-field-label">Name</span>
+                    <span className="supp-field-label">{t("Name")}</span>
                     <input
                       value={draft.name}
                       maxLength={80}
@@ -568,18 +582,18 @@ export function LogSupplementSheet({
                   </span>
                 )}
               </div>
-              {attempted && !nameValid ? <p className="supp-error" role="alert">Add a name for this supplement.</p> : null}
+              {attempted && !nameValid ? <p className="supp-error" role="alert">{t("Add a name for this supplement.")}</p> : null}
 
               {draft.manual ? (
                 <div className="supp-field">
-                  <span className="supp-field-label" id={`${titleId}-counts`}>Counts toward</span>
+                  <span className="supp-field-label" id={`${titleId}-counts`}>{t("Counts toward")}</span>
                   <InlinePicker
-                    label="Counts toward"
+                    label={t("Counts toward")}
                     value={manualNutrient ?? "none"}
-                    valueLabel={manualNutrient ? NUTRIENT_MAP[manualNutrient].label : "No tracked nutrient"}
+                    valueLabel={manualNutrient ? t(NUTRIENT_MAP[manualNutrient].label) : t("No tracked nutrient")}
                     options={[
-                      { id: "none", label: "No tracked nutrient", note: "Logged, not counted in your totals" },
-                      ...MANUAL_NUTRIENTS.map((id) => ({ id, label: NUTRIENT_MAP[id].label })),
+                      { id: "none", label: t("No tracked nutrient"), note: t("Logged, not counted in your totals") },
+                      ...MANUAL_NUTRIENTS.map((id) => ({ id, label: t(NUTRIENT_MAP[id].label) })),
                     ]}
                     open={picker === "nutrient"}
                     onOpenChange={(next) => setPicker(next ? "nutrient" : null)}
@@ -594,7 +608,7 @@ export function LogSupplementSheet({
               ) : null}
 
               <div className="supp-field">
-                <label className="supp-field-label" htmlFor={`${titleId}-amount`}>Dose</label>
+                <label className="supp-field-label" htmlFor={`${titleId}-amount`}>{t("Dose")}</label>
                 <div className="supp-dose-row">
                   <input
                     id={`${titleId}-amount`}
@@ -615,24 +629,24 @@ export function LogSupplementSheet({
                     }}
                   />
                   <InlinePicker
-                    label="Unit"
+                    label={t("Unit")}
                     value={draft.unit}
                     valueLabel={unitLabel(draft.def, draft.unit)}
-                    options={units.map((u) => ({ id: u.id, label: u.label, note: u.note }))}
+                    options={units.map((u) => ({ id: u.id, label: shownUnit(u), note: u.note }))}
                     open={picker === "unit"}
                     onOpenChange={(next) => setPicker(next ? "unit" : null)}
                     onPick={(unit) => setDraft(draftWithUnit(draft, unit))}
                     testId="supp-unit"
                   />
                 </div>
-                {attempted && !amountValid ? <p className="supp-error" role="alert">Enter how much you took.</p> : null}
+                {attempted && !amountValid ? <p className="supp-error" role="alert">{t("Enter how much you took.")}</p> : null}
               </div>
 
               <div className="supp-reveal">
                 <InlineReveal>
                   {showStrength ? (
                     <div className="supp-field supp-strength">
-                      <label className="supp-field-label" htmlFor={`${titleId}-strength`}>{oneUnitWord(draft.unit)} has</label>
+                      <label className="supp-field-label" htmlFor={`${titleId}-strength`}>{oneUnitHasLabel(draft.unit)}</label>
                       <div className="supp-dose-row">
                         <input
                           id={`${titleId}-strength`}
@@ -640,16 +654,16 @@ export function LogSupplementSheet({
                           inputMode="decimal"
                           enterKeyHint="done"
                           autoComplete="off"
-                          placeholder="From the label"
+                          placeholder={t("From the label")}
                           value={draft.strengthAmount}
                           data-testid="supp-strength-input"
                           onChange={(e) => setDraft({ ...draft, strengthAmount: e.target.value })}
                         />
                         <InlinePicker
-                          label="Strength unit"
+                          label={t("Strength unit")}
                           value={draft.strengthUnit}
                           valueLabel={unitLabel(draft.def, draft.strengthUnit)}
-                          options={strengthUnits.map((u) => ({ id: u.id, label: u.label, note: u.note }))}
+                          options={strengthUnits.map((u) => ({ id: u.id, label: shownUnit(u), note: u.note }))}
                           open={picker === "strength"}
                           onOpenChange={(next) => setPicker(next ? "strength" : null)}
                           onPick={(strengthUnit) => setDraft({ ...draft, strengthUnit })}
@@ -657,7 +671,11 @@ export function LogSupplementSheet({
                         />
                       </div>
                       {defaultStrength(draft.def, draft.unit) ? (
-                        <p className="supp-hint">Typical for {draft.unit === ML_UNIT ? "a liquid" : isCountUnit(draft.unit) ? `one ${countWord(draft.unit, 1)}` : "one unit"}. Check your label.</p>
+                        <p className="supp-hint">{draft.unit === ML_UNIT
+                          ? t("Typical for a liquid. Check your label.")
+                          : isCountUnit(draft.unit)
+                            ? t("Typical for one {unit}. Check your label.", { unit: countLabel(draft.unit, 1) })
+                            : t("Typical for one unit. Check your label.")}</p>
                       ) : null}
                     </div>
                   ) : null}
@@ -665,29 +683,31 @@ export function LogSupplementSheet({
               </div>
 
               <section className="supp-adds" aria-live="polite" data-testid="supp-adds">
-                <h3 className="supp-adds-title">Adds to {dayLabel}</h3>
+                <h3 className="supp-adds-title">{t("Adds to {day}", { day: dayLabel })}</h3>
                 {strengthMissing ? (
                   <p className="supp-adds-note">
                     {draft.unit === ML_UNIT
-                      ? "Mike doesn’t know how much is in 1 mL of this. Add the amount per mL from the label, or log it without nutrients."
-                      : `Add how much is in one ${isCountUnit(draft.unit) ? countWord(draft.unit, 1) : "unit"} to count it.`}
+                      ? t("Mike doesn’t know how much is in 1 mL of this. Add the amount per mL from the label, or log it without nutrients.")
+                      : isCountUnit(draft.unit)
+                        ? t("Add how much is in one {unit} to count it.", { unit: countLabel(draft.unit, 1) })
+                        : t("Add how much is in one unit to count it.")}
                   </p>
                 ) : isFreeform(draft.def) ? (
-                  <p className="supp-adds-note">Logged as {formatSupplementDose(parseDoseAmount(draft.amount) ?? 0, draft.unit)}. Pick a nutrient above to count it in your totals.</p>
+                  <p className="supp-adds-note">{t("Logged as {dose}. Pick a nutrient above to count it in your totals.", { dose: formatSupplementDose(parseDoseAmount(draft.amount) ?? 0, draft.unit) })}</p>
                 ) : added.length === 0 ? (
                   <p className="supp-adds-note">
-                    {converted?.ok ? "No nutrients Mike tracks. It is still logged." : "Enter a dose to see what it adds."}
+                    {converted?.ok ? t("No nutrients Mike tracks. It is still logged.") : t("Enter a dose to see what it adds.")}
                   </p>
                 ) : (
                   <ul className="supp-adds-list">
                     {added.slice(0, 5).map((n) => (
                       <li key={n.id}>
-                        <span className="supp-adds-label">{n.label}</span>
-                        <span className="supp-adds-amount">{tidyAmount(n.amount)} {n.unit}</span>
-                        <span className="supp-adds-dv">{n.dvPct !== null ? `${n.dvPct.toLocaleString("en-US")}% DV` : ""}</span>
+                        <span className="supp-adds-label">{t(n.label)}</span>
+                        <span className="supp-adds-amount">{t("{amount} {unit}", { amount: tidyAmount(n.amount), unit: n.unit })}</span>
+                        <span className="supp-adds-dv">{n.dvPct !== null ? t("{percent}% DV", { percent: formatNumber(n.dvPct) }) : ""}</span>
                       </li>
                     ))}
-                    {added.length > 5 ? <li className="supp-adds-more">+{added.length - 5} more nutrients</li> : null}
+                    {added.length > 5 ? <li className="supp-adds-more">{t("{count, plural, one {+# more nutrient} other {+# more nutrients}}", { count: added.length - 5 })}</li> : null}
                   </ul>
                 )}
                 {draft.def.kind === "blend" && draft.def.typical && added.length > 0 ? (
@@ -698,7 +718,7 @@ export function LogSupplementSheet({
               <div className="supp-footer">
                 {strengthMissing ? (
                   <button type="button" className="supp-secondary" data-testid="supp-log-without" onClick={() => save(true)}>
-                    Log without nutrients
+                    {t("Log without nutrients")}
                   </button>
                 ) : null}
                 <button
@@ -708,11 +728,11 @@ export function LogSupplementSheet({
                   aria-disabled={!amountValid || !nameValid || strengthMissing ? true : undefined}
                   onClick={() => save(false)}
                 >
-                  {editing ? "Save changes" : "Log supplement"}
+                  {editing ? t("Save changes") : t("Log supplement")}
                 </button>
                 {editing ? (
                   <button type="button" className="supp-delete" data-testid="supp-delete" onClick={remove}>
-                    <Icon name="trash" size={16} /> Delete {editing.name}
+                    <Icon name="trash" size={16} /> {t("Delete {name}", { name: editing.name })}
                   </button>
                 ) : null}
               </div>

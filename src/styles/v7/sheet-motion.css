@@ -1,0 +1,147 @@
+/* Add food sheet motion on Mike's S-curve (MTG-98).
+ *
+ * Every move in the food-logging sheet eases in, passes quickly through the middle and
+ * eases out (cubic-bezier(0.65, 0, 0.35, 1)), with no overshoot keyframe at the end.
+ *  - The sheet rises and drops on the S-curve.
+ *  - Logging a new food dissolves the sheet over Today's log-to-ring card instead of
+ *    cutting it in one frame.
+ *  - Search → Food details pushes, and back pops, as a View Transition: a picture of the
+ *    old screen and the live new one move together (sheetRouteTransition.ts sets the
+ *    pixel travel on <html>). The root is not captured, so the rest of the app stays live.
+ * Reduce Motion keeps the base rules in app.css (no slide). */
+
+:root {
+  --mike-ease-s: cubic-bezier(0.65, 0, 0.35, 1);
+  --mike-ease-s-release: cubic-bezier(0.32, 0.12, 0.24, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mike-add-sheet.mike-add-sheet.is-entering {
+    animation: mike-pull-up 480ms var(--mike-ease-s) both;
+  }
+
+  .mike-add-sheet.mike-add-sheet.is-exiting {
+    animation: mike-sheet-drop 420ms var(--mike-ease-s) forwards;
+  }
+
+  .mike-add-sheet.mike-add-sheet.is-exiting[data-exit="log"] {
+    animation: mike-sheet-log-dissolve 260ms var(--mike-ease-s) forwards;
+  }
+
+  .mike-add-sheet-backdrop.mike-add-sheet-backdrop {
+    transition: opacity 340ms var(--mike-ease-s);
+  }
+}
+
+@keyframes mike-sheet-log-dissolve {
+  from {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0px, 28px, 0px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (view-transition-name: mike-sheet-pane) {
+    /* Only the pane and the footer are lifted; everything else stays live. */
+    html[data-sheet-vt] {
+      view-transition-name: none;
+    }
+
+    /* Opaque, so the incoming screen covers the outgoing one instead of showing through it. */
+    html[data-sheet-vt] .mike-add-sheet-scroll {
+      view-transition-name: mike-sheet-pane;
+      background: inherit;
+    }
+
+    html[data-sheet-vt] .mike-add-sheet-footer:not(:empty) {
+      view-transition-name: mike-sheet-foot;
+    }
+
+    html[data-sheet-vt]::view-transition-group(mike-sheet-pane) {
+      overflow: clip;
+      animation-duration: var(--sheet-vt-ms, 340ms);
+      animation-timing-function: var(--sheet-vt-ease, var(--mike-ease-s));
+    }
+
+    html[data-sheet-vt]::view-transition-image-pair(mike-sheet-pane) {
+      isolation: auto;
+    }
+
+    html[data-sheet-vt]::view-transition-old(mike-sheet-pane),
+    html[data-sheet-vt]::view-transition-new(mike-sheet-pane) {
+      mix-blend-mode: normal;
+      animation-duration: var(--sheet-vt-ms, 340ms);
+      animation-timing-function: var(--sheet-vt-ease, var(--mike-ease-s));
+      animation-fill-mode: both;
+    }
+
+    html[data-sheet-vt="push"]::view-transition-old(mike-sheet-pane) {
+      animation-name: mike-sheet-vt-old-push;
+    }
+
+    html[data-sheet-vt="push"]::view-transition-new(mike-sheet-pane) {
+      animation-name: mike-sheet-vt-new-push;
+    }
+
+    /* A pop: the page on top (Food details) leaves over the results it uncovers. */
+    html[data-sheet-vt="pop"]::view-transition-old(mike-sheet-pane) {
+      z-index: 1;
+      animation-name: mike-sheet-vt-old-pop;
+    }
+
+    html[data-sheet-vt="pop"]::view-transition-new(mike-sheet-pane) {
+      animation-name: mike-sheet-vt-new-pop;
+    }
+
+    html[data-sheet-vt]::view-transition-group(mike-sheet-foot),
+    html[data-sheet-vt]::view-transition-old(mike-sheet-foot),
+    html[data-sheet-vt]::view-transition-new(mike-sheet-foot) {
+      animation-duration: var(--sheet-vt-ms, 340ms);
+      animation-timing-function: var(--sheet-vt-ease, var(--mike-ease-s));
+    }
+  }
+}
+
+@keyframes mike-sheet-vt-old-push {
+  from {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px);
+  }
+  to {
+    opacity: 0.6;
+    transform: translate3d(var(--sheet-vt-old-to, -110px), 0px, 0px);
+  }
+}
+
+@keyframes mike-sheet-vt-new-push {
+  from {
+    transform: translate3d(var(--sheet-vt-new-from, 390px), 0px, 0px);
+  }
+  to {
+    transform: translate3d(0px, 0px, 0px);
+  }
+}
+
+@keyframes mike-sheet-vt-old-pop {
+  from {
+    transform: translate3d(0px, 0px, 0px);
+  }
+  to {
+    transform: translate3d(var(--sheet-vt-old-to, 390px), 0px, 0px);
+  }
+}
+
+@keyframes mike-sheet-vt-new-pop {
+  from {
+    opacity: var(--sheet-vt-new-opacity, 0.72);
+    transform: translate3d(var(--sheet-vt-new-from, -110px), 0px, 0px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px);
+  }
+}

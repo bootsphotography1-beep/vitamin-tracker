@@ -251,8 +251,8 @@ export function EditSessionPage() {
         <Icon name="chevronLeft" size={20} /> {t("Back")}
       </button>
       <h1>{name}</h1>
-      <p className="tr-edit-sub">{formatShort(session.date)} · {row ? row.source + " · " + healthMetrics(row) : sessionDurationLabel(session)}</p>
-      {row && <small>Sets and reps stay in Mike. Your Apple Health workout won’t change.</small>}
+      <p className="tr-edit-sub">{formatShort(session.date)} · {row ? t("{source} · {metrics}", { source: row.source, metrics: healthMetrics(row) }) : sessionDurationLabel(session)}</p>
+      {row && <small>{t("Sets and reps stay in Mike. Your Apple Health workout won’t change.")}</small>}
     </header>
     <div className="tr-scroll">
       {draft.map((exercise, exerciseIndex) => {
@@ -307,10 +307,10 @@ export function EditSessionPage() {
         </section>;
       })}
       <button type="button" className="tr-secondary tr-edit-add" onClick={() => { haptic("light"); setPicking(true); }}>
-        <Icon name="plus" size={20}/> Add exercises
+        <Icon name="plus" size={20}/> {t("Add exercises")}
       </button>
     </div>
-    <Sheet open={picking} close={() => setPicking(false)} label="Add exercises">
+    <Sheet open={picking} close={() => setPicking(false)} label={t("Add exercises")}>
       <ExercisePicker onClose={() => setPicking(false)} confirmAdd={addExercises}/>
     </Sheet>
     <footer className="tr-edit-sticky">

@@ -652,7 +652,7 @@ export function BottomNav({ onNavigate, onAdd }: {
     // One bubble above Quick Log. Free for everyone, so it stays when Quick Log is hidden.
     actions.push({
       id: "supplement",
-      label: "Log Supplements",
+      label: t("Log Supplements"),
       icon: "pill",
       run: () => openSupplementSheet({ source: "menu" }),
     });

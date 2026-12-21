@@ -1,3 +1,4 @@
+import { msg } from "../../i18n";
 import { localDateKey } from "../dates";
 import type { WorkoutSession } from "./types";
 
@@ -8,6 +9,16 @@ export interface HealthWorkout {
   averageBpm?: number;
   activeKcal?: number;
 }
+
+/** English activity names MikeHealthPlugin.activityName sends; rows show them through t(). */
+export const HEALTH_ACTIVITY_NAMES = [
+  msg("Strength training"), msg("Functional strength"), msg("HIIT"), msg("Cross training"),
+  msg("Core training"), msg("Run"), msg("Walk"), msg("Cycling"), msg("Swim"), msg("Hike"),
+  msg("Rowing"), msg("Elliptical"), msg("Stairs"), msg("Yoga"), msg("Pilates"), msg("Stretching"),
+  msg("Dance"), msg("Boxing"), msg("Martial arts"), msg("Tennis"), msg("Pickleball"),
+  msg("Basketball"), msg("Soccer"), msg("Golf"), msg("Climbing"), msg("Snowboarding"),
+  msg("Skiing"), msg("Mixed cardio"), msg("Cooldown"), msg("Workout"),
+] as const;
 
 function label(value: unknown, fallback: string) {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : fallback;
@@ -32,7 +43,7 @@ export function parseHealthWorkouts(payload: unknown, includeEnergy: boolean, no
       averageBpm: Number.isFinite(averageBpm) && averageBpm > 0 && averageBpm <= 300 ? Math.round(averageBpm) : undefined,
       activeKcal: includeEnergy && Number.isFinite(activeKcal) && activeKcal >= 0 ? Math.round(activeKcal) : undefined,
       session: {
-        id: "health:" + id.toLowerCase(), name: label(item.type, "Workout"),
+        id: "health:" + id.toLowerCase(), name: label(item.type, msg("Workout")),
         startedAt: new Date(from).toISOString(), endedAt, date: localDateKey(new Date(from)),
         durationSeconds: seconds, updatedAt: endedAt, editVersion: 0, deletedAt: null,
         exercises: [], deload: false,

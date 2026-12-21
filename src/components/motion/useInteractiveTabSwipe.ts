@@ -1,6 +1,7 @@
 import { swipeDurationMs } from "./swipeMotion";
 import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject, type TouchEvent } from "react";
 import { restingFrame, routeEase, slideFrame, type SwipeRelease } from "./RouteBlend";
+import { MOTION_S_CURVE_RELEASE } from "./motionTokens";
 import { beginDockSwipe, clearDockSwipe, isDockSwiping, paintDockSwipe } from "./dockSwipeFollow";
 
 export type SwipeDirection = "previous" | "next";
@@ -282,7 +283,8 @@ export function useInteractiveTabSwipe({
       return;
     }
 
-    const options = { duration: 240, easing: routeEase };
+    // A swipe let go short of the threshold settles back on the release S-curve (MTG-98).
+    const options = { duration: 260, easing: MOTION_S_CURVE_RELEASE };
     const animation = current.animate([release.outgoing, restingFrame], options);
     settling.current = [animation];
     const neighbor = neighborRef.current;

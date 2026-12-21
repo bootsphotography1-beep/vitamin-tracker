@@ -15,6 +15,14 @@
 export const MOTION_EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const MOTION_EASE_EXIT = "cubic-bezier(0.5, 0, 0.75, 0)";
 
+/** Mike's S-curve (MTG-98): slow in, quick through the middle, slow out. Programmatic
+ *  moves (a tap that pushes or pops a page, a sheet that rises or leaves, a row that
+ *  re-orders) use it, so nothing pops in or jumps. */
+export const MOTION_S_CURVE = "cubic-bezier(0.65, 0, 0.35, 1)";
+/** The same S for a move a finger hands over (a swipe released mid-way): it still eases
+ *  in and out, but starts a little faster so the page does not stall under the finger. */
+export const MOTION_S_CURVE_RELEASE = "cubic-bezier(0.32, 0.12, 0.24, 1)";
+
 export const MOTION_MS = {
   /** Toast rises 12 px and fades in as one unit. */
   toastEnter: 420,

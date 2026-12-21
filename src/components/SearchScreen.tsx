@@ -30,6 +30,10 @@ import { usePresence } from "./motion/usePresence";
 import { useUndoToastOptional } from "./motion/UndoToast";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { collapseRow } from "./motion/rowCollapse";
+import { MOTION_S_CURVE } from "./motion/motionTokens";
+import { holdUntilPainted } from "./motion/holdUntilPainted";
+import { planRowMoves, ROW_MOVE_MS } from "./motion/listReorder";
+import { runSheetRoute } from "./motion/sheetRouteTransition";
 import type { CustomFood } from "../lib/storage";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
@@ -381,6 +385,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     return undefined;
   }, [usualStandings, results, query]);
+  /* Re-ordered rows glide to their new place on the S-curve (MTG-98): a food that the
+   * frequency ranking lifts to the top, or a list re-sorted when online results land,
+   * no longer jumps. Rows are measured relative to the list after each commit; a row
+   * that moved plays from its old offset. Big reshuffles (a new query) just appear. */
+  const resultsListRef = useRef<HTMLDivElement>(null);
+  const rowOffsets = useRef(new Map<string, number>());
+  const rowMoves = useRef<Animation[]>([]);
+  const shownKey = shown.map((food) => food.id).join("|");
   /* Custom foods and custom meals delete at once, with Undo; nothing asks to confirm. The row folds away first,
    * then the food goes. A food the diary still uses is archived instead (AppStateContext), so logged days keep
    * their nutrients. Undo puts back the exact record. */
@@ -388,6 +400,38 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const reducedMotion = useReducedMotion();
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const deleting = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const list = resultsListRef.current;
+    if (!list) {
+      rowOffsets.current = new Map();
+      return;
+    }
+    for (const animation of rowMoves.current) animation.cancel();
+    rowMoves.current = [];
+    const listTop = list.getBoundingClientRect().top;
+    const next = new Map<string, number>();
+    const rowById = new Map<string, HTMLElement>();
+    for (const row of Array.from(list.children) as HTMLElement[]) {
+      const id = row.querySelector("[data-result-row]")?.getAttribute("data-result-row");
+      if (!id) continue;
+      next.set(id, row.getBoundingClientRect().top - listTop);
+      rowById.set(id, row);
+    }
+    const previous = rowOffsets.current;
+    rowOffsets.current = next;
+    // A deleting row collapses on its own (rowCollapse.ts); a restored one settles in.
+    if (reducedMotion || deleting.current.size > 0 || restoredId) return;
+    const moves = planRowMoves(previous, next);
+    if (moves.length === 0 || typeof list.animate !== "function") return;
+    rowMoves.current = moves.map(([id, dy]) => rowById.get(id)!.animate(
+      [{ transform: `translate3d(0px, ${dy.toFixed(1)}px, 0px)` }, { transform: "translate3d(0px, 0px, 0px)" }],
+      { duration: ROW_MOVE_MS, easing: MOTION_S_CURVE },
+    ));
+    holdUntilPainted(rowMoves.current);
+  }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    for (const animation of rowMoves.current) animation.cancel();
+  }, []);
   const deleteCustom = (food: Food, row: HTMLElement | null) => {
     const record: CustomFood | undefined = state.customFoods.find((c) => c.id === food.id);
     if (!record || deleting.current.has(food.id)) return;
@@ -458,7 +502,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     // The editor receives the SAME effective meal the search just named, so
     // a global Add food / Quick Log / resumed past-day destination cannot
     // silently change between the two surfaces. The meal stays editable there.
-    dispatch({
+    const openDetails = () => dispatch({
       type: "openPortion",
       target: {
         foodId: food.id,
@@ -468,6 +512,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         ...(presetAmount ? { presetAmount } : basis && !food.custom && !food.customMeal && !presetGrams ? { presetAmount: basis } : {}),
       },
     });
+    // On the phone, Food details pushes in over the results on the S-curve (MTG-98).
+    if (desktop) openDetails();
+    else runSheetRoute("push", openDetails);
   };
 
   /* Round 8 · row identity through the keyboard transition.
@@ -745,7 +792,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </p>
         {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
-      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className={`food-search-results${desktop ? "" : " ins-results"}`}>
+      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div ref={desktop ? undefined : resultsListRef} className={`food-search-results${desktop ? "" : " ins-results"}`}>
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
           const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
@@ -1049,9 +1096,11 @@ function InspicadoResultRow({
               <span className="sr-only"> {basisText}</span>
             </span>
           </span>
+          {/* "Your usual" never adds height (MTG-98): a chip on the second line, as tall as the
+            * line itself, and the "Picked N times for …" reason read by VoiceOver only. */}
           <span className="ins-result-sub">
-            {second}
-            {usual ? <span className="search-usual-badge">{t(USUAL_BADGE_LABEL)}</span> : null}
+            {usual ? <span className="search-usual-badge" title={usual}>{t(USUAL_BADGE_LABEL)}</span> : null}
+            <span className="ins-result-sub-text">{second}</span>
           </span>
           {exclusions.length > 0 ? <span className="food-allergen-pill">{t("Contains {list}", { list: exclusions.join(", ") })}</span> : null}
           {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
@@ -1064,7 +1113,7 @@ function InspicadoResultRow({
               </span>
             ))}
           </span>
-          {usual ? <span className="search-usual-why">{usual}</span> : null}
+          {usual ? <span className="search-usual-why sr-only">{usual}</span> : null}
           {food.custom ? null : <span className="sr-only" data-testid="search-result-source">{searchSourceLabel(food)}</span>}
         </span>
       </button>

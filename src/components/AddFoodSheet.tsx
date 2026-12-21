@@ -7,17 +7,23 @@ import { PortionScreen } from "./PortionScreen";
 import { DeferredScreen } from "./DeferredScreen";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { readTranslateX, swipeDurationMs } from "./motion/swipeMotion";
+import { MOTION_S_CURVE, MOTION_S_CURVE_RELEASE } from "./motion/motionTokens";
+import { holdUntilPainted } from "./motion/holdUntilPainted";
+import { runSheetRoute, sheetRouteTransitionActive } from "./motion/sheetRouteTransition";
 import "../styles/v7/v7.css";
 /* Kept in this position: log-food.css sets the sheet body padding the search and portion screens rely on, and its place in the cascade must not move. */
 import "../styles/v7/log-food.css";
 import "../styles/v7/search-v7.css";
 import { CustomFoodScreen } from "./CustomFoodScreen";
+import "../styles/v7/sheet-motion.css";
 import { useT } from "../i18n";
 
 /** Rise animations that mean "the sheet is still entering" (the later rule wins; both are listed so neither is cut). */
 const RISE_ANIMATIONS = new Set(["mike-pull-up", "mike-sheet-rise-spring"]);
-/** Same curve as the CSS rise (`--mike-ease-sheet`) for a rise resumed from a half-finished exit. */
-const RESUME_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+/** Same S-curve as the CSS rise (sheet-motion.css) for a rise resumed from a half-finished exit. */
+const RESUME_EASING = MOTION_S_CURVE;
+/** A new log dissolves the sheet over Today's log-to-ring card instead of cutting it (sheet-motion.css). */
+const LOG_EXIT_MS = 280;
 const RESUME_MAX_MS = 520;
 
 /** Current vertical offset and opacity of a sheet that is mid-animation (read from computed style). */
@@ -89,6 +95,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   const [phase, setPhase] = useState<"entering" | "open" | "exiting" | "resuming">(open ? "entering" : "exiting");
   const [prevOpen, setPrevOpen] = useState(open);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
+  /** How the sheet leaves: the normal slide down, or the quick dissolve after a new log. */
+  const [exitKind, setExitKind] = useState<"drop" | "log">("drop");
 
   const sheetRef = useRef<HTMLDivElement>(null);
   /** The control that had focus when the sheet opened; focus returns there on close. */
@@ -116,10 +124,16 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     if (open) {
       setRendered(true);
       setPhase(rendered ? "resuming" : "entering");
+      setExitKind("drop");
     }
   }
 
   const prevSubRoute = useRef<SheetSubRoute | null>(null);
+  /** Where the results list was scrolled, so a pop back from Food details lands on the
+   *  same rows instead of jumping to the top. */
+  const searchScroll = useRef(0);
+  const subRouteRef = useRef(subRoute);
+  subRouteRef.current = subRoute;
   const lastContentRef = useRef<{ node: ReactNode; route: SheetSubRoute } | null>(null);
 
   // Pull-down gesture state (zero React state updates during drag)
@@ -182,7 +196,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         { transform: `translate3d(${fromDx.toFixed(1)}px, 0, 0)`, opacity: fromOpacity },
         { transform: "translate3d(0, 0, 0)", opacity: 1 },
       ],
-      { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      { duration: 240, easing: MOTION_S_CURVE_RELEASE },
     );
     bodyAnim.current = anim;
     const clear = () => {
@@ -201,6 +215,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   useEffect(() => {
     if (open && !wasOpen.current) {
       wasOpen.current = true;
+      searchScroll.current = 0;
       const active = document.activeElement;
       openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
       return undefined;
@@ -218,14 +233,23 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       } else if (active instanceof HTMLElement && sheetRef.current?.contains(active)) {
         active.blur();
       }
-      // A new log starts the log-to-ring motion on Today: the sheet must not stay
-      // on screen over the entering food card, so it goes at once. A manual close
-      // keeps the smooth slide-down.
-      if (reduced || logMotionStartingRef.current) {
+      // Reduce Motion removes the sheet at once; otherwise a manual close keeps the slide-down.
+      if (reduced) {
         setRendered(false);
         setPhase("exiting");
         return;
       }
+      if (logMotionStartingRef.current) {
+        /* A new log starts the log-to-ring motion on Today. The sheet used to vanish
+         * in one frame so it could not sit over the entering food card; it now
+         * dissolves on the S-curve (sheet-motion.css), quick enough that the card
+         * rises through it. */
+        setExitKind("log");
+        setPhase("exiting");
+        const timer = window.setTimeout(() => setRendered(false), LOG_EXIT_MS);
+        return () => window.clearTimeout(timer);
+      }
+      setExitKind("drop");
       setPhase("exiting");
       const timer = window.setTimeout(() => setRendered(false), 440);
       return () => window.clearTimeout(timer);
@@ -301,21 +325,27 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     prevSubRoute.current = open ? subRoute : null;
     const release = edgeRelease.current;
     edgeRelease.current = null;
-    if (!open || reduced || !from || from === subRoute) return;
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    if (!open || !from || from === subRoute) return;
+    const pushing = SUBROUTE_DEPTH[subRoute] > SUBROUTE_DEPTH[from];
+    // A pop back to the results lands where the list was; a push starts at the top.
+    if (scrollRef.current) scrollRef.current.scrollTop = !pushing && subRoute === "search" ? searchScroll.current : 0;
+    // A View Transition is already moving both screens (sheetRouteTransition.ts).
+    if (reduced || sheetRouteTransitionActive()) return;
 
     const el = bodyRef.current;
     if (!el) return;
-    const pushing = SUBROUTE_DEPTH[subRoute] > SUBROUTE_DEPTH[from];
     /* An edge-back commit releases from the finger position: the incoming pane
      * starts at the parallax offset the drag had reached (scaled by the remaining
      * distance) instead of the fixed -18%, and settles in a duration that matches
      * the release distance and velocity. */
     const releaseProgress = release ? Math.max(0, Math.min(1, release.dx / Math.max(1, release.width))) : 0;
+    /* One S-curve per move, no overshoot keyframe: the old -5px / +4px bounce read as a
+     * snap at the end of every push and pop (MTG-98). Pixel offsets, not percentages,
+     * so WKWebView keeps the move on the compositor. */
+    const width = sheetRef.current?.clientWidth || window.innerWidth || 390;
     const keyframes: Keyframe[] = pushing
       ? [
-          { opacity: 0.9, transform: "translate3d(92%, 0, 0)" },
-          { opacity: 1, transform: "translate3d(-5px, 0, 0)", offset: 0.76 },
+          { opacity: 0.94, transform: `translate3d(${Math.round(width * 0.62)}px, 0, 0)` },
           { opacity: 1, transform: "translate3d(0, 0, 0)" },
         ]
       : release
@@ -327,16 +357,18 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ]
         : [
-            { opacity: 0.88, transform: "translate3d(-38%, 0, 0)" },
-            { opacity: 1, transform: "translate3d(4px, 0, 0)", offset: 0.78 },
+            { opacity: 0.9, transform: `translate3d(${-Math.round(width * 0.24)}px, 0, 0)` },
             { opacity: 1, transform: "translate3d(0, 0, 0)" },
           ];
     stopBodyAnim();
     const anim = el.animate?.(keyframes, {
-      duration: pushing ? 320 : release ? swipeDurationMs(release.dx, release.width, release.vx) : 280,
-      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      duration: pushing ? 340 : release ? swipeDurationMs(release.dx, release.width, release.vx) : 300,
+      easing: release ? MOTION_S_CURVE_RELEASE : MOTION_S_CURVE,
     });
-    if (anim) bodyAnim.current = anim;
+    if (anim) {
+      bodyAnim.current = anim;
+      holdUntilPainted([anim]);
+    }
     return () => {
       if (bodyAnim.current === anim) bodyAnim.current = null;
       anim?.cancel();
@@ -492,9 +524,16 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         // Hand the finger position to the pop animation so the incoming pane
         // releases from where the drag was let go, not from a fixed offset.
         edgeRelease.current = { dx: eb.dx, width: eb.width, vx: effectiveVx };
-        body?.style.removeProperty("transform");
-        body?.style.removeProperty("opacity");
-        dispatch({ type: "backToSearch" });
+        // With View Transitions the dragged page keeps going from the finger while the
+        // results glide in under it; the drag styles are cleared inside the update so
+        // the old picture is taken where the finger left the page.
+        runSheetRoute("pop", () => dispatch({ type: "backToSearch" }), {
+          release: { dx: eb.dx, width: eb.width, vx: effectiveVx },
+          prepare: () => {
+            body?.style.removeProperty("transform");
+            body?.style.removeProperty("opacity");
+          },
+        });
       } else {
         settleBody(eb.dx);
       }
@@ -514,10 +553,9 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       const anim = el.animate?.(
         [
           { transform: `translate3d(0, ${p.dy}px, 0)` },
-          { transform: "translate3d(0, -5px, 0)", offset: 0.76 },
           { transform: "translate3d(0, 0, 0)" },
         ],
-        { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { duration: 300, easing: MOTION_S_CURVE_RELEASE },
       );
       if (anim) anim.onfinish = () => el.style.removeProperty("transform");
       else el.style.removeProperty("transform");
@@ -610,6 +648,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         className={`mike-add-sheet${visibleRoute === "portion" || visibleRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
         data-sheet-route={visibleRoute}
+        data-exit={isExiting && exitKind === "log" ? "log" : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t("Add food")}
@@ -626,7 +665,13 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         <div className="mike-add-sheet-grab-bar" aria-hidden="true">
           <span className="mike-add-sheet-grab-pill" />
         </div>
-        <div ref={scrollRef} className="mike-add-sheet-scroll scroll-viewport">
+        <div
+          ref={scrollRef}
+          className="mike-add-sheet-scroll scroll-viewport"
+          onScroll={(event) => {
+            if (subRouteRef.current === "search") searchScroll.current = event.currentTarget.scrollTop;
+          }}
+        >
           <div ref={bodyRef} className="mike-add-sheet-body">
             <DeferredScreen>
               <div className="tab-panel" data-enter={false}>
