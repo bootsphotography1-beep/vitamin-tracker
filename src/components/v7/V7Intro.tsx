@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "../ui/Icon";
-import { motionIsStill, transitionOnboarding } from "../firstmeal/transitionOnboarding";
+import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { OnboardingProgress } from "../onboarding/OnboardingProgress";
 import { trackEvent, trackOnboardingStep } from "../../lib/analytics";
@@ -45,12 +45,12 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
     setStep("buddy");
   }, "intro");
   const stage = useRef<HTMLDivElement>(null);
-  const swipe = useRef<{ id: number; x: number; y: number; at: number; locked: boolean } | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; at: number; width: number; locked: boolean } | null>(null);
   const dragged = useRef(false);
-  const onDown = (event: ReactPointerEvent) => {
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragged.current = false;
     if (step !== "glp1" || !event.isPrimary || event.button !== 0) return;
-    swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, locked: false };
+    swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, width: event.currentTarget.clientWidth || window.innerWidth, locked: false };
   };
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = swipe.current;
@@ -65,20 +65,20 @@ export function V7Intro({ onDone }: { onDone?: () => void }) {
         return;
       }
       start.locked = dragged.current = true;
+      if (!reduced) host.dataset.swipe = "dragging";
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    if (motionIsStill(host)) return;
-    const width = event.currentTarget.clientWidth;
+    if (reduced) return;
+    const { width } = start;
     const distance = Math.max(0, dx);
-    host.dataset.swipe = "dragging";
-    host.style.transform = `translateX(${distance / (1 + distance / width)}px)`;
+    host.style.transform = `translate3d(${Math.min(width, distance)}px, 0, 0)`;
     host.style.opacity = String(1 - 0.3 * Math.min(1, distance / (width * 0.35)));
   };
   const endSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = swipe.current;
     if (!start || start.id !== event.pointerId) return;
     swipe.current = null;
-    const width = event.currentTarget.clientWidth;
+    const { width } = start;
     const dx = event.clientX - start.x;
     if (event.type === "pointerup" && start.locked && dx > 8 &&
         (dx > width * 0.35 || dx / Math.max(1, event.timeStamp - start.at) > 0.6)) {

@@ -110,49 +110,30 @@
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label {
   grid-area: 1 / 1;
   width: max-content;
-  max-width: 0%;
-  overflow: hidden;
   font: inherit;
   white-space: nowrap;
   color: var(--mike-hero-ink);
   opacity: 0;
-  filter: blur(4px);
-  transition:
-    max-width 160ms var(--bm-ease-out),
-    opacity 160ms var(--bm-ease-out),
-    filter 160ms var(--bm-ease-out);
+  transition: opacity 160ms var(--bm-ease-out);
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active .nav-label {
-  max-width: 100%;
   opacity: 1;
-  filter: blur(0);
-  transition:
-    max-width 220ms var(--bm-ease-out) 120ms,
-    opacity 220ms var(--bm-ease-out) 120ms,
-    filter 220ms var(--bm-ease-out) 120ms;
+  transition: opacity 200ms var(--bm-ease-out) 60ms;
 }
 
+/* A fixed 100px layer lets the pill move and resize without changing
+   the dock layout, both during a swipe and when settling onto a tab. */
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill {
   top: 6px;
   bottom: 6px;
-  left: var(--mike-rest-x);
-  right: var(--mike-rest-right);
+  left: 0;
+  width: 100px;
   border-radius: 26px;
   background: var(--mike-hero);
-  transform: translateX(0);
-  transition:
-    left var(--bm-dur-tab) var(--bm-ease-out) var(--bm-dock-lag-left, 0ms),
-    right var(--bm-dur-tab) var(--bm-ease-out) var(--bm-dock-lag-right, 0ms),
-    transform var(--bm-dur-tab) var(--bm-ease-out);
-}
-
-:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill[data-travel="right"] {
-  --bm-dock-lag-left: 90ms;
-}
-
-:root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill[data-travel="left"] {
-  --bm-dock-lag-right: 90ms;
+  transform-origin: left center;
+  transform: translate3d(var(--mike-rest-x), 0, 0) scaleX(var(--mike-pill-scale));
+  transition: transform 280ms var(--bm-ease-out);
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill--dragging,
@@ -166,23 +147,14 @@
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .ms-dock-pill--settling {
-  --bm-dock-lag-left: 0ms;
-  --bm-dock-lag-right: 0ms;
-  transition:
-    left 200ms var(--bm-ease-out),
-    right 200ms var(--bm-ease-out),
-    transform 200ms var(--bm-ease-out);
+  transition: transform 200ms var(--bm-ease-out);
 }
 
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item[data-scrub-target="true"] .nav-icon {
   color: var(--mike-hero-ink);
 }
 
-/* Page swipe: the dock follows the finger (motion/dockSwipeFollow.ts), after
-   the iOS 26 Liquid Glass tab bar (rit3zh reference): the pill's edges, the
-   icons and the labels move part way to the next tab's layout, the two labels
-   crossfade (out with a 4 px blur, in from one) and the inks hand over as the
-   pill passes. Only custom properties change per frame; nothing re-lays out. */
+/* Follow page travel without changing layout or filtering glyphs. */
 :root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-icon {
   translate: var(--dock-swipe-icon-tx, 0px) 0;
 }
@@ -192,10 +164,10 @@
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .ms-dock-pill {
-  left: calc(var(--mike-rest-x) + var(--dock-swipe-pill-dl, 0px));
-  right: calc(var(--mike-rest-right) - var(--dock-swipe-pill-dr, 0px));
+  transform: translate3d(calc(var(--mike-rest-x) + var(--dock-swipe-pill-dl, 0px)), 0, 0)
+    scaleX(calc(var(--mike-pill-scale) + var(--dock-swipe-pill-scale, 0)));
   transition: none;
-  will-change: left, right;
+  will-change: transform;
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item .nav-icon,
@@ -204,9 +176,7 @@
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item[data-swipe-role] .nav-label {
-  max-width: 100%;
   opacity: var(--dock-swipe-label, 0);
-  filter: blur(calc((1 - var(--dock-swipe-label, 0)) * 4px));
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe] .nav-item[data-swipe-role] .nav-icon {
@@ -215,17 +185,11 @@
 
 /* Letting go: carry on from the painted frame with no tab-change delays. */
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .ms-dock-pill {
-  transition:
-    left 280ms var(--bm-ease-out),
-    right 280ms var(--bm-ease-out),
-    transform 280ms var(--bm-ease-out);
+  transition: transform 280ms var(--bm-ease-out);
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .nav-item .nav-label {
-  transition:
-    max-width 280ms var(--bm-ease-out),
-    opacity 200ms var(--bm-ease-out),
-    filter 200ms var(--bm-ease-out);
+  transition: opacity 200ms var(--bm-ease-out);
 }
 
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock[data-tab-swipe-settle] .nav-item .nav-icon {

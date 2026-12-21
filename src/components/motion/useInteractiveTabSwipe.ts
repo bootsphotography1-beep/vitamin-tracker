@@ -186,7 +186,11 @@ export function useInteractiveTabSwipe({
     const direction = dx < 0 ? "next" : "previous";
     const hasNeighbor = canGo(direction);
     const peekDir = hasNeighbor ? direction : null;
+    // Measure once on direction lock, before any transforms are written.
+    // A dock without a measured pill must not force another read every move.
     if (active.peekDir !== peekDir) {
+      if (active.dockDir) clearDockSwipe(dockWrapRef.current, peekDir ? "instant" : "cancel");
+      active.dockDir = peekDir && beginDockSwipe(dockWrapRef.current, peekDir) ? peekDir : null;
       active.peekDir = peekDir;
       onNeighborPeek(peekDir);
     }
@@ -205,10 +209,6 @@ export function useInteractiveTabSwipe({
 
     // The dock's selection follows the finger: the pill, the icons and the
     // two labels move and crossfade in proportion to the page's travel.
-    if (active.dockDir !== peekDir) {
-      if (active.dockDir) clearDockSwipe(dockWrapRef.current, peekDir ? "instant" : "cancel");
-      active.dockDir = peekDir && beginDockSwipe(dockWrapRef.current, peekDir) ? peekDir : null;
-    }
     if (active.dockDir) paintDockSwipe(dockWrapRef.current, Math.abs(x) / width);
   };
 
@@ -221,6 +221,7 @@ export function useInteractiveTabSwipe({
     const dx = touch ? touch.clientX - active.startX : active.dx;
     const dy = touch ? touch.clientY - active.startY : active.dy;
     const release = active.release;
+    if (performance.now() - active.lastTime > 120) active.vx = 0;
 
     const settleDock = () => {
       if (dockWrapRef.current?.style.transform) playDockSpringRebound(dockWrapRef.current, 3, reduced);
@@ -234,7 +235,7 @@ export function useInteractiveTabSwipe({
         if (dockCommitTimer.current != null) window.clearTimeout(dockCommitTimer.current);
         dockCommitTimer.current = window.setTimeout(() => {
           dockCommitTimer.current = null;
-          if (isDockSwiping(dockWrapRef.current)) clearDockSwipe(dockWrapRef.current, "cancel");
+          if (!gesture.current?.dockDir && isDockSwiping(dockWrapRef.current)) clearDockSwipe(dockWrapRef.current, "cancel");
         }, 160);
       } else if (active.dockDir) {
         clearDockSwipe(dockWrapRef.current, "cancel");
@@ -247,7 +248,7 @@ export function useInteractiveTabSwipe({
         paintFrame(stageRef.current);
         paintFrame(neighborRef.current);
         paintFrame(dockWrapRef.current);
-        window.setTimeout(() => { if (current?.style.transform) paintFrame(current); }, 120);
+        window.setTimeout(() => { if (!gesture.current && current?.style.transform) paintFrame(current); }, 120);
       } else {
         clearFrames();
       }

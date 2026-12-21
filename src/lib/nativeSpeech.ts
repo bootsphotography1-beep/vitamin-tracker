@@ -1,3 +1,4 @@
+import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
 /** Unified speech-to-text capture across native iOS (`MikeSpeech` Capacitor
  *  plugin) and browser Web Speech API (`SpeechRecognition`). Degrades cleanly
  *  to text/keyboard dictation when neither is available. */
@@ -127,6 +128,7 @@ interface NativeSessionClaim {
 let activeNativeClaim: NativeSessionClaim | null = null;
 
 export async function startSpeechCapture(handlers: SpeechCaptureHandlers): Promise<SpeechCaptureSession> {
+  if (!takeVoiceSlot("capture")) throw new SpeechCaptureError("failed", VOICE_LIMIT_MESSAGE);
   const native = capacitorSpeechPlugin();
   if (handlers.requireOnDevice && (!native?.startListening || !native.stopListening)) throw new SpeechCaptureError("unavailable", "Dictation unavailable.");
   if (native && native.startListening && native.stopListening) {

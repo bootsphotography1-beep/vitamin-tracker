@@ -173,11 +173,16 @@ export function playExitGhost(
     const style = getComputedStyle(node);
     ghost.style.opacity = style.opacity || "1";
     ghost.style.transform = style.transform || "none";
-    const transition = reduced ? `opacity ${ms}ms linear` : `opacity ${ms}ms ease-out, transform ${ms}ms ease-out`;
+    const push = node.matches(".tr-full:is(.tr-editor,.tr-construction,.meal-note)");
+    const transition = reduced ? `opacity ${ms}ms linear` :
+      `opacity ${ms}ms ease-out, transform ${ms}ms ${EASE_OUT}`;
     ghost.style.setProperty("transition", transition, "important");
     if (source && copy) copy.scrollTop = source.scrollTop;
     ghost.getBoundingClientRect();
-    if (!reduced) ghost.style.transform = "translate3d(24px, 0px, 0px)";
+    if (!reduced) {
+      const distance = push ? Math.ceil(panelSize.width || window.innerWidth) : 24;
+      ghost.style.transform = `translate3d(${distance}px, 0px, 0px)`;
+    }
     ghost.style.opacity = "0";
     const timeout = window.setTimeout(remove, ms + 120);
     ghost.addEventListener("transitionend", event => {

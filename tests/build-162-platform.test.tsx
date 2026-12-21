@@ -59,7 +59,7 @@ import { coarseStartupMs, reportAppReady, resetPerfTimingForTests, startupBucket
 import { resetCrashReportingForTests, setCrashReportingFetchForTests } from "../src/lib/crashReporting";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { resetRevenueCatForTests } from "../src/lib/revenueCat";
-import { setQuickLogEnabled, QUICK_LOG_ENABLED } from "../src/lib/mikeFeatures";
+import { setQuickLogEnabled, QUICK_LOG_ENABLED, setMealPhotosEnabled, MEAL_PHOTOS_ENABLED } from "../src/lib/mikeFeatures";
 import { AppErrorBoundary } from "../src/components/AppErrorBoundary";
 import { DeferredScreen } from "../src/components/DeferredScreen";
 import { AppStateProvider } from "../src/state/AppStateContext";
@@ -542,6 +542,7 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
   });
   afterEach(() => {
     setQuickLogEnabled(QUICK_LOG_ENABLED);
+    setMealPhotosEnabled(MEAL_PHOTOS_ENABLED);
     resetFeatureFlagsForTests();
   });
 
@@ -571,7 +572,16 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
     expect(document.body.querySelector(".local-log")).toBeNull();
   });
 
+  it("ships with camera and library hidden while dictation and typing stay available", async () => {
+    mount(withProviders(<LocalLog workout={false} />));
+    await settle();
+    expect(document.querySelector('.note-tools [aria-label="Take photo"], .note-tools [aria-label="Library"]')).toBeNull();
+    expect(document.querySelector('.note-tools [aria-label="Dictate"]')).not.toBeNull();
+    expect(document.querySelector('.local-log textarea')).not.toBeNull();
+  });
+
   it("photo logging for a free account says it is for founding members while upgrades are off sale; typing stays", async () => {
+    setMealPhotosEnabled(true);
     mount(withProviders(<LocalLog workout={false} />));
     await settle();
     act(() => document.querySelector<HTMLButtonElement>('.local-log button[aria-label="Take photo"]')!.click());
@@ -583,6 +593,7 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
   });
 
   it("with upgrades on sale, photo logging offers Mike Pro to a free account", async () => {
+    setMealPhotosEnabled(true);
     setFeatureFlagOverridesForTests({ paywall_enabled: true });
     mount(withProviders(<LocalLog workout={false} />));
     await settle();

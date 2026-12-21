@@ -180,11 +180,11 @@ for (const theme of ["dark", "light"] as const) {
     await expect(live).toContainText(/left$/);
 
     const chips = dialog.locator(".pw-chips");
-    await expect(chips).toContainText("Log by text, voice & photo");
+    await expect(chips).toContainText("Log by text & voice");
     await expect(chips).toContainText("Connect your AI (MCP)");
-    await expect(chips).toContainText("AI scanning");
+    await expect(chips).toContainText("Coach");
     await expect(chips).toContainText("Future features");
-    // Log, AI scanning, MCP (a paid feature, owner 2026-12-09) and Future features.
+    // Log, Coach, MCP (a paid feature, owner 2026-12-09) and Future features.
     await expect(dialog.locator(".pw-chip")).toHaveCount(4);
     await expect(dialog.locator(".pw-timer")).toHaveCount(0);
     await expect(dialog.locator(".pw-plans")).toHaveCount(0);

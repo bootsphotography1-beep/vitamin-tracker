@@ -3,7 +3,7 @@
  *  Logging only (owner, 2026-12-09): "We should just remove meal suggestion for
  *  now until we get paying users, then we get a real API key. For now Mike
  *  should just log food into the diary." AI answers and meal ideas are off.
- *  Typed, spoken, photographed and scanned food still logs to the diary.
+ *  Typed, spoken and barcode-scanned food still logs to the diary.
  *  The weekly meal-plan tab also has its own switch.
  *
  *  Privacy: turning answers or recipes back on sends more to Gemini (chat text,
@@ -79,7 +79,7 @@ export function setCoachEnabled(enabled: boolean): void {
 }
 
 /** Quick Log: the notes and dictation logger in the + menu. Premium only (mike_pro or
- *  grandfathered founding members, Fin 2026-12-20); AppShell hides it for everyone else.
+ *  grandfathered founding members, Fin 2026-12-20). Other accounts see the access notice.
  *  While off, opening Quick Log shows the "Under construction" screen and makes no LLM calls. */
 export const QUICK_LOG_ENABLED = true;
 
@@ -94,3 +94,11 @@ export function quickLogEnabled(): boolean {
 export function setQuickLogEnabled(enabled: boolean): void {
   quickLogOn = enabled;
 }
+
+/** Meal estimation from camera or library only. Barcode and nutrition labels
+ * are separate product lookup tools and stay available. */
+export const MEAL_PHOTOS_ENABLED = false;
+let photosOn = MEAL_PHOTOS_ENABLED;
+export function mealPhotosEnabled(): boolean { return photosOn; }
+/** Tests and previews only. */
+export function setMealPhotosEnabled(enabled: boolean): void { photosOn = enabled; }

@@ -82,6 +82,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
 }) {
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("closed");
+  const [handoff, setHandoff] = useState(false);
   const [box, setBox] = useState<Anchor | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const raf = useRef(0);
@@ -102,6 +103,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
     window.clearTimeout(timer.current);
     cancelAnimationFrame(raf.current);
     if (open) {
+      setHandoff(false);
       measure();
       if (phaseRef.current === "closed") {
         // Mount tucked inside the button; the effect below flushes those styles and opens in the same frame.
@@ -113,12 +115,12 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
     }
     if (phaseRef.current === "closed") return;
     setPhase("closing");
-    const total = reduced ? 180 : LOG_MENU_CLOSE_MS + 60 + actions.length * CLOSE_STAGGER_MS + 40;
+    const total = handoff ? 150 : reduced ? 180 : LOG_MENU_CLOSE_MS + 60 + actions.length * CLOSE_STAGGER_MS + 40;
     timer.current = window.setTimeout(() => {
       setPhase("closed");
       settledRef.current?.();
     }, total);
-  }, [open, measure, reduced, actions.length]);
+  }, [open, measure, reduced, actions.length, handoff]);
 
   useEffect(() => () => {
     window.clearTimeout(timer.current);
@@ -194,7 +196,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
   const live = phase === "open";
 
   return createPortal(
-    <div className="mlm" data-state={phase} data-still={reduced ? "true" : undefined} style={style} data-testid="log-menu">
+    <div className="mlm" data-state={handoff ? "open" : phase} {...(handoff ? { inert: "", "aria-hidden": true } : {})} data-still={reduced ? "true" : undefined} style={style} data-testid="log-menu">
       <div className="mlm-scrim" aria-hidden="true" onClick={dismiss} data-testid="log-menu-scrim" />
       <svg
         className="mlm-goo"
@@ -239,8 +241,11 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
               // Out, or still unrolling (the first frames): a melting menu takes no taps.
               if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
               haptic("selection");
-              action.run(event.currentTarget);
+              // The portalled + sits above full-screen pages. Retire it and
+              // all of its hit targets together as Quick Log slides over it.
+              if (action.id === "quick-log") setHandoff(true);
               onClose("action");
+              action.run(event.currentTarget);
             }}
           >
             <span className="mlm-label">{action.label}</span>

@@ -407,10 +407,10 @@ export function BottomNav({ onNavigate, onAdd }: {
   const activeCell = cells.find((cell) => cell.id === layout.activeId) ?? null;
   const pillWidth = widthForCell(activeCell);
   const restX = activeCell ? restingPillX(activeCell, pillWidth) : 0;
-  const pillStyle: CSSProperties & { "--mike-rest-x": string; "--mike-rest-right"?: string } = {
+  const pillStyle: CSSProperties & { "--mike-rest-x": string; "--mike-pill-scale"?: number } = {
     width: boneMono ? undefined : `${pillWidth}px`,
     "--mike-rest-x": `${restX}px`,
-    "--mike-rest-right": boneMono ? `calc(100% - ${restX + pillWidth}px)` : undefined,
+    "--mike-pill-scale": boneMono ? pillWidth / 100 : undefined,
   };
   const firstCell = cells[0] ?? null;
   const lastCell = cells[cells.length - 1] ?? null;
@@ -419,8 +419,8 @@ export function BottomNav({ onNavigate, onAdd }: {
 
   const paintDragAt = useCallback((center: number, geom: { boneMono: boolean; pillWidth: number; restX: number; minX: number; maxX: number }) => {
     const x = clampPillX(center - geom.pillWidth / 2, geom.minX, geom.maxX);
-    const tx = geom.boneMono ? x - geom.restX : x;
-    pillRef.current?.style.setProperty("transform", `translate3d(${tx.toFixed(2)}px, 0, 0)`);
+    const scale = geom.boneMono ? ` scaleX(${geom.pillWidth / 100})` : "";
+    pillRef.current?.style.setProperty("transform", `translate3d(${x.toFixed(2)}px, 0, 0)${scale}`);
   }, []);
 
   const setScrubTargetVisual = useCallback((targetId: NavItemId | null) => {
@@ -605,13 +605,13 @@ export function BottomNav({ onNavigate, onAdd }: {
   const openQuickLog = () => {
     void gateQuickLog({ feedback: showTraining ? "caller" : "toast" }).then(({ allowed, result }) => {
       if (allowed) {
-        if (showTraining) showTraining("quick");
+        if (showTraining) showTraining("quick", activeId ?? "diary");
         else dispatch({ type: "openQuickLog" });
         return;
       }
       // Phone: the Train overlay already has the calm "not available" screen for Quick Log
       // (paywall_enabled off). When the paywall is on, the gate has presented the upgrade flow.
-      if (showTraining && !result.allowed && result.reason === "unavailable") showTraining("quick");
+      if (showTraining && !result.allowed && result.reason === "unavailable") showTraining("quick", activeId ?? "diary");
       else if (!result.allowed && result.webMessage && showTraining) {
         dispatch({ type: "toast", toast: { kind: "info", message: result.webMessage } });
       }
@@ -646,7 +646,7 @@ export function BottomNav({ onNavigate, onAdd }: {
       actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: openQuickLog });
     }
     return actions;
-  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog]);
+  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog, activeId]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {

@@ -1,3 +1,7 @@
+# Speak to Log
+
+Apply `20261220230000_voice_log_quota.sql` before deploying `mike-chat` and the LLM gateway. Both call `take_voice_log_slot` with the server-only `SUPABASE_SERVICE_ROLE_KEY`. A verified account can submit 10 parses across both routes in any rolling 60 seconds. When guest access is enabled, all guests share one additional bucket. Existing stricter limits still apply. A full bucket returns 429 with `Retry-After`. A quota outage returns 503 before inference.
+
 # Mike recipe search
 
 The Mike tab sends `kind: "recipes"` to the existing Edge Function. Gemini uses

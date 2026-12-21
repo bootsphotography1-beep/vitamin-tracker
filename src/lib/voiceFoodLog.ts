@@ -1,3 +1,4 @@
+import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
@@ -819,6 +820,7 @@ export async function parseAndResolveVoiceLog(
 
   const route = options.offlineOnly ? null : await consentedAiRoute();
   if (route && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+    if (!takeVoiceSlot("cloud")) return unclearPlan(inferMealSlotFromText(prompt, now), VOICE_LIMIT_MESSAGE);
     try {
       const response = await fetchJson<VoiceLogResult>(route.url, {
         method: "POST",

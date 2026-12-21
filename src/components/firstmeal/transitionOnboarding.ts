@@ -69,7 +69,7 @@ function startMotionAfterFirstPaint(): void {
       const effect = animation.effect as unknown as { pseudoElement?: string | null; target?: Element | null } | null;
       const pseudo = effect?.pseudoElement ?? "";
       if (pseudo) return pseudo.includes("view-transition") && pseudo.includes("onb-");
-      return animation.id?.startsWith("onb-") || effect?.target?.matches?.("[data-onb-in], .onb-fill") === true ||
+      return animation.id?.startsWith("onb-") || effect?.target?.matches?.(".onb-fill") === true ||
         (animation as CSSAnimation).animationName?.startsWith("onb-");
     });
     for (const animation of animations) {
@@ -209,7 +209,6 @@ function setFlags(scope: Scope, direction: "forward" | "back"): void {
  *  opacity for a beat). */
 function endMotion(): void {
   const root = document.documentElement;
-  for (const element of document.querySelectorAll("[data-onb-in]")) element.removeAttribute("data-onb-in");
   if (root.hasAttribute("data-onb-vt")) {
     for (const element of document.querySelectorAll(".fm-overlay.fm-journey [data-enter='true'][data-direction]")) {
       element.setAttribute("data-onb-played", "true");
@@ -285,7 +284,7 @@ function markFood(host: HTMLElement | null, foodId?: string, rowId?: string): vo
  *  of the motion. The stylesheet turns that group animation off (the group is
  *  simply the new box) and pins the old picture at its own size and place with
  *  these four numbers; the new picture already fits the group exactly. Nothing
- *  but transform, opacity and filter ever moves. */
+ *  but transform and opacity moves. */
 function pinOldPicture(before: DOMRect | null, next: HTMLElement | null): void {
   if (!before || !next) return;
   const after = next.getBoundingClientRect();
@@ -451,9 +450,6 @@ export function transitionOnboarding(
       const prepare = () => {
         const next = incomingHost(scope);
         markFood(next, options.foodId, options.rowId);
-        if (!from && next && scope === "journey") {
-          next.setAttribute("data-onb-in", "true");
-        }
         const destination = next?.closest(OVERLAY) ?? document.querySelector(OVERLAY);
         const toToday = !destination && options.toToday;
         if (toToday) document.documentElement.setAttribute("data-onb-today", "");
@@ -463,8 +459,10 @@ export function transitionOnboarding(
           document.documentElement.setAttribute("data-onb-live", "");
           stopArrival = animateArrival(from, incoming, direction === "back", !!options.lift);
         } else {
+          // Read all destination geometry before changing root styles.
+          const newShared = SHARED.map(name => sharedRect(name, destination));
           pinOldPicture(before, next);
-          SHARED.forEach((name, index) => moveShared(name, oldShared[index], sharedRect(name, destination)));
+          SHARED.forEach((name, index) => moveShared(name, oldShared[index], newShared[index]));
         }
         // Persistent headers transition in CSS. A new header starts at the
         // previous screen's chapter fill so it can travel on the same clock.

@@ -1,3 +1,5 @@
+import { Coach } from "./train/shared";
+import { useTrainingOptional } from "./train/TrainingContext";
 import { CoachPick } from "./train/Nutrition";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -193,6 +195,7 @@ const LONG_PRESS_MS = 480;
 let todayHasRevealedOnce = false;
 
 export function DiaryScreen() {
+  const training = useTrainingOptional();
   const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   // Opening Today may offer the nutrient nudge explainer (4 logged days, at most twice, 14 days apart).
@@ -565,6 +568,12 @@ export function DiaryScreen() {
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
+        {training && (
+          <button type="button" className="tw-head-coach" aria-label="Coach" disabled={editing}
+            onClick={() => training.show("chat", "diary")}>
+            <Coach size={40} />
+          </button>
+        )}
         {/* While editing, the bottom Add widget / Done bar is the only Done. This Edit button fades out
             and goes inert (it keeps its space and stays the focus target for when editing ends). */}
         <button

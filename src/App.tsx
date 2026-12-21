@@ -1,6 +1,6 @@
 import { EarnedItems } from "./components/mascot/EarnedItems";
 import { MascotLayer } from "./components/mascot/MascotLayer";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
@@ -542,6 +542,12 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     }
   }, [dispatch, isEditingPortion, state.nutrientDetail, state.view, state.dailyPlanOrigin]);
 
+  // Let React yield to the next touch while preparing a heavy neighboring
+  // screen. Dismissal stays synchronous so a stale peek cannot cover a commit.
+  const peek = useCallback((direction: SwipeDirection | null) => {
+    if (direction) startTransition(() => setPeekDir(direction));
+    else setPeekDir(null);
+  }, []);
   const swipe = useInteractiveTabSwipe({
     enabled: swipeEnabled,
     edgeBackEnabled: !suspended && isPushedSubpage,
@@ -553,7 +559,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     neighborRef,
     dockWrapRef,
     onDragStart: () => blend.current?.interrupt(),
-    onNeighborPeek: setPeekDir,
+    onNeighborPeek: peek,
     onCommitSwipe: (direction, release) => {
       const target = ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
       if (!target) return;
@@ -1049,11 +1055,15 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
   const [detached] = useState(() => document.createElement("div"));
   const populate = useCallback(() => {
     const neighbor = neighborRef.current;
-    if (!neighbor || !detached.querySelector(".tab-panel")) return;
+    if (!neighbor || neighbor.firstChild || !detached.querySelector(".tab-panel")) return;
     const contents = cloneForMotion(detached);
+    const offset = savedTabScroll(view);
     neighbor.replaceChildren(contents);
-    const availableScroll = Math.max(0, neighbor.scrollHeight - (scroller?.clientHeight ?? 0));
-    contents.style.marginBlockStart = `-${Math.min(savedTabScroll(view), availableScroll)}px`;
+    // Most peeks start at the top. Avoid forcing layout on their first frame.
+    if (offset > 0) {
+      const availableScroll = Math.max(0, neighbor.scrollHeight - (scroller?.clientHeight ?? 0));
+      contents.style.transform = `translate3d(0, -${Math.min(offset, availableScroll)}px, 0)`;
+    }
   }, [detached, neighborRef, scroller, view]);
   const bindNeighbor = useCallback((node: HTMLDivElement | null) => {
     neighborRef.current = node;
@@ -1154,7 +1164,7 @@ function PrimaryTabView({ view }: { view: View }) {
 }
 
 /** Underlying phone content beneath the full-screen AddFoodSheet modal. */
-function MobileBaseContent() {
+const MobileBaseContent = memo(function MobileBaseContent() {
   const { state, dispatch } = useAppState();
   if (state.portion && state.portion.entryId) return <PortionScreen />;
   switch (state.view) {
@@ -1182,7 +1192,7 @@ function MobileBaseContent() {
     default:
       return <DiaryScreen />;
   }
-}
+});
 
 /** Shell sections. The rail highlights the parent section for every sub-page (D21). */
 type ShellSection = "today" | "trends" | "mike" | "you";

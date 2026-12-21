@@ -66,9 +66,11 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
     status: 200, contentType: "application/json",
     // Paid paths are a founding member (mike_pro access); `premium = false` is a free account.
     body: /\/auth\/v1\/user/.test(route.request().url()) ? JSON.stringify({
-      id: "e2e-user", email: "person@example.invalid",
+      id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "person@example.invalid",
       user_metadata: premium ? { founding_premium_claimed_at: "2026-12-01T10:00:00.000Z" } : {},
-    }) : "[]",
+    }) : premium && route.request().url().includes("/rest/v1/user_entitlements")
+      ? JSON.stringify([{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }])
+      : "[]",
   }));
   await page.route(GATEWAY + "/**", async (route: Route) => {
     const request = route.request();
@@ -88,8 +90,12 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
     localStorage.setItem("mike.v7.buddy", JSON.stringify({ buddy: "sprig", glp1: "no", glp1Schedule: null, introDone: true, agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: premium ? claimed : null }));
+    if (premium) localStorage.setItem("mike:entitlements:v1", JSON.stringify({
+      userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", fetchedAt: Date.now(),
+      rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
+    }));
     localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
-    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid", ...(premium ? { foundingPremiumClaimedAt: claimed } : {}) } }));
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "person@example.invalid", ...(premium ? { foundingPremiumClaimedAt: claimed } : {}) } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
@@ -101,6 +107,13 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
   await page.goto(path, { timeout: 30000 });
   await expect(page.getByTestId("ms-add-button")).toBeVisible({ timeout: 15000 });
   return seen;
+}
+
+async function enableMealPhotos(page: Page) {
+  await page.evaluate(async () => {
+    const modulePath = "/src/lib/mikeFeatures.ts";
+    (await import(modulePath)).setMealPhotosEnabled(true);
+  });
 }
 
 async function checkLayout(page: Page, label: string) {
@@ -251,7 +264,8 @@ test("a dictated line joins the tab, follows the clock and preserves a chosen me
 test("a free account gets no Quick Log and no paywall while upgrades are off sale", async ({ page }) => {
   const seen = await seed(page, 390, 844, "/", PHOTO_REPLY, false);
   await page.getByTestId("ms-add-button").click();
-  await expect(page.getByTestId("log-menu-quick-log")).toHaveCount(0);
+  await page.getByTestId("log-menu-quick-log").click();
+  await expect(page.getByTestId("quick-unavailable")).toBeVisible();
   await expect(page.locator("dialog.mike-pro")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
   expect(seen.photo).toHaveLength(0);
@@ -274,6 +288,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await enableMealPhotos(page);
     await page.getByTestId("ms-add-button").click();
     await page.getByTestId("log-menu-quick-log").click();
     await page.evaluate(async () => {
@@ -405,6 +420,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
 
+    await enableMealPhotos(page);
     await page.getByTestId("ms-add-button").click();
     await page.getByTestId("log-menu-quick-log").click();
     await expect(page.getByRole("textbox", { name: "What you ate" })).toBeVisible();
@@ -558,6 +574,7 @@ test("a camera shot with no matches still opens an editable meal without cloud a
   const seen = await seed(page, 320, 568);
   await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
     dialog.getByRole("button", { name: "Close" }).click());
+  await enableMealPhotos(page);
   await page.getByTestId("ms-add-button").click();
   await page.getByTestId("log-menu-quick-log").click();
   await page.evaluate(() => {
@@ -592,6 +609,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
       await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
         await dialog.getByRole("button", { name: "Close" }).click();
       });
+      await enableMealPhotos(page);
       await page.getByTestId("ms-add-button").click();
       await page.getByTestId("log-menu-quick-log").click();
       await stubPlatePhoto(page);
@@ -680,6 +698,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) {
         });
         await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), dialog =>
           dialog.getByRole("button", { name: "Close" }).click());
+        await enableMealPhotos(page);
         await page.getByTestId("ms-add-button").click();
         await page.getByTestId("log-menu-quick-log").click();
         const camera = source === "camera";

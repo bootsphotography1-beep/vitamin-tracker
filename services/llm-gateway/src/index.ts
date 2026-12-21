@@ -5,6 +5,7 @@
  *  spend settlement -> token-count-only usage log. Provider keys exist only
  *  as Worker secrets. See README.md for the privacy rules this enforces. */
 
+import { takeVoiceLogSlot } from "../../../supabase/functions/_shared/voiceQuota";
 import { verifySupabaseUser, type FetchLike, type VerifiedUser } from "./auth";
 import { runCoach, normalizeCoachRequest, supabaseMemory } from "./coach";
 import { readConfig, routeAllowed, type Env, type GatewayConfig } from "./env";
@@ -215,6 +216,9 @@ async function typeLog(c: Context, body: Record<string, unknown>): Promise<Respo
   if (!text) return fail("bad_request", c.cors);
   const routes = chain(c, c.config.typeLogModel, c.config.typeLogFallback);
   if (!routes.length) return fail("provider_blocked", c.cors);
+  const retry = await takeVoiceLogSlot(c.fetch, c.config.supabaseUrl, c.config.serviceKey, c.user.id);
+  if (retry === null) return fail("provider_blocked", c.cors);
+  if (retry > 0) return limited("type", { ok: false, window: "minute", limit: 10, retryAfter: retry }, c.cors);
   const [chosen, fallback] = routes;
   const model = jsonModel(c, fallback);
   const admitted = await admit(c, "type", Math.max(...routes.map((r) => costMicros(r.model, 400, r.provider === "workers-ai" ? 900 : 600, c.config.pricing))));

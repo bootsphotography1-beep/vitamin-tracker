@@ -1,3 +1,4 @@
+import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "../../lib/voiceQuota";
 import { startTransition, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useAppState } from "../../state/AppStateContext";
 import { useQuickLogGate } from "../../lib/useQuickLogGate";
@@ -375,6 +376,7 @@ export function DesktopAddFood({ open, onClose, returnFocusRef }: DesktopAddFood
     const speech = window as Window & { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
     const Recognition = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
     if (!Recognition) { setVoiceError("Voice entry isn’t supported in this browser. Type your food in Search."); return; }
+    if (!takeVoiceSlot("capture")) { setVoiceError(VOICE_LIMIT_MESSAGE); return; }
     const recognition = new Recognition();
     const session = { recognition, cancelled: false };
     voiceSessionRef.current = session;

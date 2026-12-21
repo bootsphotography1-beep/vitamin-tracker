@@ -330,8 +330,12 @@ describe("dock follows a page swipe: painting", () => {
   it("the Bone Mono stylesheet turns the properties into motion, with no transitions during the drag", () => {
     expect(chromeCss).toMatch(/\.ms-dock \.nav-item \.nav-icon \{\s*translate: var\(--dock-swipe-icon-tx, 0px\) 0;/);
     expect(chromeCss).toMatch(/\.ms-dock \.nav-item \.nav-label-slot \{\s*translate: var\(--dock-swipe-label-tx, 0px\) 0;/);
-    expect(chromeCss).toMatch(/\.ms-dock\[data-tab-swipe\] \.ms-dock-pill \{\s*left: calc\(var\(--mike-rest-x\) \+ var\(--dock-swipe-pill-dl, 0px\)\);\s*right: calc\(var\(--mike-rest-right\) - var\(--dock-swipe-pill-dr, 0px\)\);\s*transition: none;/);
-    expect(chromeCss).toMatch(/\.nav-item\[data-swipe-role\] \.nav-label \{\s*max-width: 100%;\s*opacity: var\(--dock-swipe-label, 0\);\s*filter: blur\(calc\(\(1 - var\(--dock-swipe-label, 0\)\) \* 4px\)\);/);
+    const pill = /\.ms-dock\[data-tab-swipe\] \.ms-dock-pill \{([^}]+)\}/.exec(chromeCss)?.[1];
+    expect(pill).toContain("transform: translate3d(");
+    expect(pill).toContain("scaleX(");
+    expect(pill).toContain("transition: none");
+    expect(pill).not.toMatch(/(?:left|right|width):/);
+    expect(chromeCss).toMatch(/\.nav-item\[data-swipe-role\] \.nav-label \{\s*opacity: var\(--dock-swipe-label, 0\);\s*\}/);
     expect(chromeCss).toMatch(/\.ms-dock\[data-tab-swipe-settle\] \.ms-dock-pill \{\s*transition:/);
   });
 });

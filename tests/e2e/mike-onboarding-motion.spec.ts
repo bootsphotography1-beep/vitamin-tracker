@@ -85,6 +85,18 @@ for (const link of [true, false]) {
 }
 
 test("the welcome opens the meal step and Back preserves a draft", async ({ page }) => {
+  // Quick Log requires a founder or Pro entitlement, including during setup.
+  await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
+  await page.addInitScript(() => {
+    const user = { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.invalid" };
+    localStorage.setItem("mike:auth-session:v1", JSON.stringify({
+      accessToken: "local-test", refreshToken: "local-test", expiresAt: Date.now() + 3600000, user,
+    }));
+    localStorage.setItem("mike:entitlements:v1", JSON.stringify({
+      userId: user.id, fetchedAt: Date.now(),
+      rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
+    }));
+  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome to Mike" })).toBeVisible();
   await expect(page.locator(".v7-intro")).toHaveCount(0);

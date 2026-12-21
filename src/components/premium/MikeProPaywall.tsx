@@ -9,6 +9,7 @@ import { useAuthOptional } from "../../state/AuthContext";
 import { usePremium } from "../../state/PremiumContext";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Icon } from "../ui/Icon";
+import { mealPhotosEnabled } from "../../lib/mikeFeatures";
 import { Coach } from "../train/shared";
 import bowl from "../../assets/food/salmon-bowl.webp";
 import glint from "../../assets/onboarding/glint-orange.svg";
@@ -25,6 +26,7 @@ const headlines: Record<Placement, string> = {
   coach: "Know what to lift next",
 };
 const benefits = {
+  quick: ["Quick Log", "Type or dictate a meal and check the portions before saving."],
   ai_food_scan: ["Photo logging", "Snap your meal, check the portions, then save."],
   coach: ["Personal coaching", "Plan your next workout around your last one."],
 } as const;
@@ -33,7 +35,7 @@ function ProArtwork({ placement }: { placement: Placement }) {
   return <div className="pro-art" aria-hidden="true">
     <img className="pro-glint" src={glint} alt="" />
     <img className="pro-glint" src={leaf} alt="" />
-    {placement !== "coach" && <div className="pro-photo">
+    {mealPhotosEnabled() && placement !== "coach" && <div className="pro-photo">
       <img src={bowl} alt="" />
       <i /><i /><i /><i />
       <span><Icon name="check" size={16} /> Salmon bowl</span>
@@ -52,12 +54,13 @@ function ProArtwork({ placement }: { placement: Placement }) {
 function Benefit({ feature }: { feature: keyof typeof benefits }) {
   const [name, detail] = benefits[feature];
   return <div className="pro-benefit">
-    <span className="pro-icon"><Icon name={feature === "coach" ? "train" : "camera"} size={24} /></span>
+    <span className="pro-icon"><Icon name={feature === "coach" ? "train" : feature === "quick" ? "mic" : "camera"} size={24} /></span>
     <div><strong>{name}</strong><p>{detail}</p></div>
   </div>;
 }
 
 export function MikeProPaywall({ placement, onClose }: { placement: Placement; onClose: () => void }) {
+  const logging = mealPhotosEnabled() ? "ai_food_scan" : "quick";
   const dialog = useRef<HTMLDialogElement>(null);
   const reduced = useReducedMotion();
   const { isPremium, canPurchase, purchasePackage, restorePurchases } = usePremium();
@@ -144,8 +147,8 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
         <ProArtwork placement={placement} />
         <h1 id="pro-headline" tabIndex={-1}>{headlines[placement]}</h1>
         <div className="pro-benefits">
-          <Benefit feature={placement === "coach" ? "coach" : "ai_food_scan"} />
-          <Benefit feature={placement === "coach" ? "ai_food_scan" : "coach"} />
+          <Benefit feature={placement === "coach" ? "coach" : logging} />
+          <Benefit feature={placement === "coach" ? logging : "coach"} />
         </div>
         <div className="pro-checkout">
           {chosen ? <>

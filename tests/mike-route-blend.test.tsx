@@ -69,7 +69,7 @@ describe("Mike route cross-blend", () => {
     expect(incoming.querySelector("h1")?.textContent).toBe("Eat better");
     expect(mounted.animate.mock.contexts).toEqual([incoming, outgoing]);
     expect(mounted.animate.mock.calls.map(([frames, options]) => [frames.map((frame) => frame.opacity), options.duration])).toEqual([
-      [[0, 1], 460], [[1, 0], 440],
+      [[0, 1], 280], [[1, 0], 240],
     ]);
 
     mounted.animations[1].dispatchEvent(new Event("finish"));

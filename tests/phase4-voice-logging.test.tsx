@@ -95,8 +95,8 @@ describe("Phase 4 WS 9: Edge Function foodLogParser & intent routing", () => {
     expect(stripped.mealSlot).toBe("breakfast");
     expect(stripped.reply).not.toMatch(/180|kcal|protein/i);
 
-    const fetchMock = vi.fn(async () =>
-      new Response(
+    const fetchMock = vi.fn(async (url: string | URL | Request) =>
+      String(url).endsWith("/rpc/take_voice_log_slot") ? Response.json(0) : new Response(
         JSON.stringify({
           candidates: [
             {
@@ -143,6 +143,7 @@ describe("Phase 4 WS 9: Edge Function foodLogParser & intent routing", () => {
           MIKE_AI_PROVIDER: "gemini",
           MIKE_AI_API_KEY: "test-key",
           MIKE_AI_ALLOW_GUEST: "true",
+          SUPABASE_SERVICE_ROLE_KEY: "test-service",
           SUPABASE_URL: "https://demo.supabase.co",
           SUPABASE_ANON_KEY: "anon-test",
         },

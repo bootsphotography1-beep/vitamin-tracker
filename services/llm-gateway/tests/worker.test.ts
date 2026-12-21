@@ -27,6 +27,11 @@ function ctx() {
 
 const auth: [RegExp, Handler] = [/sb\.test\/auth\/v1\/user/, () => Response.json({ id: USER })];
 
+const quota: [RegExp, Handler] = [/rest\/v1\/rpc\/take_voice_log_slot$/, (_url, init) => {
+  expect(JSON.parse(init.bodyText)).toEqual({ p_owner: USER });
+  return Response.json(0);
+}];
+
 const visionItem = (name: string, grams: number, confidence: number, query: string, preparation = "") =>
   ({ name, preparation, estimated_grams: grams, portion_hint: `${grams} g`, confidence, usda_query: query });
 
@@ -240,9 +245,17 @@ describe("/photo-log", () => {
 });
 
 describe("/type-log", () => {
+  it.each([[17, 429], [null, 503]])("stops before inference when the shared quota returns %s", async (result, status) => {
+    const f = scriptedFetch([auth, [/take_voice_log_slot$/, () => Response.json(result)]]);
+    const response = await handle(post("/type-log", { text: "toast" }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(status);
+    expect(response.headers.get("retry-after")).toBe(result ? String(result) : null);
+    expect(f.calls.at(-1)?.url).toMatch(/take_voice_log_slot$/);
+  });
+
   it("parses with Gemini first and grounds each food in USDA", async () => {
     const reply = JSON.stringify([{ kind: "food", name: "Butter", quantity: 1, unit: "tsp", estimated_grams: 5, usda_query: "butter salted", packaged: false }]);
-    const f = scriptedFetch([auth, usda, cache, [/gemini-3\.1-flash-lite:generateContent/, (_url, init) => {
+    const f = scriptedFetch([auth, quota, usda, cache, [/gemini-3\.1-flash-lite:generateContent/, (_url, init) => {
       expect(init.bodyText).toContain("butter on toast");
       return Response.json({ candidates: [{ content: { parts: [{ text: reply }] } }], usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 40 } });
     }]]);
@@ -269,7 +282,7 @@ describe("/type-log", () => {
         { kind: "exercise", name: "Bench press", sets: 3, reps: 8, weight_kg: 60 },
       ]), usage: { prompt_tokens: 400, completion_tokens: 80 } };
     } };
-    const f = scriptedFetch([auth, usda, cache, [/generativelanguage/, () => new Response("busy", { status: 503 })]]);
+    const f = scriptedFetch([auth, quota, usda, cache, [/generativelanguage/, () => new Response("busy", { status: 503 })]]);
     const response = await handle(post("/type-log", { text: "2 eggs scrambled in butter, bench 60kg 3x8" }), env({ AI: ai }), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
     expect(f.calls.filter((call) => call.url.includes("generativelanguage"))).toHaveLength(1);
     expect(response.status).toBe(200);
@@ -505,7 +518,7 @@ describe("outage-only routing", () => {
   it.each([400, 401, 403, 404, 413, 422, 200])("never retries a non-outage response (%i) on any route", async status => {
     let calls = 0;
     const AI = { run: async () => { calls++; } };
-    const f = scriptedFetch([auth, [/coach_memory/, () => Response.json([])],
+    const f = scriptedFetch([auth, quota, [/coach_memory/, () => Response.json([])],
       [/generativelanguage/, () => Response.json({ candidates: [] }, { status })]]);
     const request = async (path: string, body: unknown) => {
       const res = await handle(post(path, body), env({ AI }), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
@@ -527,7 +540,7 @@ describe("outage-only routing", () => {
       models.push(model);
       return { response: [{ kind: "exercise", name: "Squat", sets: 2, reps: 8, weight_kg: 40 }] };
     } };
-    const f = scriptedFetch([auth, [/generativelanguage/, () => {
+    const f = scriptedFetch([auth, quota, [/generativelanguage/, () => {
       if (failure === "timeout") throw new DOMException("expired", "TimeoutError");
       if (failure === "network") throw new TypeError("network failure");
       return new Response(null, { status: Number(failure) });
@@ -575,7 +588,7 @@ describe("HTTP admission", () => {
 
   it("uses the verified user across IP changes and keeps anonymous attempts separate", async () => {
     const limiter = memoryLimiter();
-    const f = scriptedFetch([auth, [/generativelanguage/, () => geminiJson([])]]);
+    const f = scriptedFetch([auth, quota, [/generativelanguage/, () => geminiJson([])]]);
     const send = (ip: string, token: string | null) => {
       const req = post("/type-log", { text: "toast" }, token);
       req.headers.set("cf-connecting-ip", ip);

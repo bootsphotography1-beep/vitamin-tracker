@@ -207,7 +207,7 @@ describe("Coach full-screen pages leave an inert exit ghost on unmount", () => {
       expect(ghostLog).toBeTruthy();
       expect(ghostLog!.scrollTop).toBe(120);
       // The ghost slides right and fades (page exit).
-      expect(ghost!.style.transform).toBe("translate3d(24px, 0px, 0px)");
+      expect(ghost!.style.transform).toBe(`translate3d(${window.innerWidth}px, 0px, 0px)`);
       expect(ghost!.style.opacity).toBe("0");
       finishPageGhost();
       expect(document.body.querySelector(".mike-exit-ghost")).toBeNull();

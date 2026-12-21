@@ -207,7 +207,12 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 .tr-intro .tr-scroll>strong {font-size:15px;display:block;margin-bottom:10px}
 .tr-intro .tr-center button {margin:auto}
 .tr-intro .tr-scroll>:not(.tr-coach) {animation:tr-in 420ms var(--tr-ease) 80ms both}
-.tr.tr-construction {animation:tr-push 240ms var(--tr-ease)}
+/* The portalled pages enter over the current tab. Keep the same transform
+   list through the whole push so WKWebView can composite it. */
+.tr.tr-full:is(.tr-construction,.tr-editor,.meal-note) {
+  animation: tr-push 280ms var(--tr-ease) backwards;
+}
+.tr.tr-full.meal-note .tr-scroll { animation: none; }
 .tr-construction-body {display:flex;flex-direction:column;justify-content:center;align-items:center;padding-block:24px 32px}
 .tr-construction-hero {display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-width:320px;margin:auto 0}
 .tr-construction .tr-coach {margin-bottom:4px;filter:drop-shadow(0 10px 22px var(--tr-mascot-shadow));animation:tr-mascot-settle 280ms var(--tr-ease) both}
@@ -234,7 +239,10 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 .tr-editor [aria-pressed=true] {color:var(--tr-red)}
 .tr-storage {position:fixed;inset:var(--safe-top) 15px auto;z-index:250;background:var(--mike-canvas);color:var(--mike-validation)}
 @keyframes tr-in {from{opacity:0;transform:translateY(9px) scale(.985)}}
-@keyframes tr-push {from{opacity:0;transform:translate3d(18px,0,0) scale(.99)}}
+@keyframes tr-push {
+  from { transform: translate3d(100vw,0,0); opacity: .85; }
+  to { transform: translate3d(0,0,0); opacity: 1; }
+}
 @keyframes tr-mascot-settle {from{opacity:0;transform:translate3d(0,6px,0) scale(.94)}}
 @keyframes tr-pop {from{opacity:0;transform:scale(.9)}}
 

@@ -30,7 +30,7 @@ let nextId = 0;
 const id = () => "turn-" + ++nextId;
 
 export function CoachChat() {
-  const { data, show, today } = useTraining();
+  const { data, show, today, backLabel } = useTraining();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,8 +177,8 @@ export function CoachChat() {
 
   return <div ref={exit} className="tr tr-full tr-editor coach-chat" role="dialog" aria-modal="true" aria-label="Coach">
     <div className="tr-between">
-      <button className="tr-back" onClick={() => show(null)} aria-label="Back">
-        <Icon name="chevronLeft"/><Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span>
+      <button className="tr-back" onClick={() => show(null)} aria-label={`Back to ${backLabel}`}>
+        <Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span>
       </button>
     </div>
     <div className="coach-log" aria-live="polite" ref={log} onScroll={onLogScroll}>

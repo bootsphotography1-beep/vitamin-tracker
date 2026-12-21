@@ -156,7 +156,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
         <MoSection label="Mike Premium" testId="account-premium-row">
           <MoCard>
             <MoRow icon="spark" title={offerOpen ? "Claim free Premium" : "Mike Pro"}
-              detail={offerOpen ? "Free forever if you claim by Dec 20" : "Photo logging and personal coaching"}
+              detail={offerOpen ? "Free forever if you claim by Dec 20" : "Quick Log and personal coaching"}
               arrow testId="account-claim" onClick={handleOpenPremium} />
           </MoCard>
         </MoSection>

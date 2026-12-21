@@ -60,7 +60,7 @@
 /* ---------- full motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  @supports (filter: blur(1px)) {
+  @supports (view-transition-name: onb-step) {
     /* The step host (or the setup's step content) is the one element the
        browser lifts into its own layer for the crossfade. */
     html[data-onb-vt="journey"] .fm-overlay.fm-journey .fm-step-host,
@@ -211,7 +211,7 @@
        just the new step's box; the new picture fills it exactly, and the old
        picture is set back at its own size and place from the four numbers
        transitionOnboarding.ts measured (the fallbacks fit it to the group).
-       Only transform, opacity and filter move, on the pictures themselves. */
+       Only transform and opacity move, on the pictures themselves. */
     html[data-onb-vt]::view-transition-group(onb-step) {
       animation: none;
     }
@@ -222,39 +222,12 @@
       width: var(--onb-old-w, 100%);
       height: var(--onb-old-h, auto);
       mix-blend-mode: normal;
-      animation: onb-host-out calc(260ms * var(--onb-time)) cubic-bezier(0.4, 0, 1, 1) both;
+      animation: onb-host-out-flat calc(260ms * var(--onb-time)) cubic-bezier(0.4, 0, 1, 1) both;
     }
 
     html[data-onb-vt]::view-transition-new(onb-step) {
       mix-blend-mode: normal;
-      animation: onb-host-in calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-
-    /* WebKit (iOS WKWebView, Safari) draws a FILTERED `::view-transition-new`
-       displaced by the filter's ink outset: about 3 pt down and right when the
-       blur settles, up to 3 x the blur radius early on, then a snap back when
-       the transition lifts. A filter on the element itself is captured in place.
-       So there the new step's blur runs on the live step (transitionOnboarding.ts
-       marks the freshly committed host `data-onb-in`; the old host carries no
-       mark) and the new picture keeps only opacity and transform. The old
-       picture's filter is not affected. Same timing, same ease, same values.
-       `-apple-system-body` is a font keyword only WebKit parses. */
-    @supports (font: -apple-system-body) {
-      html[data-onb-vt]::view-transition-new(onb-step) {
-        animation-name: onb-host-in-flat;
-      }
-
-      html[data-onb-vt] .fm-overlay.fm-journey [data-onb-in][data-onb-in][data-onb-in][data-onb-in] {
-        animation: onb-host-sharpen calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
-      }
-    }
-
-    html:is([data-onb-vt="intro"], [data-onb-vt="targets"])::view-transition-old(onb-step) {
-      animation-name: onb-host-out-flat;
-    }
-
-    html:is([data-onb-vt="intro"], [data-onb-vt="targets"])::view-transition-new(onb-step) {
-      animation-name: onb-host-in-flat;
+      animation: onb-host-in-flat calc(420ms * var(--onb-time)) cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     /* Extract just the outgoing art from the step picture. Each incoming
@@ -298,9 +271,7 @@
       animation: none;
     }
 
-    /* Hero and headline are their own layers, a beat apart. The step host
-       sharpens as one blur; these two add a short rise and a stagger on top
-       (opacity and transform only, so there is never a nested filter). */
+    /* The hero and headline rise a beat apart. */
     .fm-overlay.fm-journey:not([data-motion="still"]):not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-result-stage {
       --onb-layer-y: 12px;
       --onb-layer-scale: 0.98;
@@ -341,19 +312,6 @@
   }
 }
 
-@keyframes onb-host-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translate3d(var(--onb-x, 14px), 0, 0) scale(1.025);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 @keyframes onb-lift {
   32%, 100% { opacity: 0; transform: translateY(var(--onb-lift-y, -26dvh)); }
 }
@@ -361,8 +319,6 @@
   29%, 100% { opacity: 0; transform: translateX(calc(var(--onb-x) * -2)); }
 }
 
-/* WebKit's picture: the same keyframes without the filter (see the WebKit
-   block above); its blur is `onb-host-sharpen` on the live step. */
 @keyframes onb-host-in-flat {
   from {
     opacity: 0;
@@ -373,24 +329,6 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
-@keyframes onb-host-sharpen {
-  from { filter: blur(8px); }
-  to { filter: blur(0); }
-}
-
-@keyframes onb-host-out {
-  from {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    opacity: 0;
-    filter: blur(8px);
-    transform: translate3d(calc(var(--onb-x, 14px) * -0.7), 0, 0) scale(0.97);
-  }
-}
-
 @keyframes onb-host-out-flat {
   to { opacity: 0; transform: translateX(calc(var(--onb-x) * -0.7)) scale(.97); }
 }

@@ -1,3 +1,4 @@
+import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
 /**
  * Mike's LLM gateway client (services/llm-gateway): one Cloudflare Worker for
  * /photo-log, /label-scan, /type-log and /coach. Provider keys live only in the Worker; the
@@ -240,6 +241,7 @@ export async function labelScan(request: LabelScanClientRequest): Promise<LabelS
 export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeLogReply | null> {
   const route = await gatewayRoute();
   if (!route) return null;
+  if (!takeVoiceSlot("cloud")) throw new GatewayError(VOICE_LIMIT_MESSAGE, 429, "user_cap");
   const response = await post(route, "/type-log", { text: text.slice(0, 300) }, signal);
   return (await response.json()) as TypeLogReply;
 }

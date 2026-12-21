@@ -27,7 +27,7 @@
 
 .v7-intro-step { display: flow-root; }
 .v7-intro-title { font-variant-numeric: tabular-nums; }
-.v7-intro[data-step="glp1"] .v7-intro-scroll { touch-action: pan-y; }
+.v7-intro[data-step="glp1"] .v7-intro-scroll { touch-action: pan-y pinch-zoom; }
 .v7-intro[data-dir="back"] { --onb-time: .85; }
 .v7-intro[data-motion="still"] :is(.v7-primary, .v7-buddy-card, .v7-choice):active { transform: none; }
 .v7-intro[data-motion="still"] .v7-followup { transition: none; }
@@ -38,7 +38,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .v7-intro:not([data-motion="still"]) .v7-intro-step {
-    transition: transform calc(260ms * var(--onb-time, 1)) cubic-bezier(.34, 1.56, .64, 1), opacity 180ms ease-out;
+    transition: transform calc(260ms * var(--onb-time, 1)) cubic-bezier(.22, 1, .36, 1), opacity 180ms ease-out;
   }
   .v7-intro .v7-intro-step[data-swipe="dragging"] { transition: none; }
   .v7-intro:not([data-motion="still"]) :is(.v7-mike-mark, .v7-buddy-chip) {

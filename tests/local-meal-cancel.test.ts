@@ -78,6 +78,7 @@ function mountLog(workout: boolean, show: (page: null) => void) {
   training.current = () => ({
     data: { ...base, settings: { ...base.settings, unit: "kg" } },
     saveSession: () => true,
+    backLabel: "Today",
     show,
   });
   const host = document.createElement("div");

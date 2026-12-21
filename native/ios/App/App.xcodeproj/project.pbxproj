@@ -245,11 +245,13 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				AA0000100000000000000010 /* Embed App Extensions */,
+				BB0100000000000000000009 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AA0000130000000000000013 /* PBXTargetDependency */,
+				BB0100000000000000000013 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -305,6 +307,7 @@
 					BB0100000000000000000008 = {
 						ProvisioningStyle = Automatic;
 						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
 							com.apple.HealthKit = { enabled = 1; };
 							com.apple.BackgroundModes = { enabled = 1; };
 						};

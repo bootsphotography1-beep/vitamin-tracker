@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { useTraining } from "./TrainingContext";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import { useExitGhost } from "../motion/exitGhost";
+import { useExitGhost, useMergedRefs } from "../motion/exitGhost";
 import { Coach } from "./shared";
 import { Icon } from "../ui/Icon";
 
 export function PremiumDraft() {
-  const {data,setData,show}=useTraining();
+  const {data,setData,show,backLabel}=useTraining();
   const value=data.chat??"";
   const type=(text:string)=>setData(old=>({...old,chat:text.slice(0,1000)}));
   const mic=useRef<SpeechCaptureSession>();
@@ -74,7 +74,7 @@ export function PremiumDraft() {
   const action=<button onClick={dictate} aria-label={listening?"Stop dictation":"Dictate"} aria-pressed={listening}><Icon name="mic"/></button>;
   return <div ref={exit} className="tr tr-full tr-editor" role="dialog" aria-modal="true" aria-label="Coach draft">
     <div className="tr-between">
-      <button className="tr-back" onClick={()=>show(null)} aria-label="Back"><Icon name="chevronLeft"/><Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span></button>
+      <button className="tr-back" onClick={()=>show(null)} aria-label={`Back to ${backLabel}`}><Icon name="chevronLeft"/>{backLabel}<Coach size={38}/><span>Coach<small>Mike, your lifting coach</small></span></button>
     </div>
     <div role="status" className="tr-draft-status">{error || "Coach chat isn’t available yet. Your draft is saved and nothing has been sent."}</div>
     <div className="tr-message">
@@ -95,13 +95,16 @@ export function PremiumDraft() {
  * (`paywall_enabled` off), so there is nothing to buy. Never a paywall.
  */
 export function UnderConstruction({ source, reason = "construction" }: { source: "coach" | "quick"; reason?: "construction" | "unavailable" }) {
-  const { show } = useTraining();
+  const { show, backLabel } = useTraining();
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
+  const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
+  const panel = useMergedRefs(rootRef, exit);
   const settle = useRef<Animation>();
   const mounted = useRef(true);
   const drag = useRef<{
     id: number;
+    width: number;
     startX: number;
     startY: number;
     lastX: number;
@@ -121,7 +124,6 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
 
   const isQuick = source === "quick";
   const unavailable = reason === "unavailable";
-  const backLabel = isQuick ? "Today" : "Train";
   const name = isQuick ? "Quick Log" : "Coach";
   // Guard against stale callbacks: a finish handler from an animation that
   // outlived this screen must not dismiss whatever page is shown next.
@@ -142,6 +144,7 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
     }
     drag.current = {
       id: t.identifier,
+      width: el?.clientWidth || window.innerWidth || 390,
       startX: t.clientX,
       startY: t.clientY,
       lastX: t.clientX,
@@ -178,7 +181,7 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
     d.dx = Math.max(0, dx);
     const el = rootRef.current;
     if (el) {
-      const width = el.clientWidth || window.innerWidth || 390;
+      const width = d.width;
       const progress = Math.min(1, d.dx / width);
       el.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0)`;
       el.style.opacity = String(1 - progress * 0.25);
@@ -191,7 +194,7 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
     const el = rootRef.current;
     if (!d?.active || !el) return;
     event.stopPropagation();
-    const width = el.clientWidth || window.innerWidth || 390;
+    const width = d.width;
     const commit = !cancelled && (d.dx >= width * 0.28 || (d.vx > 0.45 && d.dx >= 36));
     if (commit) {
       if (typeof el.animate === "function") {
@@ -207,7 +210,11 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
         settle.current = anim;
         // Only a completed commit animation closes. Cancellation (a new touch
         // interrupting the settle, or unmount cleanup) must not navigate.
-        anim.onfinish = close;
+        anim.onfinish = () => {
+          // Already offscreen. Skip the normal tap-to-close exit copy.
+          el.style.visibility = "hidden";
+          close();
+        };
       } else {
         close();
       }
@@ -230,7 +237,7 @@ export function UnderConstruction({ source, reason = "construction" }: { source:
 
   return (
     <div
-      ref={rootRef}
+      ref={panel}
       className={`tr tr-full tr-construction${unavailable ? " tr-unavailable" : ""}`}
       role="dialog"
       aria-modal="true"

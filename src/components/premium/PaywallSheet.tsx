@@ -89,12 +89,7 @@ export function BenefitIcon({ id, size = 16 }: { id: PremiumBenefit["id"]; size?
           <path d="M10.8 8.4L12 7.2A2.3 2.3 0 0 0 8.8 4L7.6 5.2" />
         </>
       )}
-      {id === "scan" && (
-        <>
-          <path d="M2 5V3h2M12 3h2v2M14 11v2h-2M4 13H2v-2" />
-          <circle cx="8" cy="8" r="2.5" />
-        </>
-      )}
+      {id === "coach" && <path d="M2 8h12M3.5 5v6M6 3v10M10 3v10M12.5 5v6" />}
       {id === "future" && (
         <path d="M8 2.5l1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.6l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" />
       )}

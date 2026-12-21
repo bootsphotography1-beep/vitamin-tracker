@@ -9,6 +9,7 @@ import {
   normalizeBarcodeSubmitPayload,
   normalizeLabelOcrRequest,
 } from "./labelOcr.ts";
+import { takeVoiceLogSlot } from "../_shared/voiceQuota.ts";
 import { normalizeVoiceLogRequest, parseVoiceLogUtterance } from "./foodLogParser.ts";
 import { analyzeMealPhoto, normalizeVisionRequest } from "./vision.ts";
 import { normalizeRecipeRequest, searchVerifiedRecipes } from "./recipes.ts";
@@ -1849,6 +1850,10 @@ async function handleGeminiMode(
       return jsonResponse(200, { label }, cors);
     }
     if (kind === "voice_log") {
+      const retry = await takeVoiceLogSlot(fetchImpl, envGet(env, "SUPABASE_URL"), envGet(env, "SUPABASE_SERVICE_ROLE_KEY"), auth.userId ?? null);
+      if (retry === null) return jsonResponse(503, { error: "quota_unavailable", message: "Voice logging is temporarily unavailable." }, cors);
+      if (retry > 0) return jsonResponse(429, { error: "rate_limited", message: "Try voice logging again shortly." },
+        { ...cors, "Retry-After": String(retry) });
       const parsed = await parseVoiceLogUtterance(call, input as Parameters<typeof parseVoiceLogUtterance>[1]);
       return jsonResponse(200, parsed, cors);
     }

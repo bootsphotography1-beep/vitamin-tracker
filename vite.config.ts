@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { clientBundleGuard } from "./scripts/client-bundle-guard";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 
@@ -21,6 +22,7 @@ export default defineConfig({
     __MIKE_BUILD__: JSON.stringify(IOS.build),
   },
   plugins: [
+    clientBundleGuard(),
     react(),
     {
       name: "fontsource-woff2-only",

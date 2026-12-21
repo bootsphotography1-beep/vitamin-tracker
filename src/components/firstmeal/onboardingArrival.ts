@@ -64,12 +64,6 @@ export function animateArrival(
         { transform: mid, offset: .49 },
         { transform: pose(0, 0, 1, end.angle) },
       ], 590, food * 16, "cubic-bezier(.34,.04,.18,1)");
-      if (!back && end.node.parentElement) {
-        play(end.node.parentElement, "tile", [
-          { backgroundColor: "transparent" },
-          { backgroundColor: getComputedStyle(end.node.parentElement).backgroundColor },
-        ], 220, 305 + food * 16);
-      }
       continue;
     }
     if (name === "ring" || name === "cta") document.documentElement.setAttribute(`data-onb-move-${name}`, "");
@@ -93,7 +87,7 @@ export function animateArrival(
     }
     if (node.matches(".fm-starter-label, .ms-sr-only, [hidden]")) return;
     play(node, "enter", [{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }],
-      lift ? 480 : 330, lift ? 196 : 115);
+      lift ? 480 : 280, lift ? 196 : 40);
   };
   reveal(host);
   return () => animations.forEach(animation => animation.cancel());

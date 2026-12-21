@@ -152,7 +152,7 @@ function Hub() {
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
       <div><small>{date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>Train</h1></div>
-      <button className="tr-avatar" aria-label="Coach" onClick={() => show("chat")}><Coach size={46}/></button>
+      <button className="tr-avatar" aria-label="Coach" onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
     </header>
     <button className="tr-card tr-calendar" aria-label="Past lifts" onClick={() => push({ name: "history" })}>
       <span className="tr-between">{date.toLocaleDateString("en-US", { month: "long" })}<small>{dates.length} workout{dates.length === 1 ? "" : "s"}</small></span>
@@ -194,10 +194,10 @@ function Hub() {
       <span>Past lifts<small>{last ? lastName + " · " + weekday(last.date) + " · " + sessionDurationLabel(last) : "Finish a workout to see it here"}</small></span>
       <Icon name="chevronRight"/>
     </button>
-    {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
+    {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
       <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
-    </button> : (premium || !sell) ? null : <button className="tr-line tr-card" onClick={() => show("chat")}>
+    </button> : (premium || !sell) ? null : <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
       <span>Meet Coach<small>Plan your next lift with Mike Pro</small></span><Icon name="chevronRight"/>
     </button>}

@@ -69,7 +69,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
         Log food from your own AI
       </h1>
       <p className="fm-body fm-connect-agent-body">
-        Send a meal photo to Claude or ChatGPT. It logs the meal to Mike for you.
+        Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.
       </p>
 
       <ol className="fm-connect-agent-steps" data-testid="fm-connect-agent-steps">

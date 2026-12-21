@@ -139,7 +139,7 @@ export function PremiumUpgradeSheet({
       <h1 className="pw-f-h pw-stagger">Get Mike Premium</h1>
       <p className="pw-f-sub pw-stagger">
         {LEADS[trigger] ? `${LEADS[trigger]} ` : ""}
-        Premium unlocks photo logging and Coach, removes the daily limits, and adds every new Premium feature.
+        Premium includes Quick Log, Coach and every new Premium feature.
       </p>
 
       <div className="pw-chips pw-stagger">

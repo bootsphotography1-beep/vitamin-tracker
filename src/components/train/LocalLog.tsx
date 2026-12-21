@@ -1,3 +1,4 @@
+import { mealPhotosEnabled } from "../../lib/mikeFeatures";
 import { MikeProPaywall } from "../premium/MikeProPaywall";
 import { UNAVAILABLE_MESSAGES } from "../../lib/premiumGate";
 import { usePremiumOptional } from "../../state/PremiumContext";
@@ -26,7 +27,7 @@ type Review = { meal: MealReview } | { draft: Draft };
 
 export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
-  const { data, saveSession, show, premium } = useTraining();
+  const { data, saveSession, show, premium, backLabel } = useTraining();
   const [showPhotoOffer, setShowPhotoOffer] = useState(false);
   // Upgrades on sale (`paywall_enabled`): photo logging offers Mike Pro. Off: a calm note instead.
   const sell = Boolean(usePremiumOptional()?.paywallEnabled);
@@ -155,7 +156,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
   }
 
   async function prepare(source?: "camera" | "library") {
-    if (busy) return;
+    if (busy || (source && !mealPhotosEnabled())) return;
     // Photo logging is mike_pro only (Fin, 2026-12-20); typing, search and barcode stay free.
     if (source && !premium) {
       offerPhoto();
@@ -280,10 +281,12 @@ export function LocalLog({ workout }: { workout: boolean }) {
         else if (review) { abortOp(); setReview(undefined); report(""); }
         else if (photo) { if (!busy) { abortOp(); setPhoto(undefined); report(""); } }
         else { abortOp(); show(null); }
-      }}><Icon name="chevronLeft"/>{notepad ? "Today" : review || photo ? "Back" : "Train"}</button>
+      }}><Icon name="chevronLeft"/>{notepad ? backLabel : review || photo ? "Back" : "Train"}</button>
       {notepad ? <div className="note-tools">
-        <button disabled={!!busy || listening} aria-label="Take photo" onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">Take photo</span></button>
-        <button disabled={!!busy || listening} aria-label="Library" onClick={() => void prepare("library")}><Icon name="library"/></button>
+        {mealPhotosEnabled() && <>
+          <button disabled={!!busy || listening} aria-label="Take photo" onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">Take photo</span></button>
+          <button disabled={!!busy || listening} aria-label="Library" onClick={() => void prepare("library")}><Icon name="library"/></button>
+        </>}
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
       </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>Cancel</button>}
     </header>

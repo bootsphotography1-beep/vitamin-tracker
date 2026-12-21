@@ -249,7 +249,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     const page = connectAgentPage(host);
     expect(page).not.toBeNull();
     expect(page?.querySelector("h1")?.textContent).toBe("Log food from your own AI");
-    expect(page?.textContent).toContain("Send a meal photo to Claude or ChatGPT. It logs the meal to Mike for you.");
+    expect(page?.textContent).toContain("Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.");
     expect(host.querySelector('[data-testid="fm-connect-agent-steps"]')?.textContent).toBe(
       "Copy your Mike linkIn Claude or ChatGPT, add it as a connectorSign in to Mike when asked",
     );

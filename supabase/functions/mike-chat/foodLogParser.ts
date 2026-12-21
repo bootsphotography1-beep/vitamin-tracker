@@ -142,7 +142,7 @@ export function parseVoiceLogResult(text: string): VoiceLogResult {
       estimatedGrams,
       confidence: Math.min(1, Math.max(0, rawConf)),
     });
-    if (items.length >= 16) break;
+    if (items.length >= 15) break;
   }
 
   let reply = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 280) : "";

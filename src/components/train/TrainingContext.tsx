@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { usePremium } from "../../state/PremiumContext";
 import { COACH_STORAGE_KEY } from "../../lib/coach/types";
 import { todayKey } from "../../lib/dates";
@@ -7,6 +7,7 @@ import { setRestEnd } from "../../lib/nativeNotifications";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
+import { navItem, type NavItemId } from "../navItems";
 import "./train.css";
 
 type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summary" | "records" | null;
@@ -15,7 +16,7 @@ interface Value {
   saveSession: (session: Training["sessions"][number]) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; coaching: boolean;
-  page: Page; show: (p: Page) => void;
+  page: Page; backLabel: string; show: (p: Page, origin?: NavItemId) => void;
 }
 const Context = createContext<Value | null>(null);
 export const useTrainingOptional = () => useContext(Context);
@@ -30,7 +31,16 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   const { isPremium: premium } = usePremium();
   const [data, setData] = useState(readTraining);
   const [failed, setFailed] = useState(false);
-  const [page, show] = useState<Page>(null);
+  // These are overlays. Opening one never selects a tab. Preserve the same
+  // destination through handoffs such as Coach → meal entry.
+  const [{ page, origin }, setOverlay] = useState<{ page: Page; origin: NavItemId }>({ page: null, origin: "diary" });
+  const show = useCallback((page: Page, from?: NavItemId) => {
+    setOverlay(previous => {
+      const origin = from ?? (previous.page ? previous.origin : "diary");
+      return previous.page === page && previous.origin === origin ? previous : { page, origin };
+    });
+  }, []);
+  const backLabel = navItem(origin)!.label;
   const today = todayKey();
   const coaching = coachEnabled() && premium && data.settings.enabled;
   useLayoutEffect(() => {
@@ -55,7 +65,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData);
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, heartRateMessage, saveSession, today, premium, coaching, page, show }}>
+  return <Context.Provider value={{ data, setData, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">Device storage is full. Your latest changes haven’t been saved.</div>}

@@ -12,7 +12,11 @@ async function seed(page: Page, width: number, height: number) {
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({
       accessToken: "local-test", refreshToken: "local-refresh", expiresAt: Date.now() + 3600000,
-      user: { id: "test-user", email: "tester@example.invalid", foundingPremiumClaimedAt: claimed },
+      user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.invalid", foundingPremiumClaimedAt: claimed },
+    }));
+    localStorage.setItem("mike:entitlements:v1", JSON.stringify({
+      userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", fetchedAt: Date.now(),
+      rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
     }));
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
     localStorage.setItem("bloom:v1", JSON.stringify({
@@ -102,6 +106,10 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await page.locator(".tab-done").click();
     await expect(page.locator(".local-log:not(.mike-exit-ghost)")).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal:"lunch", foodId:"usda-173944" }]);
+    await page.evaluate(async () => {
+      const modulePath = "/src/lib/mikeFeatures.ts";
+      (await import(modulePath)).setMealPhotosEnabled(true);
+    });
     await page.getByTestId("ms-add-button").click();
     await page.getByTestId("log-menu-quick-log").click();
     await page.evaluate(() => {

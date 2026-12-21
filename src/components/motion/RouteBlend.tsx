@@ -20,7 +20,10 @@ export function cloneForMotion(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
   for (const node of clone.querySelectorAll("iframe, video, audio, object, embed, .mike-blend-outgoing")) node.remove();
   const strip = (node: Element) => {
-    for (const { name } of Array.from(node.attributes)) {
+    // Avoid allocating an array copy of the NamedNodeMap
+    // for every element in the outgoing diary or chart.
+    for (let i = node.attributes.length - 1; i >= 0; i--) {
+      const name = node.attributes[i].name;
       if (name === "id" || name === "data-testid" || name === "role" || name === "autofocus" || name.startsWith("aria-")) {
         node.removeAttribute(name);
       }
@@ -269,8 +272,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;
     this.interruptedFrame = undefined;
-    const inDuration = release?.durationMs ?? 460;
-    const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 440;
+    const inDuration = release?.durationMs ?? 280;
+    const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 240;
     this.incoming = pane.animate([enter, restingFrame], { duration: inDuration, easing: routeEase });
     this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing: routeEase, fill: "forwards" });
     const remove = () => {

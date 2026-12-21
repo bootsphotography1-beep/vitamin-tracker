@@ -1,5 +1,5 @@
 /* Coach chat (gateway-backed). Every element that appears animates in; reduced motion fades. */
-.tr.tr-full.coach-chat { display:flex; flex-direction:column; animation:tr-in 240ms var(--tr-ease); }
+.tr.tr-full.coach-chat { display:flex; flex-direction:column; }
 .coach-chat .tr-back { gap:8px; text-align:left; }
 .coach-chat .tr-back small { display:block; font-size:13px; font-weight:450; color:var(--tr-muted); }
 .coach-log { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:12px; padding:4px 0 12px; }

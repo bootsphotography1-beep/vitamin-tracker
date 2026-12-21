@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { GATEWAY_CONSENT, AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
+import { mealPhotosEnabled } from "../lib/mikeFeatures";
 import { Button } from "./ui/Button";
 import "../styles/ai-consent.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
@@ -9,7 +10,9 @@ export const AI_GOOGLE_USE =
   "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.";
 
 export const AI_SENT_ITEMS: readonly string[] = GATEWAY_CONSENT ? [
-  "Quick log sends your food or exercise text, meal photos and package scans when needed.",
+  mealPhotosEnabled()
+    ? "Quick log sends your food or exercise text, meal photos and package scans when needed."
+    : "Quick log sends your food or exercise text and photos of package labels when needed.",
   "Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data.",
 ] : [
   "The food you type or say to log it (the words, never the audio), and the hour of the day",

@@ -150,15 +150,15 @@ describe("premiumOffer", () => {
 
     it("defines the 5 benefits in exact order with 4 chip short labels", () => {
       expect(PREMIUM_BENEFITS).toEqual([
-        { id: "log", label: "Log by text, voice and photo", shortLabel: "Log by text, voice & photo" },
-        { id: "scan", label: "AI food scanning", shortLabel: "AI scanning" },
+        { id: "log", label: "Log by text and voice", shortLabel: "Log by text & voice" },
+        { id: "coach", label: "Personal coaching", shortLabel: "Coach" },
         { id: "mcp", label: "Connect your AI (MCP)", shortLabel: "Connect your AI (MCP)" },
         { id: "future", label: "Every future Premium feature", shortLabel: "Future features" },
         { id: "nopaywall", label: "Never see a paywall again" },
       ]);
       expect(PREMIUM_BENEFITS.filter((b) => b.shortLabel !== undefined).map((b) => b.shortLabel)).toEqual([
-        "Log by text, voice & photo",
-        "AI scanning",
+        "Log by text & voice",
+        "Coach",
         "Connect your AI (MCP)",
         "Future features",
       ]);

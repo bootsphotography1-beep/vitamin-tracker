@@ -45,6 +45,7 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 | Typed logs, including barcode lookups | 50 | 10 |
 | Coach messages | 40 | 10 |
 
+- Typed and dictated logs share 10 requests per rolling minute per verified account across `/type-log` and the `mike-chat` Edge Function's `voice_log` mode. Each parse returns at most 15 items. Apply `20261220230000_voice_log_quota.sql` before deploying either backend. Both require the same Supabase project and server-only service role key. If the quota RPC is unavailable, parsing returns 503.
 - `UsageLimiter` checks both windows together. Unverified requests use a separate per-IP bucket based on Cloudflare’s `CF-Connecting-IP` and still require authentication (401). Missing IPs share an unknown bucket. Limit responses return HTTP 429 with a JSON error and `Retry-After` in seconds.
 - `DAILY_PHOTO_CAP`, `DAILY_TYPE_CAP`, `DAILY_COACH_CAP` and `GLOBAL_DAILY_SPEND_USD` can lower the limits. Each model request reserves estimated spend against the $5 UTC day cap and settles to reported usage. Gemini 3.1 Flash-Lite costs $0.25 per million input tokens and $1.50 per million output tokens including thinking.
 - Decoded images are limited to 900,000 bytes each. The JSON body limits are 1,300,000 bytes for a plate, 2,600,000 for a label scan and 16,000 for text.
@@ -56,7 +57,7 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 ```sh
 wrangler secret put SUPABASE_URL
 wrangler secret put SUPABASE_ANON_KEY
-wrangler secret put SUPABASE_SERVICE_ROLE_KEY   # cache table writes only
+wrangler secret put SUPABASE_SERVICE_ROLE_KEY   # cache writes and voice quota RPC
 wrangler secret put GEMINI_API_KEY              # paid-tier project only
 wrangler secret put USDA_API_KEY
 ```

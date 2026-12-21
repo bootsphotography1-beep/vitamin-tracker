@@ -12,13 +12,8 @@
  *   - the pill's edges move q of the way to where the incoming tab's pill
  *     will sit,
  *   - every icon and label moves q of the way to its place in the new layout,
- *   - the outgoing label fades and blurs out while the incoming label fades
- *     in (a crossfade spread across the swipe),
- *   - the icon inks swap as the pill passes under them.
- * Nothing re-lays out during the drag: only custom properties change, which
- * the Bone Mono dock stylesheet turns into translate, left/right, opacity,
- * blur and colour. When the swipe commits, the dock's own transitions carry
- * on from the painted frame; when it is cancelled, they ease back to rest.
+ *   - the outgoing label fades out as the incoming one fades in.
+ * The pill and glyph positions use transforms throughout the drag.
  *
  * The geometry is pure (`planDockSwipe`, `dockSwipeFrame`) so it can be
  * tested without a browser. */
@@ -242,7 +237,7 @@ export function paintDockSwipe(root: HTMLElement | null, progress: number): void
   swipe.progress = clamp01(progress);
   const frame = dockSwipeFrame(swipe.plan, swipe.progress);
   dock.style.setProperty("--dock-swipe-pill-dl", `${frame.pillDl}px`);
-  dock.style.setProperty("--dock-swipe-pill-dr", `${frame.pillDr}px`);
+  dock.style.setProperty("--dock-swipe-pill-scale", String((frame.pillDr - frame.pillDl) / 100));
   swipe.items.forEach((item, index) => {
     item.style.setProperty("--dock-swipe-icon-tx", `${frame.iconTx[index] ?? 0}px`);
     item.style.setProperty("--dock-swipe-label-tx", `${frame.labelTx[index] ?? 0}px`);
@@ -286,7 +281,7 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
 
   delete dock.dataset.tabSwipe;
   dock.style.removeProperty("--dock-swipe-pill-dl");
-  dock.style.removeProperty("--dock-swipe-pill-dr");
+  dock.style.removeProperty("--dock-swipe-pill-scale");
   for (const item of items) {
     delete item.dataset.swipeRole;
     for (const name of TAB_VARS) item.style.removeProperty(name);
@@ -312,6 +307,7 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
 
   const q = swipe.progress;
   const animations: Animation[] = [];
+  const moves: { node: HTMLElement; from: number }[] = [];
   const slide = (node: HTMLElement | null, paintedX: number, fallbackFrom: number) => {
     if (!node || typeof node.animate !== "function") return;
     // After a commit the tab has its new layout: start from where it was
@@ -319,10 +315,7 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
     // the prediction was a pixel out.
     const from = committed ? paintedX - node.getBoundingClientRect().left : fallbackFrom;
     if (!Number.isFinite(from) || Math.abs(from) < 0.5) return;
-    animations.push(node.animate(
-      [{ translate: `${from.toFixed(2)}px 0` }, { translate: "0px 0" }],
-      { duration: DOCK_SWIPE_SETTLE_MS, easing: SETTLE_EASE },
-    ));
+    moves.push({ node, from });
   };
   items.forEach((item, index) => {
     const iconShift = swipe.plan.iconShift[index] ?? 0;
@@ -330,5 +323,12 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
     slide(item.querySelector<HTMLElement>(".nav-icon"), swipe.iconX[index] + q * iconShift, q * iconShift);
     slide(item.querySelector<HTMLElement>(".nav-label-slot"), swipe.labelX[index] + q * labelShift, q * labelShift);
   });
+  // Measure every committed position before starting any animations.
+  for (const { node, from } of moves) {
+    animations.push(node.animate(
+      [{ translate: `${from.toFixed(2)}px 0` }, { translate: "0px 0" }],
+      { duration: DOCK_SWIPE_SETTLE_MS, easing: SETTLE_EASE },
+    ));
+  }
   if (animations.length > 0) running.set(dock, animations);
 }
