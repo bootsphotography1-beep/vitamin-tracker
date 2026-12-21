@@ -4,6 +4,7 @@ import { addDays } from "./dates";
 import { getNutrientReference, type NutritionProfile } from "./nutrientReference";
 import { ageBandForAge, estimateNutritionTargets, type NutritionTargets } from "./nutritionTargets";
 import { computeTotals, round, type DayTotals, type DiaryEntryLike } from "./nutrition";
+import { isSupplementFoodId } from "./supplements/foods";
 
 /**
  * The one 7-day "low nutrient" rule (docs/notifications/nutrient-push-proposal.md §2).
@@ -219,10 +220,12 @@ export function resolveLowNutrientTarget(
   return null;
 }
 
-/** True when a day's rows make it a logged day: food in at least 2 meal slots, any amount. */
-export function isLoggedDay(entries: readonly Pick<DiaryEntryLike, "meal">[]): boolean {
+/** True when a day's rows make it a logged day: food in at least 2 meal slots, any amount. A logged supplement
+ *  (stored under Snacks) is not food in a meal slot, so it never makes a day count as logged on its own. */
+export function isLoggedDay(entries: readonly (Pick<DiaryEntryLike, "meal"> & { foodId?: string })[]): boolean {
   const slots = new Set<string>();
   for (const entry of entries) {
+    if (isSupplementFoodId(entry.foodId)) continue;
     slots.add(entry.meal);
     if (slots.size >= MIN_MEAL_SLOTS_PER_LOGGED_DAY) return true;
   }
@@ -236,11 +239,11 @@ export function lookbackDates(todayDate: string): string[] {
 
 /** Logged days in the 7 full days before `todayDate`, newest first. */
 export function loggedDaysInWindow(
-  diary: readonly (Pick<DiaryEntryLike, "meal"> & { date: string })[],
+  diary: readonly (Pick<DiaryEntryLike, "meal"> & { date: string; foodId?: string })[],
   todayDate: string,
 ): string[] {
   const windowDates = lookbackDates(todayDate);
-  const byDate = new Map<string, Pick<DiaryEntryLike, "meal">[]>();
+  const byDate = new Map<string, (Pick<DiaryEntryLike, "meal"> & { foodId?: string })[]>();
   const windowSet = new Set(windowDates);
   for (const entry of diary) {
     if (!windowSet.has(entry.date)) continue;

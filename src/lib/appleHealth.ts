@@ -17,6 +17,7 @@
 import type { ActivityLevel } from "./nutritionTargets";
 import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
+import { isSupplementFoodId } from "./supplements/foods";
 import type { DiaryEntry } from "./storage";
 import { isAppleHealthReadOn } from "./appleHealthReads";
 
@@ -918,7 +919,7 @@ function validNutrientAmount(value: number | null | undefined): number | undefin
 
 /** Build a HealthKit dietary payload for one diary entry, or null when all four nutrients are unknown. */
 export function buildAppleHealthFoodPayload(
-  entry: Pick<DiaryEntry, "id" | "date" | "meal" | "grams" | "name" | "addedAt">,
+  entry: Pick<DiaryEntry, "id" | "date" | "meal" | "grams" | "name" | "addedAt"> & { foodId?: string },
   food: Pick<Food, "name" | "per100g"> | undefined,
   syncVersion: number,
 ): MikeHealthFoodEntryPayload | null {
@@ -937,6 +938,11 @@ export function buildAppleHealthFoodPayload(
     carbsGrams === undefined &&
     fatGrams === undefined
   ) {
+    return null;
+  }
+  // A logged supplement with no energy or macros (vitamin D, magnesium) is not a meal: writing it would put a
+  // 0 kcal food sample in Health. Fish oil and the like still write their energy and fat.
+  if (isSupplementFoodId(entry.foodId) && !kilocalories && !proteinGrams && !carbsGrams && !fatGrams) {
     return null;
   }
 

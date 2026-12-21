@@ -1,6 +1,7 @@
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { formatRowAmount } from "../lib/loggedAmount";
+import { isSupplementEntry, supplementRowDose } from "../lib/supplements/foods";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
 import { getMealConfig, mealName, defaultLogMeal, resolveLogMeal, subscribeMealConfig, type MealId } from "../lib/diaryMeals";
@@ -338,7 +339,9 @@ export type Action =
   | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
-  | { type: "clearMealEntries"; date: string; meal: MealId }
+  /** keepSupplements: leave Log Supplement rows (stored under Snacks) in place. The phone shows them in their own
+   *  group, so clearing Snacks there must not take them. */
+  | { type: "clearMealEntries"; date: string; meal: MealId; keepSupplements?: boolean }
   | { type: "restoreBackup"; mode: "merge" | "replace"; backupState: PersistedState }
   | { type: "setCustomDraft"; draft: AppState["customDraft"] }
   | { type: "setPreferences"; preferences: Preferences }
@@ -1012,7 +1015,9 @@ function reduceCore(state: AppState, action: Action): AppState {
           message: "Entry removed",
           removal: {
             title: "Entry removed",
-            detail: `${removed.name} · ${formatRowAmount(removed)} · ${labelMeal(removed.meal)}`,
+            detail: isSupplementEntry(removed)
+              ? `${removed.name} · ${supplementRowDose(removed)} · Supplements`
+              : `${removed.name} · ${formatRowAmount(removed)} · ${labelMeal(removed.meal)}`,
             actionLabel: "Restore entry",
           },
           undoEntry: removed,
@@ -1161,7 +1166,9 @@ function reduceCore(state: AppState, action: Action): AppState {
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
     case "clearMealEntries": {
-      const removed = state.diary.filter((e) => e.date === action.date && e.meal === action.meal);
+      const removed = state.diary.filter(
+        (e) => e.date === action.date && e.meal === action.meal && !(action.keepSupplements && isSupplementEntry(e)),
+      );
       if (removed.length === 0) return state;
       const removedIds = removed.map((e) => e.id);
       const countLabel = `${removed.length} item${removed.length === 1 ? "" : "s"}`;

@@ -21,7 +21,10 @@ import { PlateFramer } from "./PlateFramer";
 import { useTraining } from "./TrainingContext";
 import { MealReviewScreen } from "./MealReviewScreen";
 import { NoteDictation } from "./NoteDictation";
+import { historyBoost, parseSupplementQuery, searchSupplements, supplementHistory, supplementRowDose, formatSupplementDose, type SupplementResult } from "../../lib/supplements";
+import { openSupplementSheet } from "../../lib/supplements/sheetStore";
 import "./localLog.css";
+import "../../styles/log-supplement.css";
 
 type Review = { meal: MealReview } | { draft: Draft };
 
@@ -90,6 +93,46 @@ export function LocalLog({ workout }: { workout: boolean }) {
       : filterFoods(FOODS, query, "all").slice(0, 3).map(f => f.name);
   }, [query, workout]);
 
+  // A supplement typed in the note ("vitamin d3 5000 iu") is offered to Log Supplement, which logs it on its own
+  // row with its dose and unit instead of reading it as food. Only a strong name match is offered, ranked by
+  // what this person logs most; digits are fine here (D3, 5000 IU).
+  const [supplementLogged, setSupplementLogged] = useState("");
+  // `?? []`: a partial state (tests mock only what the note needs) has no diary.
+  const supplementPast = useMemo(() => supplementHistory(state.diary ?? []), [state.diary]);
+  const supplementFragment = notepad ? input.trim() : "";
+  const supplementMatches = useMemo(() => {
+    if (supplementFragment.length < 3 || supplementFragment.length > 60) return [];
+    if (parseSupplementQuery(supplementFragment).text.length < 3) return [];
+    return searchSupplements(supplementFragment, { history: supplementPast, limit: 2 })
+      .filter(r => r.score - historyBoost(r.history?.count ?? 0) >= 66);
+  }, [supplementFragment, supplementPast]);
+  const showSupplements = supplementMatches.length > 0 && !busy && !photo && !listening;
+
+  function logSupplement(result?: SupplementResult) {
+    haptic("selection");
+    const note = text;
+    const fragment = input;
+    openSupplementSheet({
+      source: "quick-log",
+      query: result ? supplementFragment : "",
+      pickKey: result?.key,
+      onLogged: entry => {
+        // Take the logged supplement out of the note, so the rest is still read as food.
+        if (result && fragment && note.endsWith(fragment)) {
+          editNote(note.slice(0, note.length - fragment.length).replace(/(?:[,;\n]|\band)\s*$/i, "").trimEnd());
+        }
+        setSupplementLogged(`${entry.name} · ${supplementRowDose(entry)}`);
+      },
+    });
+  }
+
+  function supplementSubline(result: SupplementResult): string {
+    if (result.history) return `Your usual · ${formatSupplementDose(result.history.usual.amount, result.history.usual.unit)}`;
+    const typed = parseSupplementQuery(supplementFragment).dose;
+    if (typed?.unit) return `${formatSupplementDose(typed.amount, typed.unit)} · supplement`;
+    return result.def.detail ?? "Supplement";
+  }
+
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView?.({ block: "nearest" });
@@ -145,6 +188,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   function editNote(value: string) {
     type(value);
+    setSupplementLogged("");
     setUnmatched(false);
     if (!value.trim()) setReview(undefined);
     report("");
@@ -287,6 +331,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
           <button disabled={!!busy || listening} aria-label="Take photo" onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">Take photo</span></button>
           <button disabled={!!busy || listening} aria-label="Library" onClick={() => void prepare("library")}><Icon name="library"/></button>
         </>}
+        <button disabled={!!busy || listening} aria-label="Log supplement" data-testid="quick-log-supplement" onClick={() => logSupplement()}><Icon name="pill"/></button>
         <NoteDictation text={text} onText={editNote} onListening={setListening} onError={report} disabled={!!busy}/>
       </div> : (review || photo) && <button onClick={() => { abortOp(); show(null); }}>Cancel</button>}
     </header>
@@ -319,6 +364,23 @@ export function LocalLog({ workout }: { workout: boolean }) {
             }}>{name}<Icon name="plus" size={16}/></button>)}
           </div>}
         </InlineReveal>
+        {!workout && <div className="supp-ql">
+          <InlineReveal>
+            {showSupplements && <div className="supp-ql-options" role="group" aria-label="Log as a supplement">
+              {supplementMatches.map(result => <button key={result.key} data-testid={`quick-log-supplement-${result.key}`}
+                onClick={() => logSupplement(result)}>
+                <span className="supp-tile" data-group={result.def.group} aria-hidden="true"><Icon name="pill" size={16}/></span>
+                <span className="supp-ql-text"><span>Log {result.name} as a supplement</span><small>{supplementSubline(result)}</small></span>
+                <Icon name="chevronRight" size={16}/>
+              </button>)}
+            </div>}
+          </InlineReveal>
+        </div>}
+        {!workout && <div className="supp-ql">
+          <InlineReveal>
+            {supplementLogged && <p className="supp-ql-done" role="status" data-testid="quick-log-supplement-logged"><Icon name="check" size={16}/> Logged {supplementLogged}</p>}
+          </InlineReveal>
+        </div>}
         {busy && <p className="local-feedback" role="status">{busy}</p>}
 
       </> : "draft" in review && <WorkoutPreview draft={review.draft}/>}

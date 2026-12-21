@@ -1,0 +1,733 @@
+/* Log Supplement (phone). Component: src/components/supplements/LogSupplementSheet.tsx and
+ * SupplementsSection.tsx.
+ *
+ * Motion (Fin): every interactive element moves on one S-curve, slow in, quick through the middle, slow out:
+ * cubic-bezier(0.65, 0, 0.35, 1), the app's ease-in-out (--mike-odometer-ease). Nothing pops in: the sheet
+ * slides, panes crossfade with a short travel, pickers and the strength row open with a grid-rows reveal,
+ * result rows rise in a few frames apart. Only transform, opacity and grid-template-rows animate.
+ * Reduced motion: short opacity fades, no travel.
+ */
+
+.supp-sheet-root,
+.supp-today,
+.local-log .supp-ql {
+  --supp-ease: var(--mike-odometer-ease, cubic-bezier(0.65, 0, 0.35, 1));
+  --supp-move: 360ms;
+  --supp-quick: 240ms;
+}
+
+/* ---------- the sheet: MotionSheet on the S-curve, above Quick Log (z 170) and Train sheets (z 200) ---------- */
+
+.mike-motion-sheet-root.supp-sheet-root {
+  z-index: 210;
+  --mike-motion-ease-out: var(--supp-ease);
+  --mike-motion-sheet-open: 520ms;
+  --mike-motion-sheet-close: 380ms;
+  --mike-motion-scrim-open: 380ms;
+  --mike-motion-scrim-close: 300ms;
+}
+
+.supp-sheet-root .mike-motion-sheet__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px 0 0;
+}
+
+.supp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 18px 12px;
+}
+
+.supp-title {
+  flex: 1;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--v7-ink);
+}
+
+.supp-head-close,
+.supp-head-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--supp-quick) var(--supp-ease), opacity var(--supp-quick) var(--supp-ease);
+}
+
+.supp-head-back {
+  margin-left: -4px;
+  background: transparent;
+  animation: supp-rise var(--supp-quick) var(--supp-ease) both;
+}
+
+.supp-head-close:active,
+.supp-head-back:active {
+  transform: scale(0.92);
+}
+
+/* ---------- panes: search and dose share the stage and crossfade ---------- */
+
+.supp-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.supp-pane {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + var(--kb-inset, 0px) + 18px);
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--supp-move) var(--supp-ease),
+    transform var(--supp-move) var(--supp-ease),
+    visibility 0s linear 0s;
+}
+
+.supp-pane[data-active="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--supp-move) var(--supp-ease),
+    transform var(--supp-move) var(--supp-ease),
+    visibility 0s linear var(--supp-move);
+}
+
+.supp-pane--search[data-active="false"] { transform: translate3d(-32px, 0, 0); }
+.supp-pane--dose[data-active="false"] { transform: translate3d(32px, 0, 0); }
+
+/* ---------- search ---------- */
+
+.supp-search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 6px 0 14px;
+  border-radius: 14px;
+  background: var(--v7-pill);
+  color: var(--v7-ink-3);
+  box-shadow: 0 -8px 0 var(--mike-motion-sheet-fill);
+}
+
+.supp-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 16px; /* 16px or iOS zooms the page on focus */
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.supp-search input::-webkit-search-cancel-button { display: none; }
+.supp-search input::placeholder { color: var(--v7-ink-3); }
+
+.supp-search-clear {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--v7-ink-3);
+  touch-action: manipulation;
+  animation: supp-fade var(--supp-quick) var(--supp-ease) both;
+}
+
+.supp-group-label {
+  margin: 18px 4px 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v7-ink-3);
+  animation: supp-fade var(--supp-quick) var(--supp-ease) both;
+}
+
+.supp-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supp-result {
+  animation: supp-rise var(--supp-move) var(--supp-ease) both;
+  animation-delay: calc(var(--supp-i, 0) * 28ms);
+}
+
+.supp-result-button,
+.supp-manual {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--v7-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--supp-quick) var(--supp-ease), transform var(--supp-quick) var(--supp-ease);
+}
+
+.supp-result-button:active,
+.supp-manual:active {
+  background: var(--v7-hover);
+  transform: scale(0.985);
+}
+
+.supp-manual {
+  margin-top: 6px;
+  animation: supp-rise var(--supp-move) var(--supp-ease) both;
+}
+
+.supp-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  /* Fallbacks for Quick Log, which sits outside the v7 palette. */
+  background: color-mix(in srgb, var(--v7-vitamin-fill, #ff8a3d) 16%, transparent);
+  color: var(--v7-vitamin, #b34e0a);
+}
+
+.supp-tile[data-group="mineral"] {
+  background: color-mix(in srgb, var(--v7-mineral, #1e7fe8) 14%, transparent);
+  color: var(--v7-mineral-text, #1668c4);
+}
+
+.supp-tile[data-group="other"] {
+  background: var(--v7-pill, rgba(127, 127, 127, 0.14));
+  color: var(--v7-ink-2, currentColor);
+}
+
+.supp-tile--add {
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+}
+
+.supp-result-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.supp-result-name,
+.supp-picked-name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supp-result-sub {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--v7-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.supp-result-chevron {
+  flex: none;
+  color: var(--v7-ink-3);
+}
+
+.supp-empty {
+  margin: 18px 4px 4px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--v7-ink-2);
+  animation: supp-fade var(--supp-move) var(--supp-ease) both;
+}
+
+/* ---------- dose ---------- */
+
+.supp-picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0 6px;
+}
+
+.supp-picked-name {
+  font-size: 18px;
+  white-space: normal;
+}
+
+.supp-field {
+  margin-top: 16px;
+}
+
+.supp-field-label {
+  display: block;
+  margin: 0 4px 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v7-ink-3);
+}
+
+.supp-name-field {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.supp-name-field .supp-field-label {
+  margin-bottom: 4px;
+}
+
+.supp-name-field input,
+.supp-amount {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: border-color var(--supp-quick) var(--supp-ease), box-shadow var(--supp-quick) var(--supp-ease);
+}
+
+.supp-amount {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.supp-name-field input:focus-visible,
+.supp-amount:focus-visible {
+  border-color: var(--v7-ink-3);
+}
+
+.supp-amount[aria-invalid="true"] {
+  border-color: var(--v7-red);
+}
+
+.supp-dose-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  column-gap: 8px;
+  row-gap: 0;
+  align-items: start;
+}
+
+/* The unit picker: one quiet dropdown that opens in place (no floating menu). */
+.supp-picker {
+  min-width: 0;
+}
+
+/* In a dose row the picker's parts join the row's grid: the button sits beside the amount and the option list
+ * opens under both, across the whole row. */
+.supp-dose-row .supp-picker {
+  display: contents;
+}
+
+.supp-dose-row .supp-reveal {
+  grid-column: 1 / -1;
+}
+
+.supp-picker-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--supp-quick) var(--supp-ease), background-color var(--supp-quick) var(--supp-ease);
+}
+
+.supp-picker-button:active {
+  transform: scale(0.98);
+  background: var(--v7-hover);
+}
+
+.supp-picker-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supp-picker-chevron {
+  flex: none;
+  color: var(--v7-ink-3);
+  transition: transform var(--supp-move) var(--supp-ease);
+}
+
+.supp-picker[data-open] .supp-picker-chevron {
+  transform: rotate(180deg);
+}
+
+.supp-picker-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--v7-card);
+  border: 1px solid var(--v7-rule);
+}
+
+.supp-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--v7-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--supp-quick) var(--supp-ease);
+}
+
+.supp-picker-option:active,
+.supp-picker-option[aria-checked="true"] {
+  background: var(--v7-pill);
+}
+
+.supp-picker-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.supp-picker-option-text small {
+  font-size: 12px;
+  color: var(--v7-ink-3);
+}
+
+/* InlineReveal on the S-curve (its own curve is an ease-out). */
+.supp-reveal > .mike-inline-reveal,
+.supp-ql > .mike-inline-reveal,
+.supp-today .mike-inline-reveal {
+  transition:
+    grid-template-rows var(--supp-move) var(--supp-ease),
+    opacity var(--supp-move) var(--supp-ease),
+    transform var(--supp-move) var(--supp-ease);
+}
+
+.supp-hint {
+  margin: 6px 4px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--v7-ink-3);
+}
+
+.supp-error {
+  margin: 6px 4px 0;
+  font-size: 13px;
+  color: var(--v7-red-text);
+  animation: supp-fade var(--supp-quick) var(--supp-ease) both;
+}
+
+/* What the dose adds to the day */
+.supp-adds {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--v7-card);
+  border: 1px solid var(--v7-rule);
+}
+
+.supp-adds-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v7-ink-3);
+}
+
+.supp-adds-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--v7-ink-2);
+}
+
+.supp-adds-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supp-adds-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  animation: supp-fade var(--supp-quick) var(--supp-ease) both;
+}
+
+.supp-adds-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supp-adds-amount {
+  font-weight: 600;
+}
+
+.supp-adds-dv {
+  text-align: right;
+  font-size: 13px;
+  color: var(--v7-ink-3);
+}
+
+.supp-adds-list .supp-adds-more {
+  display: block;
+  font-size: 13px;
+  color: var(--v7-ink-3);
+}
+
+/* Footer: stays above the keyboard and the home indicator. */
+.supp-footer {
+  position: sticky;
+  bottom: var(--kb-inset, 0px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px -18px 0;
+  padding: 12px 18px 4px;
+  background: linear-gradient(to bottom, transparent, var(--mike-motion-sheet-fill) 14px);
+}
+
+.supp-primary,
+.supp-secondary {
+  min-height: 52px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--supp-quick) var(--supp-ease), opacity var(--supp-quick) var(--supp-ease);
+}
+
+.supp-primary {
+  background: var(--v7-primary);
+  color: var(--v7-on-primary);
+}
+
+.supp-primary[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.supp-secondary {
+  background: var(--v7-pill);
+  color: var(--v7-ink);
+  animation: supp-rise var(--supp-move) var(--supp-ease) both;
+}
+
+.supp-primary:active,
+.supp-secondary:active {
+  transform: scale(0.97);
+}
+
+.supp-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--v7-red-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: manipulation;
+  transition: opacity var(--supp-quick) var(--supp-ease);
+}
+
+.supp-delete:active {
+  opacity: 0.6;
+}
+
+/* ---------- Today: the Supplements group ---------- */
+
+.supp-today .supp-tile {
+  width: 40px;
+  height: 40px;
+}
+
+.supp-today-sub {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Quick Log: supplement suggestions in the note ---------- */
+
+.local-log .supp-ql-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.local-log .supp-ql-options > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--tr-card, rgba(127, 127, 127, 0.12));
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  animation: supp-rise var(--supp-move) var(--supp-ease) both;
+  transition: transform var(--supp-quick) var(--supp-ease);
+}
+
+.local-log .supp-ql-options > button:active {
+  transform: scale(0.98);
+}
+
+.local-log .supp-ql-options .supp-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.local-log .supp-ql-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.local-log .supp-ql-text small {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.local-log .supp-ql-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 14px;
+  animation: supp-rise var(--supp-move) var(--supp-ease) both;
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes supp-rise {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes supp-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- reduced motion: short fades, no travel ----------
+ * Beats app.css's global `transition: none !important` by specificity, like motion-sheet.css. */
+
+@media (prefers-reduced-motion: reduce) {
+  .supp-sheet-root .supp-pane,
+  .supp-sheet-root .supp-pane[data-active="false"] {
+    transform: none !important;
+    transition: opacity 160ms linear, visibility 0s linear 160ms !important;
+  }
+
+  .supp-sheet-root .supp-pane[data-active="true"] {
+    transition: opacity 160ms linear, visibility 0s linear 0s !important;
+  }
+
+  .supp-result,
+  .supp-manual,
+  .supp-head-back,
+  .supp-secondary,
+  .local-log .supp-ql-options > button,
+  .local-log .supp-ql-done {
+    animation: supp-fade 160ms linear both !important;
+  }
+
+  .supp-picker-chevron {
+    transition: none !important;
+  }
+
+  .supp-reveal > .mike-inline-reveal,
+  .supp-ql > .mike-inline-reveal,
+  .supp-today .mike-inline-reveal {
+    transform: none !important;
+    transition: opacity 120ms linear !important;
+  }
+}

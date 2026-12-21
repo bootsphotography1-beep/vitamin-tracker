@@ -13,12 +13,15 @@ import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { useExitGhost } from "./motion/exitGhost";
+import { isSupplementEntry } from "../lib/supplements/foods";
 
 export interface CopyMealSheetProps {
   open: boolean;
   targetDate: string;
   targetMeal: MealId;
   onClose: () => void;
+  /** Leave Log Supplement rows out of the sources (the phone shows them apart from Snacks). Off by default. */
+  excludeSupplements?: boolean;
 }
 
 interface MealBatchGroup {
@@ -41,7 +44,7 @@ const RECENT_DAY_LIMIT = 14;
 
 /** Bottom sheet for copying logged meals from any prior day (same meal or any meal)
  *  with per-item checkboxes into the selected day and meal slot. */
-export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose }: CopyMealSheetProps) {
+export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: openedMeal, onClose, excludeSupplements = false }: CopyMealSheetProps) {
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
@@ -84,6 +87,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     for (const entry of state.diary) {
       if (entry.date === targetDate && entry.meal === targetMeal) continue;
       if (filterMode === "same" && entry.meal !== targetMeal) continue;
+      if (excludeSupplements && isSupplementEntry(entry)) continue;
       const key = `${entry.date}|${entry.meal}`;
       const existing = bucket.get(key);
       if (existing) {
@@ -120,7 +124,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     }
     // Recent days only: the sheet is for "the same as the other day", not an archive.
     return days.slice(0, RECENT_DAY_LIMIT);
-  }, [state.diary, targetDate, targetMeal, filterMode, getFood, config]);
+  }, [state.diary, targetDate, targetMeal, filterMode, getFood, config, excludeSupplements]);
 
   const visibleEntries = useMemo(
     () => groupsByDay.flatMap((d) => d.meals.flatMap((m) => m.entries)),

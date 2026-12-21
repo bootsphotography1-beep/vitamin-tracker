@@ -14,6 +14,8 @@ import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
 import { CompactMacros } from "./CompactMacroLine";
 import { CopyMealSheet } from "./CopyMealSheet";
+import { SupplementsSection } from "./supplements/SupplementsSection";
+import { isSupplementEntry } from "../lib/supplements/foods";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { PushedPage } from "./ui/PushedPage";
 import { useFoodResolver, mealOf } from "../lib/foods";
@@ -275,9 +277,15 @@ export function DiaryScreen() {
   useEffect(() => () => window.clearTimeout(landingTimer.current), []);
 
   const entries = useMemo(() => state.diary.filter((entry) => entry.date === date), [state.diary, date]);
+  // Supplements (Log Supplement) are stored under Snacks but shown in a group of their own, after the meals.
+  const mealEntries = useMemo(() => {
+    const meals = entries.filter((entry) => !isSupplementEntry(entry));
+    return meals.length === entries.length ? entries : meals;
+  }, [entries]);
+  const supplementEntries = useMemo(() => entries.filter(isSupplementEntry), [entries]);
   const diaryMeals = useDiaryMeals();
-  const mealGroups = useMemo(() => diaryMeals.groupsFor(entries), [diaryMeals, entries]);
-  const mealLists = useStableMealLists(entries, mealGroups);
+  const mealGroups = useMemo(() => diaryMeals.groupsFor(mealEntries), [diaryMeals, mealEntries]);
+  const mealLists = useStableMealLists(mealEntries, mealGroups);
   const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
   const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
   const hasEntries = summaryEntries.length > 0;
@@ -647,7 +655,7 @@ export function DiaryScreen() {
                     {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
                   </span>
                 </div>
-                <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={entries}>
+                <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={mealEntries}>
                   {mealGroups.map((group) => (
                     <MealGroup
                       key={group.id}
@@ -662,6 +670,7 @@ export function DiaryScreen() {
                 </DiaryMealDrag>
                 {/* Blood Buddy suggestions that name no meal (shadow foods). */}
                 <ShadowFoodsUnassigned date={date} entries={summaryEntries} />
+                <SupplementsSection entries={supplementEntries} landed={landedIds} tabHidden={editing} />
               </section>
             </>
           );
@@ -1079,7 +1088,7 @@ export function MealGroup({
                   data-testid={`meal-menu-clear-${meal}`}
                   onClick={() => {
                     haptic("light");
-                    dispatch({ type: "clearMealEntries", date: activeDate, meal });
+                    dispatch({ type: "clearMealEntries", date: activeDate, meal, keepSupplements: true });
                     setMenuOpen(false);
                   }}
                 >
@@ -1100,6 +1109,7 @@ export function MealGroup({
           open={copyOpen}
           targetDate={activeDate}
           targetMeal={meal}
+          excludeSupplements
           onClose={() => setCopyOpen(false)}
         />,
         document.body,

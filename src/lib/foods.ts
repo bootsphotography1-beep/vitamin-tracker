@@ -5,6 +5,7 @@ import type { Food } from "../data/foodTypes";
 import { getRememberedFood } from "./barcodeLookup";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { netCarbsOf } from "./netCarbs";
+import { getSupplementFood } from "./supplements/foods";
 
 /** Turn a custom food into a Food with per-100g values derived from the
  *  per-serving label amounts. Blank label values stay unknown (null). */
@@ -56,7 +57,8 @@ export function getFoodResolver(customFoods: CustomFood[]) {
   // A food the user entered always wins. Barcode-scanned foods remembered on
   // this device are resolved from their own durable cache (survives reload),
   // ahead of the bundled catalogue for ids the catalogue does not own.
-  return (id: string): Food | undefined => custom.get(id) ?? getCatalogFood(id) ?? getRememberedFood(id);
+  // Logged supplements (`supp-…`) resolve from the built-in supplement catalog (lib/supplements/foods.ts).
+  return (id: string): Food | undefined => custom.get(id) ?? getCatalogFood(id) ?? getRememberedFood(id) ?? getSupplementFood(id);
 }
 
 export function useFoodResolver(customFoods: CustomFood[]) {

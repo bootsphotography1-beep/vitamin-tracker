@@ -31,6 +31,7 @@ import {
 import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import { DiaryScreen } from "./components/DiaryScreen";
+import { LogSupplementHost } from "./components/supplements/LogSupplementSheet";
 import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
 import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
 import { PortionScreen } from "./components/PortionScreen";
@@ -1023,6 +1024,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         searchInputRef={dockSearchInput}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
+      {/* Log Supplement (phone only): one sheet, opened from the + menu, Today's Supplements group and Quick Log. */}
+      <LogSupplementHost />
       <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
         {/* Allocated route footer for editing an existing diary entry. */}
         {isEditingPortion ? (
