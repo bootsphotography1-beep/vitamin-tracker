@@ -42,3 +42,24 @@ export function resultTitleParts(food: Pick<Food, "name" | "qualifier" | "custom
   return { title: head, variant: qualifierLine([...rest, ...(brand ? [brand] : [])].join(", ")) };
 }
 
+/** The whole name in two weights: what the food is, then everything that sets it apart ("Chicken" / "broilers or fryers,
+ *  breast, meat only, cooked, roasted"). Nothing is dropped, so two similar foods never read the same. */
+export function foodNameParts(food: Pick<Food, "name" | "qualifier" | "custom">): { head: string; rest: string } {
+  const name = food.name.trim();
+  if (food.custom) return { head: name, rest: "" };
+  const { title, variant } = resultTitleParts(food);
+  // resultTitleParts leaves a parenthesis out of a split name; the whole name keeps it.
+  if (variant && (food.qualifier || !name.includes("("))) {
+    const lowered = variant.charAt(0).toLowerCase() + variant.slice(1);
+    // The variant line starts with a capital; mid-name it goes back to how the food spells it.
+    const asWritten = `${name} ${food.qualifier ?? ""}`.includes(lowered.split(/[\s,]/)[0]!) ? lowered : variant;
+    return { head: title, rest: asWritten.split(" · ").join(", ") };
+  }
+  let depth = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    if (name[i] === "(") depth += 1;
+    else if (name[i] === ")") depth -= 1;
+    else if (i > 0 && depth <= 0 && name.startsWith(", ", i)) return { head: name.slice(0, i), rest: name.slice(i + 2).trim() };
+  }
+  return { head: name, rest: "" };
+}

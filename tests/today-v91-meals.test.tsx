@@ -59,12 +59,17 @@ describe("Today meal cards (v9.1)", () => {
     expect(h.querySelector('[data-testid="meal-sub-breakfast"]')?.textContent).toBe(`+${n} micros`);
   });
 
-  it("each food row carries its kcal at the right, and '+N micros' only when that food alone reaches targets", () => {
+  it("the columns are named once per meal, each food lines its figures up under them, and '+N micros' shows only when that food alone reaches targets", () => {
     const h = mount([oats, banana]);
-    const rows = h.querySelectorAll(".mike-food-measures");
+    expect([...h.querySelectorAll(".food-cols-head .food-col")].map((c) => c.textContent)).toEqual(["kcal", "Protein", "Carbs", "Fat"]);
+    expect([...h.querySelectorAll(".mike-food-name")].map((n) => n.textContent)).toEqual(["Rolled oats, dry", "Banana"]);
+    const rows = h.querySelectorAll(".mike-food-row");
     expect(rows).toHaveLength(2);
     for (const r of rows) {
-      expect(r.querySelector(".mike-food-kcal-right")?.textContent).toMatch(/^\d+ kcal$/);
+      expect(r.querySelector(".food-col.is-energy")?.textContent).toMatch(/^\d+$/);
+      const grams = [...r.querySelectorAll(".food-col-val")].map((c) => c.textContent);
+      expect(grams).toHaveLength(3);
+      for (const g of grams) expect(g).toMatch(/^\d+\u00A0g$/);
       const m = r.querySelector(".mike-food-micros")?.textContent;
       if (m != null) expect(m).toMatch(/^\+[1-9]\d* micros$/);
     }

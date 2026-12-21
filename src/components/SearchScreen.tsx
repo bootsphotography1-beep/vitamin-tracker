@@ -50,11 +50,12 @@ import {
   type RowTapState,
 } from "../lib/keyboardViewport";
 import { CompactMacros } from "./CompactMacroLine";
+import { FoodNameText, MacroColumnHead, MacroColumns } from "./MacroColumns";
 import { basisGrams, chooseSearchBasis, SEARCH_RESULTS_BASIS } from "../lib/searchBasis";
 import { formatLoggedAmount, loggedAmountOf, formatRowAmount, type LoggedAmount } from "../lib/loggedAmount";
 import { dayName } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
-import { qualifierLine, resultTitleParts } from "../lib/foodTitle";
+import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
 export { qualifierLine, resultTitleParts };
 import type { CustomFoodDraft } from "../lib/labelOcr";
 import { customDraftForMiss, missBarcode, type BarcodeMiss } from "../lib/barcodeMiss";
@@ -793,6 +794,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </p>
         {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
+      {!desktop && shown.length > 0 ? <MacroColumnHead /> : null}
       {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div ref={desktop ? undefined : resultsListRef} className={`food-search-results${desktop ? "" : " ins-results"}`}>
         {shown.map((f, index) => {
           const energy = f.per100g.energy;
@@ -1026,21 +1028,8 @@ export function resultSourceName(food: Food): string {
   return label === "USDA SR" ? "USDA Legacy" : label;
 }
 
-/** "16.1 g", "3 g", "0 g": a nutrient amount for a result row. Grams describe nutrients only. */
-export function rowNutrientGrams(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  const rounded = Math.round(value * 10) / 10;
-  return `${rounded}\u00A0g`;
-}
-
-const ROW_MACROS = [
-  { id: "protein", slug: "protein", word: msg("protein") },
-  { id: "carbohydrates", slug: "carbohydrates", word: msg("carbs") },
-  { id: "totalFat", slug: "total-fat", word: msg("fat") },
-] as const;
-
-/** One food result (Figma 288:5424): tile, name, "Variant · source", kcal, star, then protein, carbs and fat
- *  in grams with their words. Every number is for the row's basis (the search's chosen serving, or 100 g). */
+/** One food result: icon, the whole name, star, then calories, protein, carbs and fat under the list's column names.
+ *  Every number is for the row's basis (the search's chosen serving, or 100 g). */
 function InspicadoResultRow({
   food,
   grams,
@@ -1067,15 +1056,9 @@ function InspicadoResultRow({
   restored?: boolean;
 }) {
   const t = useT();
-  const scale = (id: (typeof ROW_MACROS)[number]["id"] | "energy") => {
-    const per = food.per100g[id];
-    return typeof per === "number" && Number.isFinite(per) ? (per * grams) / 100 : null;
-  };
-  const energy = scale("energy");
-  const { title, variant } = resultTitleParts(food);
-  const second = food.custom
-    ? <span className="mike-vrow-label">{food.customMeal ? t("Custom meal") : t("Custom food")}</span>
-    : [variant, resultSourceName(food)].filter(Boolean).join(" · ");
+  const per = food.per100g.energy;
+  const energy = typeof per === "number" && Number.isFinite(per) ? (per * grams) / 100 : null;
+  const name = foodNameParts(food);
   return (
     <div className="search-result-wrap ins-result-wrap" data-restored={restored ? "true" : undefined} data-deletable={onDelete ? "true" : undefined}>
       <button
@@ -1086,34 +1069,29 @@ function InspicadoResultRow({
         {...(focusFirst ? { "data-mike-focus-result": "" } : {})}
       >
         <span className="ins-result-tile" aria-hidden="true">
-          <FoodTile className="search-result-icon" id={food.id} name={food.name} size={40} radius={11} customMeal={food.customMeal} />
+          <FoodTile className="search-result-icon" id={food.id} name={food.name} size={44} radius={13} customMeal={food.customMeal} />
         </span>
         <span className="ins-result-main">
-          <span className="ins-result-top">
-            <span className="food-name ins-result-name">{title}</span>
-            <span className="ins-result-kcal" data-testid="search-result-kcal">
-              {energy == null ? "—" : Math.round(energy)}
-              <span> kcal</span>
-              <span className="sr-only"> {basisText}</span>
+          <span className="food-name ins-result-name"><FoodNameText {...name} /></span>
+          {/* "Your usual" is a chip on a quiet second line; the "Picked N times for …" reason is read by VoiceOver only. */}
+          {usual || food.custom ? (
+            <span className="ins-result-sub">
+              {usual ? <span className="search-usual-badge" title={usual}>{t(USUAL_BADGE_LABEL)}</span> : null}
+              {food.custom ? <span className="mike-vrow-label">{food.customMeal ? t("Custom meal") : t("Custom food")}</span> : null}
             </span>
-          </span>
-          {/* "Your usual" never adds height (MTG-98): a chip on the second line, as tall as the
-            * line itself, and the "Picked N times for …" reason read by VoiceOver only. */}
-          <span className="ins-result-sub">
-            {usual ? <span className="search-usual-badge" title={usual}>{t(USUAL_BADGE_LABEL)}</span> : null}
-            <span className="ins-result-sub-text">{second}</span>
-          </span>
+          ) : null}
           {exclusions.length > 0 ? <span className="food-allergen-pill">{t("Contains {list}", { list: exclusions.join(", ") })}</span> : null}
           {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
-          <span className="ins-result-macros">
-            {ROW_MACROS.map((m) => (
-              <span key={m.id} className={`ins-macro is-${m.slug}`}>
-                <span className="ins-macro-dot" aria-hidden="true" />
-                <span className="ins-macro-val">{rowNutrientGrams(scale(m.id))}</span>
-                <span className="ins-macro-word"> {t(m.word)}</span>
+          <MacroColumns
+            per100g={food.per100g}
+            grams={grams}
+            energy={(
+              <span className="ins-result-kcal" data-testid="search-result-kcal">
+                {energy == null ? "—" : Math.round(energy)}
+                <span className="sr-only"> kcal {basisText}</span>
               </span>
-            ))}
-          </span>
+            )}
+          />
           {usual ? <span className="search-usual-why sr-only">{usual}</span> : null}
           {food.custom ? null : <span className="sr-only" data-testid="search-result-source">{searchSourceLabel(food)}</span>}
         </span>

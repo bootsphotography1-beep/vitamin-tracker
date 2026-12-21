@@ -147,14 +147,14 @@ describe("search result subtitles keep units together", () => {
     setInputValue(host.querySelector<HTMLInputElement>('input[placeholder="Search foods"]')!, "oat");
     await settle();
     const row = host.querySelector<HTMLElement>(".food-row.search-result");
-    // Phone rows show a bold short name over "Variant · Source" (no "per 100 g" caption while a serving basis is in force).
-    expect(row?.querySelector(".ins-result-name")?.textContent).toBe("Rolled oats");
-    expect(row?.querySelector(".ins-result-sub")?.textContent).toMatch(/^Dry · USDA (Legacy|Foundation)$/);
+    // Phone rows show the whole name, its first part in bold (no "per 100 g" caption while a serving basis is in force).
+    expect(row?.querySelector(".ins-result-name")?.textContent).toBe("Rolled oats, dry");
+    expect(row?.querySelector(".food-name-head")?.textContent).toBe("Rolled oats");
     // The basis the kcal and macros are for ("for 1.4 oz") and every macro amount keep number and unit together.
     const basis = row?.querySelector(".ins-result-kcal .sr-only")?.textContent ?? "";
-    expect(basis).toMatch(/^ for [\d.]+\u00A0(oz|g|lb)$/);
+    expect(basis).toMatch(/^ kcal for [\d.]+\u00A0(oz|g|lb)$/);
     expect(basis).not.toMatch(/\d (oz|g|lb)/);
-    const macros = [...(row?.querySelectorAll(".ins-macro-val") ?? [])].map((e) => e.textContent ?? "");
+    const macros = [...(row?.querySelectorAll(".food-col-val") ?? [])].map((e) => e.textContent ?? "");
     expect(macros).toHaveLength(3);
     for (const m of macros) {
       expect(m).toMatch(/\u00A0g$/);

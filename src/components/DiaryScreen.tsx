@@ -13,7 +13,8 @@ import { computeTotals, scaleFood } from "../lib/nutrition";
 import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
-import { CompactMacros } from "./CompactMacroLine";
+import { FoodNameText, MacroColumnHead, MacroColumns } from "./MacroColumns";
+import { foodNameParts } from "../lib/foodTitle";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { SupplementsSection } from "./supplements/SupplementsSection";
 import { isSupplementEntry } from "../lib/supplements/foods";
@@ -1198,6 +1199,8 @@ function FoodList({
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
+  // Undo brings back a meal's only food: the column names open again with its row.
+  const [headEntering] = useState(() => entries.length === 1 && restoredRows.includes(entries[0].id));
   const { profile: rowProfile } = useNutritionProfile();
   const rows = useMemo(() => entries.map((entry) => {
     const rawCustom = state.customFoods.find((food) => food.id === entry.foodId);
@@ -1214,6 +1217,7 @@ function FoodList({
   ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
+      <MacroColumnHead closing={clearing} entering={headEntering} />
       {rows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
         const isQuick = Boolean(rawCustom?.quickMacro);
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
@@ -1263,7 +1267,7 @@ function FoodList({
                 });
               }}
             >
-              <div className="mike-food-row-wrap">
+              <div className="mike-food-row-wrap has-cols">
               <button
                 type="button"
                 className="mike-food-row"
@@ -1282,10 +1286,11 @@ function FoodList({
                   }
                 }}
               >
-                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={40} radius={12} customMeal={isQuick} />
+                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={44} radius={13} customMeal={isQuick} />
                 <span className="mike-food-identity">
                   <span className="mike-food-name-line">
-                    <span className="mike-food-name">{e.name}</span>
+                    <span className="mike-food-name"><FoodNameText {...foodNameParts({ name: e.name, qualifier: e.qualifier, custom: isQuick })} /></span>
+                    {isQuick ? null : <span className="mike-food-portion">, {portionText(e)}</span>}
                     {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
                   </span>
                   {/* What was logged: the grams the person entered, then the calories for them. */}
@@ -1295,22 +1300,15 @@ function FoodList({
                     <span className="ms-sr-only">, </span>
                     <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
                   </span>
-                  <span className="mike-food-portion-sub">
-                    <span>{isQuick ? t("Custom meal") : portionText(e)}</span>
-                    {agent ? (
-                      <>
-                        <span className="mike-sub-dot" aria-hidden="true">·</span>
-                        <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{t("via {agent}", { agent })}</span>
-                      </>
-                    ) : null}
-                    <span className="mike-sub-dot" aria-hidden="true">·</span>
-                    <CompactMacros per100g={food?.per100g} grams={e.grams} />
-                  </span>
-                </span>
-                <span className="mike-food-measures">
+                  <MacroColumns energy={energyLabel} per100g={food?.per100g} grams={e.grams} />
+                  {isQuick || agent || micros > 0 ? (
+                    <span className="mike-food-notes">
+                      {isQuick ? <span>{t("Custom meal")}</span> : null}
+                      {agent ? <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{t("via {agent}", { agent })}</span> : null}
+                      {micros > 0 ? <span className="mike-food-micros">{t("+{count} micros", { count: micros })}</span> : null}
+                    </span>
+                  ) : null}
                   {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
-                  <span className="mike-food-kcal-right" aria-hidden="true">{energyLabel}{kcal != null ? " kcal" : ""}</span>
-                  {micros > 0 ? <span className="mike-food-micros">{t("+{count} micros", { count: micros })}</span> : null}
                 </span>
               </button>
               <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />

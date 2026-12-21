@@ -1,7 +1,7 @@
 /*
  * Food search, Inspicado pass (Figma 288:5388 light, 288:5672 dark). Phone Add food sheet only; desktop and the
- * onboarding draft keep their chrome. 24 pt margins, one flat list with hairlines, 89 pt rows, the comparison basis
- * ("Results for 5.5 oz") opposite the one quiet source dropdown. Selectors are doubled to sit above the layered
+ * onboarding draft keep their chrome. 24 pt margins, one flat list with hairlines, rows as tall as their names, the comparison basis
+ * ("Results for 5.5 oz") opposite the one quiet source dropdown, then the column names (food-columns.css). Selectors are doubled to sit above the layered
  * v7/v9.1 search rules in search-v7.css.
  */
 @import "./inspicado-tokens.css";
@@ -43,11 +43,16 @@
 .mike-add-sheet.v7[data-sheet-route="search"] .search-row .search-clear.search-clear { color: var(--ins-ink-2); }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-barcode-in-field.ins-barcode-in-field { color: var(--ins-ink); }
 
-/* Basis and source filter on one row, then the list's top hairline. */
+/* Basis and source filter on one row; the column names under them carry the list's top hairline. */
 .mike-add-sheet.v7[data-sheet-route="search"] .search-results-head.search-results-head {
   display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: -3px 0 0; padding: 0;
-  border-bottom: 1px solid var(--ins-rule);
 }
+/* The column names stay in view while the list scrolls under them. */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-cols-head {
+  position: sticky; top: 0; z-index: 4; margin: -16px -24px 0; padding-inline: 24px; background: var(--ins-bg);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-cols-head .food-cols { color: var(--ins-ink); }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-cols-head::after { content: ""; position: absolute; inset-inline: 24px; bottom: 0; height: 1px; background: var(--ins-rule); }
 .mike-add-sheet.v7[data-sheet-route="search"] .search-results-head .search-section-label.search-section-label {
   margin: 0; color: var(--ins-ink-2); font: 500 14px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: 0; font-variant-numeric: tabular-nums;
 }
@@ -71,47 +76,31 @@
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .food-row.search-result.ins-result.is-usual,
 /* The keyboard-focused layout must not re-pad rows after the first (search-v7.css): every row stays the same. */
 html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results.ins-results .search-result-wrap.ins-result-wrap > .food-row.search-result.ins-result.ins-result {
-  display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 89px; padding: 11px 0 12px; margin: 0;
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 0; padding: 12px 0 13px; margin: 0;
   background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; text-align: left; color: var(--ins-ink);
 }
 .ins-result .ins-result-tile {
-  flex: none; width: 44px; height: 44px; margin-top: 11px; border-radius: 13px; background: var(--ins-fill); display: grid; place-items: center;
+  flex: none; width: 44px; height: 44px; margin-top: 0; border-radius: 13px; background: var(--ins-fill); display: grid; place-items: center;
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-tile .search-result-icon.search-result-icon {
-  width: 40px; height: 40px; min-width: 40px; border-radius: 11px; background: var(--ins-tile); margin: 0;
+  width: 44px; height: 44px; min-width: 44px; border-radius: 13px; background: transparent; margin: 0;
 }
+.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-tile .search-result-icon.search-result-icon img { width: 32px; height: 32px; }
 .ins-result .ins-result-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ins-result .ins-result-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-inline-end: 35px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-result .food-name.ins-result-name {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ins-ink);
-  font: 590 17px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.22px;
+  display: block; min-width: 0; padding-inline-end: 35px; overflow: visible; white-space: normal; overflow-wrap: anywhere; color: var(--ins-ink-2);
+  font: 400 16px/21px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.2px;
 }
-.ins-result .ins-result-kcal {
-  flex: none; white-space: nowrap; color: var(--ins-ink); font: 590 15px/19px var(--v7-sans, -apple-system, system-ui, sans-serif); font-variant-numeric: tabular-nums;
-}
+/* A custom food also carries Delete beside its star. */
+.mike-add-sheet.v7[data-sheet-route="search"] .ins-result-wrap[data-deletable="true"] .food-name.ins-result-name { padding-inline-end: 72px; }
+.ins-result .ins-result-name .food-name-head { font-weight: 600; color: var(--ins-ink); }
+.ins-result .food-cols-row { color: var(--ins-ink); }
 .ins-result .ins-result-sub {
   margin-top: 2px; color: var(--ins-ink-2); font: 400 13px/17px var(--v7-sans, -apple-system, system-ui, sans-serif);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px;
 }
-/* Macros: protein and carbs keep their English columns through a flex-basis (101 + the 8 pt gap = the old 109 pt
- * pitch, 92 + 8 = 100) that yields under pressure instead of a hard width, so long words (German carbs) can never
- * paint over the next macro. The dot and the value never shrink; only the word ellipsizes. */
-.ins-result .ins-result-macros { margin-top: 4px; display: flex; align-items: center; column-gap: 8px; min-height: 20px; min-width: 0; white-space: nowrap; }
-.ins-result .ins-macro { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 0; font: 13px/18px var(--v7-sans, -apple-system, system-ui, sans-serif); }
-.ins-result .ins-macro.is-protein { flex-basis: 101px; }
-.ins-result .ins-macro.is-carbohydrates { flex-basis: 92px; }
-/* Other languages have words of other lengths: size to the content first, then share the squeeze. */
-html:not([lang="en"]) .ins-result .ins-macro:is(.is-protein, .is-carbohydrates) { flex-basis: auto; }
-.ins-result .ins-macro-dot { margin-right: 4px; width: 7px; height: 7px; border-radius: 3.5px; flex: none; }
-.ins-result .is-protein .ins-macro-dot { background: var(--ins-protein); }
-.ins-result .is-carbohydrates .ins-macro-dot { background: var(--ins-carbs); }
-.ins-result .is-total-fat .ins-macro-dot { background: var(--ins-fat); }
-.ins-result .ins-macro-val { flex: none; color: var(--ins-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-.ins-result .ins-macro-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ins-ink-2); font-weight: 400; white-space: pre; }
-/* "Your usual" (MTG-98): the row keeps the height of every other row. The chip sits at the start of the
- * second line and is exactly one line tall (13/17), the variant and source ellipsize after it, and the
- * "Picked N times for …" reason is read by VoiceOver only (visually hidden), so ranking a food first never
- * stacks two extra lines into the list. The chip settles in on the S-curve when a food becomes the usual. */
+/* "Your usual" (MTG-98): a chip on a quiet line under the name, one line tall (13/17), with the "Picked N times for …"
+ * reason read by VoiceOver only (visually hidden). The chip settles in on the S-curve when a food becomes the usual. */
 .ins-result .search-usual-why.sr-only {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
   clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -122,8 +111,6 @@ html:not([lang="en"]) .ins-result .ins-macro:is(.is-protein, .is-carbohydrates) 
   transform-origin: left center;
   animation: ins-usual-in 360ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)) both;
 }
-.ins-result .ins-result-sub .ins-result-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ins-result .ins-result-sub .ins-result-sub-text:empty { display: none; }
 @keyframes ins-usual-in {
   from { opacity: 0; transform: scale(0.88); }
   to { opacity: 1; transform: scale(1); }
@@ -134,16 +121,15 @@ html:not([lang="en"]) .ins-result .ins-macro:is(.is-protein, .is-carbohydrates) 
 
 /* The save star: 21 pt, at the row's top right. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star {
-  position: absolute; top: 5px; right: -11px; width: 44px; height: 44px; opacity: 1; color: var(--ins-ink-2);
+  position: absolute; top: 1px; right: -11px; width: 44px; height: 44px; opacity: 1; color: var(--ins-ink-2);
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star svg { width: 21px; height: 21px; }
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-star.food-star.is-on { color: var(--mike-star-fill); }
 
-/* Delete (custom foods and meals in their own tab): under the star, at the macros line. */
+/* Delete (custom foods and meals in their own tab): beside the star, clear of the figures. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap .food-delete {
-  position: absolute; top: 41px; right: -11px; color: var(--ins-ink-2);
+  position: absolute; top: 1px; right: 30px; width: 40px; color: var(--ins-ink-2);
 }
-.mike-add-sheet.v7[data-sheet-route="search"] .ins-results .ins-result-wrap[data-deletable="true"] .ins-result-macros { padding-inline-end: 35px; }
 
 /* Create food: a quiet centered action under the list's bottom hairline. */
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-create-food {
@@ -154,6 +140,6 @@ html:not([lang="en"]) .ins-result .ins-macro:is(.is-protein, .is-carbohydrates) 
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty + .ins-create-food,
 .mike-add-sheet.v7[data-sheet-route="search"] .ins-results:empty + .ins-create-food { border-top: 0; }
 .ins-result .ins-result-sub .mike-vrow-label { display: inline; font: inherit; color: inherit; }
-/* While typing, the basis and filter wait for Done (app.css `.search-secondary`); the header collapses to the list's
- * top hairline so one more result stays above the keyboard. */
+/* While typing, the basis and filter wait for Done (app.css `.search-secondary`); the header collapses to the
+ * column names so one more result stays above the keyboard. */
 html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .search-results-head.search-results-head { min-height: 0; margin-top: 0; }

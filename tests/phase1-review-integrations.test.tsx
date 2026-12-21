@@ -272,10 +272,8 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     expect(timeEl?.textContent).toContain("8:14");
     const row = host.querySelector(".mike-food-row");
     expect(row?.getAttribute("aria-label")).toContain("logged at");
-    const macrosLine = host.querySelector(".mike-food-macros-line")?.textContent ?? "";
-    expect(macrosLine).toContain("P7g");
-    expect(macrosLine).toContain("C9g");
-    expect(macrosLine).toContain("F6.4g");
+    // Whole grams under the meal's Protein, Carbs and Fat names.
+    expect([...host.querySelectorAll(".mike-food-row .food-col-val")].map((c) => c.textContent)).toEqual(["7\u00A0g", "9\u00A0g", "6\u00A0g"]);
 
     // Verify Time logged input in PortionScreen updates addedAt
     function PortionHarness() {

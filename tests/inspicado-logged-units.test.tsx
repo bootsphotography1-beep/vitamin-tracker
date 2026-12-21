@@ -23,7 +23,7 @@ import {
   unitForPickerValue,
 } from "../src/lib/loggedAmount";
 import { basisGrams, chooseSearchBasis, SEARCH_RESULTS_BASIS } from "../src/lib/searchBasis";
-import { resultTitleParts } from "../src/lib/foodTitle";
+import { foodNameParts, resultTitleParts } from "../src/lib/foodTitle";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -168,6 +168,14 @@ describe("result and detail titles", () => {
     const long = "Chicken, broilers or fryers, breast, meat only, cooked, roasted";
     expect(resultTitleParts({ name: long }).title).toBe(long);
     expect(resultTitleParts({ name: "Mum's soup, lentil", custom: true }).title).toBe("Mum's soup, lentil");
+  });
+  it("shows a food's whole name in two weights, dropping nothing", () => {
+    expect(foodNameParts({ name: "Chicken, broilers or fryers, breast, meat only, cooked, roasted" })).toEqual({ head: "Chicken", rest: "broilers or fryers, breast, meat only, cooked, roasted" });
+    expect(foodNameParts({ name: "Yogurt, Greek, nonfat, plain, CHOBANI" })).toEqual({ head: "Greek yogurt", rest: "nonfat, plain, Chobani" });
+    expect(foodNameParts({ name: "Rolled oats, dry", qualifier: "dry" })).toEqual({ head: "Rolled oats", rest: "dry" });
+    expect(foodNameParts({ name: "Milk (cow, goat), whole" })).toEqual({ head: "Milk (cow, goat)", rest: "whole" });
+    expect(foodNameParts({ name: "Mum's soup, lentil", custom: true })).toEqual({ head: "Mum's soup, lentil", rest: "" });
+    expect(foodNameParts({ name: "Banana" })).toEqual({ head: "Banana", rest: "" });
   });
 });
 

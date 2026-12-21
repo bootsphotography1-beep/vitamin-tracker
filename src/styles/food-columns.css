@@ -1,0 +1,90 @@
+/*
+ * Food logging, "Columns" (Fin's pick of three, Dec 21 2026): food search and Today's meals. Calories, protein, carbs and
+ * fat are named once above the list and every food lines up under them; the food keeps its icon and its whole name.
+ * Text colours are darker (light) and lighter (dark) than the macro fills so the figures read at 4.5:1 or better.
+ */
+:root {
+  --food-protein-text: #2f7d1a;
+  --food-carbs-text: #2b55c9;
+  --food-fat-text: #c23a28;
+  --food-cols: 0.92fr 1.1fr 1.1fr 0.92fr;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --food-protein-text: #7ed35f; --food-carbs-text: #8facff; --food-fat-text: #ff9080; }
+}
+:root[data-theme="dark"] { --food-protein-text: #7ed35f; --food-carbs-text: #8facff; --food-fat-text: #ff9080; }
+/* The column names differ in length by language; the widest word gets the widest column. */
+html[lang="de"] { --food-cols: 0.82fr 0.9fr 1.55fr 0.88fr; }
+html[lang="es"] { --food-cols: 0.82fr 0.9fr 1.55fr 0.88fr; }
+html[lang="pt-BR"] { --food-cols: 0.8fr 1.1fr 1.35fr 1fr; }
+html[lang="it"] { --food-cols: 0.85fr 1.05fr 1.25fr 0.95fr; }
+html[lang="fr"] { --food-cols: 0.85fr 1.15fr 1.1fr 0.95fr; }
+
+.food-cols { display: grid; grid-template-columns: var(--food-cols); column-gap: 4px; align-items: baseline; min-width: 0; }
+.food-col { min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.food-col.is-protein { color: var(--food-protein-text); }
+.food-col.is-carbohydrates { color: var(--food-carbs-text); }
+.food-col.is-total-fat { color: var(--food-fat-text); }
+
+/* The figures. */
+.food-cols-row { margin-top: 5px; font: 600 17px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.2px; }
+.food-cols-row .food-col.is-energy { font-size: 18px; font-weight: 700; }
+
+/* The names, on the same grid: 44 pt icon + 12 pt gap to the text column. The strip opens and closes on the S-curve. */
+.food-cols-head {
+  display: grid; grid-template-rows: 1fr; padding: 0;
+  transition: grid-template-rows 320ms cubic-bezier(0.65, 0, 0.35, 1), opacity 320ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+/* Closing is done before the meal's last row has gone (220 ms), so nothing is left to jump. */
+.food-cols-head[data-closing="true"] { grid-template-rows: 0fr; opacity: 0; transition-duration: 180ms; }
+.food-cols-head[data-entering="true"] { animation: food-cols-head-in 320ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+.food-cols-head-clip { min-height: 0; overflow: hidden; }
+.food-cols-head .food-cols {
+  padding: 8px 0 7px 56px; color: var(--v7-ink, var(--mike-ink));
+  font: 600 13px/18px var(--v7-sans, -apple-system, system-ui, sans-serif);
+}
+.food-cols-head .food-col { overflow: hidden; text-overflow: ellipsis; }
+html:not([lang="en"]) .food-cols-head .food-cols { font-size: 12px; }
+@keyframes food-cols-head-in {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+/* The narrowest phones: the figures run the full width of the row, under the icon, so four of them still fit. */
+@media (max-width: 350px) {
+  .food-cols-row { margin-inline-start: -56px; }
+  .food-cols-head .food-cols.food-cols { padding-inline-start: 0; }
+  .mike-today .has-cols .mike-food-name-line, .ins-result .ins-result-name.ins-result-name:not(:has(+ .ins-result-sub)) { min-height: 42px; }
+  .food-cols-row { font-size: 15px; }
+  .food-cols-row .food-col.is-energy { font-size: 16px; }
+  .food-cols-head .food-cols, html:not([lang="en"]) .food-cols-head .food-cols { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .food-cols-head { transition: opacity 160ms linear !important; animation: none !important; }
+}
+
+/* Onboarding's search keeps its food cards; the names line up with the text inside them. */
+.fm-search-view .food-cols-head { padding-inline: 16px; }
+.fm-search-view .ins-result .food-name.ins-result-name { padding-inline-end: 32px; font-weight: 400; color: var(--v7-ink-2, var(--mike-ink-2)); overflow-wrap: anywhere; }
+
+/* ---------- Today: foods inside a meal card ---------- */
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .mike-food-row-wrap.has-cols { position: relative; align-items: flex-start; }
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols > .mike-food-row {
+  align-items: flex-start; gap: 12px; min-height: 0; padding: 12px 0;
+}
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .mike-food-thumb.mike-food-thumb { width: 44px; min-width: 44px; height: 44px; border-radius: 13px; }
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .mike-food-thumb.mike-food-thumb img { width: 32px; height: 32px; }
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .mike-food-identity { gap: 0; }
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .mike-food-name-line {
+  display: block; padding-inline-end: 32px; font: 400 16px/21px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.2px;
+  color: var(--v7-ink-2, var(--mike-ink-2)); overflow-wrap: anywhere;
+}
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .mike-food-name {
+  font: inherit; color: inherit; white-space: normal; overflow: visible;
+}
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols .food-name-head { font-weight: 600; color: var(--v7-ink, var(--mike-ink)); }
+.mike-today .has-cols .food-cols-row { color: var(--v7-ink, var(--mike-ink)); }
+/* Only what the figures don't say: a custom meal, who logged it, the nutrients this food alone brings to target. */
+.mike-today .has-cols .mike-food-notes { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; margin-top: 3px; font-size: 13px; line-height: 17px; color: var(--v7-ink-3, var(--mike-ink-3)); }
+.mike-today .has-cols .mike-food-notes > :not(:first-child)::before { content: "·"; margin-inline-end: 6px; color: var(--v7-ink-3, var(--mike-ink-3)); }
+/* The star sits at the name's line, its glyph on the card's inner edge; the figures use the full width under it. */
+:root:root:root[data-surface="today-v7"] .mike-today :is(.diary-meals, .diary-drag-ghost) .has-cols > .food-star { position: absolute; top: 1px; right: -11px; margin: 0; }
