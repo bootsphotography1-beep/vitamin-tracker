@@ -61,6 +61,8 @@ function seedFoundingMember() {
     expiresAt: Date.now() + 3600_000,
     user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
   });
+  // Founding Premium now comes from the Supabase mike_pro row, not account metadata.
+  localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
 }
 
 /** Open the redesigned Mike Pro paywall (web: no RevenueCat plugin, so nothing can be bought). */

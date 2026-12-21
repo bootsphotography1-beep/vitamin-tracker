@@ -378,7 +378,7 @@ describe("PremiumProvider — entitlement resolution", () => {
     expect(text(host, "pp-source")).toBe("none");
   });
 
-  it("a signed-in founding member (foundingPremiumClaimedAt) is Premium even before the server answers", async () => {
+  it("a signed-in account whose only founding mark is foundingPremiumClaimedAt metadata is NOT Premium (metadata is user-writable; the Supabase mike_pro row decides)", async () => {
     writeStoredSession({
       accessToken: "local-founding",
       refreshToken: "local-refresh",
@@ -388,12 +388,11 @@ describe("PremiumProvider — entitlement resolution", () => {
     installNativeRevenueCat();
     const host = mountPremium(AFTER_DEADLINE, true);
     await flush(120);
-    expect(text(host, "pp-founding")).toBe("true");
-    expect(text(host, "pp-is-premium")).toBe("true");
-    expect(text(host, "pp-source")).toBe("grandfathered");
+    expect(text(host, "pp-is-premium")).toBe("false");
+    expect(text(host, "pp-source")).toBe("none");
     click(host.querySelector('[data-testid="gate-coach"]'));
     await flush(40);
-    expect(text(host, "gate-result")).toBe("true:premium");
+    expect(text(host, "gate-result")).toBe(`false:unavailable:${UNAVAILABLE_MESSAGES.coach}`);
   });
 });
 

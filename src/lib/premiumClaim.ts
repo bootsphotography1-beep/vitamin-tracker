@@ -1,4 +1,4 @@
-import { isOfferOpen, pickRandomPaywallVariant } from "./premiumOffer";
+import { isOfferOpen, pickRandomPaywallVariant, OFFER_CLOSES_MS } from "./premiumOffer";
 import { claimFoundingPremium, type AuthUser } from "./supabaseAuth";
 
 export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
@@ -63,6 +63,15 @@ function writeLocalPaywallRecord(patch: Partial<LocalPaywallRecord>): LocalPaywa
 export function hasPendingFoundingClaim(): boolean {
   const record = readLocalPaywallRecord();
   return typeof record.pendingClaimAt === "string" && record.pendingClaimAt.trim().length > 0;
+}
+
+/** True when an offline founding claim made before the 9:00 PM CT close is still waiting to sync. */
+export function hasPendingFoundingClaimBeforeClose(): boolean {
+  const record = readLocalPaywallRecord();
+  const pendingAt = typeof record.pendingClaimAt === "string" ? record.pendingClaimAt.trim() : "";
+  if (!pendingAt) return false;
+  const ms = Date.parse(pendingAt);
+  return Number.isFinite(ms) && ms < OFFER_CLOSES_MS;
 }
 
 /** Hydrate local paywall state from the signed-in user's account metadata. */

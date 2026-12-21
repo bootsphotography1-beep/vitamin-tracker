@@ -39,7 +39,7 @@ import {
   type EntitlementRow,
 } from "../lib/entitlements";
 import { useFeatureFlag } from "../lib/featureFlags";
-import { hasPendingFoundingClaim } from "../lib/premiumClaim";
+import { hasPendingFoundingClaimBeforeClose } from "../lib/premiumClaim";
 import {
   gatePremiumFeature,
   recordSuccessfulFeatureUse,
@@ -221,8 +221,14 @@ export function PremiumProvider({
     };
   }, [hostedUserId, refreshEntitlements]);
 
-  const foundingClaimedAt = signedIn ? auth?.user?.foundingPremiumClaimedAt ?? null : null;
-  const pendingFoundingClaim = signedIn && hasPendingFoundingClaim();
+  // Founding Premium comes only from the server grant in Supabase `user_entitlements` (or RevenueCat).
+  // The account's `founding_premium_claimed_at` metadata is writable by the signed-in user and was
+  // also written by older builds after the 9:00 PM CT close (two post-9 PM signups, 2026-12-20),
+  // so it no longer grants Premium by itself. All 41 founding users hold an active mike_pro row.
+  const foundingClaimedAt = null;
+  // A claim saved offline still counts only if it was made before the founding close and is
+  // waiting to sync; afterwards the server row takes over.
+  const pendingFoundingClaim = signedIn && hasPendingFoundingClaimBeforeClose();
   const nowMs = nowOverride === undefined ? undefined : nowOverride instanceof Date ? nowOverride.getTime() : nowOverride;
   const resolution = resolvePremium({
     revenueCatActive: customer?.active === true,

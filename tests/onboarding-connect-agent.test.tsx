@@ -379,9 +379,11 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
         accessToken: "token-agent",
         refreshToken: "refresh-agent",
         expiresAt: Date.now() + 3_600_000,
-        user: { id: "user-agent", email: EMAIL, foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: EMAIL, foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
       }),
     );
+    // Founding Premium now comes from the Supabase mike_pro row, not account metadata.
+    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => ({ ok: false, status: 400, json: async () => ({}) }) as Response,
     );
@@ -408,6 +410,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     expect(currentView(host)).toBe("diary");
     expect(runIsClosed()).toBe(true);
   });
+    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
 
   it("signed in with the URL unset: skipping targets closes the run straight away", async () => {
     vi.stubEnv("VITE_AGENT_MCP_URL", "");
