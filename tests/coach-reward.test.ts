@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { rewardProgress, type RewardProgressInput } from "../src/lib/coach/reward";
-import { FREE_DAILY_LIMITS, PREMIUM_ONLY_FEATURES, WEB_PREMIUM_MESSAGES, gatePremiumFeature } from "../src/lib/premiumGate";
+import { FREE_DAILY_LIMITS, PREMIUM_ONLY_FEATURES, UNAVAILABLE_MESSAGES, WEB_PREMIUM_MESSAGES, gatePremiumFeature } from "../src/lib/premiumGate";
 
 const DAY_MS = 86_400_000;
 
@@ -264,9 +264,17 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
   it("gives coach no founding-offer bypass: before the deadline a free user still hits the paywall", async () => {
     const presentPaywall = vi.fn().mockResolvedValue({ result: "paywall_declined" });
     await expect(
-      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, presentPaywall }),
+      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: false, reason: "paywall_declined" });
     expect(presentPaywall).toHaveBeenCalledWith("coach", { dailyLimit: 0 });
+  });
+
+  it("with the paywall off, coach is unavailable to free users and no paywall opens", async () => {
+    const presentPaywall = vi.fn();
+    await expect(
+      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: true, paywallEnabled: false, presentPaywall }),
+    ).resolves.toEqual({ allowed: false, reason: "unavailable", webMessage: UNAVAILABLE_MESSAGES.coach });
+    expect(presentPaywall).not.toHaveBeenCalled();
   });
 
   it("keeps the before-deadline bypass for the existing features", async () => {
@@ -279,7 +287,7 @@ describe("premiumGate coach feature (SPEC §2a)", () => {
 
   it("shows the web limit message for coach instead of a paywall surface", async () => {
     await expect(
-      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: false }),
+      gatePremiumFeature("coach", { isPremium: false, now: beforeDeadline, isNative: false, paywallEnabled: true }),
     ).resolves.toEqual({
       allowed: false,
       reason: "web_limit",

@@ -4,14 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
+import { AuthProvider } from "../src/state/AuthContext";
 import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
 import { TrainScreen } from "../src/components/train/TrainScreen";
-import { QuickEntry } from "../src/components/train/QuickEntry";
 import { CoachChat } from "../src/components/train/CoachChat";
-import { Offer, Introduction, PremiumDraft } from "../src/components/train/CoachScreens";
-import { todayKey } from "../src/lib/dates";
-import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
-import { initialTraining } from "../src/lib/train/workout";
+import { PremiumDraft, UnderConstruction } from "../src/components/train/CoachScreens";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
@@ -19,12 +18,13 @@ import {
   setQuickLogEnabled,
 } from "../src/lib/mikeFeatures";
 
-/* Build 162: the full-screen Coach chat, premium draft, intro/reward and
- * Quick log/Coach offer leave through the shared useExitGhost "page" pattern
- * (an inert, aria-hidden copy that preserves scroll and respects reduced
- * motion) instead of unmounting in one frame, and every one is a labelled
- * modal dialog. Preview routing only bypasses the paywall when Coach is
- * enabled AND a gateway is configured. */
+/* Build 162: the full-screen Coach chat and premium draft leave through the
+ * shared useExitGhost "page" pattern (an inert, aria-hidden copy that preserves
+ * scroll and respects reduced motion) instead of unmounting in one frame, and
+ * every Coach page (including the calm unavailable screen) is a labelled modal
+ * dialog. The onboarding redesign removed the intro/reward and offer pages:
+ * non-Premium people get the Mike Pro paywall while upgrades are on sale and the
+ * unavailable screen while they are off. */
 
 /** happy-dom does not load the app stylesheets, so .tr-full has no
  *  position:fixed and playExitGhost would bail. Inject the one rule the
@@ -46,12 +46,16 @@ function renderApp(node: ReactNode): { host: HTMLElement; root: Root; unmount: (
   act(() => {
     root.render(
       createElement(
-        PremiumProvider,
+        AuthProvider,
         null,
         createElement(
-          AppStateProvider,
+          PremiumProvider,
           null,
-          createElement(TrainingProvider, { suspended: false }, node),
+          createElement(
+            AppStateProvider,
+            null,
+            createElement(TrainingProvider, { suspended: false }, node),
+          ),
         ),
       ),
     );
@@ -67,15 +71,18 @@ function renderApp(node: ReactNode): { host: HTMLElement; root: Root; unmount: (
   };
 }
 
-/** Seed an earned reward week so `premium` is true without a subscription. */
-function seedEarnedReward() {
-  const today = todayKey();
-  const base = initialTraining();
-  localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...base, earnedOn: today }));
+/** A grandfathered founding member: `premium` is true without a subscription. */
+function seedFoundingMember() {
+  writeStoredSession({
+    accessToken: "local-founder",
+    refreshToken: "local-refresh",
+    expiresAt: Date.now() + 3600_000,
+    user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+  });
 }
 
 /** Capture the TrainingContext `show` navigator so tests can change pages. */
-let capturedShow: ((p: "mealEntry" | "workoutEntry" | "intro" | "offer" | "chat" | "quick" | "reward" | null) => void) | null = null;
+let capturedShow: ((p: "mealEntry" | "workoutEntry" | "chat" | "quick" | null) => void) | null = null;
 
 function ShowCapture() {
   const { show } = useTraining();
@@ -117,6 +124,7 @@ beforeEach(() => {
 afterEach(() => {
   setCoachEnabled(COACH_ENABLED);
   setQuickLogEnabled(QUICK_LOG_ENABLED);
+  resetFeatureFlagsForTests();
   removeAnimate();
   pageStyle?.remove();
   pageStyle = undefined;
@@ -137,40 +145,26 @@ describe("Coach full-screen pages are labelled modal dialogs", () => {
     }
   });
 
-  it("Offer (coach source) renders as a labelled modal dialog", () => {
-    const view = renderApp(createElement(Offer, { source: "coach" }));
+  it("the unavailable screen (upgrades off sale) renders as a labelled modal dialog", () => {
+    const view = renderApp(createElement(UnderConstruction, { source: "coach", reason: "unavailable" }));
     try {
-      const dialog = document.body.querySelector<HTMLElement>(".tr-offer");
+      const dialog = document.body.querySelector<HTMLElement>('[data-testid="coach-unavailable"]');
       expect(dialog).toBeTruthy();
       expect(dialog!.getAttribute("role")).toBe("dialog");
       expect(dialog!.getAttribute("aria-modal")).toBe("true");
-      expect(dialog!.getAttribute("aria-label")).toBe("Coach");
+      expect(dialog!.getAttribute("aria-label")).toBe("Coach not available");
     } finally {
       view.unmount();
     }
   });
 
-  it("Offer (quick source) renders as a labelled modal dialog", () => {
-    const view = renderApp(createElement(Offer, { source: "quick" }));
+  it("the Quick Log unavailable screen is labelled for Quick Log", () => {
+    const view = renderApp(createElement(UnderConstruction, { source: "quick", reason: "unavailable" }));
     try {
-      const dialog = document.body.querySelector<HTMLElement>(".tr-offer");
+      const dialog = document.body.querySelector<HTMLElement>('[data-testid="quick-unavailable"]');
       expect(dialog).toBeTruthy();
-      expect(dialog!.getAttribute("role")).toBe("dialog");
-      expect(dialog!.getAttribute("aria-modal")).toBe("true");
-      expect(dialog!.getAttribute("aria-label")).toBe("Quick log");
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("Introduction renders as a labelled modal dialog", () => {
-    const view = renderApp(createElement(Introduction));
-    try {
-      const dialog = document.body.querySelector<HTMLElement>(".tr-intro");
-      expect(dialog).toBeTruthy();
-      expect(dialog!.getAttribute("role")).toBe("dialog");
-      expect(dialog!.getAttribute("aria-modal")).toBe("true");
-      expect(dialog!.getAttribute("aria-label")).toBe("Meet Coach");
+      expect(dialog!.getAttribute("aria-label")).toBe("Quick Log not available");
+      expect(dialog!.textContent).toContain("Quick Log is included for founding members.");
     } finally {
       view.unmount();
     }
@@ -220,52 +214,6 @@ describe("Coach full-screen pages leave an inert exit ghost on unmount", () => {
     }
   });
 
-  it("Offer leaves an inert, aria-hidden ghost that preserves .tr-scroll scroll", () => {
-    const view = renderApp(createElement(Offer, { source: "coach" }));
-    try {
-      const offer = document.body.querySelector<HTMLElement>(".tr-offer")!;
-      const scroll = offer.querySelector<HTMLElement>(".tr-scroll")!;
-      scroll.scrollTop = 80;
-
-      act(() => view.root.unmount());
-
-      const ghost = document.body.querySelector<HTMLElement>(".mike-exit-ghost");
-      expect(ghost).toBeTruthy();
-      expect(ghost!.getAttribute("aria-hidden")).toBe("true");
-      expect(ghost!.inert).toBe(true);
-      const ghostScroll = ghost!.querySelector<HTMLElement>(".tr-scroll");
-      expect(ghostScroll).toBeTruthy();
-      expect(ghostScroll!.scrollTop).toBe(80);
-      finishPageGhost();
-      expect(document.body.querySelector(".mike-exit-ghost")).toBeNull();
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("Introduction leaves an inert, aria-hidden ghost that preserves .tr-scroll scroll", () => {
-    const view = renderApp(createElement(Introduction));
-    try {
-      const intro = document.body.querySelector<HTMLElement>(".tr-intro")!;
-      const scroll = intro.querySelector<HTMLElement>(".tr-scroll")!;
-      scroll.scrollTop = 60;
-
-      act(() => view.root.unmount());
-
-      const ghost = document.body.querySelector<HTMLElement>(".mike-exit-ghost");
-      expect(ghost).toBeTruthy();
-      expect(ghost!.getAttribute("aria-hidden")).toBe("true");
-      expect(ghost!.inert).toBe(true);
-      const ghostScroll = ghost!.querySelector<HTMLElement>(".tr-scroll");
-      expect(ghostScroll).toBeTruthy();
-      expect(ghostScroll!.scrollTop).toBe(60);
-      finishPageGhost();
-      expect(document.body.querySelector(".mike-exit-ghost")).toBeNull();
-    } finally {
-      view.unmount();
-    }
-  });
-
   it("PremiumDraft leaves an inert, aria-hidden ghost", () => {
     const view = renderApp(createElement(PremiumDraft));
     try {
@@ -283,7 +231,7 @@ describe("Coach full-screen pages leave an inert exit ghost on unmount", () => {
   });
 
   it("the ghost does not re-trigger actions: inert and stripped of ids/test ids", () => {
-    const view = renderApp(createElement(Offer, { source: "coach" }));
+    const view = renderApp(createElement(PremiumDraft));
     try {
       act(() => view.root.unmount());
 
@@ -293,20 +241,6 @@ describe("Coach full-screen pages leave an inert exit ghost on unmount", () => {
       expect(ghost.querySelector("[id]")).toBeNull();
       expect(ghost.querySelector("[data-testid]")).toBeNull();
       finishPageGhost();
-    } finally {
-      view.unmount();
-    }
-  });
-});
-
-describe("intro copy uses sentence-case Quick log", () => {
-  it("Introduction benefits list says 'Quick log', not 'Quick Log'", () => {
-    const view = renderApp(createElement(Introduction));
-    try {
-      const intro = document.body.querySelector<HTMLElement>(".tr-intro")!;
-      const text = intro.textContent ?? "";
-      expect(text).toContain("Quick log on Today");
-      expect(text).not.toContain("Quick Log");
     } finally {
       view.unmount();
     }
@@ -339,7 +273,7 @@ describe("preview routing respects the coach flag and gateway", () => {
   });
 
   it("TrainOverlays renders PremiumDraft (not CoachChat) for chat when premium and no gateway", () => {
-    seedEarnedReward();
+    seedFoundingMember();
     const view = renderApp(createElement(ShowCapture));
     try {
       act(() => capturedShow!("chat"));
@@ -351,12 +285,24 @@ describe("preview routing respects the coach flag and gateway", () => {
     }
   });
 
-  it("TrainOverlays renders Offer (not CoachChat) for chat when not premium", () => {
+  it("TrainOverlays renders the calm unavailable screen (not CoachChat or a paywall) for chat when not premium and upgrades are off sale", () => {
     const view = renderApp(createElement(ShowCapture));
     try {
       act(() => capturedShow!("chat"));
-      // Coach enabled, not premium -> Offer.
-      expect(document.body.querySelector(".tr-offer")).toBeTruthy();
+      expect(document.body.querySelector('[data-testid="coach-unavailable"]')).toBeTruthy();
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
+      expect(document.body.querySelector(".coach-chat")).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("TrainOverlays renders the Mike Pro paywall (not CoachChat) for chat when not premium and upgrades are on sale", () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
+    const view = renderApp(createElement(ShowCapture));
+    try {
+      act(() => capturedShow!("chat"));
+      expect(document.body.querySelector('dialog.mike-pro[data-placement="coach"]')).toBeTruthy();
       expect(document.body.querySelector(".coach-chat")).toBeNull();
     } finally {
       view.unmount();

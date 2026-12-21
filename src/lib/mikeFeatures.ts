@@ -78,7 +78,9 @@ export function setCoachEnabled(enabled: boolean): void {
   coachOn = enabled;
 }
 
-/** The free notes and dictation bubble in the + menu. */
+/** Quick Log: the notes and dictation logger in the + menu. Premium only (mike_pro or
+ *  grandfathered founding members, Fin 2026-12-20); AppShell hides it for everyone else.
+ *  While off, opening Quick Log shows the "Under construction" screen and makes no LLM calls. */
 export const QUICK_LOG_ENABLED = true;
 
 let quickLogOn = QUICK_LOG_ENABLED;

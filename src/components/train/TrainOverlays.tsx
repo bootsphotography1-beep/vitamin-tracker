@@ -2,6 +2,7 @@ import { LocalLog } from "./LocalLog";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../../state/AppStateContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { MikeProPaywall } from "../premium/MikeProPaywall";
 import { useTraining } from "./TrainingContext";
 import { Workout } from "./Workout";
@@ -30,17 +31,26 @@ export function TrainOverlays() {
   },[page,show]);
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
+  // Quick Log and Coach are Premium (mike_pro or grandfathered). With upgrades off sale
+  // (paywall_enabled off) everyone else gets a calm "not available" screen, never a paywall.
+  const sell=Boolean(usePremiumOptional()?.paywallEnabled);
   // Coach chat runs through Mike's LLM gateway once it is configured.
   const chatLive=gatewayUrl()!==null;
   return createPortal(<>
     {(page==="mealEntry" || page==="workoutEntry") && <LocalLog workout={page==="workoutEntry"}/>}
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
     {(page==="summary" || page==="records") && <Completion/>}
-    {page==="quick" && (quickLogOn ? <LocalLog workout={false}/> : <UnderConstruction source="quick"/>)}
+    {page==="quick" && (
+      !quickLogOn ? <UnderConstruction source="quick"/> :
+      premium ? <LocalLog workout={false}/> :
+      sell ? <MikeProPaywall placement="offer" onClose={() => show(null)} /> :
+      <UnderConstruction source="quick" reason="unavailable"/>
+    )}
     {page==="chat" && (
       !coachOn ? <UnderConstruction source="coach"/> :
-      !premium ? <MikeProPaywall placement="coach" onClose={() => show(null)} /> :
-      chatLive ? <CoachChat/> : <PremiumDraft/>
+      premium ? (chatLive ? <CoachChat/> : <PremiumDraft/>) :
+      sell ? <MikeProPaywall placement="coach" onClose={() => show(null)} /> :
+      <UnderConstruction source="coach" reason="unavailable"/>
     )}
   </>,document.body);
 }

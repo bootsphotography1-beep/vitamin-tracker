@@ -1,4 +1,6 @@
 import { MikeProPaywall } from "../premium/MikeProPaywall";
+import { UNAVAILABLE_MESSAGES } from "../../lib/premiumGate";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOODS } from "../../data/foods";
@@ -26,6 +28,8 @@ export function LocalLog({ workout }: { workout: boolean }) {
   const { state } = useAppState();
   const { data, saveSession, show, premium } = useTraining();
   const [showPhotoOffer, setShowPhotoOffer] = useState(false);
+  // Upgrades on sale (`paywall_enabled`): photo logging offers Mike Pro. Off: a calm note instead.
+  const sell = Boolean(usePremiumOptional()?.paywallEnabled);
   const [text, type] = useState("");
   const [review, setReview] = useState<Review>();
   const [error, report] = useState("");
@@ -145,11 +149,16 @@ export function LocalLog({ workout }: { workout: boolean }) {
     report("");
   }
 
+  function offerPhoto() {
+    if (sell) setShowPhotoOffer(true);
+    else report(UNAVAILABLE_MESSAGES.ai_food_scan);
+  }
+
   async function prepare(source?: "camera" | "library") {
     if (busy) return;
     // Photo logging is mike_pro only (Fin, 2026-12-20); typing, search and barcode stay free.
     if (source && !premium) {
-      setShowPhotoOffer(true);
+      offerPhoto();
       return;
     }
     const { id, controller } = beginOp();
@@ -220,7 +229,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
 
   async function check() {
     if (!photo || busy) return;
-    if (!premium) { setShowPhotoOffer(true); return; }
+    if (!premium) { offerPhoto(); return; }
     const { id, controller } = beginOp();
     const signal = controller.signal;
     report("");
@@ -244,7 +253,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     show("summary");
   }
 
-  const photoOffer = showPhotoOffer && !premium
+  const photoOffer = showPhotoOffer && sell && !premium
     ? <MikeProPaywall placement="ai_food_scan" onClose={() => setShowPhotoOffer(false)} />
     : null;
   if (photo?.framed && photoSrc && busy && !meal?.photo) {

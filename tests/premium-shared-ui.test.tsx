@@ -20,7 +20,7 @@ import {
   type PremiumPaywallContextValue,
 } from "../src/state/PremiumPaywallContext";
 import * as haptics from "../src/lib/haptics";
-import { PREMIUM_OFFER_DEADLINE_MS } from "../src/lib/premiumOffer";
+import { OFFER_CLOSES_MS } from "../src/lib/premiumOffer";
 
 const mockAuthState = {
   status: "guest" as "guest" | "authenticated",
@@ -283,7 +283,7 @@ describe("TodayPremiumBanner & DiaryNutrientPreview integration", () => {
   it("renders banner copy, countdown, last-day format, and fires haptic('light') + onClaim", () => {
     const hapticSpy = vi.spyOn(haptics, "haptic").mockImplementation(() => {});
     const onClaim = vi.fn();
-    const multiDayNow = PREMIUM_OFFER_DEADLINE_MS - (12 * 86_400 + 15 * 3600) * 1000;
+    const multiDayNow = OFFER_CLOSES_MS - (12 * 86_400 + 15 * 3600) * 1000;
 
     renderNode(<TodayPremiumBanner onClaim={onClaim} nowOverride={multiDayNow} />);
     const btn = container.querySelector<HTMLButtonElement>('[data-testid="today-premium-banner"]')!;
@@ -299,7 +299,7 @@ describe("TodayPremiumBanner & DiaryNutrientPreview integration", () => {
     expect(hapticSpy).toHaveBeenCalledWith("light");
     expect(onClaim).toHaveBeenCalledTimes(1);
 
-    const lastDayNow = PREMIUM_OFFER_DEADLINE_MS - (3 * 3600 + 4 * 60 + 5) * 1000;
+    const lastDayNow = OFFER_CLOSES_MS - (3 * 3600 + 4 * 60 + 5) * 1000;
     renderNode(<TodayPremiumBanner onClaim={onClaim} nowOverride={lastDayNow} />);
     expect(container.textContent).toContain("Last day · 03:04:05");
   });

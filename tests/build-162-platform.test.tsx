@@ -58,16 +58,17 @@ import {
 import { coarseStartupMs, reportAppReady, resetPerfTimingForTests, startupBucket } from "../src/lib/perfTiming";
 import { resetCrashReportingForTests, setCrashReportingFetchForTests } from "../src/lib/crashReporting";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
-import { clearDailyFeatureUsage, getDailyFeatureUsage } from "../src/lib/premiumGate";
 import { resetRevenueCatForTests } from "../src/lib/revenueCat";
 import { setQuickLogEnabled, QUICK_LOG_ENABLED } from "../src/lib/mikeFeatures";
-import { todayKey } from "../src/lib/dates";
 import { AppErrorBoundary } from "../src/components/AppErrorBoundary";
 import { DeferredScreen } from "../src/components/DeferredScreen";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
-import { QuickEntry } from "../src/components/train/QuickEntry";
+import { BottomNav } from "../src/components/AppShell";
+import { LocalLog } from "../src/components/train/LocalLog";
+import { AuthProvider } from "../src/state/AuthContext";
+import { UNAVAILABLE_MESSAGES } from "../src/lib/premiumGate";
 
 const phMock = vi.hoisted(() => ({
   init: vi.fn(),
@@ -407,6 +408,7 @@ describe("session paywall rule", () => {
       offerOpen: false,
       canPurchase: true,
       blocked: false,
+      paywallEnabled: true,
       ...over,
     });
 
@@ -417,6 +419,11 @@ describe("session paywall rule", () => {
     expect(SESSION_PAYWALL_THRESHOLD).toBe(5);
     expect(due({})).toBe(true);
     expect(due({ record: { count: 9, lastAt: NOW, promptedAt: null } })).toBe(true);
+  });
+
+  it("never shows while paywall_enabled is off (tonight's ship), the 5th session included", () => {
+    expect(due({ paywallEnabled: false })).toBe(false);
+    expect(due({ paywallEnabled: false, record: { count: 9, lastAt: NOW, promptedAt: null } })).toBe(false);
   });
 
   it("(c) Premium (mike_pro) and grandfathered members never see it", () => {
@@ -525,67 +532,59 @@ describe("error boundaries report scrubbed crashes", () => {
 });
 
 // =================================================================
-// Quick Log stays free; its photo button is Premium
+// Quick Log and photo logging are Premium (tonight's ship: paywall_enabled off)
 // =================================================================
 
-describe("Quick Log — free to type, photo logging is Premium", () => {
+describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
   beforeEach(() => {
     setQuickLogEnabled(true);
-    clearDailyFeatureUsage();
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }) as unknown as Response));
   });
   afterEach(() => {
     setQuickLogEnabled(QUICK_LOG_ENABLED);
+    resetFeatureFlagsForTests();
   });
 
-  function openQuickLog(): void {
-    const host = mount(
-      <PremiumProvider nowOverride={AFTER_DEADLINE}>
-        <AppStateProvider>
-          <TrainingProvider suspended={false}>
-            <QuickEntry date={todayKey()} />
-          </TrainingProvider>
-        </AppStateProvider>
-      </PremiumProvider>,
+  function withProviders(node: ReactNode): ReactNode {
+    return (
+      <AuthProvider>
+        <PremiumProvider nowOverride={AFTER_DEADLINE}>
+          <AppStateProvider>
+            <TrainingProvider suspended={false}>{node}</TrainingProvider>
+          </AppStateProvider>
+        </PremiumProvider>
+      </AuthProvider>
     );
-    act(() => host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-    expect(document.querySelector(".local-log textarea")).toBeTruthy();
   }
 
-  it("web, free user: Take photo is blocked with the Premium message; typing stays available", async () => {
-    openQuickLog();
+  it("a free account does not get Quick Log in the + menu at all, so nothing can open a paywall", async () => {
+    const host = mount(withProviders(<BottomNav />));
+    await settle();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
+    await settle();
+    expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
+    expect(document.querySelector(".pw-upgrade")).toBeNull();
+    expect(document.querySelector(".mike-pro")).toBeNull();
+  });
+
+  it("photo logging for a free account says it is for founding members while upgrades are off sale; typing stays", async () => {
+    mount(withProviders(<LocalLog workout={false} />));
+    await settle();
     act(() => document.querySelector<HTMLButtonElement>('.local-log button[aria-label="Take photo"]')!.click());
     await settle();
-    expect(document.querySelector(".local-log .local-feedback")?.textContent).toBe(
-      "Photo logging is part of Premium in the iOS app.",
-    );
-    expect(getDailyFeatureUsage("ai_food_scan", { now: AFTER_DEADLINE })).toBe(0);
+    expect(document.querySelector(".local-log .local-feedback")?.textContent).toBe(UNAVAILABLE_MESSAGES.ai_food_scan);
+    expect(document.querySelector(".mike-pro")).toBeNull();
+    expect(document.querySelector(".pw-upgrade")).toBeNull();
     expect(document.querySelector<HTMLTextAreaElement>(".local-log textarea")!.disabled).toBe(false);
   });
 
-  it("iOS, free user: Take photo opens Mike's upgrade paywall", async () => {
-    (window as unknown as { Capacitor?: unknown }).Capacitor = {
-      getPlatform: () => "ios",
-      isNativePlatform: () => true,
-      Plugins: {
-        MikeRevenueCat: {
-          configure: vi.fn(async () => ({ configured: true })),
-          logIn: vi.fn(async () => ({ configured: true, active: false, entitlements: [] })),
-          logOut: vi.fn(async () => ({})),
-          getCustomerInfo: vi.fn(async () => ({ configured: true, active: false, entitlements: [] })),
-          getOfferings: vi.fn(async () => ({ offeringId: "default", packages: [] })),
-          purchasePackage: vi.fn(),
-          restorePurchases: vi.fn(),
-          presentCustomerCenter: vi.fn(),
-        },
-      },
-    };
-    resetRevenueCatForTests();
-    openQuickLog();
+  it("with upgrades on sale, photo logging offers Mike Pro to a free account", async () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
+    mount(withProviders(<LocalLog workout={false} />));
     await settle();
     act(() => document.querySelector<HTMLButtonElement>('.local-log button[aria-label="Take photo"]')!.click());
     await settle();
-    expect(document.querySelector(".pw-upgrade")?.textContent).toContain("Photo logging is part of Premium.");
+    expect(document.querySelector('dialog.mike-pro[data-placement="ai_food_scan"]')).not.toBeNull();
   });
 });
 

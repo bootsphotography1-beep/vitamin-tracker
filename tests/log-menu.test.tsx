@@ -6,6 +6,9 @@ import { BottomNav } from "../src/components/AppShell";
 import { NAV_ADD_LABEL } from "../src/components/navItems";
 import { QUICK_LOG_ENABLED, setQuickLogEnabled } from "../src/lib/mikeFeatures";
 import { blobOffset } from "../src/components/LogMenu";
+import { AuthProvider } from "../src/state/AuthContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -18,9 +21,10 @@ afterEach(() => {
   root = null;
   host = null;
   setQuickLogEnabled(QUICK_LOG_ENABLED);
+  localStorage.clear();
 });
 
-function renderDock(): { plus: HTMLElement; state: () => AppState } {
+function renderDock(opts: { premium?: boolean } = {}): { plus: HTMLElement; state: () => AppState } {
   let app: AppState | undefined;
   function Harness() {
     app = useAppState().state;
@@ -30,7 +34,21 @@ function renderDock(): { plus: HTMLElement; state: () => AppState } {
   host.className = "phone-bottom";
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root!.render(createElement(AppStateProvider, null, createElement(Harness))));
+  const dock = createElement(AppStateProvider, null, createElement(Harness));
+  if (opts.premium !== undefined) {
+    if (opts.premium) {
+      // A grandfathered founding member (local account, founding claim on the account).
+      writeStoredSession({
+        accessToken: "local-founder",
+        refreshToken: "local-refresh",
+        expiresAt: Date.now() + 3600_000,
+        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+      });
+    }
+    act(() => root!.render(createElement(AuthProvider, null, createElement(PremiumProvider, null, dock))));
+  } else {
+    act(() => root!.render(dock));
+  }
   const plus = host.querySelector(`[aria-label='${NAV_ADD_LABEL}']`) as HTMLElement;
   return { plus, state: () => app! };
 }
@@ -65,12 +83,20 @@ describe("the log menu behind the +", () => {
     expect(document.querySelector("#mlm-goo-filter feColorMatrix")).not.toBeNull();
   });
 
-  it("adds Quick Log only while its flag is on", async () => {
+  it("adds Quick Log only while its flag is on, and only for Premium (grandfathered) members", async () => {
     setQuickLogEnabled(true);
-    const { plus } = renderDock();
+    const { plus } = renderDock({ premium: true });
     tap(plus);
     await settle();
     expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log"]);
+  });
+
+  it("never shows Quick Log to a free account, even with its flag on", async () => {
+    setQuickLogEnabled(true);
+    const { plus } = renderDock({ premium: false });
+    tap(plus);
+    await settle();
+    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food"]);
   });
 
   it("Scan barcode opens search straight into the scanner", async () => {

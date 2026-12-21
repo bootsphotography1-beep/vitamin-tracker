@@ -248,6 +248,17 @@ test("a dictated line joins the tab, follows the clock and preserves a chosen me
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary)).toMatchObject([{ meal: "dinner" }, { meal: "dinner" }]);
 });
 
+test("a free account gets no Quick Log and no paywall while upgrades are off sale", async ({ page }) => {
+  const seen = await seed(page, 390, 844, "/", PHOTO_REPLY, false);
+  await page.getByTestId("ms-add-button").click();
+  await expect(page.getByTestId("log-menu-quick-log")).toHaveCount(0);
+  await expect(page.locator("dialog.mike-pro")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "What you ate" })).toHaveCount(0);
+  expect(seen.photo).toHaveLength(0);
+  expect(seen.type).toHaveLength(0);
+  expect(seen.coach).toHaveLength(0);
+});
+
 for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {
   const mode = dark ? "dark" : "light";
 

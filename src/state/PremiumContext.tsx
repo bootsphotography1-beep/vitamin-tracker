@@ -269,6 +269,8 @@ export function PremiumProvider({
   const presentUpgrade = useCallback(
     (trigger: UpgradeTrigger): Promise<PaywallPresentationResult> => {
       if (isPremium) return Promise.resolve({ result: "unlocked" });
+      // Upgrades off sale (`paywall_enabled` off, tonight's ship): the paywall never opens.
+      if (!paywallEnabled) return Promise.resolve({ result: "skipped", reason: "paywall_disabled" });
       if (!canPurchase) return Promise.resolve({ result: "skipped", reason: native ? "disabled" : "web_unavailable" });
       if (upgradePromise.current) return upgradePromise.current;
       const promise = new Promise<PaywallPresentationResult>((resolve) => {
@@ -280,7 +282,7 @@ export function PremiumProvider({
       void loadOffering();
       return promise;
     },
-    [isPremium, canPurchase, native, loadOffering],
+    [isPremium, paywallEnabled, canPurchase, native, loadOffering],
   );
 
   const purchasePackage = useCallback(

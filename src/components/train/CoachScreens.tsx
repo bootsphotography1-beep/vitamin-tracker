@@ -89,7 +89,12 @@ export function PremiumDraft() {
   </div>;
 }
 
-export function UnderConstruction({ source }: { source: "coach" | "quick" }) {
+/**
+ * The calm stand-in screen for Coach and Quick Log. `construction`: the feature is switched off.
+ * `unavailable`: it's on, but only for Premium and founding members, and upgrades are not on sale
+ * (`paywall_enabled` off), so there is nothing to buy. Never a paywall.
+ */
+export function UnderConstruction({ source, reason = "construction" }: { source: "coach" | "quick"; reason?: "construction" | "unavailable" }) {
   const { show } = useTraining();
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -115,7 +120,9 @@ export function UnderConstruction({ source }: { source: "coach" | "quick" }) {
   }, []);
 
   const isQuick = source === "quick";
+  const unavailable = reason === "unavailable";
   const backLabel = isQuick ? "Today" : "Train";
+  const name = isQuick ? "Quick Log" : "Coach";
   // Guard against stale callbacks: a finish handler from an animation that
   // outlived this screen must not dismiss whatever page is shown next.
   const close = () => {
@@ -224,10 +231,11 @@ export function UnderConstruction({ source }: { source: "coach" | "quick" }) {
   return (
     <div
       ref={rootRef}
-      className="tr tr-full tr-construction"
+      className={`tr tr-full tr-construction${unavailable ? " tr-unavailable" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label={isQuick ? "Quick Log under construction" : "Coach under construction"}
+      aria-label={unavailable ? `${name} not available` : `${name} under construction`}
+      data-testid={unavailable ? `${source}-unavailable` : undefined}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={(event) => finishSwipe(event)}
@@ -240,11 +248,15 @@ export function UnderConstruction({ source }: { source: "coach" | "quick" }) {
       <div className="tr-scroll tr-center tr-construction-body">
         <div className="tr-construction-hero">
           <Coach size={156} />
-          <h1>Under construction</h1>
+          <h1>{unavailable ? "Not available yet" : "Under construction"}</h1>
           <p>
-            {isQuick
-              ? "Quick Log is still being built. You can log meals anytime with Add food on Today."
-              : "Coach is still being built. Free workouts, programs, demos, and personal records are ready in Train."}
+            {unavailable
+              ? isQuick
+                ? "Quick Log is included for founding members. You can log meals anytime with Add food on Today."
+                : "Coach is included for founding members. Free workouts, programs, demos, and personal records are ready in Train."
+              : isQuick
+                ? "Quick Log is still being built. You can log meals anytime with Add food on Today."
+                : "Coach is still being built. Free workouts, programs, demos, and personal records are ready in Train."}
           </p>
         </div>
       </div>

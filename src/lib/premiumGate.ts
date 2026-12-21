@@ -50,6 +50,13 @@ export const STORE_PAUSED_MESSAGES: Record<PremiumFeature, string> = {
   coach: "Coach is part of Premium. Upgrades are paused right now, so check back soon.",
 };
 
+/** Premium-only features while upgrades are off sale (`paywall_enabled` off): a calm note, no paywall. */
+export const UNAVAILABLE_MESSAGES: Record<PremiumFeature, string> = {
+  ask_mike: "You've used today's free Ask Mike questions. Check back tomorrow.",
+  ai_food_scan: "Photo logging is included for founding members. You can still add food by search or barcode.",
+  coach: "Coach is included for founding members. Free workouts, programs and records stay in Train.",
+};
+
 /** What Mike's upgrade sheet reports back to the gate. */
 export interface PaywallPresentationResult {
   result: "unlocked" | "paywall_declined" | "skipped" | "error";
@@ -63,7 +70,7 @@ export type PresentPaywall = (
 
 export type FeatureGateResult =
   | { allowed: true; reason: "before_deadline" | "premium" | "within_allowance" | "unlocked" }
-  | { allowed: false; reason: "paywall_declined" | "skipped" | "error" | "web_limit"; webMessage?: string };
+  | { allowed: false; reason: "paywall_declined" | "skipped" | "error" | "web_limit" | "unavailable"; webMessage?: string };
 
 const PREMIUM_FEATURES: readonly PremiumFeature[] = ["ask_mike", "ai_food_scan", "coach"];
 
@@ -209,6 +216,10 @@ export async function gatePremiumFeature(feature: PremiumFeature, opts: FeatureG
   }
   if (getDailyFeatureUsage(feature, opts) < FREE_DAILY_LIMITS[feature]) {
     return { allowed: true, reason: "within_allowance" };
+  }
+  // Upgrades off sale (`paywall_enabled` off): never open a paywall, just say it's not available.
+  if (!(opts.paywallEnabled ?? isPaywallEnabled())) {
+    return { allowed: false, reason: "unavailable", webMessage: UNAVAILABLE_MESSAGES[feature] };
   }
   const native = opts.isNative ?? hasNativeRevenueCat();
   if (!native) {

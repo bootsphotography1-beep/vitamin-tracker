@@ -10,7 +10,7 @@ import * as haptics from "../src/lib/haptics";
 import {
   PAYWALL_CTA_LABELS,
   PREMIUM_BENEFITS,
-  PREMIUM_OFFER_DEADLINE_MS,
+  PREMIUM_OFFER_DEADLINE_MS, OFFER_CLOSES_MS,
   PREMIUM_PRICES,
 } from "../src/lib/premiumOffer";
 
@@ -104,13 +104,14 @@ describe("FoundingPaywall", () => {
     const live = container.querySelector(".pw-live")!;
     expect(live).not.toBeNull();
     expect(live.getAttribute("aria-hidden")).toBe("true");
-    expect(live.textContent).toBe("13 days · 15:42:08 left");
+    // The offer now closes at 9:00 PM Central (7:00 PM Pacific) on Dec 20.
+    expect(live.textContent).toBe("13 days · 10:42:09 left");
     const sr = container.querySelector('[aria-live="polite"]')!;
     expect(sr).not.toBeNull();
     expect(sr.textContent).toContain("Claim closes in");
     expect(sr.textContent).not.toMatch(/\bseconds?\b/);
 
-    const lastDayMs = PREMIUM_OFFER_DEADLINE_MS - (5 * 3600 + 12 * 60 + 9) * 1000;
+    const lastDayMs = OFFER_CLOSES_MS - (5 * 3600 + 12 * 60 + 9) * 1000;
     renderPaywall({ nowOverride: lastDayMs });
     expect(container.querySelector(".pw-live")?.textContent).toBe("Last day · 05:12:09");
   });

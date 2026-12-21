@@ -20,6 +20,7 @@ import { AppDepthLayer } from "./AppDepthLayer";
 import { LogMenu, type LogMenuAction } from "./LogMenu";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { quickLogEnabled } from "../lib/mikeFeatures";
+import { usePremiumOptional } from "../state/PremiumContext";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -596,6 +597,9 @@ export function BottomNav({ onNavigate, onAdd }: {
   }, []);
   const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
   const showTraining = useTrainingOptional()?.show;
+  // Quick Log is Premium: mike_pro and grandfathered founding members only (Fin, 2026-12-20).
+  const isPremium = usePremiumOptional()?.isPremium === true;
+  const quickLogAllowed = quickLogEnabled() && isPremium;
   const logActions = useMemo<LogMenuAction[]>(() => {
     const actions: LogMenuAction[] = [
       {
@@ -621,11 +625,11 @@ export function BottomNav({ onNavigate, onAdd }: {
         run: () => dispatch({ type: "openCustom" }),
       },
     ];
-    if (quickLogEnabled()) {
+    if (quickLogAllowed) {
       actions.push({ id: "quick-log", label: "Quick Log", icon: "quickLog", run: () => showTraining ? showTraining("quick") : dispatch({ type: "openQuickLog" }) });
     }
     return actions;
-  }, [dispatch, onAdd, showTraining]);
+  }, [dispatch, onAdd, showTraining, quickLogAllowed]);
   // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
   const viewRef = useRef(state.view);
   useEffect(() => {

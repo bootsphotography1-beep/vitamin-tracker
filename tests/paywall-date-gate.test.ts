@@ -4,17 +4,19 @@ import {
   HARD_PAYWALL_START_MS,
   isHardPaywallActive,
 } from "../src/lib/paywallDateGate";
-import { gatePremiumFeature, isFeatureGatingActive, PREMIUM_USAGE_STORAGE_KEY } from "../src/lib/premiumGate";
+import { gatePremiumFeature, isFeatureGatingActive, PREMIUM_USAGE_STORAGE_KEY, UNAVAILABLE_MESSAGES } from "../src/lib/premiumGate";
 import {
   isOfferOpen,
+  OFFER_CLOSES_MS,
   PREMIUM_OFFER_DEADLINE,
   PREMIUM_OFFER_DEADLINE_MS,
   shouldAutoShowPaywall,
   shouldShowTodayPremiumBanner,
 } from "../src/lib/premiumOffer";
 
-const justBefore = PREMIUM_OFFER_DEADLINE_MS - 1;
-const justAfter = PREMIUM_OFFER_DEADLINE_MS + 1;
+// The offer now closes at 9:00 PM Central on 2026-12-20, before the 23:59 PT deadline.
+const justBefore = OFFER_CLOSES_MS - 1;
+const justAfter = OFFER_CLOSES_MS + 1;
 
 const freshUser = { onboardingFinished: true, record: null, accountClaimedAt: null, hasBlockingOverlay: false };
 const skippedYesterday = {
@@ -41,14 +43,15 @@ function exhaustedAllowance(now: number): Storage {
 }
 
 describe("hard paywall start", () => {
-  it("is derived from the founding offer deadline, so the dates never disagree", () => {
+  it("is derived from when the founding offer closes, so the dates never disagree", () => {
     expect(PREMIUM_OFFER_DEADLINE).toBe("2026-12-20T23:59:59-08:00");
     expect(HARD_PAYWALL_DELAY_AFTER_OFFER_MS).toBe(0);
-    expect(HARD_PAYWALL_START_MS).toBe(PREMIUM_OFFER_DEADLINE_MS);
+    expect(OFFER_CLOSES_MS).toBeLessThan(PREMIUM_OFFER_DEADLINE_MS);
+    expect(HARD_PAYWALL_START_MS).toBe(OFFER_CLOSES_MS);
   });
 
   it("never overlaps the offer: at every instant exactly one of them is on", () => {
-    for (const t of [justBefore - 86_400_000, justBefore, PREMIUM_OFFER_DEADLINE_MS, justAfter, justAfter + 86_400_000]) {
+    for (const t of [justBefore - 86_400_000, justBefore, OFFER_CLOSES_MS, justAfter, PREMIUM_OFFER_DEADLINE_MS, justAfter + 86_400_000]) {
       expect(isOfferOpen(t)).toBe(!isHardPaywallActive(t));
     }
   });
@@ -66,7 +69,7 @@ describe("just before the deadline: founding-member offer unchanged", () => {
     expect(shouldShowTodayPremiumBanner({ ...freshUser, record: skippedYesterday, now: justBefore })).toBe(true);
   });
 
-  it("keeps premium features free, with no hard paywall, even with the paywall_enabled flag on", async () => {
+  it("keeps Ask Mike free, with no hard paywall, even with the paywall_enabled flag on", async () => {
     const presentPaywall = vi.fn();
     expect(isHardPaywallActive(justBefore)).toBe(false);
     expect(isFeatureGatingActive(justBefore)).toBe(false);
@@ -74,10 +77,13 @@ describe("just before the deadline: founding-member offer unchanged", () => {
     await expect(
       gatePremiumFeature("ask_mike", { isPremium: false, now: justBefore, storage: exhaustedAllowance(justBefore), isNative: true, paywallEnabled: true, presentPaywall }),
     ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
-    await expect(
-      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justBefore, isNative: true, paywallEnabled: true, presentPaywall }),
-    ).resolves.toEqual({ allowed: true, reason: "before_deadline" });
     expect(presentPaywall).not.toHaveBeenCalled();
+  });
+
+  it("keeps photo logging Premium-only even before the deadline (tonight's ship)", async () => {
+    await expect(
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justBefore - 86_400_000, isNative: true, paywallEnabled: false }),
+    ).resolves.toEqual({ allowed: false, reason: "unavailable", webMessage: UNAVAILABLE_MESSAGES.ai_food_scan });
   });
 });
 
@@ -109,17 +115,27 @@ describe("just after the deadline: hard paywall active", () => {
     expect(presentPaywall).not.toHaveBeenCalled();
   });
 
-  it("paywalls photo logging (no free allowance) once the offer is over, flag on or off", async () => {
-    for (const paywallEnabled of [false, true]) {
-      const presentPaywall = vi.fn().mockResolvedValue({ result: "unlocked" });
-      await expect(
-        gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true, paywallEnabled, presentPaywall }),
-      ).resolves.toEqual({ allowed: true, reason: "unlocked" });
-      expect(presentPaywall).toHaveBeenCalledWith("ai_food_scan", { dailyLimit: 0 });
-    }
+  it("paywalls photo logging (no free allowance) when the flag is on", async () => {
+    const presentPaywall = vi.fn().mockResolvedValue({ result: "unlocked" });
     await expect(
-      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: false }),
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true, paywallEnabled: true, presentPaywall }),
+    ).resolves.toEqual({ allowed: true, reason: "unlocked" });
+    expect(presentPaywall).toHaveBeenCalledWith("ai_food_scan", { dailyLimit: 0 });
+    await expect(
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: false, paywallEnabled: true }),
     ).resolves.toEqual({ allowed: false, reason: "web_limit", webMessage: "Photo logging is part of Premium in the iOS app." });
+  });
+
+  it("never opens a paywall while the flag is off: photo logging and Coach are just unavailable", async () => {
+    for (const feature of ["ai_food_scan", "coach"] as const) {
+      for (const isNative of [true, false]) {
+        const presentPaywall = vi.fn();
+        await expect(
+          gatePremiumFeature(feature, { isPremium: false, now: justAfter, isNative, paywallEnabled: false, presentPaywall }),
+        ).resolves.toEqual({ allowed: false, reason: "unavailable", webMessage: UNAVAILABLE_MESSAGES[feature] });
+        expect(presentPaywall).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it("lets Premium (mike_pro or grandfathered) through", async () => {
@@ -133,7 +149,7 @@ describe("just after the deadline: hard paywall active", () => {
 
   it("shows the paused message instead of a paywall when the store can't open", async () => {
     await expect(
-      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true }),
+      gatePremiumFeature("ai_food_scan", { isPremium: false, now: justAfter, isNative: true, paywallEnabled: true }),
     ).resolves.toEqual(expect.objectContaining({ allowed: false, reason: "skipped" }));
   });
 });

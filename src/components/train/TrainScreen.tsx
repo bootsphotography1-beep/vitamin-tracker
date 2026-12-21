@@ -9,6 +9,7 @@ import { coachEnabled } from "../../lib/mikeFeatures";
 import { SlideStackView } from "../motion/SlideStackView";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
+import { usePremiumOptional } from "../../state/PremiumContext";
 import { Coach } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
@@ -107,6 +108,8 @@ function Hub() {
   const { data, setData, premium, today, show } = useTraining();
   const { push } = useTrainNav();
   const coachOn = coachEnabled();
+  // Only pitch Mike Pro while upgrades are on sale (`paywall_enabled`); the avatar still opens Coach.
+  const sell = Boolean(usePremiumOptional()?.paywallEnabled);
   const plan = plans.find(p => p.id === data.planId) ?? plans[3];
   const current = plan.days[data.day] ?? plan.days[0];
   const dayName = current.name.replace("Full body ", "Day ");
@@ -194,7 +197,7 @@ function Hub() {
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat")}>
       <Coach size={40}/>
       <span>Coach<small>Under construction</small></span><Icon name="chevronRight"/>
-    </button> : premium ? null : <button className="tr-line tr-card" onClick={() => show("chat")}>
+    </button> : (premium || !sell) ? null : <button className="tr-line tr-card" onClick={() => show("chat")}>
       <Coach size={40}/>
       <span>Meet Coach<small>Plan your next lift with Mike Pro</small></span><Icon name="chevronRight"/>
     </button>}

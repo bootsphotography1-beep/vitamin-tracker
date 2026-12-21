@@ -178,7 +178,7 @@ test("the first meal and targets reuse the ring and advance through the remainin
   await expect(page.locator(".tv3-targets-root [data-chapter='3']")).toBeVisible();
   await page.getByTestId("fm-targets-continue").click();
   const alerts = page.getByTestId("fm-notifications");
-  await expect(alerts).toContainText("If a nutrient runs low");
+  await expect(alerts).toContainText("toward your targets based on the meals you log");
   await settled(page);
   await alerts.getByRole("button", { name: "Back" }).click();
   await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();

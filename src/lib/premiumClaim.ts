@@ -1,10 +1,12 @@
-import { pickRandomPaywallVariant } from "./premiumOffer";
+import { isOfferOpen, pickRandomPaywallVariant } from "./premiumOffer";
 import { claimFoundingPremium, type AuthUser } from "./supabaseAuth";
 
 export const PREMIUM_PAYWALL_STORAGE_KEY = "mike:premium-paywall:v1";
 
 export const OFFLINE_CLAIM_SAVED_MESSAGE =
   "Saved — we'll finish locking it in when you're online.";
+
+export const FOUNDING_OFFER_CLOSED_MESSAGE = "The free founding member offer has ended.";
 
 export interface LocalPaywallRecord {
   variant?: "subscribe" | "claim";
@@ -15,7 +17,8 @@ export interface LocalPaywallRecord {
 }
 
 export interface ClaimExecutionResult {
-  status: "claimed" | "pending" | "already_claimed";
+  /** `closed`: the free offer ended before this claim was made, so nothing was claimed. */
+  status: "claimed" | "pending" | "already_claimed" | "closed";
   claimedAt: string;
   message?: string;
   user?: AuthUser;
@@ -110,9 +113,13 @@ export async function executeFoundingClaim(options?: {
     };
   }
 
-  const claimedAt =
-    (typeof existing.pendingClaimAt === "string" && existing.pendingClaimAt.trim()) ||
-    (options?.now ? options.now() : new Date()).toISOString();
+  // A claim saved on the device before the offer closed still syncs; a new one can't start.
+  const pendingAt = typeof existing.pendingClaimAt === "string" ? existing.pendingClaimAt.trim() : "";
+  const nowDate = options?.now ? options.now() : new Date();
+  if (!pendingAt && !isOfferOpen(nowDate)) {
+    return { status: "closed", claimedAt: "", message: FOUNDING_OFFER_CLOSED_MESSAGE };
+  }
+  const claimedAt = pendingAt || nowDate.toISOString();
   const variant =
     options?.variant === "subscribe" || options?.variant === "claim"
       ? options.variant

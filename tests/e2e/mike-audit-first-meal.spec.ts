@@ -8,11 +8,11 @@ import { expect, test, type Page } from "@playwright/test";
  * mike-audit-accessibility.spec.ts and are not duplicated here.
  *
  * Reachability (verified against src at this HEAD):
- * - src/App.tsx FirstMealHost still renders FirstMealFlow on a true first
- *   run, gated behind V7Intro (buddy → GLP-1) until mike.v7.buddy.introDone.
- * - The true-first-run welcome is InspicadoWelcome ("What's in your meal?",
- *   data-layout="inspicado"); its fm-get-started CTA ("Log my first meal")
- *   starts the meal-first run: FirstMealFlow.onGetStarted calls
+ * - src/App.tsx FirstMealHost renders FirstMealFlow straight away on a true
+ *   first run: the onboarding redesign (9c8f840) removed the V7Intro
+ *   buddy → GLP-1 gate.
+ * - The true-first-run welcome is "Welcome to Mike"; its fm-get-started CTA
+ *   ("Next") starts the meal-first run: FirstMealFlow.onGetStarted calls
  *   api.startMealNow(mealSlotForNow()), skipping the old name / journey /
  *   nutrition-setup / meal-picker steps, straight onto FirstMealAddFood.
  * - The empty draft's "Search for a food" pill (fm-add-another-food) opens
@@ -39,6 +39,8 @@ import { expect, test, type Page } from "@playwright/test";
  *   keyboard top, first result hittable and opened with one tap) are
  *   ordinary tests here: no expected failures, no weakened checks. A genuine
  *   failure is a product regression to report, not an expectation to encode.
+ * - Unified staging: the V7 intro steps were dropped from the walk because
+ *   the redesigned first run no longer shows them.
  *
  * Everything runs offline: no bloom:v1 seed at all (a true first run on a
  * fresh device), the clock is pinned to Friday 2026-11-20 12:00 local so the
@@ -85,8 +87,8 @@ function firstResult(page: Page) {
 
 /**
  * Walks the current true-first-run UI to the first-meal search, offline:
- * V7 intro (buddy → GLP-1) → the "Log my first meal" welcome → the
- * meal-first food step (lunch at the pinned noon) → the search pill.
+ * the "Welcome to Mike" screen → the meal-first food step (lunch at the
+ * pinned noon) → the search pill.
  */
 async function openFirstMealSearch(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -94,15 +96,7 @@ async function openFirstMealSearch(page: Page) {
   await page.route(/^https?:\/\/(?!localhost:)/, (route) => route.abort());
   await page.goto("/");
 
-  // V7Intro gates the first-run flow on a fresh device (App.tsx showsIntro).
-  await expect(page.getByRole("dialog", { name: "Choose your buddy" })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: /Sprig/ }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "GLP-1 medications" })).toBeVisible();
-  await page.getByRole("radio", { name: /^No/ }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-
-  // The first-run welcome: "Log my first meal" starts the meal-first run.
+  // The first-run welcome: "Next" starts the meal-first run.
   await expect(page.getByTestId("fm-get-started")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("fm-get-started").click();
 

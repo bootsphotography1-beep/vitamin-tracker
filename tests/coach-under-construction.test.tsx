@@ -4,6 +4,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
+import { AuthProvider } from "../src/state/AuthContext";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { TrainScreen } from "../src/components/train/TrainScreen";
 import { BottomNav } from "../src/components/AppShell";
@@ -26,12 +29,16 @@ function renderApp(node: React.ReactNode): { host: HTMLElement; root: Root; unmo
   act(() => {
     root.render(
       createElement(
-        PremiumProvider,
+        AuthProvider,
         null,
         createElement(
-          AppStateProvider,
+          PremiumProvider,
           null,
-          createElement(TrainingProvider, { suspended: false }, node),
+          createElement(
+            AppStateProvider,
+            null,
+            createElement(TrainingProvider, { suspended: false }, node),
+          ),
         ),
       ),
     );
@@ -53,8 +60,9 @@ describe("Coach and Quick Log under-construction gating", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setCoachEnabled(COACH_ENABLED);
-    setQuickLogEnabled(QUICK_LOG_ENABLED);
+    // These cases cover the under-construction screens, shown while a feature's flag is off.
+    setCoachEnabled(false);
+    setQuickLogEnabled(false);
     fetchSpy.mockReset();
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
   });
@@ -66,9 +74,11 @@ describe("Coach and Quick Log under-construction gating", () => {
     document.body.innerHTML = "";
   });
 
-  it("defaults both Coach and Quick Log flags to enabled for Build 162 staging", () => {
+  it("ships with Coach and Quick Log on, so grandfathered Premium members get them (tonight's ship)", () => {
     expect(COACH_ENABLED).toBe(true);
     expect(QUICK_LOG_ENABLED).toBe(true);
+    setCoachEnabled(COACH_ENABLED);
+    setQuickLogEnabled(QUICK_LOG_ENABLED);
     expect(coachEnabled()).toBe(true);
     expect(quickLogEnabled()).toBe(true);
   });
@@ -162,7 +172,7 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("restores Coach and Quick Log flows when the flags are flipped back on", () => {
+  it("with the flags on and the paywall off, a free account gets a calm unavailable screen for Coach and no Quick Log", () => {
     setCoachEnabled(true);
     setQuickLogEnabled(true);
 
@@ -172,7 +182,64 @@ describe("Coach and Quick Log under-construction gating", () => {
       act(() => {
         coachAvatar!.click();
       });
+      const screen = document.body.querySelector<HTMLElement>('[data-testid="coach-unavailable"]');
+      expect(screen).toBeTruthy();
+      expect(screen!.textContent).toContain("Not available yet");
+      expect(screen!.textContent).not.toMatch(/Start 7-day free trial|Unlock with Premium|Get Mike Pro|\$5\/mo|\$30\/yr/);
+      // Never a paywall while upgrades are off sale.
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
+      expect(document.body.querySelector(".pw-upgrade")).toBeNull();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      trainView.unmount();
+    }
+
+    // Quick Log is Premium only: a free account never sees it in the + menu.
+    const quickView = renderApp(createElement(BottomNav));
+    try {
+      act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
+      expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
+    } finally {
+      quickView.unmount();
+    }
+  });
+
+  it("with the paywall on, a free account is offered Mike Pro for Coach instead", () => {
+    setCoachEnabled(true);
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
+    const trainView = renderApp(createElement(TrainScreen));
+    try {
+      act(() => {
+        trainView.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]')!.click();
+      });
       expect(document.body.querySelector('dialog[data-placement="coach"]')).toBeTruthy();
+      expect(document.body.querySelector('[data-testid="coach-unavailable"]')).toBeNull();
+    } finally {
+      trainView.unmount();
+      resetFeatureFlagsForTests();
+    }
+  });
+
+  it("with the flags on, a grandfathered founding member gets Coach and Quick Log", () => {
+    setCoachEnabled(true);
+    setQuickLogEnabled(true);
+    writeStoredSession({
+      accessToken: "local-founder",
+      refreshToken: "local-refresh",
+      expiresAt: Date.now() + 3600_000,
+      user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+    });
+
+    const trainView = renderApp(createElement(TrainScreen));
+    try {
+      const coachAvatar = trainView.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
+      act(() => {
+        coachAvatar!.click();
+      });
+      // Premium members go straight to Coach: no paywall, no unavailable screen.
+      expect(document.body.querySelector("textarea")).toBeTruthy();
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
       expect(document.body.querySelector(".tr-construction")).toBeNull();
     } finally {
       trainView.unmount();
@@ -186,8 +253,7 @@ describe("Coach and Quick Log under-construction gating", () => {
       act(() => entry!.click());
       expect(document.body.querySelector(".local-log")).toBeTruthy();
       expect(document.body.querySelector(".mike-pro")).toBeNull();
-      act(() => document.querySelector<HTMLButtonElement>('button[aria-label="Take photo"]')!.click());
-      expect(document.querySelector('dialog[data-placement="ai_food_scan"]')).toBeTruthy();
+      expect(document.body.querySelector(".tr-construction")).toBeNull();
     } finally {
       quickView.unmount();
     }

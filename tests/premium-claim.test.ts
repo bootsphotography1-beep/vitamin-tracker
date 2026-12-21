@@ -13,6 +13,7 @@ import {
 } from "../src/lib/supabaseAuth";
 import {
   executeFoundingClaim,
+  FOUNDING_OFFER_CLOSED_MESSAGE,
   hasPendingFoundingClaim,
   hydrateLocalPaywallFromAccount,
   OFFLINE_CLAIM_SAVED_MESSAGE,
@@ -230,6 +231,38 @@ describe("premiumClaim offline-safe persistence & retry", () => {
       claimedAt: fixedNow.toISOString(),
       pendingClaimAt: null,
     });
+  });
+
+  it("refuses a new free founding claim from 9:00 PM Central on 2026-12-20, without calling the network", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await executeFoundingClaim({
+      accessToken: "tok-live-123",
+      variant: "claim",
+      now: () => new Date("2026-12-21T03:00:00.000Z"), // 21:00 CST
+    });
+    expect(res).toEqual({ status: "closed", claimedAt: "", message: FOUNDING_OFFER_CLOSED_MESSAGE });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(hasPendingFoundingClaim()).toBe(false);
+    expect(localStorage.getItem(PREMIUM_PAYWALL_STORAGE_KEY)).toBeNull();
+  });
+
+  it("still syncs a claim saved on the device before 9:00 PM Central, and keeps already-claimed members", async () => {
+    const pendingAt = "2026-12-21T02:30:00.000Z"; // 20:30 CST, offline
+    localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify({ variant: "claim", claimedAt: pendingAt, pendingClaimAt: pendingAt }));
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ id: "user-1", email: "fin@mike.app", user_metadata: { founding_premium_claimed_at: pendingAt, paywall_variant: "claim" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const late = () => new Date("2026-12-21T05:00:00.000Z");
+    const synced = await executeFoundingClaim({ accessToken: "tok-live-123", variant: "claim", now: late });
+    expect(synced.status).toBe("claimed");
+    expect(synced.claimedAt).toBe(pendingAt);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    localStorage.clear();
+    const kept = await executeFoundingClaim({ accessToken: "tok-live-123", existingAccountClaimedAt: "2026-12-07T12:00:00.000Z", now: late });
+    expect(kept.status).toBe("already_claimed");
   });
 
   it("persists pending claim locally on network failure, returns offline message, and retries cleanly", async () => {

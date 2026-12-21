@@ -113,7 +113,11 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
     try {
       if (action === "restore") {
         const result = await restorePurchases(`pro_${trigger}`);
-        if (!result.active) setMessage(result.status === "restored" ? "No active subscription found." : "Couldn’t restore purchases. Try again.");
+        if (!result.active) {
+          setMessage(result.status === "restored" ? "No active subscription found."
+            : result.status === "unavailable" ? "Restore purchases in the Mike iOS app."
+            : "Couldn’t restore purchases. Try again.");
+        }
       } else if (chosen) {
         trackEvent("premium_paywall_cta_tapped", { variant: "purchase", trigger });
         // RevenueCat never throws here: every outcome comes back as a status.

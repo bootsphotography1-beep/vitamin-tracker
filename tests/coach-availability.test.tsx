@@ -4,12 +4,13 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
+import { AuthProvider } from "../src/state/AuthContext";
 import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
 import { TrainScreen } from "../src/components/train/TrainScreen";
-import { QuickEntry } from "../src/components/train/QuickEntry";
-import { todayKey } from "../src/lib/dates";
+import { MikeProPaywall } from "../src/components/premium/MikeProPaywall";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
-import { initialTraining } from "../src/lib/train/workout";
+import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
@@ -27,12 +28,16 @@ function renderApp(node: React.ReactNode): { host: HTMLElement; root: Root; unmo
   act(() => {
     root.render(
       createElement(
-        PremiumProvider,
+        AuthProvider,
         null,
         createElement(
-          AppStateProvider,
+          PremiumProvider,
           null,
-          createElement(TrainingProvider, { suspended: false }, node),
+          createElement(
+            AppStateProvider,
+            null,
+            createElement(TrainingProvider, { suspended: false }, node),
+          ),
         ),
       ),
     );
@@ -48,11 +53,21 @@ function renderApp(node: React.ReactNode): { host: HTMLElement; root: Root; unmo
   };
 }
 
-/** Seed an earned reward week so `premium` is true without a subscription. */
-function seedEarnedReward() {
-  const today = todayKey();
-  const base = initialTraining();
-  localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...base, earnedOn: today }));
+/** A grandfathered founding member: `premium` is true without a subscription. */
+function seedFoundingMember() {
+  writeStoredSession({
+    accessToken: "local-founder",
+    refreshToken: "local-refresh",
+    expiresAt: Date.now() + 3600_000,
+    user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "founder@example.com", foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+  });
+}
+
+/** Open the redesigned Mike Pro paywall (web: no RevenueCat plugin, so nothing can be bought). */
+function openPaywall(placement: "offer" | "ai_food_scan" | "coach", onClose = vi.fn()) {
+  const view = renderApp(createElement(MikeProPaywall, { placement, onClose }));
+  const dialog = document.body.querySelector<HTMLElement>("dialog.mike-pro");
+  return { view, dialog: dialog!, onClose };
 }
 
 describe("Coach honest fallback when purchases and gateway are not configured", () => {
@@ -70,124 +85,82 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
   afterEach(() => {
     setCoachEnabled(COACH_ENABLED);
     setQuickLogEnabled(QUICK_LOG_ENABLED);
+    resetFeatureFlagsForTests();
     globalThis.fetch = originalFetch;
     document.body.innerHTML = "";
   });
 
-  it("Offer shows no fabricated prices, no trial promises, and no purchase CTA", () => {
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
+  it("the Mike Pro paywall shows no fabricated prices, no trial promises and no purchase CTA without a store", () => {
+    const { view, dialog } = openPaywall("coach");
     try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      const offer = document.body.querySelector<HTMLElement>(".tr-offer");
-      expect(offer).toBeTruthy();
-      const text = offer!.textContent ?? "";
-      // No fabricated prices or trial promises
+      expect(dialog).toBeTruthy();
+      const text = dialog.textContent ?? "";
+      // No fabricated prices or trial promises: prices only ever come from the App Store.
       expect(text).not.toMatch(/\$\d/);
       expect(text).not.toMatch(/7 days? free/i);
       expect(text).not.toMatch(/free trial/i);
-      expect(text).not.toMatch(/Save 50%/i);
-      expect(text).not.toMatch(/Start 7-day/i);
-      // Honest copy about purchases not being available
-      expect(text).toContain("Purchases aren’t available yet");
-      // Has close button
-      expect(offer!.querySelector('button[aria-label="Close"]')).toBeTruthy();
-      // Has restore button
-      const restoreBtn = Array.from(offer!.querySelectorAll("button")).find(b => b.textContent === "Restore");
-      expect(restoreBtn).toBeTruthy();
-      // Has reward progress path
-      expect(text).toContain("earn a free week");
-      expect(text).toMatch(/\d+ of 8 workouts/);
-      expect(text).toMatch(/\d+ of 10 food days/);
-      // No plan selection buttons (yearly/monthly toggle)
-      expect(offer!.querySelector(".tr-plans")).toBeNull();
-      // No primary purchase CTA
-      expect(offer!.querySelector("button.tr-primary")).toBeNull();
+      expect(text).not.toMatch(/Save \d+%/i);
+      expect(text).not.toMatch(/Start \d+-day/i);
+      // Honest copy about where purchases happen
+      expect(text).toContain("Subscriptions are available in the Mike iOS app.");
+      expect(dialog.querySelector('button[aria-label="Close"]')).toBeTruthy();
+      expect(Array.from(dialog.querySelectorAll("button")).some(b => b.textContent === "Restore purchases")).toBe(true);
+      // No plan picker and no purchase CTA
+      expect(dialog.querySelector(".pro-plans")).toBeNull();
+      expect(dialog.querySelector(".pro-cta")).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       view.unmount();
     }
   });
 
-  it("Offer restore button shows honest result and handles the unavailable case", async () => {
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
+  it("the Mike Pro paywall restore button shows an honest result when the store is unavailable", async () => {
+    const { view, dialog } = openPaywall("ai_food_scan");
     try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      const offer = document.body.querySelector<HTMLElement>(".tr-offer");
-      expect(offer).toBeTruthy();
-      const restoreBtn = Array.from(offer!.querySelectorAll("button")).find(b => b.textContent === "Restore")!;
+      const restoreBtn = Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === "Restore purchases")!;
       await act(async () => {
         restoreBtn.click();
       });
-      // In happy-dom there is no Superwall plugin, so restore returns unavailable/inactive
-      const status = offer!.querySelector('[role="status"]');
-      expect(status?.textContent).toContain("No active subscription found");
+      // On the web there is no RevenueCat plugin, so restore cannot run.
+      expect(dialog.querySelector('[role="status"].pro-message')?.textContent).toBe("Restore purchases in the Mike iOS app.");
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       view.unmount();
     }
   });
 
-  it("Offer close button dismisses the screen", () => {
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
+  it("the Mike Pro paywall close button dismisses it", async () => {
+    vi.useFakeTimers();
+    const { view, dialog, onClose } = openPaywall("offer");
     try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      expect(document.body.querySelector(".tr-offer")).toBeTruthy();
-      const closeBtn = document.body.querySelector<HTMLButtonElement>('.tr-offer button[aria-label="Close"]')!;
-      act(() => closeBtn.click());
-      expect(document.body.querySelector(".tr-offer")).toBeNull();
+      act(() => dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+      expect(dialog.getAttribute("data-closing")).toBe("true");
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(onClose).toHaveBeenCalledTimes(1);
     } finally {
+      vi.useRealTimers();
       view.unmount();
     }
   });
 
-  it("Introduction shows no fabricated prices or trial promises, with reward progress", () => {
+  it("with upgrades off sale, a free account's Coach avatar opens a calm unavailable screen, not a paywall", () => {
     const view = renderApp(createElement(TrainScreen));
     try {
-      const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
-      act(() => coachAvatar!.click());
-      const intro = document.body.querySelector<HTMLElement>(".tr-intro");
-      expect(intro).toBeTruthy();
-      const text = intro!.textContent ?? "";
-      // No fabricated prices or trial promises
-      expect(text).not.toMatch(/\$\d/);
-      expect(text).not.toMatch(/7 days? free/i);
-      expect(text).not.toMatch(/free trial/i);
-      expect(text).not.toMatch(/Try Coach free/i);
-      expect(text).not.toMatch(/See plans/i);
-      // Honest copy
-      expect(text).toContain("Coach is part of Premium");
-      expect(text).toContain("Purchases aren’t available yet");
-      // Has back button
-      expect(intro!.querySelector(".tr-back")).toBeTruthy();
-      // Has reward progress
-      expect(text).toContain("earn a free week");
-      expect(text).toMatch(/\d+ of 8 workouts/);
-      expect(text).toMatch(/\d+ of 10 food days/);
-      // Primary CTA is a meaningful back action, not a purchase
-      const primary = intro!.querySelector("button.tr-primary");
-      expect(primary?.textContent).toContain("Back to Train");
+      act(() => view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]')!.click());
+      const screen = document.body.querySelector<HTMLElement>('[data-testid="coach-unavailable"]');
+      expect(screen).toBeTruthy();
+      const text = screen!.textContent ?? "";
+      expect(text).toContain("Coach is included for founding members.");
+      expect(text).not.toMatch(/\$\d|free trial|Get Mike Pro/i);
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("Introduction back button dismisses the screen", () => {
-    const view = renderApp(createElement(TrainScreen));
-    try {
-      const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
-      act(() => coachAvatar!.click());
-      expect(document.body.querySelector(".tr-intro")).toBeTruthy();
-      const backBtn = document.body.querySelector<HTMLButtonElement>(".tr-intro .tr-back")!;
-      act(() => backBtn.click());
-      expect(document.body.querySelector(".tr-intro")).toBeNull();
     } finally {
       view.unmount();
     }
   });
 
   it("PremiumDraft has no Send button, shows honest status, and retains the draft", () => {
-    seedEarnedReward();
+    seedFoundingMember();
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
@@ -225,7 +198,7 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
   });
 
   it("PremiumDraft back button dismisses and retains the draft", () => {
-    seedEarnedReward();
+    seedFoundingMember();
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
@@ -253,7 +226,7 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
   });
 
   it("PremiumDraft mic button toggles dictation state without errors", async () => {
-    seedEarnedReward();
+    seedFoundingMember();
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
@@ -277,27 +250,25 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
   });
 
   it("no screen shows 'on this device' copy", () => {
-    // Offer
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
+    // Mike Pro paywall
+    const paywall = openPaywall("coach");
     try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      const offer = document.body.querySelector<HTMLElement>(".tr-offer");
-      expect(offer?.textContent ?? "").not.toMatch(/on this device/i);
+      expect(paywall.dialog.textContent ?? "").not.toMatch(/on this device/i);
     } finally {
-      view.unmount();
+      paywall.view.unmount();
     }
-    // Introduction
+    // Coach unavailable (upgrades off sale)
     const view2 = renderApp(createElement(TrainScreen));
     try {
-      const coachAvatar = view2.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
-      act(() => coachAvatar!.click());
-      const intro = document.body.querySelector<HTMLElement>(".tr-intro");
-      expect(intro?.textContent ?? "").not.toMatch(/on this device/i);
+      act(() => view2.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]')!.click());
+      const screen = document.body.querySelector<HTMLElement>('[data-testid="coach-unavailable"]');
+      expect(screen).toBeTruthy();
+      expect(screen!.textContent ?? "").not.toMatch(/on this device/i);
     } finally {
       view2.unmount();
     }
     // PremiumDraft
-    seedEarnedReward();
+    seedFoundingMember();
     const view3 = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view3.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
@@ -309,74 +280,33 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
     }
   });
 
-  it("QuickEntry non-premium Offer is Quick-log-specific, not the Coach pitch", () => {
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
-    try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      const offer = document.body.querySelector<HTMLElement>(".tr-offer");
-      expect(offer).toBeTruthy();
-      const text = offer!.textContent ?? "";
-      // Quick log context, not the Coach lift pitch
-      expect(text).toContain("Quick log");
-      expect(text).not.toContain("Lift with Coach");
-      // Free Add food info
-      expect(text).toContain("Add food on Today stays free");
-      // Honest purchase copy
-      expect(text).toContain("Purchases aren’t available yet");
-      // Restore and earned progress still present
-      expect(Array.from(offer!.querySelectorAll("button")).some(b => b.textContent === "Restore")).toBe(true);
-      expect(text).toContain("earn a free week");
-      expect(text).toMatch(/\d+ of 8 workouts/);
-      expect(text).toMatch(/\d+ of 10 food days/);
-      // Nontransactional: no purchase CTA, no plan picker
-      expect(offer!.querySelector("button.tr-primary")).toBeNull();
-      expect(offer!.querySelector(".tr-plans")).toBeNull();
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("Coach Offer from the Train avatar keeps the Lift with Coach pitch", () => {
+  it("with upgrades on sale, the Train avatar offers Mike Pro with the Coach pitch", () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
     const view = renderApp(createElement(TrainScreen));
     try {
-      const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
-      act(() => coachAvatar!.click());
-      // Non-premium avatar opens Introduction, which links onward; verify the
-      // Offer source directly by checking the intro does not say Quick log.
-      const intro = document.body.querySelector<HTMLElement>(".tr-intro");
-      expect(intro).toBeTruthy();
-      expect(intro!.textContent ?? "").not.toContain("Lift with Coach");
+      act(() => view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]')!.click());
+      const dialog = document.body.querySelector<HTMLElement>('dialog.mike-pro[data-placement="coach"]');
+      expect(dialog).toBeTruthy();
+      expect(dialog!.textContent).toContain("Know what to lift next");
+      expect(dialog!.textContent).toContain("Personal coaching");
+      expect(document.body.querySelector('[data-testid="coach-unavailable"]')).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       view.unmount();
+      resetFeatureFlagsForTests();
     }
   });
 
-  it("disabled Coach flag shows Under construction from the avatar, no Offer or chat", () => {
+  it("disabled Coach flag shows Under construction from the avatar, no paywall or chat", () => {
     setCoachEnabled(false);
     const view = renderApp(createElement(TrainScreen));
     try {
       const coachAvatar = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
       act(() => coachAvatar!.click());
       expect(document.body.querySelector(".tr-construction")).toBeTruthy();
-      expect(document.body.querySelector(".tr-offer")).toBeNull();
-      expect(document.body.querySelector(".tr-intro")).toBeNull();
+      expect(document.body.querySelector('[data-testid="coach-unavailable"]')).toBeNull();
+      expect(document.body.querySelector(".mike-pro")).toBeNull();
       expect(document.body.querySelector(".tr-editor")).toBeNull();
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("disabled Quick Log flag routes QuickEntry to meal entry, not Offer", () => {
-    setQuickLogEnabled(false);
-    const view = renderApp(createElement(QuickEntry, { date: todayKey() }));
-    try {
-      act(() => view.host.querySelector<HTMLButtonElement>("button.tr-quick")!.click());
-      // quickLogEnabled() is false so the button opens mealEntry (LocalLog)
-      expect(document.body.querySelector(".tr-offer")).toBeNull();
-      expect(document.body.querySelector(".local-log")).toBeTruthy();
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       view.unmount();
