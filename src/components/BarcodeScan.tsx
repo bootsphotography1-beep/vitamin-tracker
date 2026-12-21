@@ -158,6 +158,19 @@ export function BarcodeScan({
   /** Save the food on this device and hand it to onSelect exactly once. */
   const openFood = (food: Food): boolean => {
     if (delivered.current) return true;
+    if (!desktop && food.dose) {
+      // Count-only supplements cannot be safely converted into a 100 g food.
+      if (!onCreateWithDraft) return false;
+      const dose = food.dose;
+      delivered.current = true;
+      close(() => onCreateWithDraft({
+        name: food.name, brand: food.brand, gtinUpc: food.gtinUpc ?? undefined,
+        labelRegion: food.labelRegion, supplement: true, servingGrams: "", submitToDb: true,
+        ocrWarnings: [`Open Food Facts ? ${dose.label}. Check the dose and enter its weight before saving.`],
+        values: Object.fromEntries(Object.entries(dose.values).map(([k, v]) => [k, String(v)])),
+      }));
+      return true;
+    }
     if (!rememberBarcodeFood(food)) {
       setError("This food could not be saved. Try again or enter it from the label.");
       return false;

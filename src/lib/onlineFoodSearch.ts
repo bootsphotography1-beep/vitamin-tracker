@@ -1,11 +1,14 @@
+import { mapOffProduct, type OffItem } from "../../supabase/functions/off-barcode/off";
+import { webRoutingAvailable } from "./webRoutes";
+import { isLabelRegion } from "./labelRegion";
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import { MAX_KCAL_PER_100G_ONLINE, energyProblem } from "./nutritionPlausibility";
 import { parseMeasureFromText, resolveOnlineServing } from "./servingParsing";
-import type { NutrientId } from "../data/nutrients";
+import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { loadedCatalogFoods } from "../data/catalogAccess";
 import { correctTypos, filterFoods, foodWordsOf } from "./search";
-import { matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
+import { canonicalizeProductBarcode, matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
 import { scanMark } from "./scanPerf";
 
 /**
@@ -245,6 +248,9 @@ function fdcNutrientsOf(raw: FdcSearchFood): FdcSearchNutrient[] {
 }
 
 interface OffProduct {
+  countries_tags?: string[];
+  categories_tags?: string[];
+  nutrition_data_per?: string;
   code?: string;
   product_name?: string;
   brands?: string;
@@ -276,18 +282,12 @@ function readPublicEnv(key: string): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-/**
- * Where USDA FoodData Central answers come from: the project's `usda-barcode` (barcode lookups) and
- * `usda-search` (food-name search) Edge Functions. The USDA API key lives only there (function secret
- * `USDA_FDC_API_KEY`); the app sends the project's public (publishable) key, exactly as it does for the
- * verified-foods table. `null` when Supabase is not configured, in which case the USDA source reports
- * "unavailable" instead of guessing.
- */
-function usdaEdgeConfig(fn: string = USDA_EDGE_FUNCTION): { url: string; headers: Record<string, string> } | null {
+/** Supabase product lookup and text search use the same publishable-key contract. */
+function foodEdgeConfig(fn: string = USDA_EDGE_FUNCTION): { url: string; headers: Record<string, string> } | null {
   const base = readPublicEnv("VITE_SUPABASE_URL");
   // Optional explicit URL of the barcode function (for `supabase functions serve` or a staging project);
   // the search function is its sibling at the same place.
-  const explicit = readPublicEnv("VITE_USDA_BARCODE_URL");
+  const explicit = fn === "off-barcode" ? readPublicEnv("VITE_OFF_BARCODE_URL") : readPublicEnv("VITE_USDA_BARCODE_URL");
   const key = readPublicEnv("VITE_SUPABASE_ANON_KEY") ?? readPublicEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
   if ((!base && !explicit) || !key) return null;
   const url = explicit
@@ -512,6 +512,14 @@ function readNum(obj: Record<string, unknown>, key: string): number | undefined 
 /** Convert an Open Food Facts search product into our strict Food model. */
 export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const code = typeof raw.code === "string" ? raw.code.trim() : "";
+  if (!webRoutingAvailable() && (raw.countries_tags || raw.categories_tags)) {
+    const scan = canonicalizeProductBarcode(code, code.length === 8 ? { format: "ean8" } : {});
+    if (scan.ok) {
+      const item = mapOffProduct(raw, scan.canonicalGtin14);
+      // Count-only supplements need the barcode review flow to supply a weight.
+      if (item) return item.dose ? null : mapMobileProduct(item, scan);
+    }
+  }
   const rawName = typeof raw.product_name === "string" ? raw.product_name.trim() : "";
   if (!code || !rawName) return null;
   const nut = raw.nutriments;
@@ -606,6 +614,8 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
 }
 
 interface OffSalHit {
+  countries_tags?: string[];
+  categories_tags?: string[];
   code?: string;
   product_name?: string;
   brands?: string | string[];
@@ -631,7 +641,7 @@ function isAbortError(err: unknown, signal?: AbortSignal): boolean {
  *  `usda-search` Edge Function. The function fixes the data types, page size and word matching; the app
  *  sends only the text. Anything but a clean answer (429, 5xx, timeout) rejects, like any failed source. */
 async function fdcSearch(query: string, timeoutMs: number, signal?: AbortSignal): Promise<Food[]> {
-  const edge = usdaEdgeConfig(USDA_SEARCH_EDGE_FUNCTION);
+  const edge = foodEdgeConfig(USDA_SEARCH_EDGE_FUNCTION);
   if (!edge) throw new Error("USDA search is not configured");
   // After USDA answers 429, stop asking for a while so typing stays fast.
   if (Date.now() < usdaCooldownUntil) throw new HttpStatusError(429);
@@ -700,7 +710,7 @@ async function hydrateOffProduct(
   // If Search-a-licious already returned nutriments, map directly.
   if (hit.nutriments && typeof hit.nutriments === "object") {
     const direct = mapOpenFoodFactsItem({
-      code,
+      code, countries_tags: hit.countries_tags, categories_tags: hit.categories_tags,
       product_name: hit.product_name,
       brands: normalizeSalBrand(hit.brands),
       ingredients_text: hit.ingredients_text,
@@ -714,7 +724,7 @@ async function hydrateOffProduct(
     });
     if (direct) return direct;
   }
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,countries_tags,categories_tags,nutrition_data_per";
   const detail = await requestJson<{ product?: OffProduct }>(
     `${OFF_PRODUCT_URL}/${encodeURIComponent(code)}.json?fields=${fields}`,
     {
@@ -746,7 +756,7 @@ async function querySearchALicious(query: string, maxHits: number, signal?: Abor
   const salParams = new URLSearchParams({
     q: query,
     page_size: "8",
-    fields: "code,product_name,brands,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,ingredients_text",
+    fields: "code,product_name,brands,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,ingredients_text,countries_tags,categories_tags",
   });
   const salPayload = await requestJson<{ hits?: OffSalHit[]; products?: OffProduct[] }>(
     `${OFF_SAL_SEARCH_URL}?${salParams.toString()}`,
@@ -892,7 +902,7 @@ async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<
     action: "process",
     json: "1",
     page_size: "12",
-    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit",
+    fields: "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,countries_tags,categories_tags,nutrition_data_per",
   });
   try {
     const payload = await requestJson<{ products?: OffProduct[] }>(
@@ -975,7 +985,8 @@ export async function searchOnlineFoods(
   if (offResult.status === "fulfilled") {
     anySucceeded = true;
     if (offResult.value.length > 0) sources.push("openfoodfacts");
-    foods.push(...offResult.value);
+    if (webRoutingAvailable()) foods.push(...offResult.value);
+    else foods.unshift(...offResult.value); // Same GTIN from both databases: prefer OFF on mobile.
   }
 
   const outcome: OnlineFoodSearchOutcome = {
@@ -1065,8 +1076,54 @@ async function firstTermHit<T>(terms: string[], attempt: (term: string) => Promi
   });
 }
 
+export function mapMobileProduct(item: OffItem, scan: ProductBarcode): Food | null {
+  if (item?.dataset !== "openfoodfacts" || !matchesProductBarcode(scan, item.gtinUpc)
+    || typeof item.name !== "string" || !item.name.trim() || !item.per100g) return null;
+  const per100g: NutrientRecord = {};
+  for (const [key, value] of Object.entries(item.per100g)) {
+    if (Object.hasOwn(NUTRIENT_MAP, key) && typeof value === "number" && Number.isFinite(value) && value >= 0) per100g[key as NutrientId] = value;
+  }
+  const brand = typeof item.brand === "string" ? cleanBrandText(item.brand) : undefined;
+  const name = joinBrandAndTitle(brand, cleanBrandText(item.name));
+  if (item.dose && (!item.supplement || !item.dose.values || typeof item.dose.label !== "string" ||
+    !Object.entries(item.dose.values).every(([key, value]) => Object.hasOwn(NUTRIENT_MAP, key) && Number.isFinite(value) && value >= 0))) return null;
+  if ((!Object.keys(per100g).length && !item.dose) ||
+    energyProblem(per100g, { maxKcal: MAX_KCAL_PER_100G_ONLINE, name })) return null;
+  const serving = item.supplement && item.servingSize && item.servingSize > 0
+    ? { grams: item.servingSize, label: item.servingText || `${item.servingSize} ${item.servingSizeUnit}` }
+    : resolveOnlineServing({ quantity: item.servingSize, unit: item.servingSizeUnit,
+        servingText: item.servingText, productName: name });
+  return {
+    id: `off-${item.gtinUpc}`, name, brand, gtinUpc: item.gtinUpc, source: "label", dataset: "openfoodfacts",
+    ...(isLabelRegion(item.labelRegion) ? { labelRegion: item.labelRegion } : {}),
+    ...(item.supplement ? { supplement: true } : {}), ...(item.dose ? { dose: item.dose } : {}),
+    ingredients: item.ingredients, tags: inferTags(name, item.ingredients), per100g,
+    servings: item.dose ? [] : [...(serving && serving.grams !== 100 ? [serving] : []), { label: "100 g", grams: 100 }],
+  };
+}
+
+async function lookupMobileBarcode(scan: ProductBarcode, signal?: AbortSignal): Promise<OnlineBarcodeLookupOutcome> {
+  const edge = foodEdgeConfig("off-barcode");
+  try {
+    if (edge) {
+      const result = await requestJson<{ status: string; foods?: OffItem[] }>(edge.url, {
+        method: "POST", headers: edge.headers, body: { code: scan.searchTerm }, signal, timeoutMs: BARCODE_REQUEST_TIMEOUT_MS,
+      });
+      if (result.status === "not-found") return { status: "not-found" };
+      const food = result.foods?.[0] && mapMobileProduct(result.foods[0], scan);
+      if (result.status === "match" && food) return { status: "match", foods: [food] };
+      return { status: "unavailable" };
+    }
+    // Unconfigured local builds can still read the public product endpoint.
+    const result = await lookupBarcodeInOpenFoodFacts(scan, signal);
+    return result.foods.length ? { status: "match", foods: result.foods } : { status: "not-found" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSignal): Promise<Food[]> {
-  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit";
+  const fields = "code,product_name,brands,ingredients_text,nutriments,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,countries_tags,categories_tags,nutrition_data_per";
   const url = `${OFF_PRODUCT_URL}/${encodeURIComponent(term)}.json?fields=${fields}`;
   const nativeHttp = getNativeCapacitorHttp();
   let status = 0;
@@ -1076,7 +1133,7 @@ async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSi
       nativeHttp({
         method: "GET",
         url,
-        headers: { Accept: "application/json" },
+        headers: { Accept: "application/json", "User-Agent": "Mike/1.0 (https://github.com/bootsphotography1-beep/vitamin-tracker)" },
         connectTimeout: BARCODE_REQUEST_TIMEOUT_MS,
         readTimeout: BARCODE_REQUEST_TIMEOUT_MS,
       }),
@@ -1119,6 +1176,11 @@ async function fetchOffTerm(scan: ProductBarcode, term: string, signal?: AbortSi
         ? payload.code.trim()
         : "";
   if (!prodCode || !matchesProductBarcode(scan, prodCode)) return [];
+  if (!webRoutingAvailable()) {
+    const item = mapOffProduct({ ...rawProd, code: prodCode }, scan.canonicalGtin14);
+    const food = item && mapMobileProduct(item, scan);
+    return food ? [food] : [];
+  }
   const food = mapOpenFoodFactsItem({ ...rawProd, code: prodCode });
   if (!food || !food.gtinUpc || !matchesProductBarcode(scan, food.gtinUpc)) return [];
   return [food];
@@ -1158,7 +1220,7 @@ async function lookupBarcodeInUsdaFdc(
   scan: ProductBarcode,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; foods: Food[] }> {
-  const edge = usdaEdgeConfig();
+  const edge = foodEdgeConfig();
   if (!edge) return { ok: false, foods: [] };
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
@@ -1193,16 +1255,7 @@ async function lookupBarcodeInUsdaFdc(
 
 type SourceOutcome = { ok: true; foods: Food[] } | { ok: false };
 
-/**
- * Direct multi-database barcode lookup (USDA FoodData Central Branded Foods +
- * Open Food Facts v2 product API) using native CapacitorHttp on iOS (bypassing
- * WKWebView CORS) and fetch on web. Always verifies exact GTIN equality.
- *
- * Both databases are asked at once. Once one has found the product the other
- * gets `SECOND_SOURCE_GRACE_MS` to answer too (so a close second record still
- * reaches the picker); after that the product is returned without waiting for
- * a slow or stalled database.
- */
+/** Mobile sends one request to the OFF edge function. Desktop keeps its two-source race. */
 export async function lookupBarcodeOnline(
   scan: ProductBarcode,
   signal?: AbortSignal,
@@ -1213,6 +1266,8 @@ export async function lookupBarcodeOnline(
   if (typeof fetch !== "function" && !getNativeCapacitorHttp()) {
     return { status: "unavailable" };
   }
+
+  if (!webRoutingAvailable()) return lookupMobileBarcode(scan, signal);
 
   // A child signal lets the winner cancel a straggler without touching the caller's.
   const inner = new AbortController();
@@ -1289,11 +1344,12 @@ export async function lookupBarcodeOnline(
  * owns (the verified table).
  */
 export function warmOnlineFoodSources(extraUrls: string[] = []): void {
-  const edge = usdaEdgeConfig();
+  const desktop = webRoutingAvailable();
+  const edge = foodEdgeConfig(desktop ? USDA_EDGE_FUNCTION : "off-barcode");
   const urls = [
     // A static file, not the product API: Open Food Facts throttles API calls
     // that arrive close together, and the real lookup must not be the one refused.
-    "https://world.openfoodfacts.org/robots.txt",
+    ...(desktop || !edge ? ["https://world.openfoodfacts.org/robots.txt"] : []),
     ...(edge ? [edge.url] : []),
     ...extraUrls,
   ];

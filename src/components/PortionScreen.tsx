@@ -956,7 +956,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               </button>
               {fullOpen ? (
                 <div className="ins-full-body">
-                  <NutritionInServing scaled={error ? {} : scaled} />
+                  <NutritionInServing scaled={error ? {} : scaled} per100g={food.labelRegion || food.gtinUpc || food.supplement ? food.per100g : undefined} region={food.labelRegion} supplement={food.supplement} />
                   {phoneMicros.length > 3 ? <PortionMicros rows={phoneMicros.slice(3)} /> : null}
                 </div>
               ) : null}

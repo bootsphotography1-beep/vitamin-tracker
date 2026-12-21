@@ -6,6 +6,7 @@ import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
 import { Icon } from "./ui/Icon";
 import { FoodRowIcon } from "./ui/FoodRowIcon";
 import { MikeSelect } from "./ui/MikeSelect";
+import { useLabelEntry } from "./LabelEntryControls";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
@@ -30,8 +31,10 @@ import "../styles/custom-food-form.css";
  *  minerals. Blank values are not stored (unknown), never zero. */
 export function CustomFoodScreen({
   fromFirstMeal = false,
+  mobile = false,
 }: {
   fromFirstMeal?: boolean;
+  mobile?: boolean;
   onSignIn?: () => void;
 } = {}) {
   const { state, dispatch } = useAppState();
@@ -52,6 +55,7 @@ export function CustomFoodScreen({
 
   const update = (patch: Partial<NonNullable<typeof state.customDraft>>) =>
     dispatch({ type: "setCustomDraft", draft: { ...draft, ...patch } });
+  const label = useLabelEntry(draft, mobile, update);
   const clearError = (...keys: FormErrorKey[]) =>
     setErrors((prev) => {
       if (!keys.some((k) => prev[k])) return prev;
@@ -61,10 +65,7 @@ export function CustomFoodScreen({
     });
 
   const setValue = (id: NutrientId, value: string) => {
-    const values = { ...draft.values };
-    if (value === "") delete values[id];
-    else values[id] = value;
-    update({ values });
+    label.setValue(id, value);
     if (id === "saturatedFat" || id === "totalFat") clearError("saturatedFat");
   };
 
@@ -75,7 +76,7 @@ export function CustomFoodScreen({
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    const food = customFoodFromDraft({ ...draft, servingUnitId });
+    const food = customFoodFromDraft({ ...draft, servingUnitId, labelRegion: label.region });
     savingRef.current = true;
     setSaving(true);
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
@@ -86,11 +87,13 @@ export function CustomFoodScreen({
 
   const errorCount = Object.keys(errors).length;
   const summary = errorSummary(errorCount);
-  const total = liveTotal(draft.values);
-  const netCarbs = liveNetCarbs(draft.values);
+  const total = liveTotal(label.values);
+  const netCarbs = liveNetCarbs(label.values);
   const trimmedName = draft.name.trim();
 
-  const renderRow = (r: FormRow) => {
+  const renderRow = (row: FormRow) => {
+    if (row.derived && label.available) return null;
+    const r = label.row(row);
     const inputId = `custom-${r.id}`;
     const errId = `${inputId}-error`;
     const err = r.id === "saturatedFat" ? errors.saturatedFat : undefined;
@@ -106,7 +109,7 @@ export function CustomFoodScreen({
             <output
               id={inputId}
               className="cf-value cf-value-readonly"
-              aria-label={`${r.label} per serving (${r.unit})`}
+              aria-label={`${r.label} ${label.basis} (${r.unit})`}
               data-testid="custom-net-carbs"
             >
               {netCarbs === null ? "—" : formatAmount(netCarbs)}
@@ -117,10 +120,10 @@ export function CustomFoodScreen({
               className="cf-value"
               inputMode="decimal"
               placeholder="—"
-              value={draft.values[r.id] ?? ""}
+              {...label.input(r.id)}
               onChange={(e) => setValue(r.id, e.target.value)}
               autoComplete="off"
-              aria-label={`${r.label} per serving (${r.unit})`}
+              aria-label={`${r.label} ${label.basis} (${r.unit})`}
               aria-invalid={err ? true : undefined}
               aria-describedby={err ? errId : undefined}
             />
@@ -181,7 +184,7 @@ export function CustomFoodScreen({
           <FoodRowIcon name="" id="custom-new" size={52} className="cf-tile-icon" />
           <div className="cf-tile-copy">
             <p className="cf-tile-name" data-empty={trimmedName ? undefined : "true"}>{trimmedName || "Name your food"}</p>
-            <p className="cf-tile-sub">Custom food · per serving</p>
+            <p className="cf-tile-sub">Custom food · {label.basis}</p>
           </div>
         </div>
 
@@ -201,10 +204,11 @@ export function CustomFoodScreen({
           </div>
         ) : null}
 
-        <div className="cf-total" data-testid="custom-food-total" aria-label="Total per serving">
+        {label.controls}
+        <div className="cf-total" data-testid="custom-food-total" aria-label={`Total ${label.basis}`}>
           <p className="cf-kcal">
             <span className="cf-kcal-num" data-testid="custom-food-total-kcal">{formatAmount(total.kcal)}</span>
-            <span className="cf-kcal-unit"> kcal</span>
+            <span className="cf-kcal-unit"> {label.energyUnit}</span>
           </p>
           <p className="cf-macros">
             <span><span className="cf-dot" data-dot="protein" aria-hidden="true" />{formatAmount(total.protein)} g<span className="sr-only"> protein</span></span>
@@ -249,7 +253,7 @@ export function CustomFoodScreen({
           </div>
           <div className="cf-row-wrap">
             <div className="cf-row" data-serving="true">
-              <span className="cf-label"><label htmlFor="custom-serving">Amount</label></span>
+              <span className="cf-label"><label htmlFor="custom-serving">{mobile ? "Serving size" : "Amount"}</label></span>
               <input
                 id="custom-serving"
                 className="cf-value"
@@ -257,7 +261,7 @@ export function CustomFoodScreen({
                 placeholder="—"
                 value={draft.servingGrams}
                 onChange={(e) => {
-                  update({ servingGrams: e.target.value });
+                  label.setServing({ servingGrams: e.target.value });
                   clearError("serving");
                 }}
                 autoComplete="off"
@@ -273,7 +277,7 @@ export function CustomFoodScreen({
                   value={servingUnitId}
                   // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
                   options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }))}
-                  onChange={(next) => update({ servingUnitId: next })}
+                  onChange={(next) => label.setServing({ servingUnitId: next })}
                 />
               </span>
             </div>
@@ -281,7 +285,7 @@ export function CustomFoodScreen({
           </div>
         </section>
 
-        <h2 className="cf-section">Energy and macros</h2>
+        <h2 className="cf-section">Energy and macros{mobile ? ` · ${label.basis}` : ""}</h2>
         <section className="cf-card">{MACRO_ROWS.map(renderRow)}</section>
 
         {renderGroup("vitamins", "Vitamins", VITAMIN_ROWS)}

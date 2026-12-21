@@ -37,6 +37,8 @@ export interface CustomFood {
   brand?: string;
   gtinUpc?: string;
   sourceLabelPhotoScanned?: boolean;
+  labelRegion?: "US" | "CA" | "EU" | "AU";
+  supplement?: boolean;
   /** The shelf a scanned package belongs on ("Breakfast cereal"), from the label scan; editable, may be absent. */
   category?: string;
   /** Grams per label serving. */

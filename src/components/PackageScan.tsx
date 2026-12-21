@@ -4,7 +4,9 @@ import { LABEL_CATEGORIES } from "../../services/llm-gateway/src/shared/labelSca
 import type { NutrientId } from "../data/nutrients";
 import { formatBarcodeDigits } from "../lib/barcodeMiss";
 import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
-import { MACRO_ROWS, MINERAL_ROWS, OTHER_ROWS, VITAMIN_ROWS, errorSummary, type FormErrors, type FormRow } from "../lib/customFoodForm";
+import { webRoutingAvailable } from "../lib/webRoutes";
+import { NutritionInServing } from "./NutritionInServing";
+import { parsePerServing, servingGramsOf, MACRO_ROWS, MINERAL_ROWS, OTHER_ROWS, VITAMIN_ROWS, errorSummary, type FormErrors, type FormRow } from "../lib/customFoodForm";
 import { haptic } from "../lib/haptics";
 import { submitBarcodeLabel, type CustomFoodDraft } from "../lib/labelOcr";
 import { nativeFoodVisionPlugin, type NativePackageCaptureResult } from "../lib/nativeFoodVision";
@@ -24,6 +26,7 @@ import { useAppState } from "../state/AppStateContext";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
+import { useLabelEntry } from "./LabelEntryControls";
 import "./train/train.css";
 import "./train/localLog.css";
 import "./train/mealReview.css";
@@ -495,12 +498,10 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
   // Rows the label printed stay listed while they are edited, even when cleared.
   const [shown] = useState(() => new Set(Object.keys(draft.values)));
   const update = (patch: Partial<CustomFoodDraft>) => onChange({ ...draft, ...patch });
+  const mobile = !webRoutingAvailable();
+  const label = useLabelEntry(draft, mobile, update);
   const setValue = (id: string, raw: string) => {
-    const text = raw.replace(",", ".");
-    const values = { ...draft.values };
-    if (text.trim() === "") delete values[id];
-    else values[id] = text;
-    update({ values });
+    label.setValue(id, raw.trim() ? raw.replace(",", ".") : "");
     if (id === "saturatedFat" || id === "totalFat") setErrors((prev) => without(prev, "saturatedFat"));
   };
 
@@ -516,7 +517,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
       requestAnimationFrame(() => sheet.current?.querySelector<HTMLElement>("[aria-invalid=\"true\"]")?.focus());
       return;
     }
-    const food = customFoodFromDraft(draft);
+    const food = customFoodFromDraft({ ...draft, labelRegion: label.region });
     setSaving(food);
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
@@ -541,7 +542,13 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
   const name = draft.name.trim();
   const meta = [draft.brand?.trim(), draft.category].filter(Boolean).join(" · ");
   const summary = errorSummary(Object.keys(errors).length);
-  const detailRow = (row: FormRow) => {
+  const weight = servingGramsOf(draft);
+  const carbLabel = label.available ? "Net carbs"
+    : draft.labelRegion === "EU" || draft.labelRegion === "AU" ? "Total carbs" : "Carbs";
+  const panel = parsePerServing(draft.values);
+  const per100g = weight > 0 ? Object.fromEntries(Object.entries(panel).map(([k, v]) => [k, Number(v) * 100 / weight])) : {};
+  const detailRow = (source: FormRow) => {
+    const row = label.row(source);
     const inputId = `package-${row.id}`;
     const err = row.id === "saturatedFat" ? errors.saturatedFat : undefined;
     return (
@@ -549,7 +556,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
         <div className="package-row">
           <label htmlFor={inputId}>{row.label}</label>
           <span className="package-row-field">
-            <input id={inputId} inputMode="decimal" value={draft.values[row.id] ?? ""} placeholder="—" autoComplete="off"
+            <input id={inputId} inputMode="decimal" {...label.input(row.id)} placeholder="—" autoComplete="off"
               aria-invalid={err ? true : undefined} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(row.id, e.target.value)} />
             <span aria-hidden="true">{row.unit}</span>
           </span>
@@ -590,13 +597,21 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
               </div>
             ) : null}
 
-            <div className="package-macros" role="group" aria-label="Per serving">
-              {MACRO_CELLS.map((cell) => (
+            {label.controls}
+            {mobile && (draft.labelRegion || draft.supplement) ? (
+              <details className="package-section">
+                <summary>{draft.supplement ? "Supplement label" : "Nutrition label"}</summary>
+                <NutritionInServing scaled={panel} per100g={per100g} region={label.region} supplement={draft.supplement} />
+              </details>
+            ) : null}
+
+            <div className="package-macros" role="group" aria-label={label.basis === "per serving" ? "Per serving" : label.basis}>
+              {MACRO_CELLS.map(label.row).map((cell) => (
                 <label key={cell.id}>
-                  <input inputMode="decimal" value={draft.values[cell.id] ?? ""} placeholder="—" autoComplete="off"
-                    aria-label={`${cell.label} per serving${cell.unit ? ` (${cell.unit})` : ""}`}
+                  <input inputMode="decimal" {...label.input(cell.id)} placeholder="—" autoComplete="off"
+                    aria-label={`${cell.label} ${label.basis}${cell.unit ? ` (${cell.unit})` : ""}`}
                     onFocus={(e) => e.currentTarget.select()} onChange={(e) => setValue(cell.id, e.target.value)} />
-                  <span>{cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
+                  <span>{cell.id === "carbohydrates" ? carbLabel : cell.label}{cell.unit ? <small> {cell.unit}</small> : null}</span>
                 </label>
               ))}
             </div>
@@ -609,9 +624,9 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
                   <input id="package-serving" inputMode="decimal" value={draft.servingGrams} placeholder="—" autoComplete="off"
                     aria-invalid={errors.serving ? true : undefined} aria-describedby={errors.serving ? "package-serving-error" : undefined}
                     onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => { update({ servingGrams: e.target.value.replace(",", ".") }); setErrors((prev) => without(prev, "serving")); }} />
+                    onChange={(e) => { label.setServing({ servingGrams: e.target.value.replace(",", ".") }); setErrors((prev) => without(prev, "serving")); }} />
                   <MikeSelect id="package-serving-unit" ariaLabel="Serving unit" compact value={draft.servingUnitId ?? "g"}
-                    options={UNIT_OPTIONS} onChange={(next) => update({ servingUnitId: next })} />
+                    options={UNIT_OPTIONS} onChange={(next) => label.setServing({ servingUnitId: next })} />
                 </span>
               </div>
               {errors.serving ? <p className="package-row-error" id="package-serving-error" role="alert">{errors.serving}</p> : null}
@@ -635,9 +650,10 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
 
             {DETAIL_GROUPS.map((group) => {
               const rows = group.rows.filter((r) => shown.has(r.id));
+              const title = mobile && label.region === "EU" ? group.title.replace("sodium", "salt") : group.title;
               return rows.length ? (
-                <section key={group.title} className="package-section" aria-label={group.title}>
-                  <h3>{group.title}</h3>
+                <section key={group.title} className="package-section" aria-label={title}>
+                  <h3>{title}</h3>
                   {rows.map(detailRow)}
                 </section>
               ) : null;

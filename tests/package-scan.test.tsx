@@ -308,6 +308,29 @@ const captured = { status: "captured", photos: [
 ] };
 
 describe("package scan screen", () => {
+  it("lets iOS review a printed EU column and carries edits into the full form per serving", async () => {
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    try {
+      nativeCapture(captured);
+      seams.labelScan = async () => reply({ region: "EU" });
+      const s = spies();
+      const host = await mountScan(s);
+      expect(host.querySelector("#food-label-region")?.getAttribute("data-value")).toBe("EU");
+      expect(host.querySelector<HTMLInputElement>('input[aria-label="Energy per 100 g (kJ)"]')?.value).toBe("1673.6");
+      const salt = host.querySelector<HTMLInputElement>("#package-sodium")!;
+      expect(salt.value).toBe("0.875");
+      await type(salt, "1.25");
+      await click(host.querySelector("#food-label-basis"));
+      await click(host.querySelector('#food-label-basis-listbox [data-value="serving"]'));
+      expect(salt.value).toBe("0.5");
+      await click(button(host, "Edit all fields"));
+      const draft = s.onTypeIn.mock.calls[0][0] as CustomFoodDraft;
+      expect(draft).toMatchObject({ labelRegion: "EU", labelBasis: "serving", values: { sodium: "200", energy: "160" } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("native camera: both steps in one session, word for word, with Type it in offered", async () => {
     const capture = nativeCapture(new Promise(() => undefined));
     const host = await mountScan(spies());

@@ -5,10 +5,13 @@ import type { JsonRequest, JsonResult } from "../src/providers";
 import type { ModelRoute } from "../src/shared/policy";
 import {
   LABEL_CATEGORIES,
+  LABEL_REGIONS,
   LABEL_SCAN_JSON_SCHEMA,
   LABEL_SCAN_RESPONSE_SCHEMA,
+  LABEL_SCAN_SYSTEM_PROMPT,
   labelScanUserPrompt,
   validateLabelJson,
+  type LabelRegion,
   type LabelScanValidation,
 } from "../src/shared/labelScan";
 
@@ -41,6 +44,9 @@ const base = {
 const validate = (overrides: Record<string, unknown> = {}): LabelScanValidation =>
   validateLabelJson(JSON.stringify({ ...base, ...overrides }));
 
+const validateRegional = (overrides: Record<string, unknown>, fallbackRegion?: LabelRegion): LabelScanValidation =>
+  validateLabelJson(JSON.stringify({ ...base, ...overrides }), fallbackRegion);
+
 /** Unwraps a validation that must have succeeded, or fails the test with the reason. */
 function ok(v: LabelScanValidation) {
   if (!v.ok) throw new Error(`expected ok, got ${v.reason}`);
@@ -52,6 +58,8 @@ describe("label scan schemas and prompts", () => {
     expect(LABEL_SCAN_RESPONSE_SCHEMA.required).toEqual(LABEL_SCAN_JSON_SCHEMA.required);
     expect(LABEL_SCAN_RESPONSE_SCHEMA.propertyOrdering).toEqual(LABEL_SCAN_RESPONSE_SCHEMA.required);
     expect(LABEL_SCAN_RESPONSE_SCHEMA.properties.category.enum).toEqual([...LABEL_CATEGORIES]);
+    expect(LABEL_SCAN_RESPONSE_SCHEMA.properties.region.enum).toEqual([...LABEL_REGIONS, ""]);
+    expect(LABEL_SCAN_JSON_SCHEMA.properties.region.enum).toEqual([...LABEL_REGIONS, ""]);
     expect(LABEL_SCAN_JSON_SCHEMA.additionalProperties).toBe(false);
     expect(LABEL_SCAN_JSON_SCHEMA.properties.nutrients.maxItems).toBe(45);
     expect(LABEL_SCAN_JSON_SCHEMA.properties.nutrients.items.additionalProperties).toBe(false);
@@ -62,6 +70,15 @@ describe("label scan schemas and prompts", () => {
   it("tells the model which image is which", () => {
     expect(labelScanUserPrompt(true)).toContain("image 2 is the front of the package");
     expect(labelScanUserPrompt(false)).toContain("no front-of-package photo");
+  });
+
+  it("describes regional evidence, bilingual rows and one-column transcription", () => {
+    expect(LABEL_SCAN_SYSTEM_PROMPT).toContain("Valeurs nutritives");
+    expect(LABEL_SCAN_SYSTEM_PROMPT).toContain("Sucres");
+    expect(LABEL_SCAN_SYSTEM_PROMPT).toContain("Nutrition Information Panels");
+    expect(LABEL_SCAN_SYSTEM_PROMPT).toContain("Never mix values from different columns");
+    expect(LABEL_SCAN_SYSTEM_PROMPT).toContain("Printed evidence overrides any fallback region");
+    expect(labelScanUserPrompt(false, "CA")).toContain("Fallback region: CA");
   });
 });
 
@@ -290,6 +307,8 @@ describe("validateLabelJson", () => {
     expect(validate({ nutrients: {} })).toEqual({ ok: false, reason: "bad_shape" });
     expect(validate({ serving_amount: "1" })).toEqual({ ok: false, reason: "bad_shape" });
     expect(validate({ name: 42 })).toEqual({ ok: false, reason: "bad_shape" });
+    expect(validate({ region: "UK" })).toEqual({ ok: false, reason: "bad_shape" });
+    expect(validate({ region: 42 })).toEqual({ ok: false, reason: "bad_shape" });
   });
 
   it("answers unreadable when no panel is legible", () => {
@@ -307,6 +326,114 @@ describe("validateLabelJson", () => {
         { key: "carbohydrates", amount: 20, unit: "g", dv_percent: -1 },
       ],
     }).ok).toBe(true);
+  });
+});
+
+describe("regional label scans", () => {
+  it("uses printed EU evidence over the fallback and converts dual energy, salt and available carbs", () => {
+    const reply = ok(validateRegional({
+      region: "EU",
+      nutrients: [
+        { key: "energy", amount: 800, unit: "kJ", dv_percent: -1 },
+        { key: "energy", amount: 200, unit: "kcal", dv_percent: -1 },
+        { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "carbohydrates", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 2, unit: "g", dv_percent: -1 },
+        { key: "totalFat", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "salt", amount: 0.5, unit: "g", dv_percent: -1 },
+      ],
+    }, "US"));
+    expect(reply.region).toBe("EU");
+    expect(reply.perServing).toMatchObject({ energy: 200, carbohydrates: 12, fiber: 2, sodium: 200 });
+    expect(reply.perServing).not.toHaveProperty("salt");
+  });
+
+  it("uses an AU fallback for an inconclusive NIP and does not apply FDA %DV", () => {
+    const reply = ok(validateRegional({
+      region: "",
+      nutrients: [
+        { key: "energy", amount: 840, unit: "kJ", dv_percent: -1 },
+        { key: "carbohydrates", amount: 8, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 3, unit: "g", dv_percent: -1 },
+        { key: "sodium", amount: 50, unit: "mg", dv_percent: -1 },
+        { key: "vitaminD", amount: -1, unit: "", dv_percent: 25 },
+      ],
+    }, "AU"));
+    expect(reply.region).toBe("AU");
+    expect(reply.perServing).toMatchObject({ energy: 201, carbohydrates: 11, fiber: 3, sodium: 50 });
+    expect(reply.perServing.vitaminD).toBeUndefined();
+    expect(reply.convertedFromDv).toEqual([]);
+  });
+
+  it("keeps Canadian sugars and zero while avoiding FDA, EU fiber and salt assumptions", () => {
+    const reply = ok(validateRegional({
+      region: "CA",
+      nutrients: [
+        { key: "energy", amount: 200, unit: "kcal", dv_percent: -1 },
+        { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "carbohydrates", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 2, unit: "g", dv_percent: -1 },
+        { key: "totalFat", amount: 6, unit: "g", dv_percent: -1 },
+        { key: "sugar", amount: 0, unit: "g", dv_percent: -1 },
+        { key: "salt", amount: 1, unit: "g", dv_percent: -1 },
+        { key: "vitaminD", amount: -1, unit: "", dv_percent: 25 },
+      ],
+    }));
+    expect(reply.region).toBe("CA");
+    expect(reply.perServing).toMatchObject({ carbohydrates: 10, fiber: 2, sugar: 0 });
+    expect(reply.perServing.sodium).toBeUndefined();
+    expect(reply.perServing.vitaminD).toBeUndefined();
+    expect(reply.convertedFromDv).toEqual([]);
+  });
+
+  it("adds known EU/AU fiber once and preserves zero and absence", () => {
+    const zero = ok(validateRegional({
+      region: "EU",
+      nutrients: [
+        { key: "energy", amount: 100, unit: "kcal", dv_percent: -1 },
+        { key: "carbohydrates", amount: 0, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 0, unit: "g", dv_percent: -1 },
+      ],
+    }));
+    expect(zero.perServing).toMatchObject({ carbohydrates: 0, fiber: 0 });
+
+    const noCarbs = ok(validateRegional({
+      region: "AU",
+      nutrients: [
+        { key: "energy", amount: 200, unit: "kcal", dv_percent: -1 },
+        { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 2, unit: "g", dv_percent: -1 },
+      ],
+    }));
+    expect(noCarbs.perServing.carbohydrates).toBeUndefined();
+    expect(noCarbs.perServing.fiber).toBe(2);
+
+    const noFiber = ok(validateRegional({
+      region: "EU",
+      nutrients: [
+        { key: "energy", amount: 200, unit: "kcal", dv_percent: -1 },
+        { key: "protein", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "carbohydrates", amount: 10, unit: "g", dv_percent: -1 },
+      ],
+    }));
+    expect(noFiber.perServing.carbohydrates).toBe(10);
+    expect(noFiber.perServing.fiber).toBeUndefined();
+  });
+
+  it("allows printed US evidence to override a non-US fallback for FDA %DV", () => {
+    const reply = ok(validateRegional({
+      region: "US",
+      nutrients: [
+        { key: "energy", amount: 200, unit: "kcal", dv_percent: -1 },
+        { key: "vitaminD", amount: -1, unit: "", dv_percent: 25 },
+        { key: "carbohydrates", amount: 10, unit: "g", dv_percent: -1 },
+        { key: "fiber", amount: 2, unit: "g", dv_percent: -1 },
+      ],
+    }, "EU"));
+    expect(reply.region).toBe("US");
+    expect(reply.perServing.vitaminD).toBe(5);
+    expect(reply.perServing.carbohydrates).toBe(10);
+    expect(reply.convertedFromDv).toEqual(["vitaminD"]);
   });
 });
 
@@ -358,6 +485,18 @@ describe("runLabelScan", () => {
     expect(noFront.reply.name).toBe("Protein Bar");
     expect(calls[1].request.images).toEqual([input.label]);
     expect(calls[1].request.text).toContain("no front-of-package photo");
+  });
+
+  it("passes the fallback region through the pipeline while printed evidence wins", async () => {
+    const regionalReply = labelReply({
+      region: "EU",
+      nutrients: [...base.nutrients, { key: "fiber", amount: 2, unit: "g", dv_percent: -1 }],
+    });
+    const { calls, deps } = harness((route) => resultFor(route, regionalReply));
+    const out = await runLabelScan({ ...input, region: "US" }, { primary: PRIMARY }, deps);
+    expect(calls[0].request.text).toContain("Fallback region: US");
+    expect(out.reply.region).toBe("EU");
+    expect(out.reply.perServing.carbohydrates).toBe(22);
   });
 
   it("keeps a low-confidence reading without a second model call", async () => {

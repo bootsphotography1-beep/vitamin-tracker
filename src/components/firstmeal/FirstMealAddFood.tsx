@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { FirstMealApi } from "../../state/useFirstMeal";
 import { SearchScreen } from "../SearchScreen";
 import { CustomFoodScreen } from "../CustomFoodScreen";
+import { webRoutingAvailable } from "../../lib/webRoutes";
 import { PortionScreen } from "../PortionScreen";
 import { SigninScreen } from "../SigninScreen";
 import { useAppState } from "../../state/AppStateContext";
@@ -159,6 +160,7 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
       <div ref={panel} className="fm-inner">
         {mealChip}
         <CustomFoodScreen
+          mobile={!webRoutingAvailable()}
           fromFirstMeal
           onSignIn={() => {
             dispatch({ type: "closeCustom" });

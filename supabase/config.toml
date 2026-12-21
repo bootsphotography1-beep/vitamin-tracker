@@ -124,6 +124,10 @@ verify_jwt = false
 # user JWT; the function re-reads the user from /auth/v1/user.
 verify_jwt = true
 
+[functions.off-barcode]
+# Like usda-search, accepts a publishable key and validates it inside the function.
+verify_jwt = false
+
 [functions.usda-barcode]
 # usda-barcode proxies USDA FoodData Central so the API key (function secret USDA_FDC_API_KEY) never ships
 # in the app. verify_jwt is OFF on purpose: the app calls Supabase with a publishable key (sb_publishable_...),

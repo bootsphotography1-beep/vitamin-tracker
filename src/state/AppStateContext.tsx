@@ -167,6 +167,11 @@ export interface AppState {
     gtinUpc?: string;
     ocrWarnings?: string[];
     sourceLabelPhotoScanned?: boolean;
+    labelRegion?: "US" | "CA" | "EU" | "AU";
+    /** Transient editing units carried from package review to Edit all fields. */
+    labelBasis?: "serving" | "100";
+    labelEnergy?: "kcal" | "kJ";
+    supplement?: boolean;
     /** The scanned package's shelf, kept through the form so the saved food carries it. */
     category?: string;
     submitToDb?: boolean;

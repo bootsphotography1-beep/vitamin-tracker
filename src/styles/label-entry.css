@@ -1,0 +1,27 @@
+.label-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  color: var(--mike-ink-2);
+  font-size: 14px;
+}
+.cf-form .label-entry { margin: 0 0 16px; }
+.cf-form:has(.label-entry) .cf-total { flex-wrap: wrap; }
+.cf-form:has(.label-entry) .cf-label label { white-space: normal; }
+.label-entry-units {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+}
+.label-entry .mike-dropdown { min-width: 0; }
+.label-entry p { margin: 0 4px; font-size: 13px; line-height: 1.4; }
+.label-entry p + p { margin-top: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* MikeSelect portals its panel, so scope the curve to these three menus by ID. */
+  .mike-pop[id^="food-label-"] { transition-timing-function: cubic-bezier(.42, 0, .22, 1); }
+  .label-entry p { animation: label-entry-change 220ms cubic-bezier(.42, 0, .22, 1) both; }
+}
+@keyframes label-entry-change {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
