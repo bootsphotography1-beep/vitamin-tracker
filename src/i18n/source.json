@@ -2015,7 +2015,7 @@
         "components/ChartsDetailPages.tsx:54",
         "components/CustomMealSheet.tsx:429"
       ],
-      "more": 30
+      "more": 29
     },
     "Back in sync.": {
       "part": "core",
@@ -5559,7 +5559,7 @@
       "refs": [
         "components/charts/TrendChart.tsx:102",
         "components/nudges/NotificationSettings.tsx:51",
-        "lib/glp1Copy.ts:95"
+        "lib/glp1Copy.ts:97"
       ]
     },
     "Daily Value (DV)": {
@@ -8527,7 +8527,7 @@
     "GLP-1 medications": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:57"
+        "components/v7/Glp1Settings.tsx:84"
       ]
     },
     "Gain": {
@@ -9119,7 +9119,7 @@
     "Here is another idea.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:556"
+        "state/ReminderContext.tsx:560"
       ]
     },
     "Here {curatedCount, plural, one {is a USDA-verified meal that matches} other {are # USDA-verified meals that match}} your request.": {
@@ -9750,12 +9750,6 @@
         "components/MikeChatPage.tsx:875"
       ]
     },
-    "I do not take any": {
-      "part": "core",
-      "refs": [
-        "components/v7/Glp1Choice.tsx:62"
-      ]
-    },
     "I found a recipe that fits.": {
       "part": "core",
       "refs": [
@@ -9796,12 +9790,6 @@
       "part": "core",
       "refs": [
         "lib/mikeRecipeAssistant.ts:2740"
-      ]
-    },
-    "I take one or more": {
-      "part": "core",
-      "refs": [
-        "components/v7/Glp1Choice.tsx:61"
       ]
     },
     "IU, natural (d-alpha)": {
@@ -12968,7 +12956,7 @@
     "Mike nutrition mascot": {
       "part": "core",
       "refs": [
-        "components/motion/MikeMascot.tsx:84"
+        "components/motion/MikeMascot.tsx:34"
       ]
     },
     "Mike only nudges about what you pick. A nutrient with no food data never counts as low.": {
@@ -13005,6 +12993,12 @@
       "part": "core",
       "refs": [
         "components/firstmeal/JourneyStartsMoment.tsx:292"
+      ]
+    },
+    "Mike shows a short line only": {
+      "part": "core",
+      "refs": [
+        "lib/glp1Copy.ts:91"
       ]
     },
     "Mike tip": {
@@ -13642,8 +13636,8 @@
     "No": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:62",
-        "lib/glp1Copy.ts:107"
+        "components/v7/Glp1Settings.tsx:85",
+        "lib/glp1Copy.ts:109"
       ]
     },
     "No Apple Watch needed. See workouts from WHOOP, Garmin or other apps that share with Apple Health. Log sets and reps here or during a Mike workout.": {
@@ -14016,7 +14010,7 @@
     "No other idea fits this meal right now.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:539"
+        "state/ReminderContext.tsx:543"
       ]
     },
     "No other meals logged yet.": {
@@ -14370,7 +14364,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:181",
-        "lib/glp1Copy.ts:106"
+        "lib/glp1Copy.ts:108"
       ]
     },
     "Not set. Change it in My Goals": {
@@ -14402,7 +14396,7 @@
     "Not sure": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:96"
+        "lib/glp1Copy.ts:98"
       ]
     },
     "Not sure about this one. Check it.": {
@@ -14530,7 +14524,8 @@
     "Notification preview. {title}. {body}": {
       "part": "core",
       "refs": [
-        "components/nudges/NudgeParts.tsx:80"
+        "components/nudges/NudgeParts.tsx:80",
+        "components/v7/Glp1Settings.tsx:23"
       ]
     },
     "Notifications": {
@@ -14753,7 +14748,7 @@
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:468"
       ],
-      "more": 3
+      "more": 2
     },
     "Off in iOS Settings": {
       "part": "core",
@@ -14771,12 +14766,6 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:529"
-      ]
-    },
-    "Off: Mike shows a short line only. On: the full reminder shows.": {
-      "part": "core",
-      "refs": [
-        "lib/glp1Copy.ts:90"
       ]
     },
     "Offer ended": {
@@ -14828,7 +14817,13 @@
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:468"
       ],
-      "more": 2
+      "more": 1
+    },
+    "On a GLP-1 medication": {
+      "part": "core",
+      "refs": [
+        "lib/glp1Copy.ts:92"
+      ]
     },
     "On its way. Lock your iPhone now.": {
       "part": "core",
@@ -19642,7 +19637,7 @@
     "Skipped. You can still log the meal in your diary.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:528"
+        "state/ReminderContext.tsx:532"
       ]
     },
     "Sleep": {
@@ -19818,13 +19813,13 @@
     "Snoozing would land inside your quiet hours, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:485"
+        "state/ReminderContext.tsx:489"
       ]
     },
     "Snoozing would run past your bedtime, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:488"
+        "state/ReminderContext.tsx:492"
       ]
     },
     "Snowboarding": {
@@ -21927,6 +21922,12 @@
         "lib/premiumClaim.ts:10"
       ]
     },
+    "The full reminder shows": {
+      "part": "core",
+      "refs": [
+        "lib/glp1Copy.ts:90"
+      ]
+    },
     "The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back.": {
       "part": "core",
       "refs": [
@@ -22216,7 +22217,7 @@
     "This helps Mike tailor your reminders. It stays here.": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:101"
+        "lib/glp1Copy.ts:103"
       ]
     },
     "This hurt": {
@@ -22228,7 +22229,7 @@
     "This idea has no time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:477"
+        "state/ReminderContext.tsx:481"
       ]
     },
     "This idea is not available right now": {
@@ -22246,7 +22247,7 @@
     "This idea is too close to the meal time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:482"
+        "state/ReminderContext.tsx:486"
       ]
     },
     "This is past your bedtime": {
@@ -23343,7 +23344,7 @@
     "Use a lead time between {min} and {max} minutes.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:461"
+        "state/ReminderContext.tsx:465"
       ]
     },
     "Use a low thirty-degree bench angle so your upper chest does the work instead of just your front delts.": {
@@ -24142,7 +24143,7 @@
       "refs": [
         "components/train/MuscleFocus.tsx:108",
         "components/train/MuscleMap.tsx:117",
-        "lib/glp1Copy.ts:94"
+        "lib/glp1Copy.ts:96"
       ]
     },
     "Weekly change": {
@@ -24740,8 +24741,8 @@
     "Yes": {
       "part": "core",
       "refs": [
-        "components/v7/Glp1Choice.tsx:61",
-        "lib/glp1Copy.ts:110"
+        "components/v7/Glp1Settings.tsx:85",
+        "lib/glp1Copy.ts:112"
       ]
     },
     "Yes — tap Serving Size on any food to switch between grams, oz, lb, ml, fl oz, tsp, tbsp, cups, or package servings, and Mike converts automatically.": {
@@ -24771,7 +24772,7 @@
     "Yes, {frequency}": {
       "part": "core",
       "refs": [
-        "lib/glp1Copy.ts:109"
+        "lib/glp1Copy.ts:111"
       ]
     },
     "Yesterday": {
@@ -24902,7 +24903,7 @@
     "You have already snoozed this one.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:474"
+        "state/ReminderContext.tsx:478"
       ]
     },
     "You hit it on {hitDays} of {logged} logged days.": {
@@ -28527,7 +28528,7 @@
     "{logged} of {total} meals logged today · {energy} / {target} kcal": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:639"
+        "state/ReminderContext.tsx:643"
       ]
     },
     "{logged} of {total} meals logged today · {energy} kcal": {
@@ -28668,7 +28669,7 @@
     "{minutes, plural, one {Snoozed for # minute.} other {Snoozed for # minutes.}}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:505"
+        "state/ReminderContext.tsx:509"
       ]
     },
     "{minutes} min": {
@@ -29326,7 +29327,7 @@
     "{timeRange} · {footer}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:650"
+        "state/ReminderContext.tsx:654"
       ]
     },
     "{time} min": {

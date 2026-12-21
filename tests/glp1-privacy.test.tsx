@@ -39,8 +39,6 @@ const GLP1_MENTION = /glp-?1/i;
 const ALLOWED = new Set([
   "src/App.tsx", // a comment about onboarding order
   "src/components/PreferencesScreen.tsx", // the More row
-  "src/components/v7/DevGallery.tsx", // the dev-only gallery
-  "src/components/v7/Glp1Choice.tsx", // the Yes/No control
   "src/components/v7/Glp1Settings.tsx", // the Settings screen
   "src/lib/glp1Copy.ts", // copy
   "src/lib/glp1Profile.ts", // the single source of truth

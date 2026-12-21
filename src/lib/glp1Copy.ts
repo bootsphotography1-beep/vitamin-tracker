@@ -87,7 +87,9 @@ export const GLP1_SETTINGS_COPY = {
   get frequencyLabel() { return t("How often"); },
   get clear() { return t("Clear answer"); },
   get detailsTitle() { return t("Show details on lock screen"); },
-  get detailsDetail() { return t("Off: Mike shows a short line only. On: the full reminder shows."); },
+  get detailsOn() { return t("The full reminder shows"); },
+  get detailsOff() { return t("Mike shows a short line only"); },
+  get answerLabel() { return t("On a GLP-1 medication"); },
 };
 
 export const FREQUENCY_TITLES: Record<Glp1Frequency, string> = {

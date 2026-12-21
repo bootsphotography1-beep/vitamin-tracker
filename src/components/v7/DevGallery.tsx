@@ -4,7 +4,6 @@ import { FoodRow } from "./FoodRow";
 import { FavoriteTile } from "./FavoriteTile";
 import { AmountCard, type UnitGroup } from "./AmountCard";
 import { MicroList } from "./MicroList";
-import { ChoiceList, Glp1Choice } from "./Glp1Choice";
 import { ConnectionCard, ConnectedAgentCard, PermissionsCard, RevokeButton, SectionLabel } from "./ConnectCards";
 import { Num } from "./Num";
 
@@ -48,8 +47,6 @@ const MICROS = [
 
 /** Dev-only: every v7 component in one place, light and dark follow the system. Reach it at #/dev/gallery. */
 export function DevGallery() {
-  const [glp, setGlp] = useState<"yes" | "no" | null>("yes");
-  const [freq, setFreq] = useState<"weekly" | "daily" | "unsure" | null>(null);
   const [added, setAdded] = useState<Record<string, boolean>>({ "Rolled oats": true });
   const [unit, setUnit] = useState("g");
   const [amount, setAmount] = useState("28");
@@ -77,11 +74,6 @@ export function DevGallery() {
         <AmountCard value="1,250" unitId="g" groups={GROUPS} onUnitChange={() => undefined} perLabel="Per 0.5 g" />
         <MicroList rows={MICROS} />
         <p className="v7-subline">Amount: <Num>{amount} {unit}</Num></p>
-      </section>
-      <section>
-        <h2>GLP-1 Yes / No and follow-up</h2>
-        <Glp1Choice value={glp} onChange={setGlp} />
-        <ChoiceList compact label="How often" value={freq} onChange={setFreq} options={[{ value: "weekly", title: "Weekly" }, { value: "daily", title: "Daily" }, { value: "unsure", title: "Not sure" }]} />
       </section>
       <section>
         <h2>Connect an agent</h2>

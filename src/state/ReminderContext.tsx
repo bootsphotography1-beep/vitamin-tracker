@@ -21,6 +21,7 @@ import { useNutritionProfile } from "../components/reference/useNutritionProfile
 import {
   buildMealCheckInWidgetSnapshot,
   buildMissedMealScheduleItems,
+  type MissedMealScheduleItem,
   mealRemindersEnabled,
   NOTIFICATION_PRIVACY_KEY,
   type MealCheckInWidgetSnapshot,
@@ -114,6 +115,8 @@ export interface ReminderContextValue {
   setQuietHours(quiet: { quietFrom: string; quietUntil: string }): void;
   /** Meal and weekly check-ins about to be scheduled (fire time and kind only). */
   pendingCheckIns: readonly { fireAt: number; kind: "meal" | "weekly" }[];
+  /** The next GLP-1 check-in, exactly as it will be delivered. Null when none is planned. On-device only. */
+  nextCheckIn: MissedMealScheduleItem | null;
   /** Opt-in daily reminder settings and actions. */
   dailyReminder: DailyReminderSettings;
   /** Whether a daily reminder can actually be delivered here (native iOS). */
@@ -341,6 +344,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     () => mealRemindersEnabled(glp1) ? buildMissedMealScheduleItems(checkInInput) : [],
     [checkInInput, glp1],
   );
+  const nextCheckIn = missedItems[0] ?? null;
   const openHours = useMemo(() => loadOpenHours(), [now, dailyReminder]);
   const dailyItems = useMemo(
     () =>
@@ -697,6 +701,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       quietHours,
       setQuietHours,
       pendingCheckIns,
+      nextCheckIn,
       dailyReminder,
       dailyReminderAvailable: nativeAvailable,
       enableDailyReminder,
@@ -730,6 +735,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       quietHours,
       setQuietHours,
       pendingCheckIns,
+      nextCheckIn,
       dailyReminder,
       nativeAvailable,
       enableDailyReminder,

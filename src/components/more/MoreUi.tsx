@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentProps, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { clearCompactHeaderTitle, setCompactHeaderTitle } from "../AppShell";
@@ -8,7 +8,7 @@ type IconName = ComponentProps<typeof Icon>["name"];
 
 /** Settings pages put a round Back button at the left of the top bar, and the bar's centred title fades in
  *  once the large title has scrolled under it. */
-function useCompactHead(title: string, onBack: (() => void) | undefined, backLabel: string) {
+function useCompactHead(title: string, onBack: (() => void) | undefined, backLabel: string, inBar: boolean) {
   const ref = useRef<HTMLHeadingElement | null>(null);
   const backRef = useRef(onBack);
   backRef.current = onBack;
@@ -44,11 +44,11 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
   useEffect(() => {
     setCompactHeaderTitle({
       text: title,
-      scrolled,
+      scrolled: scrolled || inBar,
       owner,
       back: hasBack ? { label: backLabel, onBack: () => backRef.current?.() } : undefined,
     });
-  }, [title, scrolled, owner, hasBack, backLabel]);
+  }, [title, scrolled, inBar, owner, hasBack, backLabel]);
 
   useEffect(() => () => clearCompactHeaderTitle(owner), [owner]);
   return ref;
@@ -56,8 +56,10 @@ function useCompactHead(title: string, onBack: (() => void) | undefined, backLab
 
 /** The one page head for Profile and every page under it: the large title and an optional short intro.
  *  On the phone Back lives in the top bar; this Back shows where there is no such bar (desktop). */
-export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = false, intro, headingRef }: {
+export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = false, intro, headingRef, inBar = false }: {
   title: string;
+  /** On the phone, keep the title in the top bar from the start, for a page that opens on its own picture. */
+  inBar?: boolean;
   intro?: ReactNode;
   /** The heading node, for pages that move focus to it themselves. */
   headingRef?: MutableRefObject<HTMLHeadingElement | null>;
@@ -71,7 +73,7 @@ export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = f
 }) {
   const t = useT();
   const resolvedBackLabel = backLabel ?? t("Back");
-  const titleRef = useCompactHead(title, onBack, resolvedBackLabel);
+  const titleRef = useCompactHead(title, onBack, resolvedBackLabel, inBar);
   useEffect(() => {
     if (!focusOnMount) return;
     const node = titleRef.current;
@@ -86,7 +88,7 @@ export function MoPageHead({ title, onBack, backLabel, titleId, focusOnMount = f
     // eslint-disable-next-line react-hooks/exhaustive-deps -- entry focus fires once, on mount
   }, [focusOnMount]);
   return (
-    <div className="mo-head">
+    <div className="mo-head" data-in-bar={inBar ? "true" : undefined}>
       <div className="mo-head-line">
         <h1
           ref={(node) => {
@@ -282,6 +284,50 @@ export function MoToggleRow({ title, detail, icon, on, onToggle, testId, disable
       </span>
       <span className="mo-toggle" data-on={on ? "true" : "false"} aria-hidden="true" />
     </button>
+  );
+}
+
+/** One choice from a few, side by side. The filled pill slides to the choice on the S-curve. */
+export function MoSegmented<T extends string>({ label, options, value, onChange, small }: {
+  label: string;
+  options: ReadonlyArray<{ value: T; title: string }>;
+  value: T | null;
+  onChange: (next: T) => void;
+  small?: boolean;
+}) {
+  const index = options.findIndex((option) => option.value === value);
+  const move = (event: KeyboardEvent<HTMLButtonElement>, from: number) => {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = (from + step + options.length) % options.length;
+    (event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[role='radio']")[next])?.focus();
+    onChange(options[next].value);
+  };
+  return (
+    <div
+      className="mo-seg"
+      role="radiogroup"
+      aria-label={label}
+      data-small={small ? "true" : undefined}
+      style={{ "--mo-seg-n": options.length, "--mo-seg-i": Math.max(index, 0) } as CSSProperties}
+    >
+      <span className="mo-seg-pill" data-on={index >= 0 ? "true" : undefined} aria-hidden="true" />
+      {options.map((option, i) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          tabIndex={i === Math.max(index, 0) ? 0 : -1}
+          className="mo-seg-tab"
+          onClick={() => onChange(option.value)}
+          onKeyDown={(event) => move(event, i)}
+        >
+          {option.title}
+        </button>
+      ))}
+    </div>
   );
 }
 

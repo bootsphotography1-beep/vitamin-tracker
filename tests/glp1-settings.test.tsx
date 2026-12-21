@@ -221,6 +221,37 @@ describe("GLP-1 Settings: Show details on lock screen", () => {
     expect(native.queue.every((item) => item.title === "Mike" && item.privacyMode === "private")).toBe(true);
   });
 
+  it("previews the next reminder on a Lock Screen only while details are on", async () => {
+    window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
+    const host = mount(withProviders(createElement(Glp1Settings, { onBack: () => undefined })));
+    await settle();
+    const preview = () => host.querySelector('[data-testid="glp1-lock-preview"]');
+    const toggle = () => host.querySelector<HTMLButtonElement>('[data-testid="lock-screen-details-toggle"]')!;
+    expect(preview()).toBeNull();
+
+    // Details are off by default, so Yes alone shows no preview.
+    await press(radio(host, "GLP-1 medications", "Yes"));
+    expect(preview()).toBeNull();
+
+    // On: the very item the phone will deliver next.
+    await press(toggle());
+    expect(preview()!.textContent).toContain(String(native.queue[0].subtitle));
+    expect(preview()!.textContent).toContain(String(native.queue[0].body));
+
+    // It follows the choice.
+    await press(radio(host, "How often", "Weekly"));
+    expect(preview()!.textContent).toContain("A gentle weekly check-in.");
+    // The date and time as this device's own Lock Screen would show them.
+    const at = new Date("2026-12-13T18:00:00.000Z");
+    expect(preview()!.textContent).toContain(at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }));
+    expect(preview()!.textContent).toContain(`${at.getHours() % 12 || 12}:${String(at.getMinutes()).padStart(2, "0")}`);
+
+    // Off again: gone.
+    await press(toggle());
+    expect(preview()).toBeNull();
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+  });
+
   it("in private mode, a Weekly user gets the weekly private line, not the meal line", async () => {
     window.localStorage.removeItem(NOTIFICATION_PRIVACY_KEY);
     setDevicePrefs({ glp1: "yes", glp1Schedule: "weekly" });

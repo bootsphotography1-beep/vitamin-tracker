@@ -1,0 +1,71 @@
+/* Profile > GLP-1 (Fin's pick, Dec 21 2026: variation 2, Lock Screen first). Shared parts live in more-you.css. */
+.glp1-page { padding-top: 8px; }
+.glp1-gap { padding-bottom: 14px; }
+
+/* ---------- the Lock Screen preview ---------- */
+.glp1-lock {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 256px;
+  box-sizing: border-box;
+  padding: 20px 14px 14px;
+  color: #ffffff;
+  text-align: center;
+  background:
+    radial-gradient(120% 90% at 78% 8%, #5b7f63 0, transparent 58%),
+    radial-gradient(110% 100% at 8% 96%, #8a5a3c 0, transparent 60%),
+    #25302b;
+}
+.glp1-lock p { margin: 0; }
+.glp1-lock-date { font-size: 15px; line-height: 20px; font-weight: 600; opacity: 0.92; }
+.glp1-lock-time { font-size: 76px; line-height: 76px; font-weight: 600; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.glp1-lock-note {
+  --glp1-app: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 22px;
+  text-align: left;
+  color: #111111;
+  background: rgba(250, 250, 248, 0.92);
+}
+.glp1-lock-app { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--glp1-app); }
+.glp1-lock-copy { display: grid; min-width: 0; font-size: 14px; line-height: 18px; }
+.glp1-lock-copy strong { font-weight: 600; }
+.glp1-lock-body { opacity: 0.72; }
+:root[data-theme="dark"] .glp1-lock-note { --glp1-app: #000000; color: #ffffff; background: rgba(38, 38, 36, 0.92); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .glp1-lock-note { --glp1-app: #000000; color: #ffffff; background: rgba(38, 38, 36, 0.92); }
+}
+
+/* ---------- the answer ---------- */
+.glp1-answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; }
+.glp1-answer > .mo-seg { flex: none; width: 116px; }
+.glp1-often { display: grid; gap: 10px; padding: 2px 16px 16px; }
+.glp1-page .mo-card .mo-row { padding-inline: 16px; min-height: 64px; }
+.glp1-often .mo-seg-tab { font-size: 14px; hyphens: auto; }
+/* "Hebdomadaire" is one long word; it has to fit a third of the row. */
+.glp1-often .mo-seg-tab:lang(fr) { padding-inline: 0; font-size: 13px; letter-spacing: -0.01em; }
+.glp1-note { padding-inline: 16px; margin-top: 12px; text-wrap: balance; }
+.glp1-clear {
+  appearance: none;
+  min-height: 44px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: var(--mo-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 260ms var(--mo-ease);
+}
+.glp1-clear:active { opacity: 0.6; }
+.glp1-clear:disabled { opacity: 0.35; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .glp1-clear { transition: none; }
+}
