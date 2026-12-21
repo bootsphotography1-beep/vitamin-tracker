@@ -11,7 +11,8 @@
  *
  * Sources for every factor:
  *  - IU: NIH Office of Dietary Supplements fact sheets for health professionals (Vitamin D: 1 IU = 0.025 mcg;
- *    Vitamin A: 1 IU retinol = 0.3 mcg RAE, 1 IU beta-carotene from supplements = 0.15 mcg RAE;
+ *    Vitamin A: 1 IU retinol = 0.3 mcg RAE, 1 IU beta-carotene from supplements = 0.3 mcg RAE (ODS's
+ *    2022 update after the FDA guidance; the 0.15 in the 2001 DRI table is superseded);
  *    Vitamin E: 1 IU natural d-alpha-tocopherol = 0.67 mg, 1 IU synthetic dl-alpha-tocopherol = 0.45 mg)
  *    and FDA, "Converting Units of Measure for Folate, Niacin, and Vitamins A, D, and E on the Nutrition and
  *    Supplement Facts Labels" (2019).
@@ -106,8 +107,9 @@ const blend = (def: Omit<BlendSupplementDef, "kind">): BlendSupplementDef => ({ 
 export const IU_VITAMIN_D_MCG = 0.025;
 /** NIH ODS: 1 IU retinol (retinyl palmitate/acetate) = 0.3 mcg RAE. */
 export const IU_RETINOL_MCG_RAE = 0.3;
-/** NIH ODS: 1 IU beta-carotene from dietary supplements = 0.15 mcg RAE. */
-export const IU_BETA_CAROTENE_SUPPLEMENT_MCG_RAE = 0.15;
+/** NIH ODS (2022): 1 IU beta-carotene from dietary supplements = 0.3 mcg RAE. 1 IU is 0.6 mcg
+ *  beta-carotene and 2 mcg supplemental beta-carotene = 1 mcg RAE, so IU and mass doses agree. */
+export const IU_BETA_CAROTENE_SUPPLEMENT_MCG_RAE = 0.3;
 /** NIH ODS: 1 IU natural vitamin E (d-alpha-tocopherol, RRR) = 0.67 mg alpha-tocopherol. */
 export const IU_VITAMIN_E_NATURAL_MG = 0.67;
 /** NIH ODS: 1 IU synthetic vitamin E (dl-alpha-tocopherol, all-rac) = 0.45 mg alpha-tocopherol. */

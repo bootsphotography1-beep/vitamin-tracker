@@ -55,8 +55,10 @@ describe("doseToBasis — nutrient supplements", () => {
 
   it("converts supplemental beta-carotene IU and mass doses to mcg RAE", () => {
     const beta = supplementDef("beta-carotene")!;
-    expect(expectOkBasis(beta, { amount: 25000, unit: "IU" })).toBeCloseTo(3750, 6);
+    expect(expectOkBasis(beta, { amount: 25000, unit: "IU" })).toBeCloseTo(7500, 6);
     expect(expectOkBasis(beta, { amount: 15, unit: "mg" })).toBeCloseTo(7500, 6);
+    // 1 IU is 0.6 mcg beta-carotene, so the same softgel read as IU or as mass counts the same.
+    expect(expectOkBasis(beta, { amount: 1, unit: "IU" })).toBeCloseTo(expectOkBasis(beta, { amount: 0.6, unit: "mcg" }), 9);
   });
 
   it("converts natural and synthetic vitamin E using form-specific IU factors", () => {
