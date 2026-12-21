@@ -224,13 +224,11 @@ export function App({ initialWelcomeAction, welcomeHandoff }: AppProps = {}) {
         <SyncProvider>
           <MikeCustomizationProvider>
             <ReminderProvider>
-              <NutrientNudgeProvider>
-                <FirstMealHost
-                  desktop={desktop}
-                  initialWelcomeAction={initialWelcomeAction}
-                  welcomeHandoff={welcomeHandoff}
-                />
-              </NutrientNudgeProvider>
+              <FirstMealHost
+                desktop={desktop}
+                initialWelcomeAction={initialWelcomeAction}
+                welcomeHandoff={welcomeHandoff}
+              />
             </ReminderProvider>
           </MikeCustomizationProvider>
         </SyncProvider>
@@ -277,7 +275,51 @@ function FirstMealHost({
   welcomeHandoff?: WelcomeHandoffState;
 }) {
   const api = useFirstMeal();
-  const { state, dispatch } = useAppState();
+  const { state } = useAppState();
+  const firstLaunch = useRef(api.shouldShow);
+  const kind = api.view.kind;
+  const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
+    state.logReward?.kind === "first-meal" &&
+    rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
+  const pendingSavedResult = api.step === "result" &&
+    api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
+  const showsFlow = (kind === "first-run" && firstLaunch.current) ||
+    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
+  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: false, desktop });
+  const wasShowingFlow = useRef(showsFlow);
+
+  useLayoutEffect(() => {
+    if (wasShowingFlow.current && !showsFlow) {
+      const walkthrough = document.getElementById("first-meal-walkthrough");
+      const heading = document.querySelector<HTMLElement>(".mike-page-title");
+      (walkthrough ?? heading)?.focus({ preventScroll: true });
+    }
+    wasShowingFlow.current = showsFlow;
+  }, [showsFlow]);
+
+  // The planner and Today must see the same live Coach protein target.
+  const content = (
+    <NutrientNudgeProvider>
+      <DeepLinks showsFlow={showsFlow} />
+      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
+      {showsFlow ? (
+        <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
+      ) : <NudgeHost />}
+      {showsFlow || state.mikeChatOpen ? null : <Toast />}
+    </NutrientNudgeProvider>
+  );
+  return (
+    <PremiumPaywallProvider
+      onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
+      showsOnboardingFlow={showsFlow}
+    >
+      {desktop ? content : <TrainingProvider suspended={showsFlow}>{content}</TrainingProvider>}
+    </PremiumPaywallProvider>
+  );
+}
+
+function DeepLinks({ showsFlow }: { showsFlow: boolean }) {
+  const { dispatch } = useAppState();
   const pendingDeepLink = useRef<DeepLinkDetail | null>(null);
   const nudges = useNutrientNudgesOptional();
   const openGaps = nudges?.openGaps;
@@ -296,17 +338,6 @@ function FirstMealHost({
     const slot = deepLinkMeal(getMealConfig(), meal);
     dispatch({ type: "openSearch", meal: slot });
   }, [dispatch, openGaps]);
-  const firstLaunch = useRef(api.shouldShow);
-  const kind = api.view.kind;
-  const showsSavedResult = api.step === "result" && api.firstMeal?.onboarding.deferred === false &&
-    state.logReward?.kind === "first-meal" &&
-    rewardMatches(state.logReward, api.firstMeal.receipt?.entryIds ?? []);
-  const pendingSavedResult = api.step === "result" &&
-    api.firstMeal?.onboarding.deferred === false && api.firstMeal.receipt != null;
-  const showsFlow = (kind === "first-run" && firstLaunch.current) ||
-    kind === "walkthrough" || kind === "draft-resume" || showsSavedResult || pendingSavedResult;
-  useScreenAnalytics(state, { onboarding: showsFlow, onboardingStep: api.step ?? null, intro: false, desktop });
-  const wasShowingFlow = useRef(showsFlow);
 
   useEffect(() => {
     if (!showsFlow && pendingDeepLink.current) {
@@ -326,27 +357,7 @@ function FirstMealHost({
     return () => window.removeEventListener("mike:deep-link", listener);
   }, [showsFlow, handleDeepLink]);
 
-  useLayoutEffect(() => {
-    if (wasShowingFlow.current && !showsFlow) {
-      const walkthrough = document.getElementById("first-meal-walkthrough");
-      const heading = document.querySelector<HTMLElement>(".mike-page-title");
-      (walkthrough ?? heading)?.focus({ preventScroll: true });
-    }
-    wasShowingFlow.current = showsFlow;
-  }, [showsFlow]);
-
-  return (
-    <PremiumPaywallProvider
-      onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
-      showsOnboardingFlow={showsFlow}
-    >
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <TrainingProvider suspended={showsFlow}><MobileApp suspended={showsFlow} /></TrainingProvider>}
-      {showsFlow ? (
-        <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
-      ) : <NudgeHost />}
-      {showsFlow || state.mikeChatOpen ? null : <Toast />}
-    </PremiumPaywallProvider>
-  );
+  return null;
 }
 
 /** A new log lands the app on the TOP of Today: whatever scroll position the

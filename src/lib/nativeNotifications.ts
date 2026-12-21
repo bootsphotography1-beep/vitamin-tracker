@@ -202,13 +202,14 @@ export async function syncNutrientNudges(items: readonly NativeNutrientNudge[]):
   }
 }
 
-export async function clearNutrientNudges(): Promise<void> {
+export async function clearNutrientNudges(): Promise<boolean | undefined> {
   const plugin = nativePlugin();
   if (!plugin?.clearNutrientNudges) return;
   try {
     await plugin.clearNutrientNudges();
+    return true;
   } catch {
-    // No-op on failure; native state is authoritative.
+    return false; // Retry on the next planner tick.
   }
 }
 

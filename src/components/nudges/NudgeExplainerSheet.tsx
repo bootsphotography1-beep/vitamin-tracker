@@ -1,15 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { nudgeCopy } from "../../lib/nutrientNudges";
 import type { NudgeAccess } from "../../state/NutrientNudgeContext";
-import { useAppState } from "../../state/AppStateContext";
+import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { BellIcon, MoonIcon, NudgePreview, PhoneIcon } from "./NudgeParts";
 import { useExitGhost } from "../motion/exitGhost";
 
 export const EXPLAINER_COPY = {
   title: "Get a heads-up when a nutrient runs low",
   points: [
-    "One short note when something has been low for a few days, with easy food ideas.",
-    "A few times a week at most, and never during quiet hours.",
+    "A late-day check on what’s left toward today’s nutrient targets.",
+    "At most once a day, and never during quiet hours.",
     "Worked out on your iPhone from what you log. Nothing is sent anywhere.",
   ],
   turnOn: "Turn on nudges",
@@ -25,14 +24,13 @@ export function NudgeExplainerSheet({
   onTurnOn: () => Promise<NudgeAccess>;
   onClose: (result: NudgeAccess | null) => void;
 }) {
-  const { state } = useAppState();
+  const { preview } = useNutrientNudges();
   const titleId = useId();
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".nn-sheet" });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
-  const example = nudgeCopy("single", ["fiber"], { diet: state.preferences.diet, exclusions: state.preferences.exclusions }, true);
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
@@ -55,7 +53,7 @@ export function NudgeExplainerSheet({
     <div ref={exitRef} className="v7 nn nn-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(null); }}>
       <div className="nn-sheet nn-explainer" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="nudge-explainer">
         <div className="nn-grab" aria-hidden="true" />
-        <NudgePreview title={example.title} body={example.body} time="now" />
+        <NudgePreview {...preview} time="Example" />
         <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{EXPLAINER_COPY.title}</h2>
         <ul className="nn-points">
           <li className="nn-point"><BellIcon />{EXPLAINER_COPY.points[0]}</li>

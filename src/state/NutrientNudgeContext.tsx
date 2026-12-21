@@ -1,13 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { getFoodResolver } from "../lib/foods";
-import { todayKey } from "../lib/dates";
-import { deviceTimeZone } from "../lib/localTime";
-import { reminderCadence, tailorsReminders } from "../lib/glp1Profile";
-import { evaluateSevenDayLowNutrients, type SevenDayLowNutrientsResult } from "../lib/lowNutrients";
+import { DAY_CUTOFF_EVENT, todayKey } from "../lib/dates";
+import { deviceTimeZone, localTimeInZone } from "../lib/localTime";
+import { tailorsReminders } from "../lib/glp1Profile";
+import { evaluateDailyNutrients, evaluateSevenDayLowNutrients, type DailyNutrients, type SevenDayLowNutrientsResult } from "../lib/lowNutrients";
 import {
   clearNudgeBackoff,
   findNudgeNote,
+  FIRST_CHECK_IN,
+  isClockInQuietHours,
   loadNudges,
+  NUDGE_STORAGE_KEY,
+  nudgeCopy,
+  MAX_SUMMARY_NUTRIENTS,
+  type NudgeCopy,
   planNutrientNudge,
   reconcileNudgeHistory,
   recordInsightView,
@@ -26,6 +32,7 @@ import {
   syncNutrientNudges,
   type MikeNotificationAccessResult,
 } from "../lib/nativeNotifications";
+import { selectDiaryTargets } from "../components/diaryNutrientPreviewModel";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import { useAppState } from "./AppStateContext";
 import { useGlp1Profile } from "./buddyStore";
@@ -42,7 +49,7 @@ import { askBrowserPermission, browserPermission, scheduleBrowserNudge } from ".
  *
  * Privacy: settings and history live in `mike:nutrient-nudges:v1` on this
  * device only. Nothing here calls analytics, Superwall or the AI services,
- * and no nutrient id or name crosses the native bridge (only the copy, the
+ * and no structured nutrient data crosses the native bridge (only the copy, the
  * fire time and an opaque note id). tests/nutrient-nudges-privacy.test.ts
  * enforces that.
  */
@@ -67,6 +74,8 @@ export interface NutrientNudgeContextValue {
   openSystemSettings(): Promise<void>;
   /** The shared 7-day evaluation as of today. */
   evaluation: SevenDayLowNutrientsResult;
+  daily: DailyNutrients;
+  preview: NudgeCopy;
   /** The current plan (for Settings' preview and the README's debug path). */
   plan: NudgePlan;
   /** Gaps sheet. */
@@ -127,7 +136,7 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   const storeRef = useRef(store);
   storeRef.current = store;
   const [now, setNow] = useState(() => Date.now());
-  const [timeZone, setTimeZone] = useState(() => deviceTimeZone() ?? "UTC");
+  const [timeZone, setTimeZone] = useState(() => deviceTimeZone() ?? "");
   const [gaps, setGaps] = useState<{ open: boolean; note: NudgeNote | null }>({ open: false, note: null });
   const [explainerOpen, setExplainerOpen] = useState(false);
 
@@ -135,12 +144,23 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     saveNudges(store);
   }, [store]);
 
+  // A switch or privacy change in another tab must cancel its peers' timers.
+  useEffect(() => {
+    const reload = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== NUDGE_STORAGE_KEY) return;
+      const latest = loadNudges();
+      setStore(prev => JSON.stringify(prev) === JSON.stringify(latest) ? prev : latest);
+    };
+    window.addEventListener("storage", reload);
+    return () => window.removeEventListener("storage", reload);
+  }, []);
+
   // The clock and the zone are injected into the planner, never read inside it.
   useEffect(() => {
     const tick = () => {
       const t = Date.now();
       setNow(t);
-      setTimeZone(deviceTimeZone() ?? "UTC");
+      setTimeZone(deviceTimeZone() ?? "");
       setStore((prev) => {
         const history = reconcileNudgeHistory(prev.history, t);
         return history === prev.history ? prev : { ...prev, history };
@@ -153,9 +173,11 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
       setStore((prev) => ({ ...prev, history: recordNudgeAppOpen(prev.history, Date.now()) }));
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener(DAY_CUTOFF_EVENT, tick);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(DAY_CUTOFF_EVENT, tick);
     };
   }, []);
 
@@ -172,31 +194,20 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     [diary, today, getFood, profile, targets?.protein],
   );
 
-  const lastLoggedDate = useMemo(() => {
-    let last: string | null = null;
-    for (const entry of diary) {
-      if (entry.date <= today && (last == null || entry.date > last)) last = entry.date;
-    }
-    return last;
-  }, [diary, today]);
+  const daily = useMemo(() => evaluateDailyNutrients({
+    diary: appState.diary,
+    todayDate: today,
+    getFood,
+    profile,
+    macroTargets: selectDiaryTargets(profile, targets),
+  }), [appState.diary, today, getFood, profile, targets]);
 
   const quietHours = reminders?.quietHours ?? { quietFrom: "21:30", quietUntil: "07:00" };
   const pendingCheckIns = reminders?.pendingCheckIns;
   const glp1On = tailorsReminders(glp1);
-  const glp1MealCheckInsOn = glp1On && reminderCadence(glp1) === "meal-check-ins";
   const nudgeContext = useMemo(
-    () => ({
-      timeZone,
-      quietHours,
-      diet: { diet: appState.preferences.diet, exclusions: appState.preferences.exclusions },
-      glp1MealCheckInsOn,
-      glp1On,
-      otherNotifications: pendingCheckIns ?? [],
-      lastLoggedDate,
-    }),
-    // quietHours is a fresh object per render without a provider; compare its fields.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [timeZone, quietHours.quietFrom, quietHours.quietUntil, appState.preferences, glp1On, glp1MealCheckInsOn, pendingCheckIns, lastLoggedDate],
+    () => ({ timeZone, quietHours, glp1On, otherNotifications: pendingCheckIns ?? [] }),
+    [timeZone, quietHours.quietFrom, quietHours.quietUntil, glp1On, pendingCheckIns],
   );
 
   const [permission, setPermission] = useState(() => native ? null : browserPermission());
@@ -204,60 +215,75 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     if (native) return;
     const refresh = () => setPermission(browserPermission());
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [native]);
   const access: NudgeAccess = native ? accessOf(reminders?.nativeNotificationAccess)
     : permission === "granted" ? "on" : permission === "default" ? "not-determined" : permission ?? "unsupported";
   const effectiveEnabled = store.settings.enabled && access === "on";
 
-  // Minute granularity is enough: the slot only moves when the send time passes.
-  const minute = Math.floor(now / TICK_MS);
-  const plan = useMemo(
-    () => planNutrientNudge(
-      evaluation,
-      { ...store.settings, enabled: effectiveEnabled },
-      reconcileNudgeHistory(store.history, minute * TICK_MS),
-      minute * TICK_MS,
-      nudgeContext,
-    ),
-    [evaluation, store.settings, effectiveEnabled, store.history, minute, nudgeContext],
-  );
+  // Read the current instant on edits too. The last interval tick can
+  // predate the slot even though it has already fired.
+  const plan = useMemo(() => {
+    const t = Date.now();
+    return planNutrientNudge(
+      daily, { ...store.settings, enabled: effectiveEnabled },
+      reconcileNudgeHistory(store.history, t), t, nudgeContext,
+    );
+  }, [daily, store.settings, effectiveEnabled, store.history, now, nudgeContext]);
+
+  const preview = useMemo(() => plan.request ?? nudgeCopy(
+    daily.deficits.filter(item => store.settings.nutrients.includes(item.nutrientId)).slice(0, MAX_SUMMARY_NUTRIENTS),
+    store.settings.showNutrientNames,
+  ), [daily, store.settings, plan.request]);
 
   // Keep the single planned note on the device so a tap can find the named nutrients.
   useEffect(() => {
     const next = plan.note;
     setStore((prev) => {
-      const current = prev.history.planned;
-      if (current?.id === next?.id && current?.fireAt === next?.fireAt) return prev;
-      return { ...prev, history: { ...prev.history, planned: next } };
+      const history = reconcileNudgeHistory(prev.history, Date.now());
+      if (JSON.stringify(history.planned) === JSON.stringify(next)) {
+        return history === prev.history ? prev : { ...prev, history };
+      }
+      return { ...prev, history: { ...history, planned: next } };
     });
   }, [plan.note]);
 
-  // Each run replaces the single pending native request.
+  // Replace only when the wire payload changes. The native plugin serializes
+  // these writes (including clears) and removes only its nutrient prefix.
   const lastPayload = useRef<string | null>(null);
   const qaFire = useRef<{ id: string; fireAt: string } | null>(null);
   useEffect(() => {
-    if (!native || access === "unsupported") return;
+    if (!native) return;
     let request = plan.request;
     const qaSeconds = request ? qaFireInSeconds() : null;
     if (request && qaSeconds != null) {
       if (qaFire.current?.id !== request.id) {
         qaFire.current = { id: request.id, fireAt: new Date(Date.now() + qaSeconds * 1000).toISOString() };
       }
-      request = { ...request, fireAt: qaFire.current.fireAt };
+      const at = Date.parse(qaFire.current.fireAt);
+      const clock = localTimeInZone(at, timeZone);
+      if (at <= Date.parse(request.fireAt) && clock >= FIRST_CHECK_IN && !isClockInQuietHours(clock, quietHours)) {
+        request = { ...request, fireAt: qaFire.current.fireAt };
+      }
     }
     const items = request ? [request] : [];
     const payload = JSON.stringify(items);
     if (lastPayload.current === payload) return;
     lastPayload.current = payload;
     if (!items.length) {
-      void clearNutrientNudges();
+      void clearNutrientNudges().then(cleared => {
+        if (cleared === false && lastPayload.current === payload) lastPayload.current = null;
+      });
       return;
     }
     void syncNutrientNudges(items).then(({ scheduled, skipped }) => {
       if (lastPayload.current === payload && (skipped || scheduled !== 1)) lastPayload.current = null;
     });
-  }, [native, access, plan.request]);
+  }, [native, plan, timeZone, quietHours]);
 
   const updateSettings = useCallback((patch: Partial<NutrientNudgeSettings>) => {
     setStore((prev) => {
@@ -311,8 +337,16 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   const closeGaps = useCallback(() => setGaps((prev) => ({ ...prev, open: false })), []);
 
   useEffect(() => {
-    if (!native && access === "on" && plan.request) return scheduleBrowserNudge(plan.request, openGaps);
-  }, [native, access, plan.request, openGaps]);
+    if (native || access !== "on" || !plan.request) return;
+    return scheduleBrowserNudge(plan.request, openGaps, () => {
+      // A sleeping tab can run a timer before it receives a storage or
+      // visibility event. Check consent and the current local day again.
+      const latest = loadNudges();
+      return latest.settings.enabled && latest.settings.showNutrientNames === store.settings.showNutrientNames
+        && JSON.stringify(latest.history.planned) === JSON.stringify(plan.note)
+        && todayKey() === daily.todayDate && deviceTimeZone() === timeZone;
+    });
+  }, [native, access, plan, openGaps, store.settings.showNutrientNames, daily.todayDate, timeZone]);
 
   const loggedDays = evaluation.loggedDays;
   // Today and Charts ask on open; the answer waits until iOS has reported its access state.
@@ -355,6 +389,8 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     turnOff,
     openSystemSettings,
     evaluation,
+    daily,
+    preview,
     plan,
     gaps,
     openGaps,
@@ -367,7 +403,7 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     noteInsightView,
   }), [
     store.settings, updateSettings, effectiveEnabled, access, glp1On, store.history.backedOffAt, quietHours, setQuietHours,
-    turnOn, turnOff, openSystemSettings, evaluation, plan, gaps, openGaps, closeGaps, explainerOpen,
+    turnOn, turnOff, openSystemSettings, evaluation, daily, preview, plan, gaps, openGaps, closeGaps, explainerOpen,
     offerExplainer, openExplainer, closeExplainer, recordOnboardingOffer, noteInsightView,
   ]);
 

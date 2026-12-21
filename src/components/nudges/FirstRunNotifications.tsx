@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
 import type { FirstMealResult } from "../../lib/firstMeal";
 import { isNativeNotificationsAvailable } from "../../lib/nativeNotifications";
-import { nudgeCopy } from "../../lib/nutrientNudges";
-import { useAppState } from "../../state/AppStateContext";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { MealNutrientRing } from "../firstmeal/MealNutrientRing";
 import { mealCoverage } from "../firstmeal/mealCoverage";
@@ -17,13 +15,11 @@ interface Props {
   onDone: () => void;
 }
 
-/** A sample note illustrates the feature. Only the ring uses the saved meal. */
+/** Preview the saved diary without requesting permission. */
 export function FirstRunNotifications({ result, onBack, onDone }: Props) {
   const nudges = useNutrientNudges();
-  const { state } = useAppState();
   const { profile } = useNutritionProfile();
   const native = isNativeNotificationsAvailable();
-  const sample = nudgeCopy("single", ["fiber"], state.preferences, nudges.settings.showNutrientNames);
   const coverage = mealCoverage(result.totals, profile);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -56,7 +52,7 @@ export function FirstRunNotifications({ result, onBack, onDone }: Props) {
         <OnboardingProgress chapter={4} fill={.25} />
       </div>
       <h1 className="fm-title" tabIndex={-1}>Get a heads-up</h1>
-      <p className="fm-alerts-copy">If a nutrient runs low for a few days, Mike can let you know and suggest foods to help.</p>
+      <p className="fm-alerts-copy">Later in the day, Mike can show what’s left toward your targets based on the meals you log.</p>
       <div className="fm-alerts-example">
         <MealNutrientRing shared size={144} percents={coverage.percents} animate={false}
           label={`Your meal lit ${coverage.lit} of 28 nutrients`}>
@@ -68,7 +64,7 @@ export function FirstRunNotifications({ result, onBack, onDone }: Props) {
             </g>
           </svg>
         </MealNutrientRing>
-        <div className="nn v7"><NudgePreview {...sample} time="Example" /></div>
+        <div className="nn v7"><NudgePreview {...nudges.preview} time="Example" /></div>
       </div>
       <div className="fm-actions">
         {failed ? <p className="fm-error" role="alert">Mike couldn’t request access. Try again or continue without alerts.</p> : (

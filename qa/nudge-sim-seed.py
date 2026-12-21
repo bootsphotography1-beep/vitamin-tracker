@@ -2,12 +2,12 @@
 
 usage: python3 qa/nudge-sim-seed.py <localstorage.sqlite3> [explainer|on|denied-copy] [fire-in-seconds]
 
-Seeds a finished-onboarding account with 7 logged days (the 7 full days before today) that are
-low in magnesium, fiber and vitamin D, and the nudge store:
+Seeds a finished-onboarding account with today's meals plus 7 prior days for the weekly sheet,
+and the nudge store:
   explainer  nudges off and the explainer never shown, so opening Today offers it
   on         nudges on, plus a sent note naming magnesium, fiber and vitamin D (id n00000000000000a1)
 An optional third argument sets mike:qa:nudge-fire-in-seconds (5..3600) so the planned nudge
-fires that many seconds after launch. Local QA only.
+fires that many seconds after launch inside the 4-9 PM check-in window. Local QA only.
 """
 import datetime as dt
 import json
@@ -32,7 +32,7 @@ EXTRA = {1: [("snacks", "usda-170567", "Almonds", 30)], 2: [("dinner", "usda-173
 
 diary = []
 n = 0
-for days_ago in range(1, 8):
+for days_ago in range(8):
     date = (today - dt.timedelta(days=days_ago)).isoformat()
     for meal, food, name, grams in BASE + EXTRA.get(days_ago, []):
         n += 1
@@ -49,14 +49,14 @@ rows = {
     "mike:nutrients-tutorial-seen:v1": "1",
 }
 
-yesterday = today - dt.timedelta(days=1)
-fire = dt.datetime.combine(yesterday, dt.time(17, 30)).astimezone()
+previous = today - dt.timedelta(days=6)
+fire = dt.datetime.combine(previous, dt.time(17, 30)).astimezone()
 note = {"id": "n00000000000000a1", "kind": "summary", "nutrients": ["magnesium", "fiber", "vitaminD"], "pcts": {},
-        "date": yesterday.isoformat(), "fireAt": int(fire.timestamp() * 1000), "openedAt": None}
+        "date": previous.isoformat(), "fireAt": int(fire.timestamp() * 1000), "openedAt": None}
 if mode == "explainer":
     rows["mike:nutrient-nudges:v1"] = {"version": 1, "settings": {"enabled": False}, "history": {"sent": [], "explainerShownAt": [], "salt": "0123456789abcdef"}}
 else:
-    rows["mike:nutrient-nudges:v1"] = {"version": 1, "settings": {"enabled": True}, "history": {"sent": [note], "explainerShownAt": [], "salt": "0123456789abcdef"}}
+    rows["mike:nutrient-nudges:v1"] = {"version": 2, "settings": {"enabled": True, "sendTime": "21:00", "nutrients": ["magnesium", "vitaminD", "fiber"]}, "history": {"sent": [note], "explainerShownAt": [], "salt": "0123456789abcdef"}}
 
 c = sqlite3.connect(db)
 for k, v in rows.items():

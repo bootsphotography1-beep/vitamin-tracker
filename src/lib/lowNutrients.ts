@@ -2,15 +2,14 @@ import type { Food } from "../data/foodTypes";
 import { NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import { addDays } from "./dates";
 import { getNutrientReference, type NutritionProfile } from "./nutrientReference";
-import { ageBandForAge, estimateNutritionTargets } from "./nutritionTargets";
+import { ageBandForAge, estimateNutritionTargets, type NutritionTargets } from "./nutritionTargets";
 import { computeTotals, round, type DayTotals, type DiaryEntryLike } from "./nutrition";
 
 /**
  * The one 7-day "low nutrient" rule (docs/notifications/nutrient-push-proposal.md §2).
  *
- * Shared by the nutrient nudge planner (lib/nutrientNudges.ts) and the in-app
- * 7-day vitamin check (lib/supplementSuggestions.ts), so the notification and
- * the app can never disagree about what is low.
+ * Used for the Gaps sheet and the in-app vitamin check. Notifications
+ * evaluate today's entries separately against the same reference tables.
  *
  *  - Look-back: the last 7 full days. Today is excluded; it can only cancel.
  *  - Logged day: food in at least 2 meal slots, at any amount (no calorie
@@ -39,8 +38,7 @@ export const LOW_AVERAGE_PCT_THRESHOLD = 65;
 /** Counted days strictly under 75% of target; today at or over 75% cancels. */
 export const LOW_DAY_PCT_THRESHOLD = 75;
 
-/** The 15 nutrients nudges and the Gaps sheet can name. All are regular nutrients, on by default;
- *  a person can switch any of them off in Settings. */
+/** Original nutrients used by the weekly Gaps sheet and vitamin check. */
 export const ALL_NUDGE_NUTRIENTS: readonly NutrientId[] = [
   "protein",
   "fiber",
@@ -58,6 +56,54 @@ export const ALL_NUDGE_NUTRIENTS: readonly NutrientId[] = [
   "vitaminK",
   "choline",
 ];
+
+/** Daily alerts also support the diary's carbohydrate and fat goals.
+ * Keep the weekly vitamin check's list and saved selections unchanged. */
+export const DAILY_NUDGE_NUTRIENTS: readonly NutrientId[] = [...ALL_NUDGE_NUTRIENTS, "carbohydrates", "totalFat"];
+
+export interface DailyDeficit {
+  nutrientId: NutrientId;
+  remaining: number;
+  targetAmount: number;
+  unit: Unit;
+  pct: number;
+}
+
+export interface DailyNutrients {
+  todayDate: string;
+  deficits: DailyDeficit[];
+}
+
+/** A missing label or unresolved food is unknown, even if other foods
+ * reported zero. Compare unrounded fractions across units, with ties in
+ * the stable Settings order. All meal slots count, including archived ones. */
+export function evaluateDailyNutrients(params: {
+  diary: readonly (DiaryEntryLike & { id: string; date: string })[];
+  todayDate: string;
+  getFood: (id: string) => Food | undefined;
+  profile: NutritionProfile;
+  macroTargets: NutritionTargets;
+}): DailyNutrients {
+  const { diary, todayDate, getFood, profile, macroTargets } = params;
+  const entries = diary.filter(entry => entry.date === todayDate && !entry.id.startsWith("demo-"));
+  const deficits: DailyDeficit[] = [];
+  if (!entries.length) return { todayDate, deficits };
+
+  const { totals } = computeTotals(entries, getFood);
+  for (const nutrientId of DAILY_NUDGE_NUTRIENTS) {
+    const { complete, sum, unit } = totals[nutrientId];
+    if (!complete || sum == null || !Number.isFinite(sum) || sum < 0) continue;
+    const macro = nutrientId === "protein" || nutrientId === "carbohydrates" || nutrientId === "totalFat";
+    if (macro && profile.goal === "track-only") continue;
+    const target = macro ? macroTargets[nutrientId] : resolveLowNutrientTarget(nutrientId, { profile })?.value;
+    if (target == null || !Number.isFinite(target) || target <= 0) continue;
+    const remaining = round(target - sum, 2);
+    if (remaining <= 0) continue;
+    deficits.push({ nutrientId, remaining, targetAmount: target, unit, pct: 100 * sum / target });
+  }
+  deficits.sort((a, b) => a.pct - b.pct);
+  return { todayDate, deficits };
+}
 
 /** Skipped unless age and sex are set (their DVs sit well above many adults' DRI). */
 export const AGE_SEX_REQUIRED_NUTRIENTS: ReadonlySet<NutrientId> = new Set<NutrientId>([

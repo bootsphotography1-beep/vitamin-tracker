@@ -7,9 +7,7 @@ import type { DiaryEntry } from "./storage";
 /**
  * 7-day micronutrient check-in & supplement guidance.
  *
- * What counts as low comes from the shared 7-day rule in lib/lowNutrients.ts,
- * the same one the nutrient nudges use, so the app and a notification never
- * disagree:
+ * The weekly rule in lib/lowNutrients.ts uses
  *  - the last 7 full days before `selectedDate` (that day itself is excluded);
  *  - at least 4 logged days (food in 2 or more meal slots) to unlock;
  *  - never treats missing/unreported food-label data as 0: a nutrient needs

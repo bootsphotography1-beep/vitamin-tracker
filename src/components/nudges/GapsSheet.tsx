@@ -1,15 +1,13 @@
 import { useEffect, useId, useMemo, useRef } from "react";
-import { todayKey } from "../../lib/dates";
 import { getFoodResolver } from "../../lib/foods";
 import { deviceTimeZone, formatTime12h, localTimeInZone } from "../../lib/localTime";
 import type { NudgeNote } from "../../lib/nutrientNudges";
-import type { SevenDayLowNutrientsResult } from "../../lib/lowNutrients";
+import type { DailyNutrients, SevenDayLowNutrientsResult } from "../../lib/lowNutrients";
 import type { NutrientId } from "../../data/nutrients";
 import { useAppState } from "../../state/AppStateContext";
-import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { mealSlotForNow } from "../firstmeal/quickPicks";
 import { FoodRowIcon } from "../ui/FoodRowIcon";
-import { buildGapsView, easyIdeasFromHistory, type GapRow } from "./gapsModel";
+import { buildDailyGapsView, buildGapsView, easyIdeasFromHistory, type GapRow } from "./gapsModel";
 import { PlusIcon } from "./NudgeParts";
 import { useExitGhost } from "../motion/exitGhost";
 
@@ -59,34 +57,35 @@ function GapRowButton({ row, onOpen }: { row: GapRow; onOpen: (id: NutrientId) =
  *  nutrient detail privately (no nutrient id in the URL). */
 export function GapsSheet({
   evaluation,
+  daily,
   picked,
   note,
   onClose,
   onOpenSettings,
 }: {
   evaluation: SevenDayLowNutrientsResult;
+  daily: DailyNutrients;
   picked: readonly NutrientId[];
   note: NudgeNote | null;
   onClose: () => void;
   onOpenSettings: () => void;
 }) {
   const { state, dispatch } = useAppState();
-  const { profile, targets } = useNutritionProfile();
   const titleId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const view = useMemo(() => buildGapsView(evaluation, picked, note), [evaluation, picked, note]);
+  const isDaily = note?.kind === "daily";
+  const view = useMemo(() => isDaily
+    ? buildDailyGapsView(daily, picked, note)
+    : buildGapsView(evaluation, picked, note), [isDaily, daily, evaluation, picked, note]);
   const getFood = useMemo(() => getFoodResolver(state.customFoods), [state.customFoods]);
-  const ideaIds = (view.named.length ? view.named : view.others).slice(0, 3).map((row) => row.id);
   const ideas = useMemo(
     () => easyIdeasFromHistory({
       diary: state.diary,
-      todayDate: todayKey(),
+      todayDate: daily.todayDate,
       getFood,
-      nutrientIds: ideaIds,
-      targets: { profile, proteinGrams: targets?.protein ?? null },
+      rows: (view.named.length ? view.named : view.others).slice(0, 3),
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.diary, getFood, ideaIds.join(","), profile, targets?.protein],
+    [state.diary, daily.todayDate, getFood, view],
   );
 
   useEffect(() => {
@@ -114,15 +113,15 @@ export function GapsSheet({
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".nn-sheet" });
   const timeZone = deviceTimeZone() ?? "UTC";
-  const enough = evaluation.enoughLoggedDays;
+  const enough = isDaily || evaluation.enoughLoggedDays;
   const nothing = enough && view.named.length === 0 && view.others.length === 0;
 
   return (
     <div ref={exitRef} className="v7 nn nn-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="nn-sheet nn-gaps" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="gaps-sheet">
         <div className="nn-grab" aria-hidden="true" />
-        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{GAPS_COPY.title}</h2>
-        <p className="nn-sub">{GAPS_COPY.intro}</p>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nn-title">{isDaily ? "Today’s targets" : GAPS_COPY.title}</h2>
+        <p className="nn-sub">{isDaily ? "Amounts left based on the meals logged today." : GAPS_COPY.intro}</p>
 
         {view.named.length > 0 && note ? (
           <>
@@ -136,7 +135,7 @@ export function GapsSheet({
         {view.others.length > 0 ? (
           <>
             <p className="nn-label" style={view.named.length ? { marginTop: 26 } : undefined}>
-              {view.named.length ? GAPS_COPY.alsoLow : GAPS_COPY.lowThisWeek}
+              {isDaily ? "Still open today" : view.named.length ? GAPS_COPY.alsoLow : GAPS_COPY.lowThisWeek}
             </p>
             <div className="nn-gap-card" data-testid="gaps-others">
               {view.others.map((row) => <GapRowButton key={row.id} row={row} onOpen={openNutrient} />)}
@@ -153,8 +152,8 @@ export function GapsSheet({
           </div>
         ) : nothing ? (
           <div className="nn-gap-card nn-gap-empty" data-testid="gaps-nothing-low">
-            <p className="nn-row-title">{GAPS_COPY.nothingLow}</p>
-            <p className="nn-sub">{GAPS_COPY.nothingLowSub}</p>
+            <p className="nn-row-title">{isDaily ? "No gaps to show right now" : GAPS_COPY.nothingLow}</p>
+            <p className="nn-sub">{isDaily ? "Only nutrients with data for every logged food are included." : GAPS_COPY.nothingLowSub}</p>
           </div>
         ) : null}
 

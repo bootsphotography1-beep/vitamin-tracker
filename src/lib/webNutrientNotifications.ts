@@ -23,11 +23,16 @@ export async function askBrowserPermission(): Promise<NotificationPermission | n
 
 /** Share the native planner's single slot, quiet hours and private copy.
  * Don't show stale alerts when a sleeping tab wakes after the slot. */
-export function scheduleBrowserNudge(request: NativeNutrientNudge, onOpen: (id: string) => void) {
+export function scheduleBrowserNudge(
+  request: NativeNutrientNudge,
+  onOpen: (id: string) => void,
+  stillCurrent: () => boolean = () => true,
+) {
   const at = Date.parse(request.fireAt);
   if (!Number.isFinite(at) || at <= Date.now()) return;
   const timer = window.setTimeout(() => {
-    if (browserPermission() !== "granted" || Date.now() - at >= 60_000) return;
+    const delay = Date.now() - at;
+    if (browserPermission() !== "granted" || delay < 0 || delay >= 60_000 || !stillCurrent()) return;
     try {
       const note = new Notification(request.title, {
         body: request.body, tag: "mike-nutrient", silent: true,

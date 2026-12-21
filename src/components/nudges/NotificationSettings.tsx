@@ -1,15 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { NutrientId } from "../../data/nutrients";
 import { formatTime12h } from "../../lib/localTime";
-import { ALL_NUDGE_NUTRIENTS, AGE_SEX_REQUIRED_NUTRIENTS, hasDriAgeAndSex } from "../../lib/lowNutrients";
+import { DAILY_NUDGE_NUTRIENTS, AGE_SEX_REQUIRED_NUTRIENTS, hasDriAgeAndSex } from "../../lib/lowNutrients";
 import {
   isClockInQuietHours,
   NUDGE_LABELS,
-  nudgeCopy,
+  FIRST_CHECK_IN,
   sendTimeOptions,
   type NudgeFrequency,
 } from "../../lib/nutrientNudges";
-import { useAppState } from "../../state/AppStateContext";
 import { isNativeNotificationsAvailable } from "../../lib/nativeNotifications";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
@@ -18,7 +17,7 @@ import { BellOffIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, NudgePreview
 
 export const SETTINGS_COPY = {
   title: "Notifications",
-  intro: "Gentle notes about nutrients that have been low for a few days.",
+  intro: "A late-day check on what’s left toward today’s targets, based on your logged meals.",
   master: "Nutrient nudges",
   masterSub: "Worked out on your iPhone.",
   deniedTitle: "Notifications are off for Mike",
@@ -33,11 +32,11 @@ export const SETTINGS_COPY = {
   nutrientsSub: "Mike only nudges about what you pick. A nutrient with no food data never counts as low.",
   ageSexFoot: "Iron, calcium and potassium need your age and sex for a fair target. Add them in More › Daily targets.",
   lockScreen: "Lock Screen",
-  showNames: "Show nutrient names",
+  showNames: "Show names and amounts",
   showNamesSub: "When off, nudges say “You have a gentle nutrient note.”",
   preview: "Preview",
   privacy: "Nothing about your nudges is sent to Mike’s servers or to analytics.",
-  backedOff: "The last 3 nudges went unopened, so Mike slowed to a weekly summary. Pick how often to change it back.",
+  backedOff: "The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back.",
   sendInQuiet: "Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again.",
 } as const;
 
@@ -46,7 +45,7 @@ const DAILY_OPTION = { value: "daily", title: "Daily", sub: "Up to 1 a day, only
 export const FREQUENCY_OPTIONS: ReadonlyArray<{ value: NudgeFrequency; title: string; sub: string }> = [
   { value: "few-weekly", title: "A few times a week", sub: "Up to 3 nudges, never two days in a row" },
   DAILY_OPTION,
-  { value: "weekly", title: "Weekly summary", sub: "One note on Sunday evening" },
+  { value: "weekly", title: "Weekly check-in", sub: "Sunday’s targets at your chosen time" },
 ];
 
 function quietOptions(): string[] {
@@ -58,7 +57,6 @@ function quietOptions(): string[] {
 /** More › Notifications (07; 06 when iOS has notifications off for Mike). */
 export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const nudges = useNutrientNudges();
-  const { state } = useAppState();
   const { profile } = useNutritionProfile();
   const { settings, updateSettings, access, effectiveEnabled, quietHours, setQuietHours } = nudges;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -84,14 +82,12 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
 
   const toggleNutrient = (id: NutrientId) => {
     const on = settings.nutrients.includes(id);
-    const next = on ? settings.nutrients.filter((n) => n !== id) : ALL_NUDGE_NUTRIENTS.filter((n) => n === id || settings.nutrients.includes(n));
+    const next = on ? settings.nutrients.filter((n) => n !== id) : DAILY_NUDGE_NUTRIENTS.filter((n) => n === id || settings.nutrients.includes(n));
     updateSettings({ nutrients: next });
   };
 
   const sendInQuiet = isClockInQuietHours(settings.sendTime, quietHours);
-  const previewCopy = nudges.plan.request && nudges.plan.note?.kind !== "log"
-    ? { title: nudges.plan.request.title, body: nudges.plan.request.body }
-    : nudgeCopy("single", ["fiber"], { diet: state.preferences.diet, exclusions: state.preferences.exclusions }, settings.showNutrientNames);
+  const early = settings.sendTime < FIRST_CHECK_IN;
   const ageSexMissing = !hasDriAgeAndSex(profile);
   const dim = effectiveEnabled ? "" : " nn-disabled";
 
@@ -190,6 +186,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               value={settings.sendTime}
               onChange={(e) => updateSettings({ sendTime: e.target.value })}
             >
+              {early && <option disabled value={settings.sendTime}>{formatTime12h(settings.sendTime)}</option>}
               {sendTimeOptions().map((time) => (
                 <option key={time} value={time} disabled={isClockInQuietHours(time, quietHours) && time !== settings.sendTime}>
                   {formatTime12h(time)}
@@ -197,6 +194,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
               ))}
             </select>
           </div>
+          {early && <p className="nn-note">Nudges are paused. Choose a time from 4 PM onward.</p>}
           <button type="button" className="nn-row nn-row--compact" aria-expanded={quietOpen} data-testid="nudge-quiet-hours" onClick={() => setQuietOpen((o) => !o)}>
             <span className="nn-row-text"><span className="nn-row-title">{SETTINGS_COPY.quietHours}</span></span>
             <span className="nn-row-value">
@@ -229,7 +227,7 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
         <p className="nn-label">{SETTINGS_COPY.nutrients}</p>
         <p className="nn-sub">{SETTINGS_COPY.nutrientsSub}</p>
         <div className="nn-chips" role="group" aria-label={SETTINGS_COPY.nutrients}>
-          {ALL_NUDGE_NUTRIENTS.map((id) => {
+          {DAILY_NUDGE_NUTRIENTS.map((id) => {
             const on = settings.nutrients.includes(id);
             return (
               <button
@@ -275,9 +273,8 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
       <div className={`nn-group${dim}`}>
         <p className="nn-label">{SETTINGS_COPY.preview}</p>
         <NudgePreview
-          title={previewCopy.title}
-          body={previewCopy.body}
-          time={formatTime12h(settings.sendTime)}
+          {...nudges.preview}
+          time={nudges.plan.request ? formatTime12h(settings.sendTime) : "Example"}
           testId="nudge-settings-preview"
         />
       </div>

@@ -103,6 +103,17 @@ describe("native bridge payload", () => {
     expect(JSON.stringify(sent)).not.toMatch(/nutrients|pcts|"40"/);
   });
 
+  it("distinguishes a failed clear from a completed clear so the provider can retry", async () => {
+    const calls = installPlugin();
+    expect(await clearNutrientNudges()).toBe(true);
+    expect(calls).toEqual(["clear"]);
+    const { Capacitor } = window as unknown as { Capacitor: { Plugins: { MikeNotifications: object } } };
+    Object.assign(Capacitor.Plugins.MikeNotifications, {
+      clearNutrientNudges: async () => { throw new Error("unavailable"); },
+    });
+    expect(await clearNutrientNudges()).toBe(false);
+  });
+
   it("is a safe no-op on the web", async () => {
     expect(await syncNutrientNudges([{ id: "n0123456789abcdef", fireAt: "x", title: "t", body: "b" }])).toEqual({
       scheduled: 0,
@@ -135,6 +146,23 @@ describe("native code", () => {
     expect(plugin).toMatch(/interruptionLevel = \.active/);
     expect(plugin).not.toMatch(/timeSensitive/);
     expect(plugin).toContain('"mike://gaps?note=\\(id)"');
+  });
+
+  it("serializes nutrient mutations and scopes replacement to one future, non-repeating request", () => {
+    const sync = plugin.slice(plugin.indexOf("func syncNutrientNudges"), plugin.indexOf("func clearNutrientNudges"));
+    const clear = plugin.slice(plugin.indexOf("func clearNutrientNudges"), plugin.indexOf("func openNotificationSettings"));
+    for (const op of [sync, clear]) {
+      expect(op).toContain("enqueue {");
+      expect(op).toContain("hasPrefix(Self.nutrientPrefix)");
+      expect(op).toContain("removePendingNotificationRequests");
+      expect(op).not.toContain("removeAllPending");
+    }
+    expect(sync).toContain("guard await Self.hasAccess(center)");
+    expect(sync).toContain("items.first");
+    expect(sync).toContain("date > Date()");
+    expect(sync).toContain("repeats: false");
+    expect(sync.match(/center.add\(request\)/g)).toHaveLength(1);
+    expect(sync.lastIndexOf("removePendingNotificationRequests")).toBeLessThan(sync.indexOf("center.add(request)"));
   });
 
   it("keeps the private copy in step with the JS constants", async () => {
