@@ -24,22 +24,9 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // One local request, replaced on every check. No lift information in the payload.
     @objc func setRestEnd(_ call: CAPPluginCall) {
-        let end = (call.getDouble("endAt") ?? 0) / 1000
+        let endAt = call.getDouble("endAt") ?? 0
         let sound = call.getBool("sound") ?? true
-        enqueue {
-            let center = UNUserNotificationCenter.current()
-            let id = "mike-rest"
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            let access = await center.notificationSettings().authorizationStatus
-            let interval = end - Date().timeIntervalSince1970
-            if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
-                let content = UNMutableNotificationContent()
-                content.title = "Mike"
-                content.body = "Rest complete"
-                if sound { content.sound = .default }
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-            }
+        MikeRestAlert.set(endAt: endAt, sound: sound) {
             call.resolve()
         }
     }
@@ -471,5 +458,52 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         if let date = formatter.date(from: value) { return date }
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: value)
+    }
+}
+
+/// The single "mike-rest" notification, replaced on every check. Shared by the
+/// plugin bridge and the Bluetooth engine so both replace the same request.
+/// Serialised: the last call wins, in call order. No lift information in the
+/// payload.
+enum MikeRestAlert {
+    private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-alert")
+    private static var lastTask: Task<Void, Never>?
+
+    /// Replaces the pending rest alert. `endAt` is epoch milliseconds, matching
+    /// the JS bridge; 0 clears the alert. Wrapped in a background task so a
+    /// Bluetooth wake finishes within the ~10 s iOS allows.
+    static func set(endAt: Double, sound: Bool, completion: (() -> Void)? = nil) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { set(endAt: endAt, sound: sound, completion: completion) }
+            return
+        }
+        let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
+        queue.async {
+            let previous = lastTask
+            lastTask = Task {
+                await previous?.value
+                await apply(endAt: endAt, sound: sound)
+                if taskID != .invalid {
+                    await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
+                }
+                completion?()
+            }
+        }
+    }
+
+    private static func apply(endAt: Double, sound: Bool) async {
+        let center = UNUserNotificationCenter.current()
+        let id = "mike-rest"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let access = await center.notificationSettings().authorizationStatus
+        let interval = endAt / 1000 - Date().timeIntervalSince1970
+        if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
+            let content = UNMutableNotificationContent()
+            content.title = "Mike"
+            content.body = "Rest complete"
+            if sound { content.sound = .default }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
     }
 }

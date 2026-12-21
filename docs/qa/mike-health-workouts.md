@@ -41,3 +41,14 @@ The [Train footer and scanner](../../src/components/train/WearableConnect.tsx) a
 2. Tap **Connect via Bluetooth**. Check the system permission prompt and deny access. Confirm Mike explains how to allow it. Re-enable access, try Bluetooth off and on, then scan without a wearable. Check that the empty state arrives 20 seconds after scanning actually starts.
 3. Enable HR Broadcast on WHOOP or use a compatible monitor. Check that the pulse animation accompanies scanning, device names update without duplicate rows and a device only shows as connected after subscribing. Test reduced motion and a long device name.
 4. Start a Mike workout, choose an exercise, and compare set detections and undo with actual work and rest. Test canceling a different pairing attempt while using Apple Health or Apple Watch. Verify disconnect, reconnect and a workout continuing after the sheet closes.
+
+### Locked phone and connection drops
+
+For a Bluetooth monitor, native code detects sets in the foreground and background, so there is one detector to test. [HeartStrapEngine.swift](../../native/ios/App/App/HeartStrapEngine.swift) keeps the connection, [WorkoutSetRecorder.swift](../../native/ios/App/App/WorkoutSetRecorder.swift) stores detected sets until Train has merged them, and [HeartRateDetector.swift](../../native/ios/App/App/HeartRateDetector.swift) must match [heartRateDetector.ts](../../src/lib/train/heartRateDetector.ts). After changing either detector, run `node scripts/heart-rate-vectors.mjs`, the Vitest suite and, on a Mac, `native/ios/HeartRateTests/run.sh`. Workouts are still started and finished by hand. Apple Watch and Apple Health detection still needs Mike in the foreground.
+
+1. Start a workout with a connected monitor and leave the phone alone. The screen stays awake. Finish the workout, or turn detection off, and confirm it locks normally again.
+2. Lock the phone, do three sets with 90-second rests, then three with 180-second rests. Each rest alert arrives once. Unlock: every set is ticked once, at the time the effort ended, and Undo restores a row without it returning.
+3. While locked, start the next set before the rest is over. The set still counts and the old rest alert does not arrive.
+4. During a workout, turn Bluetooth off and on, then walk out of range and back. The monitor reconnects without a tap and the gap does not log a set.
+5. With the phone locked, have iOS end the app for memory (not a swipe in the app switcher). Confirm it relaunches for the monitor and later sets are kept. Swiping Mike away stops detection until it is opened again.
+6. Finish or discard a workout, lock the phone and confirm the monitor disconnects.

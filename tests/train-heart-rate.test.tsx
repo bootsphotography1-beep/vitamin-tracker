@@ -100,6 +100,21 @@ function completionIndex(samples: ReturnType<typeof mockHeartRate>) {
   return samples.findIndex(s => detector.push(s));
 }
 
+/** Crafted waveform: [seconds, fromBpm, toBpm] segments sampled every 2 s,
+ * so a test controls exactly when a rise, plateau and recovery happen. */
+function wave(start: number, segments: [number, number, number][]) {
+  const out: { t: number; bpm: number }[] = [];
+  let t = start;
+  for (const [seconds, from, to] of segments) {
+    const steps = Math.max(1, Math.round(seconds / 2));
+    for (let i = 0; i < steps; i++) {
+      out.push({ t, bpm: Math.round(from + (to - from) * (i / steps)) });
+      t += 2000;
+    }
+  }
+  return out;
+}
+
 describe("Train heart rate", () => {
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -573,5 +588,104 @@ describe("Train heart rate", () => {
     expect(button(/Connect Apple Health/)).toBeUndefined();
     expect(document.querySelector(".tr-hr-msg")?.textContent).toContain("check Mike’s heart rate access");
     expect(document.querySelector(".tr-header")?.textContent).toContain("Waiting for heart rate");
+  });
+
+  it("logs every set on exact 90 s rests with the done and rest backdated to the detection", async () => {
+    health.latestRestingHeartRate.mockResolvedValue({});
+    await render({ source: "health" });
+    const start = Date.now();
+    const samples = wave(start, [
+      [20, 60, 60], [10, 60, 130], [20, 130, 130], [10, 130, 70], [14, 70, 70],
+      [71, 70, 62],
+      [10, 62, 130], [20, 130, 130], [10, 130, 70], [14, 70, 70],
+    ]);
+    // One act per sample, like real time: each commit lands before the next reading.
+    const now = vi.spyOn(Date, "now");
+    const confirmed: number[] = [];
+    let seen = 0;
+    for (const sample of samples) {
+      now.mockReturnValue(sample.t);
+      await act(async () => { health.emit("heartRate", sample); });
+      const count = readTraining().draft?.lifts[0].rows.filter(r => r.done).length ?? 0;
+      while (seen < count) { confirmed.push(sample.t); seen += 1; }
+    }
+    now.mockRestore();
+    expect(confirmed).toHaveLength(2);
+    const { lifts, timer } = readTraining().draft!;
+    const [first, second] = lifts[0].rows;
+    expect(first.autoLogged).toBe(true);
+    expect(second.autoLogged).toBe(true);
+    // Backdated: each done is when the recovery began, not the confirming sample.
+    expect(Date.parse(first.done!)).toBeLessThan(confirmed[0]);
+    expect(Date.parse(second.done!)).toBeLessThan(confirmed[1]);
+    expect(Date.parse(second.done!)).toBeGreaterThan(Date.parse(first.done!));
+    // The rest is backdated to the same moment as its set.
+    expect(timer).toEqual({ id: second.id, seconds: 90, endAt: Date.parse(second.done!) + 90_000 });
+  });
+
+  it("an effort during a rest ends the rest and logs the set", async () => {
+    health.latestRestingHeartRate.mockResolvedValue({});
+    await render({ source: "health" });
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now");
+    const emit = async (sample: { t: number; bpm: number }) => {
+      now.mockReturnValue(sample.t);
+      await act(async () => { health.emit("heartRate", sample); });
+    };
+    for (const sample of wave(start, [[20, 60, 60], [10, 60, 130], [20, 130, 130], [10, 130, 70], [14, 70, 70]])) await emit(sample);
+    const afterFirst = readTraining().draft!;
+    const first = afterFirst.lifts[0].rows[0];
+    expect(first.done).toBeTruthy();
+    const restEnd = afterFirst.timer!.endAt;
+    expect(restEnd).toBe(Date.parse(first.done!) + 90_000);
+    // A new effort rises during the rest: it ends the rest early and logs itself.
+    let clearedAt = 0;
+    let loggedAt = 0;
+    for (const sample of wave(start + 74_000, [[26, 70, 62], [10, 62, 130], [20, 130, 130], [10, 130, 70], [14, 70, 70]])) {
+      await emit(sample);
+      const draft = readTraining().draft!;
+      if (!clearedAt && !draft.timer) clearedAt = sample.t;
+      if (!loggedAt && draft.lifts[0].rows[1].done) loggedAt = sample.t;
+    }
+    now.mockRestore();
+    expect(clearedAt).toBeGreaterThan(0);
+    expect(loggedAt).toBeGreaterThan(clearedAt);
+    const { lifts, timer } = readTraining().draft!;
+    const second = lifts[0].rows[1];
+    expect(second.autoLogged).toBe(true);
+    // Backdated before the rest would have ended on its own.
+    expect(Date.parse(second.done!)).toBeLessThan(restEnd);
+    expect(timer).toEqual({ id: second.id, seconds: 90, endAt: Date.parse(second.done!) + 90_000 });
+  });
+
+  it("a rest ending mid-effort does not cancel the effort", async () => {
+    health.latestRestingHeartRate.mockResolvedValue({});
+    await render({ source: "health" });
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now");
+    const emit = async (sample: { t: number; bpm: number }) => {
+      now.mockReturnValue(sample.t);
+      await act(async () => { health.emit("heartRate", sample); });
+    };
+    for (const sample of wave(start, [[20, 60, 60], [10, 60, 130], [20, 130, 130], [10, 130, 70], [14, 70, 70]])) await emit(sample);
+    expect(readTraining().draft!.timer).toBeTruthy();
+    // The next rise straddles the rest end: the effort is under way when the
+    // logger's clock runs the rest out and clears the timer.
+    for (const sample of wave(start + 74_000, [[56, 70, 62], [10, 62, 130]])) await emit(sample);
+    now.mockReturnValue(start + 140_000);
+    await act(async () => {
+      health.emit("heartRate", { t: start + 140_000, bpm: 130 });
+      health.emit("heartRate", { t: start + 142_000, bpm: 130 });
+    });
+    // Let the logger's 200 ms clock tick past the rest end so it clears the timer.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+    expect(readTraining().draft!.timer).toBeUndefined();
+    for (const sample of wave(start + 144_000, [[16, 130, 130], [10, 130, 70], [14, 70, 70]])) await emit(sample);
+    now.mockRestore();
+    const { lifts, timer } = readTraining().draft!;
+    const second = lifts[0].rows[1];
+    expect(second.done).toBeTruthy();
+    expect(second.autoLogged).toBe(true);
+    expect(timer).toEqual({ id: second.id, seconds: 90, endAt: Date.parse(second.done!) + 90_000 });
   });
 });

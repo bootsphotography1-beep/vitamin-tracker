@@ -5,20 +5,29 @@
  *
  * One spike is one set's excursion: a sustained rise above the rolling rest
  * baseline, a peak inside the peak zone, then a sustained drop back down from
- * the peak. When the recovery drop completes, push() returns true exactly once
- * for that spike and the detector enters a cooldown that follows the rest
- * timer: an extended rest (restUntil moves out) extends the cooldown, while a
- * skipped or finished rest (restUntil gone or in the past) leaves only the
- * base cooldown. After the cooldown the detector parks in settle until the
- * rate is back near rest, so a high steady reading cannot re-trigger.
+ * the peak. When the recovery drop completes, push() returns one "set" event
+ * whose `at` is when the recovery began (the last reading still near the
+ * peak), not when it was confirmed. The detector then enters a cooldown that
+ * follows the rest timer, and parks in settle until the rate is back near
+ * rest, so a high steady reading cannot re-trigger.
  *
- * A manual rest (restUntil in the future) cancels any in-progress excursion
- * and blocks new ones: nothing triggers or completes while the rest runs, and
- * a cancelled excursion is never carried across the rest boundary. An
- * excursion that never reaches the peak zone, runs past maxSpikeMs, or is
+ * A new rest (restUntil in the future) cancels any in-progress excursion: it
+ * is the set the person just finished. While parked (rest, cooldown, settle)
+ * the detector tracks the lowest rate since the last effort. A clear new
+ * effort, a sustained climb of peakBpm above that trough, starts a new
+ * excursion even if the rate never got back to the first baseline. If a rest
+ * was still running, push() returns one "effort" event so the caller can end
+ * it. The trough only starts counting cooldownMs after a set or a new rest,
+ * because the rate can keep climbing briefly after the work stops.
+ *
+ * An excursion that never reaches the peak zone, runs past maxSpikeMs, or is
  * interrupted by a data gap longer than maxGapMs is abandoned to settle too,
  * so a stuck, drifting or patchy reading cannot fake a spike or join across
  * missing data.
+ *
+ * HeartRateDetector.swift is a line-for-line port that runs while the phone is
+ * locked. Change both together: tests/fixtures/heart-rate-vectors.json holds
+ * the shared curves and expected events.
  *
  * All times are epoch milliseconds. A sample is ignored when its timestamp or
  * bpm is not finite, the bpm falls outside [minBpm, maxBpm], the timestamp is
@@ -74,15 +83,21 @@ export interface HeartRateDetectorOptions {
   maxCooldownMs?: number;
 }
 
+export interface HeartRateEvent {
+  /** "set": a set finished at `at`. "effort": a new set began at `at`, during the running rest. */
+  kind: "set" | "effort";
+  at: number;
+}
+
 export interface HeartRateDetector {
   /**
-   * Feed one sample. Returns true exactly once per completed spike, on the
-   * sample where the sustained recovery drop completes. `restUntil` is the end
-   * of the rest timer currently running (epoch ms), if any: while it is in the
-   * future no excursion can start or complete, and during the cooldown it
-   * steers how long the detector stays parked.
+   * Feed one sample. Returns a "set" event once per completed spike, on the
+   * sample where the sustained recovery drop is confirmed. `restUntil` is the
+   * end of the rest timer currently running (epoch ms), if any. A clear new
+   * effort during that rest returns one "effort" event; the same restUntil is
+   * ignored from then on, so a caller that clears its timer late loses nothing.
    */
-  push(sample: HeartRateSample, restUntil?: number): boolean;
+  push(sample: HeartRateSample, restUntil?: number): HeartRateEvent | undefined;
   /** Break an effort when the target changes without losing the cooldown. */
   cancelEffort(): void;
 }
@@ -103,6 +118,17 @@ interface State {
   dropStart: number;
   cooldownBase: number;
   cooldownUntil: number;
+  /** Last reading still near the peak: when the recovery began. */
+  lastHigh: number;
+  /** Lowest smoothed rate since the last effort; follows the rate until troughFrom. */
+  trough: number;
+  troughFrom: number;
+  /** When the current climb above the trough began, and its highest rate. 0 is none. */
+  climbStart: number;
+  climbPeak: number;
+  /** The rest end last seen, and the one a new effort already ended. */
+  restSeen: number;
+  restEnded: number;
 }
 
 function finite(value: number | undefined, fallback: number): number {
@@ -148,6 +174,13 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     dropStart: 0,
     cooldownBase: 0,
     cooldownUntil: 0,
+    lastHigh: 0,
+    trough: seed ?? 0,
+    troughFrom: 0,
+    climbStart: 0,
+    climbPeak: 0,
+    restSeen: 0,
+    restEnded: 0,
   };
 
   // The cooldown follows a running rest timer, capped, and falls back to the
@@ -158,6 +191,27 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     } else {
       s.cooldownUntil = s.cooldownBase;
     }
+  }
+
+  // Measure the next effort from here. Before `from` the trough follows the rate.
+  function resetTrough(from: number): void {
+    s.trough = s.smoothed;
+    s.troughFrom = from;
+    s.climbStart = 0;
+    s.climbPeak = 0;
+  }
+
+  // True once a climb of peakBpm above the trough has held for riseSustainMs.
+  function climbed(t: number): boolean {
+    if (t < s.troughFrom || s.smoothed < s.trough) s.trough = s.smoothed;
+    if (s.smoothed < s.trough + peakBpm) {
+      s.climbStart = 0;
+      s.climbPeak = 0;
+      return false;
+    }
+    if (s.climbStart === 0) s.climbStart = t;
+    s.climbPeak = Math.max(s.climbPeak, s.smoothed);
+    return t - s.climbStart >= riseSustainMs;
   }
 
   // Park whatever excursion is in progress until the rate is back near rest,
@@ -171,13 +225,13 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     s.dropStart = 0;
   }
 
-  function push(sample: HeartRateSample, restUntil?: number): boolean {
+  function push(sample: HeartRateSample, restUntil?: number): HeartRateEvent | undefined {
     const t = sample?.t;
     const bpm = sample?.bpm;
-    if (typeof t !== "number" || !Number.isFinite(t)) return false;
-    if (typeof bpm !== "number" || !Number.isFinite(bpm)) return false;
-    if (bpm < minBpm || bpm > maxBpm) return false;
-    if (t <= s.lastT) return false;
+    if (typeof t !== "number" || !Number.isFinite(t)) return undefined;
+    if (typeof bpm !== "number" || !Number.isFinite(bpm)) return undefined;
+    if (bpm < minBpm || bpm > maxBpm) return undefined;
+    if (t <= s.lastT) return undefined;
     const first = s.lastT === -Infinity;
     const dt = t - s.lastT;
     const gap = !first && dt > maxGapMs;
@@ -185,7 +239,7 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     // Keep the impulse limit at normal cadence and allow modest extra movement
     // across a dropout, without admitting a single huge jump.
     const jumpLimit = maxSampleJumpBpm * Math.min(1.5, Math.sqrt(Math.max(1, dt / 6_000)));
-    if (!first && !gap && Math.abs(bpm - s.lastRaw) > jumpLimit) return false;
+    if (!first && !gap && Math.abs(bpm - s.lastRaw) > jumpLimit) return undefined;
 
     if (first && s.seeded) {
       // An overnight resting rate can be far below a standing pre-set rate.
@@ -204,15 +258,44 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
     const sm = s.smoothed;
     const base = s.baseline;
     const beta = first ? 0 : 1 - Math.pow(1 - baselineAlpha, dt / baselineRefMs);
-    const restActive = typeof restUntil === "number" && Number.isFinite(restUntil) && restUntil > t;
-    let completed = false;
+    const restRunning = typeof restUntil === "number" && Number.isFinite(restUntil) && restUntil > t;
+    const restActive = restRunning && restUntil !== s.restEnded;
+    let event: HeartRateEvent | undefined;
 
-    // A data gap or a manual rest breaks an in-progress excursion: park it
-    // until the rate is back near rest, so no spike joins across missing data
-    // or across the rest boundary. During a rest an elevated idle rate parks
-    // too, so it cannot trigger once the rest ends.
-    if (gap && (s.phase === "rising" || s.phase === "peak" || s.phase === "recovering")) abandon();
-    if (restActive && s.phase !== "cooldown" && s.phase !== "settle" && (s.phase !== "idle" || sm >= base + riseBpm)) abandon();
+    // A data gap breaks an in-progress excursion and says nothing about the
+    // trough on the far side.
+    if (gap) {
+      if (s.phase === "rising" || s.phase === "peak" || s.phase === "recovering") abandon();
+      resetTrough(t);
+    }
+    if (first) resetTrough(t);
+    // A new rest means the current effort just ended. Give the rate time to
+    // stop climbing before the trough counts.
+    if (restActive && restUntil !== s.restSeen) {
+      s.restSeen = restUntil!;
+      if (s.phase === "rising" || s.phase === "peak" || s.phase === "recovering") abandon();
+      if (s.phase !== "cooldown") resetTrough(t + cooldownMs);
+    }
+
+    const parked = s.phase === "cooldown" || s.phase === "settle" || (s.phase === "idle" && restActive);
+    if (parked && climbed(t)) {
+      if (restActive) {
+        s.restEnded = restUntil!;
+        event = { kind: "effort", at: s.climbStart };
+      }
+      s.phase = "peak";
+      s.baseline = s.trough;
+      s.excursionStart = s.climbStart;
+      s.peak = s.climbPeak;
+      s.reachedPeak = true;
+      s.lastHigh = t;
+      s.lastT = t;
+      s.lastRaw = bpm;
+      return event;
+    }
+    // An elevated idle rate during a rest parks, so it cannot trigger on its
+    // own once the rest ends. Its climb still counts from the trough.
+    if (restActive && s.phase === "idle" && sm >= base + riseBpm) s.phase = "settle";
 
     switch (s.phase) {
       case "idle": {
@@ -224,6 +307,7 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
           s.phase = "rising";
           s.riseStart = t;
           s.peak = sm;
+          s.lastHigh = t;
           s.reachedPeak = sm >= base + peakBpm;
         }
         break;
@@ -234,6 +318,7 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
           break;
         }
         s.peak = Math.max(s.peak, sm);
+        if (bpm >= s.peak - dropBpm / 2) s.lastHigh = t;
         if (sm >= base + peakBpm) s.reachedPeak = true;
         if (t - s.riseStart >= riseSustainMs) {
           s.phase = "peak";
@@ -243,11 +328,13 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
       }
       case "peak": {
         s.peak = Math.max(s.peak, sm);
+        if (bpm >= s.peak - dropBpm / 2) s.lastHigh = t;
         if (sm >= base + peakBpm) s.reachedPeak = true;
         if (t - s.excursionStart > maxSpikeMs || (!s.reachedPeak && t - s.excursionStart > noPeakAbortMs)) {
           // Not a set (stuck reading, or baseline drift): park until the
           // smoothed value is back near rest so it cannot instantly re-arm.
           s.phase = "settle";
+          resetTrough(t);
           break;
         }
         if (sm <= s.peak - dropBpm) {
@@ -259,6 +346,7 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
       case "recovering": {
         if (t - s.excursionStart > maxSpikeMs || (!s.reachedPeak && t - s.excursionStart > noPeakAbortMs)) {
           s.phase = "settle";
+          resetTrough(t);
           break;
         }
         if (sm > s.peak - dropBpm) {
@@ -269,12 +357,14 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
           // Only an excursion that reached the peak zone and lasted long
           // enough counts; anything else parks instead of cooling down.
           if (s.reachedPeak && t - s.excursionStart >= minSpikeMs) {
-            completed = true;
+            event = { kind: "set", at: s.lastHigh };
             s.phase = "cooldown";
             s.cooldownBase = t + cooldownMs;
             s.cooldownUntil = s.cooldownBase;
+            resetTrough(s.cooldownBase);
           } else {
             s.phase = "settle";
+            resetTrough(t);
           }
         }
         break;
@@ -295,11 +385,13 @@ export function createHeartRateDetector(options: HeartRateDetectorOptions = {}):
 
     s.lastT = t;
     s.lastRaw = bpm;
-    return completed;
+    return event;
   }
 
   function cancelEffort() {
-    if (s.phase !== "idle" && s.phase !== "cooldown") abandon();
+    if (s.phase === "idle" || s.phase === "cooldown") return;
+    abandon();
+    resetTrough(s.lastT + cooldownMs);
   }
 
   return { push, cancelEffort };

@@ -3684,6 +3684,7 @@
   "{count} of {total}": "{count}/{total}",
   "{count} programs": "프로그램 {count}개",
   "{count} selected": "{count}개 선택됨",
+  "{count} sets auto-logged": "세트 {count}개 자동 기록됨",
   "{count} this week": "이번 주 {count}개",
   "{count} vitamins and minerals": "비타민과 미네랄 {count}개",
   "{count} vitamins and minerals. Replay the reveal.": "비타민과 미네랄 {count}개. 다시 보기 재생.",

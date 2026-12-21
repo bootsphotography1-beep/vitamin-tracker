@@ -2,7 +2,7 @@
    language and reads straight from Info.plist). Keep in step with Info.plist:
    a key changed there in English keeps showing this older text until updated. */
 
-"NSBluetoothAlwaysUsageDescription" = "Mike는 블루투스 스트랩의 심박수 데이터를 사용해 회복 중에 세트를 자동으로 기록해요.";
+"NSBluetoothAlwaysUsageDescription" = "Mike는 운동 중 세트를 감지하기 위해 웨어러블의 실시간 심박수를 사용해요. iPhone이 잠겨 있을 때도 사용해요.";
 
 "NSCameraUsageDescription" = "Mike는 카메라로 바코드를 스캔하고 식사와 영양성분표를 촬영해요. 식사 사진은 iPhone에서 Apple Vision이 분석하며 업로드되지 않아요. Mike의 클라우드 AI를 허용하면 영양성분표 사진이 수치를 읽기 위해 Mike 서버를 거쳐 Google Gemini로 전송돼요.";
 

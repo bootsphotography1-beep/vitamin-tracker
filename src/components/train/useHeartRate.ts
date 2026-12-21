@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatc
 import { msg, useT } from "../../i18n";
 import type { CoachSettings } from "../../lib/coach/types";
 import { createHeartRateDetector } from "../../lib/train/heartRateDetector";
-import { acquireStrap, heartRatePlugins, listen, statusLinked, type Reading, type Status } from "../../lib/train/heartRateStream";
+import { acquireStrap, heartRatePlugins, listen, statusLinked, strapConnectionLost, type DetectedSet, type NativeWorkout, type Reading, type Status, type StrapPlugin } from "../../lib/train/heartRateStream";
 import { useUndoToastOptional, type UndoToastHandle } from "../motion/UndoToast";
 import { haptic } from "../../lib/haptics";
-import { heartRateTarget, logDetectedSet, undoDetectedSet, type Draft, type Row, type Training } from "../../lib/train/workout";
+import { heartRateTarget, heartRateTargets, logDetectedSet, mergeDetectedSets, undoDetectedSet, type Draft, type Lift, type Row, type Training } from "../../lib/train/workout";
 
 type Source = CoachSettings["heartRate"];
 const accessChanged = "mike:heart-rate-access";
@@ -44,6 +44,7 @@ export function useStrap(config: Source, onDrop?: () => void, connect = true) {
     const remove = listen(strap, "status", next => {
       updated = true;
       live.current = next;
+      strapConnectionLost(next);
       drop(next);
       report(next);
     }, failed);
@@ -109,12 +110,22 @@ export function useHeartRateSettings(config: Source) {
   };
 }
 
+/** One submitted set waiting for the commit that verifies it, for the undo toast. */
+interface PendingSet { before: Row; rowId: string; done: string }
+
 /** Owned by the active draft, even while another screen covers the logger. */
-export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, setData: Dispatch<SetStateAction<Training>>) {
+export function useWorkoutHeartRate(
+  config: Source,
+  draft: Draft | undefined,
+  setData: Dispatch<SetStateAction<Training>>,
+  options?: { suspendedDraft?: boolean; restSound?: boolean },
+) {
   const t = useT();
   const source = config?.source;
   const id = config?.strapId;
   const draftId = draft?.id;
+  const suspendedDraft = options?.suspendedDraft ?? false;
+  const restSound = options?.restSound ?? true;
   const latest = useRef(draft);
   const acceptAfter = useRef(0);
   const detector = useRef<ReturnType<typeof createHeartRateDetector>>();
@@ -128,8 +139,8 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
   const [message, setMessage] = useState("");
   const [access, refresh] = useState(0);
   const undo = useUndoToastOptional();
-  const pending = useRef<{ before: Row; at: number }>();
-  const notice = useRef<{ row: Row; handle: UndoToastHandle }>();
+  const pending = useRef<PendingSet[]>();
+  const notice = useRef<{ rows: Row[]; handle: UndoToastHandle }>();
   useEffect(() => () => {
     notice.current?.handle.dismiss();
     notice.current = undefined;
@@ -137,31 +148,46 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
   }, [draftId]);
   const targetId = draft && source ? heartRateTarget(draft)?.row.id : undefined;
   useLayoutEffect(() => { latest.current = draft; }, [draft]);
+  // Resets on source, target and status changes — but not on the rest timer:
+  // a rest ending mid-effort must not cancel the effort the detector owns.
   useLayoutEffect(() => {
     acceptAfter.current = Date.now();
     detector.current?.cancelEffort();
-  }, [source, id, targetId, draft?.timer?.endAt, status.state, status.id]);
+  }, [source, id, targetId, status.state, status.id]);
 
   // Only announce a committed change. A manual check or discard may have won the race.
   useEffect(() => {
     const previous = notice.current;
-    if (previous && !draft?.lifts.some(l => l.rows.some(r => r.id === previous.row.id && r.done === previous.row.done))) {
+    if (previous && !previous.rows.every(row => draft?.lifts.some(l => l.rows.some(r => r.id === row.id && r.done === row.done)))) {
       previous.handle.dismiss();
       notice.current = undefined;
     }
-    const event = pending.current;
-    if (!event || !draft) return;
+    const events = pending.current;
+    if (!events?.length || !draft) return;
     pending.current = undefined;
-    const lift = draft.lifts.find(l => l.rows.some(r => r.id === event.before.id));
-    const row = lift?.rows.find(r => r.id === event.before.id);
-    if (!lift || !row?.autoLogged || row.done !== new Date(event.at).toISOString()) return;
+    const landed: { before: Row; row: Row; lift: Lift }[] = [];
+    for (const event of events) {
+      const lift = draft.lifts.find(l => l.rows.some(r => r.id === event.rowId));
+      const row = lift?.rows.find(r => r.id === event.rowId);
+      if (!lift || !row?.autoLogged || row.done !== event.done) continue;
+      landed.push({ before: event.before, row, lift });
+    }
+    if (!landed.length) return;
     haptic("success");
+    const text = landed.length === 1
+      ? t("Set {number} auto-logged", { number: landed[0].lift.rows.indexOf(landed[0].row) + 1 })
+      : t("{count} sets auto-logged", { count: landed.length });
+    const noticedDraftId = draft.id;
     const handle = undo?.showUndoToast({
-      variant: "train", message: t("Set {number} auto-logged", { number: lift.rows.indexOf(row) + 1 }),
-      durationMs: 8000,
-      onUndo: () => setData(old => undoDetectedSet(old, draft.id, event.before, row)),
+      variant: "train", message: text, durationMs: 8000,
+      onUndo: () => setData(old => {
+        // Newest first; each row keeps the state it had before its set.
+        let next = old;
+        for (const entry of [...landed].reverse()) next = undoDetectedSet(next, noticedDraftId, entry.before, entry.row);
+        return next;
+      }),
     });
-    if (handle) notice.current = { row, handle };
+    if (handle) notice.current = { rows: landed.map(entry => entry.row), handle };
   }, [draftId, draft?.lifts, setData, undo, t]);
 
   useEffect(() => {
@@ -171,6 +197,126 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
     return () => window.removeEventListener(accessChanged, restart);
   }, [source]);
 
+  // ── Native path ────────────────────────────────────────────────────────
+  // A strap bridge with setWorkout owns detection itself, in the foreground
+  // and while the phone is locked; JS never runs its own detector for it.
+  const nativeStrap = source === "strap" && !!id && typeof strap?.setWorkout === "function" ? strap : undefined;
+  const snapshot: NativeWorkout | undefined = nativeStrap && draft && id ? {
+    draftId: draft.id, strapId: id, start: draft.start,
+    targets: heartRateTargets(draft),
+    restEnd: draft.timer?.endAt ?? 0,
+    restSound,
+    merged: draft.mergedSets ?? [],
+  } : undefined;
+  const snapshotJson = snapshot ? JSON.stringify(snapshot) : undefined;
+  // Async handlers (reads, visibility) read the latest render through this ref
+  // instead of closing over a stale one.
+  const nativeNow = useRef<{ plugin: StrapPlugin | undefined; snapshot: NativeWorkout | undefined }>(
+    { plugin: undefined, snapshot: undefined });
+  useLayoutEffect(() => {
+    nativeNow.current = { plugin: nativeStrap, snapshot };
+  });
+  const armed = useRef<{ plugin: StrapPlugin; key: string }>();
+  const sentJson = useRef<string>();
+  const swept = useRef(false);
+
+  // Re-send the armed snapshot on demand (page visible): native reads it as a
+  // sign the workout is still in use.
+  const sendSnapshot = useCallback(() => {
+    const { plugin, snapshot: current } = nativeNow.current;
+    if (!plugin?.setWorkout || !current) return;
+    sentJson.current = JSON.stringify(current);
+    armed.current = { plugin, key: current.draftId + "\n" + current.strapId };
+    void plugin.setWorkout({ workout: current }).catch(() => {});
+  }, []);
+
+  // Arm the native detector whenever the snapshot content changes. When the
+  // draft ends, is discarded or the source leaves this strap, disarm — unless
+  // the provider is suspended over the stored draft, where the null would
+  // erase sets logged while the phone was locked.
+  useEffect(() => {
+    const plugin = nativeStrap;
+    const key = plugin && draftId && id ? draftId + "\n" + id : undefined;
+    const previous = armed.current;
+    if (previous && (!plugin || plugin !== previous.plugin || key !== previous.key) && !suspendedDraft) {
+      armed.current = undefined;
+      sentJson.current = undefined;
+      void previous.plugin.setWorkout!({ workout: null }).catch(() => {});
+    } else if (!previous && !plugin && !suspendedDraft && !swept.current) {
+      // Native keeps its workout across a relaunch. If the draft it belonged to
+      // is gone, let the strap go.
+      void heartRatePlugins().strap?.setWorkout?.({ workout: null }).catch(() => {});
+    }
+    if (!suspendedDraft) swept.current = true;
+    if (!plugin?.setWorkout || !snapshotJson || !key) return;
+    if (sentJson.current === snapshotJson) return;
+    sentJson.current = snapshotJson;
+    armed.current = { plugin, key };
+    void plugin.setWorkout({ workout: JSON.parse(snapshotJson) as NativeWorkout }).catch(() => {});
+  }, [nativeStrap, draftId, id, snapshotJson, suspendedDraft]);
+
+  // Read the sets the native detector logged — on mount, on setsChanged and
+  // when the page becomes visible — and merge them. Overlapping reads apply in
+  // issue order only: a superseded read, or one that outlives its draft, never
+  // lands. On visible the merge runs first, then the snapshot is re-sent.
+  const readSeq = useRef(0);
+  useEffect(() => {
+    const plugin = nativeStrap;
+    if (!plugin) return;
+    let active = true;
+    const read = async (): Promise<void> => {
+      if (!plugin.detectedSets) return;
+      const draftIdAtRead = latest.current?.id;
+      const seq = ++readSeq.current;
+      let result: { sets: DetectedSet[]; endedRest: number };
+      try {
+        result = await plugin.detectedSets();
+      } catch {
+        return;
+      }
+      if (!active || seq !== readSeq.current) return;
+      const d = latest.current;
+      if (!d || d.id !== draftIdAtRead) return;
+      // Stage the toast entries from the latest committed draft; the commit
+      // check in the toast effect verifies each one actually landed.
+      const already = new Set(d.mergedSets ?? []);
+      const entries: PendingSet[] = [];
+      for (const set of result.sets) {
+        if (set.draftId !== d.id || already.has(set.id)) continue;
+        const row = d.lifts.flatMap(l => l.rows).find(r => r.id === set.rowId);
+        if (!row || row.done) continue;
+        entries.push({ before: row, rowId: row.id, done: new Date(Math.max(set.at, d.start)).toISOString() });
+      }
+      if (entries.length) pending.current = entries;
+      const now = Date.now();
+      setData(old => old.draft?.id !== draftIdAtRead ? old : mergeDetectedSets(old, result.sets, result.endedRest, now));
+    };
+    void read();
+    const remove = plugin.detectedSets ? listen(plugin, "setsChanged", () => { void read(); }, () => {}) : () => {};
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      void read().then(() => { if (active) sendSnapshot(); });
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      active = false;
+      readSeq.current += 1;
+      remove();
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [nativeStrap, draftId, setData, sendSnapshot]);
+
+  // Keep the screen awake while a workout with a heart-rate source is active.
+  // The method is optional and lives on the strap plugin (it disables the idle
+  // timer app-wide); rejections are decorative.
+  useEffect(() => {
+    const plugin = heartRatePlugins().strap;
+    if (!plugin?.setKeepAwake || !draftId || !source) return;
+    void plugin.setKeepAwake({ on: true }).catch(() => {});
+    return () => { void plugin.setKeepAwake!({ on: false }).catch(() => {}); };
+  }, [draftId, source]);
+
+  // ── JS detector path (health, watch, or a strap bridge without setWorkout) ──
   useEffect(() => {
     setMessage("");
     if (!source || !draftId) return;
@@ -211,17 +357,32 @@ export function useWorkoutHeartRate(config: Source, draft: Draft | undefined, se
       clearTimeout(lost);
       lost = setTimeout(waiting, 15_000);
       setMessage(msg("Heart rate live"));
+      // The native path only mirrors the live message; the strap's own
+      // detector owns sets and rests, in the foreground and locked alike.
+      if (source === "strap" && typeof strap?.setWorkout === "function") return;
       detector.current ??= createHeartRateDetector({ restingBpm: seed, maxGapMs: 12_000 });
       const target = heartRateTarget(d);
       // Keep learning the baseline even before the first exercise is chosen.
       const restUntil = target ? d.timer?.endAt : t + 1;
-      const completed = detector.current.push(reading, restUntil);
-      if (!completed || !target || (d.timer?.endAt ?? 0) > now) return;
-      pending.current = { before: target.row, at: now };
+      const event = detector.current.push(reading, restUntil);
+      if (!event) return;
+      if (event.kind === "effort") {
+        // A clear new effort during the running rest ends it — but only the
+        // rest this effort was measured against.
+        const ended = restUntil;
+        setData(old => {
+          const timer = old.draft?.timer;
+          if (old.draft?.id !== draftId || !timer || timer.endAt !== ended) return old;
+          return { ...old, draft: { ...old.draft, timer: undefined } };
+        });
+        return;
+      }
+      if (!target) return;
+      pending.current = [{ before: target.row, rowId: target.row.id, done: new Date(Math.max(event.at, d.start)).toISOString() }];
       setData(old => {
         const current = old.settings.heartRate;
         if (current?.source !== source || current.strapId !== id) return old;
-        return logDetectedSet(old, draftId, target.row.id, now);
+        return logDetectedSet(old, draftId, target.row.id, event.at, now);
       });
     };
     if (mock) {
