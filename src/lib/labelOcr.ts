@@ -1,4 +1,4 @@
-import { deviceLabelRegion, isLabelRegion } from "./labelRegion";
+import { preferredLabelRegion, isLabelRegion } from "./labelRegion";
 import { webRoutingAvailable } from "./webRoutes";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { downscalePhoto } from "./geminiVision";
@@ -112,7 +112,7 @@ export async function analyzeNutritionLabelPhoto(
   const image = await downscalePhoto(source);
   const res = await fetchJson<{ label?: LabelOcrResponsePayload }>(route.url, {
     method: "POST",
-    body: { kind: "label_ocr", image, ...(!webRoutingAvailable() ? { region: deviceLabelRegion() } : {}), ...(gtinUpc ? { gtinUpc } : {}) },
+    body: { kind: "label_ocr", image, ...(!webRoutingAvailable() ? { region: preferredLabelRegion() } : {}), ...(gtinUpc ? { gtinUpc } : {}) },
     ...(route.headers ? { headers: route.headers } : {}),
     signal,
     timeoutMs: 25_000,

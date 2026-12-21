@@ -12,7 +12,13 @@ Local verification on 2026-12-21 against origin/main ee15ca7. No production writ
 
 ## Labels and supplements
 
-The gateway label-scan Worker and the mike-chat label_ocr handler ask for printed regional evidence first. Mobile provides a device-region fallback. FDA and bilingual CFIA panels retain total carbohydrate. Canadian sugars use a 100 g DV. UK/EU and AU/NZ available carbohydrate gains known fibre once for internal storage. The label displays available carbohydrate again. EU salt in grams converts to sodium in mg by multiplying by 400. The app displays dual energy and per-100 g and serving columns for EU and AU/NZ. The app's existing convention approximates liquid millilitres as grams when density is unavailable. Multiple conflicting markets in OFF are left unspecified. These are review aids, not regulatory label certification.
+Mobile Add Food and package review share a **Label standard** picker. A scanned region takes priority, followed by the saved choice on this device, the device locale, then a time-zone estimate. Unrecognized settings fall back to US. **Use device region** clears the override. The same preference provides the OCR fallback when the printed panel is ambiguous. No location permission is requested.
+
+US and Canada start per serving in kcal. UK/EU and Australia/NZ start per 100 g in kJ. Supplements start per serving. The person can change the column and energy unit independently. Changing a serving size while entering per 100 g preserves the printed column and recalculates the serving. If a populated draft lacks a serving weight, the column stays fixed until the weight is entered.
+
+For iPhone QA, enter 1,255.2 kJ, 0.75 g salt, 50 g available carbs and 6 g fibre per 100 g under UK/EU. Set a 50 g serving and switch to Canada. Expect 150 kcal, 150 mg sodium, 28 g total carbs and 25 g net carbs. Reopen Add Food to verify the saved standard. Also check Reduce Motion and the transition from package review to **Edit all fields**.
+
+The gateway label-scan Worker and the mike-chat label_ocr handler ask for printed regional evidence first. FDA and bilingual CFIA panels retain total carbohydrate. Canadian sugars use a 100 g DV. UK/EU and AU/NZ available carbohydrate gains known fibre once for internal storage. The label displays available carbohydrate again. EU salt in grams converts to sodium in mg by multiplying by 400. The app displays dual energy and per-100 g and serving columns for EU and AU/NZ. The app's existing convention approximates liquid millilitres as grams when density is unavailable. Multiple conflicting markets in OFF are left unspecified. These panels help review entries and do not certify regulatory compliance.
 
 OFF normalized mass fields are in grams. Convert only once to Mike units. Per-serving-only amounts require a known serving size for a 100 g conversion. A count-only supplement with printed amounts opens an editable review and requires a weight to save as a food. No capsule weight is inferred from its count. US Supplement Facts, Canadian medicinal ingredients, UK/EU Food Supplement and AU/NZ panels are recognized. Inactive ingredients are excluded from doses. Vitamin D uses 40 IU per mcg. A/E IU without a reliable form are not converted for regional scans. Do not infer RAE or DFE from ambiguous source values. Mike tracks a fixed nutrient registry, not every possible active ingredient. No existing NIH DSLD provider was found. This release adds no separate supplement log or additional US-only lookup dependency.
 
@@ -82,10 +88,13 @@ uv run --python 3.13 scripts/off-load.py ranked.csv --snapshot 2026-12-21 --limi
 
 The web app typecheck and Vite production build passed. The gateway typecheck and all 158 Worker tests passed. A separate TypeScript check covered the OFF, legacy barcode and Gemini label handlers. An iOS build, camera scan and live model photo scan require device or provider validation.
 
-| Root Vitest run, same host and worker limits | Passed | Failed | Skipped |
+| Root Vitest run | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | origin/main ee15ca7 | 8,098 | 6 | 12 |
-| Mobile hotfix | 8,164 | 6 | 12 |
+| Mobile hotfix (initial run) | 8,164 | 6 | 12 |
+| Mobile hotfix with Add Food label selector | 8,179 | 6 | 12 |
+
+The selector follow-up passed all 126 focused tests, including 13 new cases. Clean archive reruns of the four failing files at ee15ca7 and 2ed1ce0 each produced 66 passes and six failures. The full selector run matched both failure sets exactly.
 
 Comparing the test file, full test name and assertion message produced zero added failures and zero removed failures.
 

@@ -586,7 +586,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     ) : state.portion && !state.portion.entryId ? (
       <PortionScreen />
     ) : state.customOpen ? (
-      <CustomFoodScreen />
+      <CustomFoodScreen mobile />
     ) : null
   ) : null;
 

@@ -5,6 +5,7 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { CustomFoodScreen } from "../src/components/CustomFoodScreen";
 import { loadState } from "../src/lib/storage";
+import { deviceLabelRegion, preferredLabelRegion, rememberLabelRegion } from "../src/lib/labelRegion";
 import { setFoodVerifyEnabledForTests } from "../src/lib/foodVerification/config";
 
 type Draft = NonNullable<ReturnType<typeof useAppState>["state"]["customDraft"]>;
@@ -23,16 +24,16 @@ function mount(node: ReactNode) {
 }
 
 // Keeps the screen mounted after save so the saving state can be inspected.
-function Harness({ draft }: { draft?: Draft }) {
+function Harness({ draft, mobile }: { draft?: Draft; mobile?: boolean }) {
   const { dispatch } = useAppState();
   useEffect(() => {
     dispatch({ type: "openCustom", ...(draft ? { draft } : {}) });
   }, [dispatch, draft]);
-  return createElement(CustomFoodScreen);
+  return createElement(CustomFoodScreen, { mobile });
 }
 
-function mountForm(draft?: Draft) {
-  return mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(Harness, { draft }))));
+function mountForm(draft?: Draft, mobile = false) {
+  return mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(Harness, { draft, mobile }))));
 }
 
 function click(el: Element | null) {
@@ -63,7 +64,108 @@ beforeEach(() => {
 afterEach(() => {
   mounted?.root.unmount();
   mounted = undefined;
+  vi.restoreAllMocks();
   setFoodVerifyEnabledForTests(null);
+});
+
+describe("mobile label entry", () => {
+  const value = (host: HTMLElement, id: string) => host.querySelector<HTMLInputElement>(`#custom-${id}`)!.value;
+  function choose(host: HTMLElement, id: string, choice: string) {
+    click(host.querySelector(`#food-label-${id}`));
+    const menu = document.querySelector(`#food-label-${id}-listbox.mike-pop`)!;
+    expect(menu.getAttribute("data-state")).toBe("open");
+    click(menu.querySelector(`[role="option"][data-value="${choice}"]`));
+    expect(menu.getAttribute("data-state")).toBe("closing");
+  }
+
+  it.each([
+    ["fr_CA", "Europe/London", "CA"], ["en-Latn-US", "America/Toronto", "US"],
+    ["en", "America/Vancouver", "CA"], ["fr", "Europe/Paris", "EU"],
+    ["en", "Pacific/Auckland", "AU"], ["en", "Australia/Perth", "AU"], ["en", "America/Denver", "US"],
+  ])("resolves %s with %s without location access", (locale, zone, expected) => {
+    expect(deviceLabelRegion(locale, zone)).toBe(expected);
+  });
+
+  it("uses the device, remembers a manual override across forms, and can return to automatic", () => {
+    vi.spyOn(window.navigator, "language", "get").mockReturnValue("fr-CA");
+    let host = mountForm(undefined, true);
+    expect(host.querySelector("#food-label-region")?.textContent).toContain("Canada");
+    expect(host.textContent).toContain("Sugars / Sucres");
+    choose(host, "region", "AU");
+    host = mountForm(undefined, true);
+    expect(host.querySelector("#food-label-region")?.textContent).toContain("Australia");
+    expect(host.querySelector("#custom-energy")?.getAttribute("aria-label")).toBe("Energy per 100 g (kJ)");
+    expect(host.querySelector("#custom-sodium")?.getAttribute("aria-label")).toBe("Sodium per 100 g (mg)");
+    choose(host, "region", "auto");
+    expect(preferredLabelRegion()).toBe("CA");
+    expect(host.querySelector("#food-label-region")?.getAttribute("data-value")).toBe("CA");
+  });
+
+  it("switches a scanned serving to EU and back with no change to the saved amounts", () => {
+    rememberLabelRegion("AU");
+    const host = mountForm({ name: "Oats", labelRegion: "US", servingGrams: "40",
+      values: { energy: "160", carbohydrates: "33", fiber: "3", sodium: "140", iron: "3.6123456789" } }, true);
+    expect(host.querySelector("#food-label-region")?.getAttribute("data-value")).toBe("US");
+    choose(host, "region", "EU");
+    expect(value(host, "energy")).toBe("1673.6");
+    expect(value(host, "sodium")).toBe("0.875");
+    expect(value(host, "carbohydrates")).toBe("75");
+    expect(host.querySelector('[data-testid="custom-net-carbs"]')).toBeNull();
+    choose(host, "energy", "kcal");
+    expect(value(host, "energy")).toBe("400");
+    choose(host, "basis", "serving");
+    expect(value(host, "carbohydrates")).toBe("30");
+    choose(host, "region", "CA");
+    expect(value(host, "carbohydrates")).toBe("33");
+    expect(host.querySelector('[data-testid="custom-net-carbs"]')?.textContent).toBe("30");
+    click(saveBtn(host));
+    expect(loadState().state.customFoods[0]).toMatchObject({ labelRegion: "CA", perServing: {
+      energy: 160, sodium: 140, carbohydrates: 33, fiber: 3, netCarbs: 30, iron: 3.6123456789,
+    } });
+  });
+
+  it("keeps the printed column stable through serving and fibre edits, then saves canonical units", () => {
+    rememberLabelRegion("EU");
+    const host = mountForm(undefined, true);
+    type(host, "#custom-name", "Cereal");
+    type(host, "#custom-energy", "1255.2");
+    type(host, "#custom-sodium", "0,");
+    expect(value(host, "sodium")).toBe("0,");
+    type(host, "#custom-sodium", "0,75");
+    type(host, "#custom-carbohydrates", "50");
+    type(host, "#custom-fiber", "4");
+    type(host, "#custom-fiber", "6");
+    type(host, "#custom-sugar", "0");
+    type(host, "#custom-serving", "30");
+    type(host, "#custom-serving", "");
+    type(host, "#custom-serving", "50");
+    expect(value(host, "carbohydrates")).toBe("50");
+    expect(value(host, "energy")).toBe("1255.2");
+    click(saveBtn(host));
+    const [food] = loadState().state.customFoods;
+    expect(food.labelRegion).toBe("EU");
+    expect(food.perServing).toEqual({ energy: 150, sodium: 150, carbohydrates: 28, fiber: 3, netCarbs: 25, sugar: 0 });
+  });
+
+  it("keeps supplement doses per serving and never assumes a missing weight", () => {
+    const host = mountForm({ name: "D3", labelRegion: "AU", supplement: true, servingGrams: "", values: { vitaminD: "25" } }, true);
+    expect(host.querySelector<HTMLButtonElement>("#food-label-basis")?.disabled).toBe(true);
+    choose(host, "region", "EU");
+    expect(value(host, "serving")).toBe("");
+    type(host, "#custom-serving", "0.5");
+    click(group(host, "vitamins"));
+    expect(value(host, "vitaminD")).toBe("25");
+    click(saveBtn(host));
+    expect(loadState().state.customFoods[0].perServing).toEqual({ vitaminD: 25 });
+  });
+
+  it("leaves the desktop form alone even when a mobile preference exists", () => {
+    rememberLabelRegion("EU");
+    const host = mountForm({ name: "Oats", servingGrams: "40", values: { energy: "160" } });
+    expect(host.querySelector("#food-label-region")).toBeNull();
+    expect(value(host, "energy")).toBe("160");
+    expect(host.querySelector("#custom-energy")?.getAttribute("aria-label")).toBe("Energy per serving (kcal)");
+  });
 });
 
 describe("custom food form", () => {
