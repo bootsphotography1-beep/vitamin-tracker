@@ -1,6 +1,5 @@
 import { msg, useT } from "../../i18n";
 import { useState } from "react";
-import { DEFAULT_INCREMENTS } from "../../lib/coach/rules";
 import type { CoachSettings } from "../../lib/coach/types";
 import { buildWorkoutExport } from "../../lib/dataExport";
 import { haptic } from "../../lib/haptics";
@@ -9,6 +8,7 @@ import { requestNotificationAccess } from "../../lib/nativeNotifications";
 import { exportTextFile } from "../../lib/nativeShare";
 import type { Equipment, WeightUnit } from "../../lib/train/types";
 import { deviceDefaultUnit, unitLabel } from "../../lib/train/units";
+import { trainingInUnit } from "./unitSwitchModel";
 import { equipment as equipmentOptions } from "../../lib/train/workout";
 import { InlineReveal } from "../motion/InlineReveal";
 import { Icon } from "../ui/Icon";
@@ -74,11 +74,8 @@ export function TrainSettingsPage() {
   function changeUnit(unit: WeightUnit) {
     if (unit === s.unit) return;
     haptic("selection");
-    // Only settings change: stored sessions and any live draft keep their logged units.
-    setData(old => ({
-      ...old,
-      settings: { ...old.settings, unit, increments: { ...DEFAULT_INCREMENTS[unit] } },
-    }));
+    // Stored sessions keep their logged units; a workout in progress follows.
+    setData(old => trainingInUnit(old, unit));
   }
 
   async function download(csv: boolean) {

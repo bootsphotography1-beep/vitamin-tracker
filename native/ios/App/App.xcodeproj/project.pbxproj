@@ -40,6 +40,11 @@
 		AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000160000000000000016 /* MikeTodayWidget.swift */; };
 		AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
 		AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
+		AC0000010000000000000001 /* MikeWorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000020000000000000002 /* MikeWorkoutPlugin.swift */; };
+		AC0000030000000000000003 /* MikeWorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000050000000000000005 /* MikeWorkoutAttributes.swift */; };
+		AC0000040000000000000004 /* MikeWorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000050000000000000005 /* MikeWorkoutAttributes.swift */; };
+		AC0000060000000000000006 /* MikeWorkoutLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */; };
+		AC0000080000000000000008 /* rest-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0000090000000000000009 /* rest-chime.wav */; };
 		AA0000200000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000210000000000000021 /* Assets.xcassets */; };
 		B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */; };
 		B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */; };
@@ -132,6 +137,10 @@
 		AA0000140000000000000014 /* MikeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWidgets.entitlements; sourceTree = "<group>"; };
 		AA0000160000000000000016 /* MikeTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeTodayWidget.swift; sourceTree = "<group>"; };
 		AA0000180000000000000018 /* TodayWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetSnapshot.swift; sourceTree = "<group>"; };
+		AC0000020000000000000002 /* MikeWorkoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutPlugin.swift; sourceTree = "<group>"; };
+		AC0000050000000000000005 /* MikeWorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutAttributes.swift; sourceTree = "<group>"; };
+		AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutLiveActivity.swift; sourceTree = "<group>"; };
+		AC0000090000000000000009 /* rest-chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-chime.wav"; path = "Sounds/rest-chime.wav"; sourceTree = "<group>"; };
 		AA0000210000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -204,6 +213,8 @@
 				7F3A1C9A2E4D5F6A0B1C2D3E /* MikeBarcodePlugin.swift */,
 				8E4B2D0C3F5A6B7C1D2E3F4B /* MikeFoodVisionPlugin.swift */,
 				9B6D4E2F5A7C8D9E3F4A5B6D /* MikeNotificationsPlugin.swift */,
+				AC0000020000000000000002 /* MikeWorkoutPlugin.swift */,
+				AC0000090000000000000009 /* rest-chime.wav */,
 				9A5C3E1D4F6B7C8D2E3F4A5C /* MikeFoundationModelsPlugin.swift */,
 				7E1A0B2C3D4E5F60718293A5 /* MikeTier0Plugin.swift */,
 				C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */,
@@ -232,6 +243,8 @@
 				AA0000040000000000000004 /* MikeWidgetsBundle.swift */,
 				AA0000160000000000000016 /* MikeTodayWidget.swift */,
 				AA0000180000000000000018 /* TodayWidgetSnapshot.swift */,
+				AC0000050000000000000005 /* MikeWorkoutAttributes.swift */,
+				AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */,
 				AA0000210000000000000021 /* Assets.xcassets */,
 				AA0000050000000000000005 /* Info.plist */,
 				B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */,
@@ -398,6 +411,7 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */,
+				AC0000080000000000000008 /* rest-chime.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -443,6 +457,8 @@
 				5C0000070000000000000007 /* MikeRevenueCatPlugin.swift in Sources */,
 				5C0000090000000000000009 /* MikeDiagnosticsPlugin.swift in Sources */,
 				AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */,
+				AC0000010000000000000001 /* MikeWorkoutPlugin.swift in Sources */,
+				AC0000030000000000000003 /* MikeWorkoutAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -453,6 +469,8 @@
 				AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */,
 				AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */,
 				AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */,
+				AC0000040000000000000004 /* MikeWorkoutAttributes.swift in Sources */,
+				AC0000060000000000000006 /* MikeWorkoutLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,13 +1,16 @@
-import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useT } from "../../i18n";
 import { usePremium } from "../../state/PremiumContext";
 import { COACH_STORAGE_KEY } from "../../lib/coach/types";
 import { todayKey } from "../../lib/dates";
 import { readTraining, type Training } from "../../lib/train/workout";
-import { setRestEnd } from "../../lib/nativeNotifications";
+import { askForRestAlerts, setRestEnd } from "../../lib/nativeNotifications";
+import { syncWorkoutActivity } from "../../lib/nativeWorkout";
+import { workoutActivity } from "../../lib/train/workoutActivity";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
+import { useRestCues } from "./useRestCues";
 import { useHealthWorkouts } from "./useHealthWorkouts";
 import { navItem, type NavItemId } from "../navItems";
 import "./train.css";
@@ -82,7 +85,18 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     restSound: data.settings.restTimerSound,
   });
   const endAt = data.draft?.timer?.endAt;
-  useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
+  const restSound = data.settings.restTimerSound;
+  useEffect(() => {
+    void setRestEnd(endAt ?? 0, restSound);
+    if (!endAt) return;
+    let current = true;
+    void askForRestAlerts().then(allowed => { if (allowed && current) void setRestEnd(endAt, restSound); });
+    return () => { current = false; };
+  }, [endAt, restSound]);
+  useRestCues(draft?.timer, restSound);
+  // The Live Activity hears about a change only when something it shows changed.
+  const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);
+  useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);
   return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}

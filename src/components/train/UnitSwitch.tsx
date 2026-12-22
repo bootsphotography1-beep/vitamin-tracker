@@ -5,9 +5,9 @@ import { unitLabel } from "../../lib/train/units";
 import "./UnitSwitch.css";
 
 /**
- * A small segmented lbs | kg control for editors (session, plan, live logger).
- * Switching converts the numbers shown so the real load stays the same; the
- * editor owns what happens to the values, this only reports the picked unit.
+ * A small segmented lbs | kg control, used in onboarding. Switching converts
+ * the number shown so the real weight stays the same; the screen owns what
+ * happens to the value, this only reports the picked unit.
  * The sliding thumb glides on transform and rests under prefers-reduced-motion.
  */
 export function UnitSwitch({ value, onChange, label }: {

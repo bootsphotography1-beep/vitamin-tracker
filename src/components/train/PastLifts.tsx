@@ -600,6 +600,7 @@ export function SessionPage() {
       {note ? <p className="tr-hist-note">{note}</p> : null}
     </header>
     <div className="tr-scroll">
+      {session.note ? <p className="tr-hist-usernote">{session.note}</p> : null}
       {session.exercises.map((exercise, exerciseIndex) => {
         const exRecords = records.filter(r => r.exerciseId === exercise.exerciseId);
         const prSetIds = new Set(exRecords.map(r => r.set.id));
@@ -632,6 +633,7 @@ export function SessionPage() {
               </div>;
             })}
           </div>
+          {exercise.note ? <p className="tr-hist-usernote">{exercise.note}</p> : null}
         </section>;
       })}
     </div>

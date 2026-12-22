@@ -1,0 +1,225 @@
+import ActivityKit
+import AVFoundation
+import Capacitor
+import Foundation
+import UIKit
+
+/// Bridge for the running workout: the Live Activity and the chime at the end
+/// of a rest. JS counterpart: `src/lib/nativeWorkout.ts`.
+@objc(MikeWorkoutPlugin)
+public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "MikeWorkoutPlugin"
+    public let jsName = "MikeWorkout"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "syncActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playRestChime", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// `workout` starts or updates the Live Activity; null ends it.
+    @objc func syncActivity(_ call: CAPPluginCall) {
+        guard #available(iOS 17.0, *) else {
+            call.resolve()
+            return
+        }
+        guard let object = call.getObject("workout") else {
+            MikeWorkoutActivity.sync(nil) { call.resolve() }
+            return
+        }
+        guard let snapshot = MikeWorkoutActivity.Snapshot(object) else {
+            call.reject("The workout is malformed.", "INVALID_WORKOUT")
+            return
+        }
+        MikeWorkoutActivity.sync(snapshot) { call.resolve() }
+    }
+
+    @objc func playRestChime(_ call: CAPPluginCall) {
+        MikeRestChime.play { played in
+            if played {
+                call.resolve()
+            } else {
+                call.reject("Could not play the rest chime.", "CHIME_FAILED")
+            }
+        }
+    }
+}
+
+// MARK: - Live Activity
+
+/// The single workout Live Activity. Shared by the plugin bridge and the
+/// Bluetooth engine, which can log a set while the web view sleeps behind the
+/// lock screen. Serialised: calls apply in order, the last one wins.
+@available(iOS 17.0, *)
+enum MikeWorkoutActivity {
+    struct Snapshot {
+        let attributes: MikeWorkoutAttributes
+        let state: MikeWorkoutAttributes.ContentState
+
+        /// Times arrive as epoch milliseconds; 0 means no rest is running.
+        init?(_ object: [String: Any]) {
+            guard let draftId = object["draftId"] as? String, !draftId.isEmpty,
+                  let name = object["name"] as? String,
+                  let startedAt = object["startedAt"] as? Double,
+                  let title = object["title"] as? String,
+                  let detail = object["detail"] as? String,
+                  let restLabel = object["restLabel"] as? String,
+                  let doneLabel = object["doneLabel"] as? String,
+                  let elapsedLabel = object["elapsedLabel"] as? String,
+                  let restStart = object["restStart"] as? Double,
+                  let restEnd = object["restEnd"] as? Double
+            else { return nil }
+            attributes = MikeWorkoutAttributes(
+                draftId: draftId,
+                name: name,
+                startedAt: Date(timeIntervalSince1970: startedAt / 1000)
+            )
+            state = MikeWorkoutAttributes.ContentState(
+                title: title,
+                detail: detail,
+                restLabel: restLabel,
+                doneLabel: doneLabel,
+                elapsedLabel: elapsedLabel,
+                restStart: restEnd > 0 ? Date(timeIntervalSince1970: restStart / 1000) : nil,
+                restEnd: restEnd > 0 ? Date(timeIntervalSince1970: restEnd / 1000) : nil
+            )
+        }
+    }
+
+    /// The workout whose activity was already started. If that activity is gone,
+    /// the person swiped it away (or iOS retired it), so it stays away.
+    private static let startedKey = "mike.workoutActivity.draft"
+    /// iOS ends a Live Activity after eight hours; an older draft was forgotten.
+    private static let longestWorkout: TimeInterval = 8 * 60 * 60
+    /// Touched on the main thread only.
+    private static var lastTask: Task<Void, Never>?
+
+    static func sync(_ snapshot: Snapshot?, completion: (() -> Void)? = nil) {
+        enqueue(completion) { await apply(snapshot) }
+    }
+
+    /// A rest the Bluetooth engine started (or ended, with 0) on its own. It does
+    /// not know which set comes next, so the text falls back to the workout name
+    /// until the web view wakes and sends the full picture.
+    static func setRest(endAt: Double) {
+        enqueue(nil) {
+            guard let activity = running().first else { return }
+            var state = activity.content.state
+            if endAt > 0 {
+                state.title = activity.attributes.name
+                state.detail = ""
+                state.restStart = Date()
+                state.restEnd = Date(timeIntervalSince1970: endAt / 1000)
+            } else {
+                state.restStart = nil
+                state.restEnd = nil
+            }
+            await activity.update(content(state))
+        }
+    }
+
+    /// Wrapped in a background task so an update still lands when the app is
+    /// leaving the foreground or was woken by Bluetooth.
+    private static func enqueue(_ completion: (() -> Void)?, _ work: @escaping () async -> Void) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { enqueue(completion, work) }
+            return
+        }
+        let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
+        let previous = lastTask
+        lastTask = Task {
+            await previous?.value
+            await work()
+            if taskID != .invalid {
+                await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
+            }
+            completion?()
+        }
+    }
+
+    private static func running() -> [Activity<MikeWorkoutAttributes>] {
+        Activity<MikeWorkoutAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }
+    }
+
+    /// Going stale at the end of the rest is what redraws the activity as "Rest
+    /// is up" while the app is suspended.
+    private static func content(
+        _ state: MikeWorkoutAttributes.ContentState
+    ) -> ActivityContent<MikeWorkoutAttributes.ContentState> {
+        ActivityContent(state: state, staleDate: state.rest?.upperBound)
+    }
+
+    private static func apply(_ snapshot: Snapshot?) async {
+        let defaults = UserDefaults.standard
+        let draftId = snapshot?.attributes.draftId
+        for activity in running() where activity.attributes.draftId != draftId {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        guard let snapshot else {
+            defaults.removeObject(forKey: startedKey)
+            return
+        }
+        if let current = running().first {
+            await current.update(content(snapshot.state))
+            return
+        }
+        // Only a foreground app may start one.
+        let foreground = await MainActor.run { UIApplication.shared.applicationState != .background }
+        guard foreground,
+              defaults.string(forKey: startedKey) != draftId,
+              ActivityAuthorizationInfo().areActivitiesEnabled,
+              Date().timeIntervalSince(snapshot.attributes.startedAt) < longestWorkout
+        else { return }
+        do {
+            _ = try Activity.request(
+                attributes: snapshot.attributes,
+                content: content(snapshot.state),
+                pushType: nil
+            )
+            defaults.set(draftId, forKey: startedKey)
+        } catch {
+            // Too many activities, or switched off meanwhile. The next change tries again.
+        }
+    }
+}
+
+// MARK: - Chime
+
+/// The sound at the end of a rest while Mike is open. It lowers music and
+/// podcasts for its second and a half and never pauses them. The person turned
+/// it on (Train settings, Rest timer sound), so it is heard with the silent
+/// switch on. Behind the lock screen the notification plays the same file.
+enum MikeRestChime {
+    static let fileName = "rest-chime.wav"
+    private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-chime")
+    private static var player: AVAudioPlayer?
+
+    static func play(completion: @escaping (Bool) -> Void) {
+        queue.async {
+            guard let url = Bundle.main.url(forResource: fileName, withExtension: nil),
+                  let next = try? AVAudioPlayer(contentsOf: url)
+            else {
+                completion(false)
+                return
+            }
+            let session = AVAudioSession.sharedInstance()
+            // Dictation owns the session while it listens; changing it would cut
+            // the recording off, so the chime plays inside it.
+            let borrowsSession = !MikeSpeechPlugin.isListening
+            if borrowsSession {
+                try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+                try? session.setActive(true)
+            }
+            player = next
+            completion(next.play())
+            queue.asyncAfter(deadline: .now() + next.duration + 0.1) {
+                // A second chime took over: it hands the session back.
+                guard player === next else { return }
+                player = nil
+                guard borrowsSession, !MikeSpeechPlugin.isListening else { return }
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                try? session.setCategory(.ambient)
+            }
+        }
+    }
+}

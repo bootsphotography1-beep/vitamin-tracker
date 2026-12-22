@@ -12,10 +12,10 @@ import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, ne
 import { nextTarget, trend } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
 import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
-import type { Exercise, ExerciseSlot, WeightUnit, WorkoutSession } from "../../lib/train/types";
+import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
-import { restCue, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
-import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
+import { adjustRest, REST_STEP, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
+import { preloadRestSounds, restStarted } from "../../lib/train/restSound";
 import { unitLabel } from "../../lib/train/units";
 import { Coach, Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
@@ -24,15 +24,15 @@ import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { Odometer } from "../motion/Odometer";
 import { SwipeRow } from "./SwipeRow";
-import { UnitSwitch } from "./UnitSwitch";
-import { createWeightSwitcher } from "./unitSwitchModel";
+import { liftInUnit } from "./unitSwitchModel";
+import { KeypadBar } from "./KeypadBar";
 import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" };
+  { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" | "workoutNotes" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -40,31 +40,85 @@ function addedSlot(exerciseId: string): ExerciseSlot {
     reps: { min: 6, max: 10 }, restSeconds: 90, targetRir: 2, progression: "double" };
 }
 
-/** Big countdown for a row's rest (change 5): ring + digits, Skip, typed length, Start. */
-function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onApply }:
+/** One tap takes 15 seconds off the running rest or adds them. */
+function RestStep({ delta, onAdjust }: { delta: number; onAdjust: (delta: number) => void }) {
+  const t = useT();
+  const seconds = Math.abs(delta);
+  return <button type="button" className="tr-rest-step" onClick={() => onAdjust(delta)}
+    aria-label={delta < 0 ? t("Take off {seconds} seconds", { seconds }) : t("Add {seconds} seconds", { seconds })}>
+    {delta < 0 ? t("−{seconds}s", { seconds }) : t("+{seconds}s", { seconds })}
+  </button>;
+}
+
+/** The floating rest timer in the logger. It keeps its last reading while it leaves. */
+function RestBar({ open, ended, left, onOpen, onAdjust }:
+  { open: boolean; ended: boolean; left: number; onOpen: () => void; onAdjust: (delta: number) => void }) {
+  const t = useT();
+  const { mounted, phase, panelRef } = usePresence(open);
+  const shown = useRef({ ended, left });
+  if (open) shown.current = { ended, left };
+  if (!mounted) return null;
+  const live = open && !ended;
+  const step = (delta: number) => <span className="tr-rest-fold" {...(!live ? { inert: "" } : {})}><RestStep delta={delta} onAdjust={onAdjust}/></span>;
+  return <div ref={panelRef} className="tr-glassbar" data-testid="workout-rest-bar" data-state={phase}
+    data-live={!shown.current.ended} {...(!open ? { inert: "" } : {})}>
+    {step(-REST_STEP)}
+    <button type="button" className="tr-glassbar-rest" aria-label={t("Rest countdown")} onClick={onOpen}>
+      <Icon name="timer" size={16}/>{shown.current.ended ? t("Rest is up") : <Odometer value={clock(shown.current.left)}/>}</button>
+    {step(REST_STEP)}
+  </div>;
+}
+
+/** Notes save as they are typed, so closing the sheet or leaving the app never loses them. */
+function NotesForm({ title, about, note, onSave, onDone }:
+  { title: string; about?: string; note?: string; onSave: (note: string) => void; onDone: () => void }) {
+  const t = useT();
+  return <form onSubmit={e => { e.preventDefault(); onSave(String(new FormData(e.currentTarget).get("note")).trim()); onDone(); }}>
+    <h2>{title}</h2>
+    {about && <p>{about}</p>}
+    <textarea name="note" aria-label={title} autoFocus defaultValue={note} maxLength={500} onChange={e => onSave(e.target.value)}/>
+    <button className="tr-primary">{t("Done")}</button>
+  </form>;
+}
+
+/** Big countdown for a row's rest (change 5): ring + digits, −15 s, Skip, +15 s, typed length, Start. */
+function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAdjust, onApply }:
   { lift: Lift; row: Row; timer?: { id: string; endAt: number; seconds: number }; ended: boolean;
     onClose: () => void; onStart: (seconds: number, all: boolean) => void;
-    onSkip: () => void; onApply: (seconds: number, all: boolean, keepOpen?: boolean) => void }) {
+    onSkip: () => void; onAdjust: (delta: number) => void; onApply: (seconds: number, all: boolean, keepOpen?: boolean) => void }) {
   const t = useT();
   const exercise = byId.get(lift.slot.exerciseId);
   const exerciseName = exercise ? t(exercise.name) : "";
-  const [value, type] = useState(() => clock(timer?.seconds ?? row.rest));
+  const [value, type] = useState(() => clock(row.rest));
   const [same, toggle] = useState(true);
   const seconds = restInput(value);
   // A typed length applies on Done, Enter, or when the field loses focus (the keyboard's ✓).
-  const applied = useRef(timer?.seconds ?? row.rest);
+  const applied = useRef(row.rest);
   const apply = (keepOpen: boolean) => {
     if (seconds === null || seconds === applied.current) return;
     applied.current = seconds;
     onApply(seconds, same, keepOpen);
   };
   const [localNow, setLocalNow] = useState(Date.now);
+  const [easing, setEasing] = useState(false);
+  const easeUntil = useRef(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     if (!timer) return;
-    return setVisibleInterval(() => setLocalNow(Date.now()), 100, { hiddenMs: 1000 });
+    return setVisibleInterval(() => {
+      // Let the ring finish easing to an adjusted time before the clock moves it again.
+      if (Date.now() < easeUntil.current) return;
+      setEasing(false);
+      setLocalNow(Date.now());
+    }, 100, { hiddenMs: 1000 });
   }, [timer]);
+  const adjust = (delta: number) => {
+    easeUntil.current = Date.now() + 260;
+    setEasing(true);
+    setLocalNow(Date.now());
+    onAdjust(delta);
+  };
   useEffect(() => {
     if (!ended) return;
     const t = setTimeout(() => closeRef.current(), 1200);
@@ -75,7 +129,8 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
   const progress = ended ? 0 : running ? restProgress(timer.endAt, timer.seconds, localNow) : 1;
   const r = 80, c = 2 * Math.PI * r;
   const index = lift.rows.indexOf(row);
-  return <div className="tr-rest-count" data-ended={ended}>
+  const live = running && !ended;
+  return <div className="tr-rest-count" data-ended={ended} data-easing={easing}>
     <div className="tr-between tr-rest-top">
       <h2>{ended ? t("Rest is up") : t.ctx("workout", "Rest")}</h2>
       <button aria-label={t("Close rest countdown")} onClick={onClose}><Icon name="close" size={20}/></button>
@@ -89,10 +144,13 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
       </svg>
       <div className="tr-rest-digits"><Odometer value={clock(display)} testId="rest-odometer"/></div>
     </div>
-    {ended ? <span className="tr-rest-slot" aria-hidden="true"/>
-      : running ? <button type="button" className="tr-secondary" onClick={onSkip}>{t("Skip rest")}</button>
-        : <button type="button" className="tr-primary" disabled={seconds === null || seconds <= 0}
+    <div className="tr-rest-actions" data-live={live} {...(ended ? { inert: "", "aria-hidden": true } : {})}>
+      <span className="tr-rest-fold" {...(!live ? { inert: "" } : {})}><RestStep delta={-REST_STEP} onAdjust={adjust}/></span>
+      {running || ended ? <button key="main" type="button" className="tr-secondary" onClick={onSkip}>{t("Skip rest")}</button>
+        : <button key="main" type="button" className="tr-primary" disabled={seconds === null || seconds <= 0}
             onClick={() => { if (seconds !== null) onStart(seconds, same); }}>{t("Start rest")}</button>}
+      <span className="tr-rest-fold" {...(!live ? { inert: "" } : {})}><RestStep delta={REST_STEP} onAdjust={adjust}/></span>
+    </div>
     <form onSubmit={e => { e.preventDefault(); apply(true); onClose(); }}>
       <p className="tr-rest-len-label">{t("Rest length")}</p>
       <input aria-label={t("Rest length, minutes and seconds")} inputMode="numeric" className="tr-rest-input" value={value}
@@ -102,7 +160,7 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
         }}/>
       <button type="button" role="switch" aria-checked={same} className="tr-toggle" onClick={() => toggle(!same)}>
         {t("Same rest for every set of {exercise}", { exercise: exerciseName.toLowerCase() })}<i/></button>
-      <small>{seconds === null ? t("Use minutes and seconds, like 2:30.") : t("Typed lengths only, like 2:30.")}</small>
+      <InlineReveal>{seconds === null && <small role="status">{t("Use minutes and seconds, like 2:30.")}</small>}</InlineReveal>
       <div className="tr-between">
         <span/>
         <button className="tr-accent" disabled={seconds === null}>{t("Done")}</button>
@@ -249,37 +307,16 @@ export function Workout({ draft: d }: { draft: Draft }) {
         timer: !target.autoLogged && draft.timer?.id === row.id ? undefined : draft.timer };
     });
   };
-  const [switchWeight] = useState(createWeightSwitcher);
-  /** Every weight in the logger follows the switch: typed rows, rows accepted
-   *  from a hint in the other unit, and the hints still waiting. */
-  const rowsInUnit = (l: Lift, from: WeightUnit, to: WeightUnit): Lift => ({ ...l, rows: l.rows.map(r => ({
-    ...r, unit: undefined,
-    weight: switchWeight(r.id, { weight: r.weight, unit: r.unit ?? from }, to),
-    ...(r.hint ? { hint: { ...r.hint, unit: to, weight: switchWeight("hint:" + r.id, r.hint, to) } } : {}),
-  })) });
-  const switchUnit = (to: WeightUnit) =>
-    save(draft => ({ ...draft, unit: to, lifts: draft.lifts.map(l => rowsInUnit(l, draft.unit, to)) }));
 
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
     const refresh = () => tick(Date.now());
     return setVisibleInterval(refresh, timer ? 200 : 500, { hiddenMs: 1000 });
   }, [timer]);
-  // Rest sound cues (change 5): ticks at 3-2-1, bell at 0, on each clock tick.
-  const prevMs = useRef(0);
-  const prevTimerId = useRef("");
   const restSound = data.settings.restTimerSound;
   useEffect(() => {
     if (open) preloadRestSounds(restSound);
   }, [open, restSound]);
-  useEffect(() => {
-    if (!timer) { prevTimerId.current = ""; prevMs.current = 0; return; }
-    const msLeft = timer.endAt - now;
-    if (prevTimerId.current !== timer.id) { prevTimerId.current = timer.id; prevMs.current = msLeft; return; }
-    const cue = restCue(prevMs.current, msLeft);
-    if (cue) playRestCue(cue, restSound);
-    prevMs.current = msLeft;
-  }, [now, timer, restSound]);
   useEffect(() => {
     if (timer && !left) {
       if (Math.abs(Date.now() - timer.endAt) < 1500) setRestEndedFor(timer.id);
@@ -445,8 +482,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
       setData(old => {
         if (!old.draft || old.draft.id !== draftId) return old;
         const lifts = [...old.draft.lifts];
-        // The unit may have been switched since the removal.
-        const back = unitThen === old.draft.unit ? currentLift : rowsInUnit(currentLift, unitThen, old.draft.unit);
+        // The unit may have been changed in Settings since the removal.
+        const back = unitThen === old.draft.unit ? currentLift : liftInUnit(currentLift, unitThen, old.draft.unit);
         if (whole) {
           if (lifts.some(a => a.id === currentLift.id)) return old;
           lifts.splice(Math.min(liftIndex, lifts.length), 0, back);
@@ -516,6 +553,15 @@ export function Workout({ draft: d }: { draft: Draft }) {
       if (r) { openPanel({ type: "rest", lift: l, row: r }); return; }
     }
   };
+  /** The new end reaches the lock-screen alert and the Live Activity through the draft. */
+  const adjust = (delta: number) => {
+    if (!timer) return;
+    const at = Date.now();
+    haptic("light");
+    if (!adjustRest(timer, delta, at)) setRestEndedFor(timer.id);
+    save(draft => draft.timer?.id === timer.id ? { ...draft, timer: adjustRest(draft.timer, delta, at) } : draft);
+    tick(at);
+  };
   const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean, start: boolean, keepOpen = false) => {
     const at = Date.now();
     if (start) {
@@ -583,7 +629,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
       </div>
-      <div className="tr-logger-unitrow">
+      <div className="tr-logger-tools">
         <InlineReveal>{groups.length > 1 &&
           <button className="tr-accent tr-order-open" type="button" aria-haspopup="dialog"
             aria-label={t("Reorder exercises")} onClick={() => { setSwiped(""); openPanel({ type: "order" }); }}>
@@ -594,12 +640,15 @@ export function Workout({ draft: d }: { draft: Draft }) {
             {t("Reorder")}
           </button>}
         </InlineReveal>
-        <UnitSwitch value={d.unit} onChange={switchUnit} label={t("Weight unit")} />
+        <button className="tr-accent tr-order-open" type="button" aria-haspopup="dialog"
+          aria-label={t("Workout notes")} onClick={() => { setSwiped(""); openPanel({ type: "workoutNotes" }); }}>
+          <Icon name="edit" size={20}/>{t("Notes")}
+        </button>
       </div>
       <div className="tr-scroll" ref={scroll}>
+        <InlineReveal>{d.note?.trim() && <p className="tr-workout-note">{d.note.trim()}</p>}</InlineReveal>
         {!displayLifts.length && <section className="tr-card tr-ready">
           <h3>{t("Ready when you are")}</h3>
-          <p>{t("Add exercises as you go. Last session’s weights and reps appear as placeholders.")}</p>
         </section>}
         {displayLifts.map(l => {
           // Every handler, label and hint reads the latest real lift; the
@@ -679,7 +728,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   return { rows: [...l.rows, hint ? { ...row, rest, hint } : { ...row, rest }] }; }); }}><Icon name="plus"/>{t("Add set")}</button>
               <button onClick={() => openPanel({ type: "notes", lift: live })}><Icon name="edit" size={16}/>{t("Notes")}</button>
             </div>
-            {live.note && <p>{live.note}</p>}
+            <InlineReveal>{live.note?.trim() && <p className="tr-lift-note">{live.note.trim()}</p>}</InlineReveal>
           </section>
           </div></div>;
         })}
@@ -689,11 +738,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClick={() => openPanel({ type: "add" })}>
           <Icon name="plus"/>{t("Add exercise")}</button>
       </div>
-      {restRowId && <div className="tr-glassbar" data-testid="workout-rest-bar">
-        <button type="button" className="tr-glassbar-rest" aria-label={t("Rest countdown")}
-          onClick={() => { haptic("light"); openRestFor(restRowId); }}>
-          <Icon name="timer" size={16}/>{restEndedFor ? t("Rest is up") : <Odometer value={clock(left)}/>}</button>
-      </div>}
+      <KeypadBar/>
+      <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
+        onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
     </div>
     <Sheet open={!!panel} close={close} label={panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
       {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
@@ -707,6 +754,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClose={close}
           onStart={(seconds, all) => applyRestLength(selected, row, seconds, all, true)}
           onSkip={() => { haptic("light"); save(draft => !timer || draft.timer?.id !== timer.id ? draft : { ...draft, timer: undefined }); close(); }}
+          onAdjust={adjust}
           onApply={(seconds, all, keepOpen) => applyRestLength(selected, row, seconds, all, false, keepOpen)}/>;
       })()}
       {panel?.type === "set" && selected && <>
@@ -718,9 +766,13 @@ export function Workout({ draft: d }: { draft: Draft }) {
         }}>{[t("Working set"), t("Warm-up"), t("Drop set")][i]}{panel.row.kind === kind && <Icon name="check"/>}</button>)}
         <button className="tr-danger" onClick={() => remove(selected, selected.rows.find(r => r.id === panel.row.id) ?? panel.row)}>{t("Delete set")}</button>
       </>}
-      {selected && panel?.type === "notes" && <form key={selected.id} onSubmit={e => { e.preventDefault(); const note = String(new FormData(e.currentTarget).get("note")).trim(); patch(selected, () => ({ note })); close(); }}>
-        <h2>{t("Notes")}</h2><textarea name="note" autoFocus defaultValue={selected.note} maxLength={500}/><button className="tr-primary">{t("Done")}</button>
-      </form>}
+      {selected && panel?.type === "notes" && (() => {
+        const ex = byId.get(selected.slot.exerciseId);
+        return <NotesForm key={selected.id} title={t("Notes")} about={ex && t(ex.name)} note={selected.note}
+          onSave={note => patch(selected, () => ({ note }))} onDone={close}/>;
+      })()}
+      {panel?.type === "workoutNotes" && <NotesForm title={t("Workout notes")} note={d.note}
+        onSave={note => save(draft => ({ ...draft, note }))} onDone={close}/>}
       {selected && panel?.type === "actions" && <>
         <h2>{(() => { const ex = byId.get(selected.slot.exerciseId); return ex ? t(ex.name) : undefined; })()}</h2>
         {(["detail", "swap", "pain"] as const).map((type, i) => <button key={type} className="tr-line" onClick={() => {

@@ -108,10 +108,11 @@ export const SFX_KIT: Record<SfxCue, SfxKitEntry> = {
       { at: 595, kind: "medium" },
     ],
   },
-  // Rest timer (Train): soft ticks at 3-2-1, then the bell. rest-bell.mp3 is an
-  // original two-strike bell synthesized for Mike (see public/sfx/CREDITS.md).
+  // Rest timer (Train): soft ticks at 3-2-1, then the chime. rest-chime.mp3 is an
+  // original three-note chime synthesized for Mike (see public/sfx/CREDITS.md). The
+  // iOS app plays the same recording natively (App/Sounds/rest-chime.wav).
   restTick: { file: "tick.mp3", gain: 0.45, rate: 1.12, haptics: [{ at: 10, kind: "selection" }], minGapMs: 600 },
-  restBell: { file: "rest-bell.mp3", gain: 0.7, haptics: [{ at: 5, kind: "success" }, { at: 165, kind: "light" }], minGapMs: 1500 },
+  restBell: { file: "rest-chime.mp3", gain: 1, haptics: [{ at: 5, kind: "success" }, { at: 265, kind: "light" }], minGapMs: 1500 },
 };
 
 /** The cues the onboarding plays, loaded as soon as it opens. */

@@ -13,6 +13,10 @@ import { todayKey } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
 import { kgToLb, loadHeightUnitSystem, loadUnitSystem, saveHeightUnitSystem, saveUnitSystem, type UnitSystem } from "../nutrition-setup/units";
+import { useTrainingOptional } from "../train/TrainingContext";
+import { trainingInUnit } from "../train/unitSwitchModel";
+import { unitLabel } from "../../lib/train/units";
+import type { WeightUnit } from "../../lib/train/types";
 import { MoAvatar, MoCard, MoPageHead, MoRow, MoSection } from "./MoreUi";
 import { MoChoiceSheet, MoHeightSheet, MoMultiChoiceSheet, MoNumberSheet, MoTextSheet } from "./MoSheets";
 import {
@@ -34,7 +38,7 @@ import {
 } from "./moreModel";
 import { usePlan } from "./identity";
 
-type Editing = "name" | "sex" | "age" | "height" | "weight" | "goal" | "activity" | "diet" | "avoid" | "weightUnit" | "heightUnit" | null;
+type Editing = "name" | "sex" | "age" | "height" | "weight" | "goal" | "activity" | "diet" | "avoid" | "weightUnit" | "workoutUnit" | "heightUnit" | null;
 
 const DIET_ORDER: DietPattern[] = ["none", "vegetarian", "vegan"];
 const AVOID_ORDER: ExclusionTag[] = ["dairy", "eggs", "fish", "peanuts", "treeNuts", "gluten", "meat"];
@@ -71,6 +75,7 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
   const [editing, setEditing] = useState<Editing>(null);
   const [units, setUnits] = useState<UnitSystem>(loadUnitSystem);
   const [heightUnits, setHeightUnits] = useState<UnitSystem>(loadHeightUnitSystem);
+  const training = useTrainingOptional();
   const latest = useLatestWeight();
 
   const { premium: isPremium, founding } = usePlan();
@@ -213,6 +218,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
       <MoSection label={t("Units")} testId="you-units">
         <MoCard>
           <MoRow keyValue title={t("Body weight")} value={units === "imperial" ? "lb" : "kg"} testId="you-weight-unit-row" onClick={() => setEditing("weightUnit")} />
+          {training ? (
+            <MoRow keyValue title={t("Workout weights")} value={unitLabel(training.data.settings.unit)} testId="you-workout-unit-row" onClick={() => setEditing("workoutUnit")} />
+          ) : null}
           <MoRow keyValue title={t("Height")} value={heightUnits === "imperial" ? t("ft and in") : "cm"} testId="you-height-unit-row" onClick={() => setEditing("heightUnit")} />
           <MoRow keyValue title={t("Energy")} value="kcal" testId="you-energy-unit-row" />
         </MoCard>
@@ -358,6 +366,20 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
           onChoose={(next) => {
             saveUnitSystem(next);
             setUnits(next);
+            haptic("selection");
+            close();
+          }}
+        />
+      ) : null}
+      {editing === "workoutUnit" && training ? (
+        <MoChoiceSheet<WeightUnit>
+          title={t("Workout weights")}
+          testId="you-workout-unit-sheet"
+          options={[{ id: "lb", label: unitLabel("lb") }, { id: "kg", label: unitLabel("kg") }]}
+          value={training.data.settings.unit}
+          onClose={close}
+          onChoose={(next) => {
+            training.setData((data) => trainingInUnit(data, next));
             haptic("selection");
             close();
           }}

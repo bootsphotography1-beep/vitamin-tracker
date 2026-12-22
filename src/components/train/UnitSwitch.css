@@ -1,5 +1,4 @@
-/* Segmented lbs | kg switch shared by the session editor, plan editor and
-   live logger. The thumb glides on transform; reduced motion drops the glide. */
+/* Segmented lbs | kg switch, chosen once in onboarding. The thumb glides on transform; reduced motion drops the glide. */
 .tr-unitswitch { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--tr-line); }
 .tr-unitswitch-thumb {
   position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 9px;

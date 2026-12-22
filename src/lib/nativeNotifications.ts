@@ -62,6 +62,15 @@ export async function setRestEnd(endAt: number, sound: boolean) {
   catch { /* The foreground clock still runs without notifications. */ }
 }
 
+/** Asks for notifications the first time a rest starts, so the alert behind the lock
+ *  screen can ring. iOS shows the question once. True only when it was just allowed. */
+export async function askForRestAlerts(): Promise<boolean> {
+  if (!nativePlugin() || document.hidden) return false;
+  const access = await getNotificationAccessStatus();
+  if (!access.supported || access.status !== "not_determined") return false;
+  return (await requestNotificationAccess()).status === "authorized";
+}
+
 interface MikeNotificationsPlugin {
   setRestEnd?(options: { endAt: number; sound: boolean }): Promise<void>;
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;

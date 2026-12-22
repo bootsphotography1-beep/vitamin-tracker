@@ -41,3 +41,19 @@ export interface RestTimer { id: string; endAt: number; seconds: number }
 export function startRest(id: string, seconds: number, now: number): RestTimer | undefined {
   return seconds > 0 ? { id, seconds, endAt: now + seconds * 1000 } : undefined;
 }
+
+/** One tap on the running rest takes off or adds this much. */
+export const REST_STEP = 15;
+/** The longest rest the length field accepts (59:59), and what the native alert can schedule. */
+const REST_MAX = 3599;
+
+/**
+ * Moves the end of a running rest. The full length moves with it, so the ring keeps
+ * its proportion. Undefined when nothing is left: the rest is over. Only this rest
+ * changes; the row keeps its planned length.
+ */
+export function adjustRest(timer: RestTimer, delta: number, now: number): RestTimer | undefined {
+  const endAt = Math.min(now + REST_MAX * 1000, timer.endAt + delta * 1000);
+  if (endAt <= now) return undefined;
+  return { ...timer, endAt, seconds: Math.max(secondsLeft(endAt, now), timer.seconds + delta) };
+}

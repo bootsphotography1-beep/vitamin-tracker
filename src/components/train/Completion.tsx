@@ -115,7 +115,7 @@ export function Completion() {
         ) : (
           <div className="tr-card tr-line" role="note" data-testid="no-records-note">
             <span className="tr-tile tr-green"><Icon name="trophy"/></span>
-            <span>{t("No new records today")}<small>{t("Keep building at your own pace.")}</small></span>
+            <span>{t("No new records today")}</span>
           </div>
         )}
       </>}

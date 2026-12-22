@@ -14,17 +14,23 @@ export function unitSystemForRegion(country: string): UnitSystem {
   return POUND_REGIONS.has(country.toUpperCase()) ? "imperial" : "metric";
 }
 
+/** The unit system the person chose, or null while they never chose one. */
+export function storedUnitSystem(): UnitSystem | null {
+  try {
+    const raw = window.localStorage.getItem(UNIT_STORAGE_KEY);
+    return raw === "metric" || raw === "imperial" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The stored choice when the person made one; otherwise the region override's
  *  default when an override is set, and "imperial" with no override — exactly
  *  the historical default, so nothing changes for anyone who never opens
  *  Settings › Region. A body unit that was never saved follows the region. */
 export function loadUnitSystem(): UnitSystem {
-  try {
-    const raw = window.localStorage.getItem(UNIT_STORAGE_KEY);
-    if (raw === "metric" || raw === "imperial") return raw;
-  } catch {
-    // Storage unavailable
-  }
+  const stored = storedUnitSystem();
+  if (stored) return stored;
   const override = regionOverride();
   return override ? unitSystemForRegion(override) : "imperial";
 }

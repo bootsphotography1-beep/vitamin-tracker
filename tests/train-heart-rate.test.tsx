@@ -280,7 +280,8 @@ describe("Train heart rate", () => {
     expect(readTraining().draft?.timer).toBeTruthy();
     await click(button(/^Undo$/));
     expect(readTraining().draft).toEqual(before);
-    expect(document.querySelector(".tr-glassbar-rest")).toBeNull();
+    // The bar eases out after the undo, so only its live state counts here.
+    expect(document.querySelector(".tr-glassbar:not([inert]) .tr-glassbar-rest")).toBeNull();
     await click(button(/^Complete set 1$/));
     expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
   });

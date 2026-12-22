@@ -263,7 +263,7 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
           </span>
           <span className="tr-ex-session-sets">{row.text}</span>
         </div>)}
-      </div> : <p className="tr-ex-empty">{t("No previous sessions yet · Log a set and your dates, weights and reps will appear here.")}</p>}
+      </div> : <p className="tr-ex-empty">{t("No previous sessions yet")}</p>}
     </section>
 
     {embedded

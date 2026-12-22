@@ -64,6 +64,8 @@ export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
   activeLiftId?: string;
+  /** About the whole workout; saved on the finished session. */
+  note?: string;
   /** An otherwise empty program draft has been intentionally rearranged. */
   reordered?: boolean;
   /** Ids of detected sets already merged into this draft. Never applied twice,
@@ -87,7 +89,7 @@ export interface Training {
 }
 /** True when the person has entered or completed anything in a workout draft. */
 export function hasLoggedDraftWork(draft: Draft): boolean {
-  return draft.reordered === true || draft.lifts.some(
+  return draft.reordered === true || Boolean(draft.note?.trim()) || draft.lifts.some(
     (l) => Boolean(l.added || l.note?.trim()) || l.rows.some((r) => Boolean(r.done || r.weight.trim() || r.reps.trim())),
   );
 }
@@ -157,6 +159,7 @@ function sanitizeDraft(value: unknown, now: number): Draft | undefined {
     name: typeof d.name === "string" ? d.name : t("Workout"),
     lifts,
     timer: sanitizeTimer(d.timer, lifts, now),
+    note: typeof d.note === "string" ? d.note : undefined,
     activeLiftId: typeof d.activeLiftId === "string" && lifts.some(l => l.id === d.activeLiftId) ? d.activeLiftId : undefined,
     programId: typeof d.programId === "string" ? d.programId : undefined,
     dayId: typeof d.dayId === "string" ? d.dayId : undefined,
@@ -344,8 +347,8 @@ export function finishDraft(d: Draft): WorkoutSession | null {
   if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => needsSetDetails(d, l, r)))) return null;
   const now = new Date().toISOString();
   return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
-    endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
-    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, supersetId: l.slot.supersetId, note: l.note,
+    endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false, note: d.note?.trim() || undefined,
+    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, supersetId: l.slot.supersetId, note: l.note?.trim() || undefined,
       sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,
         load: +r.weight ? { amount: +r.weight, unit: r.unit ?? d.unit } : null, completedAt: r.done! })) })) };
 }

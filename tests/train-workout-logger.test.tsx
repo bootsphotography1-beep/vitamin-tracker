@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
-import { TrainingProvider } from "../src/components/train/TrainingContext";
+import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
+import { trainingInUnit } from "../src/components/train/unitSwitchModel";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import {
   equipment,
@@ -15,7 +16,7 @@ import {
   type Training,
 } from "../src/lib/train/workout";
 import { withHints } from "../src/lib/train/suggestions";
-import type { ExerciseSlot, WorkoutSession } from "../src/lib/train/types";
+import type { ExerciseSlot, WeightUnit, WorkoutSession } from "../src/lib/train/types";
 
 const BENCH = "barbell-bench-press";
 
@@ -67,6 +68,14 @@ function seed(restSeconds?: number) {
   return draft;
 }
 
+/** Stands in for Settings: the unit is a preference now, not a logger control. */
+let setUnitPreference: (unit: WeightUnit) => void;
+function UnitPreference() {
+  const { setData } = useTraining();
+  setUnitPreference = unit => setData(old => trainingInUnit(old, unit));
+  return createElement("div");
+}
+
 function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } {
   const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   env.IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,7 +86,7 @@ function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } 
     root.render(createElement(PremiumProvider, null,
       createElement(AppStateProvider, null,
         createElement(UndoToastProvider, null,
-          createElement(TrainingProvider, { suspended: false }, createElement("div"))))));
+          createElement(TrainingProvider, { suspended: false }, createElement(UnitPreference))))));
   });
   return {
     host, root,
@@ -305,19 +314,51 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("switching lbs/kg converts typed, accepted and hinted weights, and returns exactly", () => {
+  it("puts Next and Done over the number pad", async () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const bar = document.querySelector<HTMLElement>('[data-testid="workout-keypad-bar"]')!;
+      const [next, done] = bar.querySelectorAll("button");
+      expect(bar.dataset.open).toBe("false");
+      act(() => byLabel<HTMLInputElement>("Barbell bench press weight 1")!.focus());
+      expect(bar.dataset.open).toBe("true");
+      act(() => next.click());
+      expect(document.activeElement).toBe(byLabel("Barbell bench press reps 1"));
+      act(() => byLabel<HTMLInputElement>("Barbell bench press reps 2")!.focus());
+      expect(next.disabled).toBe(true);
+      act(() => done.click());
+      expect(document.activeElement).toBe(document.body);
+      expect(bar.dataset.open).toBe("false");
+    } finally { view.unmount(); }
+  });
+
+  it("has no lbs/kg switch in the logger", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(byLabel("Workout notes")).toBeTruthy();
+      expect(document.querySelector(".tr-unitswitch")).toBeNull();
+      expect(byLabel("Pounds")).toBeNull();
+      expect(byLabel("Kilograms")).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it("changing the unit in Settings converts typed, accepted and hinted weights, and returns exactly", () => {
     seed();
     const view = renderLogger();
     try {
       openLogger();
       typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "31");
-      act(() => byLabel("Pounds")!.click());
+      act(() => setUnitPreference("lb"));
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("68.5");
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.placeholder).toBe("61.5");
       // Accept the hint while in lbs: that row must follow the next switch too.
       act(() => byLabel("Complete set 2")!.click());
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("61.5");
-      act(() => byLabel("Kilograms")!.click());
+      act(() => setUnitPreference("kg"));
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("31");
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("28");
       const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
@@ -333,7 +374,7 @@ describe("workout logger", () => {
       openLogger();
       typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "100");
       act(() => byLabel("Delete set 1")!.click());
-      act(() => byLabel("Pounds")!.click());
+      act(() => setUnitPreference("lb"));
       act(() => document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click());
       const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
       expect(draft.unit).toBe("lb");

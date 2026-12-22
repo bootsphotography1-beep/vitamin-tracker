@@ -17,6 +17,7 @@ vi.mock("../src/components/train/TrainingContext", () => ({
 }));
 
 import { PlanEditorPage } from "../src/components/train/Plans";
+import { trainingInUnit } from "../src/components/train/unitSwitchModel";
 
 function seededPlan(): CustomPlan {
   const plan = newPlan("kg");
@@ -160,9 +161,9 @@ describe("Plan editor collapsed cards", () => {
     } finally { view.unmount(); }
   });
 
-  it("switching the plan to lbs converts its weights, and Undo of a removed exercise follows", async () => {
+  it("a kg plan opens in lbs when Settings says lbs, and Undo of a removed exercise keeps that", async () => {
     const plan = seededPlan();
-    const view = renderEditor(dataWith({ plans: [plan] }), { name: "plan", id: plan.id });
+    const view = renderEditor(trainingInUnit(dataWith({ plans: [plan] }), "lb"), { name: "plan", id: plan.id });
     const byLabel = (label: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
     try {
       await flush();
@@ -170,8 +171,6 @@ describe("Plan editor collapsed cards", () => {
       await flush();
       act(() => { buttonByText(document.body, "Remove").click(); });
       await flush(400);
-      act(() => { byLabel("Pounds").click(); });
-      await flush();
       act(() => { document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click(); });
       await flush();
       act(() => { buttonByText(view.host, "Save").click(); });

@@ -304,9 +304,9 @@ describe("workout notes save", () => {
       expect(reopened, "Notes sheet should reopen for the second lift").toBeTruthy();
       expect(reopened!.value).toBe("squat cue");
 
-      // Nothing was submitted, so the persisted draft is untouched.
+      // Notes save as they are typed, so closing without Done keeps the text.
       const after = readDraft()!;
-      expect(after.lifts[0].note).toBeUndefined();
+      expect(after.lifts[0].note).toBe("unsaved bench text");
       expect(after.lifts[1].note).toBe("squat cue");
     } finally { view.unmount(); }
   });

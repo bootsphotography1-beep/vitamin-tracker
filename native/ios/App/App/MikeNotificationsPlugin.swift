@@ -498,7 +498,7 @@ enum MikeRestAlert {
             let content = UNMutableNotificationContent()
             content.title = "Mike"
             content.body = "Rest complete"
-            if sound { content.sound = .default }
+            if sound { content.sound = UNNotificationSound(named: UNNotificationSoundName(MikeRestChime.fileName)) }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }

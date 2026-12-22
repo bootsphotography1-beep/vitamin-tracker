@@ -15,12 +15,10 @@ import { Sheet } from "./shared";
 import { healthMetrics } from "./HealthWorkouts";
 import { sessionName } from "./PastLifts";
 import { useTrainNav } from "./nav";
-import { UnitSwitch } from "./UnitSwitch";
-import { createWeightSwitcher } from "./unitSwitchModel";
 import { useTraining } from "./TrainingContext";
 import "./edit.css";
 
-/** A set being edited: weight/reps as typed strings, shown in the picked unit. */
+/** A set being edited: weight/reps as typed strings, in the unit it was logged in. */
 interface DraftSet {
   id: string;
   kind: LoggedSet["kind"];
@@ -90,15 +88,14 @@ export function EditSessionPage() {
 
   const [initial] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
   const [draft, setDraft] = useState<DraftExercise[]>(initial);
-  /** The unit the switch starts in: the first logged load's unit, so the
-   *  switch reflects what the sets actually show, else the settings unit. */
-  const [displayUnit, setDisplayUnit] = useState<WeightUnit>(() => {
+  /** The unit for sets added here: the first logged load's unit, so new sets
+   *  match the ones around them, else the settings unit. */
+  const [displayUnit] = useState<WeightUnit>(() => {
     if (!session) return unit;
     return session.exercises.flatMap(e => e.sets).find(s => s.load)?.load?.unit ?? unit;
   });
   /** Ids of sets the person explicitly typed in (weight or reps). New sets count
-   *  as touched. Unit switches alone never mark a set touched. */
-  const [switchWeight] = useState(createWeightSwitcher);
+   *  as touched. */
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [nameDraft, setNameDraft] = useState(() => (session ? sessionName(session, data.plans) : ""));
   const [initialName] = useState(() => (session ? sessionName(session, data.plans) : ""));
@@ -173,14 +170,6 @@ export function EditSessionPage() {
       ...ex,
       sets: ex.sets.map(s => s.id === setId ? { ...s, ...patch } : s),
     }));
-  };
-
-  const switchUnit = (to: WeightUnit) => {
-    setDisplayUnit(to);
-    setDraft(d => d.map(ex => ({
-      ...ex,
-      sets: ex.sets.map(s => ({ ...s, weight: switchWeight(s.id, s, to), unit: to })),
-    })));
   };
 
   const commitLeave = (exerciseKey: string, setId: string) => {
@@ -322,10 +311,6 @@ export function EditSessionPage() {
           value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
         <input className="tr-edit-name-input" aria-label={t("Notes (optional)")} placeholder={t("Notes (optional)")}
           value={noteDraft} onChange={e => setNoteDraft(e.target.value)} />
-        <div className="tr-edit-unitrow">
-          <span>{t("Weight unit")}</span>
-          <UnitSwitch value={displayUnit} onChange={switchUnit} label={t("Weight unit")} />
-        </div>
       </div>
       {draft.map(exercise => {
         const catalogEx = byId.get(exercise.exerciseId);

@@ -18,6 +18,10 @@ vi.mock("../src/components/train/TrainingContext", () => ({
 }));
 
 import { EditSessionPage } from "../src/components/train/EditSession";
+import { PlanEditorPage } from "../src/components/train/Plans";
+import { trainingInUnit } from "../src/components/train/unitSwitchModel";
+import { DEFAULT_INCREMENTS } from "../src/lib/coach/rules";
+import { newPlan, newPlanExercise, newPlanSet, type CustomPlan } from "../src/lib/train/plans";
 
 let setCount = 0;
 function loggedSet(amount: number | null, unit: WeightUnit, reps: number, at: string): LoggedSet {
@@ -104,110 +108,72 @@ function inputByLabel(host: HTMLElement, label: string): HTMLInputElement {
   return input;
 }
 
-function radioByLabel(host: HTMLElement, label: string): HTMLButtonElement {
-  const radio = host.querySelector<HTMLButtonElement>(`button[role="radio"][aria-label="${label}"]`);
-  if (!radio) throw new Error("No radio labelled: " + label);
-  return radio;
+function type(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  act(() => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 
 async function flush(ms = 0) {
   await act(async () => { await new Promise(r => setTimeout(r, ms)); });
 }
 
-describe("Unit switch in session editor", () => {
+describe("Weight units in the Train editors", () => {
   beforeEach(() => { setCount = 0; pushSpy.mockClear(); backSpy.mockClear(); });
   afterEach(() => { document.body.innerHTML = ""; });
 
-  it("switching lbs to kg converts the shown numbers (100 lbs becomes 45.5 kg)", async () => {
+  it("a past workout has no switch and keeps the unit it was logged in", async () => {
     const view = renderPage(dataWith([lbsSession()], "kg"), EditSessionPage, { name: "edit-session", id: "s-unit" });
     try {
       await flush();
-      // Starts in the logged unit (lbs).
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("100");
+      expect(view.host.querySelector(".tr-unitswitch")).toBeNull();
+      const input = inputByLabel(view.host, "Weight for Leg press set 1");
+      expect(input.value).toBe("100");
+      expect(input.closest("label")!.textContent).toContain("lbs");
 
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
-      await flush();
-
-      // 100 lbs -> kg: roundHalf(100 * 0.45359237) = roundHalf(45.359) = 45.5
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("45.5");
-      // 200 lbs -> kg: roundHalf(200 * 0.45359237) = roundHalf(90.718) = 90.5
-      expect(inputByLabel(view.host, "Weight for Leg press set 2").value).toBe("90.5");
-      // The unit label next to the input updates.
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").closest("label")!.textContent).toContain("kg");
-    } finally { view.unmount(); }
-  });
-
-  it("toggling back without editing restores the exact original amount (no drift)", async () => {
-    const view = renderPage(dataWith([lbsSession()], "kg"), EditSessionPage, { name: "edit-session", id: "s-unit" });
-    try {
-      await flush();
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
-      await flush();
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("45.5");
-
-      act(() => { radioByLabel(view.host, "Pounds").click(); });
-      await flush();
-      // Exact original, not 45.5 kg -> 100.5 lbs drift.
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("100");
-      expect(inputByLabel(view.host, "Weight for Leg press set 2").value).toBe("200");
-      // No change detected: Save stays disabled.
-      expect(buttonByText(view.host, "Save changes").disabled).toBe(true);
-    } finally { view.unmount(); }
-  });
-
-  it("saving after a unit switch stores the shown amount and unit", async () => {
-    const view = renderPage(dataWith([lbsSession()], "kg"), EditSessionPage, { name: "edit-session", id: "s-unit" });
-    try {
-      await flush();
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
-      await flush();
-      expect(buttonByText(view.host, "Save changes").disabled).toBe(false);
-
+      type(input, "105");
       act(() => { buttonByText(view.host, "Save changes").click(); });
       await flush();
-
       const stored = view.data().sessions.find(s => s.id === "s-unit");
-      expect(stored?.exercises[0]!.sets[0]!.load).toEqual({ amount: 45.5, unit: "kg" });
-      expect(stored?.exercises[0]!.sets[1]!.load).toEqual({ amount: 90.5, unit: "kg" });
+      expect(stored?.exercises[0]!.sets.map(set => set.load)).toEqual([{ amount: 105, unit: "lb" }, { amount: 200, unit: "lb" }]);
+      expect(view.data().settings.unit).toBe("kg");
     } finally { view.unmount(); }
   });
 
-  it("retyping after a switch takes manual control and round-trips exactly", async () => {
-    const view = renderPage(dataWith([lbsSession()], "kg"), EditSessionPage, { name: "edit-session", id: "s-unit" });
+  it("a plan typed in the other unit opens in the Settings unit and only changes when saved", async () => {
+    const plan: CustomPlan = {
+      ...newPlan("lb"), id: "p-lb", name: "Legs",
+      exercises: [{ ...newPlanExercise("leg-press"), sets: [{ ...newPlanSet(), weight: "100", reps: "8" }] }],
+    };
+    const data = { ...dataWith([], "kg"), plans: [plan] };
+    const view = renderPage(data, PlanEditorPage, { name: "plan", id: "p-lb" });
     try {
       await flush();
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
+      expect(view.host.querySelector(".tr-unitswitch")).toBeNull();
+      act(() => { view.host.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click(); });
       await flush();
+      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("45.5");
+      expect(view.data().plans[0]).toEqual(plan);
 
-      // Retype 50 kg manually.
-      const input = inputByLabel(view.host, "Weight for Leg press set 1");
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
-      act(() => { setter.call(input, "50"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+      act(() => { buttonByText(view.host, "Save").click(); });
       await flush();
-      expect(input.value).toBe("50");
-
-      // Switch to lbs: 50 kg -> roundHalf(50 / 0.45359237) = roundHalf(110.23) = 110
-      act(() => { radioByLabel(view.host, "Pounds").click(); });
-      await flush();
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("110");
-
-      // Switch back to kg: exact retyped value, no drift.
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
-      await flush();
-      expect(inputByLabel(view.host, "Weight for Leg press set 1").value).toBe("50");
+      expect(view.data().plans[0]).toMatchObject({ unit: "kg", exercises: [{ sets: [{ weight: "45.5" }] }] });
     } finally { view.unmount(); }
   });
+});
 
-  it("the unit switch does not change the global settings unit", async () => {
-    const view = renderPage(dataWith([lbsSession()], "kg"), EditSessionPage, { name: "edit-session", id: "s-unit" });
-    try {
-      await flush();
-      act(() => { radioByLabel(view.host, "Kilograms").click(); });
-      await flush();
-      expect(view.data().settings.unit).toBe("kg");
-      act(() => { radioByLabel(view.host, "Pounds").click(); });
-      await flush();
-      expect(view.data().settings.unit).toBe("kg");
-    } finally { view.unmount(); }
+describe("The weight unit preference", () => {
+  const data = dataWith([lbsSession()], "lb");
+
+  it("changes nothing when the unit is already in use, keeping custom increments", () => {
+    const custom = { ...data, settings: { ...data.settings, increments: { ...data.settings.increments, dumbbell: 1 } } };
+    expect(trainingInUnit(custom, "lb")).toBe(custom);
+  });
+
+  it("moves the settings and never rewrites a logged session", () => {
+    const next = trainingInUnit(data, "kg");
+    expect(next.settings.unit).toBe("kg");
+    expect(next.settings.increments).toEqual(DEFAULT_INCREMENTS.kg);
+    expect(next.sessions).toBe(data.sessions);
+    expect(next.draft).toBeUndefined();
   });
 });

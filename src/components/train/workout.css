@@ -2,11 +2,12 @@
    train.css via Workout.tsx; scoped under .tr / .tr-logger so it wins there. */
 
 /* Unit switch row under the logger header. */
-.tr-logger-unitrow { display: flex; align-items: center; gap: 8px; padding: 4px 0 12px; }
-.tr-logger-unitrow .tr-unitswitch { width: 140px; flex: none; margin-left: auto; }
-.tr-logger-unitrow .mike-inline-reveal { min-width: 0; }
+.tr-logger-tools { display: flex; align-items: center; gap: 8px; padding: 4px 0 12px; }
+.tr-logger-tools .mike-inline-reveal { min-width: 0; }
 .tr .tr-order-open { font-size: 15px; text-align: left; overflow-wrap: anywhere; padding: 0 3px; }
 .tr .tr-order-open:focus-visible { outline-offset: -2px; }
+.tr-workout-note { padding: 0 2px 14px; white-space: pre-line; }
+.tr-lift-note { padding: 4px 8px 0; white-space: pre-line; }
 .tr-order-head { margin-bottom: 12px; }
 .tr-order-head button { flex: none; }
 .tr-order-list {
@@ -44,7 +45,6 @@
 .tr.tr-logger .tr-set.tr-label { justify-items: center; }
 .tr .tr-set input::placeholder { transition: opacity 120ms ease-out; }
 .tr .tr-set input:focus::placeholder { opacity: .4; }
-.tr .tr-set label:focus-within, .tr .tr-set > input:focus,
 .tr .tr-set .tr-rest-chip:focus-visible { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
 .tr .tr-rest-chip {
   position: relative; background: var(--tr-field); border-radius: 9px; height: 40px; min-height: 40px;
@@ -105,7 +105,7 @@
 .tr-glassbar {
   position: absolute; right: calc(var(--tr-gutter) + 2px);
   bottom: calc(var(--safe-bottom, 0px) + 10px); z-index: 5;
-  display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 28px;
+  display: flex; align-items: center; padding: 8px; border-radius: 28px;
   background: light-dark(rgba(255, 255, 255, .62), rgba(40, 40, 44, .52));
   -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
   border: 1px solid light-dark(rgba(255, 255, 255, .75), rgba(255, 255, 255, .12));
@@ -114,12 +114,37 @@
     light-dark(0 0 0 .5px rgba(16, 17, 19, .12), 0 0 0 .5px rgba(0, 0, 0, .25)),
     inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .08));
 }
-.tr.tr-logger[data-open=true] .tr-glassbar { animation: wl-glass-in 200ms ease-out; }
-@keyframes wl-glass-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.tr-glassbar { transition: opacity 240ms cubic-bezier(.65,0,.35,1), transform 240ms cubic-bezier(.65,0,.35,1), translate 240ms cubic-bezier(.65,0,.35,1); }
+.tr-glassbar:not([data-state=open]) { opacity: 0; transform: translateY(12px); }
 .tr-glassbar-rest {
   flex: none; min-height: 48px; padding: 0 14px; border-radius: 20px; gap: 5px;
   background: light-dark(rgba(13, 118, 69, .12), rgba(57, 203, 134, .18)); color: var(--tr-green);
   font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* −15 s / +15 s: a fold on each side of the timer that opens only while a rest runs. */
+.tr-rest-fold {
+  flex: none; width: 0; opacity: 0; overflow: hidden;
+  transition: width 240ms cubic-bezier(.65,0,.35,1), opacity 240ms cubic-bezier(.65,0,.35,1);
+}
+[data-live=true] > .tr-rest-fold { width: var(--tr-step); opacity: 1; }
+.tr .tr-rest-step {
+  width: var(--tr-step); min-height: 48px; border-radius: 20px;
+  font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: scale 200ms cubic-bezier(.65,0,.35,1), background-color 200ms cubic-bezier(.65,0,.35,1);
+}
+.tr .tr-rest-step:active { scale: .94; background: var(--tr-tint); }
+.tr .tr-rest-step:focus-visible { outline-offset: -2px; }
+.tr-glassbar { --tr-step: 58px; }
+.tr-rest-actions { --tr-step: 76px; display: flex; align-items: center; transition: opacity 200ms cubic-bezier(.65,0,.35,1); }
+.tr-rest-count[data-ended=true] .tr-rest-actions { opacity: 0; }
+.tr.tr-sheet .tr-rest-actions > button { flex: 1; width: auto; min-width: 0; }
+.tr-rest-actions .tr-rest-step { min-height: 56px; font-size: 17px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-glassbar, .tr-rest-fold { transition: opacity 100ms linear; }
+  .tr-glassbar:not([data-state=open]) { transform: none; }
+  .tr .tr-rest-step:active { scale: none; }
 }
 
 /* Rest countdown view (change 5). */
@@ -136,6 +161,7 @@
   position: absolute; inset: 0; display: grid; place-items: center;
   font-size: 52px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
 }
+.tr-rest-count[data-easing=true] .tr-rest-prog { transition: stroke-dashoffset 260ms cubic-bezier(.65,0,.35,1); }
 .tr-rest-count[data-ended=true] .tr-rest-digits { color: var(--tr-green); animation: wl-pulse 600ms ease-out; }
 .tr-rest-count[data-ended=true] .tr-rest-prog { stroke-dashoffset: 0 !important; }
 @keyframes wl-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
@@ -203,9 +229,8 @@
 .tr-picker-foot { flex: none; padding: 10px 0 2px; animation: wl-foot-in 200ms var(--tr-ease); }
 @keyframes wl-foot-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
-/* Rest sheet: a compact typed length; the end state keeps the button's slot so nothing jumps. */
+/* Rest sheet: a compact typed length. */
 .tr.tr-sheet .tr-rest-count input.tr-rest-input { height: 64px; font-size: 30px; font-weight: 650; letter-spacing: -.01em; }
-.tr-rest-slot { display: block; min-height: 56px; flex: none; }
 /* The bubble's title stays on one line beside the rest chip. */
 .tr-bubble-main > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The unit reads as part of the grey placeholder until a weight is typed or accepted. */

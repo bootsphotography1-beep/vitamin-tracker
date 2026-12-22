@@ -12,8 +12,8 @@ import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { appRegion, detectedRegion, regionDisplayName, regionOverride, setRegionOverride, useAppRegion } from "../lib/region";
 import { followedUnitForRegionChange } from "../lib/train/units";
-import { DEFAULT_INCREMENTS } from "../lib/coach/rules";
 import { useTrainingOptional } from "./train/TrainingContext";
+import { trainingInUnit } from "./train/unitSwitchModel";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
   APPLE_HEALTH_ENABLED_KEY,
@@ -367,10 +367,7 @@ export function PreferencesScreen() {
     if (training) {
       const nextUnit = followedUnitForRegionChange(training.data.settings.unit, before, after);
       if (nextUnit) {
-        training.setData((data) => ({
-          ...data,
-          settings: { ...data.settings, unit: nextUnit, increments: DEFAULT_INCREMENTS[nextUnit] },
-        }));
+        training.setData((data) => trainingInUnit(data, nextUnit));
       }
     }
     haptic("selection");

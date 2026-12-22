@@ -58,9 +58,16 @@ import {
   kgToLb,
   lbToKg,
   loadUnitSystem,
+  saveHeightUnitSystem,
   saveUnitSystem,
+  storedUnitSystem,
+  loadHeightUnitSystem,
   type UnitSystem,
 } from "./units";
+import { deviceDefaultUnit } from "../../lib/train/units";
+import { useTrainingOptional } from "../train/TrainingContext";
+import { trainingInUnit } from "../train/unitSwitchModel";
+import { UnitSwitch } from "../train/UnitSwitch";
 import { transitionOnboarding } from "../firstmeal/transitionOnboarding";
 import { CalorieGoalField } from "./CalorieGoalField";
 import { AgeWheel } from "./AgeWheel";
@@ -231,7 +238,18 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   } = useNutritionProfile();
   const [step, setStep] = useState<NutritionSetupStep>(initialStep === "reminders" ? "exclusions" : initialStep);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const [units, setUnits] = useState<UnitSystem>(() => loadUnitSystem());
+  const training = useTrainingOptional();
+  // First run starts from the same region default as Train, because the weight
+  // unit picked here is the one workouts use. A stored choice always wins.
+  const [weightUnits, setWeightUnits] = useState<UnitSystem>(() =>
+    firstRun && !storedUnitSystem()
+      ? (training?.data.settings.unit ?? deviceDefaultUnit()) === "kg" ? "metric" : "imperial"
+      : loadUnitSystem(),
+  );
+  /** The height's units. Only first run can set them apart from the weight's. */
+  const [units, setUnits] = useState<UnitSystem>(() => (firstRun && storedUnitSystem() ? loadHeightUnitSystem() : weightUnits));
+  /** Cards ease their new numbers in only after a switch, never on arrival. */
+  const [unitsSwitched, setUnitsSwitched] = useState(false);
 
   // Local draft across the calm profile micro-steps
   const [age, setAge] = useState<string>(() => (profile.age == null ? (firstRun ? String(FIRST_RUN_AGE) : "") : String(profile.age)));
@@ -438,30 +456,58 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     }, "setup");
   };
 
+  /** Keep the choice for the body screens and, from first run, for workouts. */
+  const persistUnits = (height: UnitSystem, weight: UnitSystem) => {
+    saveUnitSystem(weight);
+    if (!firstRun) return;
+    saveHeightUnitSystem(height);
+    training?.setData((data) => trainingInUnit(data, weight === "metric" ? "kg" : "lb"));
+  };
+
+  const switchWeightUnits = (next: UnitSystem) => {
+    if (next === weightUnits) return;
+    if (next === "metric") {
+      const kg = lbToKg(weightLbText);
+      if (kg != null && Number.isFinite(kg)) setWeightKgText(String(round(kg, 1)));
+    } else {
+      const kg = parseOptionalNumber(weightKgText);
+      if (kg != null) setWeightLbText(String(kgToLb(kg)));
+    }
+    setWeightUnits(next);
+  };
+
   const chooseUnits = (next: UnitSystem) => {
-    if (next === units) return;
+    if (next === units && next === weightUnits) return;
     trackEvent("onboarding_unit_system_selected", {
       unit_system: next,
       step: step === "profile" ? "about" : step,
     });
-    if (next === "metric") {
-      const cm = feetInchesToCm(heightFeet, heightInches);
-      if (cm != null && Number.isFinite(cm)) setHeightCmText(String(round(cm, 1)));
-      const kg = lbToKg(weightLbText);
-      if (kg != null && Number.isFinite(kg)) setWeightKgText(String(round(kg, 1)));
-    } else {
-      const cm = parseOptionalNumber(heightCmText);
-      if (cm != null) {
-        const fi = cmToFeetInches(cm);
-        setHeightFeet(String(fi.feet));
-        setHeightInches(String(fi.inches));
+    if (next !== units) {
+      if (next === "metric") {
+        const cm = feetInchesToCm(heightFeet, heightInches);
+        if (cm != null && Number.isFinite(cm)) setHeightCmText(String(round(cm, 1)));
+      } else {
+        const cm = parseOptionalNumber(heightCmText);
+        if (cm != null) {
+          const fi = cmToFeetInches(cm);
+          setHeightFeet(String(fi.feet));
+          setHeightInches(String(fi.inches));
+        }
       }
-      const kg = parseOptionalNumber(weightKgText);
-      if (kg != null) setWeightLbText(String(kgToLb(kg)));
+      setUnits(next);
     }
-    setUnits(next);
-    saveUnitSystem(next);
+    switchWeightUnits(next);
+    setUnitsSwitched(true);
+    persistUnits(next, next);
     setFieldError(null);
+  };
+
+  /** lbs or kg on its own: feet and inches with kilograms is a common mix. */
+  const chooseWeightUnits = (next: UnitSystem) => {
+    trackEvent("onboarding_unit_system_selected", { unit_system: next, step: "weight" });
+    switchWeightUnits(next);
+    setUnitsSwitched(true);
+    persistUnits(units, next);
   };
 
   const resolvedHeightCm = (): number | undefined => {
@@ -470,7 +516,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   };
 
   const resolvedWeightKg = (): number | undefined => {
-    if (units === "imperial") return lbToKg(weightLbText);
+    if (weightUnits === "imperial") return lbToKg(weightLbText);
     return parseOptionalNumber(weightKgText);
   };
 
@@ -581,7 +627,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     trackEvent("onboarding_step_completed", {
       step: "weight",
       skipped: !includeWeight,
-      unit_system: units,
+      unit_system: weightUnits,
       has_weight: nextDraft.weightKg != null,
       did_save_profile: hasAnyValue,
     });
@@ -749,7 +795,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
   const submitWeight = (event: React.FormEvent) => {
     event.preventDefault();
-    if (units === "imperial") {
+    if (weightUnits === "imperial") {
       if (weightLbText.trim() !== "") {
         const kg = lbToKg(weightLbText);
         const check = validateNutritionProfile({ age: "", heightCm: "", weightKg: kg == null ? "" : String(kg) });
@@ -772,6 +818,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   /** First run: the height and the weight are asked on one screen. The rulers
    *  only offer values the profile accepts, so this saves and moves on. */
   const submitBody = () => {
+    // What is on screen is what is kept, even when nobody touched the switch.
+    persistUnits(units, weightUnits);
     trackEvent("onboarding_step_completed", {
       step: "height",
       skipped: false,
@@ -918,11 +966,11 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   };
   /** The first-run weight, in pounds or kilograms as the units say. */
   const weightValue = (): number => {
-    if (units === "imperial") return Math.round(parseOptionalNumber(weightLbText) ?? FIRST_RUN_WEIGHT_LB);
+    if (weightUnits === "imperial") return Math.round(parseOptionalNumber(weightLbText) ?? FIRST_RUN_WEIGHT_LB);
     return round(parseOptionalNumber(weightKgText) ?? FIRST_RUN_WEIGHT_LB * KG_PER_LB, 1);
   };
   const setWeightValue = (value: number) => {
-    if (units === "imperial") {
+    if (weightUnits === "imperial") {
       setWeightLbText(String(value));
       setWeightKgText(String(round(value * KG_PER_LB, 1)));
     } else {
@@ -1091,8 +1139,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
             <div className="ns-unit-segmented tv3-units" role="group" aria-label={t("Measurement system")}>
               <button
                 type="button"
-                className={`ns-unit-tab${units === "imperial" ? " is-selected" : ""}`}
-                aria-pressed={units === "imperial"}
+                className={`ns-unit-tab${units === "imperial" && weightUnits === units ? " is-selected" : ""}`}
+                aria-pressed={units === "imperial" && weightUnits === units}
                 data-testid="ns-unit-imperial"
                 onClick={() => chooseUnits("imperial")}
               >
@@ -1100,8 +1148,8 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               </button>
               <button
                 type="button"
-                className={`ns-unit-tab${units === "metric" ? " is-selected" : ""}`}
-                aria-pressed={units === "metric"}
+                className={`ns-unit-tab${units === "metric" && weightUnits === units ? " is-selected" : ""}`}
+                aria-pressed={units === "metric" && weightUnits === units}
                 data-testid="ns-unit-metric"
                 onClick={() => chooseUnits("metric")}
               >
@@ -1111,13 +1159,13 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
 
             <div className="tv3-body-card" data-testid="ns-height-card">
               <p className="tv3-body-label">{t("Height")}</p>
+              <div className="tv3-body-swap" key={units} data-switched={unitsSwitched || undefined}>
               <p className="tv3-body-value" data-testid="ns-height-value">
                 {units === "imperial"
                   ? `${Math.floor(heightValue() / 12)}′ ${heightValue() % 12}″`
                   : `${heightValue()} cm`}
               </p>
               <BodyRuler
-                key={`height-${units}`}
                 label={t("Height")}
                 testId="ns-height-ruler"
                 min={units === "imperial" ? HEIGHT_IN_RANGE[0] : HEIGHT_CM_RANGE[0]}
@@ -1132,25 +1180,34 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 }
                 onChange={setHeightValue}
               />
+              </div>
             </div>
 
             <div className="tv3-body-card" data-testid="ns-weight-card">
-              <p className="tv3-body-label">{t("Weight")}</p>
+              <div className="tv3-body-head">
+                <p className="tv3-body-label">{t("Weight")}</p>
+                <UnitSwitch
+                  value={weightUnits === "metric" ? "kg" : "lb"}
+                  onChange={(unit) => chooseWeightUnits(unit === "kg" ? "metric" : "imperial")}
+                  label={t("Weight unit")}
+                />
+              </div>
+              <div className="tv3-body-swap" key={weightUnits} data-switched={unitsSwitched || undefined}>
               <p className="tv3-body-value" data-testid="ns-weight-value">
-                {units === "imperial" ? `${weightValue()} lb` : `${weightValue()} kg`}
+                {weightUnits === "imperial" ? `${weightValue()} lb` : `${weightValue()} kg`}
               </p>
               <BodyRuler
-                key={`weight-${units}`}
                 label={t("Weight")}
                 testId="ns-weight-ruler"
-                min={units === "imperial" ? WEIGHT_LB_RANGE[0] : WEIGHT_KG_RANGE[0]}
-                max={units === "imperial" ? WEIGHT_LB_RANGE[1] : WEIGHT_KG_RANGE[1]}
-                step={units === "imperial" ? 1 : 0.5}
+                min={weightUnits === "imperial" ? WEIGHT_LB_RANGE[0] : WEIGHT_KG_RANGE[0]}
+                max={weightUnits === "imperial" ? WEIGHT_LB_RANGE[1] : WEIGHT_KG_RANGE[1]}
+                step={weightUnits === "imperial" ? 1 : 0.5}
                 value={weightValue()}
-                isMajor={units === "imperial" ? (v) => v % 10 === 0 : (v) => v % 5 === 0}
-                valueText={units === "imperial" ? t("{lb} pounds", { lb: weightValue() }) : t("{kg} kilograms", { kg: weightValue() })}
+                isMajor={weightUnits === "imperial" ? (v) => v % 10 === 0 : (v) => v % 5 === 0}
+                valueText={weightUnits === "imperial" ? t("{lb} pounds", { lb: weightValue() }) : t("{kg} kilograms", { kg: weightValue() })}
                 onChange={setWeightValue}
               />
+              </div>
             </div>
 
             {storageError ? (
@@ -1632,7 +1689,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
               <div className="ns-wheel-reveal" key={goal}>
                 <WeightGoalWheel
                   goal={goal}
-                  units={units}
+                  units={weightUnits}
                   magnitudeKg={goalMagnitudeKg()}
                   currentWeightKg={currentWeightKg}
                   onChange={setGoalMagnitudeKg}
@@ -1641,7 +1698,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
                 />
                 <GoalPacePanel
                   goal={goal}
-                  units={units}
+                  units={weightUnits}
                   magnitudeKg={goalMagnitudeKg()}
                   paceKgPerWeek={goalPace}
                   onPaceChange={setGoalPace}

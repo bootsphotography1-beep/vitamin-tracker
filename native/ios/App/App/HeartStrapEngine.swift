@@ -706,9 +706,11 @@ final class HeartStrapEngine: NSObject {
         case .set(_, let restEnd):
             onEvent?("setsChanged", [:])
             MikeRestAlert.set(endAt: restEnd, sound: recorder.workout?.restSound ?? true)
+            if #available(iOS 17.0, *) { MikeWorkoutActivity.setRest(endAt: restEnd) }
         case .restEnded:
             onEvent?("setsChanged", [:])
             MikeRestAlert.set(endAt: 0, sound: recorder.workout?.restSound ?? true)
+            if #available(iOS 17.0, *) { MikeWorkoutActivity.setRest(endAt: 0) }
         }
         checkStale(now: now)
     }
