@@ -8,6 +8,7 @@ import { countedSets, liveSessions, sessionDurationLabel, sessionPRs, sessionVol
 import type { SessionExercise, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { displayLoad, formatAmount, loggedInNote, roundWhole, unitLabel, volumeIn } from "../../lib/train/units";
 import { byId, plans as programPlans } from "../../lib/train/workout";
+import { SetBadge } from "./SetType";
 import { Icon } from "../ui/Icon";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
@@ -622,7 +623,7 @@ export function SessionPage() {
               const vol = set.load ? volumeIn([set], unit) : 0;
               const volApprox = set.load && set.load.unit !== unit;
               return <div key={set.id} role="row" className={"tr-hist-trow" + (isPr ? " tr-hist-prrow" : "")}>
-                <span role="cell">{i + 1}</span>
+                <span role="cell"><SetBadge index={i + 1} kind={set.kind}/></span>
                 <span role="cell">{set.load ? displayLoad(set.load, unit).text : "—"}</span>
                 <span role="cell">{set.reps > 0 ? set.reps : "—"}</span>
                 <span role="cell" className="tr-hist-vol">{isPr ? <Icon name="trophy" size={16} /> : null}{set.load

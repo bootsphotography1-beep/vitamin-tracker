@@ -157,7 +157,8 @@ export interface TypedLoad {
   unit: WeightUnit;
 }
 
-export type SetKind = "warmup" | "working" | "drop" | "failure";
+export const SET_KINDS = ["working", "warmup", "drop", "failure", "myo-reps", "rest-pause"] as const;
+export type SetKind = typeof SET_KINDS[number];
 
 export interface LoggedSet {
   id: string;

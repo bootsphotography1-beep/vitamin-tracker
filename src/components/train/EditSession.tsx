@@ -11,6 +11,7 @@ import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { ExercisePicker } from "./Exercises";
+import { SetNumber, useSetTypeMenu } from "./SetType";
 import { Sheet } from "./shared";
 import { healthMetrics } from "./HealthWorkouts";
 import { sessionName } from "./PastLifts";
@@ -84,6 +85,7 @@ export function EditSessionPage() {
   const row = health?.byId.get(id);
   const saved = data.sessions.find(s => s.id === id);
   const session = saved ?? row?.session;
+  const setMenu = useSetTypeMenu();
   const [picking, setPicking] = useState(false);
 
   const [initial] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
@@ -330,7 +332,12 @@ export function EditSessionPage() {
               data-leaving={isLeaving || undefined}>
               <div className="tr-edit-rowwrap-in">
                 <div className="tr-edit-row">
-                  <span className="tr-edit-setno">{displayIndex}</span>
+                  <SetNumber index={displayIndex} kind={set.kind} disabled={isLeaving}
+                    onClick={() => setMenu.open({
+                      kind: set.kind,
+                      change: kind => updateSet(exercise.key, set.id, { kind }),
+                      remove: () => deleteSet(exercise, set, setIndex),
+                    })}/>
                   <label className="tr-edit-field">
                     <input aria-label={t("Weight for {exercise} set {index}", { exercise: exName, index: displayIndex })} inputMode="decimal"
                       value={set.weight} placeholder="—"
@@ -368,6 +375,7 @@ export function EditSessionPage() {
         <Icon name="plus" size={20}/> {t("Add exercises")}
       </button>
     </div>
+    {setMenu.sheet}
     <Sheet open={picking} close={() => setPicking(false)} label={t("Add exercises")}>
       <ExercisePicker onClose={() => setPicking(false)} confirmAdd={addExercises}/>
     </Sheet>
