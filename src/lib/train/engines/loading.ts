@@ -6,8 +6,7 @@ import { convert } from "../units";
 export type EquipmentClass = "barbell" | "plate-loaded-machine" | "selectorized-machine" | "dumbbell"
   | "cable" | "bodyweight" | "smith" | "kettlebell" | "band";
 
-const PLATE_LOADED = new Set(["leg-press", "hack-squat", "t-bar-row", "machine-hip-thrust", "leg-press-calf-raise",
-  "machine-chest-press", "machine-shoulder-press", "chest-supported-machine-row", "seated-calf-raise"]);
+const PLATE_LOADED = new Set(["leg-press", "hack-squat", "t-bar-row", "machine-hip-thrust", "leg-press-calf-raise"]);
 
 export function equipmentClass(exercise: Exercise): EquipmentClass {
   if (exercise.loadKind === "bodyweight" || exercise.loadKind === "bodyweight-plus") return "bodyweight";

@@ -6,7 +6,8 @@
  * feat/mike-train-engines-2026-12-22, so consolidating means pointing these
  * exports at `../equipment`, `../machinePresets`, `../plateCalculator`,
  * `../routineDiff`, `../trainPreferences`, `../trends` and `../workoutImport`,
- * then deleting the files in this folder. No screen has to change.
+ * plus the `WorkoutSource` type from `../exportGuides`, then deleting the
+ * other files in this folder. No screen has to change.
  */
 export * from "./loading";
 export * from "./preferences";

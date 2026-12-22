@@ -103,7 +103,7 @@ for (const [theme, dark] of THEMES) test.describe(theme, () => {
   });
 
   test("5 what goes on the bar, machine, pin and in each hand", async ({ page }) => {
-    await openLogger(page, { dark, storage: {} });
+    await openLogger(page, { dark, lifts: [PUSH[0], PUSH[1], { exerciseId: "leg-press" }, PUSH[3]] });
     const bench = card(page, "Barbell bench press");
     await expect(bench.getByTestId("load-helper")).toContainText("per side");
     await bench.locator(".tr-load").click();
@@ -111,9 +111,10 @@ for (const [theme, dark] of THEMES) test.describe(theme, () => {
     await bench.getByRole("radio", { name: /15 kg/ }).click();
     await toTop(page, ".tr-lift:has([data-kind=dumbbell])");
     await shot(page, `d5-dumbbell-cable-${theme}`);
-    const press = card(page, "Machine shoulder press");
+    const press = card(page, "Leg press");
     await press.locator(".tr-load").click();
     await press.getByRole("radio", { name: "Hammer Strength" }).click();
+    await expect(press.getByRole("radio", { name: "ISO-Lateral Leg Press" })).toBeChecked();
     await toTop(page, ".tr-lift:has([data-kind=plate-loaded-machine])");
     await expect(press.locator(".tr-load-text")).toContainText("per side");
     await shot(page, `d5-machine-${theme}`);

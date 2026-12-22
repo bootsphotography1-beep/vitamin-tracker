@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { closestModel } from "../src/components/train/LoadHelper";
 import { applyRoutineDiff, applyWorkoutImport, barbellBreakdown, diffRoutineSession, equipmentClass, machineBreakdown, machinePresetFor, previewWorkoutImport, quickSwapPreset, resolveBarbell, saveWorkoutImport, setQuickSwap } from "../src/lib/train/engines";
 import { isStepUp, nextHint } from "../src/lib/train/nextHint";
 import type { CustomPlan } from "../src/lib/train/plans";
@@ -39,10 +40,15 @@ describe("plates and machines", () => {
     expect(resolveBarbell({ unit: "lb" }).bar).toEqual({ amount: 45, unit: "lb" });
   });
   it("takes the machine's own resistance off before counting plates", () => {
-    const hammer = machinePresetFor({ unit: "lb", machinePresetId: "hs-iso-chest-press" });
-    expect(machineBreakdown({ amount: 140, unit: "lb" }, hammer)).toMatchObject({ startTotal: 50, addedPerSleeve: [45], exact: true, startingResistanceEstimated: true });
-    expect(machineBreakdown({ amount: 140, unit: "lb" }, hammer, { startingResistance: { amount: 0, unit: "lb" } }))
-      .toMatchObject({ addedPerSleeve: [45, 25], startingResistanceEstimated: false });
+    const own = machinePresetFor({ unit: "lb", machinePresetId: "custom", customMachine: { brandLabel: "Gym 80", model: "", loading: "plate-loaded",
+      action: "unilateral", startingResistance: { amount: 25, unit: "lb" } } });
+    expect(machineBreakdown({ amount: 140, unit: "lb" }, own)).toMatchObject({ startTotal: 50, addedPerSleeve: [45], exact: true });
+    expect(machineBreakdown({ amount: 140, unit: "lb" }, own, { startingResistance: { amount: 0, unit: "lb" } })).toMatchObject({ addedPerSleeve: [45, 25] });
+    expect(machinePresetFor({ unit: "lb", machinePresetId: "hs-iso-chest-press" })).toMatchObject({ brand: "hammer-strength", action: "unilateral" });
+  });
+  it("starts a brand on the model that fits the lift", () => {
+    expect(closestModel("hammer-strength", byId.get("leg-press")!).model).toContain("Leg Press");
+    expect(closestModel("cybex", byId.get("leg-press")!).brand).toBe("cybex");
   });
   it("only calls a barbell a barbell", () => {
     expect(equipmentClass(byId.get("barbell-back-squat")!)).toBe("barbell");

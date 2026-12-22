@@ -100,11 +100,13 @@ export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
   const machine = kind === "plate-loaded-machine";
   const toggle = () => { haptic("selection"); setOpen(o => !o); };
   const preset = machinePresetFor(saved);
+  // Until a machine is picked, count plates only: nothing is assumed about the sled.
+  const chosen = !!saved.machinePresetId;
   const bar = resolveBarbell({ ...saved, barbellPresetId: saved.barbellPresetId ?? defaultBar(exercise) }, { smith: kind === "smith" });
   const barLoad = roundBar(bar.bar, bar.estimated, unit);
-  const machineStart = saved.machineStartingResistance ?? (preset.id === "any" ? null : roundStart(preset.startingResistance, unit));
+  const machineStart = saved.machineStartingResistance ?? (chosen ? roundStart(preset.startingResistance, unit) : { amount: 0, unit });
   const plan = !weight ? null : machine
-    ? machineBreakdown(weight, preset, { startingResistance: machineStart, action: saved.machineAction, plates: saved.plates })
+    ? machineBreakdown(weight, preset, { startingResistance: machineStart, action: chosen ? saved.machineAction : "bilateral", plates: saved.plates })
     : barbellBreakdown(weight, barLoad, saved.plates ?? undefined, { barEstimated: bar.estimated });
   const plates = !plan ? [] : "perSide" in plan ? plan.perSide : plan.addedPerSleeve;
   const text = !weight || !plan ? t("Add a weight to see the plates")
@@ -114,7 +116,7 @@ export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
   const off = plan && plan.feasible && !plan.exact
     ? t("Closest is {amount} {unit}", { amount: plateText(plan.achievedTotal), unit: unitLabel(weight!.unit) }) : null;
   const picked = machine
-    ? preset.id === "any" ? t("Choose machine") : preset.brandLabel || t("Custom machine")
+    ? !chosen ? t("Choose machine") : (preset.brand === "custom" ? saved.customMachine?.brandLabel : preset.brandLabel) || t("Custom machine")
     : t("{amount} {unit} bar", { amount: formatAmount(barLoad.amount), unit: unitLabel(barLoad.unit) });
 
   return <div className="tr-load-wrap" data-kind={kind} data-testid="load-helper">
@@ -127,7 +129,7 @@ export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
     </button>
     <div className="tr-collapse" id={id} data-open={open} {...(!open ? { inert: "" } : {})}><div>
       {machine
-        ? <MachinePicker prefs={saved} unit={unit} onChange={onChange}/>
+        ? <MachinePicker exercise={exercise} prefs={saved} unit={unit} onChange={onChange}/>
         : <BarPicker current={bar.presetId} prefs={saved} unit={unit} onChange={next => { onChange(next); if (next.barbellPresetId !== "custom") setOpen(false); }}/>}
     </div></div>
   </div>;
@@ -164,11 +166,18 @@ function BarPicker({ current, prefs, unit, onChange }:
   </div>;
 }
 
-function MachinePicker({ prefs, unit, onChange }:
-  { prefs: LoadingPreferences; unit: WeightUnit; onChange: (next: LoadingPreferences) => void }) {
+/** A maker's model that sounds most like the lift, so a leg press never starts as a chest press. */
+export function closestModel(brand: MachineBrandId, exercise: Exercise) {
+  const words = exercise.name.toLowerCase().split(/[^a-z]+/);
+  const score = (model: string) => model.toLowerCase().split(/[^a-z]+/).filter(w => w && words.includes(w)).length;
+  return MACHINE_PRESETS.filter(p => p.brand === brand && p.loading === "plate-loaded").reduce((best, p) => score(p.model) > score(best.model) ? p : best);
+}
+
+function MachinePicker({ exercise, prefs, unit, onChange }:
+  { exercise: Exercise; prefs: LoadingPreferences; unit: WeightUnit; onChange: (next: LoadingPreferences) => void }) {
   const t = useT();
   const preset = machinePresetFor(prefs);
-  const brand = preset.id === "any" ? undefined : preset.brand;
+  const brand = prefs.machinePresetId ? preset.brand : undefined;
   const models = MACHINE_PRESETS.filter(p => p.brand === brand && p.loading === "plate-loaded");
   const action: MachineAction = prefs.machineAction ?? preset.action;
   const pick = (id: MachineBrandId) => {
@@ -177,7 +186,7 @@ function MachinePicker({ prefs, unit, onChange }:
     const fresh = { ...prefs, machineStartingResistance: null, machineAction: null };
     if (id === "custom") onChange({ ...fresh, machinePresetId: "custom",
       customMachine: prefs.customMachine ?? { brandLabel: "", model: "", loading: "plate-loaded", action: "bilateral", startingResistance: { amount: 0, unit } } });
-    else onChange({ ...fresh, machinePresetId: MACHINE_PRESETS.find(p => p.brand === id)!.id });
+    else onChange({ ...fresh, machinePresetId: closestModel(id, exercise).id });
   };
   const start = roundStart(preset.startingResistance, unit);
   return <div className="tr-load-options tr-load-machine">

@@ -569,7 +569,7 @@
     "About {amount} {unit}": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:155"
+        "components/train/LoadHelper.tsx:157"
       ]
     },
     "About {amount} {unit} left against the general 2,000 kcal reference today. {hint}": {
@@ -768,7 +768,7 @@
     "Add a weight to see the plates": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:110"
+        "components/train/LoadHelper.tsx:112"
       ]
     },
     "Add all ingredients": {
@@ -1563,7 +1563,7 @@
     "Another bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:160"
+        "components/train/LoadHelper.tsx:162"
       ]
     },
     "Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.": {
@@ -1593,7 +1593,7 @@
     "Another machine": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:186"
+        "components/train/LoadHelper.tsx:195"
       ]
     },
     "Another recording took over the microphone — try again.": {
@@ -2283,20 +2283,20 @@
     "Bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:151"
+        "components/train/LoadHelper.tsx:153"
       ]
     },
     "Bar for {exercise}: {bar}. {plates}": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:123"
+        "components/train/LoadHelper.tsx:125"
       ]
     },
     "Bar weight": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:161",
-        "components/train/LoadHelper.tsx:162"
+        "components/train/LoadHelper.tsx:163",
+        "components/train/LoadHelper.tsx:164"
       ]
     },
     "Barbell": {
@@ -3978,7 +3978,7 @@
     "Choose machine": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:117"
+        "components/train/LoadHelper.tsx:119"
       ]
     },
     "Choose photo": {
@@ -4257,7 +4257,7 @@
     "Closest is {amount} {unit}": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:115"
+        "components/train/LoadHelper.tsx:117"
       ]
     },
     "Closest reported calorie counts to {calories} are shown first.": {
@@ -5740,7 +5740,7 @@
     "Custom machine": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:117"
+        "components/train/LoadHelper.tsx:119"
       ]
     },
     "Custom meal": {
@@ -7044,7 +7044,7 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:254",
-        "components/train/LoadHelper.tsx:145"
+        "components/train/LoadHelper.tsx:147"
       ]
     },
     "EZ-bar curl": {
@@ -7284,13 +7284,13 @@
     "Empty machine": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:197"
+        "components/train/LoadHelper.tsx:206"
       ]
     },
     "Empty machine weight": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:198"
+        "components/train/LoadHelper.tsx:207"
       ]
     },
     "Empty workout": {
@@ -7632,7 +7632,7 @@
     "Estimated. Check the plate on your machine and type its number.": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:202"
+        "components/train/LoadHelper.tsx:211"
       ]
     },
     "Evening!": {
@@ -10615,7 +10615,7 @@
     "Just the bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:112"
+        "components/train/LoadHelper.tsx:114"
       ]
     },
     "Just track": {
@@ -11409,13 +11409,13 @@
     "Lighter than the bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:111"
+        "components/train/LoadHelper.tsx:113"
       ]
     },
     "Lighter than the empty machine": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:111"
+        "components/train/LoadHelper.tsx:113"
       ]
     },
     "Lightly active": {
@@ -12583,7 +12583,7 @@
     "Machine brand": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:184"
+        "components/train/LoadHelper.tsx:193"
       ]
     },
     "Machine chest press": {
@@ -12595,7 +12595,7 @@
     "Machine for {exercise}: {machine}. {plates}": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:122"
+        "components/train/LoadHelper.tsx:124"
       ]
     },
     "Machine hip thrust": {
@@ -12613,13 +12613,13 @@
     "Machine model": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:188"
+        "components/train/LoadHelper.tsx:197"
       ]
     },
     "Machine name": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:193"
+        "components/train/LoadHelper.tsx:202"
       ]
     },
     "Machine shoulder press": {
@@ -14653,7 +14653,7 @@
     "No plates needed": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:112"
+        "components/train/LoadHelper.tsx:114"
       ]
     },
     "No preference": {
@@ -15489,7 +15489,7 @@
     "Olympic bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:144"
+        "components/train/LoadHelper.tsx:146"
       ]
     },
     "On": {
@@ -15903,7 +15903,7 @@
       "refs": [
         "components/CustomFoodScreen.tsx:249",
         "components/PackageScan.tsx:701",
-        "components/train/LoadHelper.tsx:194"
+        "components/train/LoadHelper.tsx:203"
       ],
       "more": 2
     },
@@ -25811,7 +25811,7 @@
     "Women’s Olympic bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:144"
+        "components/train/LoadHelper.tsx:146"
       ]
     },
     "Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.": {
@@ -27207,7 +27207,7 @@
     "each side": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:201"
+        "components/train/LoadHelper.tsx:210"
       ]
     },
     "earlier": {
@@ -27419,7 +27419,7 @@
     "in total": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:201"
+        "components/train/LoadHelper.tsx:210"
       ]
     },
     "interactive chart": {
@@ -28342,7 +28342,7 @@
       "part": "core",
       "refs": [
         "components/supplements/LogSupplementSheet.tsx:717",
-        "components/train/LoadHelper.tsx:156",
+        "components/train/LoadHelper.tsx:158",
         "components/train/PastLifts.tsx:423"
       ],
       "more": 10
@@ -28362,7 +28362,7 @@
     "{amount} {unit} bar": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:118"
+        "components/train/LoadHelper.tsx:120"
       ]
     },
     "{amount} {unit} in each hand": {
@@ -30543,7 +30543,7 @@
     "{plates} per side": {
       "part": "core",
       "refs": [
-        "components/train/LoadHelper.tsx:113"
+        "components/train/LoadHelper.tsx:115"
       ]
     },
     "{price} billed {period}. Auto-renews until canceled.": {
