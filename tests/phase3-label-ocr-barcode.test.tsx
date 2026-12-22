@@ -147,9 +147,13 @@ describe("Phase 3 WS 8: Label OCR schema & Edge Function validation", () => {
   });
 
   it("handles kind=label_ocr and kind=barcode_submit in mike-chat Edge Function", async () => {
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    let readable = true;
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes("generativelanguage.googleapis.com")) {
+        const parts = JSON.parse(String(init?.body)).contents[0].parts;
+        expect(parts.slice(1).map((part: { inline_data: { data: string } }) => part.inline_data.data)).toEqual(["AAAA", "BBBB"]);
+        expect(parts[0].text).not.toContain("012345678905");
         return new Response(
           JSON.stringify({
             candidates: [
@@ -158,6 +162,7 @@ describe("Phase 3 WS 8: Label OCR schema & Edge Function validation", () => {
                   parts: [
                     {
                       text: JSON.stringify({
+                        readable,
                         name: "Greek Honey Yogurt",
                         brand: "Meadow",
                         servingAmount: 170,
@@ -211,7 +216,7 @@ describe("Phase 3 WS 8: Label OCR schema & Edge Function validation", () => {
       SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
     };
 
-    const ocrRes = await handleRequest(
+    const readLabel = () => handleRequest(
       new Request("https://demo.supabase.co/functions/v1/mike-chat", {
         method: "POST",
         headers: { "content-type": "application/json", apikey: "anon-test" },
@@ -219,15 +224,22 @@ describe("Phase 3 WS 8: Label OCR schema & Edge Function validation", () => {
           kind: "label_ocr",
           gtinUpc: "012345678905",
           image: { mimeType: "image/jpeg", data: "AAAA" },
+          front: { mimeType: "image/jpeg", data: "BBBB" },
         }),
       }),
       { env, fetch: fetchMock },
     );
+    const ocrRes = await readLabel();
     expect(ocrRes.status).toBe(200);
     const ocrJson = await ocrRes.json();
     expect(ocrJson.label.name).toBe("Greek Honey Yogurt");
     expect(ocrJson.label.perServing.iron).toBeNull();
     expect(ocrJson.label.perServing.fiber).toBe(0);
+
+    readable = false;
+    const retake = await readLabel();
+    expect(retake.status).toBe(422);
+    expect(await retake.json()).toMatchObject({ error: "unreadable" });
 
     const submitRes = await handleRequest(
       new Request("https://demo.supabase.co/functions/v1/mike-chat", {

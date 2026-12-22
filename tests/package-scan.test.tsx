@@ -84,6 +84,7 @@ function reply(patch: Partial<LabelScanReply> = {}): LabelScanReply {
 }
 
 const PHOTOS: PackagePhotos = {
+  confirmedScan: true,
   label: "data:image/jpeg;base64,LABEL",
   labelPreview: "data:image/jpeg;base64,LABELP",
   front: "data:image/jpeg;base64,FRONT",
@@ -196,10 +197,10 @@ describe("reading the photos", () => {
     seams.gatewayAvailable = false;
     seams.configured = false;
     seams.cloudAvailable = true;
-    const cloudRead = vi.fn(async () => ({ name: "Oat clusters", gtinUpc: "016000275287", submitToDb: false, servingGrams: "40", servingUnitId: "g", values: { energy: "160" } }));
+    const cloudRead = vi.fn(async () => ({ name: "Oat clusters", gtinUpc: "016000275287", submitToDb: false, servingGrams: "40", servingUnitId: "g", values: { energy: "160", protein: "3" } }));
     seams.cloudRead = cloudRead;
     const draft = await readPackage(PHOTOS, "016000275287");
-    expect(cloudRead).toHaveBeenCalledWith(PHOTOS.label, "016000275287", undefined);
+    expect(cloudRead).toHaveBeenCalledWith(PHOTOS.label, "016000275287", undefined, { front: PHOTOS.front });
     expect(draft).toMatchObject({ name: "Oat clusters", submitToDb: true });
   });
 
@@ -219,7 +220,7 @@ describe("reading the photos", () => {
     seams.cloudAvailable = true;
     const cloudRead = vi.fn();
     seams.cloudRead = cloudRead;
-    await expect(readPackage(PHOTOS, "1")).rejects.toMatchObject({ code: "unreadable", message: "Couldn’t read that label. Try again in better light, or type it in." });
+    await expect(readPackage(PHOTOS, "1")).rejects.toMatchObject({ code: "unreadable", message: expect.stringContaining("Nutrition Facts") });
     expect(cloudRead).not.toHaveBeenCalled();
   });
 
@@ -239,6 +240,23 @@ describe("reading the photos", () => {
     seams.cloudAvailable = false;
     await expect(readPackage(PHOTOS, "1")).rejects.toBeInstanceOf(PackageScanError);
     expect(packageScanAvailable()).toBe(false);
+  });
+
+  it("rejects names, unknown rows and isolated claims on both routes, preserving real zeroes and single-dose panels", async () => {
+    for (const perServing of [{}, { energy: 90 }, { protein: 2, invented: 10 }]) {
+      seams.labelScan = async () => reply({ perServing });
+      await expect(readPackage(PHOTOS, "1")).rejects.toMatchObject({ code: "unreadable" });
+    }
+    seams.labelScan = async () => reply({ perServing: { energy: 0, sodium: 0 } });
+    expect((await readPackage(PHOTOS, "1")).values).toEqual({ energy: "0", sodium: "0" });
+    seams.labelScan = async () => reply({ supplement: true, perServing: { vitaminD: 25 } });
+    expect((await readPackage(PHOTOS, "1")).values).toEqual({ vitaminD: "25" });
+    seams.gatewayAvailable = seams.configured = false;
+    seams.cloudAvailable = true;
+    seams.cloudRead = async () => ({ name: "Bottle", values: {} });
+    await expect(readPackage(PHOTOS, "1")).rejects.toMatchObject({ code: "unreadable" });
+    seams.cloudRead = async () => { throw new Error("HTTP 422"); };
+    await expect(readPackage(PHOTOS, "1")).rejects.toMatchObject({ code: "unreadable" });
   });
 
   it("cancelling stops quietly (no error state)", async () => {
@@ -339,7 +357,7 @@ describe("package scan screen", () => {
     expect(options.steps.map((s) => s.title)).toEqual(["Take picture of nutrition label", "Now take a picture of the front of the package"]);
     expect(options.steps.map((s) => s.shape)).toEqual(["label", "package"]);
     expect(options.manualLabel).toBe("Type it in");
-    expect(options.uploadMaxDimension).toBe(1280);
+    expect(options.uploadMaxDimension).toBe(1600);
     expect(host.querySelector('[data-testid="package-scan-native"]')).not.toBeNull();
   });
 
@@ -448,18 +466,22 @@ describe("package scan screen", () => {
     expect(s.onTypeIn).not.toHaveBeenCalled();
   });
 
-  it("a label that can't be read offers Try again and Type it in; no reader at all only Type it in", async () => {
-    nativeCapture(captured);
+  it("retakes unreadable photos but retries server errors without recapture", async () => {
+    const capture = nativeCapture(captured);
     let fail: PackageScanError | GatewayError = new GatewayError("Couldn’t read that label. Try again in better light, or type it in.", 422, "unreadable");
     const labelScan = vi.fn(async () => { throw fail; });
     seams.labelScan = labelScan;
     const s = spies();
     const host = await mountScan(s);
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn’t read that label. Try again in better light, or type it in.");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Nutrition Facts");
     expect(host.querySelector("h1")?.textContent).toBe("Label not read");
     fail = new GatewayError("Something went wrong. Try again.", 400, "bad_request");
-    await click(button(host, "Try again"));
+    await click(button(host, "Retake label"));
+    expect(capture).toHaveBeenCalledTimes(2);
     expect(labelScan).toHaveBeenCalledTimes(2);
+    await click(button(host, "Try again"));
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(labelScan).toHaveBeenCalledTimes(3);
     await click(Array.from(host.querySelectorAll(".package-actions button")).find((b) => b.textContent === TYPE_IT_IN));
     expect(s.onTypeIn).toHaveBeenCalledTimes(1);
 
@@ -494,7 +516,7 @@ describe("package scan screen", () => {
       await flush();
     };
     await pick("label.jpg");
-    expect(prepare).toHaveBeenLastCalledWith(expect.any(File), 1280);
+    expect(prepare).toHaveBeenLastCalledWith(expect.any(File), 1600);
     // The instruction steps over (out, then in) to the front of the package.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
     expect(host.querySelector('[data-testid="package-camera-title"]')?.textContent).toBe("Now take a picture of the front of the package");

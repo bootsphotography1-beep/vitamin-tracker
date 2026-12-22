@@ -66,7 +66,7 @@ export async function analyzePhotoWithGemini(
   mealSlot: string,
   signal?: AbortSignal,
 ): Promise<VisionItem[]> {
-  const route = await consentedAiRoute();
+  const route = await consentedAiRoute("foodLog");
   if (!route) throw new Error("not_configured");
   const payload = await fetchJson<{ items?: unknown }>(route.url, {
     method: "POST",

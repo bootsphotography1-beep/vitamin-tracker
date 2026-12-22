@@ -51,7 +51,7 @@ function reply(): LabelScanReply {
     category: "Breakfast cereal",
     serving: { text: "1 cup (40 g)", amount: 1, unit: "cup", metricAmount: 40, metricUnit: "g", perHundred: false },
     servingsPerContainer: 9,
-    perServing: { energy: 160 },
+    perServing: { energy: 160, protein: 3 },
     convertedFromDv: [],
     confidence: 0.92,
     warnings: [],

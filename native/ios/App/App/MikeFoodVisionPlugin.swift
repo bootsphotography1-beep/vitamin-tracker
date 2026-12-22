@@ -95,8 +95,8 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func capturePackage(_ call: CAPPluginCall) {
         let steps = MikePackageCaptureStep.parse(call.getArray("steps"))
-        let requested = call.getInt("uploadMaxDimension") ?? 1280
-        let uploadMaxDimension = CGFloat(min(max(requested, 512), 1280))
+        let requested = call.getInt("uploadMaxDimension") ?? 1600
+        let uploadMaxDimension = CGFloat(min(max(requested, 512), 1600))
         let rawManualLabel = call.getString("manualLabel")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let manualLabel = rawManualLabel.isEmpty ? "Type it in" : rawManualLabel
 
@@ -264,7 +264,7 @@ public final class MikeFoodVisionPlugin: CAPPlugin, CAPBridgedPlugin {
             let photos = await Task.detached(priority: .userInitiated) {
                 MikePackagePhotoEncoder.encode(images, uploadMaxDimension: uploadMaxDimension)
             }.value
-            if status == "captured", photos.isEmpty {
+            if status == "captured", photos.count != images.count {
                 call.resolve(["status": "error", "message": "Could not prepare captured photos."])
             } else {
                 call.resolve(["status": status, "photos": photos])
@@ -368,23 +368,30 @@ private struct MikePackageCaptureStep {
 private enum MikePackagePhotoEncoder {
     static let previewMaxDimension: CGFloat = 640
     static let previewQuality: CGFloat = 0.7
-    static let uploadQuality: CGFloat = 0.82
+    static let uploadQuality: CGFloat = 0.9
 
     static func encode(_ images: [UIImage], uploadMaxDimension: CGFloat) -> [[String: String]] {
-        let clampedUpload = min(max(uploadMaxDimension, 512), 1280)
-        return images.compactMap { image -> [String: String]? in
+        let clampedUpload = min(max(uploadMaxDimension, 512), 1600)
+        var photos: [[String: String]] = []
+        for (index, image) in images.enumerated() {
+            // Keep small print sharp and reserve room for the front in the 1.6 MB base64 request.
+            let isLabel = index == 0
+            let edge = isLabel ? clampedUpload : min(clampedUpload, 960)
             guard let previewDataUrl = renderJPEGDataURL(image, maxDimension: previewMaxDimension, quality: previewQuality),
-                  let uploadDataUrl = renderJPEGDataURL(image, maxDimension: clampedUpload, quality: uploadQuality) else {
-                return nil
+                  let uploadDataUrl = renderJPEGDataURL(image, maxDimension: edge, quality: isLabel ? uploadQuality : 0.82,
+                                                        byteLimit: isLabel ? 900_000 : 270_000) else {
+                // Never shift a front photo into the label slot on an encoding failure.
+                return []
             }
-            return [
+            photos.append([
                 "previewDataUrl": previewDataUrl,
                 "uploadDataUrl": uploadDataUrl,
-            ]
+            ])
         }
+        return photos
     }
 
-    private static func renderJPEGDataURL(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat) -> String? {
+    private static func renderJPEGDataURL(_ image: UIImage, maxDimension: CGFloat, quality: CGFloat, byteLimit: Int = .max) -> String? {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = min(1.0, maxDimension / max(size.width, size.height))
@@ -398,8 +405,12 @@ private enum MikePackagePhotoEncoder {
         let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }
-        guard let jpeg = rendered.jpegData(compressionQuality: quality) else { return nil }
-        return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+        for candidate in [quality, 0.76, 0.6, 0.42] {
+            if let jpeg = rendered.jpegData(compressionQuality: candidate), jpeg.count <= byteLimit {
+                return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+            }
+        }
+        return nil
     }
 }
 

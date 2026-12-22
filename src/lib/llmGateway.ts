@@ -11,7 +11,7 @@ import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
  *   - they allowed cloud AI (src/lib/aiConsent.ts asks first).
  * The Worker strips photo metadata again and never logs photos or food text.
  */
-import { getAiConsent, requestAiConsent } from "./aiConsent";
+import { getAiConsent, requestAiConsent, type AiRequestScope } from "./aiConsent";
 import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
 import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
 import { parseCoachEvent, type CoachEvent, type CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
@@ -107,7 +107,7 @@ export function gatewayUrl(): string | null {
 }
 
 /** Synchronous availability check for UI: configured, signed in with a real
- *  account, and cloud AI not turned off. Requests still ask for consent first. */
+ *  account, and cloud AI not turned off. Requests check their own scope before sending. */
 export function gatewayAvailable(): boolean {
   if (!gatewayUrl() || getAiConsent() === "declined") return false;
   const session = readRefreshableSession();
@@ -117,12 +117,12 @@ export function gatewayAvailable(): boolean {
 interface Route { url: string; token: string }
 
 /** The route for a request, after consent. Null means stay on the iPhone. */
-async function gatewayRoute(): Promise<Route | null> {
+async function gatewayRoute(scope: AiRequestScope): Promise<Route | null> {
   const url = gatewayUrl();
   if (!url || getAiConsent() === "declined") return null;
   const credentials = await getAccessCredentials().catch(() => null);
   if (!credentials || credentials.accessToken.startsWith("local-")) return null;
-  if (!(await requestAiConsent())) return null;
+  if (!(await requestAiConsent(scope))) return null;
   return { url, token: credentials.accessToken };
 }
 
@@ -161,9 +161,9 @@ export const UPLOAD_LONG_EDGE = 768;
 /** Re-encode an image at most `maxEdge` px on its long edge, as WebP when the
  *  WebView supports it and JPEG otherwise. Re-encoding through a canvas also
  *  drops EXIF and location metadata before anything is sent. */
-export async function resizeForUpload(source: string | Blob, maxEdge = UPLOAD_LONG_EDGE): Promise<string> {
-  const blob = typeof source === "string" ? dataUrlBlob(source) : source;
-  const bitmap = await createImageBitmap(blob);
+export async function resizeForUpload(source: string | Blob | HTMLCanvasElement, maxEdge = UPLOAD_LONG_EDGE, byteLimit = Infinity): Promise<string> {
+  const bitmap = source instanceof HTMLCanvasElement ? source
+    : await createImageBitmap(typeof source === "string" ? dataUrlBlob(source) : source);
   try {
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -174,10 +174,15 @@ export async function resizeForUpload(source: string | Blob, maxEdge = UPLOAD_LO
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas unavailable");
     context.drawImage(bitmap, 0, 0, width, height);
-    const webp = canvas.toDataURL("image/webp", 0.82);
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
+    // Dense labels need detail, but a noisy capture can exceed the server's byte cap.
+    for (const quality of [maxEdge > 1024 ? 0.9 : 0.82, 0.76, 0.6, 0.42]) {
+      const webp = canvas.toDataURL("image/webp", quality);
+      const url = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", quality);
+      if (url.startsWith("data:image/") && url.length - url.indexOf(",") - 1 <= Math.floor(byteLimit / 3) * 4) return url;
+    }
+    throw new Error("Image too large");
   } finally {
-    bitmap.close?.();
+    if ("close" in bitmap) bitmap.close?.();
   }
 }
 
@@ -201,7 +206,7 @@ export interface PhotoLogRequest {
 
 /** Null when the gateway is off or the person kept AI on the iPhone. */
 export async function photoLog(request: PhotoLogRequest): Promise<PhotoLogReply | null> {
-  const route = await gatewayRoute();
+  const route = await gatewayRoute("foodLog");
   if (!route) return null;
   const caption = sanitizeCaption(request.caption ?? "");
   const response = await post(route, "/photo-log", {
@@ -215,6 +220,8 @@ export async function photoLog(request: PhotoLogRequest): Promise<PhotoLogReply 
 /* ------------------------------ Label scan ------------------------------ */
 
 export interface LabelScanClientRequest {
+  /** Only the package camera can authorize this upload without a saved grant. */
+  confirmedScan?: boolean;
   /** The nutrition facts panel, as an image data URL already resized for upload. */
   label: string;
   /** The front of the package (name, brand, category), same format. */
@@ -226,7 +233,7 @@ export interface LabelScanClientRequest {
 
 /** Read a packaged food's label. Null when the gateway is off or the person kept AI on the iPhone. */
 export async function labelScan(request: LabelScanClientRequest): Promise<LabelScanReply | null> {
-  const route = await gatewayRoute();
+  const route = await gatewayRoute(request.confirmedScan ? "confirmedScan" : "foodLog");
   if (!route) return null;
   const barcode = request.barcode?.replace(/\D/g, "").slice(0, 14);
   const response = await post(route, "/label-scan", {
@@ -241,7 +248,7 @@ export async function labelScan(request: LabelScanClientRequest): Promise<LabelS
 /* ------------------------------ Type to log ----------------------------- */
 
 export async function typeLog(text: string, signal?: AbortSignal): Promise<TypeLogReply | null> {
-  const route = await gatewayRoute();
+  const route = await gatewayRoute("foodLog");
   if (!route) return null;
   if (!takeVoiceSlot("cloud")) throw new GatewayError(VOICE_LIMIT_MESSAGE, 429, "user_cap");
   const response = await post(route, "/type-log", { text: text.slice(0, 300) }, signal);
@@ -302,7 +309,7 @@ export async function coachStream(
   snapshot: CoachSnapshot,
   signal?: AbortSignal,
 ): Promise<AsyncGenerator<CoachEvent> | null> {
-  const route = await gatewayRoute();
+  const route = await gatewayRoute("ask");
   if (!route) return null;
   const response = await post(route, "/coach", { message: message.slice(0, 1000), date, snapshot }, signal);
   if (!response.body) throw new GatewayError(t("Something went wrong. Try again."), response.status, "empty");

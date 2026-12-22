@@ -142,6 +142,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
         if (result.status === "captured" && result.photos[0]) {
           const [label, front] = result.photos;
           read({
+            confirmedScan: !!front,
             label: label.uploadDataUrl,
             labelPreview: label.previewDataUrl,
             ...(front ? { front: front.uploadDataUrl, frontPreview: front.previewDataUrl } : {}),
@@ -169,6 +170,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
   }
   if ((phase.kind === "reading" || phase.kind === "failed") && photos) {
     const failed = phase.kind === "failed" ? phase.error : null;
+    const unreadable = failed?.code === "unreadable";
     return (
       <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? t("Label not read") : t("Reading label")} data-testid="package-scan-reading">
         <header className="tr-between">
@@ -177,6 +179,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
         </header>
         <div className="tr-scroll package-reading">
           <h1 tabIndex={-1}>{failed ? t("Label not read") : t("Reading label")}</h1>
+          {failed && <p role="alert">{t(failed.message)}</p>}
           <div className="plate-frame" data-checking={failed ? undefined : true}>
             <div className="plate-frame-still">
               <img src={photos.labelPreview} alt={t("Nutrition label")} draggable={false} />
@@ -185,13 +188,12 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
             </div>
             {photos.frontPreview ? <img className="package-front" src={photos.frontPreview} alt={t("Front of the package")} draggable={false} /> : null}
           </div>
-          {failed
-            ? <p role="alert">{t(failed.message)}</p>
-            : <p>{t("Mike reads the label and the front of the package. You check everything next.")}</p>}
+          {!failed && <p>{t("Mike reads the label and the front of the package. You check everything next.")}</p>}
         </div>
         {failed ? (
           <div className="package-actions">
-            {failed.code !== "unavailable" ? <button className="tr-primary" onClick={() => read(photos)}>{t("Try again")}</button> : null}
+            {unreadable ? <button className="tr-primary" onClick={retake}>{t("Retake label")}</button>
+              : failed.code !== "unavailable" ? <button className="tr-primary" onClick={() => read(photos)}>{t("Try again")}</button> : null}
             <button className="tr-secondary" onClick={() => typeIn()}>{t(TYPE_IT_IN)}</button>
           </div>
         ) : null}
@@ -264,7 +266,9 @@ function cropFrame(video: HTMLVideoElement, stage: DOMRect, frame: DOMRect): HTM
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(sw));
   canvas.height = Math.max(1, Math.round(sh));
-  canvas.getContext("2d")?.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas unavailable");
+  context.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
 
@@ -356,7 +360,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
   }, [step, shownStep, reduced]);
   useEffect(() => { if (shownStep > 0) heading.current?.focus({ preventScroll: true }); }, [shownStep]);
 
-  const accept = async (source: string | Blob) => {
+  const accept = async (source: string | Blob | HTMLCanvasElement) => {
     const edge = shots.length === 0 ? LABEL_UPLOAD_EDGE : FRONT_UPLOAD_EDGE;
     const gen = generation.current;
     try {
@@ -365,7 +369,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
       const next = [...shots, { upload, preview: upload }];
       if (next.length >= PACKAGE_STEPS.length) {
         const [label, front] = next;
-        onCaptured({ label: label.upload, labelPreview: label.preview, front: front.upload, frontPreview: front.preview });
+        onCaptured({ confirmedScan: true, label: label.upload, labelPreview: label.preview, front: front.upload, frontPreview: front.preview });
         return;
       }
       setShots(next);
@@ -386,9 +390,9 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
     if (busy || !el || !box || !area || !el.videoWidth) return;
     setBusy(true);
     haptic("light");
-    let still: string;
+    let still: HTMLCanvasElement;
     try {
-      still = cropFrame(el, area.getBoundingClientRect(), box.getBoundingClientRect()).toDataURL("image/jpeg", 0.92);
+      still = cropFrame(el, area.getBoundingClientRect(), box.getBoundingClientRect());
     } catch {
       setBusy(false);
       setError(msg("Couldn’t take that picture. Try again."));
@@ -444,15 +448,15 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
       <div className="package-controls">
         {shots[0] ? <img className="package-thumb" src={shots[0].preview} alt={t("Nutrition label photo")} /> : <span />}
         {live !== "off" ? (
-          <button className="package-shutter" disabled={busy || live !== "live"} onClick={shoot} data-testid="package-shutter"
+          <button className="package-shutter" disabled={busy || shownStep !== step || live !== "live"} onClick={shoot} data-testid="package-shutter"
             aria-label={step === 0 ? t("Take picture of nutrition label") : t("Take picture of the front of the package")}>
             <span />
           </button>
         ) : (
-          <button className="tr-primary package-choose" disabled={busy} onClick={() => picker.current?.click()}>{t("Choose photo")}</button>
+          <button className="tr-primary package-choose" disabled={busy || shownStep !== step} onClick={() => picker.current?.click()}>{t("Choose photo")}</button>
         )}
         {live !== "off" ? (
-          <button className="package-library" aria-label={t("Choose photo")} disabled={busy} onClick={() => picker.current?.click()}><Icon name="library" /></button>
+          <button className="package-library" aria-label={t("Choose photo")} disabled={busy || shownStep !== step} onClick={() => picker.current?.click()}><Icon name="library" /></button>
         ) : <span />}
       </div>
       <input ref={picker} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="package-photo-input" onChange={choose} />
@@ -478,7 +482,64 @@ const DETAIL_GROUPS: Array<{ title: string; rows: FormRow[] }> = [
   { title: msg("Other"), rows: OTHER_ROWS },
 ];
 
-const CATEGORY_OPTIONS = LABEL_CATEGORIES.map((c) => ({ value: c, label: c }));
+function CategoryPicker({ value, onChange }: { value?: string; onChange: (category: string) => void }) {
+  const t = useT();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+  const open = () => {
+    const el = dialog.current;
+    if (!el || el.open) return;
+    el.showModal();
+    el.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  };
+  const dismiss = () => setClosing(true);
+  // Also finish if the OS disables animation or it is interrupted.
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => {
+      dialog.current?.close();
+      setClosing(false);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
+  return (
+    <>
+      <button id="package-category" className="package-category" aria-haspopup="dialog"
+        aria-labelledby="package-category-label package-category-value" onClick={open}>
+        <span id="package-category-value">{value || t("Choose")}</span>
+        <Icon name="chevronDown" size={20} />
+      </button>
+      <dialog className="package-picker" ref={dialog} aria-labelledby="package-picker-title"
+        data-closing={closing || undefined}
+        onCancel={(event) => { event.preventDefault(); dismiss(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}
+        onAnimationEnd={(event) => {
+          if (closing && event.target === event.currentTarget && event.animationName === "package-picker-out") {
+            dialog.current?.close();
+            setClosing(false);
+          }
+        }}>
+        <header>
+          <h3 id="package-picker-title">{t("Category")}</h3>
+          <button aria-label={t("Close")} onClick={dismiss}><Icon name="close" size={20} /></button>
+        </header>
+        <div className="package-options">
+          {LABEL_CATEGORIES.map((category) => (
+            <button key={category} aria-pressed={category === value} onClick={() => {
+              haptic("selection");
+              onChange(category);
+              dismiss();
+            }}>
+              {category}
+              {category === value && <Icon name="check" size={20} />}
+            </button>
+          ))}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 const UNIT_OPTIONS = CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }));
 
 function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onRetake, onReadAgain, onEditAll, onSaved }: {
@@ -634,15 +695,17 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
                 </span>
               </div>
               {errors.serving ? <p className="package-row-error" id="package-serving-error" role="alert">{errors.serving}</p> : null}
-              <div className="package-row">
+              <div className="package-row package-identity">
                 <label htmlFor="package-brand">{t("Brand")}</label>
-                <input id="package-brand" className="package-text" value={draft.brand ?? ""} placeholder={t("Optional")} autoComplete="off"
-                  maxLength={60} onChange={(e) => update({ brand: e.target.value })} />
+                <div className="package-brand-field" data-value={draft.brand ?? ""}>
+                  <textarea id="package-brand" rows={1} value={draft.brand ?? ""} placeholder={t("Optional")} autoComplete="off"
+                    maxLength={80} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                    onChange={(e) => update({ brand: e.target.value.replace(/[\r\n]+/g, " ") })} />
+                </div>
               </div>
-              <div className="package-row">
+              <div className="package-row package-identity">
                 <span id="package-category-label">{t("Category")}</span>
-                <MikeSelect id="package-category" ariaLabelledBy="package-category-label" compact value={draft.category ?? ""}
-                  placeholder={t("Choose")} options={CATEGORY_OPTIONS} onChange={(next) => update({ category: next })} />
+                <CategoryPicker value={draft.category} onChange={(category) => update({ category })} />
               </div>
               {draft.gtinUpc ? (
                 <div className="package-row">

@@ -21,7 +21,7 @@ import "../styles/ai-consent.css";
 function aiDetail(consent: AiConsent): string {
   if (consent === "granted") return t("On · sends what Mike needs to {provider}", { provider: AI_PROVIDER_NAME });
   if (consent === "declined") return t("Off · Mike stays on your iPhone");
-  return t("Mike asks before the first request");
+  return t("Food logs stay local. You can send package photos when scanning.");
 }
 
 /** Profile › Privacy: the cloud AI switch (revocable consent, App Review 5.1.2(i)),
@@ -87,6 +87,7 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
       <MoSection label={t("When cloud AI is on, Mike sends")}>
         <MoCard>
           <ul className="mo-prose">
+            {!GATEWAY_CONSENT && <li>{t("Package photos you choose to scan")}</li>}
             {AI_SENT_ITEMS.map((item) => <li key={item}>{t(item)}</li>)}
           </ul>
         </MoCard>

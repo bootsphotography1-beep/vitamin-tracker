@@ -21,7 +21,7 @@ import type { NutritionProfile } from "./nutrientReference";
 import type { MealSlot } from "./nutrition";
 import { mealMoment, remainingKcal } from "./mikeMealMoment";
 import { readStoredSession, readSupabaseConfig } from "./supabaseAuth";
-import { getAiConsent, requestAiConsent } from "./aiConsent";
+import { getAiConsent, requestAiConsent, type AiRequestScope } from "./aiConsent";
 import { mealIdeasEnabled } from "./mikeFeatures";
 import { hasCompletePlanNutrition } from "./weeklyMealPlan";
 import { searchWebRecipes, webRecipeSourceOverride } from "./webRecipes";
@@ -2127,12 +2127,10 @@ export function aiRoute(): CloudRoute | null {
   return getAiConsent() === "declined" ? null : cloudRoute();
 }
 
-/** The cloud route for an AI request, only after the person has allowed cloud
- *  AI (asking them first if they have not been asked). Null means stay on the
- *  device: nothing is sent. */
-export async function consentedAiRoute(): Promise<CloudRoute | null> {
+/** Check permission for this request. A null route keeps the data on device. */
+export async function consentedAiRoute(scope: AiRequestScope = "ask"): Promise<CloudRoute | null> {
   if (!aiRoute()) return null;
-  if (!(await requestAiConsent())) return null;
+  if (!(await requestAiConsent(scope))) return null;
   return aiRoute();
 }
 
