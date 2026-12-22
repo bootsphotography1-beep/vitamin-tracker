@@ -594,7 +594,15 @@ export function DiaryScreen() {
                   clearTabScroll("nutrients");
                   dispatch({ type: "openNutrient", nutrientId, fromMap: true });
                 }}
-                onOpenMicros={openMicros}
+                macroSources={id => {
+                  const amounts = new Map<string, number>();
+                  for (const entry of summaryEntries) {
+                    const food = getFood(entry.foodId);
+                    const grams = food && scaleFood(food, entry.grams)[id];
+                    if (grams && grams > 0) amounts.set(entry.name, (amounts.get(entry.name) ?? 0) + grams);
+                  }
+                  return [...amounts].sort((a, b) => b[1] - a[1]).slice(0, 5);
+                }}
                 proteinFocus={proteinFocus}
                 showCalories
                 showBanner={false}

@@ -38,6 +38,7 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
       await navigator.clipboard.writeText(link);
     } catch {
       window.clearTimeout(resetTimer.current);
+      haptic("warning");
       setCopyState("failed");
       return;
     }
@@ -96,6 +97,8 @@ export function FirstMealConnectAgent({ baseUrl, onContinue }: FirstMealConnectA
           type="button"
           className="mike-button fm-connect-agent-copy"
           data-testid="fm-connect-agent-copy"
+          data-sfx="none"
+          data-haptic="off"
           data-copied={copyState === "copied" ? "true" : undefined}
           onClick={() => void copyLink()}
         >

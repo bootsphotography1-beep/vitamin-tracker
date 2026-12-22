@@ -37,8 +37,8 @@ export const PUSHED_PAGE_MOTION = {
   shellShiftPercent: -24,
   /** The scrim's colour. */
   scrimRgb: "rgba(0, 0, 0, 0.28)",
-  easePush: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-  easePop: "cubic-bezier(0.4, 0, 0.2, 1)",
+  easePush: "cubic-bezier(0.65, 0, 0.35, 1)",
+  easePop: "cubic-bezier(0.65, 0, 0.35, 1)",
 } as const;
 
 const {
@@ -499,6 +499,18 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
       else shell.style.transform = `translateX(${(shellShiftPercent * remaining).toFixed(4)}%)`;
     }
   };
+
+  // React delegates passive touch events. Once the edge has locked horizontally,
+  // keep WebKit from turning a little vertical drift into pointercancel.
+  useLayoutEffect(() => {
+    const screen = screenRef.current;
+    if (!present || !screen) return;
+    const hold = (event: TouchEvent) => {
+      if (event.touches.length === 1 && dragRef.current?.active && event.cancelable) event.preventDefault();
+    };
+    screen.addEventListener("touchmove", hold, { passive: false });
+    return () => screen.removeEventListener("touchmove", hold);
+  }, [present]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (phaseRef.current === "exiting" || phaseRef.current === "closed") return;

@@ -125,7 +125,7 @@
 
 /* The hub leaves room under its last card for the docked card and band, so
    every card scrolls clear of them and the card joins the list at the end. */
-.phone-shell[data-route=recommendations] .page-content:has(.tr-home .tr-hub-dock) {
+.phone-shell :is(.page-content,.mike-pager-neighbor):has(.tr-home .tr-hub-dock) {
   padding-bottom: calc(120px + var(--safe-bottom)) !important;
 }
 

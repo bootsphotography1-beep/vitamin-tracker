@@ -326,7 +326,7 @@ export function EditSessionPage() {
       </div>
       {draft.map(exercise => {
         const catalogEx = byId.get(exercise.exerciseId);
-        const exName = catalogEx ? t(catalogEx.name) : t("Exercise");
+        const exName = catalogEx ? t(catalogEx.name) : exercise.exerciseId.startsWith("hevy:") ? exercise.exerciseId.slice(5) : t("Exercise");
         return <section key={exercise.key} className="tr-card tr-edit-card">
           <div className="tr-edit-exhead">
             <ExerciseThumb exerciseId={exercise.exerciseId} size={34} />

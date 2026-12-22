@@ -2,6 +2,7 @@ import SwiftUI
 import HealthKit
 import WatchKit
 import WatchConnectivity
+import CoreMotion
 
 @main
 struct MikeWatchApp: App {
@@ -9,14 +10,29 @@ struct MikeWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 12) {
-                Image(systemName: "heart.fill").foregroundStyle(.pink)
-                Text(workout.status).multilineTextAlignment(.center).monospacedDigit()
-                if workout.active {
-                    Button("Stop sharing", role: .destructive) { workout.stop() }
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: "heart.fill").foregroundStyle(.pink)
+                    Text(workout.status).multilineTextAlignment(.center).monospacedDigit()
+                    if workout.active {
+                        if let estimate = workout.estimate {
+                            Text(estimate).font(.caption).monospacedDigit()
+                        }
+                        if workout.canCount {
+                            Button(workout.counting ? "End set" : "Count wrist reps") {
+                                WKInterfaceDevice.current().play(.click)
+                                workout.toggleCounting()
+                            }
+                        }
+                        Button("Stop sharing", role: .destructive) {
+                            WKInterfaceDevice.current().play(.click)
+                            workout.stop()
+                        }
+                    }
                 }
+                .padding(.horizontal, 4)
+                .animation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.22), value: workout.counting)
             }
-            .padding()
         }
     }
 }
@@ -25,6 +41,48 @@ struct MikeWatchApp: App {
 final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
     @Published private(set) var status = "Choose Apple Watch in Train settings and start a workout on iPhone."
     @Published private(set) var active = false
+    private let motion = CMMotionManager()
+    private var reps = WristReps()
+    private var setID = UUID()
+    @Published private(set) var counting = false
+    @Published private(set) var canCount = false
+    @Published private(set) var estimate: String?
+
+    func toggleCounting() {
+        if counting { endCounting(); return }
+        guard canCount, motion.isDeviceMotionAvailable else { return }
+        reps = WristReps()
+        counting = true
+        estimate = "Move your wrist through each rep"
+        let id = UUID()
+        setID = id
+        motion.deviceMotionUpdateInterval = 1.0 / 25
+        motion.startDeviceMotionUpdates(to: .main) { [weak self] sample, error in
+            let rate = sample?.rotationRate
+            let time = sample?.timestamp
+            let failed = error != nil
+            Task { @MainActor in
+                guard let self, self.counting, self.setID == id else { return }
+                guard !failed, let rate, let time else {
+                    self.endCounting()
+                    self.estimate = "Wrist motion unavailable"
+                    return
+                }
+                let previous = self.reps.count
+                self.reps.sample(time: time, rate: SIMD3(rate.x, rate.y, rate.z))
+                if self.reps.count != previous {
+                    self.estimate = "Estimated reps · \(self.reps.count)"
+                }
+            }
+        }
+    }
+
+    private func endCounting() {
+        motion.stopDeviceMotionUpdates()
+        counting = false
+        if reps.count == 0 { estimate = "No full rotations detected" }
+    }
+
     private let store = HKHealthStore()
     private let rate = HKQuantityType(.heartRate)
     private var configuration: HKWorkoutConfiguration?
@@ -101,6 +159,7 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
                     self.builder = builder
                     session.delegate = self
                     builder.delegate = self
+                    self.canCount = self.motion.isDeviceMotionAvailable
                     self.status = "Waiting for heart rate"
                     let start = Date()
                     self.armTimeout()
@@ -127,6 +186,9 @@ final class WorkoutDelegate: NSObject, WKApplicationDelegate, ObservableObject {
             WCSession.default.sendMessage(["token": token, "ended": true], replyHandler: { _ in })
         }
         token = nil
+        endCounting()
+        canCount = false
+        estimate = nil
         workout?.end()
         workout = nil
         // Mike owns the workout log. Do not create a second, incomplete Health workout.

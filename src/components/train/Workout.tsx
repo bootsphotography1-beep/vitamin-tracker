@@ -191,7 +191,7 @@ type FinishOutcome = { session: WorkoutSession } | { row: Row } | { add: true } 
 
 export function Workout({ draft: d }: { draft: Draft }) {
   const t = useT();
-  const { data, setData, premium, coaching, page, show, heartRateMessage } = useTraining();
+  const { data, setData, premium, coaching, page, show, heartRateMessage, bpm } = useTraining();
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
@@ -577,6 +577,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button className="tr-grab" aria-label={t("Minimize workout")} {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
         <button aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
         <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
+        {data.settings.heartRate && <span className="tr-live-bpm" data-live={bpm != null}
+          aria-label={bpm == null ? heartRateMessage : t("{count} beats per minute", { count: bpm })}>
+          <Icon name="heart" size={16} filled/>{bpm ?? "––"}
+        </span>}
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
       </div>
       <div className="tr-logger-unitrow">

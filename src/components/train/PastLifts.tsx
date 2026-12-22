@@ -237,6 +237,7 @@ export function PastLiftsPage() {
   const unit = data.settings.unit;
   /** Exercise display name: catalog names through t(), the person's own untouched. */
   const exerciseName = (id: string) => {
+    if (id.startsWith("hevy:")) return id.slice(5);
     const ex = byId.get(id);
     return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
   };
@@ -500,6 +501,7 @@ export function SessionPage() {
   const session = data.sessions.find(s => s.id === id);
   /** Exercise display name: catalog names through t(), the person's own untouched. */
   const exerciseName = (id: string) => {
+    if (id.startsWith("hevy:")) return id.slice(5);
     const ex = byId.get(id);
     return ex ? (id.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
   };

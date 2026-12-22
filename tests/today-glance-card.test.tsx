@@ -29,8 +29,7 @@ import { NutrientsScreen } from "../src/components/NutrientsScreen";
 
 /* Today "one glance" (Direction A, Figma 308:7070): calories, the three families as
  * one segment per target, the 78 pt ring with Mike's score, grams with bars, and the
- * protein line in protein focus. A tap on the ring opens Trends with the Micros page
- * already pushed (`/trends/micros`). */
+ * protein line in protein focus. Tapping the ring expands the card in place. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -216,39 +215,23 @@ describe("the one glance card", () => {
     expect(host.textContent).not.toMatch(/deficien/i);
   });
 
-  it("a tap on the ring opens Trends' micronutrients instead of the map", () => {
-    const onOpenMicros = vi.fn();
-    const host = mount(createElement(DiaryNutrientPreview, cardProps({ onOpenMicros })));
-    const stage = host.querySelector<HTMLElement>('[data-testid="score-stage"]')!;
-    expect(stage.getAttribute("aria-haspopup")).toBeNull();
-    act(() => stage.click());
-    expect(onOpenMicros).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[data-testid="nutrient-map"]')).toBeNull();
-    act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(onOpenMicros).toHaveBeenCalledTimes(2);
-  });
-
-  it("a tap anywhere on the card opens Trends' micronutrients, once, and never the map", () => {
-    const onOpenMicros = vi.fn();
-    const host = mount(createElement(DiaryNutrientPreview, cardProps({ onOpenMicros, macros: [macro({})] }, 1037)));
+  it("expands in place from the card and the ring and ranks the selected macro's foods", () => {
+    const macroSources = vi.fn((): [string, number][] => [["Greek yogurt", 16], ["Almonds", 4]]);
+    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macroSources, macros: [macro({})] }, 1037)));
     const card = host.querySelector<HTMLElement>('[data-testid="score-page-ring"]')!;
-    expect(card.getAttribute("data-opens")).toBe("trends-micros");
-    const spots = [
-      card,
-      card.querySelector<HTMLElement>('[data-testid="today-kcal"]')!,
-      card.querySelector<HTMLElement>('[data-testid="score-groups"] li')!,
-      card.querySelector<HTMLElement>('[data-macro="protein"]')!,
-    ];
-    spots.forEach((spot, i) => {
-      expect(spot, `spot ${i}`).not.toBeNull();
-      act(() => spot.click());
-      expect(onOpenMicros).toHaveBeenCalledTimes(i + 1);
-    });
-    // The ring is inside the card and still counts once per tap.
-    act(() => card.querySelector<HTMLElement>('[data-testid="score-stage"]')!.click());
-    expect(onOpenMicros).toHaveBeenCalledTimes(spots.length + 1);
+    const stage = card.querySelector<HTMLElement>('[data-testid="score-stage"]')!;
+    act(() => card.querySelector<HTMLElement>('[data-testid="today-kcal"]')!.click());
+    expect(stage.getAttribute("aria-expanded")).toBe("true");
+    act(() => card.querySelector<HTMLButtonElement>(".macro-hit")!.click());
+    expect(macroSources).toHaveBeenCalledWith("protein");
+    expect(card.querySelector(".today-sources")?.textContent).toContain("Greek yogurt16 gAlmonds4 g");
+    expect(card.querySelector('[data-testid="score-groups"]')).toBeTruthy();
+    act(() => stage.click());
+    expect(stage.getAttribute("aria-expanded")).toBe("false");
+    expect(card.querySelector(".today-sources")).toBeNull();
+    act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(stage.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector('[data-testid="nutrient-map"]')).toBeNull();
-    expect(document.querySelector(".nm-root")).toBeNull();
   });
 
   it("for someone without their own targets keeps the grams and draws no bar or goal", () => {

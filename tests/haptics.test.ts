@@ -174,6 +174,10 @@ describe("installGlobalTapHaptics()", () => {
 
   it.each([
     ["button", "<button>Go</button>"],
+    ["input type=button", '<input id="t" type="button" value="Go">'],
+    ["submit", '<input id="t" type="submit" value="Go">'],
+    ["menu item", '<span role="menuitem">Go</span>'],
+    ["tap surface", '<div id="t" data-tap-haptic>Go</div>'],
     ["role=button element", '<div role="button">Go</div>'],
     ["link", '<a href="#x">Go</a>'],
     ["role=tab", '<div role="tab">Go</div>'],
@@ -189,7 +193,7 @@ describe("installGlobalTapHaptics()", () => {
   it.each([
     ["plain div", "<div>Go</div>"],
     ["role=link span", '<span role="link">Go</span>'],
-    ["input type=button", '<input type="button" value="Go">'],
+    ["disabled button", '<input type="button" disabled value="Go">'],
   ])("does not buzz for a tap on a %s", (_name, html) => {
     document.body.innerHTML = html;
     tap(document.querySelector("div, span, input")!);

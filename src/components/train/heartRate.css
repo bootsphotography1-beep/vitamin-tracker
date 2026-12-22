@@ -5,6 +5,15 @@
 .tr-hr-src[aria-checked="true"] > svg:last-child { color: var(--tr-green); }
 .tr-hr-connect > svg { color: var(--tr-faint); }
 .tr-hr-status { display: block; }
+.tr-live-bpm {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 52px;
+  font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums;
+  transition: opacity 180ms cubic-bezier(.65,0,.35,1);
+}
+.tr-live-bpm svg { color: var(--tr-red); }
+.tr-live-bpm[data-live=false] { opacity: .55; }
+.tr-live-bpm[data-live=false] svg { color: inherit; }
+.tr-logger .tr-header > div { overflow-wrap: anywhere; }
 .tr-hr-msg[data-error="true"] { color: var(--tr-red); }
 
 /* Keep the rest timer reachable while Undo is visible. */

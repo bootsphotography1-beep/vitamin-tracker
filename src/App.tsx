@@ -553,6 +553,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   }, []);
   const swipe = useInteractiveTabSwipe({
     enabled: swipeEnabled,
+    fullWidth: direction => state.view === "recommendations" ||
+      ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)] === "recommendations",
     edgeBackEnabled: !suspended && isPushedSubpage,
     canGoPrevious: tabIndex > 0,
     canGoNext: tabIndex >= 0 && tabIndex < ALL_PRIMARY_TABS.length - 1,
@@ -981,7 +983,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
         <div
           className="scroll-viewport"
           ref={setScroller}
-          data-page-swipe={swipeEnabled || undefined}
+          data-page-swipe={swipeEnabled || isPushedSubpage || undefined}
           {...swipe}
         >
           <StorageBanner />
@@ -989,7 +991,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
             ref={blend}
             className="page-motion-clip"
             routeKey={`${state.view}/${baseRoute}`}
-            // Arriving on Trends with a page pushed on top (Today's summary card opens
+            // Arriving on Trends with a page pushed on top (a widget opens
             // Micros): the page's push is the one motion. Blending Today into Trends
             // underneath at the same time raced it on device and could land on Trends.
             enabled={!reduced && dockScrubTarget.current !== state.view && !(state.view === "nutrients" && state.trendsPage)}

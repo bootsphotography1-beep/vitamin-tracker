@@ -9897,6 +9897,20 @@ html.kb-open .mike-add-sheet-footer {
    4. Directional Push / Pop Spring Slide Animations (Sub-pages)
    ========================================================================= */
 
+.mike-week { touch-action: pan-y pinch-zoom; user-select: none; }
+.week-window { flex: 1; min-width: 0; overflow: clip; }
+.week-track { position: relative; }
+.week-track .week-neighbor.mike-week-strip { position: absolute !important; top: 0; width: 100%; pointer-events: none; }
+.mike-slide-stack > .mike-stack-parent {
+  position: absolute; width: 100%; pointer-events: none;
+}
+.mike-stack-parent * { animation: none !important; transition: none !important; }
+.mike-stack-front {
+  position: relative;
+  background: var(--mike-canvas);
+  min-height: 100dvh;
+  box-shadow: 0 0 0 30px var(--mike-canvas);
+}
 .mike-slide-stack {
   position: relative;
   width: 100%;

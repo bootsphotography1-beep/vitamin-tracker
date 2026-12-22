@@ -63,6 +63,16 @@ func runRecorderTests() -> Int {
         }
     }
 
+    let parse = HeartRateReadingGate.parseHeartRateMeasurement
+    check("8-bit rate, contact unsupported", parse(Data([0, 72])) == .bpm(72))
+    check("16-bit rate with contact", parse(Data([7, 180, 0])) == .bpm(180))
+    check("off wrist", parse(Data([4, 85])) == .contactLost)
+    check("energy and multiple RR intervals", parse(Data([24, 90, 1, 0, 18, 2, 21, 2])) == .bpm(90))
+    for bytes: [UInt8] in [[], [0], [0, 29], [0, 221], [1, 95, 1], [1, 90],
+                            [8, 90, 0], [16, 90], [16, 90, 0, 0, 0], [24, 90, 1, 0], [0, 90, 0]] {
+        check("reject malformed or out-of-range notification \(bytes)", parse(Data(bytes)) == nil)
+    }
+
     let T0 = testT0
     let threeHours = 3 * 3_600_000.0
     let threeRows: [(String, Double)] = [("row-a", 90), ("row-b", 90), ("row-c", 90)]

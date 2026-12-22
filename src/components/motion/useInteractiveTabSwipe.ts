@@ -19,6 +19,7 @@ const dockRebounds = new WeakMap<HTMLElement, Animation>();
 
 export interface InteractiveTabSwipeOptions {
   enabled: boolean;
+  fullWidth?: (direction: SwipeDirection) => boolean;
   edgeBackEnabled: boolean;
   canGoPrevious: boolean;
   canGoNext: boolean;
@@ -82,7 +83,7 @@ function paintFrame(node: HTMLElement | null, frame?: Keyframe) {
 
 /** Once the gesture locks, only DOM styles change as the finger moves. */
 export function useInteractiveTabSwipe({
-  enabled, edgeBackEnabled, canGoPrevious, canGoNext, reduced,
+  enabled, fullWidth, edgeBackEnabled, canGoPrevious, canGoNext, reduced,
   stageRef, currentRef, neighborRef, dockWrapRef,
   onDragStart, onNeighborPeek, onCommitSwipe, onCommitEdgeBack,
 }: InteractiveTabSwipeOptions) {
@@ -165,7 +166,7 @@ export function useInteractiveTabSwipe({
       return;
     }
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
-    if ((event.target as Element).closest(NON_SWIPEABLE)) return;
+    if (!event.currentTarget.contains(event.target as Node) || (event.target as Element).closest(NON_SWIPEABLE)) return;
 
     const touch = event.touches[0];
     if (touch.clientY > window.innerHeight - 88) return;
@@ -257,7 +258,7 @@ export function useInteractiveTabSwipe({
       // keeps the 8 px intention lock.
       const lockPx = active.resumeX !== 0 ? 1 : 8;
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(travel)) active.mode = "scroll";
-      else if (Math.abs(travel) <= lockPx || Math.abs(travel) <= Math.abs(dy) * 1.15) return;
+      else if (Math.abs(travel) <= lockPx || Math.abs(travel) <= Math.abs(dy) * (edgeBackEnabled ? 1 : 1.15)) return;
       else if (edgeBackEnabled && active.resumeX === 0 && active.startX < 32 && travel > 0) active.mode = "edge-back";
       else active.mode = enabled ? "tab" : "scroll";
       // A vertical gesture may interrupt a horizontal settle. Release the
@@ -305,10 +306,11 @@ export function useInteractiveTabSwipe({
     const neighborX = active.resumeNeighbor && active.resumeNeighbor.dir === direction
       ? active.resumeNeighbor.x + travel
       : sign * width + x;
+    const scaleDelta = fullWidth?.(direction) ? 0 : 0.015;
     active.release = {
-      outgoing: slideFrame(`${x}px`, 1 - progress * 0.015, 1 - progress * 0.32),
-      incoming: slideFrame(`${neighborX}px`, 0.985 + progress * 0.015, 0.55 + progress * 0.45),
-      exit: slideFrame(`${x - sign * width * 0.16}px`, 0.985, 0),
+      outgoing: slideFrame(`${x}px`, 1 - progress * scaleDelta, 1 - progress * 0.32),
+      incoming: slideFrame(`${neighborX}px`, 1 - (1 - progress) * scaleDelta, 0.55 + progress * 0.45),
+      exit: slideFrame(`${x - sign * width * 0.16}px`, 1 - scaleDelta, 0),
     };
     paintFrame(currentRef.current, active.release.outgoing);
     if (hasNeighbor) paintFrame(neighborRef.current, active.release.incoming);
@@ -444,6 +446,9 @@ export function useInteractiveTabSwipe({
     onTouchMove,
     onTouchEnd: (event: TouchEvent<HTMLElement>) => finish(event, false),
     onTouchCancel: (event: TouchEvent<HTMLElement>) => finish(event, true),
+    // Suppress only the compatibility click from the completed swipe.
+    // A fresh pointer down belongs to the next control, even mid-settle.
+    onPointerDownCapture() { suppressClickUntil.current = 0; },
     onClickCapture(event: MouseEvent<HTMLElement>) {
       if (suppressClickUntil.current <= Date.now()) return;
       suppressClickUntil.current = 0;

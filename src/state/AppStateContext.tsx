@@ -342,6 +342,7 @@ export type Action =
   | { type: "deleteCustomFood"; id: string }
   /** Undo of deleteCustomFood: put back the exact record that was there. */
   | { type: "restoreCustomFood"; food: CustomFood }
+  | { type: "importNutrition"; rows: { food: CustomFood; entry: DiaryEntry }[] }
   | { type: "saveQuickMacroEntry"; food: CustomFood; entry: DiaryEntry; land?: boolean }
   | { type: "saveCustomRecipe"; recipe: CustomRecipe }
   | { type: "removeCustomRecipe"; id: string }
@@ -1136,6 +1137,19 @@ function reduceCore(state: AppState, action: Action): AppState {
       const next = withSave(state, { customFoods });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
+    case "importNutrition": {
+      // Recheck at commit in case sync or a second tap raced the preview.
+      const occupied = new Set(state.diary.map(entry => entry.date));
+      if (!action.rows.length || action.rows.some(row => occupied.has(row.entry.date))) return state;
+      const entries = action.rows.map(row => row.entry);
+      const foods = action.rows.map(row => row.food);
+      stampCreated(entries.map(e => e.id), foods.map(f => f.id));
+      const next = withSave(state, {
+        diary: sortedDiary([...state.diary, ...entries]),
+        customFoods: [...state.customFoods, ...foods],
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
     case "saveQuickMacroEntry": {
       // A quick macro entry is one serving of what the person typed; it never reads as 100 g.
       const quickEntry: DiaryEntry = { ...action.entry, amount: action.entry.amount ?? 1, unit: action.entry.unit ?? "serving" };
@@ -1606,6 +1620,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     if (!isAppleHealthMealWriteEnabled()) return;
 
     const diff = diffDiaryForAppleHealth(prev.diary, state.diary);
+    // Imported nutrition may already be in Health from Cronometer.
+    diff.added = diff.added.filter(entry => !entry.foodId.startsWith("quick-cronometer-"));
     if (diff.added.length === 0 && diff.updated.length === 0 && diff.removedIds.length === 0) return;
 
     const getFood = getFoodResolver(state.customFoods);

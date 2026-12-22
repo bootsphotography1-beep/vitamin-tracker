@@ -1,5 +1,7 @@
 import { MACRO_COLORS } from "../lib/macroColors";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { MOTION_S_CURVE } from "./motion/motionTokens";
+import { useReducedMotion } from "./motion/useReducedMotion";
 import { NutrientMap } from "./NutrientMap";
 import { formatSleepDuration, type MergedWeightPoint } from "../lib/bodyMetrics";
 import { TodaySleepStages } from "./TodaySleepStages";
@@ -118,9 +120,8 @@ export interface DiaryNutrientPreviewProps {
   showScore?: boolean;
   showCalories?: boolean;
   showBanner?: boolean;
-  /** Phone: a tap on the ring opens Trends with every micronutrient listed. Without
-   *  it the ring opens the nutrient map, as on the web. */
-  onOpenMicros?: () => void;
+  /** Phone diary supplies ranked contributions for the selected day. */
+  macroSources?: (id: MacroColumnModel["id"]) => [string, number][];
   /** Phone: calories read as "kcal logged" (no target, no left), the Protein label is
    *  ink, and a protein line sits under the macros. On-device setting only. */
   proteinFocus?: boolean;
@@ -135,7 +136,7 @@ export function DiaryNutrientPreview({
   showScore = true,
   showCalories = true,
   showBanner = true,
-  onOpenMicros,
+  macroSources,
   proteinFocus = false,
 }: DiaryNutrientPreviewProps) {
   const t = useT();
@@ -143,9 +144,31 @@ export function DiaryNutrientPreview({
   /** Phone Today is the "one glance" card (Figma 308:7070): a 78 pt full ring. */
   const glance = !web;
   const gaugeShape = glance ? RING_SHAPE : GAUGE_SHAPE;
-  const ringOpensTrends = glance && onOpenMicros != null;
+  const expandable = glance && !!macroSources;
+  const [expanded, setExpanded] = useState(false);
+  const [selected, select] = useState<MacroColumnModel["id"]>();
+  const sources = selected && macroSources?.(selected);
+  const card = useRef<HTMLDivElement>(null);
+  const heightBefore = useRef<number>();
+  const resize = useRef<Animation>();
+  const reduced = useReducedMotion();
+  const measure = () => { heightBefore.current = card.current?.getBoundingClientRect().height; };
+  useLayoutEffect(() => {
+    const node = card.current;
+    const before = heightBefore.current;
+    heightBefore.current = undefined;
+    resize.current?.cancel();
+    if (!node?.animate || !before || reduced) return;
+    const after = node.getBoundingClientRect().height;
+    if (before !== after) resize.current = node.animate(
+      [{ height: before + "px" }, { height: after + "px" }], { duration: 260, easing: MOTION_S_CURVE });
+  }, [expanded, selected, reduced]);
   const openFromRing = () => {
-    if (ringOpensTrends) onOpenMicros();
+    if (expandable) {
+      measure();
+      setExpanded(value => !value);
+      select(undefined);
+    }
     else setMapOpen(true);
   };
   const ring = useScoreRing3D();
@@ -226,7 +249,8 @@ export function DiaryNutrientPreview({
         aria-hidden={mapOpen || undefined}
         aria-label={coverLabel}
         aria-describedby="mike-score-open-hint"
-        aria-haspopup={ringOpensTrends ? undefined : "dialog"}
+        aria-expanded={expandable ? expanded : undefined}
+        aria-haspopup={expandable ? undefined : "dialog"}
         onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
         onClick={(event) => {
           const start = press.current;
@@ -258,7 +282,7 @@ export function DiaryNutrientPreview({
           <span className="mike-score-of">{centreOf}</span>
         </div>
       </div>
-      <span id="mike-score-open-hint" className="ms-sr-only">{ringOpensTrends ? t("Opens every micronutrient in Trends") : t("Opens every nutrient")}</span>
+      <span id="mike-score-open-hint" className="ms-sr-only">{expandable ? t("Show or hide macro details") : t("Opens every nutrient")}</span>
       {mapOpen ? (
         <NutrientMap
           segments={resolvedSegments}
@@ -326,11 +350,11 @@ export function DiaryNutrientPreview({
             data-page-swipe-ignore
             data-protein-focus={proteinFocus ? "true" : undefined}
             data-testid="score-page-ring"
-            data-opens={ringOpensTrends ? "trends-micros" : undefined}
+            ref={card}
+            data-tap-haptic=""
+            data-expanded={expandable ? expanded : undefined}
             onClick={(event) => {
-              // The ring runs its own tap. A tap anywhere else on the card does the same thing: on the
-              // phone card it opens Trends with every micronutrient (/trends/micros), on the web the
-              // nutrient map. The map is portalled, so React-bubbled clicks from it are ignored.
+              // The ring handles its own tap. Ignore clicks from the portalled map.
               const target = event.target as Node;
               if (mapOpen || !event.currentTarget.contains(target) || stageElRef.current?.contains(target)) return;
               openFromRing();
@@ -365,7 +389,15 @@ export function DiaryNutrientPreview({
                 );
               })}
             </div>
-            {showCalories ? <SummaryMacros macros={macros} proteinFocus={proteinFocus} /> : null}
+            {showCalories ? <SummaryMacros macros={macros} proteinFocus={proteinFocus}
+              selected={selected} onSelect={expanded ? id => { measure(); select(selected === id ? undefined : id); } : undefined} /> : null}
+            {expanded && !selected && <p className="today-sources-hint">{t("Tap a macro to see your top foods")}</p>}
+            {selected && sources && <div className="today-sources" key={selected} aria-live="polite">
+              <strong>{t("Top foods for {macro}", { macro: macros.find(m => m.id === selected)?.label ?? "" })}</strong>
+              {sources.length ? sources.map(([name, grams]) => <div key={name}>
+                <span>{name}</span><b>{grams < .1 ? "<0.1" : +grams.toFixed(1)} g</b>
+              </div>) : <p>{t("No foods logged for this macro")}</p>}
+            </div>}
             {showCalories && proteinCue ? (
               <p className="today-protein-cue" data-testid="today-protein-cue">
                 <i className="today-protein-cue-dot" aria-hidden="true" />
@@ -436,7 +468,10 @@ function SummaryCalories({ calories, logged = false }: { calories: CaloriesLeftM
 /** Protein, carbs and fat inside the summary card (Figma 308:7089): label, "63 g" with
  *  " / 100 g" beside it, and a 5 pt bar capped at full. Grams stay visible above the
  *  goal. Without the person's own target it is grams only: no target, no bar. */
-function SummaryMacros({ macros, proteinFocus = false }: { macros: MacroColumnModel[]; proteinFocus?: boolean }) {
+function SummaryMacros({ macros, proteinFocus = false, selected, onSelect }: {
+  macros: MacroColumnModel[]; proteinFocus?: boolean;
+  selected?: MacroColumnModel["id"]; onSelect?: (id: MacroColumnModel["id"]) => void;
+}) {
   const t = useT();
   return (
     <ul className="today-macros" data-testid="today-macros" aria-label={t("Macros today")}>
@@ -456,6 +491,9 @@ function SummaryMacros({ macros, proteinFocus = false }: { macros: MacroColumnMo
             data-focus={proteinFocus && macro.id === "protein" ? "true" : undefined}
             aria-label={spoken}
           >
+            {onSelect && <button type="button" className="macro-hit" aria-label={spoken}
+              aria-pressed={macro.id === selected}
+              onClick={event => { event.stopPropagation(); onSelect(macro.id); }} />}
             <span className="today-macro-label" aria-hidden="true">{macro.label}</span>
             <span className="today-macro-value" aria-hidden="true">
               <b className="today-macro-num">{grams}</b>

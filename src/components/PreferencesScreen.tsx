@@ -25,6 +25,7 @@ import {
   supportsRecentWorkouts,
 } from "../lib/appleHealth";
 import { APPLE_HEALTH_READS_EVENT, appleHealthReadsSummary, loadAppleHealthReadPrefs } from "../lib/appleHealthReads";
+import { HistoryImport } from "./HistoryImport";
 import { DataExportPanel } from "./DataExportPanel";
 import { consumeGoalsEditorRequest } from "../lib/goalsEditorRequest";
 import { DAY_CUTOFF_EVENT, getDayCutoffHour, normalizeCutoffHour, setDayCutoffHour } from "../lib/dates";
@@ -96,6 +97,7 @@ export function PreferencesScreen() {
   // An old "edit goals" request (Today's prompts, onboarding) now opens You, where the body details and goal live.
   const [showYou, setShowYou] = useState(consumeGoalsEditorRequest);
   const [showHealth, setShowHealth] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAgents, setShowAgents] = useState(consumeConnectedAgentsRequest);
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -233,7 +235,7 @@ export function PreferencesScreen() {
     ? moreAccountDetail(auth.hasAppleIdentity === true, auth.configured, sync, auth.hasGoogleIdentity === true)
     : t("Sign in to back up your diary");
 
-  const subKey = showDaily
+  const subKey = showImport ? "import" : showDaily
     ? "dailyTargets"
     : showYou
       ? "you"
@@ -278,6 +280,7 @@ export function PreferencesScreen() {
     if (showDaily) { closeDaily(); return; }
     setShowYou(false);
     setShowHealth(false);
+    setShowImport(false);
     setShowExport(false);
     setShowAgents(false);
     setShowPrivacy(false);
@@ -380,7 +383,9 @@ export function PreferencesScreen() {
   return (
     <div ref={stackRef} className="mo-stack" style={{ display: "contents" }}>
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
-      {showDaily ? (
+      {showImport ? (
+        <HistoryImport onBack={() => setShowImport(false)} />
+      ) : showDaily ? (
         <DailyTargetsScreen
           onClose={closeDaily}
           onOpenGoals={() => {
@@ -561,6 +566,7 @@ export function PreferencesScreen() {
                 testId="open-account"
                 onClick={() => dispatch({ type: "navigate", view: "account" })}
               />
+              {training && <MoRow icon="upload" title={t("Import history")} detail={t("Hevy or Cronometer CSV")} arrow testId="open-history-import" onClick={() => setShowImport(true)} />}
               <MoRow icon="download" title={t("Export and backup")} detail={t("Spreadsheet or full backup file")} arrow testId="open-data-export" onClick={() => setShowExport(true)} />
               <MoRow icon="lock" title={t("Privacy")} detail={t("Cloud AI, your data and the privacy policy")} arrow testId="open-privacy" onClick={() => setShowPrivacy(true)} />
             </MoCard>

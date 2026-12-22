@@ -3,7 +3,7 @@ import { holdUntilPainted } from "./holdUntilPainted";
 import { MOTION_S_CURVE } from "./motionTokens";
 
 export const RoutePreviewContext = createContext(false);
-export const routeEase = "cubic-bezier(0.22, 1, 0.36, 1)";
+export const routeEase = MOTION_S_CURVE;
 export const restingFrame = { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 };
 
 export function slideFrame(offset: string, scale: number, opacity: number): Keyframe {
@@ -80,6 +80,30 @@ export class RouteBlend extends Component<RouteBlendProps> {
    *  the old screen really was, so it never jumps or slides up as it leaves. */
   private snapTop: number | null = null;
   private snapMargin = 0;
+  // Local stacks unmount their parent on push. Retain the inert before-mutation
+  // snapshot for a finger-driven back gesture, including the parent's scroll.
+  private parents: { key: string; node: HTMLElement; top: number }[] = [];
+
+  revealParent() {
+    const parent = this.parents.at(-1);
+    const container = this.container.current;
+    const pane = this.props.paneRef.current;
+    if (!parent || !container || !pane) return false;
+    const under = parent.node;
+    under.classList.add("mike-stack-parent");
+    under.setAttribute("inert", "");
+    under.setAttribute("aria-hidden", "true");
+    under.style.marginBlockStart = "0";
+    under.style.top = `${parent.top - container.getBoundingClientRect().top}px`;
+    container.prepend(under);
+    pane.classList.add("mike-stack-front");
+    return true;
+  }
+
+  hideParent() {
+    this.container.current?.querySelector(":scope > .mike-stack-parent")?.remove();
+    this.props.paneRef.current?.classList.remove("mike-stack-front");
+  }
 
   getSnapshotBeforeUpdate(previous: RouteBlendProps) {
     if (previous.routeKey === this.props.routeKey) return null;
@@ -122,6 +146,19 @@ export class RouteBlend extends Component<RouteBlendProps> {
       this.snapMargin = -this.visibleOffset(container, scroller);
       clone.style.marginBlockStart = `${this.snapMargin}px`;
       overlay.style.height = `${scroller.clientHeight}px`;
+    }
+    // Train owns the top of the screen. Trends reinstates its 58pt header
+    // before the old frame leaves, so the scroll viewport would crop Train.
+    if (!this.props.direction && scroller && pane.querySelector(".tr-home, .tr-page")) {
+      overlay.dataset.trainTop = String(scroller.getBoundingClientRect().top);
+    }
+    if (this.props.direction) {
+      this.hideParent();
+      const index = this.parents.findIndex(entry => entry.key === this.props.routeKey);
+      if (index >= 0) this.parents.length = index;
+      else if (this.props.direction === 1) {
+        this.parents.push({ key: previous.routeKey, node: clone, top: this.snapTop });
+      } else this.parents = [];
     }
     overlay.append(clone);
     this.pending = overlay;
@@ -270,12 +307,12 @@ export class RouteBlend extends Component<RouteBlendProps> {
     this.mountOverlay(overlay);
     overlay.style.removeProperty("transform");
     overlay.style.removeProperty("opacity");
-    const enter = release?.incoming ?? slideFrame(`${16 * direction}%`, 0.985, 0);
-    const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
+    const enter = release?.incoming ?? slideFrame(`${16 * direction}%`, pane.querySelector(".tr-home, .tr-page") ? 1 : 0.985, 0);
+    const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, overlay.dataset.trainTop != null ? 1 : 0.985, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;
     this.interruptedFrame = undefined;
     const inDuration = release?.durationMs ?? 280;
-    const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 240;
+    const outDuration = release?.durationMs ?? 240;
     const easing = MOTION_S_CURVE;
     this.incoming = pane.animate([enter, restingFrame], { duration: inDuration, easing });
     this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing, fill: "forwards" });
@@ -298,6 +335,14 @@ export class RouteBlend extends Component<RouteBlendProps> {
     const container = this.container.current;
     if (!container) return;
     const scroller = container.closest<HTMLElement>(".scroll-viewport, .desktop-main-inner");
+    const shell = container.closest<HTMLElement>(".phone-shell");
+    if (shell && overlay.dataset.trainTop != null) {
+      overlay.style.top = `${Number(overlay.dataset.trainTop) - shell.getBoundingClientRect().top}px`;
+      if (this.overlay !== overlay) shell.append(overlay);
+      this.snapTop = null;
+      this.overlay = overlay;
+      return;
+    }
     let top = scroller ? this.visibleOffset(container, scroller) : 0;
     if (this.snapTop != null) {
       // Measured once, on the first mount; a later mount (play after Suspense) reuses it.

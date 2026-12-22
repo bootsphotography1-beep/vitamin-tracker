@@ -30,6 +30,34 @@ struct DetectedSet: Codable, Equatable {
 /// Discards the backlog iOS delivers in one burst after a suspension; a 2A37
 /// packet has no timestamp of its own, so the gate watches arrival times.
 struct HeartRateReadingGate {
+    enum Measurement: Equatable {
+        case bpm(Int)
+        case contactLost
+    }
+
+    /// Standard 2A37. Bit 0 selects an 8-bit or little-endian 16-bit rate.
+    /// Ignore malformed packets but break a set immediately on contact loss.
+    static func parseHeartRateMeasurement(_ data: Data) -> Measurement? {
+        guard data.count >= 2 else { return nil }
+        let flags = data[data.startIndex]
+        // Contact is lost only when support (bit 2) is set and detection (bit 1) is clear.
+        if flags & 0x06 == 0x04 { return .contactLost }
+        let body = data.dropFirst()
+        let bpm: Int
+        if flags & 0x01 != 0 {
+            guard body.count >= 2 else { return nil }
+            bpm = Int(body[body.startIndex]) | (Int(body[body.startIndex + 1]) << 8)
+        } else {
+            bpm = Int(body[body.startIndex])
+        }
+        // Energy Expended and each RR interval are two bytes. Reject clipped
+        // notifications even when the leading heart rate happens to look valid.
+        let fixed = (flags & 1 == 0 ? 1 : 2) + (flags & 8 == 0 ? 0 : 2)
+        let extra = body.count - fixed
+        guard flags & 0x10 == 0 ? extra == 0 : (extra >= 2 && extra.isMultiple(of: 2)) else { return nil }
+        return (30...220).contains(bpm) ? .bpm(bpm) : nil
+    }
+
     private var lastT: Double?
     private var rejectUntil = 0.0
 

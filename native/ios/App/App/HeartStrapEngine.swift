@@ -694,7 +694,14 @@ final class HeartStrapEngine: NSObject {
     private func handleHeartRatePacket(_ data: Data, from peripheral: CBPeripheral) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard peripheral === activePeripheral, state == .connected else { return }
-        guard let bpm = Self.parseHeartRateMeasurement(data) else { return }
+        // Explicit off-wrist contact loss breaks an excursion, even if the
+        // next valid packet arrives inside the detector's normal gap window.
+        guard let measurement = HeartRateReadingGate.parseHeartRateMeasurement(data) else { return }
+        guard case .bpm(let bpm) = measurement else {
+            recorder.connectionLost()
+            onEvent?("contactLost", [:])
+            return
+        }
         let now = nowMs()
         guard gate.accept(at: now) else { return }
         onEvent?("heartRate", ["t": now, "bpm": bpm])
@@ -719,25 +726,6 @@ final class HeartStrapEngine: NSObject {
         guard recorder.isStale(now: now) else { return }
         guard MainActor.assumeIsolated({ UIApplication.shared.applicationState == .background }) else { return }
         disconnectFully()
-    }
-
-    /// Standard 2A37 parse: flags bit 0 selects a uint8 vs uint16 (little
-    /// endian) bpm value right after the flags byte. Returns nil for clipped
-    /// packets and for a zero reading.
-    static func parseHeartRateMeasurement(_ data: Data) -> Int? {
-        guard data.count >= 2 else { return nil }
-        let flags = data[data.startIndex]
-        // Contact is lost only when support (bit 2) is set and detection (bit 1) is clear.
-        guard flags & 0x06 != 0x04 else { return nil }
-        let body = data.dropFirst()
-        let bpm: Int
-        if flags & 0x01 != 0 {
-            guard body.count >= 2 else { return nil }
-            bpm = Int(body[body.startIndex]) | (Int(body[body.startIndex + 1]) << 8)
-        } else {
-            bpm = Int(body[body.startIndex])
-        }
-        return bpm > 0 ? bpm : nil
     }
 }
 

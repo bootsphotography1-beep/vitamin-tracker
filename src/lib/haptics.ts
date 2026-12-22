@@ -155,13 +155,13 @@ function tapBuzz(kind: HapticKind = 'light'): void {
 }
 
 /** Taps that get the global light buzz. */
-export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a, [role="tab"]';
+export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a, [role="tab"], [role="menuitem"], summary, input[type="button"], input[type="submit"], input[type="reset"], input[type="image"], [data-tap-haptic]';
 /** Choices that get the global selection tick instead of the light buzz: dropdown
  *  options (MikeSelect and MikeMultiSelect, even when they are buttons), menu and
  *  segmented radios, switches, and native checkbox and radio inputs. A label tap
  *  reaches its input as a second click, which the same check covers. */
 export const CHOICE_HAPTIC_SELECTOR =
-  '[role="option"], [role="menuitemradio"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"]';
+  '[role="option"], [role="checkbox"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"]';
 /** Put this attribute on a tap target, or on any ancestor, to keep its taps silent. */
 export const TAP_HAPTIC_OPT_OUT_SELECTOR = '[data-haptic="off"]';
 
@@ -234,7 +234,7 @@ function onTapClick(event: Event): void {
   if (!target || typeof target.closest !== 'function') return;
   // The target's closest opt-out covers the control's own ancestors too, and
   // also an opt-out between the tapped element and the control.
-  if (target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+  if (target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR) || target.closest(':disabled, [aria-disabled="true"], [inert]')) return;
   // A choice wins over a plain control, so a choice that is also a button
   // (a MikeSelect option) gets one selection tick, not a light buzz too.
   const choice = target.closest(CHOICE_HAPTIC_SELECTOR) !== null;

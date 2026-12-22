@@ -44,6 +44,7 @@
 		B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */; };
 		B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */; };
 		BB0100000000000000000018 /* WatchHeartRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000001 /* WatchHeartRate.swift */; };
+		BB01000000000000000000F1 /* WristReps.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB01000000000000000000F0 /* WristReps.swift */; };
 		BB0100000000000000000019 /* MikeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000002 /* MikeWatchApp.swift */; };
 		BB0100000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000003 /* Assets.xcassets */; };
 		BB0100000000000000000021 /* MikeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000006 /* MikeWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -136,6 +137,7 @@
 		B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		BB0100000000000000000001 /* WatchHeartRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHeartRate.swift; sourceTree = "<group>"; };
+		BB01000000000000000000F0 /* WristReps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WristReps.swift; sourceTree = "<group>"; };
 		BB0100000000000000000002 /* MikeWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWatchApp.swift; sourceTree = "<group>"; };
 		BB0100000000000000000003 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BB0100000000000000000004 /* MikeWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWatch.entitlements; sourceTree = "<group>"; };
@@ -244,6 +246,7 @@
 			isa = PBXGroup;
 			children = (
 				BB0100000000000000000002 /* MikeWatchApp.swift */,
+				BB01000000000000000000F0 /* WristReps.swift */,
 				BB0100000000000000000003 /* Assets.xcassets */,
 				BB0100000000000000000004 /* MikeWatch.entitlements */,
 				BB0100000000000000000005 /* Info.plist */,
@@ -459,7 +462,7 @@
 		BB0100000000000000000010 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BB0100000000000000000019 /* MikeWatchApp.swift in Sources */, );
+			files = (BB0100000000000000000019 /* MikeWatchApp.swift in Sources */, BB01000000000000000000F1 /* WristReps.swift in Sources */, );
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */

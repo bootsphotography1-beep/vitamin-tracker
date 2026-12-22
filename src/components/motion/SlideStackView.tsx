@@ -32,6 +32,7 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     vx: number;
     dx: number;
     active: boolean;
+    revealed?: boolean;
   } | null>(null);
 
   const clearCommitFallback = useCallback(() => {
@@ -50,7 +51,10 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
   const settleFrom = useCallback((pane: HTMLElement, fromDx: number) => {
     stopSettle();
     pane.style.removeProperty("transform");
-    if (reduced || fromDx <= 0.5 || !pane.animate) return;
+    if (reduced || fromDx <= 0.5 || !pane.animate) {
+      blendRef.current?.hideParent();
+      return;
+    }
     const width = pane.clientWidth || window.innerWidth || 390;
     const duration = Math.round(Math.max(180, Math.min(360, 180 + (fromDx / width) * 180)));
     const animation = pane.animate(
@@ -59,7 +63,10 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     );
     settle.current = animation;
     const clear = () => {
-      if (settle.current === animation) settle.current = undefined;
+      if (settle.current === animation) {
+        settle.current = undefined;
+        blendRef.current?.hideParent();
+      }
     };
     animation.addEventListener?.("finish", clear, { once: true });
     animation.addEventListener?.("cancel", clear, { once: true });
@@ -77,6 +84,7 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
     edgeDrag.current = null;
     stopSettle();
     blendRef.current?.clearRelease();
+    blendRef.current?.hideParent();
     paneRef.current?.style.removeProperty("transform");
   }, [reduced, clearCommitFallback, stopSettle]);
 
@@ -89,6 +97,7 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
   const onTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     if (!isChild || !onBack || reduced || event.touches.length !== 1) return;
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const t = event.touches[0];
     if (t.clientX > 32) return;
     clearCommitFallback();
@@ -136,12 +145,13 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
         if (paneRef.current && d.baseDx > 0) settleFrom(paneRef.current, d.baseDx);
         return;
       }
-      if (dx > 8 && dx > Math.abs(dy) * 1.15) {
+      if (dx > 8 && dx > Math.abs(dy)) {
         // A push can still own the transform when the user immediately swipes back.
         const pane = paneRef.current;
         if (pane) {
           d.baseDx = Math.max(0, readTranslateX(pane, pane.clientWidth || window.innerWidth));
           blendRef.current?.interrupt();
+          d.revealed = blendRef.current?.revealParent();
         }
         d.active = true;
       } else {
@@ -183,8 +193,8 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
         const remaining = 1 - progress;
         blendRef.current?.stageRelease({
           outgoing: slideFrame(`${drag.dx.toFixed(1)}px`, 1, 1),
-          incoming: slideFrame(`${(-width * 0.16 * remaining).toFixed(1)}px`, 0.985, 0),
-          exit: slideFrame(`${(drag.dx + width * 0.16).toFixed(1)}px`, 0.985, 0),
+          incoming: drag.revealed ? restingFrame : slideFrame(`${(-width * 0.16 * remaining).toFixed(1)}px`, 0.985, 0),
+          exit: drag.revealed ? slideFrame(`${width}px`, 1, 1) : slideFrame(`${(drag.dx + width * 0.16).toFixed(1)}px`, 0.985, 0),
           durationMs: swipeDurationMs(drag.dx, width, effectiveVx),
         });
         clearCommitFallback();
@@ -206,6 +216,7 @@ export function SlideStackView({ viewKey, isChild, onBack, children }: SlideStac
 
   return (
     <div
+      data-page-swipe-ignore={isChild || undefined}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={(event) => finish(event)}

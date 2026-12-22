@@ -216,7 +216,7 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
   const media = EXERCISE_MEDIA[exerciseId];
   const unit = data.settings.unit;
   const custom = exerciseId.startsWith("custom-");
-  const name = exercise ? (custom ? exercise.name : t(exercise.name)) : t("Exercise");
+  const name = exercise ? (custom ? exercise.name : t(exercise.name)) : exerciseId.startsWith("hevy:") ? exerciseId.slice(5) : t("Exercise");
   const steps = media?.steps?.length ? media.steps : exercise?.cues ?? [];
 
   const previous = useMemo(() => {

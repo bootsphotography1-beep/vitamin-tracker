@@ -131,12 +131,15 @@ export function useWorkoutHeartRate(
   const detector = useRef<ReturnType<typeof createHeartRateDetector>>();
   // A dropped or unrelated strap status invalidates the acceptance window and
   // breaks any effort in progress now, not at the next React commit.
+  const [reading, setReading] = useState<Reading>();
+  const [message, setMessage] = useState("");
   const onStrapDrop = useCallback(() => {
+    setReading(undefined);
+    setMessage(msg("Waiting for heart rate"));
     acceptAfter.current = Date.now();
     detector.current?.cancelEffort();
   }, []);
   const { strap, status, live } = useStrap(config, onStrapDrop);
-  const [message, setMessage] = useState("");
   const [access, refresh] = useState(0);
   const undo = useUndoToastOptional();
   const pending = useRef<PendingSet[]>();
@@ -319,6 +322,7 @@ export function useWorkoutHeartRate(
   // ── JS detector path (health, watch, or a strap bridge without setWorkout) ──
   useEffect(() => {
     setMessage("");
+    setReading(undefined);
     if (!source || !draftId) return;
     const mock = import.meta.env.DEV && source === "health" && new URLSearchParams(location.search).get("mockHeartRate") === "1";
     const health = source !== "strap" ? heartRatePlugins().health : undefined;
@@ -335,12 +339,16 @@ export function useWorkoutHeartRate(
     if (!mock && source === "health") void health?.latestRestingHeartRate?.().then(({ restingBpm }) => {
       if (active) seed = restingBpm;
     }).catch(() => { /* A live baseline works without a seed. */ });
-    const waiting = () => setMessage(source === "watch" ? msg("Waiting for Apple Watch") : msg("Waiting for heart rate"));
+    const waiting = () => {
+      setReading(undefined);
+      setMessage(source === "watch" ? msg("Waiting for Apple Watch") : msg("Waiting for heart rate"));
+    };
     waiting();
     const failed = () => {
       clearTimeout(lost);
       if (!active) return;
       detector.current?.cancelEffort();
+      setReading(undefined);
       setMessage(source === "watch" ? msg("Check Mike on Apple Watch") : msg("Heart rate unavailable"));
     };
     const sample = (reading: Reading) => {
@@ -351,11 +359,14 @@ export function useWorkoutHeartRate(
       if (source === "strap" && !statusLinked(live.current, id)) return;
       const { t, bpm } = reading;
       const now = Date.now();
-      if (!Number.isFinite(t) || t <= lastTime || t < Math.max(d.start, acceptAfter.current) || t < now - 15_000 || t > now + 1000 ||
+      if (!Number.isFinite(t) || t <= lastTime || t < Math.max(d.start, acceptAfter.current) || t <= now - 15_000 || t > now + 1000 ||
           !Number.isFinite(bpm) || bpm < 30 || bpm > 220) return;
       lastTime = t;
       clearTimeout(lost);
-      lost = setTimeout(waiting, 15_000);
+      // Health may deliver an old sample now. Expire on sample time, even
+      // after a background pause, and never persist readings in the draft.
+      setReading(reading);
+      lost = setTimeout(waiting, Math.min(15_000, t + 15_000 - now));
       setMessage(msg("Heart rate live"));
       // The native path only mirrors the live message; the strap's own
       // detector owns sets and rests, in the foreground and locked alike.
@@ -401,19 +412,31 @@ export function useWorkoutHeartRate(
       };
     }
     if (!plugin) return;
+    const resume = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastTime >= 15_000) waiting();
+    };
+    document.addEventListener("visibilitychange", resume);
     const remove = listen(plugin, "heartRate", sample, failed);
+    const removeContact = strap && listen(strap, "contactLost", () => {
+      clearTimeout(lost);
+      onStrapDrop();
+    }, () => {});
     const removeError = health && listen(health, "heartRateError", failed, failed);
     if (source === "watch") void health?.startWatchHeartRate?.().catch(failed);
     else if (health) void health.startHeartRate().catch(failed);
     return () => {
       active = false;
       clearTimeout(lost);
+      document.removeEventListener("visibilitychange", resume);
       remove();
+      removeContact?.();
       removeError?.();
       if (health) void health.stopHeartRate().catch(() => {});
     };
-  }, [source, id, draftId, strap, access, setData]);
+  }, [source, id, draftId, strap, access, setData, onStrapDrop]);
 
-  const raw = source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message;
-  return raw ? t(raw) : "";
+  const unlinked = source === "strap" && id && !statusLinked(status, id);
+  const raw = unlinked ? strapMessages[status.state === "connected" ? "disconnected" : status.state] : message;
+  const bpm = !unlinked && reading && Date.now() - reading.t < 15_000 ? Math.round(reading.bpm) : undefined;
+  return { heartRateMessage: raw ? t(raw) : "", bpm };
 }

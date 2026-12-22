@@ -10,6 +10,7 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 "${SWIFTC:-swiftc}" -swift-version 5 \
     "$ROOT/native/ios/App/App/HeartRateDetector.swift" \
     "$ROOT/native/ios/App/App/WorkoutSetRecorder.swift" \
+    "$ROOT/native/ios/App/MikeWatch/WristReps.swift" \
     "$ROOT"/native/ios/HeartRateTests/*.swift \
     -o "$BUILD_DIR/HeartRateTests"
 

@@ -1,0 +1,16 @@
+.history-import { --import-curve: cubic-bezier(.65,0,.35,1); }
+.history-import .mo-cta { width: 100%; transition: scale 180ms var(--import-curve), opacity 180ms var(--import-curve); }
+.history-import .mo-cta:active { scale: .98; }
+.history-import .import-review, .history-import p[role] { animation: history-in 260ms var(--import-curve); }
+.import-review { background: var(--mo-card); border-radius: 24px; padding: 18px; margin: 16px 0; }
+.import-review h2 { margin: 0 0 8px; font-size: 20px; }
+.import-review p, .history-import p[role] { margin: 8px 0; font-size: 14px; line-height: 1.45; color: var(--mo-ink-2); }
+.import-review > div { padding: 12px 0; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.import-review span { overflow-wrap: anywhere; }
+.import-review b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.import-review button { margin-top: 10px; }
+@keyframes history-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .history-import .import-review, .history-import p[role] { animation: none; }
+  .history-import .mo-cta { transition: none; }
+}

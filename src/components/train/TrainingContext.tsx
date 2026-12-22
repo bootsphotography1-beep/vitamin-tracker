@@ -16,6 +16,7 @@ type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summar
 interface Value {
   health: ReturnType<typeof useHealthWorkouts>;
   heartRateMessage: string;
+  bpm?: number;
   saveSession: (session: Training["sessions"][number], attachTo?: string) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; coaching: boolean;
@@ -77,13 +78,13 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   const draft = suspended ? undefined : data.draft;
   // suspendedDraft tells the heart-rate hook a hidden draft is still stored:
   // disarming the native detector then would erase sets logged while locked.
-  const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData, {
+  const { heartRateMessage, bpm } = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData, {
     suspendedDraft: suspended && !!data.draft,
     restSound: data.settings.restTimerSound,
   });
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
+  return <Context.Provider value={{ data, setData, health, heartRateMessage, bpm, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">{t("Device storage is full. Your latest changes haven’t been saved.")}</div>}

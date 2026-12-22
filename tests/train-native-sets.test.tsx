@@ -293,6 +293,31 @@ describe("native strap set logging", () => {
     expect(readTraining().draft!.mergedSets).toEqual(["set-1"]);
   });
 
+  it("expires the number on sample time, contact loss and disconnect", async () => {
+    vi.useFakeTimers();
+    await renderNative();
+    const display = () => document.querySelector(".tr-live-bpm")?.textContent;
+    expect(display()).toBe("––");
+    act(() => strap.emit("heartRate", { t: Date.now(), bpm: 121 }));
+    expect(display()).toBe("121");
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(display()).toBe("––");
+    act(() => strap.emit("heartRate", { t: Date.now() - 14_000, bpm: 126 }));
+    expect(display()).toBe("126");
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(display()).toBe("––");
+    act(() => strap.emit("heartRate", { t: Date.now(), bpm: 116 }));
+    act(() => strap.emit("contactLost", {}));
+    expect(display()).toBe("––");
+    act(() => vi.advanceTimersByTime(1_000));
+    act(() => strap.emit("heartRate", { t: Date.now(), bpm: 114 }));
+    expect(display()).toBe("114");
+    act(() => strap.emit("status", { state: "disconnected" }));
+    expect(display()).toBe("––");
+    act(() => strap.emit("heartRate", { t: Date.now() + 1, bpm: 110 }));
+    expect(display()).toBe("––");
+  });
+
   it("never logs from heartRate events on the native path but keeps the live message", async () => {
     const draft = makeDraft();
     await renderNative({ draft });

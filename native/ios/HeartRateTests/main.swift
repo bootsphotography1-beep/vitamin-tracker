@@ -7,6 +7,7 @@ let vectorsPath = CommandLine.arguments.count > 1
 
 var failures = runDetectorVectors(path: vectorsPath)
 failures += runRecorderTests()
+failures += runWristRepTests()
 failures += runWearableMatcherTests()
 
 if failures == 0 {

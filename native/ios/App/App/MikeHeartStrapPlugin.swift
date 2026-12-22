@@ -12,7 +12,7 @@ import UIKit
 /// Registered by hand in `MikeBridgeViewController.capacitorDidLoad()`; the web
 /// contract lives in `src/lib/train/heartRateStream.ts`: methods scan, stopScan,
 /// connect, disconnect, getStatus, setWorkout, detectedSets, setKeepAwake;
-/// events device, status, heartRate, setsChanged.
+/// events device, status, heartRate, contactLost, setsChanged.
 ///
 /// No bpm value, device name or id is ever logged.
 @objc(MikeHeartStrapPlugin)

@@ -10,6 +10,8 @@
 	<array>
 		<string>workout-processing</string>
 	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>Mike uses wrist motion to estimate reps when you start counting on your watch.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads live heart rate to log sets during your workout on iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>

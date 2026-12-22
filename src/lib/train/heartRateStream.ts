@@ -63,6 +63,7 @@ export interface DetectedSet {
 type Handle = { remove(): Promise<void> | void };
 interface Events {
   heartRate: Reading;
+  contactLost: Record<string, never>;
   heartRateError: { message: string };
   device: Strap;
   status: Status;

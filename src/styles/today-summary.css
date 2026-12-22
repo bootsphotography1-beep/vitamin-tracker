@@ -348,6 +348,42 @@
   color: var(--glance-grey);
 }
 
+/* Keep the ring, calories and family columns anchored during expansion. */
+.mike-bento-score[data-expanded] { overflow: clip; box-sizing: border-box; --expand: 260ms cubic-bezier(.65,0,.35,1); }
+.mike-bento-score[data-expanded] .today-macro {
+  position: relative; transition: background var(--expand), scale var(--expand);
+  border-radius: 12px;
+}
+.mike-bento-score[data-expanded=true] .today-macro-num { animation: macro-grow var(--expand); transform-origin: left; }
+@keyframes macro-grow { from { transform: scale(.8); } }
+.mike-bento-score[data-expanded] .today-macro-value { transition: gap var(--expand); }
+:root:root[data-skin] .mike-today .mike-bento-score.is-glance[data-expanded=true] .today-macro {
+  padding: 10px 4px; gap: 6px; min-width: 0;
+}
+:root:root[data-skin] .mike-today .mike-bento-score.is-glance[data-expanded=true] .today-macro-value {
+  flex-direction: column; gap: 2px; white-space: normal;
+}
+:root:root[data-skin] .mike-today .mike-bento-score.is-glance[data-expanded=true] .today-macro-num {
+  font-size: clamp(20px, 6vw, 26px); line-height: 1.15; overflow-wrap: anywhere;
+}
+.mike-bento-score .macro-hit {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 44px;
+  border: none; border-radius: inherit; background: transparent; cursor: pointer;
+  transition: background var(--expand);
+}
+.macro-hit[aria-pressed=true] { background: color-mix(in srgb, var(--glance-ink) 7%, transparent); }
+.today-macro:has(.macro-hit:active) { scale: .96; }
+.today-sources, .today-sources-hint {
+  width: 100%; font-size: 13px; line-height: 1.4; color: var(--glance-grey);
+  margin: 0; animation: macro-reveal var(--expand);
+}
+.today-sources strong { color: var(--glance-ink); }
+.today-sources > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--glance-hairline); }
+.today-sources span { overflow-wrap: anywhere; }
+.today-sources b { white-space: nowrap; color: var(--glance-ink); font-variant-numeric: tabular-nums; }
+@keyframes macro-reveal { from { opacity: 0; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .mike-bento-score[data-expanded] { --expand: 0s linear; } }
+
 /* ---- Macros: one hairline, three 100 pt columns ---- */
 :root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today .mike-bento-score.is-glance .today-macros {
   gap: 11px;

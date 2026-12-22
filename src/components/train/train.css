@@ -53,8 +53,9 @@
 .tr .tr-back {align-self:flex-start;min-width:44px;justify-content:flex-start;text-align:left}
 .tr .tr-avatar {width:56px;height:56px;border-radius:50%;background:var(--tr-card)}
 .phone-shell[data-route=recommendations] .app-header {display:none;pointer-events:none}
-.phone-shell[data-route=recommendations] .page-content:has(.tr-home,.tr-page) {padding:0 0 calc(135px + var(--safe-bottom))}
-.tr-home {padding:10px var(--tr-gutter) 0;animation:tr-in 240ms var(--tr-ease)}
+/* The shell already names the destination while the source and peek are still visible. */
+.phone-shell :is(.page-content,.mike-pager-neighbor):has(.tr-home,.tr-page) {padding:0 0 calc(135px + var(--safe-bottom))}
+.tr-home {padding:10px var(--tr-gutter) 0}
 .tr-home>header {min-height:58px;margin-bottom:14px}
 .tr-home>.tr-card+.tr-card,.tr-home>.tr-primary+.tr-card {margin-top:12px}
 .tr-home .tr-calendar {display:block;padding:14px 16px 13px;margin-bottom:16px;font-size:17px;font-weight:600}
