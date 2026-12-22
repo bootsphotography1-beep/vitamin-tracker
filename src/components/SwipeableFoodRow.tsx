@@ -51,11 +51,11 @@ export function deleteRevealStyle(progress: number): { opacity: number; scale: n
  *  ms. It finishes inside the row's 300 ms settle window. */
 export const REVEAL_SETTLE_MS = 280;
 
-/** The settle curve: an ease-out quart, close to the row's own
- *  cubic-bezier(0.22, 1, 0.36, 1). */
+/** The settle curve: a cubic in-out, close to the row's own S-curve,
+ *  cubic-bezier(0.65, 0, 0.35, 1). */
 export function revealSettleEase(t: number): number {
   const c = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 1));
-  return 1 - Math.pow(1 - c, 4);
+  return c < 0.5 ? 4 * c ** 3 : 1 - (2 - 2 * c) ** 3 / 2;
 }
 
 /** Duration of the delete collapse and the restore expansion, in ms. The
