@@ -116,7 +116,7 @@ export function NutrientsScreen() {
   const showMicros = isModuleVisible(widgetLayout, "micros") || isModuleVisible(widgetLayout, "score");
   const showGlucose = isModuleVisible(widgetLayout, "glucose");
   const weightSeries = useMergedWeightSeries(healthOn && !preview);
-  const glucose = useGlucoseOverview(healthOn && !preview);
+  const glucose = useGlucoseOverview(healthOn && !preview && showGlucose);
   const [glucoseUnit] = useGlucoseUnit();
 
   // The Sleep page's per-night loader, shared with the Diary's.

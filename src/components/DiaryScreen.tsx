@@ -1,4 +1,3 @@
-import { Coach } from "./train/shared";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { healthMetrics } from "./train/HealthWorkouts";
 import { CoachPick } from "./train/Nutrition";
@@ -552,12 +551,6 @@ export function DiaryScreen() {
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
           <p ref={titleRef} className="mike-today-title" aria-hidden="true">{titleLabel}</p>
         </div>
-        {training && (
-          <button type="button" className="tw-head-coach" aria-label={t("Coach")} disabled={editing}
-            onClick={() => training.show("chat", "diary")}>
-            <Coach size={40} />
-          </button>
-        )}
         {/* While editing, the bottom Add widget / Done bar is the only Done. This Edit button fades out
             and goes inert (it keeps its space and stays the focus target for when editing ends). */}
         <button

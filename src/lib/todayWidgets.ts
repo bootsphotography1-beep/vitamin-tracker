@@ -78,7 +78,7 @@ export const TODAY_WIDGETS: readonly WidgetDef[] = [
   { id: "macros", get label() { return t("Macros"); }, get detail() { return t("Protein, carbs and fat"); }, category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["calories"], keywords: "protein carbs fat grams" },
   { id: "micros", get label() { return t("Micros"); }, get detail() { return t("Vitamins, minerals and electrolytes met"); }, category: "nutrition", sizes: ["small", "medium"], defaultSize: "small", defaultOn: false, modules: ["micros"], keywords: "vitamins minerals electrolytes micronutrients targets" },
   { id: "score", get label() { return t("Score"); }, get detail() { return t("Your micronutrient score"); }, category: "nutrition", sizes: ["small"], defaultSize: "small", defaultOn: false, modules: ["score"], keywords: "micronutrient ring 100" },
-  { id: "glucose", get label() { return t("Glucose"); }, get detail() { return t("Today's readings from Apple Health"); }, category: "health", sizes: ["medium"], defaultSize: "medium", defaultOn: false, modules: ["glucose"], keywords: "blood sugar cgm apple health" },
+  { id: "glucose", get label() { return t("Glucose"); }, get detail() { return t("Apple Health readings, here and in Trends"); }, category: "health", sizes: ["medium"], defaultSize: "medium", defaultOn: false, modules: ["glucose"], keywords: "blood sugar cgm apple health" },
 ];
 
 export const WIDGET_IDS: readonly WidgetId[] = TODAY_WIDGETS.map((w) => w.id);
@@ -90,8 +90,11 @@ export interface TodayWidgetLayout {
   readonly sizes: Readonly<Partial<Record<WidgetId, WidgetSize>>>;
   /** Widgets the person took off Today themselves (a subset of `hidden`). Only
    *  these take their module out of the app: a widget that is off by default
-   *  (Glucose) leaves Trends alone until it has been added and removed. */
+   *  leaves Trends alone until it has been added and removed. */
   readonly removed?: readonly WidgetId[];
+  /** Glucose is opt-in: it shows only once the person has added the widget
+   *  themselves. Layouts from builds that showed it by default lack this. */
+  readonly glucoseOptIn?: boolean;
 }
 
 const KEY_PREFIX = "mike:today-widgets:v2";
@@ -156,7 +159,7 @@ const LEGACY_IDS: Record<string, WidgetId> = {
 /** Any stored value -> a complete, valid layout. */
 export function normalizeWidgetLayout(raw: unknown): TodayWidgetLayout {
   if (!raw || typeof raw !== "object") return DEFAULT_WIDGET_LAYOUT;
-  const r = raw as { order?: unknown; hidden?: unknown; known?: unknown; sizes?: unknown; removed?: unknown };
+  const r = raw as { order?: unknown; hidden?: unknown; known?: unknown; sizes?: unknown; removed?: unknown; glucoseOptIn?: unknown };
   const order: WidgetId[] = [];
   for (const id of Array.isArray(r.order) ? r.order : []) {
     if (isWidgetId(id) && !order.includes(id)) order.push(id);
@@ -184,6 +187,8 @@ export function normalizeWidgetLayout(raw: unknown): TodayWidgetLayout {
   for (const id of missing) {
     if (!known.has(id) && !widgetDef(id).defaultOn) hidden.add(id);
   }
+  const glucoseOptIn = r.glucoseOptIn === true;
+  if (!glucoseOptIn) hidden.add("glucose");
   const sizes: Partial<Record<WidgetId, WidgetSize>> = {};
   if (r.sizes && typeof r.sizes === "object") {
     for (const [id, size] of Object.entries(r.sizes as Record<string, unknown>)) {
@@ -194,7 +199,7 @@ export function normalizeWidgetLayout(raw: unknown): TodayWidgetLayout {
   }
   const removedIn = new Set(Array.isArray(r.removed) ? r.removed.filter(isWidgetId) : []);
   const removed = order.filter((id) => hidden.has(id) && removedIn.has(id));
-  return { order, hidden: order.filter((id) => hidden.has(id)), sizes, removed };
+  return { order, hidden: order.filter((id) => hidden.has(id)), sizes, removed, ...(glucoseOptIn ? { glucoseOptIn } : {}) };
 }
 
 /** The section layout before widgets -> the same choices as widgets. Widgets
@@ -319,7 +324,7 @@ export function addWidget(layout: TodayWidgetLayout, id: WidgetId, options: { si
     else sizes[id] = options.size;
   }
   const removed = (layout.removed ?? []).filter((r) => r !== id);
-  return { order, hidden: order.filter((o) => hidden.includes(o)), sizes, removed: order.filter((o) => removed.includes(o)) };
+  return { ...layout, order, hidden: order.filter((o) => hidden.includes(o)), sizes, removed: order.filter((o) => removed.includes(o)), ...(id === "glucose" ? { glucoseOptIn: true } : {}) };
 }
 
 export function setWidgetSize(layout: TodayWidgetLayout, id: WidgetId, size: WidgetSize): TodayWidgetLayout {
@@ -353,10 +358,12 @@ export function moveWidget(layout: TodayWidgetLayout, id: WidgetId, delta: -1 | 
 
 /** A module leaves the app once every widget that carries it is off Today and
  *  the person removed at least one of them. A widget that was simply never
- *  added (off by default) does not hide anything. */
+ *  added (off by default) does not hide anything, except glucose, which is
+ *  opt-in everywhere. */
 export function isModuleVisible(layout: TodayWidgetLayout, module: AppModule): boolean {
   const carriers = WIDGET_IDS.filter((id) => widgetDef(id).modules.includes(module));
   if (carriers.some((id) => !layout.hidden.includes(id))) return true;
+  if (module === "glucose") return false;
   const removed = layout.removed ?? [];
   return !carriers.some((id) => removed.includes(id));
 }
