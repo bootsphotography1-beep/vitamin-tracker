@@ -5947,14 +5947,14 @@
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:1287",
-        "components/orbit/OrbitResultRow.tsx:149"
+        "components/orbit/OrbitResultRow.tsx:151"
       ]
     },
     "Delete custom meal {name}": {
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:1287",
-        "components/orbit/OrbitResultRow.tsx:148"
+        "components/orbit/OrbitResultRow.tsx:150"
       ]
     },
     "Delete entry": {
@@ -26266,7 +26266,7 @@
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:975",
-        "components/orbit/OrbitResultRow.tsx:129"
+        "components/orbit/OrbitResultRow.tsx:131"
       ]
     },
     "forearms": {

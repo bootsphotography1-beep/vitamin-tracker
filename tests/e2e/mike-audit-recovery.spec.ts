@@ -671,7 +671,7 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   // No query is typed; the curated result is chosen straight from the blank search.
-  await page.getByRole("button", { name: /^Banana USDA/ }).click();
+  await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
@@ -693,7 +693,7 @@ test("R8 addendum: × on an edited blank preview (zero or empty) closes at once 
 
   for (const invalid of ["0", ""]) {
     await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-    await page.getByRole("button", { name: /^Banana USDA/ }).click();
+    await page.locator(`[data-result-row="${BANANA}"]`).first().click();
     await expect(page.getByTestId("portion")).toBeVisible();
     await page.getByLabel("Amount (g)").fill(invalid);
     await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -725,8 +725,7 @@ test.skip("R8 addendum: a typed search carries its id, query, filter and destina
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByTestId("search-filter-trigger").click();
-  await page.getByRole("menuitemradio", { name: "My foods" }).click();
+  await page.getByTestId("search-tab-custom").click();
   await page.getByLabel("Search foods").fill("berry");
   const row = page.locator(".food-search-results .food-row").first();
   await row.click();
@@ -762,7 +761,7 @@ test("R8 addendum: Save portion pins the amount but keeps the edited draft and e
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).click();
+  await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await page.getByLabel("Amount (g)").fill("60");
   await page.getByTestId("portion-save-portion").click();
 
@@ -795,8 +794,7 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByTestId("search-filter-trigger").click();
-  await page.getByRole("menuitemradio", { name: "My foods" }).click();
+  await page.getByTestId("search-tab-custom").click();
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
@@ -813,8 +811,7 @@ test.skip("R8: a real query keeps the chosen filter in its checkpoint", async ({
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByTestId("search-filter-trigger").click();
-  await page.getByRole("menuitemradio", { name: "My foods" }).click();
+  await page.getByTestId("search-tab-custom").click();
   await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
   await expect(dialog).toBeVisible();
@@ -1061,7 +1058,7 @@ test("R13: closing a freshly searched portion unchanged closes at once and leave
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).click();
+  await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
 
   await page.getByRole("button", { name: "Close", exact: true }).click();

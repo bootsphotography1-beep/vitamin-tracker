@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Mike v9.1 Log food filter dropdown evidence (web build, phone size). Writes PNGs to evidence/web/.
+/** Mike v9.1 Log food search tabs evidence (web build, phone size). Writes PNGs to evidence/web/.
+ *  The filter dropdown is gone (Orbit redesign): the All / Favorites / Custom segmented control
+ *  (search-tabs) replaces it, and "My foods" lives on the Custom tab.
  *  `E2E_PORT=5198 npx playwright test tests/e2e/v9-1-search-filter-evidence.spec.ts --timeout=90000` */
 const OUT = "evidence/web";
 const CLAIMED = "2026-12-01T10:00:00.000Z";
@@ -31,22 +33,20 @@ async function openSearch(page: Page) {
   if (await hide.count()) await hide.click({ timeout: 5000 }).catch(() => undefined);
   await page.getByTestId("ms-add-button").click();
   await expect(page.getByRole("searchbox", { name: "Search foods" })).toBeFocused();
-  await expect(page.getByTestId("search-filter-trigger")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("search-tabs")).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
 for (const scheme of ["light", "dark"] as const) {
-  test.describe(`search filter ${scheme}`, () => {
+  test.describe(`search tabs ${scheme}`, () => {
     test.use({ colorScheme: scheme });
-    test(`closed, open, my foods (${scheme})`, async ({ page }) => {
+    test(`all, favorites, custom (${scheme})`, async ({ page }) => {
       await openSearch(page);
       await page.screenshot({ path: `${OUT}/search-closed-${scheme}.png` });
-      await page.getByTestId("search-filter-trigger").click();
-      await expect(page.getByRole("menu")).toBeVisible();
+      await page.getByTestId("search-tab-favorites").click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/search-open-${scheme}.png` });
-      await page.getByRole("menuitemradio", { name: "My foods" }).click();
-      await expect(page.getByRole("menu")).toHaveCount(0);
+      await page.getByTestId("search-tab-custom").click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/search-myfoods-${scheme}.png` });
     });

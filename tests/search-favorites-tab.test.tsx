@@ -24,9 +24,6 @@ function click(el: Element | null) {
   expect(el).not.toBeNull();
   act(() => { el!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
 }
-function key(el: Element, k: string) {
-  act(() => { el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
-}
 
 const FOOD: CustomFood = { id: "custom-oats", name: "Overnight oats", servingGrams: 240, servingLabel: "1 serving", perServing: { energy: 240, protein: 8, carbohydrates: 34, totalFat: 6 }, createdAt: 1 };
 const MEAL: CustomFood = { id: "quick-bowl", name: "Chicken rice bowl", servingGrams: 100, servingLabel: "1 serving", quickMacro: true, perServing: { energy: 520, protein: 32, carbohydrates: 48, totalFat: 18 }, createdAt: 2 };
@@ -42,12 +39,7 @@ function seed(customFoods: CustomFood[]) {
 function render(props: Record<string, unknown> = {}) {
   return mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(SearchScreen, props))));
 }
-const trigger = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-testid="search-filter-trigger"]')!;
-const items = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-function pick(host: HTMLElement, label: string) {
-  click(trigger(host));
-  click(items(host).find((i) => i.textContent === label) ?? null);
-}
+const tab = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="search-tab-${id}"]`)!;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -71,21 +63,23 @@ function star(...foods: CustomFood[]) {
   window.localStorage.setItem(FAVOURITES_KEY, JSON.stringify(foods.map((f, i) => ({ foodId: f.id, name: f.name, starredAt: 100 - i }))));
 }
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-result-row]")].map((r) => r.getAttribute("data-result-row"));
+const starOf = (host: HTMLElement, id: string) => host.querySelector(`[data-result-row="${id}"]`)?.parentElement?.querySelector<HTMLElement>('[data-testid="food-star"]') ?? null;
 
-describe("My favorites in the Log food dropdown", () => {
-  it("lists My favorites right after All foods", () => {
+describe("Favorites in the Orbit search tabs", () => {
+  it("lists Favorites between All and Custom", () => {
     seed([FOOD, MEAL]);
     const host = render();
-    click(trigger(host));
-    expect(items(host).map((i) => i.textContent)).toEqual(["All foods", "My favorites", "Custom foods", "Custom meals"]);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="search-tabs"] [role="tab"]')];
+    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Favorites", "Custom"]);
+    expect(tabs.map((t) => t.getAttribute("data-testid"))).toEqual(["search-tab-all", "search-tab-favorites", "search-tab-custom"]);
   });
 
-  it("shows only the starred foods, newest star first, with gold (on) stars", () => {
+  it("shows only the starred foods, newest star first, under Your favorites, with gold (on) stars", () => {
     seed([FOOD, MEAL, TOAST]);
     star(TOAST, FOOD);
     const host = render();
-    pick(host, "My favorites");
-    expect(trigger(host).textContent).toBe("My favorites");
+    click(tab(host, "favorites"));
+    expect([...host.querySelectorAll(".orb-group-heading")].map((h) => h.textContent)).toEqual(["Your favorites"]);
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
     const stars = [...host.querySelectorAll('[data-testid="food-star"]')];
     expect(stars).toHaveLength(2);
@@ -93,6 +87,7 @@ describe("My favorites in the Log food dropdown", () => {
       expect(s.classList.contains("is-on")).toBe(true);
       expect(s.getAttribute("aria-pressed")).toBe("true");
     }
+    // The Favorites tab offers no create button.
     expect(host.querySelector('[data-testid="search-create-food"]')).toBeNull();
   });
 
@@ -100,18 +95,18 @@ describe("My favorites in the Log food dropdown", () => {
     seed([FOOD, TOAST]);
     star(FOOD);
     const host = render();
-    pick(host, "All foods");
-    const toastStar = host.querySelector('[data-result-row="custom-toast"]')?.parentElement?.querySelector('[data-testid="food-star"]') ?? null;
+    click(tab(host, "all"));
+    const toastStar = starOf(host, "custom-toast");
     click(toastStar);
-    pick(host, "My favorites");
+    click(tab(host, "favorites"));
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
     // Un-star by mistake: the row stays, with an empty star, so one tap puts it back.
-    const oatsStar = host.querySelector('[data-result-row="custom-oats"]')?.parentElement?.querySelector('[data-testid="food-star"]') ?? null;
+    const oatsStar = starOf(host, "custom-oats");
     click(oatsStar);
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
     expect(oatsStar!.classList.contains("is-on")).toBe(false);
-    pick(host, "All foods");
-    pick(host, "My favorites");
+    click(tab(host, "all"));
+    click(tab(host, "favorites"));
     expect(rows(host)).toEqual(["custom-toast"]);
   });
 
@@ -119,14 +114,14 @@ describe("My favorites in the Log food dropdown", () => {
     seed([FOOD, GONE]);
     star(GONE, FOOD);
     const host = render();
-    pick(host, "My favorites");
+    click(tab(host, "favorites"));
     expect(rows(host)).toEqual(["custom-oats"]);
   });
 
   it("says how to add one when nothing is starred", () => {
     seed([FOOD]);
     const host = render();
-    pick(host, "My favorites");
+    click(tab(host, "favorites"));
     const empty = host.querySelector('[data-testid="favorites-empty"]');
     expect(empty?.textContent).toContain("No favorites yet");
     expect(empty?.textContent).toContain("Tap the star on any food and it shows up here.");

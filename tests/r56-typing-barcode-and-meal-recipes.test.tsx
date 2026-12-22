@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
@@ -95,11 +95,15 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("R56 · Remove barcode reachability while typing in SearchScreen", () => {
-  it("shows the barcode trigger when empty, removes it from DOM while typing, and restores on clear", () => {
+describe("R56 · Barcode button stays reachable while typing in SearchScreen (Orbit)", () => {
+  it("keeps the barcode button beside the field when empty, while typing, and after clear", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      expect(mounted.host.querySelector('button.ins-barcode-in-field[aria-label="Scan barcode"]')).not.toBeNull();
+      // The Orbit redesign intentionally replaces the old R56 rule that removed the barcode
+      // button while typing: on the phone it now stays visible beside the field at all times.
+      const barcode = () => mounted.host.querySelector('button.orb-barcode-btn[aria-label="Scan barcode"]');
+      expect(barcode()).not.toBeNull();
+      expect(mounted.host.querySelector("button.ins-barcode-in-field")).toBeNull();
 
       const input = mounted.host.querySelector<HTMLInputElement>("#food-search")!;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
@@ -107,15 +111,14 @@ describe("R56 · Remove barcode reachability while typing in SearchScreen", () =
         setter.call(input, "oat");
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      // Completely removed from DOM & accessibility tree while typing
-      expect(mounted.host.querySelector('button.ins-barcode-in-field')).toBeNull();
-      expect(mounted.host.querySelector('[aria-label="Scan barcode"]')).toBeNull();
+      // Still in the DOM & accessibility tree while typing.
+      expect(barcode()).not.toBeNull();
 
       const clearBtn = mounted.host.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!;
       act(() => {
         clearBtn.click();
       });
-      expect(mounted.host.querySelector('button.ins-barcode-in-field[aria-label="Scan barcode"]')).not.toBeNull();
+      expect(barcode()).not.toBeNull();
     } finally {
       mounted.unmount();
     }
@@ -266,7 +269,14 @@ describe("R56 · Preference-tailored delicious high-nutrient meal suggestions", 
 
 describe("R56 · Quiet typing bar and open sign-up", () => {
   it("adds .is-typing to .search-row while a query is typed and removes it when cleared", () => {
-    const mounted = mount(withProviders(createElement(SearchScreen)));
+    // The phone row is now .orb-search-row and never compacts (the barcode button stays visible,
+    // see the R56 barcode test above). The .is-typing rule survives in the onboarding draft,
+    // which the redesign leaves unchanged, so it is asserted there.
+    function DraftHarness() {
+      const [query, setQuery] = useState("");
+      return createElement(SearchScreen, { draft: { query, onQueryChange: setQuery, onSelect: () => {}, onCreateCustom: () => {} } });
+    }
+    const mounted = mount(withProviders(createElement(DraftHarness)));
     try {
       const row = mounted.host.querySelector<HTMLElement>(".search-row")!;
       expect(row).not.toBeNull();
