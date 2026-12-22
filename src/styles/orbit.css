@@ -1,0 +1,75 @@
+/*
+ * Orbit: the flat rings and neutral surfaces shared by the food search and the food detail (Fin's picks, 2026-12-22:
+ * search B, food detail B1). Tokens for light, the system dark scheme and the manual dark theme.
+ */
+@import "./inspicado-tokens.css";
+@import "./food-columns.css";
+
+:root {
+  --orb-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --orb-search-bg: #f4f2ee;
+  --orb-detail-bg: #fbfaf8;
+  --orb-card: #ffffff;
+  --orb-card-shadow: inset 0 0 0 1px rgba(20, 16, 10, 0.05), 0 1px 2px rgba(20, 16, 10, 0.04), 0 10px 24px -16px rgba(20, 16, 10, 0.18);
+  --orb-well: #e9e6e0;
+  --orb-raised: #ffffff;
+  --orb-ink: #151412;
+  --orb-ink-2: #625d56;
+  --orb-chevron: #8b857c;
+  --orb-hair: rgba(20, 16, 10, 0.1);
+  --orb-track: #e3dfd8;
+  --orb-now: #1f1d1a;
+  --orb-before: #a69f95;
+  --orb-micro: #1f7ad6;
+  --orb-pill: #151412;
+  --orb-on-pill: #f7f4ef;
+  --orb-protein: #5dbb3f;
+  --orb-carbs: #4c7df0;
+  --orb-fat: #f0604d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --orb-search-bg: #141311;
+    --orb-detail-bg: #0f0e0d;
+    --orb-card: #1e1d1b;
+    --orb-card-shadow: inset 0 1px 0 rgba(255, 244, 230, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.055), 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 28px -14px rgba(0, 0, 0, 0.75);
+    --orb-well: #0f0e0d;
+    --orb-raised: #282623;
+    --orb-ink: #f5f2ed;
+    --orb-ink-2: #ada79f;
+    --orb-chevron: #7d776f;
+    --orb-hair: rgba(255, 244, 230, 0.09);
+    --orb-track: #36332e;
+    --orb-now: #f2efea;
+    --orb-before: #8d867c;
+    --orb-micro: #4da3ff;
+    --orb-pill: #f2efea;
+    --orb-on-pill: #151412;
+  }
+}
+:root[data-theme="dark"] {
+  --orb-search-bg: #141311;
+  --orb-detail-bg: #0f0e0d;
+  --orb-card: #1e1d1b;
+  --orb-card-shadow: inset 0 1px 0 rgba(255, 244, 230, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.055), 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 28px -14px rgba(0, 0, 0, 0.75);
+  --orb-well: #0f0e0d;
+  --orb-raised: #282623;
+  --orb-ink: #f5f2ed;
+  --orb-ink-2: #ada79f;
+  --orb-chevron: #7d776f;
+  --orb-hair: rgba(255, 244, 230, 0.09);
+  --orb-track: #36332e;
+  --orb-now: #f2efea;
+  --orb-before: #8d867c;
+  --orb-micro: #4da3ff;
+  --orb-pill: #f2efea;
+  --orb-on-pill: #151412;
+}
+
+.orb-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
+.orb-ring > svg { display: block; }
+.orb-ring > .orb-centre { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.orb-arc { transition: stroke-dasharray 420ms var(--orb-ease), stroke-dashoffset 420ms var(--orb-ease), opacity 420ms var(--orb-ease); }
+@media (prefers-reduced-motion: reduce) {
+  .orb-arc { transition: none; }
+}
