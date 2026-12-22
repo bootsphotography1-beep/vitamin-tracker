@@ -224,7 +224,7 @@ describe("Train heart rate", () => {
     expect(document.body.textContent).toContain("Turn on Bluetooth");
     await click(button(/Try again/));
     act(() => strap.emit("status", { state: "scanning" }));
-    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
     expect(document.body.textContent).toContain("No wearables found");
     expect(strap.count("device")).toBe(0);
     await click(button(/Try again/));

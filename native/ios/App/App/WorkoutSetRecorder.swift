@@ -235,3 +235,83 @@ final class WorkoutSetRecorder {
         save(data)
     }
 }
+
+// MARK: - Wearable scan matching and retry backoff
+// Pure support types for HeartStrapEngine's BLE scan. Foundation-only on
+// purpose, so HeartRateTests compiles and checks them without the app target.
+
+/// What one BLE advertisement during the wearable scan is allowed to be.
+enum WearableAdvertisementMatch: Equatable {
+    /// Advertises the standard heart rate service (180D).
+    case heartRate
+    /// A known heart rate brand seen by name only, with no 180D in the
+    /// advertisement: listable, but connecting may find no heart rate service.
+    case brandNameOnly
+    /// A scale (Fitbit Aria Air): never listable as a heart rate wearable.
+    case unsupportedScale
+    /// Anything else: never listed.
+    case none
+}
+
+struct WearableScanMatcher {
+    /// The standard Bluetooth heart rate service, as CBUUID.uuidString reports it.
+    static let heartRateServiceUUID = "180D"
+
+    /// Small documented list of heart rate brands whose primary advertisement
+    /// may omit 180D (it can sit in the scan response, the overflow or the
+    /// solicited lists only). "Google Fitbit" is spelled out even though
+    /// "fitbit" already matches it, to document the screenless Fitbit Air band.
+    static let heartRateBrandNames = ["whoop", "fitbit", "google fitbit"]
+
+    /// Fitbit Aria Air is a bathroom scale: proprietary BLE protocol, no
+    /// public UUIDs or payload docs, and no heart rate service. Mike cannot
+    /// read weight from it directly and must never pair it as a wearable.
+    /// Whole words only, and nothing else in the name: "Maria's MacBook" and
+    /// "Aria's iPhone" are not scales.
+    static let scaleWords: Set<String> = ["google", "fitbit", "aria", "air", "2"]
+
+    static func isScale(_ lowered: String) -> Bool {
+        let words = lowered.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        return words.contains("aria") && words.allSatisfy { scaleWords.contains($0) }
+    }
+
+    /// Classifies one advertisement. Service UUIDs arrive as strings
+    /// (CBUUID.uuidString) so this type stays Foundation-only. Scale names are
+    /// checked before brand names because "Fitbit Aria Air" contains both
+    /// "aria" and "fitbit".
+    static func match(serviceUUIDs: [String], name: String?) -> WearableAdvertisementMatch {
+        if serviceUUIDs.contains(where: { $0.caseInsensitiveCompare(heartRateServiceUUID) == .orderedSame }) {
+            return .heartRate
+        }
+        let lowered = (name ?? "").lowercased()
+        if isScale(lowered) { return .unsupportedScale }
+        if heartRateBrandNames.contains(where: { lowered.contains($0) }) { return .brandNameOnly }
+        return .none
+    }
+}
+
+/// Exponential backoff for retrying a wanted strap: starts at `initial`,
+/// doubles per attempt up to `maximum`, and reset() returns to `initial`.
+/// Used with 2 s growing to 60 s so a reconnect is never a tight loop.
+struct RetryBackoff {
+    let initial: TimeInterval
+    let maximum: TimeInterval
+    private(set) var current: TimeInterval
+
+    init(initial: TimeInterval = 2, maximum: TimeInterval = 60) {
+        self.initial = initial
+        self.maximum = maximum
+        current = initial
+    }
+
+    /// The delay to wait before the next attempt; grows the backoff after.
+    mutating func next() -> TimeInterval {
+        let delay = current
+        current = min(current * 2, maximum)
+        return delay
+    }
+
+    mutating func reset() {
+        current = initial
+    }
+}

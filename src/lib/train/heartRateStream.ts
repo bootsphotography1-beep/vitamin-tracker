@@ -2,7 +2,28 @@
  * have neither live interface. No samples or device names leave memory. */
 import type { HeartRateSample as Reading } from "./heartRateDetector";
 export type { Reading };
-export type Strap = { id: string; name: string };
+
+/** One peripheral the native scan reported. `nameOnly` and `unsupported` are
+ * optional and only present on newer native builds; older builds send just
+ * id and name, and everything below works with none of the new fields. */
+export type Strap = {
+  id: string;
+  name: string;
+  /** Matched by brand name only, with no heart rate service in its
+   * advertisement: connecting may find no 180D service, so the UI asks the
+   * person to turn on heart rate sharing for that brand. */
+  nameOnly?: boolean;
+  /** A device that can never pair as a heart rate wearable (a scale). */
+  unsupported?: "scale";
+};
+
+/** The heart rate brand a device name names, for the per-brand sharing hint. */
+export function strapBrand(name: string): "whoop" | "fitbit" | undefined {
+  const lowered = name.toLowerCase();
+  if (lowered.includes("whoop")) return "whoop";
+  if (lowered.includes("fitbit")) return "fitbit";
+  return undefined;
+}
 export type Status = {
   state: "idle" | "scanning" | "connecting" | "connected" | "disconnected" | "denied" | "unavailable" | "error" | "waiting";
   message?: string;
