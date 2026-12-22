@@ -44,7 +44,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
   - `workout:read`: see the one workout summary the person explicitly shares with the connection.
   - `workout:write`: suggest one workout at a time for the person to review in Mike.
 - **Workout scopes are opt-in.** A client that omits `scope` gets the diary scopes only (`diary:read`, `diary:write`). Workout scopes are granted only when the client requests them and the person checks each requested permission, and existing grants are never widened when new scopes are added.
-- People can see and revoke connected agents in **Mike → More → Connected agents** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
+- People can see and revoke connected agents in **Mike → Profile → Connect an agent** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
 
 ## Workout exchange (device-local)
 
@@ -124,7 +124,7 @@ An **active user** is a person who uses their agent on a given day. The estimate
 | KV deletes and list | 1,000 each | 0 unless a person revokes a connection | not binding |
 | Durable Object storage | 5 GB total | a few KB per person (estimate) | not binding |
 
-Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.3 MiB uncompressed and 1.4 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
+Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.5 MiB uncompressed and 1.5 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
 
 **Which limit hits first:** KV writes. Access tokens last one day (see `src/index.ts`), so each active user costs about two writes a day. At about 500 active users, the daily KV write allowance is used up. Durable Object requests come next, at about 1,400 users.
 
@@ -186,14 +186,14 @@ MIT. See [LICENSE](./LICENSE).
 
 | Path | What |
 |---|---|
-| `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` + `/sse` → `MikeMcpAgent` |
+| `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` → `MikeMcpAgent`. The OAuth resource is `${PUBLIC_BASE_URL}/mcp`. `/sse` is retired and answers 410 |
 | `src/tools.ts` | The eight tools, the prompt, scope + rate-limit enforcement (transport independent) |
 | `src/app.ts` | The only file importing the iPhone app's own modules (catalogue, search ranking, nutrients, DRI tables, targets, sync wire types) |
 | `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day), and the encrypted workout summary + pending workout |
 | `src/workout.ts` | Shared workout-exchange limits, types and request-id validation |
 | `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` and the `/workout` exchange |
 | `src/supabase/` | Auth (Apple/Google PKCE, email OTP, refresh, `/user`) and PostgREST **as the user** (anon key + user JWT; RLS enforces ownership) |
-| `src/ui/` | Consent pages. `consent.stub.ts` is a placeholder; the UI agent's `consent.ts` replaces it |
+| `src/ui/` | Sign-in, allow, done and error pages (`consent.ts`, `html.ts`). `public/` holds the setup page and the shared `sprig.css`, font and icon |
 | `tests/` | vitest; `support/supabase-mock.ts` enforces the real schema's constraints and RLS |
 
 ### The approval form contract (for the UI)
@@ -202,7 +202,9 @@ All forms POST `application/x-www-form-urlencoded` with the hidden fields `csrf`
 
 - `emailStartAction` (`/authorize/email/start`): `email`
 - `emailVerifyAction` (`/authorize/email/verify`): `email`, `code`
-- **Approve / deny** (step `approve`): POST to **`/authorize`** with `decision=approve` or `decision=deny`
+- **Approve / deny** (step `approve`): `approveAction` (`/authorize`), with `decision=approve` or `decision=deny`.
+  Always set the form's `action`: after Apple or Google sign-in the page is served at `/callback?code=…`, and a form without one
+  posts back there. The Worker accepts that POST too, for pages that were already open.
   (Allow approves the displayed diary permissions. Each requested workout permission also requires its own checked `scope` box.)
   A client that omits `scope` in its authorization request is offered the diary scopes only; workout scopes are opt-in and are
   never added to an existing grant.

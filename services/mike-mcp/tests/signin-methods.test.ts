@@ -8,7 +8,7 @@ const base = {
   csrf: "c".repeat(24),
   state: "s".repeat(24),
   providers: { apple: "https://mcp.test/authorize/provider/apple", google: "https://mcp.test/authorize/provider/google" },
-  emailStartAction: "https://mcp.test/authorize/email/start",
+  approveAction: "/authorize", returnTo: "claude.ai", emailStartAction: "https://mcp.test/authorize/email/start",
   emailVerifyAction: "https://mcp.test/authorize/email/verify",
   step: "choose" as const,
 };

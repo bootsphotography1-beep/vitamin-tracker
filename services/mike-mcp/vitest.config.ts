@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
@@ -20,6 +21,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Same stand-in as wrangler.jsonc `alias`.
+  resolve: { alias: { react: fileURLToPath(new URL("./src/shims/react.ts", import.meta.url).href) } },
   test: {
     include: ["tests/**/*.test.ts"],
     testTimeout: 30_000,

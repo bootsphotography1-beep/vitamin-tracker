@@ -31,13 +31,13 @@ describe("workout consent scopes are explicit and opt-in", () => {
       csrf: "c".repeat(24),
       state: "s".repeat(24),
       providers: { apple: "/a", google: "/g" },
-      emailStartAction: "/authorize/email/start",
+      approveAction: "/authorize", returnTo: "claude.ai", emailStartAction: "/authorize/email/start",
       emailVerifyAction: "/authorize/email/verify",
       step: "approve",
       userEmail: "sam@example.test",
     });
-    expect(html).toContain("See today&#39;s food and your targets");
-    expect(html).toContain("See the workout summary you choose to share");
-    expect(html).toContain("Suggest workouts for you to review in Mike");
+    expect(html).toContain("See today’s food and your targets");
+    expect(html).toContain("Only the summary you choose to share");
+    expect(html).toContain("Suggest workouts");
   });
 });

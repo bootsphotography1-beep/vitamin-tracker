@@ -11,7 +11,8 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": { "react": ["./src/shims/react.ts"] }
   },
   "include": ["src", "tests", "vitest.config.ts", "worker-configuration.d.ts"]
 }

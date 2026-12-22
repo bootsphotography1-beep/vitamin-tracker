@@ -36,7 +36,7 @@ async function connect(scope: string | null = "diary:read diary:write", email = 
   });
   const { client_id } = (await reg.json()) as { client_id: string };
   const verifier = "v".repeat(60);
-  const authz = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "client-state", code_challenge: await sha256Base64Url(verifier), code_challenge_method: "S256", resource: BASE });
+  const authz = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "client-state", code_challenge: await sha256Base64Url(verifier), code_challenge_method: "S256", resource: `${BASE}/mcp` });
   if (scope !== null) authz.set("scope", scope);
   const page = await worker(`/authorize?${authz}`);
   expect(page.status).toBe(200);
@@ -64,7 +64,7 @@ async function connect(scope: string | null = "diary:read diary:write", email = 
   const tok = await worker("/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: form({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id, code_verifier: verifier, resource: BASE }),
+    body: form({ grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id, code_verifier: verifier, resource: `${BASE}/mcp` }),
   });
   expect(tok.status).toBe(200);
   const token = (await tok.json()) as { access_token: string; refresh_token: string; scope: string; expires_in: number };
@@ -181,7 +181,7 @@ describe("OAuth sign-in, consent and a real MCP session", () => {
   it("deny sends the client back an access_denied error and creates no grant", async () => {
     const reg = await worker("/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }) });
     const { client_id } = (await reg.json()) as { client_id: string };
-    const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s1", code_challenge: await sha256Base64Url("x".repeat(50)), code_challenge_method: "S256", resource: BASE })}`);
+    const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s1", code_challenge: await sha256Base64Url("x".repeat(50)), code_challenge_method: "S256", resource: `${BASE}/mcp` })}`);
     const html = await page.text();
     const res = await post("/authorize", cookieOf(page), { csrf: hidden(html, "csrf"), state: hidden(html, "state"), decision: "deny" });
     expect(res.status).toBe(302);
@@ -193,7 +193,7 @@ describe("OAuth sign-in, consent and a real MCP session", () => {
   it("refuses a forged approval: wrong CSRF, missing cookie, or approval before sign-in", async () => {
     const reg = await worker("/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }) });
     const { client_id } = (await reg.json()) as { client_id: string };
-    const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s2", code_challenge: await sha256Base64Url("y".repeat(50)), code_challenge_method: "S256", resource: BASE })}`);
+    const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s2", code_challenge: await sha256Base64Url("y".repeat(50)), code_challenge_method: "S256", resource: `${BASE}/mcp` })}`);
     const html = await page.text();
     const fields = { csrf: hidden(html, "csrf"), state: hidden(html, "state") };
     expect((await post("/authorize", cookieOf(page), { ...fields, csrf: "forged", decision: "approve" })).status).toBe(403);
@@ -212,7 +212,7 @@ describe("OAuth sign-in, consent and a real MCP session", () => {
     mock.addUser("real@example.test");
     const outcomes: string[] = [];
     for (const email of ["real@example.test", "nobody@example.test"]) {
-      const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s3", code_challenge: await sha256Base64Url("z".repeat(50)), code_challenge_method: "S256", resource: BASE })}`);
+      const page = await worker(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT, state: "s3", code_challenge: await sha256Base64Url("z".repeat(50)), code_challenge_method: "S256", resource: `${BASE}/mcp` })}`);
       const html = await page.text();
       const res = await post("/authorize/email/start", cookieOf(page), { csrf: hidden(html, "csrf"), state: hidden(html, "state"), email });
       outcomes.push(`${res.status}:${/name="code"/.test(await res.text())}`);

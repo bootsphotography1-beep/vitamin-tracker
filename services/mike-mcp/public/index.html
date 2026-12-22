@@ -2,110 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0A09" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Log food with your own AI. Connect Mike to Claude, ChatGPT, Cursor or any MCP client.">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'">
 <title>Mike: log food with your own AI</title>
-<style>
-:root {
-  color-scheme: light dark;
-  --ink: #0F2A22;
-  --muted: #4B6A60;
-  --bg: #F4FAF7;
-  --card: #FFFFFF;
-  --line: #CFE3DB;
-  --code-bg: #EAF4EF;
-  --glow-a: rgba(49, 222, 182, 0.50);
-  --glow-b: rgba(111, 233, 152, 0.34);
-  --glow-c: rgba(175, 243, 106, 0.30);
-  --todo: #B26A00;
-  --todo-bg: rgba(255, 176, 32, 0.18);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #EAF7F2;
-    --muted: #9CBDB2;
-    --bg: #0A1412;
-    --card: #12211D;
-    --line: #29443D;
-    --code-bg: #0F1E1A;
-    --glow-a: rgba(49, 222, 182, 0.26);
-    --glow-b: rgba(111, 233, 152, 0.18);
-    --glow-c: rgba(175, 243, 106, 0.14);
-    --todo: #FFC861;
-    --todo-bg: rgba(255, 176, 32, 0.14);
-  }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-body {
-  min-height: 100vh;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  color: var(--ink);
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(70% 36% at 50% -4%, var(--glow-a), transparent 72%),
-    radial-gradient(55% 34% at 100% 12%, var(--glow-b), transparent 72%),
-    radial-gradient(50% 34% at 0% 6%, var(--glow-c), transparent 72%);
-  background-repeat: no-repeat;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-}
-.wrap { max-width: 420px; margin: 0 auto; padding: 56px 16px 48px; }
-.mascot { display: block; margin: 0 auto 8px; }
-h1, h2 { font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
-h1 { margin: 8px 0 10px; font-size: 34px; line-height: 1.1; text-align: center; }
-h2 { margin: 40px 0 14px; font-size: 24px; line-height: 1.2; }
-p { margin: 0 0 14px; }
-.lede { margin: 0 0 8px; color: var(--muted); font-size: 16px; text-align: center; }
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.steps li {
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 16px; border-radius: 20px;
-  background: var(--card); border: 1px solid var(--line);
-  font-size: 16px;
-}
-.num {
-  flex: none; width: 30px; height: 30px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #31DEB6, #6FE998 55%, #AFF36A);
-  color: #06241C; font-weight: 700; font-size: 15px;
-}
-.client { margin: 0 0 22px; }
-.client h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-.client ol { margin: 0; padding-left: 20px; color: var(--ink); }
-.client li { margin: 0 0 4px; font-size: 15px; }
-code, pre {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-}
-code { padding: 1px 5px; border-radius: 6px; background: var(--code-bg); overflow-wrap: anywhere; }
-pre {
-  margin: 8px 0 0; padding: 12px 14px;
-  border-radius: 16px; background: var(--code-bg); border: 1px solid var(--line);
-  white-space: pre-wrap; overflow-wrap: anywhere;
-}
-pre code { padding: 0; background: none; }
-.todo {
-  display: inline-block; margin-left: 6px; padding: 1px 8px;
-  border-radius: 999px; background: var(--todo-bg); color: var(--todo);
-  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; vertical-align: 1px;
-}
-.privacy {
-  padding: 18px; border-radius: 22px;
-  background: var(--card); border: 1px solid var(--line);
-  font-size: 15px; line-height: 1.55;
-}
-.privacy p:last-child { margin-bottom: 0; }
-footer { margin-top: 40px; font-size: 13px; color: var(--muted); text-align: center; }
-footer a { color: inherit; }
-</style>
+<link rel="icon" type="image/svg+xml" href="/sprig.svg">
+<link rel="preload" href="/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/sprig.css">
+<script src="/copy.js" type="module"></script>
 </head>
 <body>
-<main class="wrap">
-<svg class="mascot" width="84" height="84" viewBox="13.5 12.5 80 80" role="img" aria-label="Mike" fill="none" xmlns="http://www.w3.org/2000/svg">
+<main class="site">
+<div class="intro">
+<svg class="mascot" width="76" height="76" viewBox="13.5 12.5 80 80" role="img" aria-label="Mike" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M53.55 91.035C71.2949 91.035 85.68 77.8487 85.68 61.5825C85.68 45.3163 71.2949 32.13 53.55 32.13C35.8051 32.13 21.42 45.3163 21.42 61.5825C21.42 77.8487 35.8051 91.035 53.55 91.035Z" fill="#34D399"/>
 <path d="M53.55 33.4687V26.775" stroke-width="4" stroke-linecap="round" stroke="#1E9E6C"/>
 <path d="M53.55 29.4525C42.84 29.4525 37.485 22.7587 38.8237 14.7262C47.5256 14.7262 53.55 20.7506 53.55 29.4525Z" fill="#B5E04B"/>
@@ -117,44 +29,47 @@ footer a { color: inherit; }
 <path d="M46.8563 69.615C51.3188 76.755 55.7813 76.755 60.2438 69.615H46.8563Z" fill="#1A1A1A"/>
 <path d="M50.2031 74.97C52.4344 73.6312 54.6656 73.6312 56.8969 74.97C54.6656 77.2012 52.4344 77.2012 50.2031 74.97Z" fill="#FF6B5E"/>
 </svg>
-
-<h1>Log food with your own AI.</h1>
-<p class="lede">Send a meal photo to the AI you already use. Mike does the rest.</p>
-
-<h2>How it works</h2>
+<h1>Log food with your own AI</h1>
+<p class="lede">Send a meal photo to the AI you already use. It logs the meal to Mike for you.</p>
+<div class="card server">
+<p class="server-name">Your Mike link</p>
+<code class="server-url"><span>https://mike-mcp.</span><wbr>bootsphotography1.workers.dev/mcp</code>
+<button class="btn btn-primary" type="button" data-copy="https://mike-mcp.bootsphotography1.workers.dev/mcp" hidden>
+<svg class="sheets" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h10v12H9z M5 15H4V4h11v1"/></svg>
+<svg class="tick" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+<span aria-live="polite">Copy link</span>
+</button>
+</div>
 <ol class="steps">
-<li><span class="num">1</span><span>Send your agent a photo</span></li>
-<li><span class="num">2</span><span>It reads the meal</span></li>
-<li><span class="num">3</span><span>Mike logs it with all 28 vitamins and minerals</span></li>
+<li><span class="num" aria-hidden="true">1</span>Send your AI a photo of your meal</li>
+<li><span class="num" aria-hidden="true">2</span>It works out the foods and the grams</li>
+<li><span class="num" aria-hidden="true">3</span>Mike logs them with all 28 vitamins and minerals</li>
 </ol>
+</div>
 
-<h2>Setup</h2>
-<p class="lede" style="margin-bottom:18px">Add Mike once, then sign in with Apple or Google, the same way you sign in to the Mike app.</p>
-
-<section class="client">
-<h3>Claude</h3>
+<div class="guide">
+<h2>Add Mike to your AI</h2>
+<div class="card clients">
+<details open>
+<summary>Claude<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
 <ol>
-<li>Open Settings → Connectors (on some accounts, Customize → Connectors) and choose Add custom connector.</li>
-<li>Name it Mike and paste the URL <code>https://mike-mcp.bootsphotography1.workers.dev/mcp</code>.</li>
-<li>Click Add, then Connect, and sign in to Mike.</li>
+<li>Open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>. On some accounts it is under <b>Customize</b>.</li>
+<li>Name it Mike and paste your Mike link.</li>
+<li>Choose <b>Add</b>, then <b>Connect</b>, and sign in to Mike.</li>
 <li>In any chat, send a meal photo and say “log this to Mike”.</li>
 </ol>
-</section>
-
-<section class="client">
-<h3>ChatGPT</h3>
+</details>
+<details>
+<summary>ChatGPT<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
 <ol>
-<li>Turn on Developer mode (Settings → Apps → Advanced settings). Menu names differ by plan, and not every plan has it.</li>
-<li>Choose Create app and paste the URL <code>https://mike-mcp.bootsphotography1.workers.dev/mcp</code>.</li>
+<li>Turn on <b>Developer mode</b> in <b>Settings</b>, <b>Apps</b>, <b>Advanced settings</b>. Menu names differ by plan, and not every plan has it.</li>
+<li>Choose <b>Create app</b> and paste your Mike link.</li>
 <li>Sign in to Mike when asked.</li>
 </ol>
-</section>
-
-<section class="client">
-<h3>Cursor</h3>
-<ol>
-<li>Add this to <code>~/.cursor/mcp.json</code>, or to <code>.cursor/mcp.json</code> in a project:</li>
-</ol>
+</details>
+<details>
+<summary>Cursor<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+<p>Add this to <code>~/.cursor/mcp.json</code>, or to <code>.cursor/mcp.json</code> in a project.</p>
 <pre><code>{
   "mcpServers": {
     "mike": {
@@ -162,22 +77,20 @@ footer a { color: inherit; }
     }
   }
 }</code></pre>
-</section>
-
-<section class="client">
-<h3>Claude Code</h3>
-<ol>
-<li>Run this in your terminal:</li>
-</ol>
+</details>
+<details>
+<summary>Claude Code<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+<p>Run this in your terminal, then type <code>/mcp</code> in Claude Code to sign in.</p>
 <pre><code>claude mcp add --transport http mike https://mike-mcp.bootsphotography1.workers.dev/mcp</code></pre>
-</section>
+</details>
+</div>
 
 <h2>Privacy</h2>
 <div class="privacy">
-<p>Your agent reads the photo, not Mike. Mike only receives the food names and grams your agent sends, and matches them to the USDA food catalogue. Nothing else leaves your agent.</p>
-<p>To disconnect, remove Mike from your AI app’s connectors.</p>
+<p>Your AI reads the photo, not Mike. Mike receives only the food names and grams it sends, and matches them to the USDA food catalogue.</p>
+<p>Workout access is off unless you turn it on when you connect. To disconnect, open Connect an agent in the Mike app, or remove Mike from your AI app’s connectors.</p>
 </div>
-
+</div>
 </main>
 </body>
 </html>
