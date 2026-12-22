@@ -81,9 +81,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     await navigate("Today");
     await page.getByTestId("header-profile-avatar").click();
     await confirmScreen(page, "More");
-    await page.getByTestId("open-reference-settings").click();
-    await confirmScreen(page, "Nutrient references");
-    await page.getByTestId("reference-settings").getByRole("button", { name: "Back", exact: true }).first().click();
 
     await page.getByRole("button", { name: "Open account", exact: false }).click();
     await confirmScreen(page, "Account & sync");

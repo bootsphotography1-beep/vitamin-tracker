@@ -7,7 +7,7 @@
 .micro-rings {
   /* The food sheet's typeface (.v7), which this page sits outside of. */
   --v7-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  color: var(--orb-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em;
+  padding-top: 10px; color: var(--orb-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent;
 }
 .micro-rings :is(p, h2, dl, dd) { margin: 0; padding: 0; }

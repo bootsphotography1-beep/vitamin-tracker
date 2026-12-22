@@ -17,8 +17,8 @@ import { todayKey } from "../src/lib/dates";
  *   - the Calories, Weight and Sleep trend cards;
  *   - every card pushes its detail page over the screen (PushedPage), and Back
  *     returns to Charts with focus back on the card that opened it;
- *   - the Micros page keeps the Edit → ReferenceSettings slide, the nutrients
- *     table with its drill-down, and the 7-day vitamin check. */
+ *   - the Micros page opens on the nutrients table, with its drill-down and the
+ *     7-day vitamin check, and no targets card above it. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -218,28 +218,14 @@ describe("the Charts cards' detail pages", () => {
     expect(page).not.toBeNull();
     expect(text(page.querySelector(".chart-detail-title"))).toBe("Micros");
 
-    // The reference bar with the active table and the Edit button.
-    expect(text(byTestId("active-reference-table", page!))).toMatch(/\S/);
-    const edit = Array.from(page.querySelectorAll<HTMLButtonElement>(".mike-stats-ref-bar button"))
-      .find((b) => text(b) === "Edit")!;
-    expect(edit).not.toBeNull();
+    // No targets card: the page starts with the nutrients.
+    expect(text(page)).not.toMatch(/General FDA Daily Values|table/);
+    expect(Array.from(page.querySelectorAll("button")).some((b) => text(b) === "Edit")).toBe(false);
 
     // Nothing logged: the honest empty notice, the table, and the 7-day check.
     expect(text(page)).toContain("Add food to see your vitamins and minerals.");
     expect(byTestId("nutrient-table", page!)).not.toBeNull();
     expect(byTestId("weekly-supplement-progress", page!)).not.toBeNull();
-
-    // Edit slides ReferenceSettings in over the list; Back returns to it.
-    click(edit);
-    await settle();
-    const reference = byTestId("reference-settings")!;
-    expect(reference).not.toBeNull();
-    const back = Array.from(reference.querySelectorAll<HTMLButtonElement>("button"))
-      .find((b) => text(b) === "Back")!;
-    click(back);
-    await settle();
-    expect(byTestId("reference-settings")).toBeNull();
-    expect(byTestId("nutrient-table", byTestId("micros-detail-page")!)).not.toBeNull();
 
     // A nutrient's ring unfolds its amounts; the link there pushes the full page over Micros, and it closes cleanly.
     click(byTestId("nutrient-table", byTestId("micros-detail-page")!)!.querySelector('button[data-nutrient="fiber"]'));
@@ -350,10 +336,10 @@ describe("the Charts cards' detail pages", () => {
     expect(document.activeElement).toBe(microsCard);
   });
 
-  it("Micros -> Edit -> Back -> Back keeps the underlying .scroll-viewport scroll position", async () => {
+  it("Micros -> a nutrient -> Back -> Back keeps the underlying .scroll-viewport scroll position", async () => {
     // The Charts page sits inside the shell's .scroll-viewport (as AppShell
-    // renders it); the Micros detail page is portalled above it. Opening the
-    // portalled Edit screen must not zero the page living underneath.
+    // renders it); the Micros detail page is portalled above it. Opening a
+    // nutrient's page over it must not zero the page living underneath.
     const host = mount(withProviders(createElement(
       "div",
       { className: "scroll-viewport" },
@@ -369,22 +355,15 @@ describe("the Charts cards' detail pages", () => {
     const page = byTestId("micros-detail-page")!;
     expect(page).not.toBeNull();
 
-    // Edit slides ReferenceSettings in (portalled above the scroll page).
-    const edit = Array.from(page.querySelectorAll<HTMLButtonElement>(".mike-stats-ref-bar button"))
-      .find((b) => text(b) === "Edit")!;
-    click(edit);
+    click(page.querySelector('[data-detail="iron"] button'));
     await settle();
-    expect(byTestId("reference-settings")).not.toBeNull();
-    // The critical regression: the underlying page keeps its scroll position.
-    expect(viewport.scrollTop).toBe(180);
+    const nutrient = byTestId("nutrient-detail-page")!;
+    expect(nutrient).not.toBeNull();
 
-    // Back out of ReferenceSettings, then out of Micros: the position survives.
-    const reference = byTestId("reference-settings")!;
-    const back = Array.from(reference.querySelectorAll<HTMLButtonElement>("button"))
-      .find((b) => text(b) === "Back")!;
-    click(back);
-    await settle();
-    expect(byTestId("reference-settings")).toBeNull();
+    // Back out of the nutrient, then out of Micros: the position survives.
+    click(nutrient.querySelector(".nutrient-detail-back"));
+    endPop();
+    expect(byTestId("nutrient-detail-page")).toBeNull();
     click(byTestId("micros-detail-page")!.querySelector(".chart-detail-back"));
     endPop();
     expect(byTestId("micros-detail-page")).toBeNull();

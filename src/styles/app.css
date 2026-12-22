@@ -4798,13 +4798,6 @@ html[data-mike-large-text] .oauth-btn {
   min-height: 44px;
   padding: 6px 12px;
 }
-html[data-mike-large-text] .tab-panel[data-testid="reference-settings"] .mike-page-title {
-  font-size: clamp(22px, 6.4vw, 28px);
-  line-height: 1.12;
-  overflow-wrap: normal;
-  word-break: normal;
-  hyphens: none;
-}
 
 /* Round 38 — Prevent iOS WebKit <16px input focus auto-zoom (382pt -> 402pt viewport widening) */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
@@ -7718,41 +7711,6 @@ html[data-app-hidden="true"] :is(.day-reward, .day-reward *) {
 
 .mike-stats-stack[hidden] {
   display: none;
-}
-
-.mike-stats-ref-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mike-space-6);
-  padding: 12px var(--mike-space-18);
-  border: 0;
-  border-radius: var(--mike-radius-12);
-  background: var(--mike-surface);
-}
-
-.mike-stats-ref-label {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--mike-text);
-  min-width: 0;
-}
-
-.mike-stats-ref-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-
-.mike-stats-ref-actions button {
-  min-height: 44px;
-  padding: 0 var(--mike-space-6);
-  border: 0;
-  background: transparent;
-  color: var(--mike-coral-cta);
-  font: 600 14px/1 inherit;
-  cursor: pointer;
 }
 
 .mike-more-list-card {
